@@ -722,6 +722,9 @@ export class AuthService extends SocialAuthService {
 						relations: { emailVerification: true }
 					})
 				: null
+			if (options?.emailVerified === false && input.user.id && existingUser?.id !== input.user.id) {
+				throw new ConflictException()
+			}
 			const isUpdatingPendingSignup =
 				existingUser &&
 				!existingUser.emailVerified &&
@@ -739,7 +742,7 @@ export class AuthService extends SocialAuthService {
 			const user = await userRepository.save(
 				userRepository.create({
 					...input.user,
-					...(isUpdatingPendingSignup ? { id: existingUser.id } : {}),
+					...(isUpdatingPendingSignup ? { id: existingUser.id, organizations: undefined } : {}),
 					email: normalizedEmail,
 					username: normalizedUsername,
 					tenantId,
@@ -775,6 +778,17 @@ export class AuthService extends SocialAuthService {
 				)
 			}
 
+			await this.referralService.bindRegistration(manager, {
+				tenantId,
+				referredUserId: String(hydratedUser.id),
+				referralCode: input.referralCode
+			})
+
+			// Verification retries must preserve the account's existing organization memberships.
+			if (isUpdatingPendingSignup) {
+				return { user: hydratedUser, membershipCreation: null, createdOrganizationId: null }
+			}
+
 			const managedOrganization = options?.independentOrganization
 				? await ensureRegistrationOrganization(manager, tenantId, String(hydratedUser.id), normalizedEmail)
 				: null
@@ -801,12 +815,6 @@ export class AuthService extends SocialAuthService {
 					}
 				}
 			}
-			await this.referralService.bindRegistration(manager, {
-				tenantId,
-				referredUserId: String(hydratedUser.id),
-				referralCode: input.referralCode
-			})
-
 			return {
 				user: hydratedUser,
 				membershipCreation,

@@ -3,7 +3,7 @@ import { EntityManager } from 'typeorm'
 import { Organization } from '../organization/organization.entity'
 import { UserOrganization } from '../user-organization/user-organization.entity'
 
-/** Called inside the tenant registration transaction; pending signup retries reuse their membership. */
+/** Provision the independent organization inside the tenant registration transaction. */
 export async function ensureRegistrationOrganization(
 	manager: EntityManager,
 	tenantId: string,
