@@ -4,7 +4,12 @@ import type {
     ProjectPipelineOperationEntity,
     ProjectPipelineRunEntity
 } from '../persistence/pipeline.entity'
+import { pipelineRunTimedOut } from './pipeline-run-timeout'
 
+/**
+ * Returns the first reason a regular retry is blocked, or null when it may proceed.
+ * A retry requires a confirmed failure on the latest attempt, an available attempt and time left on any run deadline.
+ */
 export function pipelineRetryReason(
     operation: ProjectPipelineOperationEntity,
     node: ProjectPipelineNodeEntity,
@@ -28,6 +33,6 @@ export function pipelineRetryReason(
     const limits = run.bindingSnapshot?.limits
     if (!limits || attempts !== operation.attempt || attempts >= limits.maxTechnicalAttemptsPerNode)
         return 'ATTEMPT_LIMIT_EXCEEDED'
-    if (now.getTime() - run.createdAt.getTime() >= limits.runTimeoutMinutes * 60_000) return 'RUN_TIME_LIMIT_EXCEEDED'
+    if (pipelineRunTimedOut(run.createdAt, now, limits.runTimeoutMinutes)) return 'RUN_TIME_LIMIT_EXCEEDED'
     return null
 }

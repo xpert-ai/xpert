@@ -37,7 +37,8 @@ export const projectPipelineBindingSchema = z
       .object({
         maxConcurrentExecutions: z.number().int().min(1).max(100),
         maxTechnicalAttemptsPerNode: z.number().int().min(1).max(20),
-        runTimeoutMinutes: z.number().int().min(1).max(43200),
+        /** Wall-clock limit from run creation, in minutes. Omission leaves the run without a deadline. */
+        runTimeoutMinutes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
         nativeModelBudget: projectPipelineNativeModelBudgetSchema.optional()
       })
       .strict()

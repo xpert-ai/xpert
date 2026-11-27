@@ -97,7 +97,8 @@ export class ProjectPipelineRoundService {
                     projectId: context.projectId
                 })
                 .getCount()
-            if (rounds >= template.roundPolicy.maxRounds) throw pipelineProjectionConflict('ROUND_LIMIT_EXCEEDED')
+            const { maxRounds } = template.roundPolicy
+            if (maxRounds !== undefined && rounds >= maxRounds) throw pipelineProjectionConflict('ROUND_LIMIT_EXCEEDED')
             if (previous.state === 'active') {
                 previous.state = 'superseded'
                 await transaction.save(previous)

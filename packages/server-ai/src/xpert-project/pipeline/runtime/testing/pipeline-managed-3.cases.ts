@@ -428,6 +428,53 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             )
         ).toBe(true)
     })
+    it.each([1, undefined])(
+        'honors the instance round ceiling (%s) across rework and a subsequent run',
+        async (limit) => {
+            const config = fixture.humanGateConfiguration()
+            if (config.template.executionAuthority !== 'platform') throw Error('Expected platform template')
+            if (limit === undefined) delete config.template.roundPolicy.maxRounds
+            else config.template.roundPolicy.maxRounds = limit
+            const { bindingId } = await fixture.start.configure(fixture.context, {
+                requestId: randomUUID(),
+                configuration: config
+            })
+            const start = (triggerKey: string) =>
+                fixture.start.start(fixture.context, {
+                    bindingId,
+                    objectKey: 'document',
+                    triggerKey,
+                    title: 'Business round limits'
+                })
+            const first = await start('first')
+            const next = async (version: number) => {
+                fixture.subjectVersion = String(version)
+                return fixture.rounds.next(fixture.context, await fixture.commandInput(first.instanceId))
+            }
+            if (limit !== undefined) {
+                await expect(next(2)).rejects.toMatchObject({ response: { code: 'ROUND_LIMIT_EXCEEDED' } })
+                await fixture.lifecycle.cancel(fixture.context, await fixture.cancelInput(first.instanceId))
+                await expect(start('second')).rejects.toMatchObject({ response: { code: 'ROUND_LIMIT_EXCEEDED' } })
+                return
+            }
+            await expect(next(1)).rejects.toMatchObject({ response: { code: 'NEW_SUBJECT_VERSION_REQUIRED' } })
+            for (let version = 2; version <= 100; version++) await next(version)
+            await fixture.lifecycle.cancel(fixture.context, await fixture.cancelInput(first.instanceId))
+            const second = await start('second')
+            expect(second.instanceId).toBe(first.instanceId)
+            const history = fixture.db.getRepository(ProjectPipelineRoundEntity)
+            expect(await history.findOneByOrFail({ id: second.roundId })).toMatchObject({
+                sequence: 1,
+                generation: 101
+            })
+            const rework = await next(101)
+            expect(await history.findOneByOrFail({ id: rework.roundId })).toMatchObject({
+                sequence: 2,
+                generation: 102
+            })
+        },
+        90000
+    )
     it('requires a changed subject and enforces the total instance round limit without overwriting old inputs', async () => {
         const launched = await fixture.launch()
         const input = async () => ({

@@ -30,8 +30,8 @@ integration('manual pipeline recovery transactions', () => {
             new ProjectPipelineOperationObserverService(f.coordinator)
         )
     })
-    async function failed() {
-        const started = await f.launch()
+    async function failed(config = f.configuration) {
+        const started = await f.launch(config)
         const [op] = await f.operations()
         f.execute.mockResolvedValueOnce({ status: 'failed', receiptKey: op.id, code: 'original_failure' })
         await f.request(() => f.runner.run(f.context, op.id))
@@ -75,8 +75,11 @@ integration('manual pipeline recovery transactions', () => {
         await expect(store.request(f.context, action(row), 'reconcile-result', authorize)).resolves.toBeNull()
         expect(f.execute).toHaveBeenCalledTimes(1)
     })
-    it('grants only one successor attempt beyond the automatic limit', async () => {
-        const { row, started } = await failed()
+    it('permits retries without a deadline but grants only one successor beyond the attempt limit', async () => {
+        const config = structuredClone(f.configuration)
+        delete config.binding.limits!.runTimeoutMinutes
+        const { row, started } = await failed(config)
+        await f.db.manager.update(ProjectPipelineRunEntity, row.runId, { createdAt: new Date(0) })
         let exhausted = row
         for (let i = 2; i <= 3; i++) {
             await f.lifecycle.retry(f.context, {
