@@ -87,15 +87,6 @@ jest.mock('@xpert-ai/shadcn-ui', () => {
             React.createElement('option', { value }, children)
     }
 })
-jest.mock('lucide-react', () => ({
-    RefreshCw: () => null,
-    Workflow: () => null,
-    Clock3: () => null,
-    X: () => null,
-    FileText: () => null,
-    ExternalLink: () => null,
-    ChevronRight: () => null
-}))
 jest.mock('./bridge', () => ({ readPipeline: jest.fn(), readPipelineRounds: jest.fn(), listPipelines: jest.fn() }))
 jest.mock('./navigation', () => ({ openProjectWorkspace: jest.fn() }))
 jest.mock('../execution-navigation', () => ({ openTaskExecution: jest.fn() }))
@@ -197,6 +188,79 @@ describe('node workbench navigation', () => {
             (button) => button.textContent === 'Open node workspace'
         )!
     const title = () => container.querySelector('[data-dialog] h2')?.textContent
+
+    it.each(['succeeded', 'failed'] as const)(
+        'shows the selected decision and opens its %s follow-up',
+        async (runtime) => {
+            const saved = await readPipeline('order')
+            const { nodes, edges } = approvalGraphFixture()
+            const step = nodes.find((node) => node.id === 'u')!
+            Object.assign(step.projection.state, {
+                applicability: 'selected',
+                lifecycle: runtime === 'succeeded' ? 'completed' : 'failed',
+                readiness: runtime === 'succeeded' ? 'ready' : 'blocked',
+                runtime
+            })
+            step.projection.evidence = [
+                {
+                    resolverRef: 'domain.evidence@1',
+                    schemaRef: 'domain.result@1',
+                    objectKey: 'receipt',
+                    digest: 'a'.repeat(64),
+                    version: '1'
+                }
+            ]
+            nodes.find((node) => node.id === 'v')!.projection.state.applicability = 'excluded'
+            for (const edge of edges.filter((edge) => edge.from === 'a'))
+                edge.selection = edge.outcome === 'split' ? 'selected' : 'excluded'
+            jest.mocked(readPipeline).mockResolvedValue({ ...saved, nodes, edges })
+            await act(async () =>
+                root.render(
+                    React.createElement(PipelineView, {
+                        key: runtime,
+                        locale: 'en-US',
+                        initialFocus: { pipelineInstanceId: 'order' },
+                        onTask: () => {}
+                    })
+                )
+            )
+            await select('a')
+            const result = container.querySelector('[aria-label="Approval result for this round"]')!
+            expect(result.textContent).toContain('分批')
+            expect(result.textContent).not.toContain('加急')
+            expect(result.textContent).toContain('Next step: b')
+            expect(result.textContent).toContain('View paths not taken (1)')
+            const success = runtime === 'succeeded'
+            expect(result.textContent?.includes('Receipt recorded')).toBe(success)
+            if (!success) expect(result.textContent).toContain('Blocked · Failed')
+            const action = [...result.querySelectorAll('button')].find(
+                (btn) => btn.textContent === (success ? 'View receipt' : 'View step details')
+            )!
+            await act(async () => action.click())
+            expect(title()).toBe('u')
+            const tab = container.querySelector('[data-dialog] [role="tab"][aria-selected="true"]')
+            expect(tab?.textContent).toContain(success ? 'Evidence versions' : 'Overview')
+            const states = container.querySelector('[aria-label="Basic information"]')!
+            const values = [...states.querySelectorAll('dd')]
+            expect(values.map((dd) => dd.textContent)).toEqual(
+                success
+                    ? ['Completed', 'Execution succeeded', 'Ready', 'Selected path']
+                    : ['Failed', 'Failed', 'Blocked', 'Selected path']
+            )
+            expect(values.every((dd) => dd.querySelector('svg[aria-hidden="true"]'))).toBe(true)
+            expect(values[0].querySelector(success ? '.text-success' : '.text-destructive')).not.toBeNull()
+            expect(values[2].querySelector(success ? '.text-info' : '.text-warning')).not.toBeNull()
+        }
+    )
+
+    it('keeps undecided paths visible before approval', async () => {
+        await select('a')
+        const result = container.querySelector('[aria-label="Approval paths"]')!
+        expect(result.textContent).toContain('加急 / 分批')
+        expect(result.textContent).toContain('退回')
+        expect(result.textContent).not.toContain('Receipt recorded')
+        expect(result.textContent).not.toContain('View paths not taken')
+    })
 
     it('passes exact focus for a provider projection without a native node workbench', async () => {
         const saved = await readPipeline('order')

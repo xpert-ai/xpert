@@ -40,6 +40,7 @@ import { ExecutionTimeline } from './timeline'
 import { PipelineLifecycle } from './lifecycle'
 import { PipelineConfiguration } from './configuration'
 import { ProviderTemplateDialog } from './provider-template'
+import type { NodeDetailTab } from './approval-result'
 import { openProjectWorkspace } from './navigation'
 
 export function PipelineView({
@@ -66,8 +67,12 @@ export function PipelineView({
         [roundNext, setRoundNext] = useState<string | null>(null)
     const [mode, setMode] = useState<'stage' | 'time'>(initialFocus.pipelineMode ?? 'stage'),
         [lane, setLane] = useState(initialFocus.pipelineLane ?? '')
-    const [selected, setSelected] = useState<string | null>(initialFocus.pipelineNodeId ?? null),
-        [error, setError] = useState<string | null>(null)
+    const [{ id: selected, tab: initialNodeTab }, setNodeDetail] = useState<{ id: string | null; tab: NodeDetailTab }>({
+        id: initialFocus.pipelineNodeId ?? null,
+        tab: 'overview'
+    })
+    const setSelected = (id: string | null, tab: NodeDetailTab = 'overview') => setNodeDetail({ id, tab })
+    const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false),
         [loaded, setLoaded] = useState(false),
         [now, setNow] = useState(Date.now())
@@ -573,6 +578,7 @@ export function PipelineView({
                     node={node}
                     approvalSteps={stageMap?.steps.get(node.id)}
                     openNode={setSelected}
+                    initialTab={initialNodeTab}
                     locale={locale}
                     projectId={projectId}
                     t={t}
