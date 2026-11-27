@@ -37,6 +37,7 @@ async function mount(
   }
   const i18n = { t: (key) => key, useLocale: () => 'en', setLocale() {}, localizeValidation() {}, clearValidation() {} }
   const imports = {
+    './window-history': require('../src/window-history.ts'),
     react: React,
     'react/jsx-runtime': require('react/jsx-runtime'),
     './i18n': i18n,
@@ -453,3 +454,66 @@ for (const projectId of [null, 'project'])
     assert.equal(view.chat.initialThread, thread)
     assert.deepEqual(saved.get(scope()), previous)
   })
+
+test('execution navigation restores the source thread and pipeline, forwards to the same delegated thread, and branches', async (t) => {
+  const { view } = await mount(t)
+  view.listWorkspaces = () => [{ id: 'b', name: 'Orders', canWrite: true }]
+  await React.act(() => view.sidebar.retryWorkspaces())
+  await React.act(() => view.sidebar.onWorkspace('b'))
+  const source = { botId: 'b', threadId: 'previous-thread' }
+  const destination = {
+    botId: 'b',
+    threadId: 'engineering-thread',
+    conversation: {
+      assistantId: 'a',
+      conversationId: 'engineering-conversation',
+      projectId: 'project'
+    }
+  }
+  const pipeline = {
+    assistantId: 'b',
+    organizationId: 'org',
+    projectId: 'project',
+    viewKey: 'platform.project-tasks__timeline',
+    parameters: {
+      initialTab: 'pipeline',
+      pipelineInstanceId: 'instance',
+      pipelineRoundId: 'round-1',
+      pipelineNodeId: 'engineering',
+      pipelineReturn: 'canvas',
+      pipelineScale: 0.75,
+      scrollLeft: 150
+    },
+    restoreLayout: true
+  }
+  await React.act(() => {
+    view.chat.onNavigateSession(source, destination, pipeline)
+    view.chat.onSessionChange(destination)
+  })
+  assert.equal(view.sidebar.workspaceId, '')
+  assert.equal(view.sidebar.selected, 'a')
+  assert.equal(view.sidebar.canGoBack, true)
+  await React.act(() => view.sidebar.onNavigate(-1))
+  assert.equal(view.sidebar.workspaceId, 'b')
+  assert.equal(view.sidebar.selected, 'b')
+  assert.equal(view.chat.initialThread, source.threadId)
+  const visitId = view.chat.initialWorkbench.requestId
+  assert.deepEqual({ ...view.chat.initialWorkbench.parameters }, { ...pipeline.parameters, historyVisit: visitId })
+  await React.act(() => view.chat.onHistoryUpdate(visitId, { pipelineScale: 0.85, scrollLeft: 240 }))
+  assert.equal(view.sidebar.canGoForward, true)
+  assert.equal(view.chat.initialWorkbench.restoreLayout, true)
+  assert.equal(view.sidebar.canGoBack, false)
+  await React.act(() => view.sidebar.onNavigate(1))
+  assert.equal(view.sidebar.selected, 'a')
+  assert.equal(view.chat.initialThread, destination.threadId)
+  assert.deepEqual(view.chat.initialVoice, destination.conversation)
+  assert.equal(view.chat.initialWorkbench, null)
+  await React.act(() => view.sidebar.onNavigate(-1))
+  assert.equal(view.chat.initialWorkbench.parameters.pipelineScale, 0.85)
+  assert.equal(view.chat.initialWorkbench.parameters.scrollLeft, 240)
+  await React.act(() => view.chat.onHistoryUpdate(visitId, { scrollLeft: 0 }))
+  await React.act(() => view.sidebar.onSelect('a', 'another-thread'))
+  assert.equal(view.sidebar.canGoForward, false)
+  await React.act(() => view.sidebar.onOrganization('other-org'))
+  assert.equal(view.sidebar.canGoBack, false)
+})

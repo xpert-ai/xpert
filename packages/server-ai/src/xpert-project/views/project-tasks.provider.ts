@@ -95,7 +95,13 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 clientCommands: [
                     { key: 'workbench.navigation.open', label: text('Open execution', '打开执行') },
                     ...(agent
-                        ? [{ key: 'assistant.context.set', label: text('Set pipeline context', '设置流水线上下文') }]
+                        ? [
+                              { key: 'assistant.context.set', label: text('Set pipeline context', '设置流水线上下文') },
+                              {
+                                  key: 'project.pipeline.history.update',
+                                  label: text('Remember pipeline position', '记住流水线浏览位置')
+                              }
+                          ]
                         : [])
                 ],
                 actions: [

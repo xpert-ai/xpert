@@ -12,6 +12,10 @@ export const taskViewStateSchema = z.object({
     scrollLeft: z.number().finite().min(0).optional(),
     scrollTop: z.number().finite().min(0).optional()
 })
+export const taskViewEntrySchema = taskViewStateSchema.extend({
+    pipelineNodeId: z.string().uuid().optional(),
+    pipelineReturn: z.enum(['canvas', 'detail']).optional()
+})
 export type TaskViewState = z.infer<typeof taskViewStateSchema>
 export function restoreTaskView(
     saved: unknown,
@@ -20,8 +24,13 @@ export function restoreTaskView(
         pipelineInstanceId?: string
         pipelineRoundId?: string
         pipelineNodeId?: string
+        pipelineReturn?: 'canvas' | 'detail'
     }
 ): TaskViewState {
+    if (parameters?.pipelineReturn) {
+        const snapshot = taskViewStateSchema.safeParse(parameters)
+        if (snapshot.success) return snapshot.data
+    }
     const state = taskViewStateSchema.safeParse(saved)
     const restored = state.success ? state.data : {}
     const explicit = parameters?.pipelineInstanceId || parameters?.pipelineRoundId || parameters?.pipelineNodeId

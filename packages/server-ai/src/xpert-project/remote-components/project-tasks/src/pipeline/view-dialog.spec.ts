@@ -89,7 +89,10 @@ jest.mock('@xpert-ai/shadcn-ui', () => {
 })
 jest.mock('./bridge', () => ({ readPipeline: jest.fn(), readPipelineRounds: jest.fn(), listPipelines: jest.fn() }))
 jest.mock('./navigation', () => ({ openProjectWorkspace: jest.fn() }))
-jest.mock('../execution-navigation', () => ({ openTaskExecution: jest.fn() }))
+jest.mock('../execution-navigation', () => ({
+    ...jest.requireActual('../execution-navigation'),
+    openTaskExecution: jest.fn()
+}))
 jest.mock('./context', () => ({ usePipelineContext: () => undefined }))
 jest.mock('../view-visibility', () => ({ useViewVisible: () => true }))
 jest.mock('./node-diagnostics', () => ({ NodeDiagnostics: () => null }))

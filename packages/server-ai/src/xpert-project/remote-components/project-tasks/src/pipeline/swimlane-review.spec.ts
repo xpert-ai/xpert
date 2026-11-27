@@ -7,8 +7,11 @@ import { pipelineTexts } from './i18n'
 import type { PipelineGraph } from './bridge'
 import { openTaskExecution } from '../execution-navigation'
 
-jest.mock('../bridge', () => ({ saveTaskViewState: jest.fn() }))
-jest.mock('../execution-navigation', () => ({ openTaskExecution: jest.fn() }))
+jest.mock('../bridge', () => ({ saveTaskViewState: jest.fn(), getTaskViewState: () => ({ pipelineScale: 0.75 }) }))
+jest.mock('../execution-navigation', () => ({
+    ...jest.requireActual('../execution-navigation'),
+    openTaskExecution: jest.fn()
+}))
 jest.mock('../../../../../shared/coding-tools/coding-tool-icon', () => ({ CodingToolIcon: () => null }))
 jest.mock('@xpert-ai/shadcn-ui', () => {
     const React = jest.requireActual<typeof import('react')>('react')
@@ -32,7 +35,8 @@ it('renders configured labels/icons and inline controls while keeping node and l
         runtime: 'succeeded'
     }
     const graph = {
-        instance: { title: 'Neutral flow' },
+        roundId: 'round-at-click',
+        instance: { id: 'instance-at-click', title: 'Neutral flow' },
         round: { sequence: 3 },
         definition: {
             lanes: [{ key: 'role', label: 'Review role', roleKey: 'reviewer', order: 0 }],
@@ -128,7 +132,18 @@ it('renders configured labels/icons and inline controls while keeping node and l
         const dots = buttons.filter((button) => button.getAttribute('aria-label')?.includes('次执行'))
         expect(dots).toHaveLength(2) // One node dot and one deduplicated lane dot; no old-round or sibling dot.
         await act(async () => dots[1].click())
-        expect(openTaskExecution).toHaveBeenCalledWith('current', expect.any(String))
+        expect(openTaskExecution).toHaveBeenCalledWith(
+            'current',
+            expect.any(String),
+            'execution',
+            expect.objectContaining({
+                pipelineReturn: 'canvas',
+                pipelineRoundId: 'round-at-click',
+                pipelineInstanceId: 'instance-at-click',
+                pipelineScale: 0.75,
+                pipelineNodeId: expect.any(String)
+            })
+        )
         expect(select).not.toHaveBeenCalled()
         await act(async () => check.click())
         expect(select).toHaveBeenCalledWith(graph.nodes[0])

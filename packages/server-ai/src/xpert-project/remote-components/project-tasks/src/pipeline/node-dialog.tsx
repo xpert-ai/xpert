@@ -28,7 +28,7 @@ import {
     TabsContent
 } from '@xpert-ai/shadcn-ui'
 import type { Graph, Node } from '../bridge'
-import { openTaskExecution } from '../execution-navigation'
+import { openTaskExecution, pipelineReturnPosition } from '../execution-navigation'
 import type { PipelineGraph, PipelineNode } from './bridge'
 import type { PipelineTexts } from './i18n'
 import { NodePresentation } from './node-presentation'
@@ -258,9 +258,12 @@ export function PipelineNodeDialog({
                                                 className="shrink-0"
                                                 disabled={!attempt.invocationId && !attempt.agentExecutionId}
                                                 onClick={() =>
-                                                    void openTaskExecution(attempt.id, t.navigationError).catch(() =>
-                                                        setError(t.navigationError)
-                                                    )
+                                                    void openTaskExecution(
+                                                        attempt.id,
+                                                        t.navigationError,
+                                                        'execution',
+                                                        pipelineReturnPosition(graph, attempt.id, node.id, true)
+                                                    ).catch(() => setError(t.navigationError))
                                                 }
                                             >
                                                 {t.openExecution}

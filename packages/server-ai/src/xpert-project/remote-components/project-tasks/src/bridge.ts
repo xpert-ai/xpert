@@ -1,4 +1,4 @@
-import { restoreTaskView, type TaskViewState } from './view-state'
+import { taskViewEntrySchema, restoreTaskView, type TaskViewState } from './view-state'
 import { setViewVisible } from './view-visibility'
 import { viewContextEventSchema } from '../../../../view-extension/remote-context'
 import { z } from 'zod'
@@ -24,12 +24,10 @@ const envelope = z
         viewState: z.unknown().optional(),
         initialQuery: z
             .object({
-                parameters: z
-                    .object({
-                        pipelineInstanceId: z.string().uuid().optional(),
-                        pipelineRoundId: z.string().uuid().optional(),
-                        pipelineNodeId: z.string().uuid().optional(),
+                parameters: taskViewEntrySchema
+                    .extend({
                         initialTab: z.string().optional(),
+                        historyVisit: z.string().max(64).optional(),
                         configure: z.union([z.boolean(), z.string()]).optional()
                     })
                     .optional()
@@ -56,11 +54,28 @@ export function send(type: string, body: object = {}) {
 }
 export interface PipelineFocus extends TaskViewState {
     pipelineNodeId?: string
+    pipelineReturn?: 'canvas' | 'detail'
 }
 let currentViewState: TaskViewState = {}
+let historyVisit: string | undefined
+let scheduledHistoryUpdate: number | undefined
+function resetHistoryVisit(visit?: string) {
+    if (scheduledHistoryUpdate !== undefined) cancelAnimationFrame(scheduledHistoryUpdate)
+    scheduledHistoryUpdate = undefined
+    historyVisit = visit
+}
 export const getTaskViewState = () => ({ ...currentViewState })
 export function saveTaskViewState(patch: TaskViewState) {
     currentViewState = { ...currentViewState, ...patch }
+    if (historyVisit && scheduledHistoryUpdate === undefined) {
+        scheduledHistoryUpdate = requestAnimationFrame(() => {
+            scheduledHistoryUpdate = undefined
+            void request('invokeClientCommand', {
+                commandKey: 'project.pipeline.history.update',
+                payload: { visit: historyVisit, parameters: getTaskViewState() }
+            }).catch(() => undefined)
+        })
+    }
     send('saveViewState', {
         state: Object.fromEntries(Object.entries(currentViewState).filter(([, value]) => value !== undefined))
     })
@@ -90,12 +105,18 @@ export function connect(
             document.documentElement.lang = message.locale ?? 'en-US'
             instanceId = message.instanceId
             setViewVisible(message.visible ?? true)
-            currentViewState = restoreTaskView(message.viewState, message.initialQuery?.parameters)
+            const parameters = message.initialQuery?.parameters
+            resetHistoryVisit(parameters?.historyVisit)
+            currentViewState = restoreTaskView(message.viewState, parameters)
             onReady(message.locale ?? 'en-US', {
                 pipeline: currentViewState.initialTab === 'pipeline',
                 tab: currentViewState.initialTab,
                 configure: message.initialQuery?.parameters?.configure === true,
-                focus: { ...currentViewState, pipelineNodeId: message.initialQuery?.parameters?.pipelineNodeId }
+                focus: {
+                    ...currentViewState,
+                    pipelineNodeId: parameters?.pipelineNodeId,
+                    pipelineReturn: parameters?.pipelineReturn
+                }
             })
             return
         }
@@ -107,6 +128,7 @@ export function connect(
             const context = viewContextEventSchema.safeParse(message.event)
             if (context.success && context.data.data.revision > (scopeRevision ?? -1)) {
                 scopeRevision = context.data.data.revision
+                resetHistoryVisit()
                 contextChanged()
             }
             return
@@ -122,6 +144,7 @@ export function connect(
     window.addEventListener('message', listener)
     send('ready')
     return () => {
+        resetHistoryVisit()
         setViewVisible(false)
         window.removeEventListener('message', listener)
         pending.forEach((item) => {

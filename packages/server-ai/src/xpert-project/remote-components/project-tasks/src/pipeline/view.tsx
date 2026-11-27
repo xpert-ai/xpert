@@ -68,8 +68,8 @@ export function PipelineView({
     const [mode, setMode] = useState<'stage' | 'time'>(initialFocus.pipelineMode ?? 'stage'),
         [lane, setLane] = useState(initialFocus.pipelineLane ?? '')
     const [{ id: selected, tab: initialNodeTab }, setNodeDetail] = useState<{ id: string | null; tab: NodeDetailTab }>({
-        id: initialFocus.pipelineNodeId ?? null,
-        tab: 'overview'
+        id: initialFocus.pipelineReturn === 'canvas' ? null : (initialFocus.pipelineNodeId ?? null),
+        tab: initialFocus.pipelineReturn === 'detail' ? 'attempts' : 'overview'
     })
     const setSelected = (id: string | null, tab: NodeDetailTab = 'overview') => setNodeDetail({ id, tab })
     const [error, setError] = useState<string | null>(null)
@@ -81,7 +81,9 @@ export function PipelineView({
     const [expandApprovalSteps, setExpandApprovalSteps] = useState(initialFocus.showApprovalSteps)
     const [onlyBlocked, setOnlyBlocked] = useState(initialFocus.onlyBlocked ?? false),
         [detailLane, setDetailLane] = useState('')
-    const [focusNode, setFocusNode] = useState<string | null>(null)
+    const [focusNode, setFocusNode] = useState<string | null>(
+        initialFocus.pipelineReturn === 'canvas' ? (initialFocus.pipelineNodeId ?? null) : null
+    )
     const stageMap = useMemo(() => graph && approvalStageMap(graph), [graph])
     // Older views can point to a service lane without an explicit expansion preference.
     const showApprovalSteps =

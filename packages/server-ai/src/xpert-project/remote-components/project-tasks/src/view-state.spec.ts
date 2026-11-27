@@ -44,3 +44,24 @@ it('rejects malformed state without preventing entry and never restores configur
     expect(restoreTaskView({ scrollLeft: -1 })).toEqual({})
     expect(restoreTaskView({ initialTab: 'pipeline', configure: true })).toEqual({ initialTab: 'pipeline' })
 })
+
+it('restores the clicked round and viewport even when the latest saved state belongs to another round', () => {
+    const snapshot = {
+        initialTab: 'pipeline' as const,
+        pipelineInstanceId: id,
+        pipelineRoundId: id,
+        pipelineNodeId: id,
+        pipelineReturn: 'canvas' as const,
+        pipelineScale: 0.75,
+        scrollLeft: 320,
+        scrollTop: 95
+    }
+    const state = restoreTaskView({ initialTab: 'all', pipelineScale: 1, scrollLeft: 0 }, snapshot)
+    expect(state).toMatchObject({
+        initialTab: 'pipeline',
+        pipelineRoundId: id,
+        pipelineScale: 0.75,
+        scrollLeft: 320,
+        scrollTop: 95
+    })
+})

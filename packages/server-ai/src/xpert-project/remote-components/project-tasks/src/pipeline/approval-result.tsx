@@ -3,7 +3,7 @@ import type { ApprovalStep } from './approval-steps'
 import type { PipelineTexts } from './i18n'
 import { NodeStateLabel } from './node-state-label'
 
-export type NodeDetailTab = 'overview' | 'evidence'
+export type NodeDetailTab = 'overview' | 'evidence' | 'attempts'
 
 export function ApprovalResult({
     steps,

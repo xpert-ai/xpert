@@ -35,7 +35,7 @@ export function PipelineViewport({
     useDragScroll(viewport)
     useLayoutEffect(() => {
         const element = viewport.current
-        if (element && !focusNode) {
+        if (element && (!focusNode || initialScroll?.pipelineReturn === 'canvas')) {
             element.scrollLeft = initialScroll?.scrollLeft ?? 0
             element.scrollTop = initialScroll?.scrollTop ?? 0
         }
