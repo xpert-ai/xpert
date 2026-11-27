@@ -88,6 +88,66 @@ describe('generic project task views', () => {
             expect.objectContaining({ task: entries[1], contextOnly: false })
         ])
     })
+    it('orders stages inside each instance and folds only that approval’s receipts', () => {
+        const intake = { key: 'intake', label: 'Intake', order: 0 }
+        const supply = { key: 'supply', label: 'Supply', order: 2 }
+        const order = { pipelineInstanceId: 'order-a', pipelineInstanceTitle: 'Order', pipelineStages: [supply] }
+        const entries = [
+            task('receipt', { ...order, pipelineApprovalTaskId: 'approve' }),
+            task('approve', order),
+            task('work', { ...order, pipelineStages: [intake] }),
+            task('other-order', { ...order, pipelineInstanceId: 'order-b' }),
+            task('shared', { ...order, pipelineStages: [supply, intake] }),
+            task('unplaced', { ...order, pipelineStages: undefined }),
+            task('ordinary'),
+            task('child', { parentTaskId: 'ordinary' }),
+            task('old', { ...order, pipelineDisposition: 'superseded' })
+        ]
+        const rows = (collapsed = new Set<string>(), filters = initialFilters) =>
+            buildRows(entries, filters, 'pipelineStage', collapsed, 'source')
+        const grouped = rows()
+        expect(grouped.filter((r) => r.type === 'group').map((r) => [r.section, r.value, r.count])).toEqual([
+            ['instance', 'Order', 5],
+            ['stage', 'Intake', 1],
+            ['stage', 'Supply', 2],
+            ['noStage', '', 1],
+            ['sharedStages', '', 1],
+            ['instance', 'Order', 1],
+            ['stage', 'Supply', 1],
+            ['noPipeline', '', 2]
+        ])
+        expect(grouped.filter((r) => r.type === 'task').map((r) => [r.task.id, r.depth])).toEqual([
+            ['work', 2],
+            ['approve', 2],
+            ['receipt', 3],
+            ['unplaced', 2],
+            ['shared', 2],
+            ['other-order', 2],
+            ['ordinary', 1],
+            ['child', 2]
+        ])
+        const firstSupply = grouped.find((r) => r.type === 'group' && r.value === 'Supply')
+        if (firstSupply?.type !== 'group') throw Error('missing stage')
+        expect(
+            rows(new Set([firstSupply.id]))
+                .filter((r) => r.type === 'task')
+                .map((r) => r.task.id)
+        ).toContain('other-order')
+        expect(
+            rows(new Set(['approve']))
+                .filter((r) => r.type === 'task')
+                .map((r) => r.task.id)
+        ).not.toContain('receipt')
+        expect(
+            rows(new Set(['approve']), { ...initialFilters, search: 'receipt' }).filter((r) => r.type === 'task')
+        ).toMatchObject([
+            { task: { id: 'approve' }, contextOnly: true },
+            { task: { id: 'receipt' }, depth: 3 }
+        ])
+        expect(
+            rows(new Set(), { ...initialFilters, includeInactive: true }).filter((r) => r.type === 'task')
+        ).toHaveLength(entries.length)
+    })
     it('uses actual runtime timestamps, never lease timestamps, for linked attempts', () => {
         const attempt = {
             id: 'attempt',

@@ -23,10 +23,43 @@ import { ProjectPipelineAssistantBridgeService } from '../pipeline-assistant-bri
 import { ProjectPipelineBindingsService } from '../../configuration/pipeline-bindings.service'
 import { ProjectPipelineCatalogService } from '../../configuration/pipeline-catalog.service'
 import { ProjectPipelineBindingEntity } from '../../persistence/pipeline.entity'
+import { readTaskPipelineInfo } from '../../queries/pipeline-task-disposition'
 import { pipelineTaskFacts } from '../../queries/pipeline-task-facts'
 import { managedPipelineFixture } from './pipeline-managed.fixture'
 
 export function registerManagedCases3(fixture: ReturnType<typeof managedPipelineFixture>) {
+    it('groups each receipt under its own round’s approval using the persisted template', async () => {
+        const config = fixture.humanGateConfiguration()
+        if (config.template.executionAuthority !== 'platform') throw Error('Expected platform template')
+        const receipt = config.template.nodes.find((node) => node.key === 'consume')
+        if (receipt?.kind !== 'work') throw Error('Expected receipt')
+        receipt.presentation = { foldIntoApproval: 'gate' }
+        const { bindingId } = await fixture.start.configure(fixture.context, {
+            requestId: randomUUID(),
+            configuration: config
+        })
+        const first = await fixture.start.start(fixture.context, {
+            bindingId,
+            objectKey: 'document',
+            triggerKey: 'first',
+            title: 'Order'
+        })
+        fixture.subjectVersion = '2'
+        await fixture.rounds.next(fixture.context, await fixture.commandInput(first.instanceId))
+        const scope = { projectId: fixture.context.projectId }
+        const tasks = await fixture.db.getRepository(XpertProjectTask).findBy(scope)
+        const nodes = await fixture.db.getRepository(ProjectPipelineNodeEntity).findBy(scope)
+        const info = await readTaskPipelineInfo(fixture.db.manager, fixture.context, tasks)
+        const receipts = nodes.filter((node) => node.nodeKey === 'consume')
+        expect(receipts).toHaveLength(2)
+        for (const node of receipts) {
+            const gate = nodes.find((item) => item.nodeKey === 'gate' && item.roundId === node.roundId)
+            expect(info.placement.get(node.taskIds[0])).toEqual({
+                pipelineStages: config.template.stages,
+                pipelineApprovalTaskId: gate!.taskIds[0]
+            })
+        }
+    })
     it('executes a Project-bound Assistant with its own account while retaining the root business actor', async () => {
         await fixture.launchAssistant()
         const [operation] = await fixture.operations()

@@ -9,21 +9,16 @@ import type { ProjectTaskContext } from '@xpert-ai/plugin-sdk'
 import type { XpertProjectTask } from '../../entities/project-task.entity'
 import type { XpertProjectTaskExecution } from '../../entities/project-task-execution.entity'
 import { projectionScope } from '../../services/task-projection/project-task-projection.writer'
-import {
-    ProjectPipelineDefinitionEntity,
-    ProjectPipelineNodeEntity,
-    ProjectPipelineOperationEntity,
-    ProjectPipelineRoundEntity,
-    ProjectPipelineRunEntity,
-    ProjectPipelineTaskLinkEntity
-} from '../persistence/pipeline.entity'
+import { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
+import { readPipelineTaskOwnership, type PipelineTaskOwnership } from './pipeline-task-ownership'
 
 /** Read immutable run bindings and recorded service receipts, never infer execution from business completion. */
 export async function pipelineTaskFacts(
     manager: EntityManager,
     context: ProjectTaskContext,
     tasks: readonly XpertProjectTask[],
-    attempts: readonly XpertProjectTaskExecution[]
+    attempts: readonly XpertProjectTaskExecution[],
+    ownership?: PipelineTaskOwnership
 ) {
     const assignees = new Map<string, string>()
     const kinds = new Map<string, 'initial' | 'technical_retry'>()
@@ -40,40 +35,38 @@ export async function pipelineTaskFacts(
     const managed = tasks.filter((task) => task.controlKind === 'pipeline' && task.pipelineInstanceId)
     if (!managed.length) return { assignees, services, kinds }
     const scope = projectionScope(context)
-    const links = await manager.find(ProjectPipelineTaskLinkEntity, {
-        where: { ...scope, taskId: In(managed.map((task) => task.id)), relation: 'primary' }
-    })
+    const { links, nodes, rounds, runs, definitions } =
+        ownership ?? (await readPipelineTaskOwnership(manager, context, managed))
     if (!links.length) return { assignees, services, kinds }
-    const nodes = await manager.find(ProjectPipelineNodeEntity, {
-        where: { ...scope, id: In(links.map((link) => link.nodeInstanceId)) }
-    })
-    const rounds = await manager.find(ProjectPipelineRoundEntity, {
-        where: { ...scope, id: In(nodes.map((node) => node.roundId)) }
-    })
-    const runs = await manager.find(ProjectPipelineRunEntity, {
-        where: { ...scope, id: In(rounds.map((round) => round.runId)) }
-    })
-    const definitions = await manager.find(ProjectPipelineDefinitionEntity, {
-        where: { ...scope, id: In(runs.map((run) => run.definitionId)) }
-    })
+    const nodesById = new Map(nodes.map((node) => [node.id, node]))
+    const primaryNode = new Map<string, string>()
+    for (const link of links) {
+        if (!primaryNode.has(link.taskId)) primaryNode.set(link.taskId, link.nodeInstanceId)
+    }
+    const runsById = new Map(runs.map((run) => [run.id, run]))
+    const runByRound = new Map(rounds.map((round) => [round.id, runsById.get(round.runId)]))
+    const definitionsById = new Map(definitions.map((row) => [row.id, row.definition]))
+    const managedInstances = new Set(managed.map((task) => task.pipelineInstanceId))
     const configs = new Map(
-        runs.map((run) => [
-            run.id,
-            projectPipelineConfigurationSchema.parse({
-                schemaVersion: 1,
-                template: definitions.find((definition) => definition.id === run.definitionId)?.definition,
-                binding: run.bindingSnapshot
-            })
-        ])
+        runs
+            .filter((run) => managedInstances.has(run.instanceId))
+            .map((run) => [
+                run.id,
+                projectPipelineConfigurationSchema.parse({
+                    schemaVersion: 1,
+                    template: definitionsById.get(run.definitionId),
+                    binding: run.bindingSnapshot
+                })
+            ])
     )
     const serviceNodes = new Map<string, string>()
     const managedNodes = new Map<string, string>()
     for (const task of managed) {
-        const node = nodes.find((node) => node.id === links.find((link) => link.taskId === task.id)?.nodeInstanceId)
-        const round = rounds.find((round) => round.id === node?.roundId)
-        const run = runs.find((run) => run.id === round?.runId && run.instanceId === task.pipelineInstanceId)
-        const config = run && configs.get(run.id)
-        if (!node || config?.template.executionAuthority !== 'platform') continue
+        const node = nodesById.get(primaryNode.get(task.id))
+        const run = node && runByRound.get(node.roundId)
+        if (!run || run.instanceId !== task.pipelineInstanceId) continue
+        const config = configs.get(run.id)
+        if (config?.template.executionAuthority !== 'platform') continue
         const spec = config.template.nodes.find((spec) => spec.key === node.nodeKey)
         if (spec?.kind === 'work') managedNodes.set(task.id, node.id)
         const executor = spec?.kind === 'work' ? config.binding.executorBindings?.[spec.executorSlot] : undefined

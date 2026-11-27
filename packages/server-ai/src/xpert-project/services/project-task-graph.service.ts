@@ -42,6 +42,7 @@ import { avatarForChat } from '../../shared/avatar'
 import { registeredProjectTaskTypes } from './project-task-types'
 import { ProjectPipelineTaskLinkEntity } from '../pipeline/persistence/pipeline.entity'
 import { AgentInvocationEntity, AgentRuntimeBindingEntity } from '../../agent-invocation/invocation.entity'
+import { readPipelineTaskOwnership } from '../pipeline/queries/pipeline-task-ownership'
 import { pipelineTaskFacts } from '../pipeline/queries/pipeline-task-facts'
 import { readTaskPipelineInfo } from '../pipeline/queries/pipeline-task-disposition'
 
@@ -176,8 +177,9 @@ export class ProjectTaskGraphService {
             ...(options.page ? { take: options.page.limit + 1 } : {}),
             order: options.page ? { createdAt: 'DESC', id: 'DESC' } : { startedAt: 'ASC', attempt: 'ASC' }
         })
-        const pipelineFacts = await pipelineTaskFacts(manager, context, rows, storedExecutions)
-        const { instancesById, dispositions } = await readTaskPipelineInfo(manager, context, rows)
+        const ownership = await readPipelineTaskOwnership(manager, context, rows)
+        const pipelineFacts = await pipelineTaskFacts(manager, context, rows, storedExecutions, ownership)
+        const { instancesById, dispositions, placement } = await readTaskPipelineInfo(manager, context, rows, ownership)
         for (const row of rows) row.assigneeXpertId ??= pipelineFacts.assignees.get(row.id)
         const executions = await observeProjectTaskInvocations(
             manager,
@@ -277,6 +279,7 @@ export class ProjectTaskGraphService {
             const assistant = assistants.get(node.assigneeXpertId)
             return {
                 ...node,
+                ...placement.get(node.id),
                 pipelineInstanceTitle: instancesById.get(node.pipelineInstanceId)?.title,
                 pipelineDisposition: dispositions.get(node.id) ?? node.pipelineDisposition,
                 presentation: typeRegistrations.get(node.providerKey)?.get(node.taskType) ?? null,

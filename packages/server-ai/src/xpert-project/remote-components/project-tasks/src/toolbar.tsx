@@ -87,22 +87,25 @@ export function Toolbar({
     }, [])
     const wide = width >= (timeline ? 108 : 66)
     const showTimeline = width >= 44
-    const hierarchical = view === 'tree' || (view !== 'board' && grouping === 'hierarchy')
-    const groups: Array<{ value: Grouping; label: string }> = [
+    const hierarchical = view !== 'board' && (grouping === 'hierarchy' || grouping === 'pipelineStage')
+    const choices: Array<{ value: Grouping; label: string }> = [
         { value: 'hierarchy', label: t.hierarchy },
+        { value: 'pipelineStage', label: t.pipelineStage },
         { value: 'none', label: t.none },
         { value: 'status', label: t.status },
         { value: 'assignee', label: t.assignee },
         { value: 'kind', label: t.kind }
     ]
+    const groups =
+        view === 'tree' ? choices.filter(({ value }) => value === 'hierarchy' || value === 'pipelineStage') : choices
     const sorts: Array<{ value: Sort; label: string }> = [
         { value: 'source', label: t.sourceOrder },
         { value: 'title', label: t.titleOrder },
         { value: 'start', label: t.startOrder }
     ]
     const changeGrouping = (value: string) => {
-        if (value === 'hierarchy' || value === 'none' || value === 'status' || value === 'assignee' || value === 'kind')
-            setGrouping(value)
+        const choice = groups.find((item) => item.value === value)
+        if (choice) setGrouping(choice.value)
     }
     const changeSort = (value: string) => {
         if (value === 'source' || value === 'title' || value === 'start') setSort(value)
@@ -255,8 +258,7 @@ export function Toolbar({
                     {view !== 'board' && (
                         <Choice
                             label={t.grouping}
-                            value={view === 'tree' ? 'hierarchy' : grouping}
-                            disabled={view === 'tree'}
+                            value={grouping}
                             options={groups.map(({ value, label }) => ({ value, label: `${t.grouping}: ${label}` }))}
                             onChange={changeGrouping}
                         />
@@ -297,12 +299,8 @@ export function Toolbar({
                     <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1rem)]">
                         {view !== 'board' && (
                             <DropdownMenuSub>
-                                <DropdownMenuSubTrigger disabled={view === 'tree'}>
-                                    {t.grouping}:{' '}
-                                    {
-                                        groups.find((item) => item.value === (view === 'tree' ? 'hierarchy' : grouping))
-                                            ?.label
-                                    }
+                                <DropdownMenuSubTrigger>
+                                    {t.grouping}: {groups.find((item) => item.value === grouping)?.label}
                                 </DropdownMenuSubTrigger>
                                 <DropdownMenuSubContent>
                                     <DropdownMenuRadioGroup value={grouping} onValueChange={changeGrouping}>

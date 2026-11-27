@@ -2,7 +2,11 @@ import { restoreTaskView, type TaskViewState } from './view-state'
 import { setViewVisible } from './view-visibility'
 import { viewContextEventSchema } from '../../../../view-extension/remote-context'
 import { z } from 'zod'
-import { PROJECT_TASK_ICON_NAMES, projectTaskExecutionPurposeSchema } from '@xpert-ai/contracts'
+import {
+    PROJECT_TASK_ICON_NAMES,
+    projectTaskExecutionPurposeSchema,
+    projectPipelineStageSchema
+} from '@xpert-ai/contracts'
 import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
 
 const envelope = z
@@ -142,6 +146,8 @@ export const nodeSchema = z.object({
     controlKind: z.enum(['ordinary', 'provider', 'pipeline']).optional(),
     pipelineInstanceId: z.string().nullable().optional(),
     pipelineInstanceTitle: z.string().optional(),
+    pipelineStages: z.array(projectPipelineStageSchema).optional(),
+    pipelineApprovalTaskId: z.string().optional(),
     pipelineDisposition: z.enum(['active', 'removed', 'excluded', 'superseded']).nullable().optional(),
     executionCount: z.number().int().nonnegative().optional(),
     executionVersion: z.string().optional(),

@@ -100,6 +100,118 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
   }
 })
 
+test('groups tasks by pipeline stage from the compact menu in Gantt, tree and list', async () => {
+  const state = structuredClone(config.state)
+  const instance = { pipelineInstanceId: state.pipeline.instance.id, pipelineInstanceTitle: '订单 1201' }
+  const stages = [
+    { key: 'intake', label: '接单', order: 0 },
+    { key: 'supply', label: '采购', order: 10 }
+  ]
+  const task = (id, title, stage, fields = {}) => ({
+    ...state.graph.tasks[0],
+    ...instance,
+    id,
+    title,
+    parentTaskId: null,
+    predecessorIds: [],
+    pipelineStages: [stages[stage]],
+    ...fields
+  })
+  state.graph.tasks = [
+    task('receipt', '记录人工决定与回执', 1, { pipelineApprovalTaskId: 'gate' }),
+    task('gate', '采购负责人确认供应', 1),
+    task('check', '提取合同要求', 0)
+  ]
+  const preview = await startRemoteViewPreview({ ...config, state, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 760, height: 850 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    for (const name of ['甘特图', '任务树', '全部任务']) {
+      await frame.getByRole('tab', { name, exact: true }).click()
+      await frame.getByRole('button', { name: '更多操作' }).click()
+      await frame.getByRole('menuitem', { name: /分组/ }).press('ArrowRight')
+      await frame.getByRole('menuitemradio', { name: '按流水线阶段分组' }).click()
+      await expect(frame.getByTitle('接单', { exact: true })).toBeVisible()
+      const stage = frame.getByTitle('采购', { exact: true })
+      await stage.click()
+      await expect(frame.getByRole('button', { name: '记录人工决定与回执', exact: true })).toHaveCount(0)
+      await stage.click()
+      await expect(frame.getByRole('button', { name: '记录人工决定与回执', exact: true })).toBeVisible()
+      await expect(frame.locator('footer')).toContainText('3 / 3')
+    }
+    await page.setViewportSize({ width: 2200, height: 900 })
+    await frame.getByRole('tab', { name: '甘特图', exact: true }).click()
+    const groupBy = frame.getByRole('combobox', { name: '分组', exact: true })
+    await groupBy.click()
+    await frame.getByRole('option', { name: /任务层级/ }).click()
+    await expect(frame.getByTitle('采购', { exact: true })).toHaveCount(0)
+    await groupBy.click()
+    await frame.getByRole('option', { name: /按流水线阶段分组/ }).click()
+    await expect(frame.getByTitle('采购', { exact: true })).toBeVisible()
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('preserves task collapse behavior across grouping and filtering', async (t) => {
+  const state = structuredClone(config.state)
+  for (const task of state.graph.tasks) {
+    task.pipelineInstanceId = state.pipeline.instance.id
+    task.pipelineInstanceTitle = '知识库升级'
+    task.pipelineStages = [{ key: 'prepare', label: '准备阶段', order: 0 }]
+  }
+  const preview = await startRemoteViewPreview({ ...config, state, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 2000, height: 900 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const button = (name) => frame.getByRole('button', { name, exact: true })
+    const chooseGrouping = async (name) => {
+      await frame.getByRole('combobox', { name: '分组', exact: true }).click()
+      await frame.getByRole('option', { name: new RegExp(name) }).click()
+    }
+    await frame.getByRole('tab', { name: '任务树', exact: true }).click()
+
+    await t.test('keeps hierarchy and pipeline-stage collapse independent in both directions', async () => {
+      await button('折叠 资料整理').click()
+      await chooseGrouping('按流水线阶段分组')
+      await button('展开全部').click()
+      await expect(button('导入服务文档')).toBeVisible()
+      const stage = frame.getByTitle('准备阶段', { exact: true })
+      await stage.click()
+      await chooseGrouping('任务层级')
+      await expect(button('导入服务文档')).toHaveCount(0)
+      await button('展开全部').click()
+      await expect(button('导入服务文档')).toBeVisible()
+      await chooseGrouping('按流水线阶段分组')
+      await expect(stage).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    await t.test('collapses the entire task hierarchy when a search hides other branches', async () => {
+      await chooseGrouping('任务层级')
+      await button('展开全部').click()
+      const search = frame.getByRole('textbox', { name: /搜索任务/ })
+      await expect(button('规划知识分类')).toBeVisible()
+      await search.fill('资料整理')
+      await expect(button('知识内容编排')).toHaveCount(0)
+      await button('折叠全部').click()
+      await search.fill('')
+      await expect(button('展开 资料整理')).toBeVisible()
+      await expect(button('展开 知识内容编排')).toBeVisible()
+      await expect(button('规划知识分类')).toHaveCount(0)
+      await button('展开 知识内容编排').click()
+      await expect(button('规划知识分类')).toBeVisible()
+    })
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
 test('a pending human decision appears above node details and requires an explicit submission', async () => {
   await mkdir(output, { recursive: true })
   const browser = await chromium.launch({ headless: true })

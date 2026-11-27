@@ -1,6 +1,6 @@
 import { useExecutionRows, useVisibleBoardTasks } from './execution-data'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { GitBranch, MessageSquare, CalendarClock } from 'lucide-react'
+import { GitBranch, MessageSquare, CalendarClock, ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@xpert-ai/shadcn-ui'
 import type { Graph, Node } from './bridge'
 import type { Fields } from './toolbar'
@@ -45,7 +45,8 @@ export function useVirtualRows(length: number, rowHeight = TASK_ROW_HEIGHT) {
         }
     }
 }
-export function groupLabel(row: Extract<Row, { type: 'group' }>, grouping: Grouping, graph: Graph, t: Texts) {
+function groupLabel(row: Extract<Row, { type: 'group' }>, grouping: Grouping, graph: Graph, t: Texts) {
+    if (row.section) return row.section === 'instance' || row.section === 'stage' ? row.value : t[row.section]
     if (grouping === 'status')
         return statuses.includes(row.value as Node['status']) ? t[row.value as Node['status']] : row.value
     if (grouping === 'kind') return row.value === 'task' ? t.task : row.value === 'summary' ? t.summary : t.milestone
@@ -65,6 +66,40 @@ export interface ViewProps {
     grouping: Grouping
     columns: TaskColumns
     onError: (message: string) => void
+}
+export function TaskGroupHeading({
+    row,
+    graph,
+    grouping,
+    t,
+    collapsed,
+    toggle
+}: Pick<ViewProps, 'graph' | 'grouping' | 't' | 'collapsed' | 'toggle'> & { row: Extract<Row, { type: 'group' }> }) {
+    const label = groupLabel(row, grouping, graph, t)
+    const content = (
+        <>
+            <span className="truncate">{label}</span>
+            <span className="text-xs font-normal text-muted-foreground">{row.count}</span>
+        </>
+    )
+    if (!row.section) return <span className="flex items-center gap-2">{content}</span>
+    return (
+        <button
+            type="button"
+            aria-expanded={!collapsed.has(row.id)}
+            onClick={() => toggle(row.id)}
+            title={label}
+            className="flex min-w-0 items-center gap-2 rounded py-1 text-left hover:underline focus-visible:outline-ring"
+            style={{ marginLeft: (row.depth ?? 0) * 16 }}
+        >
+            {collapsed.has(row.id) ? (
+                <ChevronRight className="size-4 shrink-0" />
+            ) : (
+                <ChevronDown className="size-4 shrink-0" />
+            )}
+            {content}
+        </button>
+    )
 }
 export function TaskTable({
     graph: indexGraph,
@@ -129,8 +164,14 @@ export function TaskTable({
                             className="flex items-center gap-2 border-b bg-muted/30 px-3 text-sm font-semibold"
                             style={{ height: TASK_ROW_HEIGHT }}
                         >
-                            <span>{groupLabel(row, grouping, graph, t)}</span>
-                            <span className="text-xs font-normal text-muted-foreground">{row.count}</span>
+                            <TaskGroupHeading
+                                row={row}
+                                graph={graph}
+                                grouping={grouping}
+                                t={t}
+                                collapsed={collapsed}
+                                toggle={toggle}
+                            />
                         </div>
                     ) : (
                         <div
