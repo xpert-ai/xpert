@@ -100,6 +100,133 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
   }
 })
 
+test('a pending human decision appears above node details and requires an explicit submission', async () => {
+  await mkdir(output, { recursive: true })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    for (const canEdit of [true, false]) {
+      const state = structuredClone(config.state)
+      state.pipeline.permissions = { canEdit, canManage: canEdit }
+      const gate = state.pipeline.nodes.find((node) => node.projection.key === 'approval')
+      const submitted = []
+      const preview = await startRemoteViewPreview(
+        {
+          ...config,
+          state,
+          logStartup: false,
+          hostContext: {
+            ...config.hostContext,
+            initialQuery: {
+              parameters: {
+                initialTab: 'pipeline',
+                pipelineInstanceId: state.pipeline.instance.id,
+                pipelineNodeId: gate.id
+              }
+            }
+          },
+          async handleRequest(message, context) {
+            if (message.actionKey === 'pipeline-decision') submitted.push(message.input)
+            return config.handleRequest(message, context)
+          }
+        },
+        { port: 0 }
+      )
+      const page = await browser.newPage({ viewport: { width: 390, height: 700 } })
+      try {
+        await page.goto(preview.url)
+        const dialog = page.frameLocator('#remote-view').getByRole('dialog', { name: gate.projection.title })
+        const todo = dialog.getByRole('region', { name: '等待人工审批' })
+        await expect(todo.getByRole('heading')).toBeInViewport()
+        await expect(dialog.getByRole('tabpanel').first().locator('section').first()).toHaveAccessibleName(
+          '等待人工审批'
+        )
+        await expect(todo.getByRole('button', { name: '查看证据 1' })).toBeVisible()
+        const submit = todo.getByRole('button', { name: '提交审批结果' })
+        if (canEdit) {
+          await expect(submit).toBeDisabled()
+          const approve = todo.getByRole('radio', { name: '确认归档' })
+          await expect(approve).not.toBeChecked()
+          await expect(todo.getByRole('radio', { name: '退回，等待新版本' })).toBeVisible()
+          await page.screenshot({ path: resolve(output, 'approval-narrow.png'), animations: 'disabled' })
+          await approve.click()
+          await expect(approve).toBeChecked()
+          assert.equal(submitted.length, 0)
+          await submit.click()
+          await expect(todo).toHaveCount(0)
+          assert.equal(submitted.length, 1)
+          assert.equal(submitted[0].outcome, 'publish')
+        } else {
+          await expect(todo).toContainText('当前项目为只读')
+          await expect(submit).toHaveCount(0)
+          await expect(todo.getByRole('radio')).toHaveCount(0)
+        }
+      } finally {
+        await page.close()
+        await preview.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('approval and evidence tabs display structured values and render only named Markdown fields', async () => {
+  const state = structuredClone(config.state)
+  const attention = state.pipeline.attentions[0]
+  const gate = state.pipeline.nodes.find((node) => node.id === attention.nodeInstanceId)
+  gate.projection.evidence = attention.inputEvidence
+  const evidence = {
+    checks: [{ label: '**原文**', counts: [0, false, null] }],
+    summary: '## 核验结论\n\n已核对 **四份资料**。',
+    markdown: '- 复核签字\n- 确认版本',
+    versions: []
+  }
+  const preview = await startRemoteViewPreview(
+    {
+      ...config,
+      state,
+      logStartup: false,
+      hostContext: {
+        ...config.hostContext,
+        initialQuery: {
+          parameters: {
+            initialTab: 'pipeline',
+            pipelineInstanceId: state.pipeline.instance.id,
+            pipelineNodeId: gate.id
+          }
+        }
+      },
+      async handleRequest(message, context) {
+        if (message.actionKey === 'pipeline-evidence') return { data: { success: true, data: evidence } }
+        return config.handleRequest(message, context)
+      }
+    },
+    { port: 0 }
+  )
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 } })
+    await page.goto(preview.url)
+    const dialog = page.frameLocator('#remote-view').getByRole('dialog', { name: gate.projection.title })
+    for (const tab of ['概览', '证据版本']) {
+      await dialog.getByRole('tab', { name: new RegExp(tab) }).click()
+      await dialog.getByRole('button', { name: /^查看证据/ }).click()
+      const content = dialog.getByRole('region', { name: '证据内容' })
+      await expect(content.locator('dt').first()).toHaveText('摘要')
+      await expect(content.getByRole('heading', { name: '核验结论' })).toBeVisible()
+      await expect(content.locator('strong')).toHaveText('四份资料')
+      await expect(content.locator('ul > li')).toHaveText(['复核签字', '确认版本'])
+      await expect(content.locator('ol dl dt')).toHaveText(['label', 'counts'])
+      await expect(content.locator('ol ol > li')).toHaveText(['0', 'false', 'null'])
+      await expect(content.getByText('**原文**', { exact: true })).toBeVisible()
+      await expect(content.getByText('[]', { exact: true })).toBeVisible()
+    }
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
 test('built Project tasks uses standard dialogs with host themes, scrolling and native controls', async () => {
   await mkdir(output, { recursive: true })
   const browser = await chromium.launch({ headless: true })

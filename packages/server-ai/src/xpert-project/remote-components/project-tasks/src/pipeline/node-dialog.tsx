@@ -66,6 +66,16 @@ export function PipelineNodeDialog({
     const tasks = graph.tasks.tasks.filter((task) => node.taskIds.includes(task.id))
     const attempts = pipelineExecutions(graph, [node])
     const focusedEntry = graph.instance.authority === 'provider' || graph.nodeWorkbench
+    const attention =
+        !graph.historical && graph.instance.authority === 'platform'
+            ? graph.attentions.find(
+                  (item) =>
+                      item.nodeInstanceId === node.id &&
+                      item.kind === 'human' &&
+                      item.source !== 'provider_action' &&
+                      item.state === 'open'
+              )
+            : undefined
     const taskTexts = texts(locale)
     const observedAt =
         graph.historical && !graph.executionAttribution ? (graph.snapshotAt ? Date.parse(graph.snapshotAt) : NaN) : now
@@ -102,6 +112,16 @@ export function PipelineNodeDialog({
                     </div>
                     <div className="min-h-0 overflow-y-auto overscroll-contain">
                         <TabsContent value="overview" forceMount className="space-y-5 data-[state=inactive]:hidden">
+                            {attention && (
+                                <PipelineAttention
+                                    key={`${attention.id}:${attention.revision}:${attention.generation}`}
+                                    graph={graph}
+                                    node={node}
+                                    attention={attention}
+                                    t={t}
+                                    reload={reload}
+                                />
+                            )}
                             <section aria-label={t.basicInformation}>
                                 <h3 className="mb-4 text-sm font-semibold">{t.basicInformation}</h3>
                                 <dl className="grid grid-cols-2 gap-x-6 gap-y-5 text-sm sm:gap-x-10">
@@ -148,13 +168,6 @@ export function PipelineNodeDialog({
                                     reload={reload}
                                 />
                             )}
-                            <PipelineAttention
-                                key={`attention:${node.id}`}
-                                graph={graph}
-                                node={node}
-                                t={t}
-                                reload={reload}
-                            />
                             <PipelineLifecycle graph={graph} nodeId={node.id} t={t} reload={reload} />
                             {graph.instance.authority === 'provider' && !graph.historical && (
                                 <ProviderActions

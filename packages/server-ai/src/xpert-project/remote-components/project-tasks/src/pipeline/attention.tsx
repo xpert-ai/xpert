@@ -1,26 +1,35 @@
-import { useRef, useState } from 'react'
-import { Button, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@xpert-ai/shadcn-ui'
+import { ClipboardCheck } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import {
+    Button,
+    RadioGroup,
+    RadioGroupItem,
+    Select,
+    SelectTrigger,
+    SelectValue,
+    SelectContent,
+    SelectItem
+} from '@xpert-ai/shadcn-ui'
 import { decidePipeline, readPipelineEvidence, type PipelineGraph, type PipelineNode } from './bridge'
 import type { PipelineTexts } from './i18n'
+import type { ProjectPipelineJsonValue } from '@xpert-ai/contracts'
+import { EvidenceContent } from './evidence-content'
 
 export function PipelineAttention({
     graph,
     node,
+    attention,
     t,
     reload
 }: {
     graph: PipelineGraph
     node: PipelineNode
+    attention: PipelineGraph['attentions'][number]
     t: PipelineTexts
     reload: () => Promise<void>
 }) {
-    const attention = graph.attentions.find(
-        (item) =>
-            item.nodeInstanceId === node.id &&
-            item.source !== 'provider_action' &&
-            item.kind === 'human' &&
-            item.state === 'open'
-    )
+    const titleId = useId()
+    const outcomeLabelId = useId()
     const definition =
         graph.definition.executionAuthority === 'platform'
             ? graph.definition.nodes.find((item) => item.key === node.projection.key)
@@ -28,11 +37,12 @@ export function PipelineAttention({
     const [outcome, setOutcome] = useState(''),
         [busy, setBusy] = useState(false),
         [error, setError] = useState('')
-    const [evidence, setEvidence] = useState('')
+    const [evidence, setEvidence] = useState<ProjectPipelineJsonValue>()
     const request = useRef<{ key: string; id: string } | null>(null)
-    if (!attention) return null
+    const outcomeLabel = (value: string) =>
+        definition?.kind === 'human_gate' ? (definition.outcomeLabels?.[value] ?? value) : value
     const submit = async () => {
-        if (!outcome || busy) return
+        if (!graph.permissions.canEdit || !attention.outcomes.includes(outcome) || busy) return
         const key = `${attention.id}:${attention.revision}:${outcome}`
         if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() }
         setBusy(true)
@@ -55,56 +65,92 @@ export function PipelineAttention({
         }
     }
     return (
-        <div className="space-y-3 border-t pt-4">
-            <h3 className="text-sm font-medium">{t.decision}</h3>
-            <p className="text-xs text-muted-foreground">{t.decisionHint}</p>
-            {attention.inputEvidence.map((ref, index) => (
-                <Button
-                    key={`${ref.objectKey}:${ref.version}`}
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => {
-                        setBusy(true)
-                        setEvidence('')
-                        setError('')
-                        void readPipelineEvidence(ref)
-                            .then((value) => setEvidence(JSON.stringify(value, null, 2)))
-                            .catch(() => setError(t.actionFailed))
-                            .finally(() => setBusy(false))
-                    }}
-                >
-                    {t.readEvidence} {index + 1}
-                </Button>
-            ))}
-            {evidence && (
-                <pre
-                    aria-label={t.evidenceContent}
-                    className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs"
-                >
-                    {evidence}
-                </pre>
+        <section
+            aria-labelledby={titleId}
+            className="relative space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4 before:pointer-events-none before:absolute before:inset-y-3 before:start-0 before:w-[3px] before:bg-primary"
+        >
+            <div className="flex items-start gap-2.5">
+                <ClipboardCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+                <div>
+                    <h3 id={titleId} className="font-semibold">
+                        {t.decision}
+                    </h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        {graph.permissions.canEdit ? t.decisionHint : t.projectReadOnly}
+                    </p>
+                </div>
+            </div>
+            <div className="flex flex-wrap gap-2 empty:hidden">
+                {attention.inputEvidence.map((ref, index) => (
+                    <Button
+                        key={`${ref.objectKey}:${ref.version}`}
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                            setBusy(true)
+                            setEvidence(undefined)
+                            setError('')
+                            void readPipelineEvidence(ref)
+                                .then(setEvidence)
+                                .catch(() => setError(t.actionFailed))
+                                .finally(() => setBusy(false))
+                        }}
+                    >
+                        {t.readEvidence} {index + 1}
+                    </Button>
+                ))}
+            </div>
+            {evidence !== undefined && <EvidenceContent value={evidence} t={t} />}
+            {graph.permissions.canEdit && (
+                <div className="space-y-2">
+                    <p id={outcomeLabelId} className="text-sm font-medium">
+                        {t.chooseOutcome}
+                    </p>
+                    {attention.outcomes.length <= 4 ? (
+                        <RadioGroup
+                            aria-labelledby={outcomeLabelId}
+                            value={outcome}
+                            onValueChange={setOutcome}
+                            disabled={busy}
+                            className="gap-2 sm:grid-cols-2"
+                        >
+                            {attention.outcomes.map((value) => (
+                                <label
+                                    key={value}
+                                    className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border bg-background p-2.5 text-sm has-[[data-state=checked]]:border-primary"
+                                >
+                                    <RadioGroupItem value={value} />
+                                    <span className="break-words">{outcomeLabel(value)}</span>
+                                </label>
+                            ))}
+                        </RadioGroup>
+                    ) : (
+                        <Select value={outcome} onValueChange={setOutcome} disabled={busy}>
+                            <SelectTrigger aria-labelledby={outcomeLabelId}>
+                                <SelectValue placeholder={t.chooseOutcome} />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {attention.outcomes.map((value) => (
+                                    <SelectItem key={value} value={value}>
+                                        {outcomeLabel(value)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )}
+                </div>
             )}
-            <Select value={outcome} onValueChange={setOutcome} disabled={busy || !graph.permissions.canEdit}>
-                <SelectTrigger aria-label={t.chooseOutcome}>
-                    <SelectValue placeholder={t.chooseOutcome} />
-                </SelectTrigger>
-                <SelectContent>
-                    {attention.outcomes.map((value) => (
-                        <SelectItem key={value} value={value}>
-                            {definition?.kind === 'human_gate' ? (definition.outcomeLabels?.[value] ?? value) : value}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
             {error && (
                 <p role="alert" className="text-sm text-destructive">
                     {error}
                 </p>
             )}
-            <Button disabled={busy || !outcome || !graph.permissions.canEdit} onClick={() => void submit()}>
-                {t.confirm}
-            </Button>
-        </div>
+            {graph.permissions.canEdit && (
+                <Button disabled={busy || !outcome} onClick={() => void submit()}>
+                    {t.confirm}
+                </Button>
+            )}
+        </section>
     )
 }

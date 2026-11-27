@@ -38,6 +38,10 @@ export interface ProjectPipelineSubjectResolver {
   ): Promise<XpertProjectViewSelection & { xpertId: string }>
 }
 
+/**
+ * Resolves versioned evidence under the plugin's result schema. Object evidence may include
+ * `summary` for a short assessment and `markdown` for a longer explanation. Both are Markdown strings.
+ */
 export interface ProjectPipelineEvidenceResolver {
   /** Reauthorize exact object and version; a stored reference is not a bearer credential. */
   read(context: ProjectPipelineContext, reference: ProjectPipelineEvidenceRef): Promise<ProjectPipelineJsonValue>

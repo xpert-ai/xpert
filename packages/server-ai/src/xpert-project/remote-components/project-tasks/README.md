@@ -83,6 +83,12 @@ retains the status icon; the view never estimates completion from elapsed time o
 changes status when a percentage reaches 100. Providers own the measurement and
 can clear it with null; omitting it preserves a previously stored value.
 
+### Reading pipeline evidence
+
+The approval panel and the evidence tab display JSON objects as labeled lists and arrays in their original order.
+String fields named `summary` and `markdown` support Markdown. A node can use `summary` for a short assessment
+and optionally declare `markdown` in its own result schema for a longer explanation. Other strings display literally.
+
 ## Development
 
 Run from the repository root using the workspace's supported Node version:
