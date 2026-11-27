@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { Table } from 'typeorm'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ModuleRef } from '@nestjs/core'
-import { User, UserOrganization } from '@xpert-ai/server-core'
-import { UserType } from '@xpert-ai/contracts'
+import { User, UserGroup, UserOrganization } from '@xpert-ai/server-core'
+import { UserType, type ApprovalRule } from '@xpert-ai/contracts'
 import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
 import { managedPipelineFixture } from '../runtime/testing/pipeline-managed.fixture'
 import {
@@ -35,8 +35,12 @@ integration('pipeline attention notification recovery and current recipients', (
     let managerId: string
     beforeAll(async () => {
         const runner = fixture.db.createQueryRunner()
-        for (const entity of [User, UserOrganization, UserNotificationEntity, NotificationOutbox])
+        for (const entity of [User, UserOrganization, UserGroup, UserNotificationEntity, NotificationOutbox])
             await runner.createTable(Table.create(fixture.db.getMetadata(entity), fixture.db.driver))
+        const members = fixture.db
+            .getMetadata(UserGroup)
+            .relations.find((relation) => relation.propertyName === 'members')!
+        await runner.createTable(Table.create(members.junctionEntityMetadata!, fixture.db.driver))
         await runner.release()
     })
     beforeEach(async () => {
@@ -74,10 +78,12 @@ integration('pipeline attention notification recovery and current recipients', (
                     .save({ tenantId, organizationId, projectId: fixture.context.projectId, userId: id, role })
         }
     })
-    const launch = async () => {
+    const launch = async (approval?: ApprovalRule) => {
+        const configuration = fixture.humanGateConfiguration()
+        if (approval) configuration.binding.roleBindings.owner.approval = approval
         const { bindingId } = await fixture.start.configure(fixture.context, {
             requestId: randomUUID(),
-            configuration: fixture.humanGateConfiguration()
+            configuration
         })
         await fixture.start.start(fixture.context, {
             bindingId,
@@ -90,6 +96,54 @@ integration('pipeline attention notification recovery and current recipients', (
             .findOneByOrFail({ projectId: fixture.context.projectId, kind: 'human' })
     }
     const recover = () => new ProjectPipelineNotificationWorker(fixture.db, source, commands, queries).recover()
+    it('uses a scoped group for both delivery and decisions and rechecks membership on every scan', async () => {
+        const { tenantId, organizationId, userId } = fixture.context.actor
+        const groups = fixture.db.getRepository(UserGroup)
+        const members = fixture.db.getRepository(User)
+        const manager = await members.findOneByOrFail({ id: managerId })
+        const group = await groups.save(
+            groups.create({ tenantId, organizationId, name: 'reviewers', members: [manager] })
+        )
+        const foreign = await groups.save(
+            groups.create({
+                tenantId,
+                organizationId: randomUUID(),
+                name: 'other',
+                members: [await members.findOneByOrFail({ id: userId })]
+            })
+        )
+        const attention = await launch({ groupIds: [group.id, foreign.id] })
+        const input = {
+            requestId: randomUUID(),
+            attentionId: attention.id,
+            expectedRevision: attention.revision,
+            inputDigest: attention.inputDigest,
+            generation: attention.generation,
+            outcome: 'accept',
+            evidence: []
+        }
+        await recover()
+        await recover()
+        const notifications = fixture.db.getRepository(UserNotificationEntity)
+        expect((await notifications.find()).map((row) => row.userId)).toEqual([managerId])
+        await expect(fixture.decisions.decide(fixture.context, input)).rejects.toThrow()
+        await groups.save({ ...group, members: [await members.findOneByOrFail({ id: userId })] })
+        await recover()
+        const previousMember = { ...fixture.context, actor: { ...fixture.context.actor, userId: managerId } }
+        await expect(fixture.decisions.decide(previousMember, input)).rejects.toThrow()
+        expect(await notifications.findOneBy({ userId: managerId })).toMatchObject({ actionState: 'closed' })
+        expect(await notifications.findOneBy({ userId })).toMatchObject({ actionState: 'pending' })
+        await expect(fixture.decisions.decide(fixture.context, input)).resolves.toHaveProperty('decisionId')
+    })
+    it('deduplicates overlapping user and role selections and filters inactive members', async () => {
+        const { userId } = fixture.context.actor
+        await fixture.db.getRepository(UserOrganization).update({ userId: managerId }, { isActive: false })
+        await launch({ userIds: [userId, managerId], projectRoles: ['owner'] })
+        await recover()
+        expect((await fixture.db.getRepository(UserNotificationEntity).find()).map((row) => row.userId)).toEqual([
+            userId
+        ])
+    })
     it('backfills an existing gate after restart and sends once only to the declared live human roles', async () => {
         const attention = await launch()
         await Promise.all([recover(), recover()])

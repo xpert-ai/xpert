@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { approvalRuleSchema } from './approval.schema'
 import { projectPipelineDefinitionSchema } from './definition.schema'
 import { projectPipelineNativeModelBudgetSchema } from './budget.schema'
 import {
@@ -19,7 +20,17 @@ const participantSelection = z
 export const projectPipelineBindingSchema = z
   .object({
     templateRef: projectPipelineRefSchema,
-    roleBindings: z.record(projectPipelineKeySchema, participantSelection),
+    roleBindings: z.record(
+      projectPipelineKeySchema,
+      participantSelection
+        .extend({
+          approval: approvalRuleSchema.optional()
+        })
+        .superRefine((selection, context) => {
+          if (selection.approval && selection.kind !== 'human')
+            context.addIssue({ code: z.ZodIssueCode.custom, path: ['approval'], message: 'HUMAN_BINDING_REQUIRED' })
+        })
+    ),
     executorBindings: z
       .record(
         projectPipelineKeySchema,
@@ -72,6 +83,8 @@ export const projectPipelineConfigurationSchema = z
       issue('TEMPLATE_VERSION_MISMATCH', 'binding', 'templateRef')
     const roles = new Map(template.roles.map((role) => [role.key, role]))
     for (const [key, participant] of Object.entries(binding.roleBindings)) {
+      if (participant.approval && template.executionAuthority === 'provider')
+        issue('PROVIDER_CONTROLS_EXECUTION', 'binding', 'roleBindings', key, 'approval')
       if (!roles.get(key)?.allowedKinds.includes(participant.kind))
         issue('ROLE_KIND_MISMATCH', 'binding', 'roleBindings', key)
     }

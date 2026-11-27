@@ -1,3 +1,5 @@
+import { XpertProject } from '../../entities/project.entity'
+import { approvalRecipients } from './approval-recipients'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
@@ -95,6 +97,7 @@ export class ProjectPipelineDecisionService {
             candidate?.kind !== 'human' ||
             !policy.authorizeDecision ||
             !(await policy.authorizeDecision(saved, {
+                ...(candidate.approval && { approval: candidate.approval }),
                 candidateSelectionKey: candidate.selectionKey,
                 outcome: input.outcome,
                 evidence: input.evidence
@@ -154,6 +157,22 @@ export class ProjectPipelineDecisionService {
                 currentNode.projection.state.freshness !== 'current'
             )
                 throw pipelineProjectionConflict('DECISION_VERSION_CONFLICT')
+            if (candidate.approval) {
+                const project = await transaction.findOneByOrFail(XpertProject, {
+                    id: context.projectId,
+                    tenantId: context.actor.tenantId,
+                    organizationId: scope.organizationId
+                })
+                const recipients = await approvalRecipients(
+                    transaction,
+                    attention,
+                    project,
+                    policy.decisionRecipientRoles?.(candidate.selectionKey, candidate.approval),
+                    candidate.approval
+                )
+                if (!recipients.includes(context.actor.userId))
+                    throw pipelineProjectionConflict('DECISION_NOT_AUTHORIZED')
+            }
             const currentInputs = await pipelineInputs(transaction, context, currentRound, spec, config.binding)
             if (pipelineDigest(currentInputs) !== pipelineDigest(saved.inputs))
                 throw pipelineProjectionConflict('DECISION_VERSION_CONFLICT')

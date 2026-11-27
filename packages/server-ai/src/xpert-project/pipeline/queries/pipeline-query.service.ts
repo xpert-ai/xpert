@@ -1,3 +1,5 @@
+import { approvalRecipients } from '../runtime/approval-recipients'
+import { XpertProject } from '../../entities/project.entity'
 import { pipelineModelBudgetDenials } from '../budget/pipeline-model-budget-denial'
 import { observeModelBudgetDenials } from './pipeline-model-budget-observations'
 // Invariants: historical business state is immutable; runtime observations may finish later.
@@ -150,6 +152,32 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                             kind === 'human' && spec
                                 ? await pipelineInputs(manager, context, round, spec, run.bindingSnapshot)
                                 : {}
+                        const candidate =
+                            spec?.kind === 'human_gate' && run.bindingSnapshot?.roleBindings[spec.candidateRoleKey]
+                        if (state === 'open' && candidate && candidate.approval && spec?.kind === 'human_gate') {
+                            try {
+                                const project = await manager.findOneByOrFail(XpertProject, {
+                                    id: context.projectId,
+                                    tenantId: scope.tenantId,
+                                    organizationId: scope.organizationId
+                                })
+                                const policy = this.adapters.resolve('policy', spec.policyRef, context.actor)
+                                const recipients = await approvalRecipients(
+                                    manager,
+                                    { ...context.actor, projectId: context.projectId },
+                                    project,
+                                    policy.decisionRecipientRoles?.(candidate.selectionKey, candidate.approval),
+                                    candidate.approval
+                                )
+                                if (!recipients.length) reasonCode = 'NO_ELIGIBLE_APPROVERS'
+                                if (!recipients.includes(context.actor.userId)) outcomes = []
+                            } catch (error) {
+                                if (!(error instanceof Error) || error.message !== 'PIPELINE_ADAPTER_UNAVAILABLE')
+                                    throw error
+                                outcomes = []
+                                reasonCode = 'PIPELINE_ADAPTER_UNAVAILABLE'
+                            }
+                        }
                         const inputEvidence = Object.values(inputs).flatMap((input) =>
                             input.kind === 'evidence'
                                 ? [input.value]

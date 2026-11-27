@@ -9,7 +9,43 @@
     @for (f of fields(); track f.key) {
       <div class="space-y-2">
         <div [id]="'setup-label-' + f.key" class="text-sm font-medium">{{ f.label | i18n }}</div>
-        @if (f.kind === 'members') {
+        @if (f.kind === 'approvers') {
+          @let choices = approvalChoices(catalog.users, catalog.groups ?? [], f.projectRoles);
+          <z-select
+            class="w-full"
+            [attr.aria-labelledby]="'setup-label-' + f.key"
+            [zMultiple]="true"
+            [zSearchable]="true"
+            [zDisabled]="disabled()"
+            [zPlaceholder]="'XP.Explore.Application.OrganizationSetup.ChooseApprovers' | translate"
+            [zValue]="approvalChoiceKeys(approvals()[f.key])"
+            (zSelectionChange)="selectApproval(f.key, $event)"
+          >
+            @for (key of unavailableApprovalChoices(approvals()[f.key], choices); track key) {
+              <z-select-item [zValue]="key">{{
+                'XP.Explore.Application.OrganizationSetup.UnavailableApprover' | translate
+              }}</z-select-item>
+            }
+            @for (choice of choices; track choice.key) {
+              <z-select-item [zValue]="choice.key"
+                >{{ 'XP.Explore.Application.OrganizationSetup.' + choice.kind | translate }} ·
+                {{
+                  choice.kind === 'projectRoles'
+                    ? ('XP.Explore.Application.OrganizationSetup.' + choice.label | translate)
+                    : choice.label
+                }}
+              </z-select-item>
+            }
+          </z-select>
+          <p class="text-sm text-muted-foreground">
+            {{
+              (approvalChoiceKeys(approvals()[f.key]).length
+                ? 'XP.Explore.Application.OrganizationSetup.ResolveApprovers'
+                : 'XP.Explore.Application.OrganizationSetup.ChooseApprovers'
+              ) | translate
+            }}
+          </p>
+        } @else if (f.kind === 'members') {
           <z-select
             class="w-full"
             [attr.aria-labelledby]="'setup-label-' + f.key"

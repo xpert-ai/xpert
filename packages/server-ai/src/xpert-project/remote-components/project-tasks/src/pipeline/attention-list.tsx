@@ -54,13 +54,17 @@ export function PipelineAttentionList({
                                             {node?.projection.title ?? t.details}
                                         </p>
                                         <p className="mt-1 text-xs text-muted-foreground">
-                                            {item.reasonCode === 'MODEL_BUDGET_EXCEEDED'
-                                                ? t.modelBudgetAttention
-                                                : item.kind === 'human'
-                                                  ? t.needsYou
-                                                  : item.kind === 'unknown'
-                                                    ? t.unconfirmedAttention
-                                                    : t.blockedAttention}
+                                            {item.reasonCode === 'NO_ELIGIBLE_APPROVERS'
+                                                ? t.noEligibleApprovers
+                                                : item.reasonCode === 'MODEL_BUDGET_EXCEEDED'
+                                                  ? t.modelBudgetAttention
+                                                  : item.kind === 'human'
+                                                    ? item.outcomes.length
+                                                        ? t.needsYou
+                                                        : t.notAssignedApprover
+                                                    : item.kind === 'unknown'
+                                                      ? t.unconfirmedAttention
+                                                      : t.blockedAttention}
                                         </p>
                                     </div>
                                     <Button

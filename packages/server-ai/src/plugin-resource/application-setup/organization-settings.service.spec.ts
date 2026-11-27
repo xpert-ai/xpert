@@ -97,6 +97,50 @@ describe('organization-owned application setup', () => {
             service.validate(memberApp, { ...settings, members: { sales: [outsider] } })
         ).rejects.toBeInstanceOf(BadRequestException)
     })
+    it('upgrades saved account assignments and validates organization groups and declared roles', async () => {
+        const { service, repo, find } = fixture()
+        const app = {
+            ...memberApp,
+            config: {
+                organizationSetup: [
+                    {
+                        kind: 'approvers',
+                        key: 'sales',
+                        label: { en_US: 'Sales approval' },
+                        projectRoles: ['owner', 'manager']
+                    }
+                ]
+            }
+        } as PluginTemplateApplicationSummary
+        repo.findOne.mockResolvedValue({
+            id: 'instance',
+            xpertId: 'original',
+            status: 'ready',
+            organizationSettings: settings
+        })
+        const group = 'f482cf97-6985-48c9-b570-698c87292caf'
+        const choices = () =>
+            find
+                .mockResolvedValueOnce([{ user: { id: orgMember, firstName: 'Reviewer' } }])
+                .mockResolvedValueOnce([{ id: group, name: 'Sales team' }])
+        choices()
+        const form = await service.form(app)
+        expect(form.settings).toMatchObject({ members: {}, approvals: { sales: { userIds: [orgMember] } } })
+        expect(form.groups).toEqual([{ id: group, label: 'Sales team' }])
+        const invalid: import('@xpert-ai/contracts').ApprovalRule[] = [
+            { groupIds: [outsider] },
+            { projectRoles: ['editor'] },
+            { userIds: [outsider] }
+        ]
+        for (const rule of invalid) {
+            choices()
+            await expect(service.validate(app, { ...form.settings, approvals: { sales: rule } })).rejects.toThrow()
+        }
+        choices()
+        await expect(
+            service.validate(app, { ...form.settings, approvals: { sales: { groupIds: [group] } } })
+        ).resolves.toMatchObject({ revision: 1 })
+    })
     it('requires initialization authority before listing members or sources', async () => {
         const { service, access, find, analytics } = fixture()
         access.assertCanInitialize.mockRejectedValue(new ForbiddenException())

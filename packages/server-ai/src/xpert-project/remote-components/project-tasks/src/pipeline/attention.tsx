@@ -76,7 +76,13 @@ export function PipelineAttention({
                         {t.decision}
                     </h3>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        {graph.permissions.canEdit ? t.decisionHint : t.projectReadOnly}
+                        {attention.reasonCode === 'NO_ELIGIBLE_APPROVERS'
+                            ? t.noEligibleApprovers
+                            : !graph.permissions.canEdit
+                              ? t.projectReadOnly
+                              : attention.outcomes.length
+                                ? t.decisionHint
+                                : t.notAssignedApprover}
                     </p>
                 </div>
             </div>
@@ -102,7 +108,7 @@ export function PipelineAttention({
                 ))}
             </div>
             {evidence !== undefined && <EvidenceContent value={evidence} t={t} />}
-            {graph.permissions.canEdit && (
+            {graph.permissions.canEdit && attention.outcomes.length > 0 && (
                 <div className="space-y-2">
                     <p id={outcomeLabelId} className="text-sm font-medium">
                         {t.chooseOutcome}
@@ -146,7 +152,7 @@ export function PipelineAttention({
                     {error}
                 </p>
             )}
-            {graph.permissions.canEdit && (
+            {graph.permissions.canEdit && attention.outcomes.length > 0 && (
                 <Button disabled={busy || !outcome} onClick={() => void submit()}>
                     {t.confirm}
                 </Button>

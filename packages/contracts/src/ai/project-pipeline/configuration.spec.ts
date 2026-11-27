@@ -84,6 +84,26 @@ describe('Project Pipeline public configuration', () => {
     expect(example(name).schemaVersion).toBe(1)
   })
 
+  it('accepts nonempty assignments only on human role bindings in platform-managed pipelines', () => {
+    const config = managed()
+    const human = Object.values(config.binding.roleBindings).find((role) => role.kind === 'human')!
+    human.approval = { projectRoles: ['manager'] }
+    expect(codes(config)).toEqual([])
+    human.approval = {}
+    expect(codes(config)).toContain('EMPTY_APPROVAL_RULE')
+    delete human.approval
+    config.binding.roleBindings['owner'] = {
+      kind: 'assistant',
+      selectionKey: 'assistant',
+      approval: { projectRoles: ['manager'] }
+    }
+    expect(codes(config)).toContain('HUMAN_BINDING_REQUIRED')
+
+    const provider = example('bom')
+    provider.binding.roleBindings['approver'].approval = { projectRoles: ['owner'] }
+    expect(codes(provider)).toContain('PROVIDER_CONTROLS_EXECUTION')
+  })
+
   it('never accepts proposal-only metadata or embedded executable source as configuration', () => {
     const config = managed()
     expect(codes({ ...config, proposalOnly: true })).not.toEqual([])
