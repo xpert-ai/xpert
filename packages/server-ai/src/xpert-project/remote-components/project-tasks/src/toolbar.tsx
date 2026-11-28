@@ -139,7 +139,7 @@ export function Toolbar({
             aria-label={t.actions}
             className={cn(
                 'flex min-w-0 shrink-0 items-center gap-2 border-b px-3 py-1.5',
-                view === 'board' && 'flex-wrap gap-y-3 px-4 py-6'
+                view === 'board' && 'flex-wrap gap-y-1.5 compact:gap-y-1 compact:py-1'
             )}
         >
             <div className={cn('relative min-w-16 max-w-64 flex-1', view === 'board' && 'max-w-80')}>
@@ -354,7 +354,7 @@ export function Toolbar({
                 </DropdownMenu>
             )}
             {view === 'board' && (
-                <div className="ml-auto flex flex-wrap basis-full justify-end min-[1200px]:basis-auto">
+                <div className="ml-auto flex min-w-0 basis-full justify-end md:basis-auto">
                     <ExecutionLegend t={t} />
                 </div>
             )}

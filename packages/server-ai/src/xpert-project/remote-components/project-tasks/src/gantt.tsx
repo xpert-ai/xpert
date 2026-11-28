@@ -226,8 +226,11 @@ export function Gantt(
                                         style={{ height: TASK_ROW_HEIGHT }}
                                     >
                                         <div
-                                            className="sticky left-0 z-10 min-w-0 bg-background px-3 font-semibold"
-                                            style={{ maxWidth: left }}
+                                            className={cn(
+                                                'z-10 min-w-0 bg-background px-3 font-semibold',
+                                                pinColumns && 'sticky left-0'
+                                            )}
+                                            style={{ width: columns.widths.name }}
                                         >
                                             <TaskGroupHeading
                                                 row={row}

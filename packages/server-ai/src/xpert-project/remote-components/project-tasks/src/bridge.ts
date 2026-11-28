@@ -7,7 +7,7 @@ import {
     projectTaskExecutionPurposeSchema,
     projectPipelineStageSchema
 } from '@xpert-ai/contracts'
-import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
+import { applyRemoteComponentTheme } from '@xpert-ai/shadcn-ui'
 
 const envelope = z
     .object({
@@ -38,7 +38,7 @@ const envelope = z
             .object({
                 mode: z.string().optional(),
                 density: z.enum(['default', 'compact']).optional(),
-                tokens: z.record(z.union([z.string(), z.number()]))
+                tokens: z.record(z.union([z.string(), z.number()])).optional()
             })
             .optional()
     })
@@ -94,15 +94,7 @@ export function connect(
         const message = parsed.data
         if (message.type === 'init' && message.instanceId) {
             scopeRevision = message.scopeRevision
-            for (const [key, value] of Object.entries(message.theme?.tokens ?? {})) {
-                document.documentElement.style.setProperty(
-                    `--xui-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
-                    String(value)
-                )
-            }
-            installShadcnThemeVars({ density: 'compact' })
-            document.documentElement.classList.toggle('dark', message.theme?.mode === 'dark')
-            document.documentElement.lang = message.locale ?? 'en-US'
+            applyRemoteComponentTheme(message.locale ?? 'en-US', message.theme)
             instanceId = message.instanceId
             setViewVisible(message.visible ?? true)
             const parameters = message.initialQuery?.parameters

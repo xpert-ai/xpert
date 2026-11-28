@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { ExecutionPageCache, useExecutionRows } from './execution-data'
 import { request, type Graph } from './bridge'
 import { setViewVisible } from './view-visibility'
-jest.mock('@xpert-ai/shadcn-ui', () => ({ installShadcnThemeVars: jest.fn() }))
+jest.mock('@xpert-ai/shadcn-ui', () => ({ applyRemoteComponentTheme: jest.fn() }))
 jest.mock('./bridge', () => ({ ...jest.requireActual('./bridge'), request: jest.fn() }))
 const read = jest.mocked(request)
 const graph: Graph = {

@@ -79,18 +79,23 @@ export function TaskGroupHeading({
     const content = (
         <>
             <span className="truncate">{label}</span>
-            <span className="text-xs font-normal text-muted-foreground">{row.count}</span>
+            <span className="shrink-0 text-xs font-normal text-muted-foreground">{row.count}</span>
         </>
     )
-    if (!row.section) return <span className="flex items-center gap-2">{content}</span>
+    if (!row.section)
+        return (
+            <span className="flex min-w-0 items-center gap-2" title={label}>
+                {content}
+            </span>
+        )
     return (
         <button
             type="button"
             aria-expanded={!collapsed.has(row.id)}
             onClick={() => toggle(row.id)}
             title={label}
-            className="flex min-w-0 items-center gap-2 rounded py-1 text-left hover:underline focus-visible:outline-ring"
-            style={{ marginLeft: (row.depth ?? 0) * 16 }}
+            className="flex max-w-full items-center gap-2 rounded py-1 text-left hover:underline focus-visible:outline-ring"
+            style={{ paddingLeft: (row.depth ?? 0) * 16 }}
         >
             {collapsed.has(row.id) ? (
                 <ChevronRight className="size-4 shrink-0" />
@@ -161,17 +166,19 @@ export function TaskTable({
                         <div
                             role="row"
                             key={row.id}
-                            className="flex items-center gap-2 border-b bg-muted/30 px-3 text-sm font-semibold"
-                            style={{ height: TASK_ROW_HEIGHT }}
+                            className="grid items-center border-b bg-muted/30 text-sm font-semibold"
+                            style={{ gridTemplateColumns: grid, height: TASK_ROW_HEIGHT }}
                         >
-                            <TaskGroupHeading
-                                row={row}
-                                graph={graph}
-                                grouping={grouping}
-                                t={t}
-                                collapsed={collapsed}
-                                toggle={toggle}
-                            />
+                            <div role="cell" className="min-w-0 px-3">
+                                <TaskGroupHeading
+                                    row={row}
+                                    graph={graph}
+                                    grouping={grouping}
+                                    t={t}
+                                    collapsed={collapsed}
+                                    toggle={toggle}
+                                />
+                            </div>
                         </div>
                     ) : (
                         <div
@@ -272,7 +279,7 @@ export function TaskBoard({
     return (
         <div
             ref={board.ref}
-            className="flex min-h-0 min-w-0 flex-1 gap-4 overflow-auto bg-background p-4 cursor-grab data-[panning=true]:cursor-grabbing data-[panning=true]:select-none"
+            className="flex min-h-0 min-w-0 flex-1 gap-3 overflow-auto bg-background p-3 cursor-grab compact:gap-2 compact:p-2 data-[panning=true]:cursor-grabbing data-[panning=true]:select-none"
             data-task-scroll="board"
             title={t.panHint}
             aria-label={t.board}
@@ -284,12 +291,12 @@ export function TaskBoard({
                         key={status}
                         data-scroll-pan-y=""
                         className={cn(
-                            'flex min-h-0 shrink-0 flex-col gap-4 overflow-y-auto overscroll-y-contain rounded-xl bg-muted/50 p-2',
+                            'flex min-h-0 shrink-0 flex-col gap-2 overflow-y-auto overscroll-y-contain rounded-xl bg-muted/50 p-2 compact:gap-1 compact:p-1.5',
                             items.length ? 'min-w-80 flex-1 basis-80' : 'w-48'
                         )}
                         aria-label={t[status]}
                     >
-                        <header className="sticky -top-2 z-10 flex shrink-0 items-center justify-between gap-3 bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] px-2 py-2">
+                        <header className="sticky -top-2 z-10 flex shrink-0 items-center justify-between gap-2 bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] px-2 py-1 compact:-top-1.5 compact:py-0.5">
                             <h2 className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
                                 <span
                                     aria-hidden="true"
@@ -299,7 +306,7 @@ export function TaskBoard({
                             </h2>
                             <span className="text-xs tabular-nums text-muted-foreground">{items.length}</span>
                         </header>
-                        <div className="flex flex-1 flex-col gap-3 rounded-lg p-0.5">
+                        <div className="flex flex-1 flex-col gap-2 rounded-lg p-0.5 compact:gap-1.5">
                             {items.map((task) => {
                                 const attempts = graph.executions.filter((item) => item.taskId === task.id)
                                 return (
@@ -309,52 +316,49 @@ export function TaskBoard({
                                         key={task.id}
                                         aria-label={task.title}
                                         className={cn(
-                                            'flex shrink-0 flex-col gap-4 rounded-xl border border-border/50 bg-card p-4 text-left transition-colors hover:border-primary/40',
+                                            'flex shrink-0 flex-col gap-2 rounded-xl border border-border/50 bg-card p-3 text-left transition-colors hover:border-primary/40 compact:gap-1.5 compact:p-2',
                                             selected === task.id && 'border-primary ring-1 ring-primary/20'
                                         )}
                                     >
-                                        <div className="space-y-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => select(task)}
-                                                aria-label={task.title}
-                                                className="block w-full space-y-2 rounded-sm text-left hover:underline focus-visible:outline-ring"
-                                            >
-                                                <span className="block truncate text-xs text-muted-foreground">
-                                                    {t[task.kind]}
-                                                    {task.parentTaskId && (
-                                                        <span className="ml-1">
-                                                            /{' '}
-                                                            {
-                                                                graph.tasks.find(
-                                                                    (item) => item.id === task.parentTaskId
-                                                                )?.title
-                                                            }
-                                                        </span>
-                                                    )}
-                                                </span>
-                                                <span className="flex items-start gap-2 text-base font-medium leading-snug">
-                                                    <span className="pt-0.5">
-                                                        <TaskTypeIcon
-                                                            task={task}
-                                                            locale={locale}
-                                                            fallbackLabel={t[task.kind]}
-                                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => select(task)}
+                                            aria-label={task.title}
+                                            className="block w-full space-y-1 rounded-sm text-left hover:underline focus-visible:outline-ring compact:space-y-0.5"
+                                        >
+                                            <span className="block truncate text-xs text-muted-foreground">
+                                                {t[task.kind]}
+                                                {task.parentTaskId && (
+                                                    <span className="ml-1">
+                                                        /{' '}
+                                                        {
+                                                            graph.tasks.find((item) => item.id === task.parentTaskId)
+                                                                ?.title
+                                                        }
                                                     </span>
-                                                    <span className="min-w-0 break-words">{task.title}</span>
+                                                )}
+                                            </span>
+                                            <span className="flex items-start gap-2 text-base font-medium leading-snug">
+                                                <span className="pt-0.5">
+                                                    <TaskTypeIcon
+                                                        task={task}
+                                                        locale={locale}
+                                                        fallbackLabel={t[task.kind]}
+                                                    />
                                                 </span>
-                                            </button>
-                                            <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                                                <span className="min-w-0 break-words">{task.title}</span>
+                                            </span>
+                                        </button>
+                                        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground compact:gap-x-2">
+                                            <span className="flex items-center gap-1">
                                                 <CalendarClock aria-hidden className="size-4 shrink-0" />
                                                 {task.plannedStartAt
                                                     ? dateTime(task.plannedStartAt, locale, true)
                                                     : t.unknown}
                                             </span>
-                                        </div>
-                                        {(attempts.length > 0 || (task.executionCount ?? 0) > 0) && (
-                                            <div className="space-y-1">
-                                                <p className="text-sm text-muted-foreground">{t.agentExecutions}</p>
-                                                {attempts.length ? (
+                                            {(attempts.length > 0 || (task.executionCount ?? 0) > 0) && (
+                                                <div className="flex min-h-7 min-w-0 max-w-full items-center gap-1">
+                                                    <span className="shrink-0">{t.agentExecutions}</span>
                                                     <ExecutionIndicators
                                                         title={task.title}
                                                         attempts={attempts}
@@ -362,23 +366,21 @@ export function TaskBoard({
                                                         t={t}
                                                         locale={locale}
                                                         onError={onError}
-                                                        className="-ml-1.5"
                                                     />
-                                                ) : (
-                                                    <div className="h-7" aria-hidden="true" />
-                                                )}
-                                            </div>
-                                        )}
-                                        {(task.progress != null ||
-                                            (task.pipelineDisposition && task.pipelineDisposition !== 'active')) && (
-                                            <Status
-                                                value={task.status}
-                                                progress={task.progress}
-                                                disposition={task.pipelineDisposition}
-                                                t={t}
-                                            />
-                                        )}
-                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                                                </div>
+                                            )}
+                                            {(task.progress != null ||
+                                                (task.pipelineDisposition &&
+                                                    task.pipelineDisposition !== 'active')) && (
+                                                <Status
+                                                    value={task.status}
+                                                    progress={task.progress}
+                                                    disposition={task.pipelineDisposition}
+                                                    t={t}
+                                                />
+                                            )}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/60 pt-2 text-xs text-muted-foreground compact:pt-1">
                                             <Assignee
                                                 task={task}
                                                 attempts={attempts}

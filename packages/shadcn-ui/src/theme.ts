@@ -3,7 +3,11 @@ export type InstallShadcnThemeVarsOptions = {
   styleId?: string
 }
 
-/** Apply host appearance and language to a shadcn-based Workbench iframe. */
+/**
+ * Apply the host theme and locale to a Workbench iframe, including the shadcn
+ * variable mappings from {@link installShadcnThemeVars}. If the host omits
+ * density, the iframe uses compact density.
+ */
 export function applyRemoteComponentTheme(
   locale: string,
   theme?: {
@@ -21,6 +25,11 @@ export function applyRemoteComponentTheme(
   root.lang = locale
 }
 
+/**
+ * Install shadcn CSS variable mappings for a document whose theme is managed
+ * by the caller. An explicit density updates the document's density marker.
+ * Omitting density preserves the current marker.
+ */
 export function installShadcnThemeVars(options: InstallShadcnThemeVarsOptions = {}) {
   const styleId = options.styleId ?? 'xpert-shadcn-ui-theme-vars'
   if (typeof document === 'undefined') {

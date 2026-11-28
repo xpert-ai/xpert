@@ -102,10 +102,11 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
 
 test('groups tasks by pipeline stage from the compact menu in Gantt, tree and list', async () => {
   const state = structuredClone(config.state)
-  const instance = { pipelineInstanceId: state.pipeline.instance.id, pipelineInstanceTitle: '订单 1201' }
+  const longName = '本地验收 delivery-maintainer/version-service-' + 'abcdef'.repeat(12)
+  const instance = { pipelineInstanceId: state.pipeline.instance.id, pipelineInstanceTitle: '订单 ' + longName }
   const stages = [
     { key: 'intake', label: '接单', order: 0 },
-    { key: 'supply', label: '采购', order: 10 }
+    { key: 'supply', label: '采购 ' + longName, order: 10 }
   ]
   const task = (id, title, stage, fields = {}) => ({
     ...state.graph.tasks[0],
@@ -134,7 +135,21 @@ test('groups tasks by pipeline stage from the compact menu in Gantt, tree and li
       await frame.getByRole('menuitem', { name: /分组/ }).press('ArrowRight')
       await frame.getByRole('menuitemradio', { name: '按流水线阶段分组' }).click()
       await expect(frame.getByTitle('接单', { exact: true })).toBeVisible()
-      const stage = frame.getByTitle('采购', { exact: true })
+      const nameColumn = frame.getByRole('columnheader').first()
+      const resize = nameColumn.getByRole('separator')
+      await resize.press('Shift+ArrowLeft')
+      const bounds = await nameColumn.boundingBox()
+      const stage = frame.getByTitle(stages[1].label, { exact: true })
+      for (const title of [instance.pipelineInstanceTitle, stages[1].label]) {
+        const heading = frame.getByTitle(title, { exact: true })
+        const box = await heading.boundingBox()
+        assert.ok(box && bounds && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width + 1, name)
+        const clipped = await heading
+          .getByText(title, { exact: true })
+          .evaluate((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
+        assert.ok(clipped, name)
+      }
+      await resize.press('Home')
       await stage.click()
       await expect(frame.getByRole('button', { name: '记录人工决定与回执', exact: true })).toHaveCount(0)
       await stage.click()
@@ -146,10 +161,10 @@ test('groups tasks by pipeline stage from the compact menu in Gantt, tree and li
     const groupBy = frame.getByRole('combobox', { name: '分组', exact: true })
     await groupBy.click()
     await frame.getByRole('option', { name: /任务层级/ }).click()
-    await expect(frame.getByTitle('采购', { exact: true })).toHaveCount(0)
+    await expect(frame.getByTitle(stages[1].label, { exact: true })).toHaveCount(0)
     await groupBy.click()
     await frame.getByRole('option', { name: /按流水线阶段分组/ }).click()
-    await expect(frame.getByTitle('采购', { exact: true })).toBeVisible()
+    await expect(frame.getByTitle(stages[1].label, { exact: true })).toBeVisible()
   } finally {
     await browser.close()
     await preview.close()
@@ -336,6 +351,55 @@ test('approval and evidence tabs display structured values and render only named
   } finally {
     await browser.close()
     await preview.close()
+  }
+})
+
+test('board toolbar, column header and cards follow the host density and root font size', async () => {
+  const browser = await chromium.launch({ headless: true })
+  let previous
+  try {
+    for (const [density, fontSize] of [
+      ['default', '16px'],
+      ['compact', '16px'],
+      ['compact', '14px']
+    ]) {
+      const theme = { density, tokens: { densityRootFontSize: fontSize } }
+      const preview = await startRemoteViewPreview(
+        { ...config, logStartup: false, hostContext: { ...config.hostContext, theme } },
+        { port: 0 }
+      )
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+      try {
+        await page.goto(preview.url)
+        const frame = page.frameLocator('#remote-view')
+        await frame.getByRole('tab', { name: '状态看板', exact: true }).click()
+        const card = frame.getByRole('article', { name: '完善常见问题解答', exact: true })
+        await expect(card.getByRole('button')).toHaveCount(3)
+        const heights = await card.evaluate((element) => ({
+          toolbar: document.querySelector('[role=toolbar]').offsetHeight,
+          header: element.closest('section').querySelector('header').offsetHeight,
+          card: element.offsetHeight
+        }))
+        if (previous) {
+          for (const part of ['toolbar', 'header', 'card']) {
+            assert.ok(heights[part] < previous[part], `${density} ${fontSize} · ${part}`)
+          }
+        }
+        previous = heights
+        await page.setViewportSize({ width: 390, height: 640 })
+        const toolbar = frame.getByRole('toolbar')
+        for (const surface of [toolbar, card]) {
+          assert.ok(await surface.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+        }
+        await card.getByRole('button', { name: '完善常见问题解答', exact: true }).click()
+        await expect(frame.getByRole('dialog')).toBeVisible()
+      } finally {
+        await page.close()
+        await preview.close()
+      }
+    }
+  } finally {
+    await browser.close()
   }
 })
 
