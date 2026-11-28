@@ -10,7 +10,12 @@ import {
 } from '../../../user-notification/actions/action-notification.sources'
 import { XpertProject } from '../../entities/project.entity'
 import { XpertProjectMembership } from '../../entities/project-membership.entity'
-import { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
+import {
+    ProjectPipelineOperationEntity,
+    ProjectPipelineInstanceEntity,
+    ProjectPipelineRunEntity
+} from '../persistence/pipeline.entity'
+import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 import { ProjectPipelineRecoveryService } from './pipeline-recovery.service'
 import { recoveryVersion } from './pipeline-recovery-record'
 
@@ -22,7 +27,8 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
         private readonly db: DataSource,
         private readonly sources: ActionNotificationSources,
         private readonly commands: CommandBus,
-        private readonly recovery: ProjectPipelineRecoveryService
+        private readonly recovery: ProjectPipelineRecoveryService,
+        private readonly access: ProjectAccessRuntimeService
     ) {}
     onModuleInit() {
         this.sources.register(this)
@@ -31,8 +37,28 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
         return { type: 'action', provider: this.key, key: row.id, version: recoveryVersion(row) }
     }
     async describe(row: ProjectPipelineOperationEntity) {
-        if (row.kind !== 'operation' || row.deletedAt || row.state !== 'failed') return null
+        if (row.kind !== 'operation' || row.deletedAt || !['failed', 'unknown'].includes(row.state)) return null
         const scope = { tenantId: row.tenantId, organizationId: row.organizationId ?? IsNull() }
+        const unknown = row.state === 'unknown'
+        if (unknown) {
+            const current = await this.db.manager.findOneBy(ProjectPipelineInstanceEntity, {
+                ...scope,
+                projectId: row.projectId,
+                id: row.instanceId
+            })
+            const run = await this.db.manager.findOneBy(ProjectPipelineRunEntity, {
+                ...scope,
+                projectId: row.projectId,
+                id: row.runId
+            })
+            if (
+                current?.currentRunId !== row.runId ||
+                current?.currentRoundId !== row.roundId ||
+                !run ||
+                !['active', 'waiting'].includes(run.state)
+            )
+                return null
+        }
         const project = await this.db.manager.findOneBy(XpertProject, { ...scope, id: row.projectId })
         if (!project || project.status === 'archived') return null
         const members = await this.db.manager.findBy(XpertProjectMembership, {
@@ -50,9 +76,14 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
                 const identity = await this.commands.execute(
                     new ResolveExecutionIdentityCommand({ ...actor, kind: 'user' })
                 )
-                const actions = await runWithExecutionIdentity(identity, () =>
-                    this.recovery.describe({ ...row.context, actor }, row)
-                )
+                const actions = await runWithExecutionIdentity(identity, async () => {
+                    const context = { ...row.context, actor }
+                    if (unknown) {
+                        const membership = await this.access.assertManage(context)
+                        return { recoveryState: membership.role === 'assistant' ? 'unavailable' : 'checking' }
+                    }
+                    return this.recovery.describe(context, row)
+                })
                 // Keep a pending notification during the short recovery lease as well.
                 if (actions.recoveryState === 'available' || actions.recoveryState === 'checking')
                     recipientIds.push(userId)
@@ -62,7 +93,10 @@ export class ProjectPipelineRecoveryNotificationSource implements OnModuleInit, 
         }
         if (!recipientIds.length) return null
         const presentation: ActionNotificationPresentation = {
-            title: `${project.name} · 流程执行失败，可手动恢复 / Pipeline recovery available`.slice(0, 240),
+            title: (unknown
+                ? `${project.name} · 执行结果待检查 / Execution outcome requires inspection`
+                : `${project.name} · 流程执行失败，可手动恢复 / Pipeline recovery available`
+            ).slice(0, 240),
             state: 'pending',
             workbench: {
                 target: 'project.pipelines',

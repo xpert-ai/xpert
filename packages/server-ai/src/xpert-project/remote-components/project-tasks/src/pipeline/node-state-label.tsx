@@ -23,6 +23,15 @@ import type { PipelineNode } from './bridge'
 type NodeState = PipelineNode['projection']['state']
 type StateValue = NodeState[keyof NodeState]
 
+export function primaryNodeState(state: NodeState) {
+    if (state.freshness === 'superseded') return 'superseded'
+    if (state.applicability !== 'selected') return state.applicability
+    if (state.lifecycle !== 'pending' && state.lifecycle !== 'active') return state.lifecycle
+    // Execution success alone does not complete the business node or resolve its next action.
+    if (state.runtime !== 'none' && state.runtime !== 'succeeded') return state.runtime
+    return state.readiness
+}
+
 const appearance = {
     completed: [CircleCheck, 'text-success'],
     succeeded: [CircleCheck, 'text-success'],

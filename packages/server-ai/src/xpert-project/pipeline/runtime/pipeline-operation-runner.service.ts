@@ -1,7 +1,8 @@
 // Invariants: durable operations and leases fence dispatch; external effects stay outside SQL transactions.
 // An uncertain result must be observed before retrying, rather than treated as a confirmed failure.
 import { ProjectPipelineRuntimeBridgeService } from './pipeline-runtime-bridge.service'
-import { HttpException, Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
+import { pipelineObservationError } from './pipeline-observation-error'
 import { InjectRepository } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
 import { Repository } from 'typeorm'
@@ -81,8 +82,10 @@ export class ProjectPipelineOperationRunnerService {
             operation.receipt?.status === 'succeeded' ? operation.receipt : { status: 'unknown' }
         let completion: ProjectPipelineCompletionReceipt | undefined
         let policy: ProjectPipelinePolicyReceipt | undefined
+        let phase = 'validate-inputs'
         try {
             if (claim.mode === 'cancel') {
+                phase = 'cancel'
                 const executor =
                     spec.kind === 'work' ? run.bindingSnapshot.executorBindings?.[spec.executorSlot] : undefined
                 if (executor?.kind === 'assistant')
@@ -117,6 +120,7 @@ export class ProjectPipelineOperationRunnerService {
                 if (subjectsCurrent) await this.evidence.inputs(saved)
                 const executor =
                     spec.kind === 'work' ? run.bindingSnapshot.executorBindings?.[spec.executorSlot] : undefined
+                phase = 'prepare-or-observe'
                 if (
                     claim.mode === 'execute' &&
                     executor?.kind !== 'assistant' &&
@@ -162,6 +166,7 @@ export class ProjectPipelineOperationRunnerService {
                         )
                     }
                     if (receipt.status === 'succeeded') {
+                        phase = 'evaluate-completion'
                         if (!subjectsCurrent || !(await current())) throw new Error('SUBJECT_SUPERSEDED')
                         await this.evidence.outputs(saved, spec, receipt)
                         completion =
@@ -178,14 +183,26 @@ export class ProjectPipelineOperationRunnerService {
                 }
             }
         } catch (error) {
-            const response = error instanceof HttpException ? error.getResponse() : null
+            const diagnostic = pipelineObservationError(error)
+            const executor =
+                spec.kind === 'work' ? run.bindingSnapshot.executorBindings?.[spec.executorSlot] : undefined
+            if (claim.mode === 'execute' && (executor?.kind === 'assistant' || executor?.kind === 'runtime_binding')) {
+                const current = await this.operations.findOneByOrFail({ ...scope, id: operation.id })
+                // Dispatch is fenced and persisted before any native launch. Only a proven pre-launch
+                // failure is retryable; a lost launch response must retain its unknown outcome.
+                if (!current.dispatchStartedAt && current.leaseOwner === workerId && current.leaseFence === claim.fence)
+                    receipt = { status: 'failed', receiptKey: operation.id, code: diagnostic.code }
+            }
             this.logger.warn(
                 {
                     projectId: context.projectId,
                     operationId,
                     mode: claim.mode,
-                    errorType: error instanceof Error ? error.name : 'UnknownError',
-                    code: response && typeof response === 'object' && 'code' in response ? response.code : undefined
+                    handlerRef: operation.handlerRef,
+                    attempt: operation.attempt,
+                    phase,
+                    outcome: receipt.status,
+                    ...diagnostic
                 },
                 'Pipeline observation deferred'
             )

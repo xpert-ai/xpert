@@ -24,11 +24,14 @@ const response = z.object({ item: projectConfigurationOverviewSchema })
 const pages = ['instructions', 'type', 'experts', 'members', 'skills', 'connectors', 'automations', 'delete'] as const
 type Page = ProjectConfigurationSection | 'instructions'
 
-function ProjectPage({ locale }: { locale: string }) {
+function ProjectPage({ locale, initialRequest }: { locale: string; initialRequest?: string }) {
     const t = configurationI18n(locale)
     const [overview, setOverview] = useState<ProjectConfigurationOverview | null>(null)
-    const [active, setActive] = useState<Page>('instructions')
-    const [visited, setVisited] = useState<Partial<Record<Page, boolean>>>({ instructions: true })
+    const [active, setActive] = useState<Page>(initialRequest ? 'type' : 'instructions')
+    const [visited, setVisited] = useState<Partial<Record<Page, boolean>>>({
+        instructions: true,
+        ...(initialRequest ? { type: true } : {})
+    })
     const [revisions, setRevisions] = useState<Partial<Record<Page, number>>>({})
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(true)
@@ -251,6 +254,7 @@ function ProjectPage({ locale }: { locale: string }) {
                                         >
                                             <ConfigurationEditor
                                                 section={page}
+                                                initialRequest={initialRequest}
                                                 overview={overview}
                                                 locale={locale}
                                                 onDeleted={() => setDeleted(true)}
@@ -281,15 +285,19 @@ const tabLabels = {
 function App() {
     const [locale, setLocale] = useState('en-US')
     const [scope, setScope] = useState(0)
+    const [initialRequest, setInitialRequest] = useState<string>()
     useEffect(() => {
         const reset = () => setScope((current) => current + 1)
-        return connect(({ locale, theme }, changed) => {
+        return connect(({ locale, theme, initialQuery }, changed) => {
             applyRemoteComponentTheme(locale, theme)
             setLocale(locale)
-            if (changed) reset()
+            if (changed) {
+                setInitialRequest(initialQuery?.selectionId)
+                reset()
+            }
         }, reset)
     }, [])
-    return scope ? <ProjectPage key={scope} locale={locale} /> : null
+    return scope ? <ProjectPage key={scope} locale={locale} initialRequest={initialRequest} /> : null
 }
 
 createRoot(document.getElementById('root')!).render(<App />)

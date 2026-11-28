@@ -96,13 +96,13 @@ it('renders configured labels/icons and inline controls while keeping node and l
         root = createRoot(container)
     const select = jest.fn(),
         onLaneSelect = jest.fn()
-    try {
+    const render = async (locale = 'zh-Hans') =>
         await act(async () =>
             root.render(
                 React.createElement(Swimlane, {
                     graph,
-                    locale: 'zh-Hans',
-                    t: pipelineTexts('zh-Hans'),
+                    locale,
+                    t: pipelineTexts(locale),
                     lane: '',
                     selected: null,
                     select,
@@ -113,6 +113,8 @@ it('renders configured labels/icons and inline controls while keeping node and l
                 })
             )
         )
+    try {
+        await render()
         expect(container.querySelectorAll('svg.lucide-code')).toHaveLength(2)
         expect(container.querySelectorAll('svg.lucide-shield-check')).toHaveLength(2)
         expect(container.querySelectorAll('[role="group"][aria-label="Configured check"]')).toHaveLength(1)
@@ -149,6 +151,15 @@ it('renders configured labels/icons and inline controls while keeping node and l
         expect(select).toHaveBeenCalledWith(graph.nodes[0])
         await act(async () => buttons.find((button) => button.textContent === 'Review role')!.click())
         expect(onLaneSelect).toHaveBeenCalledWith('role')
+        graph.nodes[0].projection.state.runtime = 'running'
+        for (const locale of ['zh-Hans', 'en-US']) {
+            await render(locale)
+            const labels = pipelineTexts(locale)
+            // The prominent badge must agree with the runtime subtitle, not show business readiness.
+            expect(check.querySelector(`[title="${labels.running}"]`)?.textContent).toBe(labels.running)
+            expect(check.querySelector(`[title="${labels.ready}"]`)).toBeNull()
+            expect(check.textContent).toContain(`${labels.work} · ${labels.running}`)
+        }
     } finally {
         await act(async () => root.unmount())
         errors.mockRestore()

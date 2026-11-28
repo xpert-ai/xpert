@@ -7,6 +7,7 @@ type Action<K extends string, M extends keyof ProjectConfigurationApi> = {
 export type ProjectConfigurationEditorAction =
     | Action<'type', 'get'>
     | Action<'type-save', 'update'>
+    | Action<'type-form', 'form'>
     | Action<'experts', 'listAvailableAssistants'>
     | Action<'expert-add', 'addAssistant'>
     | Action<'expert-remove', 'removeAssistant'>

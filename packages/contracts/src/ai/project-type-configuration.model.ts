@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import type { JsonSchemaObjectType } from './types'
 import type { XpertProjectTypeRef } from './xpert-project-type.model'
+import type { I18nObject } from '../types'
 
 export type ProjectConfigurationValue =
   | string
@@ -20,7 +21,8 @@ export const projectConfigurationValuesSchema = z
 export const projectConfigurationUpdateSchema = z
   .object({
     revision: z.number().int().nonnegative(),
-    values: projectConfigurationValuesSchema
+    values: projectConfigurationValuesSchema,
+    confirmationId: z.string().uuid().optional()
   })
   .strict()
 export type ProjectConfigurationUpdate = z.output<typeof projectConfigurationUpdateSchema>
@@ -28,6 +30,33 @@ export type ProjectConfigurationUpdate = z.output<typeof projectConfigurationUpd
 /** Non-secret, type-defined settings. JSON Schema defaults are applied by the host. */
 export interface XpertProjectTypeConfigurationDefinition {
   schema: JsonSchemaObjectType
+  /** Provider owned by this project type's plugin and installation scope. */
+  providerKey?: string
+}
+
+export const projectConfigurationFormInputSchema = z
+  .object({
+    values: projectConfigurationValuesSchema.optional()
+  })
+  .strict()
+export type ProjectConfigurationFormInput = z.output<typeof projectConfigurationFormInputSchema>
+
+export interface ProjectConfigurationFieldOptions {
+  /** Top-level configuration fields whose changes invalidate this selection. */
+  dependencies: string[]
+  items: { value: string; label: string | I18nObject }[]
+}
+export interface ProjectConfigurationRequest {
+  id: string
+  title: string
+  values: ProjectConfigurationValues
+}
+export interface ProjectConfigurationForm extends XpertProjectConfigurationView {
+  formValues: ProjectConfigurationValues
+  options: Record<string, ProjectConfigurationFieldOptions>
+  requests: ProjectConfigurationRequest[]
+  /** Durable confirmation eligible for idempotent continuation. */
+  pendingConfirmationId?: string
 }
 
 export interface ProjectTaskDurationConfiguration {

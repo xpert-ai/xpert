@@ -1,3 +1,4 @@
+import { ProjectConfigurationProviderRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { ForbiddenException } from '@nestjs/common'
@@ -19,10 +20,13 @@ async function setup(projectTypeKey = 'coding') {
         applicationKey: 'platform',
         projectTypeKey
     }
-    let row: Pick<XpertProjectConfiguration, 'values' | 'revision'> | null = null
+    let row: Pick<XpertProjectConfiguration, 'values' | 'revision' | 'pendingConfirmationId'> | null = null
     const repository = {
         findOneBy: jest.fn(async () => row),
         create: jest.fn((value) => value),
+        update: jest.fn(async (_where, patch) => {
+            if (row) Object.assign(row, patch)
+        }),
         save: jest.fn(async (value) => {
             row = value
             return value
@@ -37,9 +41,14 @@ async function setup(projectTypeKey = 'coding') {
     }
     const runtimeAccess = { assertEdit: jest.fn(async () => project), assertHumanManageWithinTransaction: jest.fn() }
     const types = {
-        resolve: jest.fn(() =>
+        resolve: jest.fn<Partial<ReturnType<XpertProjectTypeService['resolve']>>, []>(() =>
             projectTypeKey === 'general' ? {} : { configuration: { schema: projectTaskConfigurationSchema(7200) } }
         )
+    }
+    const provider = { form: jest.fn(), validate: jest.fn(async (_scope, input) => input.values), continue: jest.fn() }
+    const providers = {
+        get: jest.fn(() => provider),
+        getSource: jest.fn(() => ({ kind: 'plugin', pluginName: 'test-plugin', scopeKey: 'scope' }))
     }
     const policies = { require: jest.fn(async () => parseExecutionPolicy({})) }
     const module = await Test.createTestingModule({
@@ -49,10 +58,21 @@ async function setup(projectTypeKey = 'coding') {
             { provide: XpertProjectAccessService, useValue: access },
             { provide: ProjectAccessRuntimeService, useValue: runtimeAccess },
             { provide: XpertProjectTypeService, useValue: types },
-            { provide: ModelExecutionPolicyService, useValue: policies }
+            { provide: ModelExecutionPolicyService, useValue: policies },
+            { provide: ProjectConfigurationProviderRegistry, useValue: providers }
         ]
     }).compile()
-    return { service: module.get(ProjectConfigurationService), access, runtimeAccess, repository, manager, policies }
+    return {
+        service: module.get(ProjectConfigurationService),
+        access,
+        runtimeAccess,
+        repository,
+        manager,
+        policies,
+        types,
+        provider,
+        providers
+    }
 }
 
 describe('Project configuration persistence', () => {
@@ -143,5 +163,60 @@ describe('Project configuration persistence', () => {
         expect(f.runtimeAccess.assertEdit).toHaveBeenCalledWith({ actor, projectId: 'project' })
         f.runtimeAccess.assertEdit.mockRejectedValue(new ForbiddenException())
         await expect(f.service.taskDuration('project', actor)).rejects.toThrow()
+    })
+})
+
+describe('Configuration confirmation continuation', () => {
+    afterEach(() => jest.restoreAllMocks())
+    it('keeps confirmation details private for read-only project members', async () => {
+        const f = await setup()
+        const { project } = await f.access.assertCanRead()
+        f.access.assertCanRead.mockResolvedValue({ project, role: 'member' })
+        f.types.resolve.mockReturnValue({
+            configuration: { schema: projectTaskConfigurationSchema(), providerKey: 'test' }
+        })
+        await f.repository.save({
+            revision: 1,
+            values: {},
+            pendingConfirmationId: 'b3389b5b-27fb-460e-b2b3-d3a737104ddf'
+        })
+        const view = await f.service.form('project', {})
+        expect(view).toMatchObject({ canEdit: false, revision: 1, requests: [], options: {} })
+        expect(view).not.toHaveProperty('pendingConfirmationId')
+        expect(f.providers.get).not.toHaveBeenCalled()
+    })
+
+    it.each([0, 1])('resumes the same confirmation from revision %i without another write', async (retryRevision) => {
+        const f = await setup()
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        f.types.resolve.mockReturnValue({
+            pluginName: 'test-plugin',
+            scopeKey: 'scope',
+            configuration: { schema: projectTaskConfigurationSchema(), providerKey: 'test' }
+        })
+        const input = {
+            revision: 0,
+            values: { taskExecutionMaxDurationSeconds: 3600 },
+            confirmationId: 'b3389b5b-27fb-460e-b2b3-d3a737104ddf'
+        }
+        f.provider.continue.mockRejectedValueOnce(Error('temporary failure'))
+        await expect(f.service.update('project', input)).rejects.toThrow('temporary failure')
+        expect(await f.repository.findOneBy()).toMatchObject({
+            revision: 1,
+            pendingConfirmationId: input.confirmationId
+        })
+        await expect(
+            f.service.update('project', { ...input, confirmationId: 'b3389b5b-27fb-460e-b2b3-d3a737104dd0' })
+        ).rejects.toThrow()
+        expect(f.provider.continue).toHaveBeenCalledTimes(1)
+        await f.service.update('project', { ...input, revision: retryRevision })
+        expect(f.repository.save).toHaveBeenCalledTimes(1)
+        expect(f.provider.continue).toHaveBeenCalledTimes(2)
+        expect(await f.repository.findOneBy()).toMatchObject({ revision: 1, pendingConfirmationId: null })
+        f.providers.getSource.mockReturnValue({ kind: 'plugin', pluginName: 'other-plugin', scopeKey: 'scope' })
+        await expect(f.service.update('project', { revision: 1, values: {} })).rejects.toThrow()
+        expect(f.repository.save).toHaveBeenCalledTimes(1)
     })
 })

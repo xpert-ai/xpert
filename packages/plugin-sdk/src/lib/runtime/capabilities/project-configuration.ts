@@ -3,6 +3,8 @@ import type {
   ProjectConfigurationOverview,
   ProjectConfigurationUpdate,
   ProjectConfigurationValues,
+  ProjectConfigurationForm,
+  ProjectConfigurationFormInput,
   TXpertTaskScheduleCapabilities,
   XpertProjectConfigurationView
 } from '@xpert-ai/contracts'
@@ -94,6 +96,7 @@ export interface ProjectConfigurationApi {
   ): Promise<Pick<XpertProjectConfigurationView, 'projectType' | 'revision' | 'effectiveValues'>>
   getOverview(scope: ProjectConfigurationScope): Promise<ProjectConfigurationOverview>
   get(scope: ProjectConfigurationScope): Promise<XpertProjectConfigurationView>
+  form(scope: ProjectConfigurationScope, input: ProjectConfigurationFormInput): Promise<ProjectConfigurationForm>
   update(scope: ProjectConfigurationScope, input: ProjectConfigurationUpdate): Promise<XpertProjectConfigurationView>
   listAvailableAssistants(
     scope: ProjectConfigurationScope,

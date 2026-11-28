@@ -1,7 +1,40 @@
 /** Workbench iframe transport. Each frame owns one connection to its parent. */
+import type { XpertViewQuery } from '@xpert-ai/contracts'
 import { viewContextEventSchema } from '@xpert-ai/contracts/context-event'
 import { z } from 'zod/v3'
 
+const scalar = z.union([z.string(), z.number().finite(), z.boolean(), z.null()])
+const initialQuerySchema: z.ZodType<XpertViewQuery, z.ZodTypeDef, unknown> = z
+  .object({
+    page: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().optional(),
+    cursor: z.string().optional(),
+    search: z.string().optional(),
+    sortBy: z.string().optional(),
+    sortDirection: z.enum(['asc', 'desc']).optional(),
+    filters: z
+      .array(
+        z
+          .object({
+            key: z.string(),
+            operator: z
+              .enum(['eq', 'neq', 'contains', 'starts_with', 'ends_with', 'in', 'gt', 'gte', 'lt', 'lte'])
+              .optional(),
+            value: z.union([scalar, z.array(scalar)])
+          })
+          .strict()
+          .transform(({ key, operator, value }) => ({
+            // Preserve required output fields when declarations are built without strictNullChecks.
+            key,
+            value,
+            ...(operator === undefined ? {} : { operator })
+          }))
+      )
+      .optional(),
+    selectionId: z.string().max(512).optional(),
+    parameters: z.record(z.union([scalar, z.array(scalar)])).optional()
+  } satisfies { [Key in keyof XpertViewQuery]-?: z.ZodType<XpertViewQuery[Key], z.ZodTypeDef, unknown> })
+  .strict()
 const channel = 'xpertai.remote_component'
 const envelope = z.object({
   channel: z.literal(channel),
@@ -15,6 +48,7 @@ const envelope = z.object({
   result: z.unknown().optional(),
   message: z.string().optional(),
   locale: z.string().optional(),
+  initialQuery: initialQuerySchema.optional(),
   theme: z
     .object({
       mode: z.string().optional(),
@@ -24,12 +58,33 @@ const envelope = z.object({
     .optional()
 })
 
+/** Presentation and initial query context shared by remote views, independent of business workflows. */
 export interface RemoteComponentInit {
+  /** Language tag governing user-facing localization. */
   locale: string
-  theme?: { mode?: string; density?: 'default' | 'compact'; tokens?: Record<string, string | number> }
+  /** Query defaults for a new view context; appearance changes must preserve view-owned query state. */
+  initialQuery?: XpertViewQuery
+  /** Presentation preferences independent of query state and access authority. */
+  theme?: {
+    /** Theme mode identifier interpreted by the presentation layer. */
+    mode?: string
+    /** Spacing preference that preserves content and interaction semantics. */
+    density?: /** Baseline spacing defined by the theme. */
+      | 'default'
+      /** Reduced spacing within the same theme. */
+      | 'compact'
+    /** Named presentation values; domain configuration and credentials are outside this boundary. */
+    tokens?: Record<string, string | number>
+  }
 }
 
-type Scope = { instanceId: string; revision?: number }
+/** Transport identity and context generation; neither grants access to domain resources. */
+type Scope = {
+  /** Identity of one remote view instance. */
+  instanceId: string
+  /** Generation of the context associated with this instance. */
+  revision?: number
+}
 let scope: Scope | undefined
 let disconnect: (() => void) | undefined
 const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: number }>()
@@ -45,6 +100,7 @@ function invalidate(message: string) {
 /** Subscribe before rendering. The returned cleanup releases the listener and all outstanding requests. */
 export function connect(init: (context: RemoteComponentInit, changed: boolean) => void, contextChanged: () => void) {
   disconnect?.()
+  let initializedScope: Scope | undefined
   const receive = (event: MessageEvent<unknown>) => {
     if (event.source !== window.parent) return
     const parsed = envelope.safeParse(event.data)
@@ -52,12 +108,22 @@ export function connect(init: (context: RemoteComponentInit, changed: boolean) =
     const message = parsed.data
     if (message.type === 'init') {
       if (scope?.instanceId === message.instanceId && (message.scopeRevision ?? -1) < (scope.revision ?? -1)) return
-      const changed = scope?.instanceId !== message.instanceId || scope?.revision !== message.scopeRevision
-      if (changed) {
+      const scopeChanged = scope?.instanceId !== message.instanceId || scope?.revision !== message.scopeRevision
+      if (scopeChanged) {
         invalidate('View context changed')
         scope = { instanceId: message.instanceId, revision: message.scopeRevision }
       }
-      init({ locale: message.locale ?? 'en-US', theme: message.theme }, changed)
+      // Host context events advance scope before the next init; appearance updates retain that scope.
+      const changed = initializedScope !== scope
+      initializedScope = scope
+      init(
+        {
+          locale: message.locale ?? 'en-US',
+          theme: message.theme,
+          ...(changed && message.initialQuery ? { initialQuery: message.initialQuery } : {})
+        },
+        changed
+      )
       return
     }
     if (!scope || message.instanceId !== scope.instanceId) return

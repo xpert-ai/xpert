@@ -96,6 +96,10 @@ export class ProjectPipelineAssistantBridgeService {
             .where({ ...scope, id: operation.id })
             .getOneOrFail()
         let intent = row.assistantIntent ? pipelineAssistantIntentSchema.parse(row.assistantIntent) : null
+        // Older workers left preparation failures unknown. No launch can precede this durable marker.
+        // Settle the original attempt before allowing the normal, separately authorized technical retry.
+        if (claim.mode === 'inspect' && !row.dispatchStartedAt)
+            return { status: 'failed', receiptKey: operation.id, code: 'ASSISTANT_PREPARATION_INCOMPLETE' }
         const target = await this.resolve(context, selectionKey)
         const adapter = this.adapters.resolve('assistant_operation', operation.handlerRef, context.actor)
         if (claim.mode === 'execute') {
