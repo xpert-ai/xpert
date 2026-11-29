@@ -59,6 +59,7 @@ import { createSandboxAwareBodyParserType } from './sandbox-proxy-body-parser'
 import { configureSession } from './session'
 import { configureTrustProxy } from './trust-proxy'
 import { withSchemaSyncProtection } from './schema-sync-bootstrap'
+import { SharedHttpIoAdapter } from './shared-http-io-adapter'
 
 export async function bootstrap(options: { title: string; version: string }) {
   beginPluginStartup(getConfig().assetOptions.serverRoot)
@@ -81,6 +82,7 @@ export async function bootstrap(options: { title: string; version: string }) {
     forceCloseConnections: true
   })
 
+  app.useWebSocketAdapter(new SharedHttpIoAdapter(app.getHttpServer()))
   app.useLogger(app.get(Logger))
   NestLogger.overrideLogger(resolveNestLogLevels())
 
