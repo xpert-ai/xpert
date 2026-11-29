@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync, existsSync } = require('node:fs')
-const { resolve, dirname } = require('node:path')
+const { resolve, dirname, relative, sep } = require('node:path')
 const { runInNewContext } = require('node:vm')
 const ts = require('typescript')
 const React = require('react')
@@ -81,7 +81,10 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
         if (id === '@xpert-ai/contracts') return { orderAssistantXperts: (items) => items }
         if (id === 'lucide-react') return new Proxy({}, { get: () => noop })
         const path = resolve(dirname(file), id)
-        const key = path.slice(src.length + 1).replace(/\.tsx?$/, '')
+        const key = relative(src, path)
+          .split(sep)
+          .join('/')
+          .replace(/\.tsx?$/, '')
         if (overrides[key]) return overrides[key]
         const target = [path, `${path}.tsx`, `${path}.ts`].find(existsSync)
         if (!target) throw new Error(`Unknown import ${id}`)
