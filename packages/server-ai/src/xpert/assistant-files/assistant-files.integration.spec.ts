@@ -22,15 +22,19 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DataSource, FindOneOptions, Repository } from 'typeorm'
-import { VolumeHandle, XpertDataVolumeScope } from '../../shared/volume'
+import { VOLUME_CLIENT, VolumeHandle, XpertDataVolumeScope } from '../../shared/volume'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { PublishedXpertAccessService } from '../published-xpert-access.service'
 import { Xpert } from '../xpert.entity'
 import { XpertService } from '../xpert.service'
 import { XpertWorkspaceFilesService } from '../xpert-workspace-files.service'
-import { AssistantFileAccessService } from './assistant-file-access.service'
-import { ResolveAssistantFileAccessCommand } from './resolve-assistant-file-access.command'
+import { CommandHandlers } from './commands/handlers/index'
+import {
+    InitializeAssistantTemplateFilesCommand,
+    ResolveAssistantFileAccessBatchCommand,
+    ResolveAssistantFileAccessCommand
+} from './commands/index'
 import { AssistantFilesService } from './assistant-files.service'
 import { WorkspaceFilesRuntimeCapabilityService } from '../../shared/runtime/workspace-files-runtime-capability.service'
 import {
@@ -105,29 +109,44 @@ describe('Assistant file authority integration', () => {
         ])
         const query = () => {
             let requestedId: string | undefined
-            let checksCatalogGrant = false
-            const capture = (_condition: unknown, parameters?: { id?: string }) => {
+            let requestedIds: string[] = []
+            let checksGroupGrant = false
+            const capture = (_condition: unknown, parameters?: { id?: string; fileIds?: string[] }) => {
+                if (parameters?.fileIds) requestedIds = parameters.fileIds
                 if (parameters?.id) requestedId = parameters.id
                 return builder
             }
+            const granted = (id: string | undefined) =>
+                id === assistant.id &&
+                (!checksGroupGrant || groupGrant) &&
+                actor.tenantId === assistant.tenantId &&
+                RequestContext.currentUserId() === actor.id
             const builder = {
+                setQueryRunner: jest.fn().mockReturnThis(),
+                select: jest.fn().mockReturnThis(),
+                getMany: async () =>
+                    [...records.values()].filter(
+                        (row) =>
+                            requestedIds.includes(row.id) &&
+                            row.publishAt &&
+                            row.organizationId === RequestContext.getOrganizationId() &&
+                            granted(row.id)
+                    ),
                 leftJoin: jest.fn((relation: string) => {
-                    if (relation === 'xpert.userGroups') checksCatalogGrant = true
+                    if (relation === 'xpert.userGroups') checksGroupGrant = true
                     return builder
                 }),
                 where: jest.fn(capture),
                 andWhere: jest.fn(capture),
-                getCount: jest.fn(async () =>
-                    requestedId === assistant.id &&
-                    (!checksCatalogGrant || groupGrant) &&
-                    actor.tenantId === assistant.tenantId
-                        ? 1
-                        : 0
-                )
+                getCount: jest.fn(async () => (granted(requestedId) ? 1 : 0))
             }
             return builder
         }
         const repository = {
+            manager: {
+                transaction: async <T>(run: (manager: { query: jest.Mock; queryRunner: object }) => Promise<T>) =>
+                    run({ query: jest.fn(), queryRunner: {} })
+            },
             findOne: jest.fn(async (options: FindOneOptions<Xpert>) => {
                 const where = options.where
                 if (!where || Array.isArray(where) || typeof where.id !== 'string') return null
@@ -154,10 +173,19 @@ describe('Assistant file authority integration', () => {
         workspaceAccess = new XpertWorkspaceAccessService(workspaceRepository)
         published = new PublishedXpertAccessService(repository, workspaceAccess)
         xperts = new XpertService(repository, workspaceAccess, null, null, null, null, null, null)
+        resolve = jest.fn((scope: XpertDataVolumeScope) => {
+            const relative =
+                scope.catalog === 'user-xperts'
+                    ? path.join('user', scope.userId, 'xpert', scope.xpertId)
+                    : path.join('xpert', scope.xpertId)
+            const directory = path.join(root, scope.tenantId, relative)
+            return new VolumeHandle(scope, directory, directory, 'http://localhost/files', root)
+        })
         module = await Test.createTestingModule({
             imports: [CqrsModule],
             providers: [
-                AssistantFileAccessService,
+                ...CommandHandlers,
+                { provide: VOLUME_CLIENT, useValue: { resolve } },
                 AssertAppPlatformUploadHandler,
                 {
                     provide: DataSource,
@@ -168,14 +196,6 @@ describe('Assistant file authority integration', () => {
             ]
         }).compile()
         await module.init()
-        resolve = jest.fn((scope: XpertDataVolumeScope) => {
-            const relative =
-                scope.catalog === 'user-xperts'
-                    ? path.join('user', scope.userId, 'xpert', scope.xpertId)
-                    : path.join('xpert', scope.xpertId)
-            const directory = path.join(root, scope.tenantId, relative)
-            return new VolumeHandle(scope, directory, directory, 'http://localhost/files', root)
-        })
         files = new AssistantFilesService(module.get(CommandBus), { resolve })
         studio = new XpertWorkspaceFilesService(files)
     })
@@ -184,6 +204,17 @@ describe('Assistant file authority integration', () => {
         await module?.close()
         jest.restoreAllMocks()
         await rm(root, { recursive: true, force: true })
+    })
+
+    it('resolves only granted organization files in a batch and rechecks revoked grants', async () => {
+        const command = new ResolveAssistantFileAccessBatchCommand([assistant.id, 'other-assistant', assistant.id])
+        const bus = module.get(CommandBus)
+        const expected = await bus.execute(
+            new ResolveAssistantFileAccessCommand(assistant.id, 'capabilities', 'runtime')
+        )
+        await expect(bus.execute(command)).resolves.toEqual(new Map([[assistant.id, expected]]))
+        groupGrant = false
+        await expect(bus.execute(command)).resolves.toEqual(new Map())
     })
 
     it('lets a group-only user collaborate on files while authoring workspace access remains denied', async () => {
@@ -309,10 +340,11 @@ describe('Assistant file authority integration', () => {
                 dependencies: { versions: [{ pluginName: '@test/dep', version: '1.0.0' }] }
             }
         }
-        const access = module.get(AssistantFileAccessService)
-        const result = await access.execute(
-            new ResolveAssistantFileAccessCommand(assistant.id, 'capabilities', 'runtime')
-        )
+        const resolveAccess = () =>
+            module
+                .get(CommandBus)
+                .execute(new ResolveAssistantFileAccessCommand(assistant.id, 'capabilities', 'runtime'))
+        const result = await resolveAccess()
         expect(result.dependencyLocks).toEqual([{ ...locks[0], requiredVersion: '1.0.0' }])
         expect(locks[0]).not.toHaveProperty('requiredVersion')
         assistant.options = { templateDependencyLocks: locks }
@@ -328,14 +360,9 @@ describe('Assistant file authority integration', () => {
             nodes: [],
             connections: []
         }
-        expect(
-            (await access.execute(new ResolveAssistantFileAccessCommand(assistant.id, 'capabilities', 'runtime')))
-                .dependencyLocks
-        ).toEqual(locks)
+        expect((await resolveAccess()).dependencyLocks).toEqual(locks)
         groupGrant = false
-        await expect(
-            access.execute(new ResolveAssistantFileAccessCommand(assistant.id, 'capabilities', 'runtime'))
-        ).rejects.toThrow(ForbiddenException)
+        await expect(resolveAccess()).rejects.toThrow(ForbiddenException)
     })
 
     it.each(['shared', 'user'] as const)(
@@ -364,9 +391,14 @@ describe('Assistant file authority integration', () => {
                     })
                 }
             }
+            const initialize = () =>
+                module.get(CommandBus).execute(new InitializeAssistantTemplateFilesCommand(assistant.id, 'runtime'))
+            await initialize()
+            expect(resolve).toHaveBeenCalledTimes(1)
             const runtime = files.forRuntime(assistant.id)
             await expect(runtime.read('welcome.md')).resolves.toMatchObject({ contents: 'seed' })
             await runtime.save('welcome.md', 'user-b edit')
+            await initialize()
             actor = { ...actor, id: 'user-a' }
             await expect(runtime.read('welcome.md')).resolves.toMatchObject({
                 contents: scope === 'user' ? 'seed' : 'user-b edit'
@@ -375,6 +407,7 @@ describe('Assistant file authority integration', () => {
             await expect(runtime.read('welcome.md')).resolves.toMatchObject({ contents: 'user-b edit' })
             groupGrant = false
             resolve.mockClear()
+            await expect(initialize()).rejects.toThrow(ForbiddenException)
             await expect(runtime.read('welcome.md')).rejects.toThrow(ForbiddenException)
             expect(resolve).not.toHaveBeenCalled()
         }
@@ -448,15 +481,22 @@ describe('Assistant file authority integration', () => {
             }
         } as IApiPrincipal
         const runtime = files.forRuntime(assistant.id)
+        const batch = () =>
+            module
+                .get(CommandBus)
+                .execute(new ResolveAssistantFileAccessBatchCommand([assistant.id, 'other-assistant']))
+        expect([...(await batch()).keys()]).toEqual([assistant.id])
         await expect(runtime.list()).resolves.toEqual([])
         await expect(studio.list(assistant.id)).rejects.toThrow(ForbiddenException)
         groupGrant = false
         // General Assistant calls still honor a Project-issued delegated audience.
         await expect(published.getAccessiblePublishedXpert(assistant.id)).resolves.toBe(assistant)
         await expect(runtime.list()).rejects.toThrow(ForbiddenException)
+        await expect(batch()).resolves.toEqual(new Map())
         principal.resourceScope = { kind: 'assistant', xpertId: 'other-assistant' }
         groupGrant = true
         await expect(runtime.list()).rejects.toThrow(ForbiddenException)
+        await expect(batch()).resolves.toEqual(new Map())
     })
 
     function templateAuthority() {

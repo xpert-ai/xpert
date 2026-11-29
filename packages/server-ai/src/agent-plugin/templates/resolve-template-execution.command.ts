@@ -16,7 +16,7 @@ import { loadRuntimeTemplate } from './runtime-template'
 import { PrepareTemplateExecutionCommand } from '../../plugin-resource/commands/prepare-template-execution.command'
 import type { PreparedTemplateExecution } from '../../plugin-resource/template-installation/template-execution.types'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
-import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'
 
 export class ResolveTemplateExecutionCommand extends Command<{

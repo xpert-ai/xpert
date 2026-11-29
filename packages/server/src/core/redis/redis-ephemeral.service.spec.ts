@@ -38,6 +38,19 @@ integration('RedisEphemeralService integration', () => {
 		expect(await service.leaseOwner(resource)).toBe('new')
 		expect(await service.releaseLease(resource, 'new')).toBe(true)
 	})
+	it('renews only a live matching lease and cannot restore activity after close', async () => {
+		const lease = randomUUID(),
+			activity = randomUUID()
+		await service.acquireLease(lease, 'observer', 1000)
+		expect(await service.renewLeaseWithActivity(lease, 'other', activity, 'view', 2000)).toBe(false)
+		expect(await service.activityRemainingMs(activity)).toBe(0)
+		expect(await service.renewLeaseWithActivity(lease, 'observer', activity, 'view', 2000)).toBe(true)
+		expect(await service.activityRemainingMs(activity)).toBeGreaterThan(1000)
+		await service.releaseLease(lease, 'observer')
+		await service.releaseActivity(activity, 'view')
+		expect(await service.renewLeaseWithActivity(lease, 'observer', activity, 'view', 2000)).toBe(false)
+		expect(await service.activityRemainingMs(activity)).toBe(0)
+	})
 	it('transfers an owned lease atomically without exposing an unowned gap', async () => {
 		const resource = randomUUID()
 		await service.acquireLease(resource, 'session', 1000)

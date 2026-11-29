@@ -1,3 +1,4 @@
+import { CommandHandlers as AssistantFileCommandHandlers } from '../../assistant-files/commands/handlers/index'
 import { AdmittedXpertChatHandler } from './admitted-chat.handler'
 import { GetRuntimeCapabilitiesHandler } from '../../runtime-capabilities/get-runtime-capabilities.handler'
 import { XpertCreateHandler } from './create.handler'
@@ -16,6 +17,7 @@ import { XpertPublishHandler } from './publish.handler'
 import { XpertSyncTemplateHandler } from './sync-template.handler'
 
 export const CommandHandlers = [
+    ...AssistantFileCommandHandlers,
     GetRuntimeCapabilitiesHandler,
     XpertCreateHandler,
     XpertDeleteHandler,

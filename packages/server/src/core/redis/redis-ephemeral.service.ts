@@ -32,6 +32,10 @@ redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
 local latest = redis.call('ZREVRANGE', KEYS[1], 0, 0, 'WITHSCORES')
 redis.call('PEXPIRE', KEYS[1], math.ceil(tonumber(latest[2]) - now))
 return 1`
+const RENEW_WITH_ACTIVITY = `
+if redis.call('GET', KEYS[2]) ~= ARGV[3] then return 0 end
+redis.call('PEXPIRE', KEYS[2], ARGV[2])
+${TOUCH_ACTIVITY}`
 const ACTIVITY_REMAINING = `
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
@@ -98,6 +102,25 @@ export class RedisEphemeralService {
 			(await this.redis.eval(RELEASE, {
 				keys: [this.key('lease', resource)],
 				arguments: [owner]
+			})) === 1
+		)
+	}
+
+	/** An expired, released or rebound lease cannot recreate the owner's activity. */
+	async renewLeaseWithActivity(
+		resource: string,
+		owner: string,
+		activity: string,
+		activityOwner: string,
+		ttlMs: number
+	) {
+		assertOwner(owner)
+		assertOwner(activityOwner)
+		assertTtl(ttlMs)
+		return (
+			(await this.redis.eval(RENEW_WITH_ACTIVITY, {
+				keys: [this.key('activity', activity), this.key('lease', resource)],
+				arguments: [activityOwner, String(ttlMs), owner]
 			})) === 1
 		)
 	}

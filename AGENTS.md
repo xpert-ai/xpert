@@ -65,10 +65,13 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 
 ### Shared CQRS operations
 
-- Within the platform server container, when a reusable capability has one cohesive entry point, prefer a typed CQRS Command and Handler over requiring consumers to inject its Service and import its owning Module. Register the Handler once in the owning platform module; consumers use the shared `CommandBus` and public Command contract.
+- Within the platform server container, when a reusable capability has one cohesive entry point, prefer a typed CQRS operation over requiring consumers to import its module and inject its service. Consumers dispatch commands through `CommandBus` and queries through `QueryBus`.
+- Keep each command or query in its own `commands/<operation>.command.ts` or `queries/<operation>.query.ts` under its owning feature. Place the matching handler in that directory's `handlers/<operation>.handler.ts`.
+- Export operation classes and their public contract types from `commands/index.ts` or `queries/index.ts`. Callers import from the explicit `commands/index` or `queries/index` path so moving an implementation only requires updating that entry point.
+- Export a `CommandHandlers` array from `commands/handlers/index.ts` and a `QueryHandlers` array from `queries/handlers/index.ts`. When a subfeature shares its parent's module, include its array in the parent's corresponding array. Register each handler exactly once by spreading the arrays into the owning module's `providers`.
 - Keep reusable policy decisions, including role-specific exceptions, inside the owning capability. Business callers supply trusted scope, handle the result using their domain errors, and retain their action and resource authorization checks.
-- Keep Command JSDoc brief: describe purpose, when to use the command, and essential responsibility boundaries. Let types express inputs and results; avoid detailed Returns sections, error inventories, and Handler implementation details such as database queries or branching rules. Document non-obvious implementation constraints in the Handler when needed.
-- Keep small, single-entry API usage guidance in the Command comments and general design principles in this guide. Add a separate feature document only when it provides material beyond those two sources.
+- Give each command and query brief conceptual JSDoc covering its purpose, when to use it, and the scope or authority it requires. Keep inputs and results in the types and implementation constraints in the handler.
+- Keep single-operation usage guidance in its JSDoc and general design principles in this guide. Add a separate feature document only when it provides material beyond those two sources.
 
 ### ChatKit API boundary
 

@@ -32,7 +32,7 @@ import { AssertAgentPluginTemplateDependencyCommand } from '../../agent-plugin/t
 import { AgentPluginStorageException } from '../../agent-plugin/agent-plugin-storage-error'
 import { InstallationSourceChangedError } from './template-installation-source'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'
-import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 import { GetAccessiblePublishedXpertQuery } from '../../xpert/published-agent/get-accessible-published-xpert.query'
 
 describe('scoped template dependency preparation', () => {

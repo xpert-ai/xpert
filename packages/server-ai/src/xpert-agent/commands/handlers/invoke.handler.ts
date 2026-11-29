@@ -4,7 +4,7 @@ import { executionToolReceipts } from '../../../execution-control/adapters/execu
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { AssertAssistantTemplateDependenciesCommand } from '../../../plugin-resource/template-installation/template-readiness.command'
 import { dependencyUpdateEvent } from '../../../plugin-resource/template-installation/dependency-update-event'
-import { InitializeAssistantTemplateFilesCommand } from '../../../xpert/assistant-files/initialize-assistant-template-files.command'
+import { InitializeAssistantTemplateFilesCommand } from '../../../xpert/assistant-files/commands/index'
 import { isAIMessage, isBaseMessage, ToolMessage } from '@langchain/core/messages'
 import { Command, CompiledStateGraph, GraphRecursionError, NodeInterrupt } from '@langchain/langgraph'
 import {

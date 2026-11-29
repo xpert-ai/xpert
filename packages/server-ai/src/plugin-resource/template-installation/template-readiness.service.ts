@@ -28,7 +28,7 @@ import {
     AssertAssistantTemplateDependenciesCommand,
     InspectTemplateReadinessCommand
 } from './template-readiness.command'
-import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 import { GetAccessiblePublishedXpertQuery } from '../../xpert/published-agent/get-accessible-published-xpert.query'
 import { assistantTemplateDependencyLocks } from '../../xpert/assistant-template/assistant-template-dependencies'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'

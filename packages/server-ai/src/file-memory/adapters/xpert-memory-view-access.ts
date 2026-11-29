@@ -3,7 +3,7 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { AIPermissionsEnum, SecretTokenBindingType, XpertResolvedViewHostContext } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { assertPublicXpertSessionConversationAccess } from '../../ai/public-xpert-principal'
-import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 import { ChatConversationService } from '../../chat-conversation/conversation.service'
 import { FileMemoryViewAccess, FileMemoryXpertScope } from '../../plugins/file-memory/ports'
 

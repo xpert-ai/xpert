@@ -1,18 +1,8 @@
-import { Command, CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { Inject } from '@nestjs/common'
-import { VOLUME_CLIENT, VolumeClient } from '../../shared/volume'
-import { initializeTemplateFiles } from '../../shared/volume/initialize-template-files'
-import { AssistantFileEntry, ResolveAssistantFileAccessCommand } from './resolve-assistant-file-access.command'
-
-/** Initialize the authorized Assistant volume from its installed snapshot; never reads a mutable marketplace source. */
-export class InitializeAssistantTemplateFilesCommand extends Command<void> {
-    constructor(
-        readonly assistantId: string,
-        readonly entry: AssistantFileEntry
-    ) {
-        super()
-    }
-}
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs'
+import { VOLUME_CLIENT, type VolumeClient } from '../../../../shared/volume'
+import { initializeTemplateFiles } from '../../../../shared/volume/initialize-template-files'
+import { InitializeAssistantTemplateFilesCommand, ResolveAssistantFileAccessCommand } from '../index'
 
 @CommandHandler(InitializeAssistantTemplateFilesCommand)
 export class InitializeAssistantTemplateFilesHandler implements ICommandHandler<InitializeAssistantTemplateFilesCommand> {

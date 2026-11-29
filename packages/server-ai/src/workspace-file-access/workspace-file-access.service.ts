@@ -32,7 +32,7 @@ import { environment } from '@xpert-ai/server-config'
 import { User, ViewExtensionService, runWithRequestContext as runWithLegacyRequestContext } from '@xpert-ai/server-core'
 import { resolveWorkspaceVolumeScope } from '../file-understanding'
 import { VOLUME_CLIENT, VolumeClient, VolumeHandle } from '../shared'
-import { ResolveAssistantFileAccessCommand } from '../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../xpert/assistant-files/commands/index'
 import type { ImagePreviewRequest } from './image-preview/image-preview.schema'
 
 export const WORKSPACE_FILE_ACCESS_COOKIE_NAME = 'xpert_workspace_file_access'
