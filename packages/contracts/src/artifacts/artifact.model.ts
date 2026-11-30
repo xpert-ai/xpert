@@ -37,6 +37,12 @@ export type ArtifactAccessMode =
    * not a general long-lived API key or delegated live-data authorization.
    */
   | 'signed_preview'
+  /**
+   * Durable bearer access: possession of a revocable token opens one approved
+   * published version without a platform login. Live queries require separate,
+   * explicit source-sharing consent; the token grants no account or Project access.
+   */
+  | 'token_link'
 
 /** Lifecycle state of an Artifact container. */
 export type ArtifactStatus = 'active' | 'archived' | 'deleted'

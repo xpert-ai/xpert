@@ -1548,7 +1548,10 @@
         "ResourceAnalysisIncomplete": "The upstream dataset is incomplete. Aggregation would produce an unreliable total.",
         "ResourceAnalysisBudget": "The analysis query exceeds its allowed query, row or result-size budget.",
         "ResourceAnalysisSourceDenied": "Source data is unavailable for the requesting member. Check current source permissions and the declared query parameters.",
-        "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size."
+        "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size.",
+        "ArtifactTokenShareInvalid": "Invalid token sharing request.",
+        "ArtifactTokenShareUnavailable": "Token sharing is unavailable. It may have expired, been revoked, or lost data access.",
+        "ArtifactTokenShareBusy": "Too many requests for this shared content. Try again shortly."
     },
     "Mcp": {
         "Test": {

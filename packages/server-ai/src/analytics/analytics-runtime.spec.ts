@@ -84,6 +84,8 @@ describe('one Analytics Runtime for governed sources', () => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
         delete provider.authorizeResultReuse
+        delete provider.authorizeTokenSharing
+        delete provider.authorizeGroupSharing
         list.mockReset().mockReturnValue([provider])
         groupBinding.mockReset()
         execute.mockReset().mockResolvedValue(result)
@@ -309,6 +311,16 @@ describe('one Analytics Runtime for governed sources', () => {
         const response = await post({ binding, controls: {}, cache })
         expect(response.status).toBe(400)
         expect(execute).not.toHaveBeenCalled()
+    })
+    it('requires token-specific provider consent and rechecks source access after authorization', async () => {
+        provider.authorizeGroupSharing = jest.fn().mockResolvedValue(undefined)
+        await expect(runtime.authorizeTokenSharing(actor, binding)).rejects.toThrow()
+        expect(provider.authorizeGroupSharing).not.toHaveBeenCalled()
+        provider.authorizeTokenSharing = jest.fn().mockResolvedValue(undefined)
+        await runtime.authorizeTokenSharing(actor, binding)
+        expect(provider.authorizeTokenSharing).toHaveBeenCalledWith(binding, expect.objectContaining({ actor }))
+        provider.authorizeTokenSharing = jest.fn(async () => { revalidate.mockRejectedValue(new Error('source revoked')) })
+        await expect(runtime.authorizeTokenSharing(actor, binding)).rejects.toThrow()
     })
     it('retains source-specific sharing restrictions without weakening a private provider', async () => {
         const registry = app.get(AnalyticsProviderRegistry)

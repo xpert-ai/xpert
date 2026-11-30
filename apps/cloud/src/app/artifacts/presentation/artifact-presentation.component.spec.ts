@@ -48,6 +48,8 @@ function receive(source: Window, data: object) {
 describe('Artifact presentation page boundary', () => {
   const read = jest.fn((_slug: string) => of(presentation()))
   const readSnapshot = jest.fn((_slug: string) => of(presentation()))
+  const readToken = jest.fn((_slug: string, _token: string) => of(presentation()))
+  const queryToken = jest.fn(() => of<object>({ rows: [] }))
   const readLibraryPresentation = jest.fn((_id: string) => of(presentation()))
   const queryLibrary = jest.fn(() => of<object>({ rows: [] }))
   const query = jest.fn(() => of<object>({ rows: [] }))
@@ -56,6 +58,8 @@ describe('Artifact presentation page boundary', () => {
   beforeEach(() => {
     read.mockReset().mockImplementation(() => of(presentation()))
     readSnapshot.mockReset().mockImplementation(() => of(presentation()))
+    readToken.mockReset().mockImplementation(() => of(presentation()))
+    queryToken.mockReset().mockImplementation(() => of({ rows: [] }))
     query.mockReset().mockImplementation(() => of({ rows: [] }))
     readLibraryPresentation.mockReset().mockImplementation(() => of(presentation()))
     queryLibrary.mockReset().mockImplementation(() => of({ rows: [] }))
@@ -65,7 +69,7 @@ describe('Artifact presentation page boundary', () => {
       providers: [
         {
           provide: ArtifactPresentationService,
-          useValue: { read, readSnapshot, query, readLibraryPresentation, queryLibrary }
+          useValue: { read, readSnapshot, readToken, queryToken, query, readLibraryPresentation, queryLibrary }
         },
         { provide: XpThemeService, useValue: { themeClass } },
         provideRouter([{ path: 'artifacts/view/:artifactLinkSlug', component: ArtifactSharePageComponent }])
@@ -74,23 +78,52 @@ describe('Artifact presentation page boundary', () => {
   })
   afterEach(() => TestBed.resetTestingModule())
 
-  async function open(snapshot = false, library = false) {
+  async function open(snapshot = false, library = false, tokenAccess = false) {
     const fixture = TestBed.createComponent(ArtifactPresentationComponent)
     fixture.componentRef.setInput('slug', 'shared-one')
     fixture.componentRef.setInput('snapshot', snapshot)
     fixture.componentRef.setInput('library', library)
+    fixture.componentRef.setInput('tokenAccess', tokenAccess)
+    fixture.componentRef.setInput('accessToken', tokenAccess ? 'host-only-secret' : '')
     await settle(fixture)
     const source = frameWindow(fixture)
     const post = jest.spyOn(source, 'postMessage')
     receive(source, { type: 'ready' })
     await settle(fixture)
     const init: unknown = post.mock.calls.at(-1)?.[0]
+    expect(JSON.stringify(init)).not.toContain('host-only-secret')
     if (!init || typeof init !== 'object' || !('instanceId' in init) || typeof init.instanceId !== 'string') {
       throw new Error('Viewer did not initialize')
     }
     post.mockClear()
     return { fixture, source, post, instanceId: init.instanceId }
   }
+
+  it('keeps bearer credentials in the host and uses only the token query route', async () => {
+    const { fixture, source, instanceId, post } = await open(false, false, true)
+    expect(readToken).toHaveBeenCalledWith('shared-one', 'host-only-secret')
+    expect(read).not.toHaveBeenCalled()
+    expect(readSnapshot).not.toHaveBeenCalled()
+    receive(source, { type: 'executeAction', requestId: 'query', instanceId, actionKey: 'query', input: { controls: {} } })
+    await settleQuery(fixture)
+    expect(queryToken).toHaveBeenCalledWith('shared-one', 'host-only-secret', {
+      target: presentation().target, operation: 'query', input: { controls: {} }
+    })
+    expect(query).not.toHaveBeenCalled()
+    expect(JSON.stringify(post.mock.calls)).not.toContain('host-only-secret')
+  })
+
+  it('removes the token viewer when a failed query recheck denies the grant', async () => {
+    const { fixture, source, instanceId } = await open(false, false, true)
+    queryToken.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })))
+    readToken.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })))
+    receive(source, { type: 'executeAction', requestId: 'query', instanceId, actionKey: 'query', input: {} })
+    await settleQuery(fixture)
+    expect(readToken).toHaveBeenCalledTimes(2)
+    expect(fixture.nativeElement.querySelector('iframe')).toBeNull()
+    expect(fixture.componentInstance.signIn()).toBe(false)
+    expect(fixture.componentInstance.error()).toBe(true)
+  })
 
   it('opens a private reference and dispatches queries through its authenticated library endpoints', async () => {
     const { fixture, source, instanceId } = await open(false, true)

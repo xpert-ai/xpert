@@ -71,6 +71,8 @@ export function normalizeSourceInput(input?: CreateArtifactInput['source']): Nor
 }
 
 export function normalizeAccessInput(input?: ArtifactLinkAccessInput | null): ArtifactLinkAccessInput {
+    // Durable live-query grants must pass the dedicated consent and source-authority boundary.
+    if (input?.mode === 'token_link') throw new BadRequestException('Use the Artifact token-sharing API')
     if (!input?.mode) {
         throw new BadRequestException('access.mode is required')
     }

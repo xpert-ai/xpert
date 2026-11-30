@@ -64,6 +64,8 @@ import { isolatePresentationHtml, presentationMessage } from './presentation-bri
 export class ArtifactPresentationComponent {
   readonly library = input(false)
   readonly snapshot = input(false)
+  readonly tokenAccess = input(false)
+  readonly accessToken = input('')
   readonly signIn = signal(false)
   readonly slug = input.required<string>()
   readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame')
@@ -146,7 +148,9 @@ export class ArtifactPresentationComponent {
     try {
       const request = this.library()
         ? this.api.readLibraryPresentation(slug)
-        : this.snapshot()
+        : this.tokenAccess()
+          ? this.api.readToken(slug, this.accessToken())
+          : this.snapshot()
           ? this.api.readSnapshot(slug)
           : this.api.read(slug)
       const presentation = await firstValueFrom(request.pipe(takeUntil(this.cancelled)))
@@ -154,7 +158,7 @@ export class ArtifactPresentationComponent {
       this.presentation = presentation
       this.title.set(presentation.title)
       this.entry.set(this.sanitizer.bypassSecurityTrustHtml(isolatePresentationHtml(presentation.entry.html)))
-      if (this.snapshot() || this.library()) this.scheduleSnapshotCheck(presentation, sequence)
+      if (this.snapshot() || this.library() || this.tokenAccess()) this.scheduleSnapshotCheck(presentation, sequence)
     } catch (error) {
       if (sequence === this.sequence) {
         if (this.snapshot() && error instanceof HttpErrorResponse && error.status === 401) this.signIn.set(true)
@@ -178,7 +182,7 @@ export class ArtifactPresentationComponent {
     if (presentation.expiresAt)
       this.expiryTimer = setTimeout(
         () => {
-          if (sequence === this.sequence) {
+          if (sequence === this.sequence && Date.parse(presentation.expiresAt!) <= Date.now()) {
             this.presentation = null
             this.entry.set(null)
             this.error.set(true)
@@ -191,7 +195,7 @@ export class ArtifactPresentationComponent {
         const current = await firstValueFrom(
           (this.library()
             ? this.api.readLibraryPresentation(this.activeSlug)
-            : this.api.readSnapshot(this.activeSlug)
+            : this.tokenAccess() ? this.api.readToken(this.activeSlug, this.accessToken()) : this.api.readSnapshot(this.activeSlug)
           ).pipe(takeUntil(this.cancelled))
         )
         if (sequence !== this.sequence) return
@@ -246,12 +250,11 @@ export class ArtifactPresentationComponent {
     }
     ++this.inFlight
     try {
+      const input = { target: presentation.target, operation: message.actionKey, input: message.input }
       const data = await firstValueFrom(
-        (this.library() ? this.api.queryLibrary.bind(this.api) : this.api.query.bind(this.api))(this.activeSlug, {
-          target: presentation.target,
-          operation: message.actionKey,
-          input: message.input
-        }).pipe(takeUntil(this.cancelled))
+        (this.tokenAccess() ? this.api.queryToken(this.activeSlug, this.accessToken(), input)
+          : (this.library() ? this.api.queryLibrary.bind(this.api) : this.api.query.bind(this.api))(this.activeSlug, input)
+        ).pipe(takeUntil(this.cancelled))
       )
       send({ type: 'actionResult', requestId: message.requestId, result: { success: true, data } })
     } catch {
@@ -262,7 +265,7 @@ export class ArtifactPresentationComponent {
         const current = await firstValueFrom(
           (this.library()
             ? this.api.readLibraryPresentation(this.activeSlug)
-            : this.api.read(this.activeSlug)
+            : this.tokenAccess() ? this.api.readToken(this.activeSlug, this.accessToken()) : this.api.read(this.activeSlug)
           ).pipe(takeUntil(this.cancelled))
         )
         if (instanceId !== this.instanceId) return

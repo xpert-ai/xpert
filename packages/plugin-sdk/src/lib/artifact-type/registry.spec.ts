@@ -33,6 +33,15 @@ const registry = () =>
   new ArtifactTypeRegistry({ getProviders: () => [] } as unknown as DiscoveryService, new Reflector())
 
 describe('Artifact type extension protocol', () => {
+  it('requires explicit bounded operations and authenticated presentation for durable token opt-in', () => {
+    const definition = { ...provider().definition, tokenSharing: { queryOperations: ['query'] } }
+    expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(false)
+    definition.presentation = { mode: 'authenticated' }
+    expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(true)
+    for (const tokenSharing of [{ queryOperations: [] }, { queryOperations: Array(17).fill('query') }, { queryOperations: ['query'], allowAll: true }]) {
+      expect(artifactTypeDefinitionSchema.safeParse({ ...definition, tokenSharing }).success).toBe(false)
+    }
+  })
   it('registers optional analytics on the existing type without requiring a presentation provider', () => {
     const r = registry()
     const analytics = { resolveBindings: async () => [] }

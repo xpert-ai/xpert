@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core'
 import type { ArtifactPresentation, ArtifactPresentationQuery, ArtifactLibraryView } from '@xpert-ai/contracts'
 import { map } from 'rxjs'
 import { API_PREFIX } from '@cloud/app/@core/state'
+import { ARTIFACT_TOKEN_HEADER } from '@xpert-ai/contracts'
 
 @Injectable({ providedIn: 'root' })
 export class ArtifactPresentationService {
@@ -17,6 +18,16 @@ export class ArtifactPresentationService {
   }
   query(slug: string, input: ArtifactPresentationQuery) {
     return this.http.post<object>(`${this.url(slug)}/query`, input)
+  }
+  readToken(slug: string, token: string) {
+    return this.http.get<ArtifactPresentation>(`${API_PREFIX}/artifacts/token-view/${encodeURIComponent(slug)}`, {
+      headers: { [ARTIFACT_TOKEN_HEADER]: token }
+    })
+  }
+  queryToken(slug: string, token: string, input: ArtifactPresentationQuery) {
+    return this.http.post<object>(`${API_PREFIX}/artifacts/token-view/${encodeURIComponent(slug)}/query`, input, {
+      headers: { [ARTIFACT_TOKEN_HEADER]: token }
+    })
   }
   readLibrary(id: string) {
     return this.http.get<ArtifactLibraryView>(`${API_PREFIX}/artifacts/library/${encodeURIComponent(id)}`)

@@ -114,6 +114,17 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 		})
 	}
 
+	/** Transferable bearer audiences need separate provider consent; group permission is insufficient. */
+	async authorizeTokenSharing(actor: DataSourceActor, binding: AnalyticsQueryRequest['binding']) {
+		authorizeAnalyticsActor(actor)
+		const parsed = analyticsQueryRequestSchema.safeParse({ binding, controls: {} })
+		if (!parsed.success) throw analyticsError('ANALYTICS_INVALID_REQUEST')
+		return this.withProvider(actor, binding.source, binding.providerId, async (provider, context) => {
+			if (!provider.authorizeTokenSharing) throw analyticsError('ANALYTICS_CAPABILITY_UNAVAILABLE')
+			await provider.authorizeTokenSharing(parsed.data.binding, context)
+		})
+	}
+
 	/** Host-only group execution resolves bindings through accepted consent, never caller-provided native queries. */
 	async queryGroupReference(
 		actor: DataSourceActor,
