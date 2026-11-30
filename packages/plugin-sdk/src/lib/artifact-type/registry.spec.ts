@@ -63,7 +63,7 @@ describe('Artifact type extension protocol', () => {
       expect(artifactTypeDefinitionSchema.safeParse({ ...p.definition, useGrants }).success).toBe(false)
     }
   })
-  it('allows Project link audiences only for authenticated organization or workspace shares', () => {
+  it('allows Project link audiences only for authenticated team or explicit-principal shares', () => {
     const p = provider()
     p.definition.sharing = {
       projectAccess: 'link-audience',
@@ -76,6 +76,10 @@ describe('Artifact type extension protocol', () => {
     expect(() => registry().register(artifactTypeKey(type), p, plugin())).toThrow()
     p.definition.presentation = { mode: 'authenticated' }
     expect(() => registry().register(artifactTypeKey(type), p, plugin())).not.toThrow()
+    p.definition.sharing.accessModes = ['custom_principals']
+    expect(() => registry().register(artifactTypeKey(type), p, plugin())).not.toThrow()
+    p.definition.sharing.accessModes = ['signed_preview']
+    expect(() => registry().register(artifactTypeKey(type), p, plugin())).toThrow()
     p.definition.sharing.accessModes = ['public_link']
     expect(() => registry().register(artifactTypeKey(type), p, plugin())).toThrow()
   })

@@ -3,17 +3,39 @@ import type { I18nObject } from '../i18n.model'
 import type { IconDefinition } from '../types'
 
 /**
- * Access policies supported by platform-managed Artifact links.
+ * The audience allowed to open a platform-managed Artifact link.
  *
- * `public_link` is the only mode intended for anonymous web access; `signed_preview`
- * is a short-lived capability URL for temporary previews.
+ * This answers "who may open this link", independently of version selection,
+ * expiry/revocation, downloads, and the Artifact type's source-access policy.
+ * It does not grant editing rights or delegate the publisher's data-query identity.
+ * A live presentation may be visible while its viewer cannot query a data source.
+ *
+ * New modes must define their trusted identity/credential and server-side audience
+ * check; declaring a mode here does not make every Artifact type support it.
  */
 export type ArtifactAccessMode =
+  /** Personal access: the authenticated link creator or explicitly bound owner. */
   | 'owner_only'
+  /** Collaboration access: authenticated users who currently have read access to the linked Xpert workspace. */
   | 'workspace_all'
+  /** Organization-wide access: any current active member of the linked organization in the same tenant. */
   | 'organization_all'
+  /**
+   * Recipient-specific access: authenticated active organization members matching
+   * an explicit allowlist of platform-recognized principals, currently users or
+   * organizations. Additional principal kinds require an authoritative resolver.
+   */
   | 'custom_principals'
+  /**
+   * Public distribution: no login or separate access token is required. Anyone
+   * with the URL may open it; an unlisted or hard-to-guess URL is not private access.
+   */
   | 'public_link'
+  /**
+   * Temporary preview capability: a valid bearer token authorizes its holder,
+   * without requiring a named user login. Intended for short-lived previews,
+   * not a general long-lived API key or delegated live-data authorization.
+   */
   | 'signed_preview'
 
 /** Lifecycle state of an Artifact container. */

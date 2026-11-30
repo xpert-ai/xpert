@@ -116,6 +116,7 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "ArtifactShareRecipientsInvalid": "分享接收人搜索条件无效。",
         "SideChatArchiveOnly": "只能通过此接口归档侧边聊天。",
         "ThreadDeletionInvalidLineage": "对话分支关系异常，无法删除。",
         "ThreadDeletionHasIndependentBranches": "此侧聊包含独立的子侧聊，请先处理子侧聊再删除。",

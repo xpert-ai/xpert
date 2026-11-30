@@ -67,6 +67,6 @@ export const artifactTypeDefinitionSchema = z
     (definition) =>
       definition.sharing?.projectAccess !== 'link-audience' ||
       (definition.presentation.mode === 'authenticated' &&
-        definition.sharing.accessModes.every((mode) => ['organization_all', 'workspace_all'].includes(mode))),
-    'Project link audiences require authenticated organization or workspace sharing'
+        definition.sharing.accessModes.every((mode) => ['organization_all', 'workspace_all', 'custom_principals'].includes(mode))),
+    'Project link audiences require authenticated organization, workspace or explicit-principal sharing'
   )
