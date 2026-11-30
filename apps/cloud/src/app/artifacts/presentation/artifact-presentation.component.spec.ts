@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { provideRouter } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { of, Subject, throwError } from 'rxjs'
+import { Observable, of, Subject, throwError } from 'rxjs'
 import type { ArtifactPresentation } from '@xpert-ai/contracts'
 import { XpThemeService } from '@xpert-ai/headless-ui'
 import { ArtifactPresentationService } from '@cloud/app/@core/services/artifact-presentation.service'
@@ -34,6 +34,11 @@ async function settle(fixture: ComponentFixture<ArtifactPresentationComponent>) 
   fixture.detectChanges()
   await fixture.whenStable()
   fixture.detectChanges()
+}
+
+async function settleQuery(fixture: ComponentFixture<ArtifactPresentationComponent>) {
+  await settle(fixture)
+  await settle(fixture)
 }
 
 function receive(source: Window, data: object) {
@@ -109,7 +114,12 @@ describe('Artifact presentation page boundary', () => {
   })
 
   it('shows login for a restricted snapshot without rendering content', async () => {
-    readSnapshot.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 401 })))
+    // HTTP failures arrive after subscription; a synchronous rejection inside
+    // Angular's effect leaks through Zone's unhandled-rejection test hook.
+    readSnapshot.mockReturnValueOnce(new Observable<ArtifactPresentation>((subscriber) => {
+      const timer = setTimeout(() => subscriber.error(new HttpErrorResponse({ status: 401 })), 0)
+      return () => clearTimeout(timer)
+    }))
     const fixture = TestBed.createComponent(ArtifactPresentationComponent)
     fixture.componentRef.setInput('slug', 'shared-one')
     fixture.componentRef.setInput('snapshot', true)
@@ -188,13 +198,70 @@ describe('Artifact presentation page boundary', () => {
   it('removes the viewer after access is denied and explicitly reauthorizes on reopen', async () => {
     const { fixture, source, instanceId } = await open()
     query.mockReturnValueOnce(throwError(() => new Error('access revoked')))
+    read.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403 })))
     receive(source, { type: 'executeAction', requestId: 'query-1', instanceId, actionKey: 'query', input: {} })
-    await settle(fixture)
+    await settleQuery(fixture)
     expect(fixture.nativeElement.querySelector('iframe')).toBeNull()
     expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull()
     fixture.componentInstance.reload()
     await settle(fixture)
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(fixture.componentInstance.error()).toBe(false)
+    frameWindow(fixture)
+  })
+
+  it.each([400, 403, 500])('keeps an authorized viewer after a data query returns HTTP %s', async (status) => {
+    const { fixture, source, post, instanceId } = await open()
+    query.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
+      status, error: { message: 'Private driver details must not reach the renderer' }
+    })))
+    receive(source, { type: 'executeAction', requestId: 'query-1', instanceId, actionKey: 'query', input: {} })
+    await settleQuery(fixture)
     expect(read).toHaveBeenCalledTimes(2)
+    expect(frameWindow(fixture)).toBe(source)
+    expect(fixture.componentInstance.error()).toBe(false)
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: 'error', requestId: 'query-1', message: 'ARTIFACT_READ_OPERATION_FAILED'
+    }), '*')
+    expect(JSON.stringify(post.mock.calls)).not.toContain('Private driver details')
+  })
+
+  it('rechecks library access after a source query fails', async () => {
+    const { fixture, source, post, instanceId } = await open(false, true)
+    queryLibrary.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
+    receive(source, { type: 'executeAction', requestId: 'query-1', instanceId, actionKey: 'query', input: {} })
+    await settleQuery(fixture)
+    expect(readLibraryPresentation).toHaveBeenCalledTimes(2)
+    expect(read).not.toHaveBeenCalled()
+    expect(frameWindow(fixture)).toBe(source)
+    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }), '*')
+  })
+
+  it('closes the old viewer if the published version changes during query failure', async () => {
+    const { fixture, source, instanceId } = await open()
+    query.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
+    read.mockReturnValueOnce(of({ ...presentation(), target: { artifactId: 'artifact-1', versionId: 'published-2' } }))
+    receive(source, { type: 'executeAction', requestId: 'query-1', instanceId, actionKey: 'query', input: {} })
+    await settleQuery(fixture)
+    expect(fixture.nativeElement.querySelector('iframe')).toBeNull()
+    expect(fixture.componentInstance.error()).toBe(true)
+  })
+
+  it('cancels an old authorization check without closing a replacement viewer', async () => {
+    const { fixture, source, post, instanceId } = await open()
+    const pending = new Subject<ArtifactPresentation>()
+    query.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 })))
+    read.mockReturnValueOnce(pending)
+    receive(source, { type: 'executeAction', requestId: 'query-1', instanceId, actionKey: 'query', input: {} })
+    await settle(fixture)
+    expect(pending.observed).toBe(true)
+    read.mockReturnValueOnce(of(presentation('artifact-2')))
+    fixture.componentRef.setInput('slug', 'shared-two')
+    await settle(fixture)
+    expect(pending.observed).toBe(false)
+    pending.error(new HttpErrorResponse({ status: 403 }))
+    expect(post).not.toHaveBeenCalled()
+    expect(fixture.componentInstance.title()).toBe('artifact-2')
     expect(fixture.componentInstance.error()).toBe(false)
     frameWindow(fixture)
   })

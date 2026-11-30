@@ -255,9 +255,28 @@ export class ArtifactPresentationComponent {
       )
       send({ type: 'actionResult', requestId: message.requestId, result: { success: true, data } })
     } catch {
-      if (instanceId === this.instanceId) {
-        this.error.set(true)
-        this.entry.set(null)
+      if (instanceId !== this.instanceId) return
+      try {
+        // A query failure does not prove the share was revoked. Reauthorize the
+        // displayed version before returning a bounded error to its renderer.
+        const current = await firstValueFrom(
+          (this.library()
+            ? this.api.readLibraryPresentation(this.activeSlug)
+            : this.api.read(this.activeSlug)
+          ).pipe(takeUntil(this.cancelled))
+        )
+        if (instanceId !== this.instanceId) return
+        if (
+          current.target.artifactId !== presentation.target.artifactId ||
+          current.target.versionId !== presentation.target.versionId ||
+          !current.operations.includes(message.actionKey)
+        ) throw new Error('Artifact presentation changed')
+        send({ type: 'error', requestId: message.requestId, message: 'ARTIFACT_READ_OPERATION_FAILED' })
+      } catch {
+        if (instanceId === this.instanceId) {
+          this.error.set(true)
+          this.entry.set(null)
+        }
       }
     } finally {
       --this.inFlight
