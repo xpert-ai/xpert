@@ -1,5 +1,5 @@
-// Invariants: checkpoint ancestry, not timestamps, defines the copy boundary. Platform-owned
-// identity channels are rebound; model tool-call ids and opaque graph values stay intact.
+// Sealed message coordinates and metadata.parents define a reproducible fork. parent_id is
+// step history and may already have expired. A fork never replays the source's pending work.
 import { isBaseMessage } from '@langchain/core/messages'
 import type { Checkpoint, SerializerProtocol } from '@langchain/langgraph-checkpoint'
 import {
@@ -12,9 +12,10 @@ import {
 } from '@xpert-ai/contracts'
 import { ConflictException } from '@nestjs/common'
 import { t } from 'i18next'
-import { EntityManager, IsNull } from 'typeorm'
+import { EntityManager, IsNull, Repository } from 'typeorm'
 import { z } from 'zod'
 import { CopilotCheckpoint } from '../../copilot-checkpoint/copilot-checkpoint.entity'
+import { isThreadCheckpointReference } from '../../copilot-checkpoint/checkpoint-reference'
 import { ChatMessage } from '../../chat-message/chat-message.entity'
 
 const checkpointSchema = z
@@ -111,6 +112,52 @@ export function rebindOutputCheckpoint(anchor: TChatOutputCheckpoint | null | un
         : null
 }
 
+type ForkSnapshot = { row: CopilotCheckpoint; metadata: z.infer<typeof metadataSchema>; ref: TChatCheckpointReference }
+
+/** Resolve the persisted v1 input/output references, including nested graph dependencies, in source scope. */
+export async function resolveForkSnapshots(
+    repository: Repository<CopilotCheckpoint>,
+    serializer: SerializerProtocol,
+    roots: TChatCheckpointReference[],
+    tenantId: string,
+    organizationId: string | null | undefined,
+    allowedThreadIds: ReadonlySet<string>
+) {
+    const snapshots = new Map<string, ForkSnapshot>()
+    const frontier = [...roots]
+    while (frontier.length) {
+        const ref = frontier.pop()!
+        if (!isThreadCheckpointReference(ref) || !allowedThreadIds.has(ref.threadId))
+            throw branchConflict('checkpoint_unavailable')
+        const key = checkpointKey(ref)
+        if (snapshots.has(key)) continue
+        const matches = await repository.find({
+            take: 2,
+            where: {
+                thread_id: ref.threadId,
+                checkpoint_ns: ref.checkpointNs,
+                checkpoint_id: ref.checkpointId,
+                tenantId: tenantId ?? IsNull(),
+                organizationId: organizationId ?? IsNull()
+            }
+        })
+        // Legacy nullable scopes can contain duplicate coordinates. Choosing either would fork arbitrary state.
+        if (matches.length !== 1) throw branchConflict('checkpoint_unavailable')
+        const [row] = matches
+        const metadata = parseState(metadataSchema, await deserialize(serializer, row.type ?? 'json', row.metadata))
+        snapshots.set(key, { ref, row, metadata })
+        for (const [checkpointNs, checkpointId] of Object.entries(metadata.parents))
+            frontier.push({ threadId: ref.threadId, checkpointNs, checkpointId })
+    }
+    return snapshots
+}
+
+export function copiedParentId(row: CopilotCheckpoint, snapshots: ReadonlyMap<string, ForkSnapshot>) {
+    if (!row.parent_id) return null
+    const key = checkpointKey({ threadId: row.thread_id, checkpointNs: row.checkpoint_ns, checkpointId: row.parent_id })
+    return snapshots.has(key) ? row.parent_id : null
+}
+
 /**
  * Copy only the selected path's checkpoint dependency closure using the caller's transaction.
  * Missing, foreign or unsupported state aborts the whole branch; the return value counts unique copies.
@@ -134,24 +181,16 @@ export async function copyBranchCheckpoints(params: {
         if (message.outputCheckpoint)
             frontier.push(...message.outputCheckpoint.checkpoints, message.outputCheckpoint.checkpoint)
     }
-    const visited = new Set<string>()
-    const copied = new Map<string, Uint8Array>()
-    while (frontier.length) {
-        const ref = frontier.pop()!
-        const key = checkpointKey(ref)
-        if (visited.has(key)) continue
-        visited.add(key)
-        if (!params.allowedThreadIds.has(ref.threadId)) throw branchConflict('checkpoint_unavailable')
-        const row = await repository.findOne({
-            where: {
-                thread_id: ref.threadId,
-                checkpoint_ns: ref.checkpointNs,
-                checkpoint_id: ref.checkpointId,
-                tenantId: params.tenantId,
-                organizationId: params.organizationId ?? IsNull()
-            }
-        })
-        if (!row) throw branchConflict('checkpoint_unavailable')
+    const snapshots = await resolveForkSnapshots(
+        repository,
+        serializer,
+        frontier,
+        params.tenantId,
+        params.organizationId,
+        params.allowedThreadIds
+    )
+    const copied = new Map<string, { state: Uint8Array; metadata: Uint8Array }>()
+    for (const { row, metadata, ref } of snapshots.values()) {
         const parsed = parseState(checkpointSchema, await deserialize(serializer, row.type ?? 'json', row.checkpoint))
         if (parsed.id !== ref.checkpointId) throw branchConflict('checkpoint_unavailable')
         const checkpoint: Checkpoint = {
@@ -163,27 +202,26 @@ export async function copyBranchCheckpoints(params: {
             channel_versions: parsed.channel_versions,
             versions_seen: parsed.versions_seen
         }
-        const metadata = parseState(metadataSchema, await deserialize(serializer, row.type ?? 'json', row.metadata))
-        if (row.parent_id) frontier.push({ ...ref, checkpointId: row.parent_id })
-        for (const [checkpointNs, checkpointId] of Object.entries(metadata.parents))
-            frontier.push({ threadId: ref.threadId, checkpointNs, checkpointId })
-
         const [type, serialized] = await serializer.dumpsTyped(rebindCheckpoint(checkpoint, targetThreadId, messageIds))
         const [, serializedMetadata] = await serializer.dumpsTyped(metadata)
         // Several source threads may resolve to one target key; differing payloads cannot be merged safely.
         const targetKey = JSON.stringify([ref.checkpointNs, ref.checkpointId])
         const existing = copied.get(targetKey)
         if (existing) {
-            if (!Buffer.from(existing).equals(Buffer.from(serialized))) throw branchConflict('state_not_supported')
+            if (
+                !Buffer.from(existing.state).equals(Buffer.from(serialized)) ||
+                !Buffer.from(existing.metadata).equals(Buffer.from(serializedMetadata))
+            )
+                throw branchConflict('state_not_supported')
             continue
         }
-        copied.set(targetKey, serialized)
+        copied.set(targetKey, { state: serialized, metadata: serializedMetadata })
         await repository.save(
             repository.create({
                 thread_id: targetThreadId,
                 checkpoint_ns: row.checkpoint_ns,
                 checkpoint_id: row.checkpoint_id,
-                parent_id: row.parent_id,
+                parent_id: copiedParentId(row, snapshots),
                 type,
                 checkpoint: serialized,
                 metadata: serializedMetadata,

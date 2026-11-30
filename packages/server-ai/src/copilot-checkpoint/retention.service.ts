@@ -1,6 +1,6 @@
 import {
-    checkpointProtectionCte,
-    checkpointEligiblePredicate,
+    buildCandidateBatchSql,
+    checkpointRetentionLocks,
     buildDeleteWritesByCheckpointIdsSql,
     buildDeleteCheckpointsByIdsSql
 } from './retention.sql'
@@ -56,17 +56,18 @@ export class CopilotCheckpointRetentionService {
         let batches = 0
 
         while (defaultTenantId && batches < config.maxBatchesPerRun) {
-            const rows = await this.checkpointRepository.manager.query(buildCandidateBatchSql(), [
-                ...buildCandidateParams(config),
-                config.batchSize,
-                defaultTenantId
-            ])
-            const ids = rows.map((row) => readString(row, 'id')).filter((id) => id.length > 0)
-            if (!ids.length) {
-                break
-            }
-
+            const params = [...buildCandidateParams(config), config.batchSize, defaultTenantId]
+            const rows = await this.checkpointRepository.manager.query(buildCandidateBatchSql(), params)
+            const selected = rows.map((row) => readString(row, 'id')).filter(Boolean)
+            if (!selected.length) break
             const batchResult = await this.checkpointRepository.manager.transaction(async (manager) => {
+                await manager.query("SET LOCAL lock_timeout = '2s'")
+                await manager.query("SET LOCAL statement_timeout = '10s'")
+                for (const lock of checkpointRetentionLocks) await manager.query(lock)
+                // References and namespace heads may have changed since discovery. Only recheck selected threads.
+                const confirmed = await manager.query(buildCandidateBatchSql(true), [...params, selected])
+                const ids = confirmed.map((row) => readString(row, 'id')).filter(Boolean)
+                if (!ids.length) return null
                 const [writesResult] = await manager.query(buildDeleteWritesByCheckpointIdsSql(), [ids])
                 const [checkpointResult] = await manager.query(buildDeleteCheckpointsByIdsSql(), [ids])
                 return {
@@ -74,7 +75,7 @@ export class CopilotCheckpointRetentionService {
                     deletedCheckpointCount: readNumber(checkpointResult, 'count')
                 }
             })
-
+            if (!batchResult) break
             deletedWriteCount += batchResult.deletedWriteCount
             deletedCheckpointCount += batchResult.deletedCheckpointCount
             batches++
@@ -183,41 +184,6 @@ function buildCandidateParams(config: CopilotCheckpointRetentionOptions) {
         config.retentionDays,
         MAX_COPILOT_CHECKPOINT_RETENTION_DAYS
     ]
-}
-
-function buildRetentionDaysSql() {
-    return `
-COALESCE(
-	CASE
-        WHEN td.value ~ '^[1-9][0-9]{0,8}$' AND td.value::int <= $4::int THEN td.value::int
-	END,
-	$3::int
-)`
-}
-
-function buildTenantSettingJoinSql() {
-    return `
-JOIN tenant_setting te
-	ON te."tenantId" = $6::uuid
-	AND te.name = $1
-	AND lower(COALESCE(te.value, '')) IN ('1', 'true', 'yes', 'on')
-LEFT JOIN tenant_setting td
-	ON td."tenantId" = te."tenantId"
-	AND td.name = $2`
-}
-
-function buildCandidateBatchSql() {
-    // A visible branch boundary pins its ancestors too: historical edits and future forks still need them.
-    return `
-${checkpointProtectionCte}
-SELECT c.id
-FROM copilot_checkpoint c
-${buildTenantSettingJoinSql()}
-WHERE c."createdAt" < now() - make_interval(days => ${buildRetentionDaysSql()})
-AND ${checkpointEligiblePredicate}
-ORDER BY c."createdAt" ASC
-LIMIT $5::int
-`
 }
 
 function readNumber(row: unknown, key: string): number {
