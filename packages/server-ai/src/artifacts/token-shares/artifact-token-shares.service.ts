@@ -80,8 +80,10 @@ export class ArtifactTokenSharesService {
         if (!operations.length) throw tokenShareUnavailable()
         const analytics = await resolveArtifactAnalytics(this.types, context)
         if (!analytics.entries.length) throw tokenShareUnavailable()
-        for (const { binding } of analytics.entries) {
-            await this.analytics.authorizeTokenSharing(actor, binding)
+        const sourceVersions: { index: number; version: string }[] = []
+        for (const [index, { binding }] of analytics.entries.entries()) {
+            const authorization = await this.analytics.authorizeTokenSharing(actor, binding)
+            if (authorization) sourceVersions.push({ index, version: authorization.sourceVersion })
         }
         analytics.recheck()
         await this.access.assert(resolved.artifact, actor, 'manage')
@@ -92,7 +94,10 @@ export class ArtifactTokenSharesService {
             provider,
             operations,
             analytics,
-            bindingsHash: digestString(JSON.stringify(analytics.entries))
+            // Preserve existing grants for providers without a configuration revision.
+            bindingsHash: digestString(JSON.stringify(sourceVersions.length
+                ? { entries: analytics.entries, sourceVersions }
+                : analytics.entries))
         }
     }
 

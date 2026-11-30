@@ -56,6 +56,17 @@ export class DataSourceRuntimeService implements DataSourceRuntimeApi {
 		})
 	}
 
+	async assertManage(input: { actor: DataSourceRuntimeActor; dataSourceId: string }): Promise<{ revision: string }> {
+		this.authorize(input.actor)
+		this.authorize(input.actor, true)
+		const source = await this.repository.findOne({
+			where: { id: input.dataSourceId, tenantId: input.actor.tenantId, organizationId: input.actor.organizationId },
+			select: { id: true, updatedAt: true }
+		})
+		if (!source?.updatedAt) throw new ForbiddenException('Data source sharing unavailable')
+		return { revision: source.updatedAt.toISOString() }
+	}
+
 	async open(input: {
 		actor: DataSourceRuntimeActor
 		dataSourceId: string
