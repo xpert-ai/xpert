@@ -1,4 +1,5 @@
 import { AuthorizeProjectPipelineRuntimeCommand } from '../../xpert-project/pipeline/runtime/pipeline-runtime-access.command'
+import { ResolveProjectTaskExecutionCommand } from '../../xpert-project/commands/index'
 import { Test } from '@nestjs/testing'
 import { CommandBus } from '@nestjs/cqrs'
 import { getRepositoryToken } from '@nestjs/typeorm'
@@ -52,7 +53,10 @@ async function fixture() {
         manager: { getRepository: () => ({ findOneBy: binding }) }
     }
     const activity = {
-        page: jest.fn().mockResolvedValue({ items: [], state: 'not_recorded', nextCursor: 0, hasMore: false, gaps: [] })
+        page: jest
+            .fn()
+            .mockResolvedValue({ items: [], state: 'not_recorded', nextCursor: 0, hasMore: false, gaps: [] }),
+        output: jest.fn().mockResolvedValue({ text: 'test output' })
     }
     const artifacts = {
         resolveForManagementAccess: jest.fn().mockResolvedValue({
@@ -92,6 +96,91 @@ async function fixture() {
     }
 }
 describe('independent coding execution View', () => {
+    it('rechecks task authorization for details, output pages and downloads after the link was opened', async () => {
+        const f = await fixture()
+        f.invocation.request.dispatch = {
+            projectTask: { projectId: 'project', projectTaskId: 'task', taskExecutionId: 'attempt' }
+        }
+        await f.provider.getViewData(f.context, 'execution', { selectionId: f.invocation.id })
+        f.activity.page.mockClear()
+        f.commands.execute.mockRejectedValue(Error('Project access revoked'))
+        for (const parameters of [{}, { outputKey: 'a'.repeat(64) }])
+            await expect(
+                f.provider.getViewData(f.context, 'execution', {
+                    selectionId: f.invocation.id,
+                    parameters
+                })
+            ).rejects.toThrow('Project access revoked')
+        await expect(
+            f.provider.resolveViewFile(f.context, 'execution', {
+                targetId: f.invocation.id,
+                fileKey: 'file',
+                purpose: 'download'
+            })
+        ).rejects.toThrow('Project access revoked')
+        expect(f.activity.page).not.toHaveBeenCalled()
+        expect(f.activity.output).not.toHaveBeenCalled()
+        expect(f.artifacts.resolveForManagementAccess).not.toHaveBeenCalled()
+    })
+    it('opens the exact delegated Project Task from a different Assistant conversation', async () => {
+        const f = await fixture()
+        f.invocation.request.dispatch = {
+            projectTask: { projectId: 'project', projectTaskId: 'task', taskExecutionId: 'attempt' }
+        }
+        const context: XpertResolvedViewHostContext = {
+            ...f.context,
+            hostType: 'agent',
+            hostId: 'coordinator',
+            runtimeScope: {
+                projectId: 'project',
+                conversationId: 'coordinator-conversation',
+                dataScopeKey: 'project',
+                workspaceFiles: { catalog: 'projects', scopeId: 'project', projectId: 'project' }
+            }
+        }
+        const target = {
+            kind: 'runtime_invocation',
+            projectId: 'project',
+            taskId: 'task',
+            taskExecutionId: 'attempt',
+            invocationId: f.invocation.id
+        }
+        f.commands.execute.mockResolvedValue(target)
+        await expect(
+            f.provider.getViewData(context, 'execution', { selectionId: f.invocation.id })
+        ).resolves.toBeDefined()
+        expect(f.commands.execute).toHaveBeenCalledWith(
+            new ResolveProjectTaskExecutionCommand(
+                {
+                    projectId: 'project',
+                    actor: { userId: 'owner', tenantId: 'tenant', organizationId: 'org' }
+                },
+                { kind: 'invocation', invocationId: f.invocation.id }
+            )
+        )
+        f.commands.execute.mockRejectedValueOnce(Error('Project access revoked'))
+        await expect(f.provider.getViewData(context, 'execution', { selectionId: f.invocation.id })).rejects.toThrow()
+        f.commands.execute.mockResolvedValue(target)
+        f.binding.mockResolvedValue(null)
+        await expect(f.provider.getViewData(context, 'execution', { selectionId: f.invocation.id })).rejects.toThrow()
+    })
+    it('does not expose unrelated private conversations through a shared Project', async () => {
+        const f = await fixture()
+        const context: XpertResolvedViewHostContext = {
+            ...f.context,
+            hostType: 'agent',
+            hostId: 'coordinator',
+            runtimeScope: {
+                projectId: 'project',
+                conversationId: 'coordinator-conversation',
+                dataScopeKey: 'project',
+                workspaceFiles: { catalog: 'projects', scopeId: 'project', projectId: 'project' }
+            }
+        }
+        await expect(f.provider.getViewData(context, 'execution', { selectionId: f.invocation.id })).rejects.toThrow()
+        expect(f.commands.execute).not.toHaveBeenCalled()
+        expect(f.activity.page).not.toHaveBeenCalled()
+    })
     it('reads a retained result without requiring an installed strategy and does not project control data', async () => {
         const f = await fixture()
         const page = await f.provider.getViewData(f.context, 'execution', { selectionId: f.invocation.id })

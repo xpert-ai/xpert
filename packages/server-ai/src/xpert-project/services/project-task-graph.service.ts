@@ -19,11 +19,9 @@ import {
     validateProjectTaskGraph,
     type ProjectTaskGraph,
     type ProjectTaskNode,
-    type ProjectTaskExecutionTarget,
     type ProjectTaskGraphChange
 } from '@xpert-ai/contracts'
 import {
-    projectPipelineInvocationScopeSchema,
     ProjectTaskProviderRegistry,
     ProjectPipelineProjectionProviderRegistry,
     type ProjectTaskContext
@@ -32,16 +30,11 @@ import { XpertProject } from '../entities/project.entity'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
 import { ProjectAccessRuntimeService } from './project-access-runtime.service'
-import { ChatConversation } from '../../chat-conversation/conversation.entity'
-import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { projectTaskRuntimeTiming } from './project-task-runtime-timing'
-import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { avatarForChat } from '../../shared/avatar'
 import { registeredProjectTaskTypes } from './project-task-types'
-import { ProjectPipelineTaskLinkEntity } from '../pipeline/persistence/pipeline.entity'
-import { AgentInvocationEntity, AgentRuntimeBindingEntity } from '../../agent-invocation/invocation.entity'
 import { readPipelineTaskOwnership } from '../pipeline/queries/pipeline-task-ownership'
 import { pipelineTaskFacts } from '../pipeline/queries/pipeline-task-facts'
 import { readTaskPipelineInfo } from '../pipeline/queries/pipeline-task-disposition'
@@ -375,120 +368,6 @@ export class ProjectTaskGraphService {
             await manager.save(row)
         })
         return this.graph(context)
-    }
-
-    async resolveExecution(context: ProjectTaskContext, taskExecutionId: string): Promise<ProjectTaskExecutionTarget> {
-        await this.assertRead(context)
-        const attempt = await this.tasks.manager.findOneBy(XpertProjectTaskExecution, {
-            id: taskExecutionId,
-            ...this.where(context)
-        })
-        let executionId = attempt?.agentExecutionId
-        let invocationId: string | undefined
-        let codingInvocationId: string | undefined
-        if (attempt?.invocationId) {
-            const record = await this.tasks.manager.findOneBy(AgentInvocationEntity, {
-                id: attempt.invocationId,
-                tenantId: context.actor.tenantId,
-                organizationId: context.actor.organizationId ?? IsNull(),
-                ownerId: context.actor.userId
-            })
-            if (record?.invocation.scope.callerType === 'project_pipeline') {
-                const parsed = projectPipelineInvocationScopeSchema.safeParse(record.invocation.scope)
-                const source = parsed.success ? parsed.data : null
-                if (
-                    !source ||
-                    source.userId !== context.actor.userId ||
-                    source.tenantId !== context.actor.tenantId ||
-                    source.organizationId !== context.actor.organizationId ||
-                    source.projectId !== context.projectId ||
-                    source.pipelineOrigin.operationId !== attempt.sourceKey ||
-                    record.invocation.request.callId !== attempt.sourceKey ||
-                    record.invocation.id !== attempt.invocationId ||
-                    !(await this.tasks.manager.existsBy(ProjectPipelineTaskLinkEntity, {
-                        ...this.where(context),
-                        taskId: attempt.taskId,
-                        nodeInstanceId: source.pipelineOrigin.nodeInstanceId
-                    }))
-                )
-                    throw new NotFoundException(t('server-ai:Error.ProjectTaskExecutionUnavailable'))
-                const binding = await this.tasks.manager.findOneBy(AgentRuntimeBindingEntity, {
-                    id: record.invocation.request.target.bindingId,
-                    tenantId: source.tenantId,
-                    organizationId: source.organizationId,
-                    enabled: true
-                })
-                if (!binding || !binding.workspaceIds.includes(source.workspaceId))
-                    throw new NotFoundException(t('server-ai:Error.ProjectTaskExecutionUnavailable'))
-                return {
-                    kind: 'runtime_invocation',
-                    projectId: context.projectId,
-                    taskId: attempt.taskId,
-                    taskExecutionId: attempt.id,
-                    invocationId: record.invocation.id,
-                    codingInvocationId:
-                        record.invocation.activity?.presentation === 'coding' ? record.invocation.id : undefined
-                }
-            }
-            if (
-                record?.invocation.request.dispatch?.projectTask?.taskExecutionId === attempt.id &&
-                record.invocation.scope.projectId === context.projectId &&
-                record.invocation.scope.conversationId === attempt.conversationId
-            ) {
-                executionId = record.invocation.scope.parentExecutionId
-                invocationId = record.invocation.id
-                if (record.invocation.activity?.presentation === 'coding') codingInvocationId = record.invocation.id
-            }
-        }
-        if (!attempt?.conversationId || !executionId)
-            throw new NotFoundException(t('server-ai:Error.ProjectTaskExecutionUnavailable'))
-        const conversation = await this.tasks.manager.findOneBy(ChatConversation, {
-            id: attempt.conversationId,
-            ...this.where(context)
-        })
-        if (!conversation?.threadId || (!conversation.xpertId && !invocationId))
-            throw new NotFoundException(t('server-ai:Error.ProjectTaskExecutionUnavailable'))
-        const scope = { tenantId: context.actor.tenantId, organizationId: context.actor.organizationId ?? IsNull() }
-        // Registered conversation branches are navigable; internal expert graph threads are not.
-        const thread = attempt.threadId
-            ? await this.tasks.manager.findOneBy(ChatConversationThread, { threadId: attempt.threadId, ...scope })
-            : null
-        if (thread && thread.conversationId !== conversation.id)
-            throw new NotFoundException(t('server-ai:Error.ProjectTaskExecutionUnavailable'))
-        let execution = await this.tasks.manager.findOneBy(XpertAgentExecution, {
-            id: executionId,
-            ...scope
-        })
-        const seen = new Set<string>()
-        let belongs = false
-        while (execution && !seen.has(execution.id)) {
-            seen.add(execution.id)
-            if (
-                await this.tasks.manager.existsBy(ChatMessage, {
-                    conversationId: conversation.id,
-                    executionId: execution.id,
-                    ...scope
-                })
-            ) {
-                belongs = true
-                break
-            }
-            execution = execution.parentId
-                ? await this.tasks.manager.findOneBy(XpertAgentExecution, { id: execution.parentId, ...scope })
-                : null
-        }
-        if (!belongs) throw new NotFoundException(t('server-ai:Error.ProjectTaskExecutionUnavailable'))
-        return {
-            projectId: context.projectId,
-            taskId: attempt.taskId,
-            taskExecutionId: attempt.id,
-            invocationId,
-            codingInvocationId,
-            conversationId: conversation.id,
-            threadId: thread?.threadId ?? conversation.threadId,
-            agentExecutionId: executionId,
-            xpertId: conversation.xpertId
-        }
     }
 }
 
