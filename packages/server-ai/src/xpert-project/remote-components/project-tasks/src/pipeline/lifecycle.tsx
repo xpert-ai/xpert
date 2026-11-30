@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useRef, useState } from 'react'
 import {
     Button,
@@ -37,7 +38,7 @@ export function PipelineLifecycle({
         const key = selected.operationId
             ? `${selected.graph.instance.id}:${selected.graph.instance.revision}:${selected.operationId}`
             : `${selected.graph.instance.id}:${selected.graph.runId}:cancel`
-        if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() }
+        if (request.current?.key !== key) request.current = { key, id: createSecureUuid() }
         setBusy(true)
         setError(false)
         try {

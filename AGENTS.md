@@ -106,6 +106,7 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 
 ## Frontend (Angular)
 
+- Generate browser UUIDs with `createSecureUuid` from `@xpert-ai/plugin-sdk/browser`, including remote-view request IDs. Do not call the secure-context-only `crypto.randomUUID()` or fall back to `Math.random()`/timestamps; iframe ancestors may make an otherwise HTTPS page a non-secure context.
 - Services live in `apps/cloud/src/app/@core/services`; export them via the barrel.
 - New settings pages belong under `apps/cloud/src/app/features/setting/**`, use standalone components and lazy routing files exporting `routes`.
 - RxJS: use `forkJoin` only with finite observables. Many repo services are wrapped by org/store streams (`selectOrganizationId`, `BehaviorSubject`, refresh streams) and may emit without completing; when combining them with `forkJoin`, always convert them to one-shot requests first with `take(1)`/`firstValueFrom`, otherwise loading states can hang forever. Use `combineLatest` instead when live updates are intended.

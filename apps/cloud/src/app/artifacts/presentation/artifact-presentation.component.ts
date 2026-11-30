@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { DOCUMENT } from '@angular/common'
 import { HttpErrorResponse } from '@angular/common/http'
 import { RouterLink } from '@angular/router'
@@ -144,8 +145,9 @@ export class ArtifactPresentationComponent {
     this.signIn.set(false)
     this.ready.set(false)
     this.activeSlug = slug
-    this.instanceId = `artifact-${sequence}-${crypto.randomUUID()}`
+    this.instanceId = ''
     try {
+      this.instanceId = `artifact-${sequence}-${createSecureUuid()}`
       const request = this.library()
         ? this.api.readLibraryPresentation(slug)
         : this.tokenAccess()

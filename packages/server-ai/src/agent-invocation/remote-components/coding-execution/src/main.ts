@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ExecutionI18n } from './i18n/core'
 import { z } from 'zod/v3'
 import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
@@ -80,7 +81,7 @@ function send(type: string, body: object = {}) {
     )
 }
 function request(type: string, body: object): Promise<unknown> {
-    const requestId = crypto.randomUUID()
+    const requestId = createSecureUuid()
     return new Promise((resolve, reject) => {
         const timeout = window.setTimeout(() => {
             pending.delete(requestId)

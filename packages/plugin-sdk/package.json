@@ -12,6 +12,11 @@
   "main": "./index.cjs",
   "module": "./index.js",
   "exports": {
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.esm.js",
+      "default": "./dist/browser.cjs.js"
+    },
     "./analytics": {
       "types": "./dist/analytics.d.ts",
       "import": "./dist/analytics.esm.js",

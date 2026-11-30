@@ -41,6 +41,23 @@ describe('remote component browser transport', () => {
     await expect(pending).resolves.toBeNull()
   })
 
+  it('correlates requests when the secure-context UUID API is unavailable', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
+    try {
+      close = connect(jest.fn(), jest.fn())
+      message('init', { scopeRevision: 1 })
+      const pending = request('requestData', { query: {} })
+      const requestId = jest.mocked(window.parent.postMessage).mock.calls.at(-1)?.[0].requestId
+      expect(requestId).toMatch(/^[0-9a-f-]{36}$/)
+      message('data', { requestId, scopeRevision: 1, data: { rows: [] } })
+      await expect(pending).resolves.toEqual({ rows: [] })
+    } finally {
+      if (descriptor) Object.defineProperty(crypto, 'randomUUID', descriptor)
+      else Reflect.deleteProperty(crypto, 'randomUUID')
+    }
+  })
+
   it('passes every query field and scalar variant without dropping or coercing values', () => {
     const init = jest.fn()
     close = connect(init, jest.fn())

@@ -2,6 +2,7 @@
 import type { XpertViewQuery } from '@xpert-ai/contracts'
 import { viewContextEventSchema } from '@xpert-ai/contracts/context-event'
 import { z } from 'zod/v3'
+import { createSecureUuid } from './browser'
 
 const scalar = z.union([z.string(), z.number().finite(), z.boolean(), z.null()])
 const initialQuerySchema: z.ZodType<XpertViewQuery, z.ZodTypeDef, unknown> = z
@@ -160,7 +161,7 @@ export function connect(init: (context: RemoteComponentInit, changed: boolean) =
 export function request(type: string, body: object = {}): Promise<unknown> {
   if (!scope) return Promise.reject(new Error('View is not connected'))
   const { instanceId, revision } = scope
-  const requestId = crypto.randomUUID()
+  const requestId = createSecureUuid()
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
       pending.delete(requestId)

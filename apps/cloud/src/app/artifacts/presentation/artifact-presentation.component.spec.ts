@@ -76,7 +76,7 @@ describe('Artifact presentation page boundary', () => {
       ]
     })
   })
-  afterEach(() => TestBed.resetTestingModule())
+  afterEach(() => { TestBed.resetTestingModule(); jest.restoreAllMocks() })
 
   async function open(snapshot = false, library = false, tokenAccess = false) {
     const fixture = TestBed.createComponent(ArtifactPresentationComponent)
@@ -98,6 +98,38 @@ describe('Artifact presentation page boundary', () => {
     post.mockClear()
     return { fixture, source, post, instanceId: init.instanceId }
   }
+
+  it('loads and queries an embedded artifact without the secure-context UUID API', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
+    try {
+      const { fixture, source, instanceId, post } = await open(false, false, true)
+      expect(instanceId).toMatch(/^artifact-\d+-[0-9a-f-]{36}$/)
+      receive(source, { type: 'executeAction', requestId: 'query', instanceId, actionKey: 'query', input: {} })
+      await settleQuery(fixture)
+      expect(queryToken).toHaveBeenCalled()
+      expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'actionResult', requestId: 'query' }), '*')
+    } finally {
+      if (descriptor) Object.defineProperty(crypto, 'randomUUID', descriptor)
+      else Reflect.deleteProperty(crypto, 'randomUUID')
+    }
+  })
+
+  it('shows a recoverable error instead of hanging when secure randomness fails', async () => {
+    const random = jest.spyOn(crypto, 'getRandomValues').mockImplementation(() => { throw new Error('SECURE_RANDOM_UNAVAILABLE') })
+    const fixture = TestBed.createComponent(ArtifactPresentationComponent)
+    fixture.componentRef.setInput('slug', 'shared-one')
+    await settle(fixture)
+    expect(fixture.componentInstance.error()).toBe(true)
+    expect(fixture.nativeElement.querySelector('iframe')).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+    random.mockRestore()
+    fixture.componentInstance.reload()
+    await settle(fixture)
+    expect(read).toHaveBeenCalledWith('shared-one')
+    expect(fixture.componentInstance.error()).toBe(false)
+    expect(frameWindow(fixture)).toBeTruthy()
+  })
 
   it('keeps bearer credentials in the host and uses only the token query route', async () => {
     const { fixture, source, instanceId, post } = await open(false, false, true)

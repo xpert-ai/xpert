@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useViewVisible } from '../view-visibility'
 import { useEffect, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
@@ -80,7 +81,7 @@ export function ProviderActions({
             descriptor,
             input: {
                 ...data.target,
-                requestId: crypto.randomUUID(),
+                requestId: createSecureUuid(),
                 actionRef: descriptor.ref,
                 sourceRevision: descriptor.sourceRevision,
                 parameters: { ...descriptor.defaults }

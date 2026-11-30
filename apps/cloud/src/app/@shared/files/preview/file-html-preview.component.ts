@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -84,7 +85,7 @@ export class FileHtmlPreviewComponent {
   readonly fileElementReference = output<TChatFileElementReference>()
   readonly inspectModeChange = output<boolean>()
 
-  readonly htmlInspectorToken = signal(createHtmlInspectorToken())
+  readonly htmlInspectorToken = signal(createSecureUuid())
   readonly htmlPreviewUrl = signal<string | null>(null)
   readonly htmlReferenceFilePath = computed(() => normalizeReferencePath(this.filePath() || this.fileName()))
   readonly htmlInspectAvailable = computed(() => {
@@ -102,7 +103,7 @@ export class FileHtmlPreviewComponent {
     const url = this.url()
     const content = this.content()
     const inspectAvailable = this.htmlInspectAvailable()
-    const token = inspectAvailable ? createHtmlInspectorToken() : null
+    const token = inspectAvailable ? createSecureUuid() : null
     if (token) {
       this.htmlInspectorToken.set(token)
     }
@@ -265,13 +266,7 @@ function normalizeReferencePath(value?: string | null) {
   return (value ?? '').trim().replace(/\\/g, '/') || null
 }
 
-function createHtmlInspectorToken() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
 
-  return `html-inspector-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`
-}
 
 function buildHtmlInspectorPreviewContent(content: string, token: string) {
   const script = createHtmlInspectorScript(token)

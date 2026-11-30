@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useRef, useState } from 'react'
 import { z } from 'zod'
 import { Button, Input, Label, Textarea } from '@xpert-ai/shadcn-ui'
@@ -15,7 +16,7 @@ export function CreateMonitor({ threadId, title, locale }: { threadId: string; t
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const [created, setCreated] = useState('')
-    const requestId = useRef(crypto.randomUUID())
+    const requestId = useRef(createSecureUuid())
     const [timeZone, setTimeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
     const [firstRun, setFirstRun] = useState(() => defaultFirstRun(timeZone, intervalMinutes))
     const [customStart, setCustomStart] = useState(false)

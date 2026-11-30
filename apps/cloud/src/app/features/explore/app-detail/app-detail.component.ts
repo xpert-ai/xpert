@@ -1,4 +1,5 @@
 import { ApplicationUpdateComponent } from './app-update.component'
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, effect, inject, model, signal, untracked } from '@angular/core'
 import { FormsModule } from '@angular/forms'
@@ -411,7 +412,7 @@ export class ApplicationDetailComponent {
           speechToTextModelId: this.speechToTextModelId() ?? undefined,
           toolsets: this.toolsetSelections(),
           ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {}),
-          operationId: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+          operationId: createSecureUuid()
         })
       )
       if (version !== this.#loadVersion) return

@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { taskViewEntrySchema, restoreTaskView, type TaskViewState } from './view-state'
 import { setViewVisible } from './view-visibility'
 import { viewContextEventSchema } from '../../../../view-extension/remote-context'
@@ -147,7 +148,7 @@ export function connect(
     }
 }
 export function request(type: string, body: object = {}): Promise<unknown> {
-    const requestId = crypto.randomUUID()
+    const requestId = createSecureUuid()
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {
             pending.delete(requestId)
