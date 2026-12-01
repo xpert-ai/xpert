@@ -99,6 +99,25 @@ describe('Artifact presentation page boundary', () => {
     return { fixture, source, post, instanceId: init.instanceId }
   }
 
+  it.each([{}, { allowDownloads: false }])(
+    'removes the outer frame download permission on a share with policy %j',
+    async (policy) => {
+      read.mockReturnValueOnce(of({ ...presentation(), allowDownloads: true }))
+      const fixture = TestBed.createComponent(ArtifactPresentationComponent)
+      fixture.componentRef.setInput('slug', 'dashboard')
+      await settle(fixture)
+      const dashboardFrame = fixture.nativeElement.querySelector('iframe')
+      expect(dashboardFrame.getAttribute('sandbox')).toBe('allow-scripts allow-downloads')
+      expect(fixture.componentInstance.frame()?.nativeElement).toBe(dashboardFrame)
+
+      read.mockReturnValueOnce(of({ ...presentation('report'), ...policy, data: { allowDownloads: true } }))
+      fixture.componentRef.setInput('slug', 'report')
+      await settle(fixture)
+      expect(fixture.nativeElement.querySelector('iframe')).not.toBe(dashboardFrame)
+      frameWindow(fixture)
+    }
+  )
+
   it('loads and queries an embedded artifact without the secure-context UUID API', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
@@ -158,6 +177,7 @@ describe('Artifact presentation page boundary', () => {
   })
 
   it('opens a private reference and dispatches queries through its authenticated library endpoints', async () => {
+    readLibraryPresentation.mockReturnValueOnce(of({ ...presentation(), allowDownloads: true }))
     const { fixture, source, instanceId } = await open(false, true)
     expect(readLibraryPresentation).toHaveBeenCalledWith('shared-one')
     expect(read).not.toHaveBeenCalled()
@@ -169,6 +189,7 @@ describe('Artifact presentation page boundary', () => {
   })
 
   it('renders snapshots through the public endpoint and never dispatches query actions', async () => {
+    readSnapshot.mockReturnValueOnce(of({ ...presentation(), allowDownloads: true }))
     const { fixture, source, post, instanceId } = await open(true)
     expect(readSnapshot).toHaveBeenCalledWith('shared-one')
     expect(read).not.toHaveBeenCalled()

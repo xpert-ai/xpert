@@ -24,7 +24,7 @@ import { Artifact, ArtifactLink, ArtifactAccessLog } from '../entities'
 import { ArtifactsService } from '../artifacts.service'
 import { ArtifactContentAccess } from '../artifact-content-access'
 import { ArtifactTypesService } from '../types/artifact-types.service'
-import { artifactPresentationProvider } from '../presentation/artifact-presentation-provider'
+import { resolveArtifactPresentation } from '../presentation/artifact-presentation-provider'
 import { resolveArtifactAnalytics } from '../analysis/artifact-analytics'
 import { digestString, safeEqualString, isExpired } from '../artifact-utils'
 import {
@@ -73,7 +73,7 @@ export class ArtifactTokenSharesService {
             version: resolved.version,
             content: resolved.buffer
         }
-        const provider = artifactPresentationProvider(this.presentations, this.types, context)
+        const { provider } = resolveArtifactPresentation(this.presentations, this.types, context)
         const operations = definition.tokenSharing.queryOperations.filter((operation) =>
             provider.operations.includes(operation)
         )
