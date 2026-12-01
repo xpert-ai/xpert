@@ -1,5 +1,26 @@
 # @xpert-ai/plugin-draft
 
+## 12.1.5
+
+### Patch Changes
+
+- eaa6101: Upgrade ChatKit to 0.30.0 across Cloud, Bosi Desktop, server contracts and the
+  draft plugin. Include semantic tool timelines and image previews, side-chat
+  lifecycle menus and numbered titles, improved Workbench tabs and launcher,
+  and stable hosted-session renewal. Keep workspace and all deployment locks
+  aligned with the published packages.
+- Updated dependencies [9046284]
+- Updated dependencies [eaa6101]
+- Updated dependencies [e39193c]
+- Updated dependencies [7036731]
+- Updated dependencies [e4ac458]
+- Updated dependencies [2e24728]
+- Updated dependencies [32a0ca0]
+- Updated dependencies [48df540]
+- Updated dependencies [05e4a0b]
+  - @xpert-ai/contracts@3.40.0
+  - @xpert-ai/plugin-sdk@3.40.0
+
 ## 12.1.4
 
 ### Patch Changes
