@@ -24,6 +24,8 @@ export interface PublicToolPresentation {
 /** Tool-owned display hints. These never grant access to private input or output. */
 export interface ToolDisplayDeclaration {
   tool: string
+  /** Localized action identity derived only from participant-visible input. */
+  title?: (publicInput: JSONValue) => LocalizedText | undefined
   activity?: ToolActivity | ((input: unknown) => ToolActivity | undefined)
   target?: (publicInput: JSONValue) => string | undefined
   outputSummary?: LocalizedText
