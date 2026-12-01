@@ -116,6 +116,7 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "AgentRequiredToolCallMissing": "The model did not return the required tool call. No execution result has been verified.",
         "SideChatArchiveOnly": "Only side-chat threads can be archived through this endpoint",
         "ThreadDeletionInvalidLineage": "Invalid thread lineage",
         "ThreadDeletionHasIndependentBranches": "A thread with independent child branches cannot be deleted",
