@@ -1,3 +1,4 @@
+import { threadControlSchema } from '../execution-control/control-admission'
 import { ExecutionControlStore } from '../execution-control/execution-control.store'
 import { RunnableConfig } from '@langchain/core/runnables'
 import { Annotation, END, MemorySaver, START, StateGraph } from '@langchain/langgraph'
@@ -16,6 +17,9 @@ class PinnedMemorySaver extends MemorySaver {
         return super.getTuple(checkpointReadConfig(config))
     }
 }
+
+// The graph fixture exercises checkpoint ownership after admission; quota accounting has its own database tests.
+jest.mock('./app-platform-run-capacity', () => ({ assertAppPlatformRunCapacity: jest.fn() }))
 
 function fixture(legacy = false) {
     const definition: TXpertGraph = {
@@ -46,6 +50,10 @@ function fixture(legacy = false) {
     })
     const checkpointRepository = { findOne: jest.fn().mockResolvedValue({ checkpoint_id: 'present' }) }
     const manager = {
+        query: async () =>
+            threadControlSchema.flatMap(({ table, columns }) =>
+                columns.map((column) => ({ table_name: table, column_name: column }))
+            ),
         getRepository: (entity: unknown) =>
             entity === ChatConversationThread ? { findOne: async () => thread } : checkpointRepository,
         save: async () => thread,

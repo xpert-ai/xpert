@@ -58,10 +58,52 @@ An Assistant with the scheduler middleware can set a deadline and finish its cur
 | Find pending deadlines    | Call `list_scheduler` with `mode: "follow_up"` to see the current user's pending deadlines and task IDs in this thread.             |
 | Cancel a pending deadline | Call `delete_scheduler` with `mode: "follow_up"` and its `taskId`. Once the due decision has been recorded, that wake will proceed. |
 
-The host binds the Agent and the thread from the current run. Recurring monitors and cron tasks keep their existing arguments. In Procurement Quote Comparison, the buyer and the Agent manage each delivery risk through the procurement workflow. **Waiting to run** means the due decision has been recorded. **Started** means the platform has admitted the run. A later cancellation or supplier reply updates the risk that the Agent reads.
+The host binds the Agent and the thread from the current run. `dueAt` must be in the future. Deadlines are persisted independently; waiting does not keep a run active or require an open browser. Recurring monitors and cron tasks keep their existing arguments.
+
+### When a due follow-up starts
+
+The deadline is the earliest time processing can begin. The run waits for background scanning, event processing and an available thread. A busy thread defers the wake without consuming the error retry budget. A paused thread or one that blocks automatic continuation requires user action. Every wake checks the current binding, published Assistant, project and contribution access to the original conversation.
+
+Retries of the same receipt reuse the same execution ID to avoid admitting the wake twice. A **Handled** receipt confirms due processing and run admission. Check the linked conversation and execution result to determine whether the model completed successfully.
+
+Existing one-time AutoTask jobs persist an occurrence for the task and its original UTC deadline, reserving conversation and execution IDs. After a restart or takeover by another instance, recovery checks admission and terminal status and reuses the original ID for an admitted run. Rescheduling or cancellation before admission prevents the old occurrence from starting. Daily and weekly jobs retain their existing scheduling behavior.
+
+### Manage a procurement follow-up
+
+In the Procurement Quote Comparison workbench, cases with quote events enabled show deadline actions beside eligible delivery risks. You can set, reschedule or cancel a deadline, or record a supplier reply. The interface uses local time. A reply or reschedule committed before due processing prevents the old deadline from starting a run. **Waiting to run** means the due decision has been recorded; **Started** means the platform has admitted the run. A later cancellation updates the risk, while the already-decided wake can still start or continue. The Agent reads the latest delivery date, cancellation state and supplier reply in the original thread.
+
+The procurement Agent finds a risk with `procurement_list_delivery_risks`, then uses `procurement_follow_up` to manage the same waiting record as the workbench. Each risk has one current follow-up record.
+
+| Action             | Parameters and result                                                                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `inspect`          | Supply `caseId` and `riskId` to read the deadline `version`, quote revision, supplier reply, pending item and existing reminder.                                                                                               |
+| `set`              | Supply the inspected `expectedVersion` and a future `dueAt` to set or reschedule the deadline.                                                                                                                                 |
+| `cancel` / `reply` | Supply the current `expectedVersion` to cancel or record a reply; `replyNote` can retain the reply details.                                                                                                                    |
+| `publish_check`    | During an authorized due run, supply `expectedQuoteRevision` to publish a delivery-check reminder for that revision. The first call returns `published`; a duplicate returns `already_published` and the original reminder ID. |
+
+After a version conflict, run `inspect` again and reassess the latest state. A quote superseded within the same series, a completed case or a supplier reply prevents the old wait from producing a new reminder. Changes in another quote series do not directly supersede this risk. When a buyer decision already manages the revision, `set` and `publish_check` reject duplicate arrangements; handle the request through [Human decisions](/en/guides/human-decisions).
 
 ## When two receipts refer to the same item
 
 Two deadline checks on one delivery risk produce separate receipts. If both refer to the same quote series and revision, they can lead to the same procurement reminder. On its next run, the assistant reads the current quote, supplier reply and published reminder from the procurement case. File Memory can retain user preferences, checkpoints track run progress, and the procurement plugin keeps the quote revision and its disposition.
+
+Procurement reminders are deduplicated by tenant, organization, case, risk, quote series, quote revision and action kind. Different workers, different receipts and retries after a successful commit reuse the reminder while retaining each receipt. A new risk on a new quote revision can have its own reminder. Workbench publication proves that the reminder was saved there. Check [Agent Outbox](/en/guides/agent-outbox) and notification status separately for Feishu delivery and whether the buyer has read it.
+
+### State available to the next run
+
+The `inspect` result helps the Agent decide whether to finish, schedule another check or publish a reminder.
+
+| Field                                   | Meaning                                                                                                                                                                                                                       |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quoteVersionStatus`                    | `current` means the quote still applies; `superseded` means a newer quote in the same series replaced it; `unverified` means the source or version cannot be verified.                                                        |
+| `quoteRevision` / `latestQuoteRevision` | The risk's quote revision and the latest verifiable revision.                                                                                                                                                                 |
+| `waitingFor` / `replyNote`              | Whether the item still awaits `supplier_reply`, and the recorded supplier reply.                                                                                                                                              |
+| `workbenchPublication` / `reminder`     | `published` means a persisted reminder is visible; `unpublished` means it has not been published; `unknown` means publication cannot be confirmed. An existing reminder includes its ID, publication time and quote revision. |
+
+Historical risks with no visible reminder and without a trusted source or feature activation marker retain an `unknown` publication status and must not trigger automatic backfill. A new run can query procurement state under current permissions even without old tool responses or an available checkpoint. Resuming an interrupted graph step still depends on checkpoint retention. Disabling File Memory does not remove the case's follow-up and reminder records.
+
+### Plugin access to the current event origin
+
+The host supplies an optional `eventReceiptId` in the middleware context of an event-triggered run. Child Agents within the same authorized scope can retain it; ordinary chat and runs outside that scope cannot inherit it. The plugin uses the reference to read its own journal's due fact and verify the case, quote and deadline versions. A risk ID in a prompt alone cannot authorize `publish_check`. All reads and writes still check current case access.
 
 Code Review identifies an existing review by the PR commit and policy revision. Feishu rechecks the current actor and chat when it resolves a card result. For delivery delays that require a buyer’s choice, see [Human decisions on supplier delays](/en/guides/human-decisions).

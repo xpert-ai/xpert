@@ -4,7 +4,10 @@ import { ExecutionControlStore } from '../execution-control/execution-control.st
 import { TXpertGraph, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { randomUUID } from 'node:crypto'
 import { DataSource, EntitySchema } from 'typeorm'
-import { Annotation, END, START, StateGraph } from '@langchain/langgraph'
+import { Annotation, Command, END, START, StateGraph, interrupt } from '@langchain/langgraph'
+import { getDefaultTenantId, setDefaultTenantId } from '@xpert-ai/plugin-sdk'
+import { COPILOT_CHECKPOINT_RETENTION_ENABLED_SETTING } from '@xpert-ai/contracts'
+import { CopilotCheckpointRetentionService } from './retention.service'
 import { emptyCheckpoint } from '@langchain/langgraph-checkpoint'
 import { CopilotCheckpoint } from './copilot-checkpoint.entity'
 import { CopilotCheckpointWrites } from './writes/writes.entity'
@@ -28,6 +31,7 @@ const base = {
 }
 const checkpointColumns = {
     ...base,
+    createdAt: { type: 'timestamptz' as const, createDate: true },
     createdById: nullable,
     thread_id: text,
     checkpoint_ns: text,
@@ -313,6 +317,91 @@ integration('issue 1217 recovery boundaries / PostgreSQL and real LangGraph', ()
         const result = await graph.invoke(null, config)
         expect(result).toMatchObject({ input: 'approved input', result: 'done' })
         expect(tool).toHaveBeenCalledTimes(1)
+    })
+
+    it('retains the entire expired paused thread and resumes its persisted interrupt exactly once after cleanup', async () => {
+        const { configurable } = await candidate()
+        const threadId = configurable.thread_id
+        const config = { configurable: { ...scope, thread_id: threadId } }
+        const prepare = jest.fn(() => ({ result: 'prepared' }))
+        const approve = jest.fn()
+        const graph = () =>
+            new StateGraph(Annotation.Root({ result: Annotation<string>() }))
+                .addNode('prepare', prepare)
+                .addNode('review', () => {
+                    const result = interrupt('approval')
+                    approve(result)
+                    return { result }
+                })
+                .addEdge(START, 'prepare')
+                .addEdge('prepare', 'review')
+                .addEdge('review', END)
+                .compile({ checkpointer: saver })
+        await graph().invoke({ result: '' }, config)
+        const paused = await graph().getState(config)
+        expect(paused.tasks[0].interrupts[0].value).toBe('approval')
+        await database.getRepository(ChatConversationThread).update(
+            { threadId },
+            {
+                status: 'paused',
+                runControl: {
+                    state: 'paused',
+                    executionId: configurable.executionId,
+                    pauseId: randomUUID(),
+                    checkpoint: { threadId, checkpointNs: '', checkpointId: paused.config.configurable.checkpoint_id }
+                }
+            }
+        )
+        // The other thread has an expired intermediate step so the test exercises an actual deletion.
+        const other = { configurable: { ...scope, thread_id: randomUUID() } }
+        await saver.put(other, emptyCheckpoint(), metadata)
+        await saver.put(other, emptyCheckpoint(), metadata)
+        const checkpoints = database.getRepository(CopilotCheckpoint)
+        const writes = database.getRepository(CopilotCheckpointWrites)
+        const history = () =>
+            Promise.all(
+                [checkpoints, writes].map((repo) =>
+                    repo.manager.query(`SELECT id FROM ${repo.metadata.tableName} WHERE thread_id=$1 ORDER BY id`, [
+                        threadId
+                    ])
+                )
+            )
+        const before = await history()
+        expect(before[0].length).toBeGreaterThan(1)
+        expect(before[1].length).toBeGreaterThan(0)
+        for (const repo of [checkpoints, writes]) {
+            await database.query(
+                `UPDATE ${repo.metadata.tableName} SET "createdAt"=now()-interval '60 days'
+                WHERE thread_id=ANY($1::text[])`,
+                [[threadId, other.configurable.thread_id]]
+            )
+        }
+        // The test owns this isolated schema, including the policy and message-anchor tables.
+        await database.query(`CREATE TABLE chat_message ("tenantId" text, "organizationId" text, "deletedAt" timestamptz,
+            "createdInThreadId" text, "inputCheckpoint" jsonb, "outputCheckpoint" jsonb);
+            CREATE TABLE tenant_setting ("tenantId" uuid, name text, value text)`)
+        await database.query('INSERT INTO tenant_setting VALUES ($1,$2,$3)', [
+            scope.tenantId,
+            COPILOT_CHECKPOINT_RETENTION_ENABLED_SETTING,
+            'true'
+        ])
+        const previous = getDefaultTenantId()
+        try {
+            setDefaultTenantId(scope.tenantId)
+            expect(
+                await new CopilotCheckpointRetentionService(checkpoints).execute({ retentionDays: 5 })
+            ).toMatchObject({
+                deletedCheckpointCount: 1,
+                deletedWriteCount: 0
+            })
+        } finally {
+            setDefaultTenantId(previous)
+        }
+        expect(await history()).toEqual(before)
+        expect((await graph().getState(config)).tasks[0].interrupts[0].value).toBe('approval')
+        expect(await graph().invoke(new Command({ resume: 'approved' }), config)).toMatchObject({ result: 'approved' })
+        expect(prepare).toHaveBeenCalledTimes(1)
+        expect(approve).toHaveBeenCalledTimes(1)
     })
 
     it('never calls business tools if branch admission loses a race', async () => {
