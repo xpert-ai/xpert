@@ -1,5 +1,29 @@
 # @xpert-ai/plugin-sdk
 
+## 3.40.0
+
+### Minor Changes
+
+- 2e24728: Assign human pipeline gates to organization accounts, user groups, or project roles in Web and Bosi application settings. The platform resolves eligible accounts for personal notifications and verifies current membership before accepting a decision. Existing applications can retain their saved user assignments.
+
+### Patch Changes
+
+- 32a0ca0: Show pending human approvals first in the project pipeline node dialog. Approvers can review evidence and select an outcome before submitting their decision.
+
+  Display evidence properties and arrays as nested lists, with formatted Markdown for summary and markdown fields in the approval and evidence views.
+
+  Document the optional `summary` and `markdown` evidence fields on the plugin SDK's evidence resolver.
+
+- Updated dependencies [9046284]
+- Updated dependencies [eaa6101]
+- Updated dependencies [e39193c]
+- Updated dependencies [7036731]
+- Updated dependencies [e4ac458]
+- Updated dependencies [2e24728]
+- Updated dependencies [48df540]
+- Updated dependencies [05e4a0b]
+  - @xpert-ai/contracts@3.40.0
+
 ## 3.39.0
 
 ### Minor Changes

@@ -1,5 +1,24 @@
 # @xpert-ai/server-core
 
+## 3.40.0
+
+### Patch Changes
+
+- 58ff1b6: Preserve organization memberships when renewing verification for a pending signup.
+- Updated dependencies [9046284]
+- Updated dependencies [eaa6101]
+- Updated dependencies [e39193c]
+- Updated dependencies [7036731]
+- Updated dependencies [e4ac458]
+- Updated dependencies [2e24728]
+- Updated dependencies [32a0ca0]
+- Updated dependencies [48df540]
+- Updated dependencies [05e4a0b]
+    - @xpert-ai/contracts@3.40.0
+    - @xpert-ai/plugin-sdk@3.40.0
+    - @xpert-ai/server-common@3.40.0
+    - @xpert-ai/server-config@3.40.0
+
 ## 3.39.0
 
 ### Patch Changes

@@ -1,5 +1,20 @@
 # @xpert-ai/desktop
 
+## 0.5.7
+
+### Patch Changes
+
+- 9046284: Explain when an account can access an organization but has not joined it as a member. Preserve group authorization, show a clear sidebar notice with a refresh action, and pause automatic group-list retries until the user checks again.
+- 3029b15: Use Bosi’s Back and Forward buttons to revisit conversations and project pipeline executions. Opening an execution selects its Assistant in the sidebar. Returning restores the source conversation, pipeline round and node.
+- 9046284: Keep Bosi setup accessible from a standard assistant sidebar row after reopening another conversation. Resume the current user's organization-scoped initialization, preserve existing assistant actions after completion, and avoid duplicate entries or synthetic conversation identities.
+- eaa6101: Upgrade ChatKit to 0.30.0 across Cloud, Bosi Desktop, server contracts and the
+  draft plugin. Include semantic tool timelines and image previews, side-chat
+  lifecycle menus and numbered titles, improved Workbench tabs and launcher,
+  and stable hosted-session renewal. Keep workspace and all deployment locks
+  aligned with the published packages.
+- 2e24728: Assign human pipeline gates to organization accounts, user groups, or project roles in Web and Bosi application settings. The platform resolves eligible accounts for personal notifications and verifies current membership before accepting a decision. Existing applications can retain their saved user assignments.
+  - @xpert-ai/desktop-protocol@0.5.9
+
 ## 0.5.6
 
 ### Patch Changes
