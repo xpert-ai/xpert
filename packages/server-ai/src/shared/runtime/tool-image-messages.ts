@@ -106,11 +106,11 @@ export function recentImageMessages(messages: readonly BaseMessage[], toolNames:
 /** Explicit fields avoid copying lc_kwargs, which can retain legacy Base64 despite replacing content. */
 export function imageToolMessageForModel(message: ToolMessage, presentation?: ToolOutputPresentation): ToolMessage {
     let content: string
-    if (typeof message.content === 'string') {
-        content =
-            (presentation || message.status === 'error') && !containsInlineImage(message.content)
-                ? message.content
-                : historicalImageNotice()
+    if (!presentation && message.status !== 'error') {
+        // Historical coordinates must not survive in structured text blocks either.
+        content = historicalImageNotice()
+    } else if (typeof message.content === 'string') {
+        content = !containsInlineImage(message.content) ? message.content : historicalImageNotice()
     } else {
         content =
             message.content
