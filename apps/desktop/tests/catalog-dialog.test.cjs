@@ -145,6 +145,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
       './i18n': { t: (key) => key, getLocale: () => locale, useLocale: () => locale },
       '@xpert-ai/template-installation-client': require('./helpers/template-installation.cjs'),
       './app-activation': { subscribeAppActivation },
+      '@xpert-ai/contracts': require('@xpert-ai/contracts'),
       '@xpert-ai/shadcn-ui': ui,
       'lucide-react': Object.fromEntries(
         [
@@ -182,6 +183,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
           )
       },
       './ApplicationScreenshots': { ApplicationScreenshots: () => null },
+      '../CatalogCombobox': { CatalogCombobox: (props) => imports['./CatalogCombobox'].CatalogCombobox(props) },
       './CatalogCombobox': {
         CatalogCombobox: ({ items, value, label, onChange, disabled }) =>
           e(
@@ -227,6 +229,7 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
           [
             './catalog/ApplicationToolsets',
             './catalog/OrganizationSettingsEditor',
+            './ApprovalSelector',
             './OrganizationModelEditor',
             './OrganizationModelBootstrap',
             './OrganizationModelChoice',

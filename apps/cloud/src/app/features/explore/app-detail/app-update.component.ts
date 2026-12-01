@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
@@ -137,7 +138,7 @@ export class ApplicationUpdateComponent {
       const release = await firstValueFrom(
         this.#applications.updateApplication({
           ...application,
-          operationId: resume ? previous.operationId : crypto.randomUUID(),
+          operationId: resume ? previous.operationId : createSecureUuid(),
           resume
         })
       )

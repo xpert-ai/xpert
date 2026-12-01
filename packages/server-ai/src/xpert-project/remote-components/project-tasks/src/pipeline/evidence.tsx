@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { readPipelineEvidence, type PipelineNode } from './bridge'
 import type { PipelineTexts } from './i18n'
+import type { ProjectPipelineJsonValue } from '@xpert-ai/contracts'
+import { EvidenceContent } from './evidence-content'
 
 export function PipelineEvidence({
     references,
@@ -10,7 +12,7 @@ export function PipelineEvidence({
     references: PipelineNode['projection']['evidence']
     t: PipelineTexts
 }) {
-    const [content, setContent] = useState(''),
+    const [content, setContent] = useState<ProjectPipelineJsonValue>(),
         [error, setError] = useState(''),
         [busy, setBusy] = useState(false)
     return (
@@ -31,10 +33,10 @@ export function PipelineEvidence({
                         disabled={busy}
                         onClick={() => {
                             setBusy(true)
-                            setContent('')
+                            setContent(undefined)
                             setError('')
                             void readPipelineEvidence(ref)
-                                .then((value) => setContent(JSON.stringify(value, null, 2)))
+                                .then(setContent)
                                 .catch(() => setError(t.actionFailed))
                                 .finally(() => setBusy(false))
                         }}
@@ -48,14 +50,7 @@ export function PipelineEvidence({
                     {error}
                 </p>
             )}
-            {content && (
-                <pre
-                    aria-label={t.evidenceContent}
-                    className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs"
-                >
-                    {content}
-                </pre>
-            )}
+            {content !== undefined && <EvidenceContent value={content} t={t} />}
         </div>
     )
 }

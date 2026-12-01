@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 /** Acknowledge only messages already validated by the frame's instance and scope boundary. */
 export type RemoteEditorCloseRequest = { kind: 'prepareClose'; resourceId: string; requestId: string }
 export class RemoteEditorClose {
@@ -5,7 +6,7 @@ export class RemoteEditorClose {
   constructor(private readonly send: (body: RemoteEditorCloseRequest) => void) {}
   prepare(resourceId: string) {
     return new Promise<boolean>((resolve) => {
-      const requestId = crypto.randomUUID()
+      const requestId = createSecureUuid()
       const finish = (ready: boolean) => {
         clearTimeout(timer)
         this.pending.delete(requestId)

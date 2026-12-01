@@ -6,6 +6,7 @@ module.exports = {
   rootDir,
   roots: ['<rootDir>/packages/server-ai/src/xpert-project/remote-components/project-tasks/src'],
   testEnvironment: 'node',
+  setupFiles: ['<rootDir>/tools/testing/project-pipeline-ui.jest.setup.cjs'],
   testMatch: [
     '**/pipeline/*.spec.ts',
     '**/pipeline/*.spec.tsx',

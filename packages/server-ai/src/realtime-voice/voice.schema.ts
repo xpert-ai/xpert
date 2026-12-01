@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+export const VOICE_STREAM_PATH = '/api/ai/voice/stream'
+
 export const voiceStartSchema = z
     .object({ assistantId: z.string().uuid(), originMode: z.enum(['web', 'desktop']).default('web') })
     .strict()

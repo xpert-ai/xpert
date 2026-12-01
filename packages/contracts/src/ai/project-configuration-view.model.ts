@@ -13,12 +13,13 @@ export const projectConfigurationSectionSchema = z.enum([
 ])
 export type ProjectConfigurationSection = z.infer<typeof projectConfigurationSectionSchema>
 export const PROJECT_CONFIGURATION_ACTION_HANDLERS = {
-  'type': 'editors',
+  type: 'editors',
   'type-save': 'editors',
-  'experts': 'editors',
+  'type-form': 'editors',
+  experts: 'editors',
   'expert-add': 'editors',
   'expert-remove': 'editors',
-  'members': 'editors',
+  members: 'editors',
   'member-add': 'editors',
   'member-role': 'editors',
   'member-remove': 'editors',
@@ -29,13 +30,13 @@ export const PROJECT_CONFIGURATION_ACTION_HANDLERS = {
   'skill-install': 'editors',
   'skill-toggle': 'editors',
   'skill-remove': 'editors',
-  'connectors': 'connectors',
+  connectors: 'connectors',
   'connector-add': 'connectors',
   'connector-remove': 'connectors',
   'connector-connect': 'connectors',
   'connector-status': 'connectors',
   'connector-cancel': 'connectors',
-  'automations': 'automations',
+  automations: 'automations',
   'automation-save': 'automations',
   'automation-options': 'automations',
   'automation-pause': 'automations',
@@ -44,12 +45,16 @@ export const PROJECT_CONFIGURATION_ACTION_HANDLERS = {
   'automation-propose': 'automations',
   'automation-accept': 'automations',
   'automation-connectors': 'automations',
-  'delete': 'editors',
+  delete: 'editors'
 } as const
 export type ProjectConfigurationAction = keyof typeof PROJECT_CONFIGURATION_ACTION_HANDLERS
-export const projectConfigurationActionSchema = z.custom<ProjectConfigurationAction>((value) =>
-  typeof value === 'string' && Object.prototype.hasOwnProperty.call(PROJECT_CONFIGURATION_ACTION_HANDLERS, value))
-export const PROJECT_CONFIGURATION_ACTIONS = Object.keys(PROJECT_CONFIGURATION_ACTION_HANDLERS).map((key) => projectConfigurationActionSchema.parse(key))
+export const projectConfigurationActionSchema = z.custom<ProjectConfigurationAction>(
+  (value) =>
+    typeof value === 'string' && Object.prototype.hasOwnProperty.call(PROJECT_CONFIGURATION_ACTION_HANDLERS, value)
+)
+export const PROJECT_CONFIGURATION_ACTIONS = Object.keys(PROJECT_CONFIGURATION_ACTION_HANDLERS).map((key) =>
+  projectConfigurationActionSchema.parse(key)
+)
 
 /** Compact public projection; credentials and authoring Assistant graphs never enter the iframe. */
 export interface ProjectConfigurationOverview {

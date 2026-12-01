@@ -33,20 +33,37 @@ export type XpertViewHostAccessLevel = 'read' | 'edit' | 'manage'
 export const XPERT_VIEW_PROJECT_ID_HEADER = 'x-xpert-view-project-id'
 export const XPERT_VIEW_CONVERSATION_ID_HEADER = 'x-xpert-view-conversation-id'
 
-export type XpertViewSortDirection = 'asc' | 'desc'
+/** Ordering direction under the selected field's comparison semantics. */
+export type XpertViewSortDirection =
+  /** Ascending order for values comparable under the field's ordering rules. */
+  | 'asc'
+  /** Descending order using the same comparison rules as ascending order. */
+  | 'desc'
 
+/** Filter comparisons whose applicability and value semantics belong to the view provider. */
 export type XpertViewFilterOperator =
+  /** Equality under the target field's comparison rules. */
   | 'eq'
+  /** Inequality under the same comparison rules as equality. */
   | 'neq'
+  /** Containment comparison for fields supporting containment semantics. */
   | 'contains'
+  /** Prefix comparison under the target field's matching rules. */
   | 'starts_with'
+  /** Suffix comparison under the target field's matching rules. */
   | 'ends_with'
+  /** Membership comparison against candidates interpreted by the provider. */
   | 'in'
+  /** Strictly greater comparison for orderable values. */
   | 'gt'
+  /** Greater-or-equal comparison for orderable values. */
   | 'gte'
+  /** Strictly less comparison for orderable values. */
   | 'lt'
+  /** Less-or-equal comparison for orderable values. */
   | 'lte'
 
+/** JSON scalar query values; numbers must be finite and null remains distinct from omission. */
 export type XpertViewScalar = string | number | boolean | null
 
 export interface XpertViewHostContext {
@@ -226,6 +243,7 @@ export interface XpertViewCachePolicy {
   ttlMs?: number
 }
 
+/** Query capabilities declared by a view; capability support does not grant resource access. */
 export interface XpertViewQuerySchema {
   supportsPagination?: boolean
   supportsSearch?: boolean
@@ -234,6 +252,7 @@ export interface XpertViewQuerySchema {
   supportsCursor?: boolean
   supportsSelection?: boolean
   supportsParameters?: boolean
+  /** Baseline page size for views supporting page pagination. */
   defaultPageSize?: number
 }
 
@@ -244,21 +263,35 @@ export interface XpertViewDataSource {
   polling?: XpertViewPolling
 }
 
+/** One field condition with an operand compatible with the provider's comparison semantics. */
 export interface XpertViewFilter {
+  /** Provider-recognized field key. */
   key: string
+  /** Comparison supported by the target field. */
   operator?: XpertViewFilterOperator
+  /** Comparison operand; scalar and collection forms retain their distinct meanings. */
   value: XpertViewScalar | XpertViewScalar[]
 }
 
+/** Query state within an authorized view; it neither supplies identity nor expands access. */
 export interface XpertViewQuery {
+  /** One-based page number when page pagination is supported. */
   page?: number
+  /** Positive requested page size, subject to the view's limits. */
   pageSize?: number
+  /** Opaque continuation value whose meaning belongs to the view. */
   cursor?: string
+  /** Search expression interpreted under the view's search semantics. */
   search?: string
+  /** Provider-recognized sort key. */
   sortBy?: string
+  /** Ordering relative to the selected sort key. */
   sortDirection?: XpertViewSortDirection
+  /** Conditions evaluated under the view's field and operator semantics. */
   filters?: XpertViewFilter[]
+  /** Record selection hint within the view; it is not proof of access to that record. */
   selectionId?: string
+  /** Named, non-secret inputs with provider-defined meaning; identity and authorization are excluded. */
   parameters?: Record<string, XpertViewScalar | XpertViewScalar[]>
 }
 

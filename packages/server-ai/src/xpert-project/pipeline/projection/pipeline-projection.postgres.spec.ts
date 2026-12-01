@@ -405,6 +405,7 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         try {
             const graph = await taskGraph.viewIndex(context)
             expect(graph.tasks[0].pipelineInstanceTitle).toBe(snapshot().title)
+            expect(graph.tasks[0].pipelineStages).toEqual(snapshot().definition.stages)
             expect((await query.list(context, { search: 'WORKflow' })).items.map((item) => item.id)).toEqual([
                 first.instanceId
             ])
@@ -761,6 +762,23 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         await store.apply(context, provider, shared)
         expect((await tasks())[0]).toMatchObject({ status: 'review', pipelineDisposition: 'superseded' })
         expect(await db.getRepository(XpertProjectTaskExecution).countBy({ taskId: first.tasks[0].taskId })).toBe(1)
+    })
+
+    it('resolves all explicitly linked stages in the pinned definition without duplicating a shared task', async () => {
+        const input = snapshot()
+        const stage = { key: 'review', label: 'Independent review', order: 20 }
+        input.definition.stages.push(stage)
+        input.nodes.push({ ...input.nodes[0], key: 'review-owner', expansionKey: 'review', stageKey: stage.key })
+        const result = await store.apply(context, provider, input)
+        const rows = await tasks()
+        const info = await readTaskPipelineInfo(db.manager, context, rows)
+        expect(info.placement.get(result.tasks[0].taskId)?.pipelineStages).toEqual(input.definition.stages)
+        const foreign = await readTaskPipelineInfo(
+            db.manager,
+            { ...context, actor: { ...context.actor, organizationId: randomUUID() } },
+            rows
+        )
+        expect(foreign.placement.size).toBe(0)
     })
 
     it('enforces scope before any write and rejects cross-project links at the database boundary', async () => {

@@ -100,6 +100,309 @@ test('searches tasks across tabs and selects a pipeline beyond the first catalog
   }
 })
 
+test('groups tasks by pipeline stage from the compact menu in Gantt, tree and list', async () => {
+  const state = structuredClone(config.state)
+  const longName = '本地验收 delivery-maintainer/version-service-' + 'abcdef'.repeat(12)
+  const instance = { pipelineInstanceId: state.pipeline.instance.id, pipelineInstanceTitle: '订单 ' + longName }
+  const stages = [
+    { key: 'intake', label: '接单', order: 0 },
+    { key: 'supply', label: '采购 ' + longName, order: 10 }
+  ]
+  const task = (id, title, stage, fields = {}) => ({
+    ...state.graph.tasks[0],
+    ...instance,
+    id,
+    title,
+    parentTaskId: null,
+    predecessorIds: [],
+    pipelineStages: [stages[stage]],
+    ...fields
+  })
+  state.graph.tasks = [
+    task('receipt', '记录人工决定与回执', 1, { pipelineApprovalTaskId: 'gate' }),
+    task('gate', '采购负责人确认供应', 1),
+    task('check', '提取合同要求', 0)
+  ]
+  const preview = await startRemoteViewPreview({ ...config, state, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 760, height: 850 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    for (const name of ['甘特图', '任务树', '全部任务']) {
+      await frame.getByRole('tab', { name, exact: true }).click()
+      await frame.getByRole('button', { name: '更多操作' }).click()
+      await frame.getByRole('menuitem', { name: /分组/ }).press('ArrowRight')
+      await frame.getByRole('menuitemradio', { name: '按流水线阶段分组' }).click()
+      await expect(frame.getByTitle('接单', { exact: true })).toBeVisible()
+      const nameColumn = frame.getByRole('columnheader').first()
+      const resize = nameColumn.getByRole('separator')
+      await resize.press('Shift+ArrowLeft')
+      const bounds = await nameColumn.boundingBox()
+      const stage = frame.getByTitle(stages[1].label, { exact: true })
+      for (const title of [instance.pipelineInstanceTitle, stages[1].label]) {
+        const heading = frame.getByTitle(title, { exact: true })
+        const box = await heading.boundingBox()
+        assert.ok(box && bounds && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width + 1, name)
+        const clipped = await heading
+          .getByText(title, { exact: true })
+          .evaluate((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
+        assert.ok(clipped, name)
+      }
+      await resize.press('Home')
+      await stage.click()
+      await expect(frame.getByRole('button', { name: '记录人工决定与回执', exact: true })).toHaveCount(0)
+      await stage.click()
+      await expect(frame.getByRole('button', { name: '记录人工决定与回执', exact: true })).toBeVisible()
+      await expect(frame.locator('footer')).toContainText('3 / 3')
+    }
+    await page.setViewportSize({ width: 2200, height: 900 })
+    await frame.getByRole('tab', { name: '甘特图', exact: true }).click()
+    const groupBy = frame.getByRole('combobox', { name: '分组', exact: true })
+    await groupBy.click()
+    await frame.getByRole('option', { name: /任务层级/ }).click()
+    await expect(frame.getByTitle(stages[1].label, { exact: true })).toHaveCount(0)
+    await groupBy.click()
+    await frame.getByRole('option', { name: /按流水线阶段分组/ }).click()
+    await expect(frame.getByTitle(stages[1].label, { exact: true })).toBeVisible()
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('preserves task collapse behavior across grouping and filtering', async (t) => {
+  const state = structuredClone(config.state)
+  for (const task of state.graph.tasks) {
+    task.pipelineInstanceId = state.pipeline.instance.id
+    task.pipelineInstanceTitle = '知识库升级'
+    task.pipelineStages = [{ key: 'prepare', label: '准备阶段', order: 0 }]
+  }
+  const preview = await startRemoteViewPreview({ ...config, state, logStartup: false }, { port: 0 })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 2000, height: 900 } })
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    const button = (name) => frame.getByRole('button', { name, exact: true })
+    const chooseGrouping = async (name) => {
+      await frame.getByRole('combobox', { name: '分组', exact: true }).click()
+      await frame.getByRole('option', { name: new RegExp(name) }).click()
+    }
+    await frame.getByRole('tab', { name: '任务树', exact: true }).click()
+
+    await t.test('keeps hierarchy and pipeline-stage collapse independent in both directions', async () => {
+      await button('折叠 资料整理').click()
+      await chooseGrouping('按流水线阶段分组')
+      await button('展开全部').click()
+      await expect(button('导入服务文档')).toBeVisible()
+      const stage = frame.getByTitle('准备阶段', { exact: true })
+      await stage.click()
+      await chooseGrouping('任务层级')
+      await expect(button('导入服务文档')).toHaveCount(0)
+      await button('展开全部').click()
+      await expect(button('导入服务文档')).toBeVisible()
+      await chooseGrouping('按流水线阶段分组')
+      await expect(stage).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    await t.test('collapses the entire task hierarchy when a search hides other branches', async () => {
+      await chooseGrouping('任务层级')
+      await button('展开全部').click()
+      const search = frame.getByRole('textbox', { name: /搜索任务/ })
+      await expect(button('规划知识分类')).toBeVisible()
+      await search.fill('资料整理')
+      await expect(button('知识内容编排')).toHaveCount(0)
+      await button('折叠全部').click()
+      await search.fill('')
+      await expect(button('展开 资料整理')).toBeVisible()
+      await expect(button('展开 知识内容编排')).toBeVisible()
+      await expect(button('规划知识分类')).toHaveCount(0)
+      await button('展开 知识内容编排').click()
+      await expect(button('规划知识分类')).toBeVisible()
+    })
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('a pending human decision appears above node details and requires an explicit submission', async () => {
+  await mkdir(output, { recursive: true })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    for (const canEdit of [true, false]) {
+      const state = structuredClone(config.state)
+      state.pipeline.permissions = { canEdit, canManage: canEdit }
+      const gate = state.pipeline.nodes.find((node) => node.projection.key === 'approval')
+      const submitted = []
+      const preview = await startRemoteViewPreview(
+        {
+          ...config,
+          state,
+          logStartup: false,
+          hostContext: {
+            ...config.hostContext,
+            initialQuery: {
+              parameters: {
+                initialTab: 'pipeline',
+                pipelineInstanceId: state.pipeline.instance.id,
+                pipelineNodeId: gate.id
+              }
+            }
+          },
+          async handleRequest(message, context) {
+            if (message.actionKey === 'pipeline-decision') submitted.push(message.input)
+            return config.handleRequest(message, context)
+          }
+        },
+        { port: 0 }
+      )
+      const page = await browser.newPage({ viewport: { width: 390, height: 700 } })
+      try {
+        await page.goto(preview.url)
+        const dialog = page.frameLocator('#remote-view').getByRole('dialog', { name: gate.projection.title })
+        const todo = dialog.getByRole('region', { name: '等待人工审批' })
+        await expect(todo.getByRole('heading')).toBeInViewport()
+        await expect(dialog.getByRole('tabpanel').first().locator('section').first()).toHaveAccessibleName(
+          '等待人工审批'
+        )
+        await expect(todo.getByRole('button', { name: '查看证据 1' })).toBeVisible()
+        const submit = todo.getByRole('button', { name: '提交审批结果' })
+        if (canEdit) {
+          await expect(submit).toBeDisabled()
+          const approve = todo.getByRole('radio', { name: '确认归档' })
+          await expect(approve).not.toBeChecked()
+          await expect(todo.getByRole('radio', { name: '退回，等待新版本' })).toBeVisible()
+          await page.screenshot({ path: resolve(output, 'approval-narrow.png'), animations: 'disabled' })
+          await approve.click()
+          await expect(approve).toBeChecked()
+          assert.equal(submitted.length, 0)
+          await submit.click()
+          await expect(todo).toHaveCount(0)
+          assert.equal(submitted.length, 1)
+          assert.equal(submitted[0].outcome, 'publish')
+        } else {
+          await expect(todo).toContainText('当前项目为只读')
+          await expect(submit).toHaveCount(0)
+          await expect(todo.getByRole('radio')).toHaveCount(0)
+        }
+      } finally {
+        await page.close()
+        await preview.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('approval and evidence tabs display structured values and render only named Markdown fields', async () => {
+  const state = structuredClone(config.state)
+  const attention = state.pipeline.attentions[0]
+  const gate = state.pipeline.nodes.find((node) => node.id === attention.nodeInstanceId)
+  gate.projection.evidence = attention.inputEvidence
+  const evidence = {
+    checks: [{ label: '**原文**', counts: [0, false, null] }],
+    summary: '## 核验结论\n\n已核对 **四份资料**。',
+    markdown: '- 复核签字\n- 确认版本',
+    versions: []
+  }
+  const preview = await startRemoteViewPreview(
+    {
+      ...config,
+      state,
+      logStartup: false,
+      hostContext: {
+        ...config.hostContext,
+        initialQuery: {
+          parameters: {
+            initialTab: 'pipeline',
+            pipelineInstanceId: state.pipeline.instance.id,
+            pipelineNodeId: gate.id
+          }
+        }
+      },
+      async handleRequest(message, context) {
+        if (message.actionKey === 'pipeline-evidence') return { data: { success: true, data: evidence } }
+        return config.handleRequest(message, context)
+      }
+    },
+    { port: 0 }
+  )
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 700 } })
+    await page.goto(preview.url)
+    const dialog = page.frameLocator('#remote-view').getByRole('dialog', { name: gate.projection.title })
+    for (const tab of ['概览', '证据版本']) {
+      await dialog.getByRole('tab', { name: new RegExp(tab) }).click()
+      await dialog.getByRole('button', { name: /^查看证据/ }).click()
+      const content = dialog.getByRole('region', { name: '证据内容' })
+      await expect(content.locator('dt').first()).toHaveText('摘要')
+      await expect(content.getByRole('heading', { name: '核验结论' })).toBeVisible()
+      await expect(content.locator('strong')).toHaveText('四份资料')
+      await expect(content.locator('ul > li')).toHaveText(['复核签字', '确认版本'])
+      await expect(content.locator('ol dl dt')).toHaveText(['label', 'counts'])
+      await expect(content.locator('ol ol > li')).toHaveText(['0', 'false', 'null'])
+      await expect(content.getByText('**原文**', { exact: true })).toBeVisible()
+      await expect(content.getByText('[]', { exact: true })).toBeVisible()
+    }
+  } finally {
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('board toolbar, column header and cards follow the host density and root font size', async () => {
+  const browser = await chromium.launch({ headless: true })
+  let previous
+  try {
+    for (const [density, fontSize] of [
+      ['default', '16px'],
+      ['compact', '16px'],
+      ['compact', '14px']
+    ]) {
+      const theme = { density, tokens: { densityRootFontSize: fontSize } }
+      const preview = await startRemoteViewPreview(
+        { ...config, logStartup: false, hostContext: { ...config.hostContext, theme } },
+        { port: 0 }
+      )
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+      try {
+        await page.goto(preview.url)
+        const frame = page.frameLocator('#remote-view')
+        await frame.getByRole('tab', { name: '状态看板', exact: true }).click()
+        const card = frame.getByRole('article', { name: '完善常见问题解答', exact: true })
+        await expect(card.getByRole('button')).toHaveCount(3)
+        const heights = await card.evaluate((element) => ({
+          toolbar: document.querySelector('[role=toolbar]').offsetHeight,
+          header: element.closest('section').querySelector('header').offsetHeight,
+          card: element.offsetHeight
+        }))
+        if (previous) {
+          for (const part of ['toolbar', 'header', 'card']) {
+            assert.ok(heights[part] < previous[part], `${density} ${fontSize} · ${part}`)
+          }
+        }
+        previous = heights
+        await page.setViewportSize({ width: 390, height: 640 })
+        const toolbar = frame.getByRole('toolbar')
+        for (const surface of [toolbar, card]) {
+          assert.ok(await surface.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+        }
+        await card.getByRole('button', { name: '完善常见问题解答', exact: true }).click()
+        await expect(frame.getByRole('dialog')).toBeVisible()
+      } finally {
+        await page.close()
+        await preview.close()
+      }
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test('built Project tasks uses standard dialogs with host themes, scrolling and native controls', async () => {
   await mkdir(output, { recursive: true })
   const browser = await chromium.launch({ headless: true })

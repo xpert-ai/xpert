@@ -5,11 +5,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { createHash } from 'node:crypto'
 import { VOLUME_CLIENT, VolumeClient, VolumeSubtreeClient } from '../../shared/volume'
-import {
-    AssistantFileEntry,
-    AssistantFileOperation,
-    ResolveAssistantFileAccessCommand
-} from './resolve-assistant-file-access.command'
+import { AssistantFileEntry, AssistantFileOperation, ResolveAssistantFileAccessCommand } from './commands/index'
 
 @Injectable()
 export class AssistantFilesService {

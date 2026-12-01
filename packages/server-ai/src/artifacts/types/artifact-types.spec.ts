@@ -57,6 +57,16 @@ function fixture() {
     return { service, p, typed }
 }
 describe('Artifact types', () => {
+    it('allows an explicit project share audience only when the authenticated type declares it', () => {
+        const { service, p, typed } = fixture()
+        p.definition.presentation = { mode: 'authenticated' }
+        p.definition.sharing.projectAccess = 'link-audience'
+        const link = { accessMode: 'custom_principals' as const, versionMode: 'version' as const }
+        expect(service.allowsProjectLinkAudience(typed, link)).toBe(false)
+        p.definition.sharing.accessModes = [...p.definition.sharing.accessModes, 'custom_principals']
+        expect(service.allowsProjectLinkAudience(typed, link)).toBe(true)
+        expect(service.allowsProjectLinkAudience(typed, { ...link, accessMode: 'public_link' })).toBe(false)
+    })
     it('exposes declared icons only while the bound provider remains available', () => {
         const { service, p, typed } = fixture()
         expect(service.describe(typed)).not.toHaveProperty('icon')

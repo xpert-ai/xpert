@@ -41,6 +41,7 @@
       "@xpert-ai/plugin-sdk/analytics": ["packages/plugin-sdk/src/analytics.ts"],
       "@xpert-ai/plugin-sdk/artifact-document": ["packages/plugin-sdk/src/artifact-document.ts"],
       "@xpert-ai/plugin-sdk/remote-component": ["packages/plugin-sdk/src/remote-component.ts"],
+      "@xpert-ai/plugin-sdk/browser": ["packages/plugin-sdk/src/browser.ts"],
       "@xpert-ai/plugin-sdk/agent-results": ["packages/plugin-sdk/src/agent-results.ts"],
       "@xpert-ai/plugin-sdk/connector": ["packages/plugin-sdk/src/connector.ts"],
       "@xpert-ai/plugin-vlm-default": ["packages/plugins/vlm-default/src/index.ts"],

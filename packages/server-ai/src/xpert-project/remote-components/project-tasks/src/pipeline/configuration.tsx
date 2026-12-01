@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useEffect, useRef, useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import {
@@ -192,7 +193,7 @@ export function PipelineConfiguration({
                 ...(item.form.nativeModelBudget ? { nativeModelBudget } : {})
             }
             const key = JSON.stringify(input)
-            if (requestKey.current?.input !== key) requestKey.current = { input: key, id: crypto.randomUUID() }
+            if (requestKey.current?.input !== key) requestKey.current = { input: key, id: createSecureUuid() }
             setBusy(true)
             setError('')
             z.object({

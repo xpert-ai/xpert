@@ -1,4 +1,5 @@
 import type { TXpertProjectTaskStatus, IXpertProjectTaskExecution } from './xpert-project.model'
+import type { ProjectPipelineDefinition } from './project-pipeline/definition.schema'
 import type { TAvatar } from '../types'
 import type { ProjectTaskTypePresentation } from './project-task-type.model'
 
@@ -8,6 +9,10 @@ export interface ProjectTaskNode {
   pipelineInstanceId?: string | null
   /** Display title of the owning pipeline instance. Multiple instances may share a title. */
   pipelineInstanceTitle?: string
+  /** Business stages of the owning pipeline nodes, scoped to this instance. A task may span stages. */
+  pipelineStages?: ProjectPipelineDefinition['stages']
+  /** Owning approval for display within a stage. Independent of the project's task hierarchy. */
+  pipelineApprovalTaskId?: string
   pipelineDisposition?: 'active' | 'removed' | 'excluded' | 'superseded' | null
   id: string
   title: string

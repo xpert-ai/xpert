@@ -36,6 +36,9 @@ export function ChatPanel({
   organizationId,
   onRuntimeScope,
   onSessionChange,
+  onNavigateSession,
+  onHistoryUpdate,
+  authority,
   onAppearanceSaved
 }: {
   bot?: Bot
@@ -51,6 +54,13 @@ export function ChatPanel({
   onConversationRead: (botId: string, threadId: string | null) => void
   onOpenConversation: (action: OpenConversationAction) => void
   onOpenWorkbench: (target: import('./workbench-entry').WorkbenchNavigation) => Promise<boolean>
+  onHistoryUpdate?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
+  authority?: DesktopWorkbenchTarget
+  onNavigateSession?: (
+    source: DesktopLastSession,
+    destination: DesktopLastSession,
+    view?: DesktopWorkbenchTarget
+  ) => void
   onSessionChange?: (session: DesktopLastSession) => void
   onAppearanceSaved: () => Promise<void>
 }) {
@@ -103,10 +113,14 @@ export function ChatPanel({
   openConversationRef.current = onOpenConversation
   const sessionChangeRef = useRef(onSessionChange)
   sessionChangeRef.current = onSessionChange
+  const historyUpdateRef = useRef(onHistoryUpdate)
+  historyUpdateRef.current = onHistoryUpdate
+  const navigationRef = useRef(onNavigateSession)
+  navigationRef.current = onNavigateSession
   const runtimeScopeRef = useRef(onRuntimeScope)
   runtimeScopeRef.current = onRuntimeScope
   const workbenchTargetRef = useRef(initialWorkbench)
-  workbenchTargetRef.current = initialWorkbench
+  workbenchTargetRef.current = authority ?? initialWorkbench
 
   useEffect(() => {
     const node = document.createElement('xpertai-chatkit')
@@ -188,7 +202,7 @@ export function ChatPanel({
                 viewKey: initialWorkbench.viewKey,
                 selectionId: initialWorkbench.selectionId,
                 parameters: initialWorkbench.parameters,
-                layout: 'maximized'
+                ...(initialWorkbench.restoreLayout ? {} : { layout: 'maximized' as const })
               }
             }
           }
@@ -200,8 +214,15 @@ export function ChatPanel({
         : createWorkbenchHandler(
             botId,
             config.webUrl,
-            (session) => {
+            (session, sourceView) => {
               if (!disposed) {
+                const returnView =
+                  sourceView && (!activeProject || activeProject === sourceView.projectId) ? sourceView : undefined
+                const source = {
+                  botId,
+                  threadId: activeThread,
+                  ...(activeConversation ? { conversation: activeConversation } : {})
+                }
                 activeAssistant = session.assistantId
                 activeThread = session.threadId
                 activeProject = session.projectId
@@ -209,8 +230,21 @@ export function ChatPanel({
                 publishScope()
                 activeConversation =
                   session.conversationId && session.threadId
-                    ? { assistantId: session.assistantId, conversationId: session.conversationId }
+                    ? {
+                        assistantId: session.assistantId,
+                        conversationId: session.conversationId,
+                        ...(session.projectId ? { projectId: session.projectId } : {})
+                      }
                     : undefined
+                navigationRef.current?.(
+                  source,
+                  {
+                    botId,
+                    threadId: activeThread,
+                    ...(activeConversation ? { conversation: activeConversation } : {})
+                  },
+                  returnView
+                )
                 setShellAssistantId(session.assistantId)
                 setThreadId(session.threadId)
                 remember()
@@ -218,6 +252,9 @@ export function ChatPanel({
             },
             {
               assistantId: () => (disposed ? undefined : activeAssistant),
+              updateHistory: (visit, parameters) => {
+                if (!disposed) historyUpdateRef.current?.(visit, parameters)
+              },
               source: () => workbenchTargetRef.current?.source,
               sourceAssistantId: () => workbenchTargetRef.current?.assistantId,
               connect: (request) => connectRef.current(request)
@@ -288,6 +325,20 @@ export function ChatPanel({
                 await invoke('chatSession', { scope: { kind: 'conversation', conversationId: groupId } })
               )
             const destination = workbenchTargetRef.current
+            if (initialVoice && initialThread) {
+              const session = await invoke('workbenchSession', {
+                botId,
+                target: 'assistant.conversation',
+                source: destination?.source,
+                sourceAssistantId: destination?.assistantId,
+                conversationId: initialVoice.conversationId,
+                projectId: initialVoice.projectId,
+                threadId: initialThread
+              })
+              if (session.assistantId !== initialVoice.assistantId)
+                throw new Error(t('Could not create a chat session.'))
+              return recovered({ secret: session.secret, organizationId: session.organizationId })
+            }
             if (destination?.source || destination?.projectId) {
               const session = await invoke('workbenchSession', {
                 botId,
@@ -297,18 +348,6 @@ export function ChatPanel({
                 sourceAssistantId: destination.assistantId,
                 projectId: destination.projectId ?? undefined
               })
-              return recovered({ secret: session.secret, organizationId: session.organizationId })
-            }
-            if (initialVoice && initialThread) {
-              const session = await invoke('workbenchSession', {
-                botId,
-                target: 'assistant.conversation',
-                conversationId: initialVoice.conversationId,
-                projectId: initialVoice.projectId,
-                threadId: initialThread
-              })
-              if (session.assistantId !== initialVoice.assistantId)
-                throw new Error(t('Could not create a chat session.'))
               return recovered({ secret: session.secret, organizationId: session.organizationId })
             }
             return recovered(await invoke('chatSession', botId))
@@ -430,7 +469,7 @@ export function ChatPanel({
             viewKey: initialWorkbench.viewKey,
             selectionId: initialWorkbench.selectionId,
             parameters: initialWorkbench.parameters,
-            layout: 'maximized' as const
+            ...(initialWorkbench.restoreLayout ? {} : { layout: 'maximized' as const })
           }
         }
       }

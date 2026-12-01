@@ -90,6 +90,7 @@ export class ProjectPipelineOperationObserverService {
                 sourceKey: operation.id
             })
             if (attempt) {
+                if (receipt.status === 'failed') attempt.error = receipt.code
                 if (receipt.status !== 'unknown')
                     attempt.status = receipt.status === 'pending' ? 'running' : receipt.status
                 if (receipt.execution) {

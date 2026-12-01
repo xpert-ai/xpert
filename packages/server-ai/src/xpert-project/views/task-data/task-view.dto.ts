@@ -30,6 +30,8 @@ export class ProjectTaskIndexItemDto {
     @Expose() controlKind: ProjectTaskNode['controlKind']
     @Expose() pipelineInstanceId: ProjectTaskNode['pipelineInstanceId']
     @Expose() pipelineInstanceTitle: ProjectTaskNode['pipelineInstanceTitle']
+    @Expose() pipelineStages: ProjectTaskNode['pipelineStages']
+    @Expose() pipelineApprovalTaskId: ProjectTaskNode['pipelineApprovalTaskId']
     @Expose() pipelineDisposition: ProjectTaskNode['pipelineDisposition']
     @Expose() executionCount: number
     @Expose() executionVersion: string

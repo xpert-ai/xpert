@@ -101,6 +101,13 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
     list(config.organizationSetup ?? []).map((field) => {
       const key = required(field?.key, 'Field key', 64)
       const label = localizedText(field.label, locale) || key
+      if (field.kind === 'approvers')
+        return {
+          kind: field.kind,
+          key,
+          label,
+          projectRoles: strings(field.projectRoles).map((role) => choice(role, ['owner', 'manager', 'editor']))
+        }
       if (field.kind === 'members') return { kind: field.kind, key, label, optional: field.optional === true }
       return {
         kind: choice(field.kind, ['analytics']),

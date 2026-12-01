@@ -6,6 +6,7 @@ import { RuntimeCapabilityProvider } from '../../shared/runtime/runtime-capabili
 import { ReadProjectTaskAcceptanceCommand } from '../commands/read-project-task-acceptance.command'
 import { ReadProjectTaskCandidateCommand } from '../commands/read-project-task-candidate.command'
 import { ProjectTaskGraphService } from '../services/project-task-graph.service'
+import { ResolveProjectTaskExecutionCommand } from '../commands/index'
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectTasksRuntimeCapability)
@@ -32,6 +33,8 @@ export class ProjectTasksRuntimeService implements ProjectTasksApi {
         return this.tasks.change(context, input)
     }
     resolveExecution(context: ProjectTaskContext, taskExecutionId: string) {
-        return this.tasks.resolveExecution(context, taskExecutionId)
+        return this.commands.execute(
+            new ResolveProjectTaskExecutionCommand(context, { kind: 'task_execution', taskExecutionId })
+        )
     }
 }

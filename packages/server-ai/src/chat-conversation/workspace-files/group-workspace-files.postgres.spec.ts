@@ -20,9 +20,9 @@ import { ResolveGroupRuntimeAccessHandler } from '../../chat-group/group-runtime
 import { GroupParticipant } from '../../chat-group/group.entity'
 import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
-import { AssistantFileAccessService } from '../../xpert/assistant-files/assistant-file-access.service'
+import { CommandHandlers as AssistantFileCommandHandlers } from '../../xpert/assistant-files/commands/handlers/index'
 import { XpertService } from '../../xpert/xpert.service'
-import { VolumeClient, VolumeHandle, VolumeScope } from '../../shared/volume'
+import { VOLUME_CLIENT, VolumeClient, VolumeHandle, VolumeScope } from '../../shared/volume'
 import { ChatConversation } from '../conversation.entity'
 import { ChatConversationService } from '../conversation.service'
 import type { ChatConversationReadState } from '../conversation-read-state.entity'
@@ -172,7 +172,8 @@ postgres('group Workbench file HTTP authorization with PostgreSQL', () => {
                 FixtureAssistantGrantHandler,
                 GroupAccessService,
                 ResolveGroupRuntimeAccessHandler,
-                AssistantFileAccessService,
+                ...AssistantFileCommandHandlers,
+                { provide: VOLUME_CLIENT, useValue: volumes },
                 ExecutionUserLoader,
                 ResolveExecutionIdentityHandler,
                 ResolveUserOrganizationAccessHandler,

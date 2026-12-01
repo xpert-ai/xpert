@@ -3,15 +3,19 @@
 import { ConflictException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
+import { isDeepStrictEqual } from 'node:util'
 import { t } from 'i18next'
 import {
     GENERAL_PROJECT_TYPE,
     type ProjectConfigurationUpdate,
+    type ProjectConfigurationFormInput,
+    type ProjectConfigurationForm,
     type XpertProjectConfigurationView,
     type ProjectTaskDurationConfiguration,
     type XpertProjectTypeRef
 } from '@xpert-ai/contracts'
-import { RequestContext, type ProjectAccessActor } from '@xpert-ai/plugin-sdk'
+import { RequestContext, ProjectConfigurationProviderRegistry, type ProjectAccessActor } from '@xpert-ai/plugin-sdk'
+import { normalizePluginName } from '@xpert-ai/server-core'
 import { ModelExecutionPolicyService } from '../../model-execution/execution-policy'
 import { resolveExecutionDuration } from '../../model-execution/execution-duration'
 import { XpertProject } from '../entities/project.entity'
@@ -29,7 +33,8 @@ export class ProjectConfigurationService {
         private readonly access: XpertProjectAccessService,
         private readonly runtimeAccess: ProjectAccessRuntimeService,
         private readonly types: XpertProjectTypeService,
-        private readonly policies: ModelExecutionPolicyService
+        private readonly policies: ModelExecutionPolicyService,
+        private readonly providers: ProjectConfigurationProviderRegistry
     ) {}
 
     private ref(project: { applicationKey?: string | null; projectTypeKey?: string | null }): XpertProjectTypeRef {
@@ -43,7 +48,46 @@ export class ProjectConfigurationService {
         return { projectId, tenantId: actor.tenantId, organizationId: actor.organizationId ?? IsNull() }
     }
 
+    private provider(ref: XpertProjectTypeRef) {
+        const type = this.types.resolve(ref),
+            key = type.configuration?.providerKey
+        if (!key) return undefined
+        const provider = this.providers.get(key, RequestContext.getOrganizationId())
+        const source = this.providers.getSource(provider)
+        if (
+            source.kind !== 'plugin' ||
+            normalizePluginName(source.pluginName) !== type.pluginName ||
+            source.scopeKey !== type.scopeKey
+        )
+            throw configurationInvalid()
+        return provider
+    }
+
+    async form(projectId: string, input: ProjectConfigurationFormInput): Promise<ProjectConfigurationForm> {
+        const { view, project, pendingConfirmationId } = await this.read(projectId)
+        const provider = view.canEdit ? this.provider(view.projectType) : undefined
+        const details = provider
+            ? await provider.form(
+                  {
+                      projectId,
+                      actor: {
+                          tenantId: project.tenantId,
+                          organizationId: project.organizationId,
+                          userId: RequestContext.currentUserId()
+                      }
+                  },
+                  view.effectiveValues,
+                  input.values
+              )
+            : { formValues: input.values ?? view.effectiveValues, options: {}, requests: [] }
+        return { ...view, ...details, ...(provider && pendingConfirmationId ? { pendingConfirmationId } : {}) }
+    }
+
     async get(projectId: string): Promise<XpertProjectConfigurationView> {
+        return (await this.read(projectId)).view
+    }
+
+    private async read(projectId: string) {
         const { project, role } = await this.access.assertCanRead(projectId)
         const projectType = this.ref(project)
         const schema = this.types.resolve(projectType).configuration?.schema
@@ -52,7 +96,7 @@ export class ProjectConfigurationService {
         const configured = effectiveValues.taskExecutionMaxDurationSeconds
         const maxDurationSeconds = typeof configured === 'number' ? configured : undefined
         const policy = await this.policies.require(project.tenantId)
-        return {
+        const view: XpertProjectConfigurationView = {
             projectType,
             revision: row?.revision ?? 0,
             schema,
@@ -66,6 +110,7 @@ export class ProjectConfigurationService {
                 effectiveMaxDurationSeconds: resolveExecutionDuration(policy, maxDurationSeconds)
             }
         }
+        return { view, project, pendingConfirmationId: row?.pendingConfirmationId }
     }
 
     async update(projectId: string, input: ProjectConfigurationUpdate) {
@@ -75,8 +120,12 @@ export class ProjectConfigurationService {
             organizationId: project.organizationId,
             userId: RequestContext.currentUserId()
         }
-        effectiveProjectConfiguration(this.types.resolve(this.ref(project)).configuration?.schema, input.values)
-        await this.configurations.manager.transaction(async (manager) => {
+        const provider = this.provider(this.ref(project))
+        if (input.confirmationId && !provider) throw configurationInvalid()
+        const scope = { projectId, actor }
+        const values = provider ? await provider.validate(scope, input) : input.values
+        effectiveProjectConfiguration(this.types.resolve(this.ref(project)).configuration?.schema, values)
+        const savedRevision = await this.configurations.manager.transaction(async (manager) => {
             // Serialize initial creation too, without locking another repository or calling external services.
             await manager.findOneOrFail(XpertProject, {
                 where: {
@@ -90,6 +139,15 @@ export class ProjectConfigurationService {
             const repository = manager.getRepository(XpertProjectConfiguration)
             const where = this.where(projectId, project)
             const row = await repository.findOneBy(where)
+            // A retry may resume the same confirmed values after the configuration commit succeeded.
+            if (
+                input.confirmationId &&
+                row?.pendingConfirmationId === input.confirmationId &&
+                (row.revision === input.revision || row.revision === input.revision + 1) &&
+                isDeepStrictEqual(row.values, values)
+            ) {
+                return row.revision
+            }
             if ((row?.revision ?? 0) !== input.revision)
                 throw new ConflictException(t('server-ai:Error.ProjectConfigurationConflict'))
             await repository.save(
@@ -98,11 +156,24 @@ export class ProjectConfigurationService {
                     projectId,
                     tenantId: project.tenantId,
                     organizationId: project.organizationId,
-                    values: input.values,
+                    values,
+                    pendingConfirmationId: input.confirmationId ?? null,
                     revision: input.revision + 1
                 })
             )
+            return input.revision + 1
         })
+        if (provider && input.confirmationId) {
+            await provider.continue(scope, input.confirmationId, values)
+            await this.configurations.update(
+                {
+                    ...this.where(projectId, actor),
+                    revision: savedRevision,
+                    pendingConfirmationId: input.confirmationId
+                },
+                { pendingConfirmationId: null }
+            )
+        }
         return this.get(projectId)
     }
 

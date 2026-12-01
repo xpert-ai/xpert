@@ -2,7 +2,7 @@ import { EVENT_INBOX_VIEW_KEY, parseOpenConversationAction, type OpenConversatio
 import { isAudioCaptureCommand } from '@xpert-ai/desktop-protocol'
 import type { ChatKitWorkbenchClientCommandRequest, WorkspaceConnectorConnectHandler } from '@xpert-ai/chatkit-types'
 import { parseProjectNavigation } from '../electron/project-navigation.mjs'
-import type { WorkbenchNavigation } from './workbench-entry'
+import type { DesktopWorkbenchTarget, WorkbenchNavigation } from './workbench-entry'
 import { platformCommandUrl } from '../electron/workbench-platform.mjs'
 import { invoke, HostError } from './host'
 import type { WorkbenchSession } from './types'
@@ -13,25 +13,120 @@ function value(payload: unknown, key: string): string | undefined {
   return typeof item === 'string' && item.trim() ? item.trim() : undefined
 }
 
+function pipelinePresentation(params: object) {
+  const parameters: NonNullable<DesktopWorkbenchTarget['parameters']> = {}
+  for (const key of ['pipelineLane', 'selectedLane']) {
+    const item: unknown = Reflect.get(params, key)
+    if (typeof item === 'string' && item.length <= 200) parameters[key] = item
+  }
+  for (const key of ['showApprovalSteps', 'onlyBlocked']) {
+    const item: unknown = Reflect.get(params, key)
+    if (typeof item === 'boolean') parameters[key] = item
+  }
+  for (const key of ['pipelineScale', 'scrollLeft', 'scrollTop']) {
+    const item: unknown = Reflect.get(params, key)
+    if (
+      typeof item === 'number' &&
+      Number.isFinite(item) &&
+      item >= 0 &&
+      (key !== 'pipelineScale' || (item >= 0.1 && item <= 2))
+    )
+      parameters[key] = item
+  }
+  if ('pipelineMode' in params && (params.pipelineMode === 'stage' || params.pipelineMode === 'time'))
+    parameters.pipelineMode = params.pipelineMode
+  return parameters
+}
+
+function pipelineSource(
+  request: ChatKitWorkbenchClientCommandRequest,
+  session: WorkbenchSession,
+  sourceAssistant?: string
+): DesktopWorkbenchTarget | undefined {
+  if (
+    request.viewKey !== 'platform.project-tasks__timeline' ||
+    request.hostId !== sourceAssistant ||
+    !session.projectId ||
+    !request.payload ||
+    typeof request.payload !== 'object'
+  )
+    return
+  // ChatKit forwards a cross-thread execution as a conversation with its normalized View query.
+  const query = 'query' in request.payload ? request.payload.query : request.payload
+  if (!query || typeof query !== 'object' || !('parameters' in query)) return
+  const params = query.parameters
+  if (
+    !params ||
+    typeof params !== 'object' ||
+    !('pipelineReturn' in params) ||
+    (params.pipelineReturn !== 'canvas' && params.pipelineReturn !== 'detail')
+  )
+    return
+  const focus = parseProjectNavigation({
+    target: 'project.pipelines',
+    projectId: session.projectId,
+    pipelineInstanceId: value(params, 'pipelineInstanceId'),
+    pipelineRoundId: value(params, 'pipelineRoundId'),
+    pipelineNodeId: value(params, 'pipelineNodeId')
+  })
+  if (!focus?.pipelineInstanceId || !focus.pipelineRoundId || !focus.pipelineNodeId) return
+  const parameters: NonNullable<DesktopWorkbenchTarget['parameters']> = {
+    ...pipelinePresentation(params),
+    initialTab: 'pipeline',
+    pipelineReturn: params.pipelineReturn,
+    pipelineInstanceId: focus.pipelineInstanceId,
+    pipelineRoundId: focus.pipelineRoundId,
+    pipelineNodeId: focus.pipelineNodeId
+  }
+  return {
+    assistantId: request.hostId,
+    organizationId: session.organizationId ?? null,
+    projectId: session.projectId,
+    viewKey: request.viewKey,
+    parameters,
+    restoreLayout: true
+  }
+}
+
 export function createWorkbenchHandler(
   botId: string,
   webUrl: string,
-  onSession: (session: WorkbenchSession) => void,
+  onSession: (session: WorkbenchSession, sourceView?: DesktopWorkbenchTarget) => void,
   connection?: {
     assistantId: () => string | undefined
     connect: WorkspaceConnectorConnectHandler
     source?: () => WorkbenchNavigation | undefined
     sourceAssistantId?: () => string | undefined
+    updateHistory?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   },
   openConversation?: (action: OpenConversationAction) => void,
   openWorkbench?: (target: WorkbenchNavigation) => Promise<boolean>
 ) {
+  let navigationRevision = 0
   let lastSessionScope: string | undefined
   let activeAssistantId: string | undefined
   let connecting: { assistantId: string; provider: string; result: Promise<unknown> } | undefined
   return async (request: ChatKitWorkbenchClientCommandRequest) => {
     const { commandKey, payload } = request
     try {
+      if (commandKey === 'project.pipeline.history.update') {
+        const visit = value(payload, 'visit')
+        if (
+          request.hostType !== 'agent' ||
+          request.hostId !== connection?.assistantId() ||
+          request.viewKey !== 'platform.project-tasks__timeline' ||
+          !connection?.updateHistory ||
+          !visit ||
+          !payload ||
+          typeof payload !== 'object' ||
+          !('parameters' in payload) ||
+          !payload.parameters ||
+          typeof payload.parameters !== 'object'
+        )
+          return { success: false, code: 'stale_context' }
+        connection.updateHistory(visit, pipelinePresentation(payload.parameters))
+        return { success: true }
+      }
       if (commandKey === 'open_conversation') {
         const assistantId = connection?.assistantId()
         if (
@@ -113,6 +208,8 @@ export function createWorkbenchHandler(
           return { success: opened, status: opened ? 'opened' : 'cancelled', external: false }
         }
         if (target === 'assistant.conversation' || target === 'assistant.project') {
+          const revision = ++navigationRevision
+          const sourceAssistant = connection?.assistantId()
           const session = await invoke('workbenchSession', {
             botId,
             target,
@@ -125,15 +222,18 @@ export function createWorkbenchHandler(
             projectId: value(payload, 'projectId'),
             threadId: value(payload, 'threadId')
           })
+          if (revision !== navigationRevision || connection?.assistantId() !== sourceAssistant)
+            return { success: false, code: 'stale_context' }
           activeAssistantId = session.assistantId
           const scope = JSON.stringify([
             session.assistantId,
             session.projectId,
             session.threadId,
+            session.conversationId,
             session.organizationId
           ])
           if (scope !== lastSessionScope) {
-            onSession(session)
+            onSession(session, pipelineSource(request, session, sourceAssistant))
             lastSessionScope = scope
           }
           // ChatKit consumes this host-only response and strips credentials from the plugin result.

@@ -6,12 +6,17 @@ import type { z } from 'zod/v3'
 import { projectTaskPlanSchema } from './project-task-plan.schema'
 import { ProjectPermission, XpertProjectGuard } from './guards'
 import { ProjectTaskGraphService } from './services/project-task-graph.service'
+import { CommandBus } from '@nestjs/cqrs'
+import { ResolveProjectTaskExecutionCommand } from './commands/index'
 
 @Controller()
 @UseGuards(XpertProjectGuard)
 @Permissions(AIPermissionsEnum.XPERT_PROJECT_VIEW)
 export class ProjectTaskGraphController {
-    constructor(private readonly tasks: ProjectTaskGraphService) {}
+    constructor(
+        private readonly tasks: ProjectTaskGraphService,
+        private readonly commands: CommandBus
+    ) {}
 
     private context(projectId: string) {
         return {
@@ -46,6 +51,11 @@ export class ProjectTaskGraphController {
     @Get(':id/task-executions/:executionId/target')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     target(@Param('id') id: string, @Param('executionId') executionId: string) {
-        return this.tasks.resolveExecution(this.context(id), executionId)
+        return this.commands.execute(
+            new ResolveProjectTaskExecutionCommand(this.context(id), {
+                kind: 'task_execution',
+                taskExecutionId: executionId
+            })
+        )
     }
 }

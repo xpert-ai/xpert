@@ -1,4 +1,4 @@
-import { InitializeAssistantTemplateFilesCommand } from '../xpert/assistant-files/initialize-assistant-template-files.command'
+import { InitializeAssistantTemplateFilesCommand } from '../xpert/assistant-files/commands/index'
 import { IChatConversation, IUser, SandboxTerminalErrorCode } from '@xpert-ai/contracts'
 import type { TSandboxConfigurable } from '@xpert-ai/contracts'
 import { RequestContext, resolveSandboxBackend } from '@xpert-ai/plugin-sdk'

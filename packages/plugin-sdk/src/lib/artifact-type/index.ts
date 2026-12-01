@@ -75,6 +75,10 @@ export interface ArtifactTypeDefinition {
      */
     queryOperations?: readonly string[]
   }
+  /** Explicit opt-in to bearer access to a fixed published version. The host
+   * separately authorizes every source and restores the persisted consenting user.
+   * Omission forbids token shares; ordinary presentation remains viewer-scoped. */
+  tokenSharing?: { queryOperations: readonly string[] }
   sharing?: {
     /** Opt in to authenticated Project shares beyond membership; source ACL and data policy still apply. */
     projectAccess?: 'link-audience'

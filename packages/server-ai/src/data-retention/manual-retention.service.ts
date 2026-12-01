@@ -11,7 +11,8 @@ import { z } from 'zod'
 import { t } from 'i18next'
 import {
     buildDeleteCheckpointsByIdsSql,
-    buildDeleteWritesByCheckpointIdsSql
+    buildDeleteWritesByCheckpointIdsSql,
+    checkpointRetentionLocks
 } from '../copilot-checkpoint/retention.sql'
 import { ManualRetentionExecute, storedRetentionPreviewSchema } from './manual-retention.schema'
 import {
@@ -124,14 +125,11 @@ export class ManualRetentionService {
             let deletedWriteCount = 0
             if (receipt.range.target === 'copilot_checkpoint') {
                 // Keep reference checks stable until deletion commits. Lock only for this bounded batch.
-                await manager.query('LOCK TABLE chat_message, chat_conversation_thread IN SHARE MODE')
-                await manager.query(
-                    'LOCK TABLE copilot_checkpoint, copilot_checkpoint_writes IN SHARE ROW EXCLUSIVE MODE'
-                )
+                for (const lock of checkpointRetentionLocks) await manager.query(lock)
                 const ids = rowsSchema
                     .parse(
                         await manager.query(
-                            `${manualRetentionCandidates(receipt.range)}
+                            `${manualRetentionCandidates(receipt.range, false, '$3')}
                     SELECT id FROM matching WHERE eligible AND id = ANY($3::uuid[])`,
                             [receipt.range.start, receipt.range.end, receipt.ids]
                         )

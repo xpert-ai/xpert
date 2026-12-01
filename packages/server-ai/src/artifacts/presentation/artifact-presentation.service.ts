@@ -147,7 +147,7 @@ export class ArtifactPresentationService {
             !tenantId ||
             !organizationId ||
             tenantId !== RequestContext.currentTenantId() ||
-            !['organization_all', 'workspace_all', 'owner_only'].includes(resolved.link.accessMode)
+            !['organization_all', 'workspace_all', 'owner_only', 'custom_principals'].includes(resolved.link.accessMode)
         ) {
             throw new ForbiddenException(
                 t('server-ai:Error.ArtifactPresentationAccessDenied', {

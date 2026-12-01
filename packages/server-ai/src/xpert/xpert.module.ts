@@ -20,7 +20,6 @@ import { TemplateUpgradeService } from './template-lifecycle/template-upgrade.se
 import { TemplateLifecycleController } from './template-lifecycle/template-lifecycle.controller'
 import { AssistantTemplateSetupController } from './template-setup/template-setup.controller'
 import { AssistantTemplateSetupService } from './template-setup/template-setup.service'
-import { InitializeAssistantTemplateFilesHandler } from './assistant-files/initialize-assistant-template-files.command'
 import { AssistantConfigurationController } from './configuration/assistant-configuration.controller'
 import { AssistantAppearanceController } from './assistant-appearance/assistant-appearance.controller'
 import { AssistantAppearanceService } from './assistant-appearance/assistant-appearance.service'
@@ -46,7 +45,7 @@ import { Xpert } from './xpert.entity'
 import { XpertService } from './xpert.service'
 import { CommandHandlers } from './commands/handlers/index'
 import { KnowledgebaseModule } from '../knowledgebase'
-import { QueryHandlers } from './queries/handlers'
+import { QueryHandlers } from './queries/handlers/index'
 import { XpertAgentModule } from '../xpert-agent'
 import { XpertWorkspaceModule } from '../xpert-workspace'
 import { CopilotCheckpointModule } from '../copilot-checkpoint'
@@ -87,7 +86,6 @@ import { ModelAccessModule } from '../model-access'
 import { XpertModelAccessValidator } from './model-access-validator'
 import { XpertWorkspaceFilesService } from './xpert-workspace-files.service'
 import { AssistantFilesService } from './assistant-files/assistant-files.service'
-import { AssistantFileAccessService } from './assistant-files/assistant-file-access.service'
 import { AssistantUserPreference } from './assistant-user-preference.entity'
 import { AssistantUserPreferenceService } from './assistant-user-preference.service'
 import { AssistantModelSelectionService } from './assistant-model-selection.service'
@@ -169,7 +167,6 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         TemplatePublicationService,
         TemplateUpgradeService,
         AssistantTemplateSetupService,
-        InitializeAssistantTemplateFilesHandler,
         AssistantAppearanceService,
         AssistantTriggerService,
         AssistantConfigurationService,
@@ -195,7 +192,6 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AssistantFilesService,
         AssistantUserPreferenceService,
         AssistantModelSelectionService,
-        AssistantFileAccessService,
         AssistantMiddlewareAccessService,
         ...ScheduleTriggerStrategies,
         ...CommandHandlers,

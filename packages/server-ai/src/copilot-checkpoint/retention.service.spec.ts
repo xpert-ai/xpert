@@ -44,7 +44,20 @@ function createManager(queryRunner = createQueryRunner()): ManagerMock {
 }
 
 function createService(manager = createManager(), transactionalManager = createManager()) {
-    manager.transaction.mockImplementation((run) => run(transactionalManager))
+    const deleteQuery = transactionalManager.query
+    const recheck = jest.fn(async (ids: string[]) => ids.map((id) => ({ id })))
+    manager.transaction.mockImplementation((run) =>
+        run({
+            ...transactionalManager,
+            query: jest.fn((sql: string, params?: unknown[]) =>
+                sql.startsWith('WITH RECURSIVE')
+                    ? recheck(params?.[6] as string[])
+                    : sql.includes('DELETE FROM')
+                      ? deleteQuery(sql, params)
+                      : Promise.resolve([])
+            )
+        })
+    )
 
     const repository = {
         manager
@@ -54,6 +67,7 @@ function createService(manager = createManager(), transactionalManager = createM
 
     return {
         service,
+        recheck,
         manager,
         transactionalManager,
         queryRunner: manager.connection.createQueryRunner()
@@ -173,7 +187,7 @@ describe('CopilotCheckpointRetentionService', () => {
             elapsedMs: 0,
             batchLimitReached: false
         })
-        expect(manager.query.mock.calls[0][0]).toContain('ORDER BY c."createdAt" ASC')
+        expect(manager.query.mock.calls[0][0]).toContain('ORDER BY c."createdAt", c.id')
         expect(manager.query.mock.calls[0][0]).toContain('LIMIT $5::int')
         expect(manager.query.mock.calls[0][0]).toContain('td.value::int <= $4::int')
         expect(manager.query.mock.calls[0][0]).toContain('te.name = $1')
@@ -192,7 +206,17 @@ describe('CopilotCheckpointRetentionService', () => {
         expect(transactionalManager.query.mock.calls[0][0]).toContain('DELETE FROM copilot_checkpoint_writes')
         expect(transactionalManager.query.mock.calls[1][0]).toContain('DELETE FROM copilot_checkpoint')
         expect(manager.query.mock.calls[0][0]).toContain('thread."runControl" IS NOT NULL')
-        expect(manager.query.mock.calls[0][0]).toContain('message."inputCheckpoint"')
+        expect(manager.query.mock.calls[0][0]).toContain('m."inputCheckpoint"')
+    })
+
+    it('skips a batch that acquired a protected reference after discovery', async () => {
+        const { service, manager, transactionalManager, recheck } = createService()
+        const id = '00000000-0000-0000-0000-000000000001'
+        manager.query.mockResolvedValueOnce([{ id }])
+        recheck.mockResolvedValueOnce([])
+        expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 0, deletedWriteCount: 0 })
+        expect(recheck).toHaveBeenCalledWith([id])
+        expect(transactionalManager.query).not.toHaveBeenCalled()
     })
 
     it('scopes write deletion candidates by tenant and organization', async () => {

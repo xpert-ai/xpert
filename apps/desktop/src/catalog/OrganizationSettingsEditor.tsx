@@ -9,6 +9,8 @@ import {
   SelectValue,
   Textarea
 } from '@xpert-ai/shadcn-ui'
+import { ApprovalSelector } from './ApprovalSelector'
+import { approvalChoiceKeys, approvalChoices, unavailableApprovalChoices } from '@xpert-ai/contracts'
 import { OrganizationModelEditor } from './OrganizationModelEditor'
 import { ExternalLink, X } from 'lucide-react'
 import type { AnalyticsBinding, AnalyticsSourceRef } from '@xpert-ai/contracts'
@@ -84,6 +86,7 @@ export function OrganizationSettingsEditor({
   onChange: (value: OrganizationSettings | null) => void
 }) {
   const [form, setForm] = useState<OrganizationSettingsForm | null>(null)
+  const [approvals, setApprovals] = useState<NonNullable<OrganizationSettings['approvals']>>({})
   const [members, setMembers] = useState<OrganizationSettings['members']>({})
   const [sourceIds, setSourceIds] = useState<Record<string, string>>({})
   const [confirmed, setConfirmed] = useState<OrganizationSettings['queries'] | null>(null)
@@ -105,6 +108,7 @@ export function OrganizationSettingsEditor({
       .then((result) => {
         if (!active) return
         const known = new Set(result.users.map((u) => u.id))
+        setApprovals(result.settings.approvals ?? {})
         setMembers(
           Object.fromEntries(
             Object.entries(result.settings.members).map(([k, ids]) => [k, ids.filter((id) => known.has(id))])
@@ -157,7 +161,12 @@ export function OrganizationSettingsEditor({
     const result: OrganizationSettings = { revision: form.settings.revision, members: {}, queries: {} }
     let complete = true
     for (const f of fields) {
-      if (f.kind === 'members') {
+      if (f.kind === 'approvers') {
+        const rule = approvals[f.key]
+        const choices = approvalChoices(form.users, form.groups ?? [], f.projectRoles)
+        if (!approvalChoiceKeys(rule).length || unavailableApprovalChoices(rule, choices).length) complete = false
+        else (result.approvals ??= {})[f.key] = rule
+      } else if (f.kind === 'members') {
         result.members[f.key] = members[f.key] ?? []
         if (!f.optional && !result.members[f.key].length) complete = false
       } else if (form.modelSetup?.kind === 'connection-model') {
@@ -175,7 +184,7 @@ export function OrganizationSettingsEditor({
       }
     }
     return { settings: complete ? result : null, invalid }
-  }, [form, fields, sourceIds, texts, members, sourcesByProvider, modelQueries])
+  }, [form, fields, sourceIds, texts, approvals, members, sourcesByProvider, modelQueries])
   useEffect(() => {
     onChange(settings)
   }, [onChange, settings])
@@ -234,6 +243,17 @@ export function OrganizationSettingsEditor({
       ) : (
         fields.map((f) => {
           const id = 'organization-field-' + f.key
+          if (f.kind === 'approvers')
+            return (
+              <ApprovalSelector
+                key={f.key}
+                field={f}
+                form={form}
+                disabled={disabled}
+                value={approvals[f.key]}
+                onChange={(rule) => setApprovals((previous) => ({ ...previous, [f.key]: rule }))}
+              />
+            )
           if (f.kind === 'members') {
             const selected = members[f.key] ?? []
             const available = form.users.filter((user) => !selected.includes(user.id))

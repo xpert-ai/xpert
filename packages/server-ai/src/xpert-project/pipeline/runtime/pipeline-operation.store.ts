@@ -27,6 +27,7 @@ import {
 import { pipelineDigest, pipelineIdentity } from '../persistence/pipeline-identity'
 import { pipelineProjectionConflict } from '../projection/pipeline-projection.errors'
 import { pipelineInputs } from './pipeline-inputs'
+import { pipelineRunTimedOut } from './pipeline-run-timeout'
 import { assertPipelineCommandAuthority } from './pipeline-transaction'
 import { pipelineAdmissionBlock, pipelineAdmissionPolicy } from './pipeline-admission'
 import { pipelineResourceResolverRef, pipelineResourcesBlock } from './pipeline-resources'
@@ -438,7 +439,7 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
                 !(await hasManualRetry(manager, context, node.id, input.attempt - 1)))
         )
             throw pipelineProjectionConflict('ATTEMPT_LIMIT_EXCEEDED')
-        if ((await this.now(manager)).getTime() - run.createdAt.getTime() >= limits.runTimeoutMinutes * 60_000)
+        if (pipelineRunTimedOut(run.createdAt, await this.now(manager), limits.runTimeoutMinutes))
             throw pipelineProjectionConflict('RUN_TIME_LIMIT_EXCEEDED')
         if (
             input.kind === 'operation' &&

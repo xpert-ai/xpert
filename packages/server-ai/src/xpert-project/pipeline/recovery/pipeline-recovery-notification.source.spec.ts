@@ -5,6 +5,7 @@ import { ProjectPipelineRecoveryNotificationSource } from './pipeline-recovery-n
 import { ProjectPipelineRecoveryService, type PipelineRecoveryActions } from './pipeline-recovery.service'
 import { ActionNotificationSources } from '../../../user-notification/actions/action-notification.sources'
 import { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
+import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 
 jest.mock('@xpert-ai/server-core', () => ({
     ResolveExecutionIdentityCommand: class {},
@@ -15,8 +16,11 @@ jest.mock('../../entities/project-membership.entity', () => ({
     XpertProjectMembership: class XpertProjectMembership {}
 }))
 jest.mock('../persistence/pipeline.entity', () => ({
-    ProjectPipelineOperationEntity: class ProjectPipelineOperationEntity {}
+    ProjectPipelineOperationEntity: class ProjectPipelineOperationEntity {},
+    ProjectPipelineInstanceEntity: class ProjectPipelineInstanceEntity {},
+    ProjectPipelineRunEntity: class ProjectPipelineRunEntity {}
 }))
+jest.mock('../../services/project-access-runtime.service', () => ({ ProjectAccessRuntimeService: class {} }))
 jest.mock('./pipeline-recovery.service', () => ({ ProjectPipelineRecoveryService: class {} }))
 jest.mock('./pipeline-recovery-record', () => ({ recoveryVersion: () => 'version' }))
 
@@ -26,6 +30,7 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
         state: 'failed',
         kind: 'operation',
         instanceId: 'pipeline',
+        runId: 'run',
         roundId: 'round',
         nodeInstanceId: 'node',
         projectId: 'project',
@@ -43,6 +48,11 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
         presentation(c.actor.userId === 'manager' ? 'available' : 'unavailable')
     )
     const members = jest.fn().mockResolvedValue([{ userId: 'manager' }, { userId: 'revoked' }])
+    let active = true
+    const assertManage = jest.fn(async (c: { actor: { userId: string } }) => {
+        if (c.actor.userId !== 'manager') throw new (await import('@nestjs/common')).ForbiddenException()
+        return { role: 'manager' }
+    })
     const module = await Test.createTestingModule({
         providers: [
             ProjectPipelineRecoveryNotificationSource,
@@ -55,12 +65,17 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
                         findOneBy: async (entity: { name: string }) =>
                             entity.name === 'XpertProject'
                                 ? { name: 'Project', status: 'active', ownerId: 'owner' }
-                                : row
+                                : entity.name === 'ProjectPipelineInstanceEntity'
+                                  ? { currentRunId: 'run', currentRoundId: active ? 'round' : 'old-round' }
+                                  : entity.name === 'ProjectPipelineRunEntity'
+                                    ? { state: 'active' }
+                                    : row
                     }
                 }
             },
             { provide: CommandBus, useValue: { execute: async () => ({}) } },
-            { provide: ProjectPipelineRecoveryService, useValue: { describe } }
+            { provide: ProjectPipelineRecoveryService, useValue: { describe } },
+            { provide: ProjectAccessRuntimeService, useValue: { assertManage } }
         ]
     }).compile()
     const source = module.get(ProjectPipelineRecoveryNotificationSource)
@@ -100,6 +115,13 @@ it('routes only authorized managers to the exact Bosi node and closes stale or c
         row.state = 'failed'
         // Informational messages are not an actionable recovery state.
         describe.mockResolvedValue(presentation('unavailable'))
+        expect(await source.describe(row)).toBeNull()
+        row.state = 'unknown'
+        expect(await source.describe(row)).toMatchObject({
+            recipientIds: ['manager'],
+            presentation: { state: 'pending', title: expect.stringContaining('执行结果待检查') }
+        })
+        active = false
         expect(await source.describe(row)).toBeNull()
     } finally {
         await module.close()

@@ -1,18 +1,22 @@
 import { ManualRetentionRange, ModelGatewayCallStatusEnum } from '@xpert-ai/contracts'
 import { EntityManager } from 'typeorm'
-import { checkpointEligiblePredicate, checkpointProtectionCte } from '../copilot-checkpoint/retention.sql'
+import { checkpointProtectionJoin, checkpointProtectionCte } from '../copilot-checkpoint/retention.sql'
 import { modelGatewayArchiveDeleteSql } from '../model-gateway/model-gateway-call-retention'
 
-export function manualRetentionCandidates(range: ManualRetentionRange, materialized = false) {
+export function manualRetentionCandidates(range: ManualRetentionRange, materialized = false, selectedIds?: '$3') {
     const checkpoints = range.target === 'copilot_checkpoint'
     const date = checkpoints ? 'c."createdAt"' : 'COALESCE(c."completedAt", c."createdAt")'
     const eligible = checkpoints
-        ? checkpointEligiblePredicate
+        ? 'protected.id IS NULL'
         : `c.status IN ('${ModelGatewayCallStatusEnum.Succeeded}', '${ModelGatewayCallStatusEnum.Failed}')`
-    return `${checkpoints ? checkpointProtectionCte + ',' : 'WITH'} matching AS ${materialized ? 'MATERIALIZED ' : ''}(
+    const inRange = (field: string) => `${field} >= $1::timestamptz AND ${field} < $2::timestamptz`
+    const ctes = checkpoints
+        ? checkpointProtectionCte((alias) => inRange(`${alias}."createdAt"`), undefined, selectedIds) + ','
+        : 'WITH'
+    return `${ctes} matching AS ${materialized ? 'MATERIALIZED ' : ''}(
         SELECT c.id, ${date} AS date, (${eligible}) AS eligible
-        FROM ${checkpoints ? 'copilot_checkpoint' : 'model_gateway_call'} c
-        WHERE ${date} >= $1::timestamptz AND ${date} < $2::timestamptz
+        FROM ${checkpoints ? 'copilot_checkpoint' : 'model_gateway_call'} c ${checkpoints ? checkpointProtectionJoin : ''}
+        WHERE ${inRange(date)}
     )`
 }
 

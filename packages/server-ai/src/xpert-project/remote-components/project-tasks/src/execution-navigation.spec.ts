@@ -105,3 +105,26 @@ describe('task execution navigation', () => {
         expect(send).toHaveBeenCalledTimes(1)
     })
 })
+
+it('retains the execution anchor and attaches the source pipeline position', async () => {
+    const parameters = {
+        initialTab: 'pipeline' as const,
+        pipelineInstanceId: 'instance',
+        pipelineRoundId: 'round',
+        pipelineNodeId: 'node',
+        pipelineReturn: 'canvas' as const
+    }
+    const data = {
+        target: 'assistant.execution',
+        projectId: 'project',
+        conversationId: 'conversation',
+        threadId: 'thread',
+        executionId: 'execution'
+    }
+    send.mockResolvedValueOnce({ success: true, data }).mockResolvedValueOnce({ success: true })
+    await openTaskExecution('attempt', 'Failed', 'execution', parameters)
+    expect(send).toHaveBeenLastCalledWith('invokeClientCommand', {
+        commandKey: 'workbench.navigation.open',
+        payload: { ...data, parameters }
+    })
+})

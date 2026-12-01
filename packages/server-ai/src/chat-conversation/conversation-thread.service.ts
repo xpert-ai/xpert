@@ -1,3 +1,4 @@
+import { t } from 'i18next'
 import { saveSideChatTitle } from './side-chat-title/save-title'
 import { omit } from 'lodash'
 import { assertAppPlatformRunCapacity } from './app-platform-run-capacity'
@@ -9,7 +10,7 @@ import {
     TSensitiveOperation
 } from '@xpert-ai/contracts'
 import { TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
-import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { QueryBus } from '@nestjs/cqrs'
 import { v4 as uuidv4 } from 'uuid'
@@ -25,6 +26,8 @@ import { ChatConversationGoal } from './goal/conversation-goal.entity'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { AssertProjectConversationAdmissionQuery } from '../xpert-project/queries/assert-project-conversation-admission.query'
 import { messageAncestorPath } from './message-path'
+import { copiedParentId, resolveForkSnapshots } from './conversation-branch/branch-checkpoints'
+import { JsonPlusSerializer } from '../copilot-checkpoint/serde'
 import { SideChatForkService } from './side-chat-fork.service'
 import type { CopyConversationThreadInput } from './thread-copy.schema'
 export type { CopyConversationThreadInput } from './thread-copy.schema'
@@ -134,6 +137,28 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
         return thread
     }
 
+    async archiveSideChat(threadId: string, archived: boolean): Promise<ChatConversationThread> {
+        const thread = await this.requireByThreadId(threadId)
+        if (thread.metadata.purpose !== ChatThreadPurpose.SideChat)
+            throw new BadRequestException(
+                t('server-ai:Error.SideChatArchiveOnly', {
+                    defaultValue: 'Only side-chat threads can be archived through this endpoint'
+                })
+            )
+        await this.repository
+            .createQueryBuilder()
+            .update()
+            .set({
+                metadata: () =>
+                    `COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('archived', CAST(:archived AS boolean))`
+            })
+            .where({ id: thread.id, conversationId: thread.conversationId })
+            .setParameter('archived', archived)
+            .execute()
+        thread.metadata = { ...thread.metadata, archived }
+        return thread
+    }
+
     async listByConversation(conversationId: string): Promise<ChatConversationThread[]> {
         const result = await this.findAllInOrganizationOrTenant({
             where: { conversationId },
@@ -227,21 +252,38 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
                   })
                 : null
             if (editedMessage && !workingConversation) throw new NotFoundException('Conversation not found')
-            const pinnedCheckpoint = anchor?.checkpoint
-                ? await manager.getRepository(CopilotCheckpoint).findOne({
-                      where: {
-                          thread_id: anchor.checkpoint.threadId,
-                          checkpoint_ns: anchor.checkpoint.checkpointNs,
-                          checkpoint_id: anchor.checkpoint.checkpointId,
-                          tenantId: lockedSource.tenantId,
-                          organizationId: lockedSource.organizationId
-                      }
-                  })
-                : null
-            if (anchor?.checkpoint && !pinnedCheckpoint) {
-                throw threadControlConflict('CheckpointUnavailable', 'The saved checkpoint is unavailable.')
+            const checkpointRepository = manager.getRepository(CopilotCheckpoint)
+            const scope = {
+                tenantId: lockedSource.tenantId ?? IsNull(),
+                organizationId: lockedSource.organizationId ?? IsNull()
             }
-
+            // Edits start immediately before their input. A bodyless idle copy starts at each namespace head.
+            const roots = editedMessage
+                ? anchor?.checkpoint
+                    ? [anchor.checkpoint]
+                    : []
+                : (
+                      await checkpointRepository
+                          .createQueryBuilder('c')
+                          .select(['c.thread_id', 'c.checkpoint_ns', 'c.checkpoint_id'])
+                          .where({ ...scope, thread_id: lockedSource.threadId })
+                          .distinctOn(['c.checkpoint_ns'])
+                          .orderBy('c.checkpoint_ns', 'ASC')
+                          .addOrderBy('c.checkpoint_id', 'DESC')
+                          .getMany()
+                  ).map((row) => ({
+                      threadId: row.thread_id,
+                      checkpointNs: row.checkpoint_ns,
+                      checkpointId: row.checkpoint_id
+                  }))
+            const snapshots = await resolveForkSnapshots(
+                checkpointRepository,
+                new JsonPlusSerializer(),
+                roots,
+                lockedSource.tenantId,
+                lockedSource.organizationId,
+                new Set(roots.map((ref) => ref.threadId))
+            )
             const thread = manager.getRepository(ChatConversationThread).create({
                 threadId: childThreadId,
                 conversationId: lockedSource.conversationId,
@@ -277,17 +319,7 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
             })
             const savedThread = await manager.save(thread)
 
-            const checkpoints = editedMessage
-                ? pinnedCheckpoint
-                    ? [pinnedCheckpoint]
-                    : []
-                : await manager.getRepository(CopilotCheckpoint).find({
-                      where: {
-                          thread_id: lockedSource.threadId,
-                          tenantId: lockedSource.tenantId,
-                          organizationId: lockedSource.organizationId
-                      }
-                  })
+            const checkpoints = Array.from(snapshots.values(), ({ row }) => row)
             if (checkpoints.length > 0) {
                 await manager.save(
                     CopilotCheckpoint,
@@ -296,7 +328,7 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
                             thread_id: childThreadId,
                             checkpoint_ns: checkpoint.checkpoint_ns,
                             checkpoint_id: checkpoint.checkpoint_id,
-                            parent_id: editedMessage ? null : checkpoint.parent_id,
+                            parent_id: copiedParentId(checkpoint, snapshots),
                             type: checkpoint.type,
                             checkpoint: checkpoint.checkpoint,
                             metadata: checkpoint.metadata,
@@ -310,15 +342,17 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
             }
 
             // A new input forks the completed state, never the old input's pending writes.
-            const writes = editedMessage
-                ? []
-                : await manager.getRepository(CopilotCheckpointWrites).find({
-                      where: {
-                          thread_id: lockedSource.threadId,
-                          tenantId: lockedSource.tenantId,
-                          organizationId: lockedSource.organizationId
-                      }
-                  })
+            const writes =
+                editedMessage || !checkpoints.length
+                    ? []
+                    : await manager.getRepository(CopilotCheckpointWrites).find({
+                          where: checkpoints.map((row) => ({
+                              ...scope,
+                              thread_id: row.thread_id,
+                              checkpoint_ns: row.checkpoint_ns,
+                              checkpoint_id: row.checkpoint_id
+                          }))
+                      })
             if (writes.length > 0) {
                 await manager.save(
                     CopilotCheckpointWrites,

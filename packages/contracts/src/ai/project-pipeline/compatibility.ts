@@ -27,6 +27,8 @@ export function checkProjectPipelineHostCompatibility(
     if (definition.actionRefs?.length) requireFeature('pipeline.provider_actions')
   } else {
     requireFeature('pipeline.managed')
+    if (Object.values(binding?.roleBindings ?? {}).some((role) => role.approval))
+      requireFeature('pipeline.approval_assignments', 1, ['binding', 'roleBindings'])
     if (binding?.limits?.nativeModelBudget)
       requireFeature('pipeline.native_model_budget', 1, ['binding', 'limits', 'nativeModelBudget'])
     definition.nodes.forEach((node, index) => {

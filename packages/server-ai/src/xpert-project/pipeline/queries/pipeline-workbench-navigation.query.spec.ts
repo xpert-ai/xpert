@@ -1,6 +1,8 @@
 import { Test } from '@nestjs/testing'
 import { DataSource, IsNull } from 'typeorm'
 import { ProjectPipelineWorkbenchHandler, ProjectPipelineWorkbenchQuery } from './pipeline-workbench-navigation.query'
+import { ProjectPipelineWorkspaceService } from './pipeline-workspace.service'
+import { XpertProjectTypeService } from '../../services/project-type.service'
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { XpertProjectXpertBindingService } from '../../services/project-xpert-binding.service'
 import {
@@ -14,6 +16,8 @@ const context = { projectId: 'project', actor: { tenantId: 'tenant', organizatio
 const focus = { pipelineInstanceId: 'instance', pipelineRoundId: 'round', pipelineNodeId: 'node' }
 async function fixture() {
     const access = { assertCanRead: jest.fn(), assertCanUseXpert: jest.fn() }
+    const projectEntry = jest.fn().mockResolvedValue({ kind: 'project' })
+    const subjectEntry = jest.fn().mockResolvedValue({ kind: 'project' })
     const resolve = jest.fn(async (id: string) => ({ id, name: 'Assistant' }))
     const binding = {
         templateRef: 'neutral@1',
@@ -36,11 +40,23 @@ async function fixture() {
                 provide: DataSource,
                 useValue: { manager: { findOneBy: read }, getRepository: () => ({ findOne: project }) }
             },
+            { provide: XpertProjectTypeService, useValue: { entryForProject: projectEntry } },
+            { provide: ProjectPipelineWorkspaceService, useValue: { entry: subjectEntry } },
             { provide: XpertProjectAccessService, useValue: access },
             { provide: XpertProjectXpertBindingService, useValue: { resolveCurrentById: resolve } }
         ]
     }).compile()
-    return { handler: module.get(ProjectPipelineWorkbenchHandler), access, resolve, rows, read, project, binding }
+    return {
+        handler: module.get(ProjectPipelineWorkbenchHandler),
+        access,
+        resolve,
+        rows,
+        read,
+        project,
+        binding,
+        projectEntry,
+        subjectEntry
+    }
 }
 
 it('resolves only the selected run bindings and exact Project/round/node, independently of the Assistant catalog', async () => {
@@ -93,6 +109,35 @@ it('normalizes published aliases before checking uniqueness and current Project 
     expect(f.access.assertCanUseXpert).toHaveBeenCalledWith('project', 'canonical')
 })
 
+it('opens a multi-Assistant notification on the authorized subject host at the exact pending node', async () => {
+    const f = await fixture()
+    Object.assign(f.binding.executorBindings, {
+        reviewer: { kind: 'assistant', roleKey: 'reviewer', selectionKey: 'second' }
+    })
+    f.subjectEntry.mockResolvedValue({ kind: 'assistant', xpertId: 'coordinator' })
+    await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, focus))).resolves.toMatchObject({
+        assistant: { id: 'coordinator' },
+        view: { viewKey: 'platform.project-tasks__timeline', parameters: { initialTab: 'pipeline', ...focus } }
+    })
+    expect(f.subjectEntry).toHaveBeenCalledWith(context, {
+        instanceId: 'instance',
+        roundId: 'round',
+        pipelineNodeId: 'node'
+    })
+    expect(f.access.assertCanUseXpert).toHaveBeenCalledWith('project', 'coordinator')
+    f.access.assertCanUseXpert.mockRejectedValueOnce(Error('binding revoked'))
+    await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, focus))).rejects.toThrow(
+        'binding revoked'
+    )
+})
+
+it('keeps an unfocused multi-Assistant project ambiguous', async () => {
+    const f = await fixture()
+    f.project.mockResolvedValue({ xperts: [{ id: 'first' }, { id: 'second' }] })
+    await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, {}))).rejects.toThrow()
+    expect(f.subjectEntry).not.toHaveBeenCalled()
+})
+
 it('preserves tenant scope and uses a unique Project binding for an unfocused entry', async () => {
     const f = await fixture()
     const tenantContext = { ...context, actor: { ...context.actor, organizationId: null } }
@@ -115,10 +160,17 @@ it('keeps Project authorization ahead of resource reads and rechecks Assistant u
     )
 })
 
-it('has no implicit Assistant fallback for provider-managed or unbound runs', async () => {
+it('requires a registered application Assistant for provider runs and preserves the originating focus', async () => {
     const f = await fixture()
     f.rows.set(ProjectPipelineInstanceEntity, { id: 'instance', authority: 'provider' })
     await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, focus))).rejects.toThrow()
+    f.projectEntry.mockResolvedValue({ kind: 'assistant', xpertId: 'case-owner' })
+    await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, focus))).resolves.toMatchObject({
+        assistant: { id: 'case-owner' },
+        view: { parameters: { initialTab: 'pipeline', ...focus } }
+    })
+    expect(f.projectEntry).toHaveBeenCalledWith('project')
+    expect(f.access.assertCanUseXpert).toHaveBeenCalledWith('project', 'case-owner')
     f.rows.set(ProjectPipelineInstanceEntity, { id: 'instance', authority: 'platform' })
     f.rows.set(ProjectPipelineRunEntity, { id: 'run', bindingSnapshot: { ...f.binding, executorBindings: {} } })
     await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, focus))).rejects.toThrow()

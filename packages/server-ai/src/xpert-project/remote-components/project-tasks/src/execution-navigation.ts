@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { request } from './bridge'
+import { getTaskViewState, request } from './bridge'
+import type { PipelineGraph } from './pipeline/bridge'
 
 const targetSchema = z.object({
     success: z.literal(true),
@@ -27,11 +28,25 @@ const commandResultSchema = z.object({
     message: z.string().optional()
 })
 
+export function pipelineReturnPosition(graph: PipelineGraph, attemptId: string, nodeId?: string, detail = false) {
+    const owner = nodeId ?? graph.nodes.find((node) => node.executionIds?.includes(attemptId))?.id
+    if (!owner || !graph.roundId) return undefined
+    return {
+        ...getTaskViewState(),
+        initialTab: 'pipeline' as const,
+        pipelineInstanceId: graph.instance.id,
+        pipelineRoundId: graph.roundId,
+        pipelineNodeId: owner,
+        pipelineReturn: detail ? ('detail' as const) : ('canvas' as const)
+    }
+}
+
 /** Resolve the authorized exact attempt and require the host to acknowledge navigation. */
 export async function openTaskExecution(
     taskExecutionId: string,
     failureMessage: string,
-    destination: 'execution' | 'conversation' = 'execution'
+    destination: 'execution' | 'conversation' = 'execution',
+    returnPosition?: ReturnType<typeof pipelineReturnPosition>
 ) {
     const result = targetSchema.parse(
         await request('executeAction', {
@@ -39,8 +54,13 @@ export async function openTaskExecution(
             input: { taskExecutionId, destination }
         })
     )
+    const payload =
+        returnPosition &&
+        (result.data.target === 'assistant.execution' || result.data.target === 'assistant.conversation')
+            ? { ...result.data, parameters: returnPosition }
+            : result.data
     const opened = commandResultSchema.safeParse(
-        await request('invokeClientCommand', { commandKey: 'workbench.navigation.open', payload: result.data })
+        await request('invokeClientCommand', { commandKey: 'workbench.navigation.open', payload })
     )
     if (!opened.success) throw new Error(`${failureMessage} (invalid_response)`)
     if (!opened.data.success) {

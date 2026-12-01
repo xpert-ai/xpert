@@ -25,6 +25,7 @@ import { ProjectPipelineOperationStore } from './pipeline-operation.store'
 import { planPipelineRound } from './pipeline-round-planner'
 import { lockManagedProject, managedAudit } from './pipeline-transaction'
 import { pipelineInputs } from './pipeline-inputs'
+import { pipelineRunTimedOut } from './pipeline-run-timeout'
 import { capturePipelineHumanWaitSnapshot } from '../persistence/pipeline-human-wait-snapshot'
 
 /** Only explicit commands and durable observations call this reducer; reading the graph never advances it. */
@@ -137,13 +138,12 @@ export class ProjectPipelineCoordinatorService {
             const previousAttempts = await manager.count(ProjectPipelineOperationEntity, {
                 where: { ...scope, nodeInstanceId: node.id }
             })
-            const limitCode =
-                now.getTime() - run.createdAt.getTime() >= config.binding.limits!.runTimeoutMinutes * 60_000
-                    ? 'RUN_TIME_LIMIT_EXCEEDED'
-                    : previousAttempts >= config.binding.limits!.maxTechnicalAttemptsPerNode &&
-                        !(await hasManualRetry(manager, context, node.id, previousAttempts))
-                      ? 'ATTEMPT_LIMIT_EXCEEDED'
-                      : null
+            const limitCode = pipelineRunTimedOut(run.createdAt, now, config.binding.limits!.runTimeoutMinutes)
+                ? 'RUN_TIME_LIMIT_EXCEEDED'
+                : previousAttempts >= config.binding.limits!.maxTechnicalAttemptsPerNode &&
+                    !(await hasManualRetry(manager, context, node.id, previousAttempts))
+                  ? 'ATTEMPT_LIMIT_EXCEEDED'
+                  : null
             if (limitCode) {
                 node.projection = { ...node.projection, state: { ...node.projection.state, readiness: 'blocked' } }
                 await manager.save(node)

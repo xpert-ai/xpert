@@ -478,6 +478,57 @@ export function registerManagedCases2(fixture: ReturnType<typeof managedPipeline
         ])
         expect(await fixture.operations()).toHaveLength(2)
     })
+    it.each([
+        { timeoutMinutes: undefined, waitHours: 65, shouldDispatch: true },
+        { timeoutMinutes: 240, waitHours: 65, shouldDispatch: false },
+        { timeoutMinutes: 64800, waitHours: 40 * 24, shouldDispatch: true }
+    ])(
+        'uses the run deadline ($timeoutMinutes minutes) when dispatching after a $waitHours-hour approval wait',
+        async ({ timeoutMinutes, waitHours, shouldDispatch }) => {
+            const config = fixture.humanGateConfiguration()
+            const limits = config.binding.limits!
+            if (timeoutMinutes === undefined) delete limits.runTimeoutMinutes
+            else limits.runTimeoutMinutes = timeoutMinutes
+            const { bindingId } = await fixture.start.configure(fixture.context, {
+                requestId: randomUUID(),
+                configuration: config
+            })
+            const { runId, instanceId } = await fixture.start.start(fixture.context, {
+                bindingId,
+                objectKey: 'document',
+                triggerKey: 'human',
+                title: 'Multi-day approval'
+            })
+            const runs = fixture.db.getRepository(ProjectPipelineRunEntity)
+            await runs.update(runId, { createdAt: new Date(Date.now() - waitHours * 60 * 60_000) })
+            const attention = fixture.db.getRepository(ProjectPipelineAttentionEntity)
+            const gate = await attention.findOneByOrFail({ instanceId, kind: 'human' })
+            await fixture.decisions.decide(fixture.context, {
+                requestId: randomUUID(),
+                attentionId: gate.id,
+                expectedRevision: gate.revision,
+                inputDigest: gate.inputDigest,
+                generation: gate.generation,
+                outcome: 'accept',
+                evidence: []
+            })
+            const decisions = fixture.db.getRepository(ProjectPipelineDecisionEntity)
+            expect(
+                await decisions.countBy({ nodeInstanceId: gate.nodeInstanceId, kind: 'human', outcome: 'accept' })
+            ).toBe(1)
+            const blocked = await attention.findBy({ instanceId, kind: 'blocked', state: 'open' })
+            const operations = await fixture.operations()
+            if (shouldDispatch) {
+                expect(blocked).toHaveLength(0)
+                expect(operations).toHaveLength(1)
+                await fixture.runner.run(fixture.context, operations[0].id)
+                expect(await runs.findOneByOrFail({ id: runId })).toMatchObject({ state: 'completed' })
+            } else {
+                expect(blocked.map((item) => item.reasonCode)).toEqual(['RUN_TIME_LIMIT_EXCEEDED'])
+                expect(operations).toHaveLength(0)
+            }
+        }
+    )
     it('authorizes an exact human gate decision, rejects stale versions, and records an idempotent decision', async () => {
         const managerContext = { ...fixture.context, actor: { ...fixture.context.actor, userId: randomUUID() } }
         const gate = fixture.humanGateConfiguration()

@@ -5,7 +5,7 @@ import { Assignee } from '../assignee'
 import { attemptTimes } from '../model'
 import { dateTime, runtimeLabel, texts } from '../i18n'
 import { useDragScroll } from '../drag-scroll'
-import { openTaskExecution } from '../execution-navigation'
+import { openTaskExecution, pipelineReturnPosition } from '../execution-navigation'
 import type { PipelineGraph } from './bridge'
 import type { PipelineTexts } from './i18n'
 
@@ -71,7 +71,7 @@ export function ExecutionTimeline({
     const open = async (id: string) => {
         setBusy(id)
         try {
-            await openTaskExecution(id, t.navigationError)
+            await openTaskExecution(id, t.navigationError, 'execution', pipelineReturnPosition(graph, id))
         } catch (error) {
             onError(error instanceof Error ? error.message : t.navigationError)
         } finally {

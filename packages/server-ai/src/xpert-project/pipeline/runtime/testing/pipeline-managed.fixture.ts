@@ -11,7 +11,7 @@ import {
     AgentInvocationWaitEntity
 } from '../../../../agent-invocation/invocation.entity'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Test, TestingModule } from '@nestjs/testing'
@@ -402,7 +402,7 @@ export function managedPipelineFixture() {
                     resolverRef: 'neutral.subject@1',
                     objectKey,
                     version: subjectVersion,
-                    digest: subjectVersion.repeat(64)
+                    digest: createHash('sha256').update(subjectVersion).digest('hex')
                 })
             },
             provenance
@@ -558,8 +558,8 @@ export function managedPipelineFixture() {
             .getRepository(XpertWorkspace)
             .save({ id: workspaceId, name: 'Authorized Runtime workspace', status: 'active', ...context.actor })
     })
-    const launch = async () => {
-        const { bindingId } = await start.configure(context, { requestId: randomUUID(), configuration })
+    const launch = async (config = configuration) => {
+        const { bindingId } = await start.configure(context, { requestId: randomUUID(), configuration: config })
         return start.start(context, {
             bindingId,
             objectKey: 'document',

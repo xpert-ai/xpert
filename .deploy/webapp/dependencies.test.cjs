@@ -56,13 +56,13 @@ test('Docker installs every selected manifest before copying its complete build 
   }
 })
 
-test('the Web image includes the transitive browser connector contracts without server imports', () => {
+test('the Web image includes browser SDK sources and transitive connector contracts without server imports', () => {
   const dockerfile = read('.deploy/webapp/Dockerfile')
   const build = dockerfile.indexOf('RUN pnpm nx build cloud')
   const entryPoint = 'packages/plugin-sdk/src/connector.ts'
-  const contracts = new Set([entryPoint])
+  const contracts = new Set([entryPoint, 'packages/plugin-sdk/src/browser.ts'])
   for (const file of contracts) {
-    assert.ok(fs.existsSync(path.join(root, file)), `Missing connector contract source: ${file}`)
+    assert.ok(fs.existsSync(path.join(root, file)), `Missing browser SDK source: ${file}`)
     for (const [, dependency] of read(file).matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)) {
       if (dependency.startsWith('.')) {
         contracts.add(path.posix.join(path.posix.dirname(file), `${dependency}.ts`))
@@ -71,9 +71,9 @@ test('the Web image includes the transitive browser connector contracts without 
       }
     }
     const copy = dockerfile.indexOf(`COPY --chown=node:node ${file} ./${path.posix.dirname(file)}/\n`)
-    assert.ok(copy >= 0 && copy < build, `${file}: copy browser connector contract before compilation`)
+    assert.ok(copy >= 0 && copy < build, `${file}: copy browser SDK source before compilation`)
   }
-  assert.ok(contracts.size > 1, 'Expected browser connector contract exports')
+  assert.ok(contracts.size > 2, 'Expected browser connector contract exports')
 })
 
 test('the Web image includes the shared template installation client source', () => {

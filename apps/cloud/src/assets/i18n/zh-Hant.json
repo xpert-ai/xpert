@@ -714,6 +714,15 @@
       },
       "Application": {
         "OrganizationSetup": {
+          "userIds": "組織成員",
+          "groupIds": "組織使用者群組",
+          "projectRoles": "專案角色",
+          "owner": "專案擁有者",
+          "manager": "專案管理員",
+          "editor": "專案編輯者",
+          "UnavailableApprover": "此選項已失效，請移除",
+          "ChooseApprovers": "選擇審批人",
+          "ResolveApprovers": "到達審批節點時，依當時的群組成員和專案角色確定收件人。",
           "EmptySources": "暫無可用的共享資料來源。請先發布此提供方的分析定義，將可見性設為組織，再重新開啟表單。",
           "Title": "組織業務設定",
           "Complete": "補全組織設定",

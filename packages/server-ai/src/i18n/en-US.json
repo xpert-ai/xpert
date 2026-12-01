@@ -116,6 +116,14 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "ArtifactShareRecipientsInvalid": "Invalid share recipient search.",
+        "SideChatArchiveOnly": "Only side-chat threads can be archived through this endpoint",
+        "ThreadDeletionInvalidLineage": "Invalid thread lineage",
+        "ThreadDeletionHasIndependentBranches": "A thread with independent child branches cannot be deleted",
+        "ThreadDeletionWhileRunning": "Stop the side chat before deleting it",
+        "ThreadMetadataPatchInvalid": "Provide a title of 1–200 characters or a boolean archived flag; other metadata cannot be patched.",
+        "ToolDetailUnavailable": "Tool details are unavailable.",
+        "ToolDetailRequestInvalid": "Invalid tool detail request.",
         "WorkbenchEntryInputInvalid": "Invalid Workbench navigation target.",
         "WorkbenchEntryUnavailable": "This Workbench view is unavailable. Check current access and View configuration.",
         "CapabilityWorkspaceRequired": "Select an authoring workspace before enabling this capability.",
@@ -302,6 +310,7 @@
         "RuntimeRestartInterrupted": "The service is restarting and the live reply was interrupted. The task may still be running. Refresh the conversation to check its result.",
         "GroupPrimaryAssistantInUse": "This Assistant is the primary Assistant of a group and cannot be deleted.",
         "ChatkitSessionInputInvalid": "Invalid ChatKit session input.",
+        "GroupOrganizationMembershipRequired": "You have not joined this organization. Ask an organization administrator to add you as a member to use group conversations.",
         "GroupAccessDenied": "You do not have access to this group.",
         "GroupProjectRequired": "Choose a Project for the required Assistants before sending this message.",
         "GroupProjectReuseRequired": "This Project is already used by another group. Choose Reuse existing Project and confirm sharing its resources.",
@@ -1539,7 +1548,10 @@
         "ResourceAnalysisIncomplete": "The upstream dataset is incomplete. Aggregation would produce an unreliable total.",
         "ResourceAnalysisBudget": "The analysis query exceeds its allowed query, row or result-size budget.",
         "ResourceAnalysisSourceDenied": "Source data is unavailable for the requesting member. Check current source permissions and the declared query parameters.",
-        "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size."
+        "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size.",
+        "ArtifactTokenShareInvalid": "Invalid token sharing request.",
+        "ArtifactTokenShareUnavailable": "Token sharing is unavailable. It may have expired, been revoked, or lost data access.",
+        "ArtifactTokenShareBusy": "Too many requests for this shared content. Try again shortly."
     },
     "Mcp": {
         "Test": {

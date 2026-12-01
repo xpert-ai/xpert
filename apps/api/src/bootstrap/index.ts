@@ -59,6 +59,7 @@ import { createSandboxAwareBodyParserType } from './sandbox-proxy-body-parser'
 import { configureSession } from './session'
 import { configureTrustProxy } from './trust-proxy'
 import { withSchemaSyncProtection } from './schema-sync-bootstrap'
+import { SharedHttpIoAdapter } from './shared-http-io-adapter'
 
 export async function bootstrap(options: { title: string; version: string }) {
   beginPluginStartup(getConfig().assetOptions.serverRoot)
@@ -81,6 +82,7 @@ export async function bootstrap(options: { title: string; version: string }) {
     forceCloseConnections: true
   })
 
+  app.useWebSocketAdapter(new SharedHttpIoAdapter(app.getHttpServer()))
   app.useLogger(app.get(Logger))
   NestLogger.overrideLogger(resolveNestLogLevels())
 
@@ -137,7 +139,7 @@ export async function bootstrap(options: { title: string; version: string }) {
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     allowedHeaders:
       `Authorization, Language, Time-Zone, Tenant-Id, Organization-Id, X-Scope-Level, X-Requested-With, X-Auth-Token, X-HTTP-Method-Override, Content-Type, Content-Length, Content-Language, Accept, Accept-Language, Observe, last-event-id, X-Api-Key, X-Client-Secret, X-Xpert-Display-Snapshot, ${API_PRINCIPAL_USER_ID_HEADER}, ` +
-      `${XPERT_VIEW_PROJECT_ID_HEADER}, ${XPERT_VIEW_CONVERSATION_ID_HEADER}, ${headersForOpenAI}, ${MCP_HTTP_CORS_REQUEST_HEADERS.join(', ')}`,
+      `${XPERT_VIEW_PROJECT_ID_HEADER}, ${XPERT_VIEW_CONVERSATION_ID_HEADER}, X-Artifact-Token, ${headersForOpenAI}, ${MCP_HTTP_CORS_REQUEST_HEADERS.join(', ')}`,
     exposedHeaders: [...MCP_HTTP_CORS_EXPOSED_HEADERS, 'Retry-After', 'X-Request-ID'].join(', ')
   })
 

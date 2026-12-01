@@ -49,7 +49,7 @@ export class AuthRegisterTrialHandler implements ICommandHandler<AuthTrialComman
 
 		const { success, record } = await this.userService.findOneOrFailByOptions({
 			where: { tenantId: tenant.id, email: input.user.email },
-			relations: ['role', 'emailVerification']
+			relations: ['role']
 		})
 
 		if (success) {
@@ -67,33 +67,30 @@ export class AuthRegisterTrialHandler implements ICommandHandler<AuthTrialComman
 			where: { tenantId: tenant.id, name: getConfig().appPlatform ? RolesEnum.APP_USER : RolesEnum.TRIAL }
 		})
 		if (getConfig().appPlatform) {
-			return this.authService.signup({
-				user: {
-					...(success ? { id: record.id } : {}),
-					email: input.user.email.trim().toLowerCase(),
-					firstName: input.user.firstName,
-					lastName: input.user.lastName,
-					tenantId: tenant.id,
-					roleId: role.id
+			return this.authService.signup(
+				{
+					user: {
+						...(success ? { id: record.id } : {}),
+						email: input.user.email.trim().toLowerCase(),
+						firstName: input.user.firstName,
+						lastName: input.user.lastName,
+						tenantId: tenant.id,
+						roleId: role.id
+					},
+					password: input.password,
+					referralCode: input.referralCode,
+					originalUrl: input.originalUrl
 				},
-				password: input.password,
-				referralCode: input.referralCode,
-				originalUrl: input.originalUrl
-			}, languageCode)
+				languageCode
+			)
 		}
 		if (success) {
-			this.logger.debug(`Found TRIAL role and clear recreate user '${record.email}'`)
-			if (record.emailVerification) {
-				await this.userService.deleteEmailVarification(record.emailVerification.id)
-
-				this.logger.debug(`deleteEmailVarification '${record.emailVerification.id}'`)
-			}
-
 			return this.authService.signup(
 				{
 					user: {
 						...record,
 						...input.user,
+						id: record.id,
 						tenantId: tenant.id,
 						roleId: role.id
 					},

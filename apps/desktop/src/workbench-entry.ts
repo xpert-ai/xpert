@@ -15,6 +15,8 @@ export type DesktopWorkbenchTarget = WorkbenchExtensionViewOpenRequest & {
   projectId: string | null
   organizationId: string | null
   source?: WorkbenchNavigation
+  /** Let ChatKit restore the saved split or maximized layout for this Assistant. */
+  restoreLayout?: boolean
   requestId?: string
 }
 export type ResolvedWorkbenchTarget = DesktopWorkbenchTarget & { source: WorkbenchNavigation; bot: Bot }

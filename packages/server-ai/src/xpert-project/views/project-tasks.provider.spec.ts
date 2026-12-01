@@ -1,3 +1,5 @@
+import { CommandBus } from '@nestjs/cqrs'
+import { ResolveProjectTaskExecutionCommand } from '../commands/index'
 import { ProjectPipelineOperationActionsService } from '../pipeline/operation-actions/operation-actions.service'
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
 import { Test } from '@nestjs/testing'
@@ -33,8 +35,10 @@ const agent: XpertResolvedViewHostContext = {
 }
 async function fixture() {
     const tasks = {
-        graph: jest.fn().mockResolvedValue({ tasks: [] }),
-        resolveExecution: jest.fn().mockResolvedValue({
+        graph: jest.fn().mockResolvedValue({ tasks: [] })
+    }
+    const commands = {
+        execute: jest.fn().mockResolvedValue({
             projectId: 'p',
             conversationId: 'c',
             threadId: 'thread',
@@ -56,6 +60,7 @@ async function fixture() {
     const module = await Test.createTestingModule({
         providers: [
             ProjectTasksViewProvider,
+            { provide: CommandBus, useValue: commands },
             { provide: ProjectPipelineOperationActionsService, useValue: { list: jest.fn(), submit: jest.fn() } },
             { provide: ProjectPipelineWorkspaceService, useValue: projectTypes },
             { provide: ProjectTaskGraphService, useValue: tasks },
@@ -72,7 +77,7 @@ async function fixture() {
             { provide: ProjectPipelineAnalyticsService, useValue: analytics }
         ]
     }).compile()
-    return { provider: module.get(ProjectTasksViewProvider), tasks, pipelines, analytics, projectTypes }
+    return { provider: module.get(ProjectTasksViewProvider), tasks, commands, pipelines, analytics, projectTypes }
 }
 describe('shared project task View', () => {
     it('resolves the business Workbench view from the current Project and retains exact node focus', async () => {
@@ -120,20 +125,25 @@ describe('shared project task View', () => {
         expect(provider.getViewManifests(project, 'task.management')[0].workbench).toBeUndefined()
     })
     it('uses the runtime project rather than the Assistant id or UI-supplied identifiers', async () => {
-        const { provider, tasks } = await fixture()
+        const { provider, tasks, commands } = await fixture()
         await provider.getViewData(agent)
         expect(tasks.graph).toHaveBeenCalledWith({
             projectId: 'p',
             actor: { tenantId: 't', organizationId: 'o', userId: 'u' }
         })
     })
-    it('resolves the exact execution through the scoped service before navigation', async () => {
-        const { provider, tasks } = await fixture()
+    it('resolves the exact execution through the authorized command before navigation', async () => {
+        const { provider, tasks, commands } = await fixture()
         const taskExecutionId = '99999999-9999-4999-8999-999999999999'
         const result = await provider.executeViewAction(agent, 'timeline', 'execution-target', {
             input: { taskExecutionId }
         })
-        expect(tasks.resolveExecution.mock.calls[0][0].projectId).toBe('p')
+        expect(commands.execute).toHaveBeenCalledWith(
+            new ResolveProjectTaskExecutionCommand(
+                { projectId: 'p', actor: { tenantId: 't', organizationId: 'o', userId: 'u' } },
+                { kind: 'task_execution', taskExecutionId }
+            )
+        )
         expect(result.data).toMatchObject({ target: 'assistant.execution', executionId: 'execution' })
         const conversation = await provider.executeViewAction(agent, 'timeline', 'execution-target', {
             input: { taskExecutionId, destination: 'conversation' }
@@ -143,15 +153,15 @@ describe('shared project task View', () => {
             conversationId: 'c',
             threadId: 'thread'
         })
-        tasks.resolveExecution.mockRejectedValue(Error('access_denied'))
+        commands.execute.mockRejectedValue(Error('access_denied'))
         await expect(
             provider.executeViewAction(agent, 'timeline', 'execution-target', { input: { taskExecutionId } })
         ).rejects.toThrow('access_denied')
     })
     it('opens Pipeline Runtime results in their Project without fabricating chat navigation', async () => {
-        const { provider, tasks } = await fixture()
+        const { provider, tasks, commands } = await fixture()
         const taskExecutionId = '99999999-9999-4999-8999-999999999999'
-        tasks.resolveExecution.mockResolvedValue({
+        commands.execute.mockResolvedValue({
             kind: 'runtime_invocation',
             projectId: 'p',
             invocationId: 'invocation'
@@ -172,10 +182,10 @@ describe('shared project task View', () => {
         ).rejects.toThrow()
     })
     it('opens a view in the existing Agent Workbench without navigating its chat, with a generic fallback', async () => {
-        const { provider, tasks } = await fixture()
+        const { provider, tasks, commands } = await fixture()
         const taskExecutionId = '99999999-9999-4999-8999-999999999999'
         for (const coding of [true, false]) {
-            tasks.resolveExecution.mockResolvedValue({
+            commands.execute.mockResolvedValue({
                 projectId: 'p',
                 invocationId: 'invocation',
                 ...(coding ? { codingInvocationId: 'invocation' } : {})

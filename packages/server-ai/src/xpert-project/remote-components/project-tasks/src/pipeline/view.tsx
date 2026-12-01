@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useViewVisible } from '../view-visibility'
 import { PipelineNodeDialog } from './node-dialog'
 import { PipelineHeading } from './pipeline-heading'
@@ -40,6 +41,7 @@ import { ExecutionTimeline } from './timeline'
 import { PipelineLifecycle } from './lifecycle'
 import { PipelineConfiguration } from './configuration'
 import { ProviderTemplateDialog } from './provider-template'
+import type { NodeDetailTab } from './approval-result'
 import { openProjectWorkspace } from './navigation'
 
 export function PipelineView({
@@ -66,8 +68,12 @@ export function PipelineView({
         [roundNext, setRoundNext] = useState<string | null>(null)
     const [mode, setMode] = useState<'stage' | 'time'>(initialFocus.pipelineMode ?? 'stage'),
         [lane, setLane] = useState(initialFocus.pipelineLane ?? '')
-    const [selected, setSelected] = useState<string | null>(initialFocus.pipelineNodeId ?? null),
-        [error, setError] = useState<string | null>(null)
+    const [{ id: selected, tab: initialNodeTab }, setNodeDetail] = useState<{ id: string | null; tab: NodeDetailTab }>({
+        id: initialFocus.pipelineReturn === 'canvas' ? null : (initialFocus.pipelineNodeId ?? null),
+        tab: initialFocus.pipelineReturn === 'detail' ? 'attempts' : 'overview'
+    })
+    const setSelected = (id: string | null, tab: NodeDetailTab = 'overview') => setNodeDetail({ id, tab })
+    const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false),
         [loaded, setLoaded] = useState(false),
         [now, setNow] = useState(Date.now())
@@ -76,7 +82,9 @@ export function PipelineView({
     const [expandApprovalSteps, setExpandApprovalSteps] = useState(initialFocus.showApprovalSteps)
     const [onlyBlocked, setOnlyBlocked] = useState(initialFocus.onlyBlocked ?? false),
         [detailLane, setDetailLane] = useState('')
-    const [focusNode, setFocusNode] = useState<string | null>(null)
+    const [focusNode, setFocusNode] = useState<string | null>(
+        initialFocus.pipelineReturn === 'canvas' ? (initialFocus.pipelineNodeId ?? null) : null
+    )
     const stageMap = useMemo(() => graph && approvalStageMap(graph), [graph])
     // Older views can point to a service lane without an explicit expansion preference.
     const showApprovalSteps =
@@ -215,7 +223,7 @@ export function PipelineView({
     const nextRound = async () => {
         if (!graph || actionBusy) return
         const key = `${graph.instance.id}:${graph.instance.revision}`
-        if (nextRequest.current?.key !== key) nextRequest.current = { key, id: crypto.randomUUID() }
+        if (nextRequest.current?.key !== key) nextRequest.current = { key, id: createSecureUuid() }
         setActionBusy(true)
         try {
             await nextPipelineRound(graph, nextRequest.current.id)
@@ -573,6 +581,7 @@ export function PipelineView({
                     node={node}
                     approvalSteps={stageMap?.steps.get(node.id)}
                     openNode={setSelected}
+                    initialTab={initialNodeTab}
                     locale={locale}
                     projectId={projectId}
                     t={t}

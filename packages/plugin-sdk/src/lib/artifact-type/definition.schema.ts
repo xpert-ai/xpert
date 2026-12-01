@@ -16,6 +16,7 @@ export const artifactTypeDefinitionSchema = z
       .optional(),
     kinds: z.array(z.enum(['html', 'markdown', 'pdf', 'pptx', 'image', 'file', 'site', 'presentation'])).min(1),
     collection: z.object({ allowCopy: z.boolean() }).strict().optional(),
+    tokenSharing: z.object({ queryOperations: z.array(z.string().min(1).max(80)).min(1).max(16) }).strict().optional(),
     useGrants: z
       .object({
         audience: z.literal('group'),
@@ -43,7 +44,8 @@ export const artifactTypeDefinitionSchema = z
               'organization_all',
               'custom_principals',
               'public_link',
-              'signed_preview'
+              'signed_preview',
+              'token_link'
             ])
           )
           .min(1),
@@ -63,6 +65,8 @@ export const artifactTypeDefinitionSchema = z
     ])
   })
   .strict()
+  .refine((definition) => !definition.tokenSharing || definition.presentation.mode === 'authenticated',
+    'Token query shares require an authenticated presentation provider')
   .refine(
     (definition) => !definition.useGrants || definition.presentation.mode === 'authenticated',
     'Group use grants require an authenticated presentation'
@@ -71,6 +75,6 @@ export const artifactTypeDefinitionSchema = z
     (definition) =>
       definition.sharing?.projectAccess !== 'link-audience' ||
       (definition.presentation.mode === 'authenticated' &&
-        definition.sharing.accessModes.every((mode) => ['organization_all', 'workspace_all'].includes(mode))),
-    'Project link audiences require authenticated organization or workspace sharing'
+        definition.sharing.accessModes.every((mode) => ['organization_all', 'workspace_all', 'custom_principals'].includes(mode))),
+    'Project link audiences require authenticated organization, workspace or explicit-principal sharing'
   )

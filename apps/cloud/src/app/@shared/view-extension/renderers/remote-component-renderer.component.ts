@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import {
   REMOTE_COMPONENT_CHANNEL,
   REMOTE_COMPONENT_PROTOCOL_VERSION,
@@ -170,7 +171,7 @@ export class RemoteComponentRendererComponent {
     }
     return this.viewportBound() ? Math.min(requested, this.viewportHeight()) : requested
   })
-  readonly #instanceNonce = signal(createBrowserId())
+  readonly #instanceNonce = signal(createSecureUuid())
   readonly instanceId = computed(() => `${this.manifest().key}:${this.#instanceNonce()}`)
   readonly remoteThemeMode = computed<RemoteComponentThemeMode>(() =>
     this.#themeService.themeClass() === 'dark' ? 'dark' : 'light'
@@ -340,7 +341,7 @@ export class RemoteComponentRendererComponent {
       this.viewportBound.set(false)
       this.updateViewportHeight()
     }
-    if (!preserveDocument) this.#instanceNonce.set(createBrowserId())
+    if (!preserveDocument) this.#instanceNonce.set(createSecureUuid())
     this.resetFileAccessSession()
 
     try {
@@ -356,7 +357,7 @@ export class RemoteComponentRendererComponent {
         if (this.#initializedInstanceId === this.instanceId()) {
           this.sendToFrame('hostEvent', {
             event: {
-              id: createBrowserId(),
+              id: createSecureUuid(),
               type: 'view.context.changed',
               source: 'xpert',
               receivedAt: new Date().toISOString(),
@@ -372,7 +373,7 @@ export class RemoteComponentRendererComponent {
         } else this.sendInitToFrame()
         return
       }
-      if (preserveDocument) this.#instanceNonce.set(createBrowserId())
+      if (preserveDocument) this.#instanceNonce.set(createSecureUuid())
       this.setEntryHtml(html)
     } catch (error) {
       if (requestId !== this.#entryRequestId) {
@@ -606,7 +607,7 @@ export class RemoteComponentRendererComponent {
       return
     }
     this.#hostEvents.publish({
-      id: createBrowserId(),
+      id: createSecureUuid(),
       type: 'view.data.changed',
       source: 'view-extension',
       receivedAt: new Date().toISOString(),
@@ -976,10 +977,4 @@ function toFileAccessPurpose(value: unknown): XpertViewFileAccessPurpose | null 
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
-function createBrowserId() {
-  return typeof globalThis.crypto?.randomUUID === 'function'
-    ? globalThis.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }

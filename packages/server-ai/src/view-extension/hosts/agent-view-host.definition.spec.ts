@@ -1,5 +1,5 @@
 import { AssertAppPlatformUploadCommand } from '../../shared/app-platform-resource-policy'
-import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 import { WorkflowNodeTypeEnum, XpertTypeEnum, type XpertViewHostContext } from '@xpert-ai/contracts'
 import { type ViewHostResolution } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'

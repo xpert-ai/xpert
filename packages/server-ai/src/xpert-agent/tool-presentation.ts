@@ -13,7 +13,8 @@ export function toolPresentation(value: unknown, name: string): PublicToolPresen
     if (
         (input !== undefined && typeof input !== 'function') ||
         (output !== undefined && typeof output !== 'function') ||
-        (error !== undefined && typeof error !== 'function')
+        (error !== undefined && typeof error !== 'function') ||
+        ('attachments' in value && value.attachments !== undefined && value.attachments !== 'images')
     )
         return { tool: name }
     return value as PublicToolPresentation
@@ -36,6 +37,14 @@ export function toolErrorEvent(
     return {
         toolCall,
         error,
+        ...(tool?.name === toolCall.name
+            ? {
+                  toolName: metadata.toolName,
+                  toolIcon: metadata.toolIcon,
+                  middlewareIcon: metadata.middlewareIcon,
+                  ...(metadata.toolDisplay ? { toolDisplay: metadata.toolDisplay } : {})
+              }
+            : {}),
         ...(policy ? { publicToolPresentation: { tool: policy.tool, error: policy.error } } : {})
     }
 }

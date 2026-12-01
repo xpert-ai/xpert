@@ -884,6 +884,38 @@ export class PublishedXpertAccessService {
         return xpert
     }
 
+    /** Exact organization publications eligible for runtime file access by the current actor. */
+    async getAccessibleOrganizationFileXperts(ids: string[]): Promise<Xpert[]> {
+        if (!ids.length) return []
+        const organizationId = this.currentOrganizationId()
+        if (
+            this.currentApiPrincipal() ||
+            assistantRuntimeCredential(RequestContext.currentUser()) ||
+            publishedAgentDelegation()
+        ) {
+            // Bound credentials and delegation carry additional exact-resource policy.
+            const rows: Xpert[] = []
+            for (const id of new Set(ids)) {
+                try {
+                    const row = await this.getAccessiblePublishedXpertForCurrentUser(id)
+                    if (row.organizationId === organizationId) rows.push(row)
+                } catch (error) {
+                    if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
+                }
+            }
+            return rows
+        }
+        const query = this.buildAccessibleQuery({ where: { organizationId } })
+            .andWhere('xpert.id = ANY(:fileIds)', { fileIds: ids })
+            .select(['xpert.id', 'xpert.tenantId', 'xpert.workspaceDataScope', 'xpert.options'])
+        // The JSON delivery predicates inflate planner estimates for a small, bounded catalog.
+        // Compiling the grant expression on each heartbeat costs more than executing it.
+        return this.repository.manager.transaction(async (manager) => {
+            await manager.query('SET LOCAL jit = off')
+            return query.setQueryRunner(manager.queryRunner!).getMany()
+        })
+    }
+
     private async assertCurrentUserAccess(id: string, xpert: Xpert) {
         const userId = this.currentAccessUserId()
 

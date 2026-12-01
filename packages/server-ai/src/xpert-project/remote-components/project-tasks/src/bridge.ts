@@ -1,9 +1,14 @@
-import { restoreTaskView, type TaskViewState } from './view-state'
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
+import { taskViewEntrySchema, restoreTaskView, type TaskViewState } from './view-state'
 import { setViewVisible } from './view-visibility'
 import { viewContextEventSchema } from '../../../../view-extension/remote-context'
 import { z } from 'zod'
-import { PROJECT_TASK_ICON_NAMES, projectTaskExecutionPurposeSchema } from '@xpert-ai/contracts'
-import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
+import {
+    PROJECT_TASK_ICON_NAMES,
+    projectTaskExecutionPurposeSchema,
+    projectPipelineStageSchema
+} from '@xpert-ai/contracts'
+import { applyRemoteComponentTheme } from '@xpert-ai/shadcn-ui'
 
 const envelope = z
     .object({
@@ -20,12 +25,10 @@ const envelope = z
         viewState: z.unknown().optional(),
         initialQuery: z
             .object({
-                parameters: z
-                    .object({
-                        pipelineInstanceId: z.string().uuid().optional(),
-                        pipelineRoundId: z.string().uuid().optional(),
-                        pipelineNodeId: z.string().uuid().optional(),
+                parameters: taskViewEntrySchema
+                    .extend({
                         initialTab: z.string().optional(),
+                        historyVisit: z.string().max(64).optional(),
                         configure: z.union([z.boolean(), z.string()]).optional()
                     })
                     .optional()
@@ -36,7 +39,7 @@ const envelope = z
             .object({
                 mode: z.string().optional(),
                 density: z.enum(['default', 'compact']).optional(),
-                tokens: z.record(z.union([z.string(), z.number()]))
+                tokens: z.record(z.union([z.string(), z.number()])).optional()
             })
             .optional()
     })
@@ -52,11 +55,28 @@ export function send(type: string, body: object = {}) {
 }
 export interface PipelineFocus extends TaskViewState {
     pipelineNodeId?: string
+    pipelineReturn?: 'canvas' | 'detail'
 }
 let currentViewState: TaskViewState = {}
+let historyVisit: string | undefined
+let scheduledHistoryUpdate: number | undefined
+function resetHistoryVisit(visit?: string) {
+    if (scheduledHistoryUpdate !== undefined) cancelAnimationFrame(scheduledHistoryUpdate)
+    scheduledHistoryUpdate = undefined
+    historyVisit = visit
+}
 export const getTaskViewState = () => ({ ...currentViewState })
 export function saveTaskViewState(patch: TaskViewState) {
     currentViewState = { ...currentViewState, ...patch }
+    if (historyVisit && scheduledHistoryUpdate === undefined) {
+        scheduledHistoryUpdate = requestAnimationFrame(() => {
+            scheduledHistoryUpdate = undefined
+            void request('invokeClientCommand', {
+                commandKey: 'project.pipeline.history.update',
+                payload: { visit: historyVisit, parameters: getTaskViewState() }
+            }).catch(() => undefined)
+        })
+    }
     send('saveViewState', {
         state: Object.fromEntries(Object.entries(currentViewState).filter(([, value]) => value !== undefined))
     })
@@ -75,23 +95,21 @@ export function connect(
         const message = parsed.data
         if (message.type === 'init' && message.instanceId) {
             scopeRevision = message.scopeRevision
-            for (const [key, value] of Object.entries(message.theme?.tokens ?? {})) {
-                document.documentElement.style.setProperty(
-                    `--xui-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
-                    String(value)
-                )
-            }
-            installShadcnThemeVars({ density: 'compact' })
-            document.documentElement.classList.toggle('dark', message.theme?.mode === 'dark')
-            document.documentElement.lang = message.locale ?? 'en-US'
+            applyRemoteComponentTheme(message.locale ?? 'en-US', message.theme)
             instanceId = message.instanceId
             setViewVisible(message.visible ?? true)
-            currentViewState = restoreTaskView(message.viewState, message.initialQuery?.parameters)
+            const parameters = message.initialQuery?.parameters
+            resetHistoryVisit(parameters?.historyVisit)
+            currentViewState = restoreTaskView(message.viewState, parameters)
             onReady(message.locale ?? 'en-US', {
                 pipeline: currentViewState.initialTab === 'pipeline',
                 tab: currentViewState.initialTab,
                 configure: message.initialQuery?.parameters?.configure === true,
-                focus: { ...currentViewState, pipelineNodeId: message.initialQuery?.parameters?.pipelineNodeId }
+                focus: {
+                    ...currentViewState,
+                    pipelineNodeId: parameters?.pipelineNodeId,
+                    pipelineReturn: parameters?.pipelineReturn
+                }
             })
             return
         }
@@ -103,6 +121,7 @@ export function connect(
             const context = viewContextEventSchema.safeParse(message.event)
             if (context.success && context.data.data.revision > (scopeRevision ?? -1)) {
                 scopeRevision = context.data.data.revision
+                resetHistoryVisit()
                 contextChanged()
             }
             return
@@ -118,6 +137,7 @@ export function connect(
     window.addEventListener('message', listener)
     send('ready')
     return () => {
+        resetHistoryVisit()
         setViewVisible(false)
         window.removeEventListener('message', listener)
         pending.forEach((item) => {
@@ -128,7 +148,7 @@ export function connect(
     }
 }
 export function request(type: string, body: object = {}): Promise<unknown> {
-    const requestId = crypto.randomUUID()
+    const requestId = createSecureUuid()
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {
             pending.delete(requestId)
@@ -142,6 +162,8 @@ export const nodeSchema = z.object({
     controlKind: z.enum(['ordinary', 'provider', 'pipeline']).optional(),
     pipelineInstanceId: z.string().nullable().optional(),
     pipelineInstanceTitle: z.string().optional(),
+    pipelineStages: z.array(projectPipelineStageSchema).optional(),
+    pipelineApprovalTaskId: z.string().optional(),
     pipelineDisposition: z.enum(['active', 'removed', 'excluded', 'superseded']).nullable().optional(),
     executionCount: z.number().int().nonnegative().optional(),
     executionVersion: z.string().optional(),

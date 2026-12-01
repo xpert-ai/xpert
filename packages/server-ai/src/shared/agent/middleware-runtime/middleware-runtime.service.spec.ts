@@ -171,7 +171,7 @@ import { KnowledgebaseProvisioningRuntimeService } from '../../../knowledgebase/
 import {
     ResolveAssistantFileAccessCommand,
     type AssistantFileAccess
-} from '../../../xpert/assistant-files/resolve-assistant-file-access.command'
+} from '../../../xpert/assistant-files/commands/index'
 import { ProjectProvisioningRuntimeService } from '../../../xpert-project/services/project-provisioning-runtime.service'
 import { AgentMiddlewareModelRuntimeService } from './model-runtime.service'
 import { AgentMiddlewareRuntimeService } from './middleware-runtime.service'

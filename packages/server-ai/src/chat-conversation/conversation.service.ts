@@ -31,7 +31,7 @@ import { normalizeFileName, normalizeRelativePath } from '../shared/file-upload-
 import { FindAgentExecutionsQuery, XpertAgentExecutionStateQuery } from '../xpert-agent-execution/queries'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { ChatConversation } from './conversation.entity'
-import { AssistantFileOperation } from '../xpert/assistant-files/resolve-assistant-file-access.command'
+import { AssistantFileOperation } from '../xpert/assistant-files/commands/index'
 import { ChatConversationReadState } from './conversation-read-state.entity'
 import { ChatConversationPublicDTO } from './dto'
 import { ChatConversationThreadService } from './conversation-thread.service'

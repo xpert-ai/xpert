@@ -11,7 +11,7 @@ jest.mock('@xpert-ai/server-auth', () => ({
 }))
 
 jest.mock('@xpert-ai/server-config', () => ({
-	getConfig: () => ({}),
+	getConfig: jest.fn(() => ({})),
 	environment: {
 		clientBaseUrl: 'http://localhost',
 		JWT_SECRET: 'test-secret'
@@ -779,29 +779,71 @@ describe('AuthService', () => {
 		expect(bindingRepository.save).toHaveBeenCalledTimes(1)
 	})
 
-	it('reuses the pending verification row when registration is retried', async () => {
-		userRepository.findOne.mockReset().mockResolvedValue({
-			id: 'user-1',
-			tenantId: 'tenant-1',
-			emailVerified: false,
-			roleId: 'role-app',
-			emailVerification: { id: 'verification-1' },
-			role: { name: RolesEnum.APP_USER }
-		})
+	it('binds a new trial signup to its original organization', async () => {
 		await service.signup(
-			{
-				user: { id: 'user-1', tenantId: 'tenant-1', email: 'pending@example.test', roleId: 'role-app' },
-				password: 'Secret123!'
-			},
+			{ user: { tenantId: 'tenant-1', email: 'trial@example.test' }, organizationId: 'org-trial' },
 			'en'
 		)
-		expect(userRepository.save).toHaveBeenCalledWith(
-			expect.objectContaining({
+		expect(userOrganizationService.ensureMembershipInTransaction).toHaveBeenCalledTimes(1)
+		expect(userOrganizationService.ensureMembershipInTransaction).toHaveBeenCalledWith(manager, {
+			tenantId: 'tenant-1',
+			organizationId: 'org-trial',
+			userId: 'user-1'
+		})
+		expect(organizationRepository.findOne).not.toHaveBeenCalled()
+	})
+
+	it.each([RolesEnum.TRIAL, RolesEnum.APP_USER])(
+		'preserves memberships on a pending %s signup retry',
+		async (role) => {
+			if (role === RolesEnum.APP_USER) {
+				require('@xpert-ai/server-config').getConfig.mockReturnValueOnce({ appPlatform: {} })
+			}
+			userRepository.findOne.mockReset().mockResolvedValue({
 				id: 'user-1',
-				emailVerification: expect.objectContaining({ id: 'verification-1', token: expect.any(String) })
+				tenantId: 'tenant-1',
+				emailVerified: false,
+				roleId: 'role-app',
+				emailVerification: { id: 'verification-1' },
+				role: { name: role }
 			})
-		)
-		expect(emailService.sendVerifyEmailMail).toHaveBeenCalledTimes(1)
+			await service.signup(
+				{
+					user: {
+						id: 'user-1',
+						tenantId: 'tenant-1',
+						email: 'pending@example.test',
+						roleId: 'role-app',
+						organizations: []
+					},
+					password: 'Secret123!'
+				},
+				'en'
+			)
+			expect(userRepository.save).toHaveBeenCalledWith(
+				expect.objectContaining({
+					id: 'user-1',
+					organizations: undefined,
+					emailVerification: expect.objectContaining({ id: 'verification-1', token: expect.any(String) })
+				})
+			)
+			expect(emailService.sendVerifyEmailMail).toHaveBeenCalledTimes(1)
+			expect(organizationRepository.findOne).not.toHaveBeenCalled()
+			expect(require('./registration-organization').ensureRegistrationOrganization).not.toHaveBeenCalled()
+			expect(userOrganizationService.ensureMembershipInTransaction).not.toHaveBeenCalled()
+			expect(userOrganizationService.completeMembershipCreation).not.toHaveBeenCalled()
+			expect(eventEmitter.emit).not.toHaveBeenCalled()
+		}
+	)
+
+	it('abandons a retry when the pending account is gone at transaction time', async () => {
+		userRepository.findOne.mockReset().mockResolvedValue(null)
+		await expect(
+			service.signup({ user: { id: 'pending-user', email: 'pending@example.test', tenantId: 'tenant-1' } }, 'en')
+		).rejects.toMatchObject({ status: 409 })
+		expect(userRepository.save).not.toHaveBeenCalled()
+		expect(organizationRepository.findOne).not.toHaveBeenCalled()
+		expect(userOrganizationService.ensureMembershipInTransaction).not.toHaveBeenCalled()
 	})
 
 	it('rejects a short or mismatched password before opening a signup transaction', async () => {

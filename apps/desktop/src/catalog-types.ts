@@ -2,6 +2,8 @@ import type { Bot } from './types'
 import type { ModelOption } from './catalog/model-options'
 import type {
   AnalyticsBinding,
+  ApprovalProjectRole,
+  OrganizationApplicationSettings,
   AnalyticsSourceSummary,
   PluginApplicationScope,
   PluginApplicationStatusSummary,
@@ -69,13 +71,10 @@ export interface ApplicationInput {
 }
 export type OrganizationSetupField =
   | { kind: 'members'; key: string; label: string; optional: boolean }
+  | { kind: 'approvers'; key: string; label: string; projectRoles: ApprovalProjectRole[] }
   | { kind: 'analytics'; key: string; label: string; providerId: string; requiredNumericFields: string[] }
 
-export interface OrganizationSettings {
-  revision: number
-  members: Record<string, string[]>
-  queries: Record<string, AnalyticsBinding>
-}
+export type OrganizationSettings = OrganizationApplicationSettings
 export type BootstrapSelection = {
   integrationId: string
   workspaceId: string
@@ -120,6 +119,7 @@ export interface OrganizationSettingsForm {
   modelSetup?: { kind: 'connection-model'; bootstrap?: { version: string; modes: OrganizationModelChoice[] } }
   settings: OrganizationSettings
   users: Array<{ id: string; label: string }>
+  groups?: Array<{ id: string; label: string }>
   sources: AnalyticsSourceSummary[]
 }
 export interface OrganizationSettingsTarget extends ApplicationInput {

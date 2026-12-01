@@ -1,10 +1,11 @@
 import { recoverOrganizationRoleReferences } from './organization-role-references'
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { Repository } from 'typeorm'
+import { IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { isEqual } from 'lodash'
-import { UserOrganization } from '@xpert-ai/server-core'
+import { withApprovalSettings, validateApprovalSetting } from './approval-settings'
+import { UserGroup, UserOrganization } from '@xpert-ai/server-core'
 import {
     AnalyticsRuntimeCapability,
     RequestContext,
@@ -78,7 +79,7 @@ export class OrganizationSettingsService {
             select: { id: true, organizationSettings: true }
         })
         const memberships =
-            includeMembers || fields.some((f) => f.kind === 'members')
+            includeMembers || fields.some((f) => f.kind === 'members' || f.kind === 'approvers')
                 ? await this.installations.manager.getRepository(UserOrganization).find({
                       where: {
                           tenantId: actor.tenantId,
@@ -94,6 +95,13 @@ export class OrganizationSettingsService {
                       order: { userId: 'ASC' }
                   })
                 : []
+        const groups = fields.some((field) => field.kind === 'approvers')
+            ? await this.installations.manager.getRepository(UserGroup).find({
+                  where: { tenantId: actor.tenantId, organizationId: actor.organizationId, managedBy: IsNull() },
+                  select: { id: true, name: true },
+                  order: { name: 'ASC' }
+              })
+            : undefined
         const providers = new Set(fields.flatMap((f) => (f.kind === 'analytics' ? [f.providerId] : [])))
         const sources = providers.size
             ? (await this.runtime.require(AnalyticsRuntimeCapability).list(actor))
@@ -104,7 +112,11 @@ export class OrganizationSettingsService {
                   .filter((s) => s.source.kind === 'definition' && s.providers.length)
             : []
         return {
-            settings: existing?.organizationSettings ?? { revision: 0, members: {}, queries: {} },
+            settings: withApprovalSettings(
+                fields,
+                existing?.organizationSettings ?? { revision: 0, members: {}, queries: {} }
+            ),
+            ...(groups && { groups: groups.map(({ id, name }) => ({ id, label: name })) }),
             users: memberships.map(({ user }) => ({
                 id: user.id,
                 label: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || user.email
@@ -121,7 +133,7 @@ export class OrganizationSettingsService {
         if (!app.config.organizationSetup?.length && !input) return undefined
         const context = await this.context(app)
         const { actor, fields } = context
-        const { settings, users, sources } = await this.options(context)
+        const { settings, users, sources, groups } = await this.options(context)
         if (!input) {
             if (!settings.revision)
                 throw new BadRequestException(
@@ -139,6 +151,9 @@ export class OrganizationSettingsService {
                 })
             )
         if (
+            Object.keys(input.approvals ?? {}).some(
+                (k) => !fields.some((f) => f.kind === 'approvers' && f.key === k)
+            ) ||
             Object.keys(input.members).some((k) => !fields.some((f) => f.kind === 'members' && f.key === k)) ||
             Object.keys(input.queries).some((k) => !fields.some((f) => f.kind === 'analytics' && f.key === k))
         )
@@ -148,7 +163,12 @@ export class OrganizationSettingsService {
                 })
             )
         const allowedUsers = new Set(users.map((u) => u.id))
+        const allowedGroups = new Set(groups?.map((group) => group.id))
         for (const field of fields) {
+            if (field.kind === 'approvers') {
+                validateApprovalSetting(field, input.approvals?.[field.key], allowedUsers, allowedGroups)
+                continue
+            }
             if (field.kind === 'members') {
                 const ids = input.members[field.key] ?? []
                 if ((!field.optional && !ids.length) || ids.some((id) => !allowedUsers.has(id)))

@@ -39,6 +39,8 @@ import { ProjectPipelineAnalyticsService } from '../pipeline/queries/pipeline-an
 import { ProjectPipelineCommandsService } from '../pipeline/runtime/pipeline-commands.service'
 import { ProjectPipelineEvidenceAccessService } from '../pipeline/runtime/pipeline-evidence-access.service'
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
+import { CommandBus } from '@nestjs/cqrs'
+import { ResolveProjectTaskExecutionCommand } from '../commands/index'
 
 const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 /** Built-in project management View provider; other task Views share the same runtime API. */
@@ -55,7 +57,8 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         private readonly providerActions: ProjectPipelineProviderActionsService,
         private readonly pipelineAnalytics: ProjectPipelineAnalyticsService,
         private readonly operationActions: ProjectPipelineOperationActionsService,
-        private readonly workspaces: ProjectPipelineWorkspaceService
+        private readonly workspaces: ProjectPipelineWorkspaceService,
+        private readonly commands: CommandBus
     ) {}
     supports(context: XpertResolvedViewHostContext) {
         return context.hostType === 'project' || context.hostType === 'agent'
@@ -95,7 +98,13 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 clientCommands: [
                     { key: 'workbench.navigation.open', label: text('Open execution', '打开执行') },
                     ...(agent
-                        ? [{ key: 'assistant.context.set', label: text('Set pipeline context', '设置流水线上下文') }]
+                        ? [
+                              { key: 'assistant.context.set', label: text('Set pipeline context', '设置流水线上下文') },
+                              {
+                                  key: 'project.pipeline.history.update',
+                                  label: text('Remember pipeline position', '记住流水线浏览位置')
+                              }
+                          ]
                         : [])
                 ],
                 actions: [
@@ -458,7 +467,12 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 })
                 .strict()
                 .parse(request.input)
-            const target = await this.tasks.resolveExecution(this.context(context), input.taskExecutionId!)
+            const target = await this.commands.execute(
+                new ResolveProjectTaskExecutionCommand(this.context(context), {
+                    kind: 'task_execution',
+                    taskExecutionId: input.taskExecutionId!
+                })
+            )
             if (target.kind === 'runtime_invocation') {
                 if (input.destination === 'conversation')
                     throw Error(t('server-ai:Error.ProjectTaskExecutionUnavailable'))

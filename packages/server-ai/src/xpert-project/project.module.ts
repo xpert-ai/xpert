@@ -1,3 +1,4 @@
+import { ProjectConfigurationProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { ProjectMoveAdmissionHandler } from './services/project-move-admission'
 import { ProjectMoveActions } from './conversation-project-widget-actions'
 import { ConversationProjectMoveService } from './services/conversation-project-move'
@@ -259,6 +260,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
     ],
     providers: [
         ProjectConfigurationService,
+        ProjectConfigurationProviderRegistry,
         ProjectPipelineModelBudgetManagementService,
         ProjectPipelineSchemaService,
         ProjectPipelineModelBudgetStore,

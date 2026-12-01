@@ -1,4 +1,4 @@
-// Failed operations are the durable notification source, including failures predating this worker.
+// Failed and uncertain operations are durable notification sources, including older unresolved attempts.
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -31,7 +31,7 @@ export class ProjectPipelineRecoveryNotificationWorker {
                 .createQueryBuilder('a')
                 .withDeleted()
                 .where('a.kind = :kind', { kind: 'operation' })
-                .andWhere("(a.state = 'failed' OR a.updatedAt >= :since)", {
+                .andWhere("(a.state IN ('failed', 'unknown') OR a.updatedAt >= :since)", {
                     since: new Date(Date.now() - 90 * 86400000)
                 })
             if (this.afterId) query.andWhere('a.id > :afterId', { afterId: this.afterId })

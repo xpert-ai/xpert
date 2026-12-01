@@ -2,7 +2,7 @@ import { useExecutionRows } from './execution-data'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@xpert-ai/shadcn-ui'
 import type { ProjectTaskForecast } from '@xpert-ai/contracts'
-import { type ViewProps, groupLabel, useVirtualRows, TASK_ROW_HEIGHT, TASK_HEADER_HEIGHT } from './task-views'
+import { type ViewProps, TaskGroupHeading, useVirtualRows, TASK_ROW_HEIGHT, TASK_HEADER_HEIGHT } from './task-views'
 import { type Attempt, type Scale, timelineDomain, plannedEnd, attemptTimes, isRunning } from './model'
 import { executionSummary } from './execution-summary'
 import { dateTime } from './i18n'
@@ -225,10 +225,22 @@ export function Gantt(
                                         className="relative flex items-center border-b bg-muted/30"
                                         style={{ height: TASK_ROW_HEIGHT }}
                                     >
-                                        <span className="sticky left-0 z-10 bg-background px-4 font-semibold">
-                                            {groupLabel(row, grouping, graph, t)}{' '}
-                                            <span className="ml-2 text-xs text-muted-foreground">{row.count}</span>
-                                        </span>
+                                        <div
+                                            className={cn(
+                                                'z-10 min-w-0 bg-background px-3 font-semibold',
+                                                pinColumns && 'sticky left-0'
+                                            )}
+                                            style={{ width: columns.widths.name }}
+                                        >
+                                            <TaskGroupHeading
+                                                row={row}
+                                                graph={graph}
+                                                grouping={grouping}
+                                                t={t}
+                                                collapsed={collapsed}
+                                                toggle={toggle}
+                                            />
+                                        </div>
                                     </div>
                                 )
                             const { task } = row,
