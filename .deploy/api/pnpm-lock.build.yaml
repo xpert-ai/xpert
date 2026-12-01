@@ -191,6 +191,9 @@ importers:
       core-js:
         specifier: 3.37.1
         version: 3.37.1
+      redis:
+        specifier: 4.7.1
+        version: 4.7.1
     devDependencies:
       '@nestjs/schematics':
         specifier: ^11.0.7
@@ -816,6 +819,9 @@ importers:
       proper-lockfile:
         specifier: 4.1.2
         version: 4.1.2
+      redis:
+        specifier: 4.7.1
+        version: 4.7.1
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -1153,6 +1159,9 @@ importers:
       react-markdown:
         specifier: 10.1.0
         version: 10.1.0(@types/react@19.3.0)(react@18.3.1)
+      redis:
+        specifier: 4.7.1
+        version: 4.7.1
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -26066,7 +26075,7 @@ snapshots:
       isstream: 0.1.2
       jsonwebtoken: 9.0.3
       mime-types: 2.1.35
-      retry-axios: 2.6.0(axios@1.18.1)
+      retry-axios: 2.6.0(axios@1.18.1(debug@4.4.3))
       tough-cookie: 4.1.4
     transitivePeerDependencies:
       - supports-color
@@ -30435,7 +30444,7 @@ snapshots:
 
   ret@0.1.15: {}
 
-  retry-axios@2.6.0(axios@1.18.1):
+  retry-axios@2.6.0(axios@1.18.1(debug@4.4.3)):
     dependencies:
       axios: 1.18.1(debug@4.4.3)
 
