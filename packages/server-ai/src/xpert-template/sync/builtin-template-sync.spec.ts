@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { LanguagesEnum } from '@xpert-ai/contracts'
+import { readBuiltinTemplateCatalog } from '../template-catalog-upgrade'
 import {
     cleanupTemplateFixtures,
     createService,
@@ -54,9 +55,7 @@ it('initializes the actual bundled catalog and assets and leaves a second startu
     builtin = join(__dirname, '..')
     const result = await sync()
     expect(result.conflicted).toEqual([])
-    expect(JSON.parse(await read('templates.json'))).toEqual(
-        JSON.parse(await fs.readFile(join(builtin, 'templates.json'), 'utf8'))
-    )
+    expect(JSON.parse(await read('templates.json'))).toEqual(await readBuiltinTemplateCatalog(builtin))
     expect(await read('templates/xpert-my-claw-xpert.yaml')).toBe(
         await fs.readFile(join(builtin, 'templates/xpert-my-claw-xpert.yaml'), 'utf8')
     )
@@ -64,6 +63,49 @@ it('initializes the actual bundled catalog and assets and leaves a second startu
     expect(again.added).toEqual([])
     expect(again.updated).toEqual([])
     expect(again.conflicted).toEqual([])
+})
+
+it.each([false, true])('applies retirement once with an existing synchronization baseline=%s', async (initialized) => {
+    if (initialized) await sync()
+    await write(
+        builtin,
+        'catalog-extensions.json',
+        JSON.stringify([{ migration: 'retire-example', ids: [], source: 'templates.json', retiredIds: ['template-1'] }])
+    )
+    if (initialized) {
+        await write(
+            external,
+            'templates.json',
+            JSON.stringify({
+                templates: {
+                    'en-US': {
+                        categories: ['Custom'],
+                        recommendedApps: [{ id: 'template-1', name: 'Local' }, { id: 'custom' }]
+                    },
+                    'zh-Hans': { recommendedApps: [{ id: 'template-1' }] }
+                },
+                details: { 'template-1': { description: 'Local detail' } }
+            })
+        )
+    }
+    await sync()
+    const retired = JSON.parse(await read('templates.json'))
+    expect(retired.templates['en-US'].recommendedApps).toEqual(initialized ? [{ id: 'custom' }] : [])
+    if (initialized) {
+        expect(retired.templates['zh-Hans'].recommendedApps).toEqual([])
+        expect(retired.templates['en-US'].categories).toEqual(['Custom'])
+        expect(retired.details['template-1']).toEqual({ description: 'Local detail' })
+    }
+    expect(await read(asset)).toBe(await fs.readFile(join(builtin, asset), 'utf8'))
+    await fs.access(join(external, '.catalog-upgrade-retire-example'))
+    const before = await read('templates.json')
+    await sync()
+    expect(await read('templates.json')).toBe(before)
+    retired.templates['en-US'].recommendedApps.push({ id: 'template-1', name: 'Manually restored' })
+    await write(external, 'templates.json', JSON.stringify(retired))
+    const restored = await read('templates.json')
+    await sync()
+    expect(await read('templates.json')).toBe(restored)
 })
 
 it('preserves local edits and keeps the last synchronized baseline across repeated upgrades', async () => {
