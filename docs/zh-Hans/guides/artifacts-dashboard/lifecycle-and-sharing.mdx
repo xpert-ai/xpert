@@ -1,6 +1,6 @@
 ---
 title: '编辑生命周期、资源卡片与分享'
-description: '同一 Artifact 的草稿、人工定稿、ChatKit 导航和团队只读展示。'
+description: '同一 Artifact 的草稿、人工定稿、ChatKit 导航、账号分享、Token 数据授权与嵌入。'
 ---
 
 ## 创建与保存回执
@@ -50,27 +50,76 @@ Agent 没有正式发布工具。发布确认期间草稿若变化，操作失�
 
 这与普通生成文件预览不同：无需把定义 JSON 当文件打开，也不需要宿主导航模式开关。选中目标通过 `assistant.context.set` 提供给 Agent，仅用于定位，不替代授权。
 
-## 团队只读展示
+## 分享模型与访问方式
 
-个人看板的所有者或项目看板的管理者在 Workbench 开启团队分享，选择跟随最新正式版本或固定版本。只有草稿时不能分享；分享本身也不会发布。
+Artifact、不可变 ArtifactVersion 和 ArtifactLink 分别管理身份、正式定义和访问入口。链接受众、版本、有效期、数据执行身份及允许操作是不同的权限维度。Live Dashboard 分享只开放正式版本，不发布草稿，也不授予项目编辑权。
 
-平台返回 `presentationUrl`，路由为 `/artifacts/view/:slug`。独立页需要登录和组织成员权限，个人看板沿用所有者权限；项目看板按角色区分成员查看正式版、编辑者制作草稿和管理者发布/分享。显式组织分享可授予非项目成员正式定义的只读访问，详见[项目联动](./project-integration)。每次查询使用访问者权限，不使用创建者身份代查。
+| 分享方式 | 身份与版本 | 数据执行权限 |
+| --- | --- | --- |
+| 组织成员 `organization_all` | 同租户内当前有效组织成员；固定或最新正式版本 | 查看者自己的来源权限 |
+| 指定账号 `custom_principals` | 已选中的有效组织成员；固定或最新正式版本 | 查看者自己的来源权限 |
+| 长期 Token `token_link` | 持有可撤销凭据，无需登录；固定正式版本 | 单独批准的绑定与操作，每次重验授权人的当前权限 |
 
-上述组织分享链接保留访问者权限语义。向群组提供限定数据结果另需显式签发并接受委托，详见[可信数据与成果转换](/zh-Hans/guides/collaborative-artifacts/trusted-data)；普通分享不会自动启用该能力。
+`public_link` 表示无需独立凭据，`signed_preview` 表示临时预览；两者都不能代替长期数据委托。`ArtifactAccessMode` 的概念定义位于 `packages/contracts/src/artifacts/artifact.model.ts`，声明模式不等于所有 Artifact 类型均支持它。
 
-平台 `ArtifactPresentationRegistry` 按插件和资源类型选择展示 Provider。插件负责解释版本包和只读 `query` / `query-binding`；平台负责链接、正式目标、身份和隔离宿主。
+### 账号分享与接收人
 
-- `GET /api/artifacts/shared-links/:slug/presentation` 返回已授权正式目标、展示入口和允许操作。
-- `POST /api/artifacts/shared-links/:slug/presentation/query` 接受 `{ target, operation, input }`；请求前后重新检查权限和版本。
-- 跟随最新的页面遇到正式版本变化时返回冲突，需重新打开，避免旧 HTML 混用新 Binding。
-- 改变分享目标会替换链接；撤销后访问和查询失败，已看到的数据无法追溯收回。
+个人看板所有者或项目管理者在 Workbench 的团队分享中选择组织成员或指定账号、版本策略和有效期。新账号分享默认七天，也可永不过期。`ArtifactsApi.listArtifactShareRecipients` 提供受 Artifact 管理权限保护的搜索、分页和已选成员解析；访问时重新验证持久化的有效组织成员关系。
 
-独立页工具栏为半透明浮层按钮，悬停展开、点击固定，可通过 Escape、关闭按钮或画布点击收起，不占画布高度。
+当前使用一个 `team-readonly` 命名分享。改变受众、到期时间或版本策略会替换旧链接；相同配置复用链接。返回的 `presentationUrl` 为 `/artifacts/view/:slug`。显式账号分享可允许非项目成员读取正式定义，但不开放草稿、文件或数据源权限，详见[项目联动](./project-integration)。
 
-## 受控打开命令
+- `GET /api/artifacts/shared-links/:slug/presentation` 返回已授权正式目标、入口和允许操作。
+- `POST /api/artifacts/shared-links/:slug/presentation/query` 接受 `{ target, operation, input }`，请求前后复核权限和版本。
+- 账号查询使用查看者身份，不借用创建者身份。目标正式版本变化时重新打开，避免旧 HTML 混用新 Binding。
+- 查询失败先复核分享：仍有权限且版本一致时保留渲染器，部分失败保留成功视图，全部失败显示数据不可用和重试。撤销或版本变化则关闭旧展示。
 
-作者 View 声明并调用 `artifact.presentation.open`，由平台打开同源 `/artifacts/view/:slug` 页面，清除 opener，并报告弹窗被阻止。这样避免新窗口继承插件 iframe 沙箱而无法启动登录应用。
+群聊限定数据使用单独签发并接受的授权，见[可信数据与成果转换](/zh-Hans/guides/collaborative-artifacts/trusted-data)；不能把账号分享、群聊委托和 Token 授权互相替代。
 
-注册位于 Artifact 功能 provider，由 AppModule 显式启用并在销毁时清理；`ViewClientCommandRegistry` 保持通用。该命令用于分享独立页，资源卡片仍使用 ChatKit Workbench 导航。只读展示桥不提供客户端命令、文件或写入通道。
+### 长期 Token 委托
 
-私有 Workspace 脚本仍为 `owner_only`，定义和输入不能随看板自动共享。需要组织复用时，所有者先在 Analytics 中检查固定的脚本与文件并显式发布 Organization 可见性，再更新看板 Binding 并发布正式版。SQL、本体和脚本上游来源继续检查每个访问者的权限。项目编辑者可以通过修订检查先后修改同一草稿；实时协同合并和匿名分享不在能力范围内。
+每份 Artifact 当前有一个独立的 `platform-token-query` 授权，与账号分享分别管理。只绑定固定正式版本，默认 90 天，可选择永不过期、轮换或撤销。管理界面展示全部数据绑定、字段和筛选器，用户明确同意后创建；成功后展示服务端授权状态，更换时再次确认，取消不改变现有授权。
+
+授权固定正式内容摘要、规范化 Binding 摘要、允许操作和授权人。当前批准该版本的全部查询范围，面板不提供额外字段裁剪或客户行级范围；固定查询已有过滤仍生效。新版本必须重新批准。
+
+- Artifact 类型通过 `tokenSharing.queryOperations` 显式开放只读操作；Live Dashboard 声明 `query`、`query-binding`。
+- 每个 Analytics Provider 另行实现 `authorizeTokenSharing`，普通查询能力不足以授权对外披露；未接入时默认拒绝。
+- 请求进入及结果返回前恢复/复核授权人的当前普通执行身份、Artifact 管理权和来源分享权。访客身份与执行身份分离，不给访客发布者的登录会话。
+- 客户端只能使用批准的版本、Binding、控件和操作，不能覆盖来源身份或提交任意 SQL。Token 不授权草稿、编辑、账号 API 或通用文件访问。
+
+### 来源授权与配置修订
+
+| 来源 | Token 分享前提 |
+| --- | --- |
+| Analytics Files / `file.table` | 来源项目管理权，不以群聊可见权代替 |
+| PostgreSQL、MySQL、Doris、HANA | 精确组织数据源的查看和编辑权限 |
+| 其他 Provider | 自身显式实现 Token 授权合同；不能推断普通只读查询即支持委托 |
+
+SQL Provider 先校验自己的 Binding，再调用 SDK `authorizeDataSourceTokenSharing(runtime, context)`。它要求可信 `actor` 和 `source`，调用 `DataSourceRuntimeApi.assertManage`，验证租户、组织和精确连接 ID，返回 `sourceVersion`。授权共用函数位于 `packages/plugin-sdk/src/lib/data/analytics/analytics-token-sharing.ts`；方言校验留在 Provider，MySQL/Doris 继续共用协议父类。
+
+来源配置修订纳入绑定授权摘要并在执行前后比较。连接变更、授权人失权会使旧委托失效，业务行更新不改变配置修订。未提供修订的既有 Provider 保留其摘要兼容性；旧宿主缺少管理接口时拒绝 SQL Token 分享。
+
+### 凭据、路由与生命周期
+
+服务端生成 256 位随机 Token，只保存 SHA-256 摘要，秘密仅创建时返回。页面链接为 `/artifacts/open/<分享ID>#token=<凭据>`，旧 `/artifacts/token/` 路径兼容保留。路径 ID 定位记录，fragment 是 bearer 凭据；宿主以 `X-Artifact-Token` 请求头提交，query string 不能替代认证。嵌入必须保留完整 fragment。
+
+- 登录态管理接口为 `/api/artifacts/token-shares`，提供读取、创建/轮换及 `revoke`；不通过通用链接 API 直接创建 `token_link`。
+- 免账号入口为 `GET /api/artifacts/token-view/:slug` 和 `POST /api/artifacts/token-view/:slug/query`，每次校验 Token。`Public` 路由标记只跳过账号登录，不跳过凭据和数据授权。
+- Token 留在宿主侧，不发给插件 iframe，不放入日志或请求 URL；响应使用 `private, no-store`，读取接口声明不索引和不发送 Referer。
+- 轮换立即使旧凭据失效，撤销后后续及返回前的检查拒绝访问；已打开页面在下次操作或约一分钟的定期检查时发现变化。已显示的数据无法收回。
+- 预算在进程内执行：每授权每分钟 120 次读取/查询、8 个并发，全进程 64 个并发；Analytics 限额仍生效。它不是跨副本统一配额。
+
+## 独立页、iframe 与浏览器兼容
+
+标准看板筛选常驻 Header，“…”直接打开刷新、自动刷新、结果复用及更新时间菜单。Enter 通过输入事件发起查询，不依赖 iframe 中被禁止的原生表单提交。刷新保留筛选；关闭并重开恢复默认值。HTML 可以提供自己的控件，通过 `window.xpertLiveArtifact` 读取经授权的 Dataset。
+
+宿主保持隔离沙箱，只读展示桥不提供客户端命令、文件或写入通道。把 Token 页面嵌入外层网页不改变这一边界，也不提供外部应用 subject 交换或按客户锁定数据的合同。完整 Token 链接对嵌入页面可见；需要指定人员身份时使用账号分享。
+
+浏览器 ID 使用 `createSecureUuid`，从独立入口 `@xpert-ai/plugin-sdk/browser` 导入。它直接调用 `crypto.getRandomValues`，生成 UUID v4，不依赖 `crypto.randomUUID`，不以时间戳或 `Math.random` 降级；缺少安全随机源时明确失败。Artifact 初始化捕获此异常并给出可重试状态，避免权限加载永久挂起。HTTP 祖先可使 HTTPS iframe 处于非安全上下文，UUID 回退不能解决证书信任或其他浏览器兼容问题。
+
+创作端 `artifact.presentation.open` 命令只接受同源账号分享页，清除 opener 并报告弹窗阻止；由 Artifact 功能 provider 显式注册。Token 页使用其完整链接；资源卡片继续使用 ChatKit Workbench 导航。
+
+## 协作空间与能力边界
+
+空间引用与正式看板共享身份及版本，不复制权限。空间正文可见不代表引用看板或其来源可见；添加引用不发布公开链接。私有 Workspace 脚本继续保留定义和输入边界；组织复用需先显式发布来源并更新 Binding，Token 委托仍需 Provider 单独支持。
+
+当前没有无凭据公开实时看板、冻结数据快照、指定账号的数据集独立授权、外部身份换短期嵌入凭据或空间聚合公开发布。项目成员和数据来源权限继续独立管理。配置、配套发布与验证范围见[配置与能力边界](./configuration-and-limits)。

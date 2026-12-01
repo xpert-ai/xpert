@@ -3,7 +3,7 @@ title: 'Artifacts Dashboard overview'
 description: 'Current capabilities and ownership across analytics, replaceable plugins and persistent dashboards.'
 ---
 
-Artifacts Dashboard is a persistent, editable data dashboard provided by the Live Dashboard plugin. A user describes a business question in chat. The Agent queries authorized data, creates standard charts or an HTML/JavaScript page, and saves a working draft under a stable Artifact identity. A human publishes a formal version before sharing a read-only dashboard with organization members.
+Artifacts Dashboard is a persistent, editable data dashboard provided by the Live Dashboard plugin. A user describes a business question in chat. The Agent queries authorized data, creates standard charts or an HTML/JavaScript page, and saves a working draft under a stable Artifact identity. A human publishes a formal version before sharing read-only access with organization members or selected accounts, or explicitly authorizing token holders to query without login.
 
 These pages describe the current implementation, independently of development plans and dated acceptance reports. They do not establish production release readiness or compatibility with publicly published packages.
 
@@ -20,10 +20,10 @@ flowchart LR
   E --> F[Edit the same Artifact]
   F --> D
   D --> G[Human confirmation and publication]
-  G --> H[Read-only organization viewer]
+  G --> H[Account or token read-only viewer]
 ```
 
-Saved content contains the page, controls, Bindings and dependency snapshots, not query rows. Formal versions freeze the definition. Opening, filtering and refreshing still query data currently accessible to the viewer. A fixed dashboard version is therefore not a historical data snapshot.
+Saved content contains the page, controls, Bindings and dependency snapshots, not query rows. Formal versions freeze the definition. Opening, filtering and refreshing still query current data under valid account-viewer or token-delegation authorization. A fixed dashboard version is therefore not a historical data snapshot.
 
 ## Ownership and modules
 
@@ -47,7 +47,7 @@ Providers do not implement page editing or charts. The platform does not interpr
 - Real previews, filter probes, HTML rendering and interaction preflight, and successful save receipts.
 - Editing across turns, saved drafts, human publication, formal history and concurrency protection.
 - Chat resource cards that open, switch and restore dashboards in ChatKit's own Workbench.
-- Read-only organization sharing, a floating standalone toolbar, filters and refresh.
+- Organization/specific-account sharing, durable token access and iframe embedding, with header filters and a dashboard menu.
 
 Read [Data and rendering](./data-and-rendering), [Lifecycle and sharing](./lifecycle-and-sharing), and [Configuration and limits](./configuration-and-limits).
 
