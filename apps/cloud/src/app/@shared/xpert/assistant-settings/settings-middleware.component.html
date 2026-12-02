@@ -188,7 +188,7 @@
             @for (tool of toolsResource.value().tools; track tool.name) {
               <div class="flex items-center justify-between gap-3 py-1">
                 <div class="min-w-0">
-                  <p class="break-words text-base">{{ tool.name }}</p>
+                  <p class="break-words text-base" [title]="tool.name">{{ (tool.title | i18n) || tool.name }}</p>
                   <p class="text-sm text-text-tertiary">{{ tool.description }}</p>
                 </div>
                 <z-switch
@@ -196,7 +196,7 @@
                   (ngModelChange)="setToolEnabled(tool.name, $event)"
                   [ngModelOptions]="{ standalone: true }"
                 >
-                  <span class="sr-only">{{ tool.name }}</span>
+                  <span class="sr-only">{{ (tool.title | i18n) || tool.name }}</span>
                 </z-switch>
               </div>
             }
