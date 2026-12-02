@@ -8834,6 +8834,8 @@
         "InitializingRecommendedTemplate": "正在初始化 {{name}}…",
         "RecommendedTemplatesInitializeFailed": "ClawXpert 已初始化，但 {{names}} 初始化失败。",
         "BindingInitialized": "正在绑定初始化完成的 ClawXpert…",
+        "RecommendedTemplateToolsetChecking": "正在检查所需工具集…",
+        "RecommendedTemplateToolsetCheckFailed": "无法检查所需工具集。",
         "RecommendedTemplateToolsetUnavailable": "需先配置 {{name}} 工具集，才能一键初始化。",
         "WizardTitle": "请选择一个已发布的 Xpert，用作当前 ClawXpert 的智能体。",
         "WizardDesc": "这个页面只需要一个绑定，后续你可以随时切换。",

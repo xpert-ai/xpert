@@ -378,6 +378,7 @@
         "BosiSelectionLimit": "Select at most 50 capabilities and 50 connections.",
         "PersonalWorkspaceScopeRequired": "Preparing a personal workspace requires an authenticated user and a selected organization.",
         "PersonalWorkspaceOrganizationAccessDenied": "You cannot prepare a personal workspace in this organization.",
+        "PluginTemplateQueryInvalid": "Invalid plugin template query.",
         "TemplateInstallationInvalid": "Invalid template installation request.",
         "TemplateInstallationScope": "A signed-in user and an accessible organization are required.",
         "TemplateInstallationNotFound": "Template installation was not found.",

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
 import {
   ICopilotModel,
+  PluginTemplateSummary,
   AssistantTemplateOverview,
   ITemplateSkillSyncResult,
   IXpert,
@@ -27,6 +28,12 @@ export class XpertTemplateService {
     return this.#httpClient.get<{ categories: string[]; recommendedApps: TXpertTemplate[] }>(
       API_PREFIX + `/xpert-template`
     )
+  }
+
+  getPluginSummaries(ids: string[]) {
+    return this.#httpClient.get<PluginTemplateSummary[]>(API_PREFIX + '/xpert-template/plugin-summaries', {
+      params: { id: ids }
+    })
   }
 
   getCatalog(query: TXpertTemplateCatalogQuery = {}) {

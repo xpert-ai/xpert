@@ -11,8 +11,8 @@ import {
   ZardSwitchComponent
 } from '@xpert-ai/headless-ui'
 import { injectPluginAPI, IPluginDescriptor } from '@cloud/app/@core/state'
-import { DefaultModelRole } from '@xpert-ai/contracts'
-import { catchError, firstValueFrom, from, map, of, switchMap } from 'rxjs'
+import { DefaultModelRole, PluginTemplateSummary } from '@xpert-ai/contracts'
+import { catchError, combineLatest, firstValueFrom, map, Observable, of, startWith, switchMap, take } from 'rxjs'
 import {
   AiFeatureEnum,
   AiModelTypeEnum,
@@ -22,10 +22,8 @@ import {
   ICopilotModel,
   ICopilotWithProvider,
   IXpertToolset,
-  OrderTypeEnum,
   Store,
   ToastrService,
-  TXpertTemplate,
   XpertTemplateService,
   XpertToolsetCategoryEnum,
   XpertToolsetService,
@@ -51,13 +49,10 @@ type InitializationStatus = {
   }
 }
 
-type RecommendedTemplateItem = {
-  template: TXpertTemplate
-  unavailableReasonKey?: string
-  unavailableReasonParams?: {
-    name?: string
-  }
-}
+type RecommendedTemplateItem = { template: PluginTemplateSummary } & (
+  | { status: 'ready' | 'checking' | 'checkFailed' }
+  | { status: 'missing'; toolsetName: string }
+)
 
 type RecommendedTemplateToolsetDependency = {
   provider: string
@@ -208,7 +203,7 @@ type RecommendedTemplateToolsetDependency = {
                   @for (item of items; track item.template.id) {
                     <div
                       [class]="recommendedTemplateCardClass(item)"
-                      [attr.data-recommended-template-unavailable]="item.unavailableReasonKey ? item.template.id : null"
+                      [attr.data-recommended-template-unavailable]="item.status === 'ready' ? null : item.template.id"
                     >
                       <div class="flex min-w-0 items-start justify-between gap-3">
                         <div class="min-w-0 flex-1">
@@ -225,7 +220,7 @@ type RecommendedTemplateToolsetDependency = {
                           [attr.data-recommended-template-select]="item.template.id"
                           [ngModel]="isRecommendedTemplateSelected(item.template)"
                           [ngModelOptions]="{ standalone: true }"
-                          [zDisabled]="creatingXpert() || !canCreateXpert() || !!item.unavailableReasonKey"
+                          [zDisabled]="creatingXpert() || !canCreateXpert() || item.status !== 'ready'"
                           (ngModelChange)="setRecommendedTemplateSelected(item.template, $event)"
                         >
                           {{ 'XP.Chat.ClawXpert.SelectRecommendedTemplate' | translate }}
@@ -234,10 +229,25 @@ type RecommendedTemplateToolsetDependency = {
                       <div class="mt-3 line-clamp-2 text-sm leading-6 text-text-secondary">
                         {{ item.template.description || ('XP.Xpert.NoTemplateDescription' | translate) }}
                       </div>
-                      @if (item.unavailableReasonKey) {
-                        <div class="mt-3 text-xs leading-5 text-text-destructive">
-                          {{ item.unavailableReasonKey | translate: item.unavailableReasonParams }}
-                        </div>
+                      @switch (item.status) {
+                        @case ('checking') {
+                          <div class="mt-3 text-xs leading-5 text-text-tertiary">
+                            {{ 'XP.Chat.ClawXpert.RecommendedTemplateToolsetChecking' | translate }}
+                          </div>
+                        }
+                        @case ('checkFailed') {
+                          <div class="mt-3 text-xs leading-5 text-text-destructive">
+                            {{ 'XP.Chat.ClawXpert.RecommendedTemplateToolsetCheckFailed' | translate }}
+                          </div>
+                        }
+                        @case ('missing') {
+                          <div class="mt-3 text-xs leading-5 text-text-destructive">
+                            {{
+                              'XP.Chat.ClawXpert.RecommendedTemplateToolsetUnavailable'
+                                | translate: { name: item.toolsetName }
+                            }}
+                          </div>
+                        }
                       }
                       @if (item.template.pluginName) {
                         <button
@@ -359,8 +369,8 @@ export class ClawXpertSetupWizardComponent {
   readonly initializationError = signal<string | null>(null)
 
   readonly recommendedTemplateItems = toSignal(
-    this.#templateService.getAll().pipe(
-      switchMap(({ recommendedApps }) => from(this.buildRecommendedTemplateItems(recommendedApps ?? []))),
+    this.#templateService.getPluginSummaries(CLAWXPERT_RECOMMENDED_TEMPLATE_IDS).pipe(
+      switchMap((templates) => this.buildRecommendedTemplateItems(templates)),
       catchError(() => of([] as RecommendedTemplateItem[]))
     ),
     {
@@ -370,7 +380,7 @@ export class ClawXpertSetupWizardComponent {
   readonly selectedRecommendedTemplates = computed(() => {
     const selectedTemplateIds = new Set(this.selectedRecommendedTemplateIds())
     return (this.recommendedTemplateItems() ?? [])
-      .filter((item) => selectedTemplateIds.has(item.template.id) && !item.unavailableReasonKey)
+      .filter((item) => selectedTemplateIds.has(item.template.id) && item.status === 'ready')
       .map((item) => item.template)
   })
   readonly selectedRecommendedTemplateCount = computed(() => this.selectedRecommendedTemplates().length)
@@ -433,7 +443,7 @@ export class ClawXpertSetupWizardComponent {
       }
 
       const availableTemplateIds = new Set(
-        items.filter((item) => !item.unavailableReasonKey).map((item) => item.template.id)
+        items.filter((item) => item.status === 'ready').map((item) => item.template.id)
       )
       this.selectedRecommendedTemplateIds.update((ids) => ids.filter((id) => availableTemplateIds.has(id)))
     })
@@ -479,11 +489,11 @@ export class ClawXpertSetupWizardComponent {
     void this.initializeSelectedExperts()
   }
 
-  isRecommendedTemplateSelected(template: TXpertTemplate) {
+  isRecommendedTemplateSelected(template: PluginTemplateSummary) {
     return this.selectedRecommendedTemplateIds().includes(template.id)
   }
 
-  setRecommendedTemplateSelected(template: TXpertTemplate, selected: boolean) {
+  setRecommendedTemplateSelected(template: PluginTemplateSummary, selected: boolean) {
     if (!template.id) {
       return
     }
@@ -504,7 +514,7 @@ export class ClawXpertSetupWizardComponent {
     })
   }
 
-  openRecommendedTemplateDetails(template: TXpertTemplate, event?: MouseEvent) {
+  openRecommendedTemplateDetails(template: PluginTemplateSummary, event?: MouseEvent) {
     event?.stopPropagation()
     void this.openRecommendedTemplateDetailsDialog(template)
   }
@@ -570,7 +580,7 @@ export class ClawXpertSetupWizardComponent {
   }
 
   recommendedTemplateCardClass(item: RecommendedTemplateItem) {
-    if (item.unavailableReasonKey) {
+    if (item.status !== 'ready') {
       return 'group relative rounded-xl border border-dashed border-divider-regular bg-background-default-subtle p-4 opacity-75'
     }
 
@@ -579,7 +589,7 @@ export class ClawXpertSetupWizardComponent {
       : 'group relative rounded-xl border border-divider-regular bg-components-card-bg p-4'
   }
 
-  private async openRecommendedTemplateDetailsDialog(template: TXpertTemplate) {
+  private async openRecommendedTemplateDetailsDialog(template: PluginTemplateSummary) {
     const pluginName = readNonEmptyString(template.pluginName)
     if (!pluginName) {
       return
@@ -645,90 +655,73 @@ export class ClawXpertSetupWizardComponent {
     })
   }
 
-  private filterRecommendedTemplates(templates: TXpertTemplate[]) {
-    const recommendedOrder = new Map(CLAWXPERT_RECOMMENDED_TEMPLATE_IDS.map((id, index) => [id, index]))
-    return templates
-      .filter((template) => recommendedOrder.has(template.id))
-      .sort((a, b) => (recommendedOrder.get(a.id) ?? 0) - (recommendedOrder.get(b.id) ?? 0))
-  }
-
-  private async buildRecommendedTemplateItems(templates: TXpertTemplate[]): Promise<RecommendedTemplateItem[]> {
-    const recommendedTemplates = this.filterRecommendedTemplates(templates)
-    const requiredToolsetProviders = Array.from(
-      new Set(
-        recommendedTemplates.flatMap((template) =>
-          this.readTemplateToolsetDependencies(template).map(({ provider }) => provider)
-        )
-      )
-    )
-
-    if (!requiredToolsetProviders.length) {
-      return recommendedTemplates.map((template) => ({ template }))
-    }
-
-    const workspace = await this.readDefaultWorkspace()
-    const toolsetsByProvider = workspace?.id
-      ? await this.loadTemplateToolsetsByProvider(workspace.id, requiredToolsetProviders)
-      : new Map<string, IXpertToolset[]>()
-
-    return recommendedTemplates.map((template) => {
-      const dependencies = this.readTemplateToolsetDependencies(template)
-      const unavailableDependency = dependencies.find(
-        (dependency) => !this.hasMatchingTemplateToolset(toolsetsByProvider.get(dependency.provider) ?? [], dependency)
-      )
-
-      if (!unavailableDependency) {
-        return { template }
-      }
-
-      return {
-        template,
-        unavailableReasonKey: 'XP.Chat.ClawXpert.RecommendedTemplateToolsetUnavailable',
-        unavailableReasonParams: {
-          name: unavailableDependency.instanceName || unavailableDependency.provider
+  private buildRecommendedTemplateItems(templates: PluginTemplateSummary[]): Observable<RecommendedTemplateItem[]> {
+    const cards = templates.map((template) => ({
+      template,
+      dependencies: this.readTemplateToolsetDependencies(template)
+    }))
+    const providers = [...new Set(cards.flatMap((card) => card.dependencies.map((dep) => dep.provider)))]
+    const render = (results: Map<string, IXpertToolset[] | null | undefined>) =>
+      cards.map(({ template, dependencies }): RecommendedTemplateItem => {
+        for (const dependency of dependencies) {
+          const instances = results.get(dependency.provider)
+          if (instances === undefined) {
+            return { template, status: 'checking' }
+          }
+          if (instances === null) {
+            return { template, status: 'checkFailed' }
+          }
+          if (!this.hasMatchingTemplateToolset(instances, dependency)) {
+            return {
+              template,
+              status: 'missing',
+              toolsetName: dependency.instanceName || dependency.provider
+            }
+          }
         }
-      }
-    })
-  }
-
-  private async readDefaultWorkspace() {
-    try {
-      return await firstValueFrom(this.#workspaceService.getMyDefault({ purpose: 'authoring' }))
-    } catch {
-      return null
-    }
-  }
-
-  private async loadTemplateToolsetsByProvider(workspaceId: string, providers: string[]) {
-    const entries = await Promise.all(
-      providers.map(async (provider) => {
-        const response = await firstValueFrom(
-          this.#toolsetService
-            .getAllByWorkspace(workspaceId, {
-              where: {
-                type: provider,
-                category: XpertToolsetCategoryEnum.BUILTIN
-              },
-              relations: ['tools'],
-              order: {
-                updatedAt: OrderTypeEnum.DESC
-              }
-            })
-            .pipe(catchError(() => of({ items: [] as IXpertToolset[] })))
-        )
-        const toolsets = (response?.items ?? []).filter(
-          (toolset) =>
-            toolset.type === provider &&
-            (toolset.category ?? XpertToolsetCategoryEnum.BUILTIN) === XpertToolsetCategoryEnum.BUILTIN
-        )
-        return [provider, toolsets] as const
+        return { template, status: 'ready' }
       })
-    )
 
-    return new Map(entries)
+    const initial = render(new Map())
+    if (!providers.length) return of(initial)
+
+    return this.#workspaceService.getMyDefault({ purpose: 'authoring' }).pipe(
+      take(1),
+      switchMap((workspace) =>
+        combineLatest(
+          providers.map((provider) =>
+            (workspace?.id ? this.loadProviderToolsets(workspace.id, provider) : of([])).pipe(
+              startWith(undefined),
+              map((instances) => [provider, instances] as const)
+            )
+          )
+        )
+      ),
+      map((entries) => render(new Map(entries))),
+      catchError(() => of(render(new Map(providers.map((provider) => [provider, null]))))),
+      startWith(initial)
+    )
   }
 
-  private readTemplateToolsetDependencies(template: TXpertTemplate): RecommendedTemplateToolsetDependency[] {
+  private loadProviderToolsets(workspaceId: string, provider: string) {
+    return this.#toolsetService
+      .getAllByWorkspace(workspaceId, {
+        where: { type: provider, category: XpertToolsetCategoryEnum.BUILTIN }
+      })
+      .pipe(
+        take(1),
+        map(({ items }) =>
+          items.filter(
+            (toolset) =>
+              toolset.type === provider &&
+              (toolset.category ?? XpertToolsetCategoryEnum.BUILTIN) === XpertToolsetCategoryEnum.BUILTIN
+          )
+        ),
+        catchError(() => of(null))
+      )
+  }
+
+  private readTemplateToolsetDependencies(template: PluginTemplateSummary): RecommendedTemplateToolsetDependency[] {
     return (template.dependencies?.toolsets ?? [])
       .map((dependency) => {
         const provider = readNonEmptyString(dependency.provider)
@@ -753,9 +746,9 @@ export class ClawXpertSetupWizardComponent {
     return toolsets.length === 1
   }
 
-  private isRecommendedTemplateAvailable(template: TXpertTemplate) {
+  private isRecommendedTemplateAvailable(template: PluginTemplateSummary) {
     const item = this.recommendedTemplateItems()?.find((entry) => entry.template.id === template.id)
-    return !item?.unavailableReasonKey
+    return item?.status === 'ready'
   }
 }
 

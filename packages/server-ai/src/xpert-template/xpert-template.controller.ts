@@ -21,6 +21,7 @@ import { I18nLang } from 'nestjs-i18n'
 import { TemplateSkillSyncService } from './template-skill-sync.service'
 import { XpertTemplateService } from './xpert-template.service'
 import { XpertTemplate } from './xpert-template.entity'
+import { pluginTemplateSummariesQuery, PluginTemplateSummariesQuery } from './plugin-template-summaries.schema'
 import { parseRealtimeVoiceSelection } from './capabilities/realtime-voice.schema'
 import { AssistantCapabilityService } from './capabilities/assistant-capability.service'
 import { parseTemplateCapabilities } from './capabilities/template-capability-reference'
@@ -71,6 +72,20 @@ export class XpertTemplateController {
             offset: Number(offset ?? 0),
             limit: Number(limit ?? 48)
         })
+    }
+
+    @Get('plugin-summaries')
+    async getPluginSummaries(
+        @I18nLang() language: LanguagesEnum,
+        @Query(
+            new ZodValidationPipe(
+                pluginTemplateSummariesQuery,
+                () => new BadRequestException(t('server-ai:Error.PluginTemplateQueryInvalid'))
+            )
+        )
+        query: PluginTemplateSummariesQuery
+    ) {
+        return this.service.getPluginSummaries(query.id, LanguagesMap[language] ?? language)
     }
 
     @Get('catalog-avatar/:id')

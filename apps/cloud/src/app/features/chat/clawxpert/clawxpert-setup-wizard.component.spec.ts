@@ -1,3 +1,4 @@
+import recommendedTemplates from './clawxpert-recommended-templates.json'
 jest.mock('../../../@core', () => {
   const contracts = jest.requireActual('@xpert-ai/contracts')
 
@@ -175,8 +176,8 @@ import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
-import type { TXpertTeamDraft } from '@xpert-ai/contracts'
-import { BehaviorSubject, of, Subject } from 'rxjs'
+import type { PluginTemplateSummary, TXpertTeamDraft } from '@xpert-ai/contracts'
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs'
 import {
   CopilotServerService,
   EnvironmentService,
@@ -234,20 +235,10 @@ function createCopilotServerMock() {
   const refresh$ = new BehaviorSubject(false)
 
   return {
-    enableCopilot: jest.fn(() => of({})),
+    prepareDefaultModelSetup: jest.fn(() => of({})),
     refresh: jest.fn(() => refresh$.next(true)),
     refresh$,
-    getAllInOrg: jest.fn(() =>
-      of({
-        items: [
-          {
-            id: 'copilot-primary',
-            enabled: true,
-            role: 'primary'
-          }
-        ]
-      })
-    ),
+    getDefaultModelSetup: jest.fn(() => of({ id: 'copilot-primary', enabled: true })),
     getCopilotModels: jest.fn(() =>
       of([
         {
@@ -367,32 +358,7 @@ function createPluginAPIMock() {
   }
 }
 
-type RecommendedTemplateMock = {
-  id: string
-  name: string
-  title: string
-  description: string
-  category: string
-  pluginDisplayName: string
-  pluginName: string
-  type: XpertTypeEnum
-  dependencies?: {
-    toolsets?: Array<{
-      provider: string
-      templateNodeKey: string
-      instanceName?: string
-      pluginName?: string
-      targetAgentKey?: string
-    }>
-  }
-  avatar: {
-    emoji: {
-      id: string
-    }
-  }
-}
-
-function createRecommendedTemplate(overrides?: Partial<RecommendedTemplateMock>): RecommendedTemplateMock {
+function createRecommendedTemplate(overrides?: Partial<PluginTemplateSummary>): PluginTemplateSummary {
   return {
     id: '@xpert-ai/plugin-canvas:canvas-assistant',
     name: 'canvas-assistant',
@@ -401,12 +367,6 @@ function createRecommendedTemplate(overrides?: Partial<RecommendedTemplateMock>)
     category: 'Canvas',
     pluginDisplayName: 'Canvas',
     pluginName: '@xpert-ai/plugin-canvas',
-    type: XpertTypeEnum.Agent,
-    avatar: {
-      emoji: {
-        id: 'art'
-      }
-    },
     ...overrides
   }
 }
@@ -529,12 +489,7 @@ function createXpertTemplateServiceMock(options?: {
   } as IXpert
 
   return {
-    getAll: jest.fn(() =>
-      of({
-        categories: ['Agent'],
-        recommendedApps: options?.recommendedApps ?? [createRecommendedTemplate()]
-      })
-    ),
+    getPluginSummaries: jest.fn(() => of(options?.recommendedApps ?? [createRecommendedTemplate()])),
     getTemplate: jest.fn(() =>
       of({
         id: 'xpert-my-claw-xpert',
@@ -724,13 +679,10 @@ describe('ClawXpertSetupWizardComponent', () => {
         closed: of(undefined)
       }))
     }
-    const templateCatalog$ = new Subject<{
-      categories: string[]
-      recommendedApps: Array<ReturnType<typeof createRecommendedTemplate>>
-    }>()
+    const templateCatalog$ = new Subject<PluginTemplateSummary[]>()
     const templateService = {
       ...createXpertTemplateServiceMock(),
-      getAll: jest.fn(() => templateCatalog$)
+      getPluginSummaries: jest.fn(() => templateCatalog$)
     }
 
     await TestBed.configureTestingModule({
@@ -793,9 +745,14 @@ describe('ClawXpertSetupWizardComponent', () => {
       }))
     }
     const modelProviders$ = new Subject<unknown[]>()
+    const setup$ = new BehaviorSubject<{ enabled: boolean } | null>(null)
     const copilotServer = {
       ...createCopilotServerMock(),
-      getAllInOrg: jest.fn(() => of({ items: [] })),
+      getDefaultModelSetup: jest.fn(() => setup$),
+      prepareDefaultModelSetup: jest.fn(() => {
+        setup$.next({ enabled: true })
+        return of({})
+      }),
       getCopilotModels: jest.fn(() => modelProviders$)
     }
 
@@ -846,7 +803,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     fixture.detectChanges()
 
     expect(fixture.componentInstance.llmCopilots()).toBeNull()
-    expect(copilotServer.enableCopilot).not.toHaveBeenCalled()
+    expect(copilotServer.prepareDefaultModelSetup).not.toHaveBeenCalled()
     expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.CheckingModelProviders')
     expect(fixture.nativeElement.querySelector('[data-clawxpert-default-install]')).toBeNull()
 
@@ -854,7 +811,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    expect(copilotServer.enableCopilot).toHaveBeenCalledWith('primary')
+    expect(copilotServer.prepareDefaultModelSetup).toHaveBeenCalledWith('primary')
   })
 
   it('shows model provider setup only when no usable model exists and initializes after saving', async () => {
@@ -1092,7 +1049,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     expect(fixture.nativeElement.querySelector('a[href], [routerlink]')).toBeNull()
   })
 
-  it('uses configured ids only to select real templates returned by the template catalog', async () => {
+  it('requests the complete recommendation list and displays cards in response order', async () => {
     const facade = createFacadeMock()
     const dialog = {
       open: jest.fn(() => ({
@@ -1101,12 +1058,14 @@ describe('ClawXpertSetupWizardComponent', () => {
     }
     const templateService = createXpertTemplateServiceMock({
       recommendedApps: [
-        createRecommendedTemplate(),
         createRecommendedTemplate({
-          id: '@xpert-ai/plugin-demo:demo-assistant',
-          name: 'demo-assistant',
-          title: 'Demo Assistant'
-        })
+          id: '@xpert-ai/plugin-drawio:drawio-assistant',
+          name: 'drawio-assistant',
+          title: 'Draw.io',
+          pluginName: '@xpert-ai/plugin-drawio',
+          pluginDisplayName: 'Draw.io'
+        }),
+        createRecommendedTemplate()
       ]
     })
 
@@ -1158,20 +1117,21 @@ describe('ClawXpertSetupWizardComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    expect(templateService.getAll).toHaveBeenCalled()
+    expect(templateService.getPluginSummaries).toHaveBeenCalledWith(recommendedTemplates.templateIds)
     expect(fixture.nativeElement.querySelector('[data-clawxpert-recommended-templates]')).not.toBeNull()
     expect(fixture.nativeElement.textContent).toContain('Canvas Assistant')
     expect(fixture.nativeElement.textContent).not.toContain('SalesClaw Business Assistant')
     expect(fixture.nativeElement.textContent).not.toContain('BOM Contract Intake')
-    expect(fixture.nativeElement.textContent).not.toContain('Demo Assistant')
+    const cards: NodeListOf<Element> = fixture.nativeElement.querySelectorAll('[data-recommended-template-select]')
+    expect(Array.from(cards, (card) => card.getAttribute('data-recommended-template-select'))).toEqual([
+      '@xpert-ai/plugin-drawio:drawio-assistant',
+      '@xpert-ai/plugin-canvas:canvas-assistant'
+    ])
     const canvasTemplateSelect = fixture.nativeElement.querySelector(
       '[data-recommended-template-select="@xpert-ai/plugin-canvas:canvas-assistant"]'
     )
     expect(canvasTemplateSelect).not.toBeNull()
     expect(canvasTemplateSelect?.querySelector('label.sr-only')).not.toBeNull()
-    expect(
-      fixture.nativeElement.querySelector('[data-recommended-template-select="@xpert-ai/plugin-demo:demo-assistant"]')
-    ).toBeNull()
     expect(fixture.nativeElement.querySelector('[data-recommended-template-install]')).toBeNull()
     expect(fixture.nativeElement.querySelector('[data-recommended-plugin-install]')).toBeNull()
     expect(fixture.nativeElement.querySelector('a[href], [routerlink]')).toBeNull()
@@ -1223,24 +1183,30 @@ describe('ClawXpertSetupWizardComponent', () => {
     detailsButton?.click()
     await flushPromises()
 
-    expect(dialog.open).toHaveBeenCalledWith(PluginMarketplaceDetailComponent, {
-      data: {
-        plugin: expect.objectContaining({
-          packageName: '@xpert-ai/plugin-canvas',
-          contributions: [
-            expect.objectContaining({
-              type: 'assistant-template',
-              name: 'canvas-assistant'
-            })
-          ]
-        }),
-        showActions: false
-      },
-      backdropClass: 'backdrop-blur-sm-black'
-    })
+    expect(dialog.open).toHaveBeenCalledWith(
+      PluginMarketplaceDetailComponent,
+      expect.objectContaining({
+        data: {
+          plugin: expect.objectContaining({
+            packageName: '@xpert-ai/plugin-canvas',
+            contributions: [
+              expect.objectContaining({
+                type: 'assistant-template',
+                name: 'canvas-assistant'
+              })
+            ]
+          }),
+          showActions: false
+        },
+        backdropClass: 'backdrop-blur-xs-black'
+      })
+    )
   })
 
-  it('does not initialize recommended templates when required workspace toolsets are missing', async () => {
+  it.each([
+    { result: of({ items: [] }), reason: 'RecommendedTemplateToolsetUnavailable' },
+    { result: throwError(() => new Error('toolset lookup failed')), reason: 'RecommendedTemplateToolsetCheckFailed' }
+  ])('skips ineligible templates and initializes the default expert ($reason)', async ({ result, reason }) => {
     const facade = createFacadeMock()
     const dialog = {
       open: jest.fn(() => ({
@@ -1303,7 +1269,7 @@ describe('ClawXpertSetupWizardComponent', () => {
         },
         {
           provide: XpertToolsetService,
-          useValue: createXpertToolsetServiceMock()
+          useValue: { getAllByWorkspace: () => result }
         },
         {
           provide: EnvironmentService,
@@ -1328,7 +1294,7 @@ describe('ClawXpertSetupWizardComponent', () => {
         '[data-recommended-template-unavailable="@xpert-ai/plugin-canvas:canvas-assistant"]'
       )
     ).not.toBeNull()
-    expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.RecommendedTemplateToolsetUnavailable')
+    expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.' + reason)
 
     component.setRecommendedTemplateSelected(canvasTemplate, true)
     expect(component.selectedRecommendedTemplateCount()).toBe(0)
@@ -1343,7 +1309,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     expect(dialogRef.close).toHaveBeenCalled()
   })
 
-  it('allows recommended templates when required workspace toolsets are configured', async () => {
+  it('renders cards before toolsets arrive and only enables verified selections', async () => {
     const facade = createFacadeMock()
     const dialog = {
       open: jest.fn(() => ({
@@ -1364,8 +1330,10 @@ describe('ClawXpertSetupWizardComponent', () => {
         ]
       }
     })
+    const freeTemplate = createRecommendedTemplate({ id: '@xpert-ai/plugin-drawio:drawio-assistant', title: 'Draw.io' })
+    const toolsets$ = new Subject<{ items: IXpertToolset[] }>()
     const templateService = createXpertTemplateServiceMock({
-      recommendedApps: [canvasTemplate]
+      recommendedApps: [canvasTemplate, freeTemplate]
     })
 
     await TestBed.configureTestingModule({
@@ -1406,9 +1374,7 @@ describe('ClawXpertSetupWizardComponent', () => {
         },
         {
           provide: XpertToolsetService,
-          useValue: createXpertToolsetServiceMock({
-            toolsets: [createToolset()]
-          })
+          useValue: { getAllByWorkspace: () => toolsets$ }
         },
         {
           provide: EnvironmentService,
@@ -1424,8 +1390,13 @@ describe('ClawXpertSetupWizardComponent', () => {
     const fixture = TestBed.createComponent(ClawXpertSetupWizardComponent)
     const component = fixture.componentInstance
     fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.RecommendedTemplateToolsetChecking')
+    expect(fixture.nativeElement.textContent).toContain('Draw.io')
+    component.setRecommendedTemplateSelected(canvasTemplate, true)
+    component.setRecommendedTemplateSelected(freeTemplate, true)
+    expect(component.selectedRecommendedTemplateIds()).toEqual([freeTemplate.id])
+    toolsets$.next({ items: [createToolset()] })
     await fixture.whenStable()
-    await flushPromises()
     fixture.detectChanges()
 
     expect(
@@ -1584,7 +1555,7 @@ describe('ClawXpertSetupWizardComponent', () => {
       pluginDisplayName: 'Drawio',
       pluginName: '@xpert-ai/plugin-drawio'
     })
-    clawXpertBootstrap.createTemplateXpert.mockImplementation((template: RecommendedTemplateMock) =>
+    clawXpertBootstrap.createTemplateXpert.mockImplementation((template: PluginTemplateSummary) =>
       template.id === drawioTemplate.id
         ? Promise.reject(new Error('drawio failed'))
         : Promise.resolve({
@@ -1787,17 +1758,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     }
     const copilotServer = {
       ...createCopilotServerMock(),
-      getAllInOrg: jest.fn(() =>
-        of({
-          items: [
-            {
-              id: 'copilot-primary',
-              enabled: false,
-              role: 'primary'
-            }
-          ]
-        })
-      )
+      getDefaultModelSetup: jest.fn(() => of({ id: 'copilot-primary', enabled: false }))
     }
 
     await TestBed.configureTestingModule({

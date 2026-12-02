@@ -4157,6 +4157,8 @@
         "InitializingRecommendedTemplate": "Initializing {{name}}...",
         "RecommendedTemplatesInitializeFailed": "ClawXpert was initialized, but {{names}} could not be initialized.",
         "BindingInitialized": "Binding initialized ClawXpert...",
+        "RecommendedTemplateToolsetChecking": "Checking required toolsets…",
+        "RecommendedTemplateToolsetCheckFailed": "Could not check the required toolsets.",
         "RecommendedTemplateToolsetUnavailable": "Configure the {{name}} toolset before one-click initialization.",
         "SetupFirstTitle": "Finish setup in overview first",
         "SetupFirstDesc": "Complete the binding in the ClawXpert overview before opening the conversation detail view.",
