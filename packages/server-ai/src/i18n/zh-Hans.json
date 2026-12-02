@@ -1,4 +1,10 @@
 {
+    "Participant": {
+        "HistoryUnrecorded": "此历史轮次未记录责任人配置，请以实际操作记录为准。",
+        "Unavailable": "暂时无法确认责任分工，请刷新重试。",
+        "ReadOnly": "当前权限、历史轮次或已完成的责任阶段不允许重新分配。",
+        "Stale": "责任分工或当前轮次已变化，请刷新后再保存。"
+    },
     "Widgets": {
         "DuplicateTool": "小部件工具名称不能重复。",
         "Rendered": "交互卡片已生成。",

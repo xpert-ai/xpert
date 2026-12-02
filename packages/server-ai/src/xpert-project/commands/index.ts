@@ -12,3 +12,4 @@ export * from './read-managed-execution-skills.command'
 export * from './ensure-project-delivery.command'
 
 export { ListProjectSkillsCommand } from './project-skills.command'
+export * from './configure-project-pipeline-participant.command'

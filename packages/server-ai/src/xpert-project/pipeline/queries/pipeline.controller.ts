@@ -1,3 +1,5 @@
+import { projectPipelineParticipantUpdateSchema } from '@xpert-ai/contracts'
+import { ConfigureProjectPipelineParticipantCommand } from '../../commands/index'
 import { Permissions } from '@xpert-ai/server-core'
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common'
 import { z } from 'zod/v3'
@@ -9,7 +11,7 @@ import { ProjectPermission, XpertProjectGuard } from '../../guards'
 import { pipelineRefreshSchema } from '../projection/pipeline-projection.service'
 import { ProjectPipelineQueryService } from './pipeline-query.service'
 import { ProjectPipelineWorkspaceService } from './pipeline-workspace.service'
-import { QueryBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ProjectPipelineWorkbenchQuery } from './pipeline-workbench-navigation.query'
 import { pipelineWorkbenchFocusSchema, type PipelineWorkbenchFocus } from './pipeline-workbench-navigation.schema'
 
@@ -27,7 +29,8 @@ export class ProjectPipelineController {
     constructor(
         private readonly pipelines: ProjectPipelineQueryService,
         private readonly workspaces: ProjectPipelineWorkspaceService,
-        private readonly queryBus: QueryBus
+        private readonly queryBus: QueryBus,
+        private readonly commands: CommandBus
     ) {}
     private context(projectId: string) {
         return {
@@ -86,6 +89,17 @@ export class ProjectPipelineController {
         @Query(new ZodValidationPipe(listSchema, invalid)) query: z.output<typeof listSchema>
     ) {
         return this.pipelines.rounds(this.context(id), instanceId, query)
+    }
+
+    @Post(':id/pipelines/participants')
+    @HttpCode(200)
+    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+    configureParticipant(
+        @Param('id') id: string,
+        @Body(new ZodValidationPipe(projectPipelineParticipantUpdateSchema, invalid))
+        input: z.output<typeof projectPipelineParticipantUpdateSchema>
+    ) {
+        return this.commands.execute(new ConfigureProjectPipelineParticipantCommand(this.context(id), input))
     }
 
     @Post(':id/pipelines/refresh')

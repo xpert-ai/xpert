@@ -1,4 +1,10 @@
 {
+    "Participant": {
+        "HistoryUnrecorded": "This historical round did not record responsibility configuration. Refer to actual operation records.",
+        "Unavailable": "Responsibilities could not be confirmed. Refresh and retry.",
+        "ReadOnly": "Your role, a historical round or a completed responsibility does not allow reassignment.",
+        "Stale": "Responsibilities or the current round changed. Refresh before saving."
+    },
     "Widgets": {
         "DuplicateTool": "Widget tool names must be unique.",
         "Rendered": "The interactive card is ready.",

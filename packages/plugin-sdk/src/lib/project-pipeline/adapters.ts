@@ -1,4 +1,8 @@
 import type {
+  ProjectPipelineResponsibilities,
+  ProjectPipelineParticipantUpdate,
+  ProjectPipelineDefinition,
+  ProjectPipelineBinding,
   ApprovalProjectRole,
   ApprovalRule,
   ProjectPipelineEvidenceRef,
@@ -29,6 +33,17 @@ export interface ProjectPipelineSubjectResolver {
       version: string
     }
   >
+  /** Read subject-scoped configured identities and outcomes; never infer people from role names. */
+  responsibilities?(
+    context: ProjectPipelineContext,
+    input: ProjectPipelineResponsibilityContext
+  ): Promise<ProjectPipelineResponsibilities>
+  /** Persist an authorized, revision-checked assignment with an idempotent receipt. This never approves or starts work. */
+  configureParticipant?(
+    context: ProjectPipelineContext,
+    input: ProjectPipelineResponsibilityContext,
+    change: ProjectPipelineParticipantUpdate
+  ): Promise<void>
   resolve(context: ProjectPipelineContext, objectKey: string): Promise<ProjectPipelineSubjectVersion>
   checkCurrent(context: ProjectPipelineContext, version: ProjectPipelineSubjectVersion): Promise<boolean>
   /** Read-only business entry for a saved subject. Reauthorize its Project and actor; never return a URL. */
@@ -38,6 +53,18 @@ export interface ProjectPipelineSubjectResolver {
     hostXpertId?: string,
     nodeTarget?: { executorXpertId?: string }
   ): Promise<XpertProjectViewSelection & { xpertId: string }>
+}
+
+/** Saved round scope supplied by the host, not by the configuring client. */
+export interface ProjectPipelineResponsibilityContext {
+  instanceId: string
+  roundId: string
+  subjects: ProjectPipelineSubjectVersion[]
+  definition: ProjectPipelineDefinition
+  binding: ProjectPipelineBinding | null
+  historical: boolean
+  closed: boolean
+  canManage: boolean
 }
 
 /**
