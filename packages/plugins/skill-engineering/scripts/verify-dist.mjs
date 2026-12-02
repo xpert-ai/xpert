@@ -14,7 +14,9 @@ for (const file of ['index.cjs.js', 'index.esm.js', 'index.d.ts']) await readFil
 for (const file of [
   '.xpertai-plugin/plugin.json',
   'sandbox-actions/evaluate/action.json',
-  'sandbox-actions/evaluate/bundle/runner.mjs'
+  'sandbox-actions/evaluate/bundle/runner.mjs',
+  'remote-components/workbench/app.js',
+  'remote-components/workbench/app.css'
 ]) {
   assert.deepEqual(
     await readFile(resolve(dist, file)),
@@ -43,13 +45,44 @@ assert.deepEqual(plugin.templates[1].capabilities, [{ key: 'skill-usage-feedback
 assert.equal(JSON.parse(plugin.templates[1].dslContent).team.features?.sandbox, undefined)
 const { Test } = require('@nestjs/testing')
 const { DiscoveryModule } = require('@nestjs/core')
-const { StrategyBus, AgentMiddlewareRegistry, ProjectPipelineContributionRegistry } = require('@xpert-ai/plugin-sdk')
+const {
+  StrategyBus,
+  AgentMiddlewareRegistry,
+  ProjectPipelineContributionRegistry,
+  ViewExtensionProviderRegistry,
+  DefaultRuntimeCapabilityRegistry,
+  XPERT_RUNTIME_CAPABILITIES_TOKEN,
+  ViewMiddlewareRuntimeCapability,
+  SkillEngineeringRuntimeCapability
+} = require('@xpert-ai/plugin-sdk')
+const { Global, Module } = require('@nestjs/common')
+const scoped = new DefaultRuntimeCapabilityRegistry().register(SkillEngineeringRuntimeCapability, {})
+const capabilities = new DefaultRuntimeCapabilityRegistry().register(ViewMiddlewareRuntimeCapability, {
+  resolve: async () => ({ context: { runtime: { capabilities: scoped } } })
+})
+class HostRuntimeModule {}
+Global()(HostRuntimeModule)
+Module({
+  providers: [{ provide: XPERT_RUNTIME_CAPABILITIES_TOKEN, useValue: capabilities }],
+  exports: [XPERT_RUNTIME_CAPABILITIES_TOKEN]
+})(HostRuntimeModule)
 const module = await Test.createTestingModule({
-  imports: [DiscoveryModule, plugin.register({}).module],
-  providers: [StrategyBus, AgentMiddlewareRegistry, ProjectPipelineContributionRegistry]
+  imports: [HostRuntimeModule, DiscoveryModule, plugin.register({}).module],
+  providers: [StrategyBus, AgentMiddlewareRegistry, ProjectPipelineContributionRegistry, ViewExtensionProviderRegistry]
 }).compile()
 try {
   await module.init()
+  const views = module.get(ViewExtensionProviderRegistry).listEntries()
+  assert.deepEqual(views.map(({ providerKey }) => providerKey).sort(), ['SkillEngineering', 'SkillFeedback'])
+  for (const { providerKey, provider } of views) {
+    const remote = await provider.getRemoteComponentEntry(
+      { hostType: 'agent' },
+      providerKey === 'SkillFeedback' ? 'my-skills' : 'workbench'
+    )
+    assert.equal(remote.contentType, 'text/html; charset=utf-8')
+    assert.ok(remote.html.includes('xpertai.remote_component'))
+    assert.ok(remote.html.length > 10000)
+  }
   const middleware = module.get(AgentMiddlewareRegistry)
   assert.equal(middleware.findByName('SkillEngineering')?.getToolNames({}).length, 8)
   assert.equal(middleware.findByName('SkillFeedback')?.getToolNames({}).length, 3)
@@ -62,5 +95,5 @@ try {
   await module.close()
 }
 console.log(
-  'Built plugin loads through Nest discovery; tool roles, pipelines, evaluation Action, Assistant templates and App setup declaration verified.'
+  'Built plugin loads through Nest discovery; tool roles, pipelines, evaluation Action, Assistant templates App setup and both packaged Workbench entries verified.'
 )

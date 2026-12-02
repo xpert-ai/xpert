@@ -1281,6 +1281,12 @@ importers:
       i18next:
         specifier: ^23.14.0
         version: 23.14.0
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+      react-dom:
+        specifier: ^18.2.0
+        version: 18.3.1(react@18.3.1)
       zod:
         specifier: 3.25.67
         version: 3.25.67

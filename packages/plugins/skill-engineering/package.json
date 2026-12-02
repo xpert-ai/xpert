@@ -11,7 +11,8 @@
     "*.js",
     "**/*.d.ts",
     "sandbox-actions",
-    ".xpertai-plugin"
+    ".xpertai-plugin",
+    "remote-components/workbench/app.*"
   ],
   "xpert": {
     "plugin": {
@@ -26,11 +27,16 @@
     "zod": "^3.25.0",
     "@langchain/core": "0.3.72",
     "@nestjs/core": ">=11",
-    "i18next": "^23.14.0"
+    "i18next": "^23.14.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
   },
   "scripts": {
     "build": "corepack pnpm -w exec nx build skill-engineering && node scripts/verify-dist.mjs",
     "test": "corepack pnpm -w exec nx test skill-engineering --runInBand && node --test scripts/evaluation-runner.test.mjs",
-    "verify:dist": "node scripts/verify-dist.mjs"
+    "verify:dist": "node scripts/verify-dist.mjs",
+    "build:remote": "node build.mjs",
+    "check:remote": "node build.mjs --check && corepack pnpm -w exec tsc -p packages/plugins/skill-engineering/tsconfig.remote.json",
+    "test:remote": "node scripts/test-workbench.mjs"
   }
 }

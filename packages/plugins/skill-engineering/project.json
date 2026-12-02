@@ -6,7 +6,7 @@
   "targets": {
     "build": {
       "executor": "@nx/rollup:rollup",
-      "dependsOn": ["^build", "build-action"],
+      "dependsOn": ["^build", "build-action", "build-remote"],
       "outputs": ["{options.outputPath}"],
       "options": {
         "outputPath": "dist/packages/plugins/skill-engineering",
@@ -25,6 +25,11 @@
             "glob": "**/*",
             "input": "packages/plugins/skill-engineering/.xpertai-plugin",
             "output": ".xpertai-plugin"
+          },
+          {
+            "glob": "app.*",
+            "input": "packages/plugins/skill-engineering/remote-components/workbench",
+            "output": "remote-components/workbench"
           }
         ],
         "external": [
@@ -50,6 +55,13 @@
       "dependsOn": ["^build"],
       "options": {
         "jestConfig": "packages/plugins/skill-engineering/jest.config.ts"
+      }
+    },
+    "build-remote": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "node packages/plugins/skill-engineering/build.mjs"
       }
     }
   }

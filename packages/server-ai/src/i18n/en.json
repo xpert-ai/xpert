@@ -116,6 +116,8 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "SkillViewScope": "This operation is unavailable in this skill view.",
+        "SkillViewActionUnsupported": "This skill action is not supported.",
         "SkillEngineeringRuntimeUnavailable": "Skill engineering is unavailable in this runtime. Check the platform and plugin configuration.",
         "AssistantSkillFeedbackUnavailable": "Skill engineering or skill execution components are unavailable ({{providers}}). Enable the required components first.",
         "AssistantSkillFeedbackAgentUnsupported": "Skill usage and feedback requires a visible primary Agent with tool calling. Turn off hidden or structured output mode.",

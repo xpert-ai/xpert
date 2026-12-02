@@ -116,6 +116,8 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "SkillViewScope": "当前技能视图不支持此操作。",
+        "SkillViewActionUnsupported": "不支持此技能操作。",
         "SkillEngineeringRuntimeUnavailable": "技能工程运行时能力不可用，请检查平台与插件配置。",
         "AssistantSkillFeedbackUnavailable": "技能工程插件或技能执行组件不可用（{{providers}}）。请先启用对应组件。",
         "AssistantSkillFeedbackAgentUnsupported": "技能使用与反馈需要可调用工具的可见主智能体，请关闭隐藏或结构化输出模式。",

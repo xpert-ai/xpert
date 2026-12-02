@@ -4,12 +4,19 @@ import manifest from '../package.json'
 import { SkillEngineeringMiddleware, SkillFeedbackMiddleware } from './middleware'
 import { SkillEngineeringPipelineContribution } from './pipeline'
 import { NAMESPACE, FEATURE, FEEDBACK_FEATURE, ICON, label } from './constants'
+import { SkillEngineeringViewProvider, SkillFeedbackViewProvider } from './view.provider'
 import { leadTemplate } from './template'
 import { dailyTemplate } from './daily-template'
 import { skillEngineeringApplication } from './application'
 
 @XpertServerPlugin({
-  providers: [SkillEngineeringMiddleware, SkillFeedbackMiddleware, SkillEngineeringPipelineContribution]
+  providers: [
+    SkillEngineeringMiddleware,
+    SkillFeedbackMiddleware,
+    SkillEngineeringPipelineContribution,
+    SkillEngineeringViewProvider,
+    SkillFeedbackViewProvider
+  ]
 })
 export class SkillEngineeringModule {}
 
