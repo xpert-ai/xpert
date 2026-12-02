@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common'
+import { CdkTrapFocus } from '@angular/cdk/a11y'
 import { BreakpointObserver } from '@angular/cdk/layout'
 import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
@@ -10,7 +11,9 @@ import {
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardCardImports,
-  ZardIconComponent
+  ZardIconComponent,
+  ZardPopoverComponent,
+  ZardPopoverDirective
 } from '@xpert-ai/headless-ui'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { map, distinctUntilChanged, filter, startWith } from 'rxjs'
@@ -26,6 +29,9 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
   selector: 'xp-project-shell',
   imports: [
     CommonModule,
+    CdkTrapFocus,
+    ZardPopoverComponent,
+    ZardPopoverDirective,
     RouterLink,
     RouterOutlet,
     TranslateModule,
@@ -44,108 +50,180 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
       [class.select-none]="chatPanelResizing()"
     >
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header class="sticky top-0 z-30 shrink-0 border-b border-divider-subtle bg-components-card-bg">
-          <div class="px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
-            <nav
-              class="mb-4 flex min-w-0 items-center gap-2 text-sm text-text-tertiary"
+        <header class="@container/project sticky top-0 z-30 shrink-0 border-b border-border bg-background">
+          <div
+            class="flex min-h-16 min-w-0 items-center gap-2 px-3 py-2 @min-[48rem]/project:gap-4 @min-[48rem]/project:px-5"
+          >
+            <a
+              z-button
+              zType="ghost"
+              routerLink="/project"
+              class="shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               [attr.aria-label]="'XP.XProject.BackToProjects' | translate"
+              [title]="'XP.XProject.BackToProjects' | translate"
             >
-              <a
-                z-button
-                zType="ghost"
-                zSize="sm"
-                routerLink="/project"
-                [attr.aria-label]="'XP.XProject.BackToProjects' | translate"
-                ><z-icon zType="arrow-left" />{{ 'XP.XProject.WorkspaceTitle' | translate }}</a
+              <z-icon zType="arrow-left" aria-hidden="true" />
+              <span class="hidden @min-[40rem]/project:inline">{{ 'XP.XProject.WorkspaceTitle' | translate }}</span>
+            </a>
+            <span class="hidden h-5 w-px shrink-0 bg-border @min-[40rem]/project:block" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 items-center gap-2 @min-[48rem]/project:gap-3">
+              <h1
+                class="min-w-0 truncate text-base font-semibold tracking-tight text-foreground @min-[40rem]/project:text-xl @min-[64rem]/project:text-2xl"
+                [title]="facade.project()?.name || ('XP.XProject.ProjectFallback' | translate)"
               >
-              <span aria-hidden="true">/</span>
-              <span>{{ 'XP.XProject.ProjectWorkspace' | translate }}</span>
-            </nav>
-            <div class="flex flex-wrap items-start justify-between gap-4">
-              <div class="min-w-0 flex-1 basis-72">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <h1
-                    class="min-w-0 break-words text-2xl font-semibold leading-snug tracking-tight text-text-primary sm:text-3xl"
-                    [title]="facade.project()?.name || ''"
-                  >
-                    {{ facade.project()?.name || ('XP.XProject.ProjectFallback' | translate) }}
-                  </h1>
-                  @if (facade.project()?.status) {
-                    <z-badge zType="secondary">{{
-                      'XP.XProject.ProjectStatusValue.' + facade.project()?.status | translate
-                    }}</z-badge>
-                  }
-                </div>
-                <p
-                  class="mt-2 line-clamp-2 max-w-5xl text-sm leading-relaxed text-text-secondary"
-                  [title]="facade.project()?.description || ''"
-                >
-                  {{ facade.project()?.description || ('XP.XProject.ProjectWorkspace' | translate) }}
-                </p>
-              </div>
-              <button
-                z-button
-                zType="outline"
-                type="button"
-                class="shrink-0"
-                [class]="chatPanelOpen() ? 'bg-hover-bg' : ''"
-                [attr.aria-expanded]="chatPanelOpen()"
-                (click)="toggleChatPanel()"
-              >
-                <z-icon zType="users" />{{ 'XP.XProject.ProjectExperts' | translate }}
-              </button>
+                {{ facade.project()?.name || ('XP.XProject.ProjectFallback' | translate) }}
+              </h1>
+              @if (facade.project()?.status) {
+                <z-badge class="shrink-0" zType="secondary">{{
+                  'XP.XProject.ProjectStatusValue.' + facade.project()?.status | translate
+                }}</z-badge>
+              }
             </div>
-            <div class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-text-secondary">
-              @if (facade.project()?.owner; as owner) {
-                <div class="flex items-center gap-2">
-                  <z-avatar
-                    zSize="sm"
-                    [zSrc]="owner.imageUrl || ''"
-                    [zAlt]="ownerName()"
-                    [zFallback]="ownerName().slice(0, 1)"
-                  />
-                  <span class="text-text-tertiary">{{ 'XP.XProject.ListView.Owner' | translate }}</span>
-                  <span>{{ ownerName() }}</span>
-                </div>
-              }
-              @if (facade.project()?.settings?.managementMode; as managementMode) {
-                <span>{{
-                  'XP.XProject.' + (managementMode === 'advanced' ? 'AdvancedMode' : 'SimpleMode') | translate
-                }}</span>
-              }
-              @if (facade.project()?.updatedAt; as updatedAt) {
-                <span class="flex items-center gap-2">
-                  <span class="text-text-tertiary">{{ 'XP.XProject.UpdatedColumn' | translate }}</span>
-                  <time [attr.datetime]="updatedAt">{{ updatedAt | date: 'mediumDate' }}</time>
-                </span>
-              }
+            <div class="flex shrink-0 items-center gap-2">
               @if (facade.tasks().length) {
-                <span>{{
+                <span class="hidden whitespace-nowrap text-sm text-muted-foreground @min-[64rem]/project:block">{{
                   'XP.XProject.ListView.TaskProgress'
                     | translate: { done: completedTaskCount(), total: facade.tasks().length }
                 }}</span>
               }
+              <button
+                #projectDetailsPopover="zPopover"
+                z-button
+                zType="outline"
+                type="button"
+                class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                zPopover
+                [zContent]="projectDetails"
+                zPlacement="bottom"
+                zAlign="end"
+                (zVisibleChange)="projectDetailsOpen.set($event)"
+                [attr.aria-expanded]="projectDetailsOpen()"
+                [attr.aria-controls]="projectDetailsOpen() ? 'project-details-panel' : null"
+                [attr.aria-label]="'XP.XProject.ProjectDetails' | translate"
+                [title]="'XP.XProject.ProjectDetails' | translate"
+                aria-haspopup="dialog"
+              >
+                <z-icon zType="info" class="@min-[40rem]/project:hidden" aria-hidden="true" />
+                <span class="hidden @min-[40rem]/project:inline">{{ 'XP.XProject.ProjectDetails' | translate }}</span>
+                <z-icon zType="chevron-down" class="hidden @min-[40rem]/project:block" aria-hidden="true" />
+              </button>
+              <button
+                z-button
+                zType="outline"
+                type="button"
+                class="shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                [class]="chatPanelOpen() ? 'bg-muted' : ''"
+                [attr.aria-expanded]="chatPanelOpen()"
+                [attr.aria-label]="'XP.XProject.ProjectExperts' | translate"
+                [title]="'XP.XProject.ProjectExperts' | translate"
+                (click)="toggleChatPanel()"
+              >
+                <z-icon zType="users" aria-hidden="true" />
+                <span class="hidden @min-[40rem]/project:inline">{{ 'XP.XProject.ProjectExperts' | translate }}</span>
+              </button>
             </div>
           </div>
           <nav
-            class="flex w-full gap-1 overflow-x-auto px-4 sm:px-6"
+            class="flex w-full gap-1 overflow-x-auto px-3 @min-[48rem]/project:px-5"
             [attr.aria-label]="'XP.XProject.ProjectNavigation' | translate"
           >
             @for (tab of tabs; track tab.path) {
               <a
-                class="whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors hover:text-text-primary"
+                class="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11"
                 [routerLink]="tab.path ? ['/project', id(), tab.path] : ['/project', id()]"
                 queryParamsHandling="preserve"
                 [class]="
                   activeTab() === tab.path
-                    ? 'border-primary-500 text-text-primary font-medium'
-                    : 'border-transparent text-text-secondary'
+                    ? 'border-foreground text-foreground font-medium'
+                    : 'border-transparent text-muted-foreground'
                 "
                 [attr.aria-current]="activeTab() === tab.path ? 'page' : null"
                 >{{ tab.label | translate }}</a
               >
             }
           </nav>
+          <ng-template #projectDetails>
+            <z-popover
+              id="project-details-panel"
+              role="dialog"
+              aria-labelledby="project-details-heading"
+              class="max-h-[calc(100dvh-2rem)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-4"
+              cdkTrapFocus
+              [cdkTrapFocusAutoCapture]="true"
+            >
+              <div class="mb-3 flex items-center justify-between gap-3">
+                <h2 id="project-details-heading" class="text-base font-semibold">
+                  {{ 'XP.XProject.ProjectDetails' | translate }}
+                </h2>
+                <button
+                  z-button
+                  zType="ghost"
+                  zSize="icon"
+                  type="button"
+                  cdkFocusInitial
+                  class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                  [attr.aria-label]="'XP.XProject.Close' | translate"
+                  (click)="projectDetailsPopover.hide()"
+                >
+                  <z-icon zType="close" aria-hidden="true" />
+                </button>
+              </div>
+              <p class="mb-4 break-words text-sm font-medium [overflow-wrap:anywhere]">
+                {{ facade.project()?.name || ('XP.XProject.ProjectFallback' | translate) }}
+              </p>
+              <dl class="space-y-3 text-sm">
+                @if (facade.project()?.owner; as owner) {
+                  <div class="grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] items-center gap-3">
+                    <dt class="text-muted-foreground">{{ 'XP.XProject.ListView.Owner' | translate }}</dt>
+                    <dd class="flex min-w-0 items-center gap-2">
+                      <z-avatar
+                        zSize="sm"
+                        class="shrink-0"
+                        [zSrc]="owner.imageUrl || ''"
+                        [zAlt]="ownerName()"
+                        [zFallback]="ownerName().slice(0, 1)"
+                      />
+                      <span class="break-words [overflow-wrap:anywhere]">{{ ownerName() }}</span>
+                    </dd>
+                  </div>
+                }
+                @if (facade.project()?.settings?.managementMode; as managementMode) {
+                  <div class="grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-3">
+                    <dt class="text-muted-foreground">{{ 'XP.XProject.ProjectMode' | translate }}</dt>
+                    <dd>
+                      {{ 'XP.XProject.' + (managementMode === 'advanced' ? 'AdvancedMode' : 'SimpleMode') | translate }}
+                    </dd>
+                  </div>
+                }
+                @if (facade.project()?.updatedAt; as updatedAt) {
+                  <div class="grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-3">
+                    <dt class="text-muted-foreground">{{ 'XP.XProject.UpdatedColumn' | translate }}</dt>
+                    <dd>
+                      <time [attr.datetime]="updatedAt">{{ updatedAt | date: 'mediumDate' }}</time>
+                    </dd>
+                  </div>
+                }
+                @if (facade.tasks().length) {
+                  <div class="grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-3">
+                    <dt class="text-muted-foreground">{{ 'XP.XProject.PlanProgress' | translate }}</dt>
+                    <dd>
+                      {{
+                        'XP.XProject.ListView.TaskProgress'
+                          | translate: { done: completedTaskCount(), total: facade.tasks().length }
+                      }}
+                    </dd>
+                  </div>
+                }
+              </dl>
+              @if (facade.project()?.description; as description) {
+                <p
+                  class="mt-4 whitespace-pre-wrap break-words border-t border-border pt-3 text-sm text-muted-foreground [overflow-wrap:anywhere]"
+                >
+                  {{ description }}
+                </p>
+              }
+            </z-popover>
+          </ng-template>
         </header>
         <div class="flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch">
           <main class="h-full min-h-0 min-w-0 flex-1 overflow-y-auto"><router-outlet /></main>
@@ -405,6 +483,7 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
     this.#breakpointObserver.observe(['(max-width: 1023px)']).pipe(map((state) => state.matches)),
     { initialValue: false }
   )
+  readonly projectDetailsOpen = signal(false)
   readonly chatPanelOpen = signal(false)
   readonly chatPanelWidth = signal(512)
   readonly chatPanelResizing = signal(false)

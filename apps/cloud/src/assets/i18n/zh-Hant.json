@@ -3003,6 +3003,7 @@
       "ProjectAssistantDefault": "項目交付助理",
       "ProjectAssistantRole": "負責需求拆解、風險識別和驗收準備",
       "ProjectExperts": "項目專家",
+      "ProjectDetails": "項目詳情",
       "ProjectExpertsDescription": "加入項目成員允許使用的數位專家，所有項目專家彼此平行。",
       "ProjectExpertsMembersDescription": "只有已經加入此項目的數位專家才能發起項目對話。",
       "ManageExperts": "管理專家",

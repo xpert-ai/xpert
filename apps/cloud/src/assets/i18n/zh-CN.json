@@ -5304,6 +5304,7 @@
       "ProjectAssistantDefault": "项目交付助理",
       "ProjectAssistantRole": "负责需求拆解、风险识别和验收准备",
       "ProjectExperts": "项目专家",
+      "ProjectDetails": "项目详情",
       "ProjectExpertsDescription": "添加项目成员允许使用的数字专家，所有项目专家彼此平行。",
       "ProjectExpertsMembersDescription": "只有已经加入此项目的数字专家才能发起项目对话。",
       "DefaultProjectAssistant": "默认项目助手",

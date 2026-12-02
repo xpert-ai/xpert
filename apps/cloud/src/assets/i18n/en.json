@@ -6599,6 +6599,7 @@
       "ProjectAssistantDefault": "Project delivery assistant",
       "ProjectAssistantRole": "Handles requirement breakdown, risk detection and acceptance preparation",
       "ProjectExperts": "Project experts",
+      "ProjectDetails": "Project details",
       "ProjectExpertsDescription": "Add the digital experts that project members are allowed to use. All project experts are peers.",
       "ProjectExpertsMembersDescription": "Only experts already added to this project can start a Project conversation.",
       "DefaultProjectAssistant": "Default project assistant",
