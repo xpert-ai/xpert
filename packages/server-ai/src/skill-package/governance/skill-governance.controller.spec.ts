@@ -1,6 +1,8 @@
 import { SkillAssistantDeliveryService } from './skill-assistant-delivery.service'
 import { SKILL_ASSISTANT_ADAPTERS } from './skill-assistant-delivery.adapters'
 import { SkillManagementRuntimeService } from './skill-management-runtime.service'
+import { SkillEngineeringRuntimeService } from './skill-engineering-runtime.service'
+import { StartSkillDeliveryHandler } from './commands/handlers/start-skill-delivery.handler'
 import { SkillRequestService } from './skill-request.service'
 import { SkillRequestController } from './skill-request.controller'
 import { AdoptSkillVersionHandler } from './commands/handlers/adopt-skill-version.handler'
@@ -97,6 +99,8 @@ it('assembles the production governance module with explicit access, source and 
     try {
         await module.init()
         expect(module.get(SkillManagementRuntimeService)).toBeInstanceOf(SkillManagementRuntimeService)
+        expect(module.get(SkillEngineeringRuntimeService)).toBeInstanceOf(SkillEngineeringRuntimeService)
+        expect(module.get(StartSkillDeliveryHandler)).toBeInstanceOf(StartSkillDeliveryHandler)
         expect(module.get(SkillRequestService)).toBeInstanceOf(SkillRequestService)
         expect(module.get(SkillRequestController)).toBeInstanceOf(SkillRequestController)
         expect(module.get(AdoptSkillVersionHandler)).toBeInstanceOf(AdoptSkillVersionHandler)

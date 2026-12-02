@@ -116,6 +116,10 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "skill_delivery_existing_round": "This feedback already has a delivery round. Recover it or explicitly restart a failed Assistant attempt.",
+        "skill_file_not_found": "The declared skill file was not found.",
+        "skill_file_too_large_for_tool": "The skill file exceeds the 128 KiB tool read limit.",
+        "skill_text_file_required": "Only UTF-8 text skill files can be read by this tool.",
         "GitProviderChanged": "The skill source provider changed. Retry with its current version.",
         "GitCapabilityUnavailable": "This repository provider does not support the required Git operation.",
         "GitRepositoryInvalid": "The Git repository configuration or operation input is invalid.",

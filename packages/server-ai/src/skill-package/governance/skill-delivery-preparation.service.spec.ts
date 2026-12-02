@@ -87,6 +87,7 @@ describe('write-once delivery preparation', () => {
         'wrong_feedback',
         'wrong_author_key',
         'submit',
+        'start',
         'stale_attempt',
         'missing_attempt'
     ])('fences %s through the host-bound API', async (scenario) => {
@@ -95,8 +96,8 @@ describe('write-once delivery preparation', () => {
         attempt.mode = 'assistant'
         const phase = ['author', 'wrong_author_key'].includes(scenario)
             ? 'author'
-            : scenario === 'submit'
-              ? 'submit'
+            : scenario === 'submit' || scenario === 'start'
+              ? scenario
               : 'triage'
         authorize.mockResolvedValue({
             handlerRef:

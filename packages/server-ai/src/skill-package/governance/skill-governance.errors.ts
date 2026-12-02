@@ -2,6 +2,13 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { t } from 'i18next'
 
 const errors = {
+    skill_delivery_existing_round: [
+        409,
+        'This feedback already has a delivery round. Recover it or explicitly restart a failed Assistant attempt.'
+    ],
+    skill_file_not_found: [404, 'The declared skill file was not found.'],
+    skill_file_too_large_for_tool: [400, 'The skill file exceeds the 128 KiB tool read limit.'],
+    skill_text_file_required: [400, 'Only UTF-8 text skill files can be read by this tool.'],
     skill_delivery_phase_mismatch: [
         409,
         'This Assistant task cannot perform that action or change a different feedback request.'

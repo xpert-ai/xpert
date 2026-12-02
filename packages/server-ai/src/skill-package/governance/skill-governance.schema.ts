@@ -1,8 +1,15 @@
-import { registerManagedSkillSchema } from '@xpert-ai/contracts'
+import { registerManagedSkillSchema, skillPackagePathSchema } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
 
 export { registerManagedSkillSchema }
 export const managedSkillIdSchema = z.string().uuid()
+export const skillReadFileSchema = z
+    .object({
+        skillId: managedSkillIdSchema,
+        path: skillPackagePathSchema,
+        expectedRevision: z.number().int().positive()
+    })
+    .strict()
 export const managedSkillCatalogSchema = z
     .object({
         page: z.coerce.number().int().min(1).default(1),

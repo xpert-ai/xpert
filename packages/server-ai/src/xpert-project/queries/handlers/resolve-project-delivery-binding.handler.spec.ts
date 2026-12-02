@@ -4,7 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
 import { ProjectAccessRuntimeService } from '../../services/project-access-runtime.service'
 import { ProjectPipelineBindingEntity } from '../../pipeline/persistence/pipeline.entity'
-import { ResolveProjectDeliveryBindingQuery } from '../index'
+import { ResolveProjectDeliveryBindingQuery, ListProjectDeliveryBindingsQuery } from '../index'
 import { QueryHandlers } from './index'
 jest.mock('../../pipeline/runtime/pipeline-command-authority', () => ({ assertPipelineCommandAuthority: jest.fn() }))
 jest.mock('../../services/project-access-runtime.service', () => ({ ProjectAccessRuntimeService: class {} }))
@@ -28,6 +28,7 @@ describe('authorized delivery binding query', () => {
         definition.mockResolvedValue({
             digest: 'same',
             definition: {
+                title: 'Skill delivery',
                 subjectResolverRef: resolverRef,
                 executionAuthority: 'platform',
                 projectTypes: [{ applicationKey: 'app', projectTypeKey: 'engineering' }]
@@ -100,6 +101,61 @@ describe('authorized delivery binding query', () => {
     it('does not inspect bindings after project edit authorization is denied', async () => {
         assertEdit.mockRejectedValue(new Error('forbidden'))
         await expect(select.execute(new ResolveProjectDeliveryBindingQuery(context, resolverRef))).rejects.toThrow(
+            'forbidden'
+        )
+        expect(find).not.toHaveBeenCalled()
+    })
+    it('lists minimal compatible choices without exposing configuration or unrelated pipeline definitions', async () => {
+        find.mockResolvedValue([
+            { id: bindingId, definitionId: 'd1', configuration: { secret: 'private' } },
+            { id: 'unrelated', definitionId: 'd2', configuration: {} },
+            { id: 'plugin-owned', definitionId: 'd3', configuration: {} },
+            { id: 'wrong-project-type', definitionId: 'd4', configuration: {} }
+        ])
+        const compatible = {
+            title: 'Skill delivery',
+            subjectResolverRef: resolverRef,
+            executionAuthority: 'platform',
+            projectTypes: [{ applicationKey: 'app', projectTypeKey: 'engineering' }]
+        }
+        definition.mockImplementation(async (_entity, where) => ({
+            digest: 'a',
+            definition:
+                where.id === 'd2'
+                    ? { ...compatible, subjectResolverRef: 'another-domain' }
+                    : where.id === 'd3'
+                      ? { ...compatible, executionAuthority: 'plugin' }
+                      : where.id === 'd4'
+                        ? { ...compatible, projectTypes: [{ applicationKey: 'other', projectTypeKey: 'other' }] }
+                        : compatible
+        }))
+        expect(await select.execute(new ListProjectDeliveryBindingsQuery(context, resolverRef))).toEqual([
+            { id: bindingId, title: 'Skill delivery' }
+        ])
+        expect(assertEdit).toHaveBeenCalledWith(context)
+    })
+    it('locks Project and rechecks edit access before reading transaction-owned bindings', async () => {
+        const transactionFind = jest.fn().mockImplementation(find)
+        const manager = { query: jest.fn(), findOneOrFail: jest.fn(), getRepository: jest.fn() }
+        manager.getRepository.mockReturnValue({ find: transactionFind, manager: { findOneByOrFail: definition } })
+        await select.execute(
+            new ResolveProjectDeliveryBindingQuery(context, resolverRef, bindingId, undefined, manager as never)
+        )
+        expect(manager.findOneOrFail).toHaveBeenCalledWith(expect.any(Function), {
+            where: {
+                id: context.projectId,
+                tenantId: context.actor.tenantId,
+                organizationId: context.actor.organizationId
+            },
+            lock: { mode: 'pessimistic_write' }
+        })
+        expect(assertEdit).toHaveBeenCalledTimes(2)
+        expect(manager.findOneOrFail.mock.invocationCallOrder[0]).toBeLessThan(assertEdit.mock.invocationCallOrder[1])
+        expect(assertEdit.mock.invocationCallOrder[1]).toBeLessThan(transactionFind.mock.invocationCallOrder[0])
+    })
+    it('does not return discovery data after edit access is denied', async () => {
+        assertEdit.mockRejectedValue(new Error('forbidden'))
+        await expect(select.execute(new ListProjectDeliveryBindingsQuery(context, resolverRef))).rejects.toThrow(
             'forbidden'
         )
         expect(find).not.toHaveBeenCalled()

@@ -43,7 +43,7 @@ export class SkillDeliveryPreparationService {
     async guard(
         manager: EntityManager,
         context: ProjectPipelineContext,
-        phase: 'triage' | 'author' | 'submit',
+        phase: 'triage' | 'author' | 'submit' | 'start',
         skillId: string,
         requestIds: string[],
         authorRequestId?: string

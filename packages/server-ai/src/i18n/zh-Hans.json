@@ -116,6 +116,10 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "skill_delivery_existing_round": "此反馈已有交付轮次。请恢复当前轮次，或明确重新启动失败的 Assistant 轮次。",
+        "skill_file_not_found": "未找到技能清单中的文件。",
+        "skill_file_too_large_for_tool": "技能文件超过工具读取的 128 KiB 限制。",
+        "skill_text_file_required": "此工具只能读取 UTF-8 文本技能文件。",
         "GitProviderChanged": "技能来源提供方已变化，请使用当前版本重试。",
         "GitCapabilityUnavailable": "此仓库提供方不支持所需的 Git 操作。",
         "GitRepositoryInvalid": "Git 仓库配置或操作参数无效。",
