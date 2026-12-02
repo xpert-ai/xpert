@@ -143,7 +143,10 @@ export function TaskName({
     locale: string
 }) {
     return (
-        <div className="flex min-w-0 items-center gap-1" style={{ paddingLeft: Math.min(row.depth, 6) * 16 }}>
+        <div
+            className="flex min-w-0 items-center gap-1"
+            style={{ paddingLeft: `clamp(0px, 100% - 6rem, ${Math.min(row.depth, 6) * 16}px)` }}
+        >
             {row.hasChildren ? (
                 <Button
                     variant="ghost"

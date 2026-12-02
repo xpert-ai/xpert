@@ -1,3 +1,4 @@
+import type { ApprovalProjectRole, ApprovalRule } from './ai/project-pipeline/approval.schema'
 import type { JSONValue } from './core.model'
 import type { AnalyticsBinding, AnalyticsSourceSummary } from './analytics/analytics-query.model'
 import type { AiModelTypeEnum } from './agent'
@@ -110,7 +111,17 @@ export interface ApplicationAnalyticsSetup {
  * versions so existing installations can still resolve their saved selections.
  */
 export type ApplicationSetupField =
+  /** Named organization members for an application-specific responsibility. */
   | { kind: 'members'; key: string; label: I18nObject; optional?: boolean }
+  /** Human decision candidates scoped to this installation and the eventual project. */
+  | {
+      kind: 'approvers'
+      key: string
+      label: I18nObject
+      projectRoles: ApprovalProjectRole[]
+      defaultProjectRoles?: ApprovalProjectRole[]
+    }
+  /** An authorized analytical query binding for the declared provider. */
   | { kind: 'analytics'; key: string; label: I18nObject; providerId: string; requiredNumericFields?: string[] }
 
 /** An organization's saved configuration for one application, keyed by its declared setup fields. */
@@ -119,6 +130,8 @@ export interface OrganizationApplicationSettings {
   revision: number
   members: Record<string, string[]>
   queries: Record<string, AnalyticsBinding>
+  /** Human approval selections keyed by the application’s stable field identifiers. */
+  approvals?: Record<string, ApprovalRule>
 }
 
 /**
@@ -133,6 +146,7 @@ export interface OrganizationApplicationSetupForm {
   }
   settings: OrganizationApplicationSettings
   users: Array<{ id: string; label: string }>
+  groups?: Array<{ id: string; label: string }>
   sources: AnalyticsSourceSummary[]
 }
 

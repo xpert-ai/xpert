@@ -9,6 +9,7 @@ export function pipelineHostCapabilities(): ProjectPipelineHostCapabilities {
             'pipeline.provider_projection': [1],
             'pipeline.provider_actions': [1],
             'pipeline.managed': [1],
+            'pipeline.approval_assignments': [1],
             'pipeline.assistant': [1],
             'pipeline.runtime_binding': [1],
             'pipeline.runtime_workspace': [1],

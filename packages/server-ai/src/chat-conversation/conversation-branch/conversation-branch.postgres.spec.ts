@@ -3,10 +3,8 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Client } from 'pg'
 import { getDefaultTenantId, setDefaultTenantId } from '@xpert-ai/plugin-sdk'
-import { Repository } from 'typeorm'
 import { COPILOT_CHECKPOINT_RETENTION_ENABLED_SETTING } from '@xpert-ai/contracts'
-import { CopilotCheckpoint } from '../../copilot-checkpoint/copilot-checkpoint.entity'
-import { CopilotCheckpointRetentionService } from '../../copilot-checkpoint/retention.service'
+import { buildCandidateBatchSql } from '../../copilot-checkpoint/retention.sql'
 
 // Explicit opt-in, isolated schema; never uses the platform's configured database.
 const connectionString = process.env.CHATKIT_BRANCH_TEST_DATABASE_URL
@@ -25,11 +23,14 @@ postgres('conversation branch PostgreSQL migration and retention', () => {
             CREATE TABLE chat_message (id uuid PRIMARY KEY, "tenantId" text, "organizationId" text,
                 "deletedAt" timestamptz, "createdInThreadId" text, "inputCheckpoint" jsonb);
             CREATE TABLE chat_conversation (id uuid PRIMARY KEY, "createdById" text);
-            CREATE TABLE chat_conversation_thread ("threadId" text, "runControl" jsonb);
+            CREATE TABLE chat_conversation_thread ("threadId" text, "runControl" jsonb, "tenantId" text, "organizationId" text);
             CREATE TABLE copilot_checkpoint (id uuid PRIMARY KEY, thread_id text, checkpoint_ns text,
                 checkpoint_id text, parent_id text, "tenantId" text, "organizationId" text, "createdAt" timestamptz);
+            ALTER TABLE copilot_checkpoint ADD COLUMN type text DEFAULT 'json', ADD COLUMN metadata bytea DEFAULT '{"parents":{}}';
             CREATE TABLE xpert_agent_execution ("threadId" text, "tenantId" text, "organizationId" text, metadata jsonb, status text);
+            ALTER TABLE xpert_agent_execution ADD COLUMN "checkpointNs" text, ADD COLUMN "checkpointId" text;
             CREATE TABLE tenant_setting ("tenantId" uuid, name text, value text);
+            CREATE TABLE copilot_checkpoint_writes ("tenantId" text, "organizationId" text, thread_id text, checkpoint_ns text, checkpoint_id text, "createdAt" timestamptz);
         `)
     })
     afterAll(async () => {
@@ -50,7 +51,7 @@ postgres('conversation branch PostgreSQL migration and retention', () => {
         ).toEqual([{ outputCheckpoint: null, historicalAgentRuns: null }])
     })
 
-    it('retains sealed roots and all ancestors while collecting unrelated expired checkpoints', async () => {
+    it('retains sealed roots and namespace heads while collecting expired intermediate steps', async () => {
         await client.query('INSERT INTO tenant_setting VALUES ($1, $2, $3)', [
             defaultTenantId,
             COPILOT_CHECKPOINT_RETENTION_ENABLED_SETTING,
@@ -60,6 +61,7 @@ postgres('conversation branch PostgreSQL migration and retention', () => {
             ancestor: randomUUID(),
             sealed: randomUUID(),
             future: randomUUID(),
+            zHead: randomUUID(),
             otherOrg: randomUUID(),
             child: randomUUID()
         }
@@ -85,17 +87,19 @@ postgres('conversation branch PostgreSQL migration and retention', () => {
                     agentRuns: { version: 1, runs: [] },
                     checkpoints: [
                         { threadId: 'thread', checkpointNs: '', checkpointId: 'sealed' },
-                        { threadId: 'thread', checkpointNs: 'subgraph', checkpointId: 'child' },
-                        { threadId: 'thread', checkpointNs: '', checkpointId: 'otherOrg' }
+                        { threadId: 'thread', checkpointNs: 'subgraph', checkpointId: 'child' }
                     ]
                 }
             ]
         )
-        const query = jest.fn().mockResolvedValue([])
-        await new CopilotCheckpointRetentionService({
-            manager: { query }
-        } as unknown as Repository<CopilotCheckpoint>).execute()
-        const candidates = await client.query(query.mock.calls[0][0], query.mock.calls[0][1])
-        expect(candidates.rows.map((row: { id: string }) => row.id).sort()).toEqual([ids.future, ids.otherOrg].sort())
+        const candidates = await client.query(buildCandidateBatchSql(), [
+            COPILOT_CHECKPOINT_RETENTION_ENABLED_SETTING,
+            'copilotCheckpointRetentionDays',
+            5,
+            3650,
+            1000,
+            defaultTenantId
+        ])
+        expect(candidates.rows.map((row: { id: string }) => row.id).sort()).toEqual([ids.ancestor, ids.future].sort())
     })
 })

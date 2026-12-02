@@ -1,5 +1,7 @@
 import { OperationActions } from './operation-actions'
 import type { ApprovalStep } from './approval-steps'
+import { ApprovalResult, type NodeDetailTab } from './approval-result'
+import { NodeStateLabel } from './node-state-label'
 import { pipelineExecutions } from './executions'
 import { executionSummary, executionDuration, formatExecutionDuration } from '../execution-summary'
 import { attemptTimes, isRunning } from '../model'
@@ -26,7 +28,7 @@ import {
     TabsContent
 } from '@xpert-ai/shadcn-ui'
 import type { Graph, Node } from '../bridge'
-import { openTaskExecution } from '../execution-navigation'
+import { openTaskExecution, pipelineReturnPosition } from '../execution-navigation'
 import type { PipelineGraph, PipelineNode } from './bridge'
 import type { PipelineTexts } from './i18n'
 import { NodePresentation } from './node-presentation'
@@ -43,6 +45,7 @@ export function PipelineNodeDialog({
     locale,
     approvalSteps,
     openNode,
+    initialTab = 'overview',
     projectId,
     t,
     reload,
@@ -53,7 +56,8 @@ export function PipelineNodeDialog({
     graph: PipelineGraph
     node: PipelineNode
     approvalSteps?: ApprovalStep[]
-    openNode?: (id: string) => void
+    openNode?: (id: string, tab?: NodeDetailTab) => void
+    initialTab?: NodeDetailTab
     locale: string
     projectId?: string
     t: PipelineTexts
@@ -66,6 +70,16 @@ export function PipelineNodeDialog({
     const tasks = graph.tasks.tasks.filter((task) => node.taskIds.includes(task.id))
     const attempts = pipelineExecutions(graph, [node])
     const focusedEntry = graph.instance.authority === 'provider' || graph.nodeWorkbench
+    const attention =
+        !graph.historical && graph.instance.authority === 'platform'
+            ? graph.attentions.find(
+                  (item) =>
+                      item.nodeInstanceId === node.id &&
+                      item.kind === 'human' &&
+                      item.source !== 'provider_action' &&
+                      item.state === 'open'
+              )
+            : undefined
     const taskTexts = texts(locale)
     const observedAt =
         graph.historical && !graph.executionAttribution ? (graph.snapshotAt ? Date.parse(graph.snapshotAt) : NaN) : now
@@ -85,7 +99,7 @@ export function PipelineNodeDialog({
                         {graph.round.sequence}
                     </DialogDescription>
                 </DialogHeader>
-                <Tabs defaultValue="overview" className="min-h-0 overflow-hidden">
+                <Tabs defaultValue={initialTab} className="min-h-0 overflow-hidden">
                     <div className="shrink-0 overflow-x-auto">
                         <TabsList aria-label={t.nodeDetailsTabs}>
                             {[
@@ -102,41 +116,34 @@ export function PipelineNodeDialog({
                     </div>
                     <div className="min-h-0 overflow-y-auto overscroll-contain">
                         <TabsContent value="overview" forceMount className="space-y-5 data-[state=inactive]:hidden">
+                            {attention && (
+                                <PipelineAttention
+                                    key={`${attention.id}:${attention.revision}:${attention.generation}`}
+                                    graph={graph}
+                                    node={node}
+                                    attention={attention}
+                                    t={t}
+                                    reload={reload}
+                                />
+                            )}
+                            {!!approvalSteps?.length && (
+                                <ApprovalResult steps={approvalSteps} t={t} openNode={openNode} />
+                            )}
                             <section aria-label={t.basicInformation}>
                                 <h3 className="mb-4 text-sm font-semibold">{t.basicInformation}</h3>
                                 <dl className="grid grid-cols-2 gap-x-6 gap-y-5 text-sm sm:gap-x-10">
                                     {(['lifecycle', 'runtime', 'readiness', 'applicability'] as const).map((key) => (
                                         <div key={key} className="min-w-0 even:border-l even:pl-6 sm:even:pl-8">
                                             <dt className="mb-1.5 text-xs text-muted-foreground">{t[key]}</dt>
-                                            <dd className="break-words">{t[node.projection.state[key]]}</dd>
+                                            <dd className="break-words">
+                                                <NodeStateLabel value={node.projection.state[key]}>
+                                                    {t[node.projection.state[key]]}
+                                                </NodeStateLabel>
+                                            </dd>
                                         </div>
                                     ))}
                                 </dl>
                             </section>
-                            {!!approvalSteps?.length && (
-                                <section aria-label={t.approvalSteps} className="space-y-2">
-                                    <h3 className="text-sm font-semibold">{t.approvalSteps}</h3>
-                                    {approvalSteps.map(({ node: step, outcomes, destination }) => (
-                                        <div
-                                            key={step.id}
-                                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
-                                        >
-                                            <div>
-                                                <p>
-                                                    {outcomes.join(' / ')} → {destination.projection.title}
-                                                </p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {t[step.projection.state.applicability]} ·{' '}
-                                                    {t[step.projection.state.runtime]}
-                                                </p>
-                                            </div>
-                                            <Button size="sm" variant="outline" onClick={() => openNode?.(step.id)}>
-                                                {step.projection.title}
-                                            </Button>
-                                        </div>
-                                    ))}
-                                </section>
-                            )}
                             <NodePresentation node={node} locale={locale} t={t} />
                             {graph.instance.authority === 'platform' && !graph.historical && (
                                 <OperationActions
@@ -148,13 +155,6 @@ export function PipelineNodeDialog({
                                     reload={reload}
                                 />
                             )}
-                            <PipelineAttention
-                                key={`attention:${node.id}`}
-                                graph={graph}
-                                node={node}
-                                t={t}
-                                reload={reload}
-                            />
                             <PipelineLifecycle graph={graph} nodeId={node.id} t={t} reload={reload} />
                             {graph.instance.authority === 'provider' && !graph.historical && (
                                 <ProviderActions
@@ -200,7 +200,11 @@ export function PipelineNodeDialog({
                                         <dl className="grid grid-cols-2 gap-3">
                                             <div>
                                                 <dt className="text-xs text-muted-foreground">{t.freshness}</dt>
-                                                <dd>{t[node.projection.state.freshness]}</dd>
+                                                <dd>
+                                                    <NodeStateLabel value={node.projection.state.freshness}>
+                                                        {t[node.projection.state.freshness]}
+                                                    </NodeStateLabel>
+                                                </dd>
                                             </div>
                                             <div>
                                                 <dt className="text-xs text-muted-foreground">{t.details}</dt>
@@ -254,9 +258,12 @@ export function PipelineNodeDialog({
                                                 className="shrink-0"
                                                 disabled={!attempt.invocationId && !attempt.agentExecutionId}
                                                 onClick={() =>
-                                                    void openTaskExecution(attempt.id, t.navigationError).catch(() =>
-                                                        setError(t.navigationError)
-                                                    )
+                                                    void openTaskExecution(
+                                                        attempt.id,
+                                                        t.navigationError,
+                                                        'execution',
+                                                        pipelineReturnPosition(graph, attempt.id, node.id, true)
+                                                    ).catch(() => setError(t.navigationError))
                                                 }
                                             >
                                                 {t.openExecution}

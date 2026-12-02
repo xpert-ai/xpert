@@ -170,6 +170,12 @@ export interface AnalyticsQueryProvider {
   /** Explicit source authority to disclose this binding's results to a group.
    * Read access alone is insufficient. Unsupported providers must remain view-only. */
   authorizeGroupSharing?(binding: AnalyticsBinding, context: AnalyticsProviderContext): Promise<void>
+  /** Authorize disclosure of this exact published query to transferable token holders.
+   * This is a separate audience from a group. Read or group-sharing permission
+   * never implies this permission; omission rejects token query shares.
+   * Return a non-secret sourceVersion when connection/configuration changes must
+   * invalidate earlier consent. Data row changes need not change this revision. */
+  authorizeTokenSharing?(binding: AnalyticsBinding, context: AnalyticsProviderContext): Promise<void | { sourceVersion: string }>
   /** Validate and normalize immutable configuration at publication. */
   validateConfiguration?(
     options: Record<string, JSONValue>,

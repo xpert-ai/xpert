@@ -22,7 +22,7 @@ import { PublishedXpertAccessService } from '../xpert'
 import { CopilotGetOneQuery } from '../copilot'
 import { CopilotCheckLimitCommand, CopilotModelUsageRecordCommand } from '../copilot-user'
 import { RealtimeVoiceSession, RealtimeVoiceTurn } from './voice.entity'
-import { VoiceScope, voiceFeatureSchema, voiceScopeSchema } from './voice.schema'
+import { VOICE_STREAM_PATH, VoiceScope, voiceFeatureSchema, voiceScopeSchema } from './voice.schema'
 import { withVoiceScope } from './voice-context'
 import { persistCallEnded } from './voice-call-history'
 import { voiceAssistantContext, VoiceContextTurn } from './voice-assistant-context'
@@ -124,7 +124,7 @@ export class VoiceSessionService {
             sessionId,
             conversationId,
             ticket,
-            path: '/api/ai/voice/stream',
+            path: VOICE_STREAM_PATH,
             inputSampleRate: 16000,
             outputSampleRate: 24000,
             expiresAt: new Date(Date.now() + TICKET_SECONDS * 1000).toISOString()

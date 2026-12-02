@@ -17,6 +17,10 @@ Project read access does not grant access to every member's conversation or exec
 
 ## Diagnostics
 
+Assistant launch preparation failures retain a stable error code on the original execution. A missing durable dispatch marker proves that no native launch occurred. Recovery may settle that attempt as failed and authorize a technical retry in the same business round. A failure after that marker remains uncertain and must be inspected without replay. Logs include the handler, attempt, phase, machine code and stack locations, excluding raw error messages and provider bodies.
+
+Authorized Project owners and managers receive workbench notifications for recoverable failures and current unknown outcomes. Unknown outcomes link to inspection without granting retry or approval. Notifications close when the condition resolves or the run is superseded. Business decision notifications remain separate.
+
 | Symptom                                          | Check                                                                                                  |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
 | Tasks exist but a node has no dots               | Persisted node, round and Task Execution ownership; never infer from Task or Assistant                 |

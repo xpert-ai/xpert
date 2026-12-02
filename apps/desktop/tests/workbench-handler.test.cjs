@@ -530,3 +530,60 @@ test('project pipelines use the app project host and never fall through to the b
   assert.equal(internal, 1)
   assert.equal(external, 0)
 })
+
+test('cross-thread execution carries the authorized source view and its round through ChatKit normalization', async () => {
+  const { service } = fixture()
+  const positions = []
+  const handler = createHandler(service, (_, view) => positions.push(view), undefined, {
+    assistantId: () => 'assistant-A'
+  })
+  const focus = {
+    pipelineInstanceId: '00000000-0000-4000-8000-000000000001',
+    pipelineRoundId: '00000000-0000-4000-8000-000000000002',
+    pipelineNodeId: '00000000-0000-4000-8000-000000000003',
+    pipelineReturn: 'canvas',
+    pipelineScale: 0.8,
+    scrollLeft: 130,
+    configure: true
+  }
+  const result = await handler({
+    ...navigation({
+      target: 'assistant.conversation',
+      conversationId: 'conversation-B',
+      executionId: 'execution',
+      query: { parameters: focus }
+    }),
+    hostId: 'assistant-A',
+    viewKey: 'platform.project-tasks__timeline'
+  })
+  assert.equal(result.success, true)
+  assert.equal(positions[0].assistantId, 'assistant-A')
+  assert.equal(positions[0].projectId, 'project-B')
+  assert.equal(positions[0].parameters.pipelineRoundId, focus.pipelineRoundId)
+  assert.equal(positions[0].parameters.scrollLeft, 130)
+  assert.equal(positions[0].parameters.configure, undefined)
+  assert.equal(positions[0].restoreLayout, true)
+})
+
+test('only the active project tasks view can update a history viewport', async () => {
+  const { service } = fixture()
+  const updates = []
+  const handler = createHandler(service, () => {}, undefined, {
+    assistantId: () => 'assistant-A',
+    updateHistory: (id, fields) => updates.push([id, fields])
+  })
+  const request = {
+    hostType: 'agent',
+    hostId: 'assistant-A',
+    viewKey: 'platform.project-tasks__timeline',
+    commandKey: 'project.pipeline.history.update',
+    payload: {
+      visit: '3',
+      parameters: { pipelineScale: 0.75, scrollLeft: 180, onlyBlocked: 'invalid', projectId: 'other' }
+    }
+  }
+  assert.equal((await handler({ ...request, hostId: 'assistant-B' })).success, false)
+  assert.equal((await handler({ ...request, viewKey: 'other' })).success, false)
+  assert.equal((await handler(request)).success, true)
+  assert.deepEqual(JSON.parse(JSON.stringify(updates)), [['3', { pipelineScale: 0.75, scrollLeft: 180 }]])
+})

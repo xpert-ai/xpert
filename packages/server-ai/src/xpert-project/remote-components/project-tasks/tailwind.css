@@ -1,5 +1,6 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
 @source "./src/**/*.{ts,tsx}";
+@custom-variant compact (&:where([data-xui-density='compact'] *));
 html,
 body,
 #root {

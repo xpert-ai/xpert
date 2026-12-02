@@ -8,14 +8,6 @@ import { CopilotCheckpointWritesService } from './writes/writes.service'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import type { PendingWrite } from '@langchain/langgraph-checkpoint'
 
-jest.mock('@xpert-ai/server-core', () => ({
-    TenantOrganizationBaseEntity: class {},
-    TenantOrganizationAwareCrudService: class {
-        constructor(public repository: object) {}
-    },
-    RequestContext: { currentTenantId: () => 'test-tenant', getOrganizationId: () => 'test-org' }
-}))
-
 function repository<T extends object>() {
     const rows: T[] = []
     return {

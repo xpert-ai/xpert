@@ -70,14 +70,18 @@ function App() {
         [updatedAt, setUpdatedAt] = useState<string | null>(null)
     const [view, setView] = useState<View>('gantt'),
         [timelineGrouping, setTimelineGrouping] = useState<Grouping>('hierarchy'),
-        [tableGrouping, setTableGrouping] = useState<Grouping>('none')
-    const grouping = view === 'all' ? tableGrouping : timelineGrouping
-    const setGrouping = view === 'all' ? setTableGrouping : setTimelineGrouping
+        [tableGrouping, setTableGrouping] = useState<Grouping>('none'),
+        [treeGrouping, setTreeGrouping] = useState<Grouping>('hierarchy')
+    const grouping = view === 'all' ? tableGrouping : view === 'tree' ? treeGrouping : timelineGrouping
+    const setGrouping = view === 'all' ? setTableGrouping : view === 'tree' ? setTreeGrouping : setTimelineGrouping
     const [filters, setFilters] = useState(initialFilters),
         [sort, setSort] = useState<Sort>('source')
     const [fields, setFields] = useState<Fields>({ status: true, assignee: true, attempts: true, dates: true })
-    const [collapsed, setCollapsed] = useState(new Set<string>()),
-        [selected, setSelected] = useState<string | null>(null)
+    const hierarchyCollapse = useState(() => new Set<string>())
+    const stageCollapse = useState(() => new Set<string>())
+    const groupedByStage = view !== 'board' && grouping === 'pipelineStage'
+    const [collapsed, setCollapsed] = groupedByStage ? stageCollapse : hierarchyCollapse
+    const [selected, setSelected] = useState<string | null>(null)
     const [dirty, setDirty] = useState(false),
         [nextSelection, setNextSelection] = useState<{ id: string | null } | null>(null)
     const [now, setNow] = useState(Date.now())
@@ -183,10 +187,9 @@ function App() {
         setGraph(graph)
         setUpdatedAt(new Date().toISOString())
     }
-    const effectiveGrouping = view === 'tree' ? 'hierarchy' : grouping
     const rows = useMemo(
-        () => buildRows(graph?.tasks ?? [], filters, effectiveGrouping, collapsed, sort),
-        [graph, filters, effectiveGrouping, collapsed, sort]
+        () => buildRows(graph?.tasks ?? [], filters, grouping, collapsed, sort),
+        [graph, filters, grouping, collapsed, sort]
     )
     const matches = useMemo(() => filteredTasks(graph?.tasks ?? [], filters, sort), [graph, filters, sort])
     const forecast = useMemo(() => {
@@ -239,14 +242,24 @@ function App() {
             tasks={graph?.tasks ?? []}
             view={view}
             filters={filters}
-            setFilters={setFilters}
+            setFilters={(next) => {
+                setFilters(next)
+                if (groupedByStage) setCollapsed(new Set())
+            }}
             grouping={grouping}
             setGrouping={setGrouping}
             sort={sort}
             setSort={setSort}
             fields={fields}
             setFields={setFields}
-            collapseAll={() => setCollapsed(new Set(graph?.tasks.map((task) => task.id)))}
+            collapseAll={() => {
+                if (!groupedByStage) {
+                    setCollapsed(new Set(graph?.tasks.map((task) => task.id)))
+                    return
+                }
+                const expanded = buildRows(graph?.tasks ?? [], filters, grouping, new Set(), sort)
+                setCollapsed(new Set(expanded.map((row) => (row.type === 'group' ? row.id : row.task.id))))
+            }}
             expandAll={() => setCollapsed(new Set())}
             timeline={timeline}
         />
@@ -382,7 +395,7 @@ function App() {
                                     t={t}
                                     locale={locale}
                                     fields={fields}
-                                    grouping={effectiveGrouping}
+                                    grouping={grouping}
                                     columns={columns}
                                     onError={setError}
                                     renderToolbar={toolbar}
@@ -418,7 +431,7 @@ function App() {
                                     t={t}
                                     locale={locale}
                                     fields={fields}
-                                    grouping={effectiveGrouping}
+                                    grouping={grouping}
                                     columns={columns}
                                     onError={setError}
                                 />

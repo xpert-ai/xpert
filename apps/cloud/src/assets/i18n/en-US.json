@@ -1088,6 +1088,15 @@
       },
       "Application": {
         "OrganizationSetup": {
+          "userIds": "Organization members",
+          "groupIds": "Organization groups",
+          "projectRoles": "Project roles",
+          "owner": "Project owner",
+          "manager": "Project manager",
+          "editor": "Project editor",
+          "UnavailableApprover": "Unavailable selection — remove to continue",
+          "ChooseApprovers": "Select approvers",
+          "ResolveApprovers": "Group members and project roles are resolved when approval is due.",
           "EmptySources": "No shared source is available. Publish an analytics definition for this provider with organization visibility, then reopen this form.",
           "Title": "Organization settings",
           "Complete": "Configure organization settings",

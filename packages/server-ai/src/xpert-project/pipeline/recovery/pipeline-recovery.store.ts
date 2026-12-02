@@ -26,6 +26,7 @@ import { lockManagedProject, managedAudit } from '../runtime/pipeline-transactio
 import { ProjectPipelineCoordinatorService } from '../runtime/pipeline-coordinator.service'
 import { ProjectPipelineOperationObserverService } from '../runtime/pipeline-operation-observer.service'
 import { assertPipelineDispatchEnabled } from '../runtime/pipeline-dispatch-policy'
+import { pipelineRunTimedOut } from '../runtime/pipeline-run-timeout'
 import {
     recoveryEventId,
     recoveryRecordSchema,
@@ -84,7 +85,7 @@ export class ProjectPipelineRecoveryStore {
             throw pipelineProjectionConflict('RECOVERY_STATE_CONFLICT')
         if (
             !run.bindingSnapshot?.limits ||
-            Date.now() - run.createdAt.getTime() >= run.bindingSnapshot.limits.runTimeoutMinutes * 60_000
+            pipelineRunTimedOut(run.createdAt, new Date(), run.bindingSnapshot.limits.runTimeoutMinutes)
         )
             throw pipelineProjectionConflict('RUN_TIME_LIMIT_EXCEEDED')
         await assertRecoveryQuiescent(manager, c, row)

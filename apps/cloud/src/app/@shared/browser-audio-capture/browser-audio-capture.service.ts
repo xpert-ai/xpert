@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 // Recording belongs to the initiating identity and View. Never send queued audio under a new account/scope.
 import { Dialog } from '@angular/cdk/dialog'
 import { Injectable, NgZone, inject } from '@angular/core'
@@ -208,7 +209,7 @@ export class BrowserAudioCaptureService {
       if (!devices) throw new Error('cancelled')
       if (starting.controller.signal.aborted || starting.identity !== this.identity()) throw new Error('scope_changed')
       const capture: Session = {
-        id: crypto.randomUUID(),
+        id: createSecureUuid(),
         context,
         identity: starting.identity,
         delivery,

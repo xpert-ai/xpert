@@ -1510,6 +1510,15 @@
       },
       "Application": {
         "OrganizationSetup": {
+          "userIds": "组织成员",
+          "groupIds": "组织用户组",
+          "projectRoles": "项目角色",
+          "owner": "项目所有者",
+          "manager": "项目管理员",
+          "editor": "项目编辑者",
+          "UnavailableApprover": "此选项已失效，请移除",
+          "ChooseApprovers": "选择审批人",
+          "ResolveApprovers": "到达审批节点时，按当时的组成员和项目角色确定收件人。",
           "EmptySources": "暂无可用的共享数据源。请先发布此提供方的分析定义，将可见性设为组织，再重新打开表单。",
           "Title": "组织业务配置",
           "Complete": "补全组织配置",

@@ -16,6 +16,11 @@ function logRequest(req: object, res?: object): string {
 }
 
 describe('HTTP credential log redaction', () => {
+	it('redacts durable Artifact credentials without modifying the live header', () => {
+		const req = { headers: { 'x-artifact-token': 'durable-secret' }, url: '/api/artifacts/token-view/non-secret-slug' }
+		expect(logRequest(req)).not.toContain('durable-secret')
+		expect(req.headers['x-artifact-token']).toBe('durable-secret')
+	})
 	it('redacts response session cookies without changing the outgoing headers', () => {
 		const res = {
 			headers: { 'set-cookie': ['session=fake-session; HttpOnly'], 'content-type': 'application/json' }

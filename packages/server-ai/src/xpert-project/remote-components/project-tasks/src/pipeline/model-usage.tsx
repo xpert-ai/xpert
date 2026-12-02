@@ -57,9 +57,13 @@ export function PipelineModelUsage({
                                         key={JSON.stringify([group.provider, group.model])}
                                         className="border-b last:border-0"
                                     >
-                                        <td className="py-2">
-                                            {group.model}
-                                            <p className="text-muted-foreground">{group.provider}</p>
+                                        <td className="max-w-64 py-2 pr-2">
+                                            <p className="truncate" title={group.model}>
+                                                {group.model}
+                                            </p>
+                                            <p className="truncate text-muted-foreground" title={group.provider}>
+                                                {group.provider}
+                                            </p>
                                         </td>
                                         <td className="p-2 text-right tabular-nums">{group.calls}</td>
                                         <td className="py-2 text-right tabular-nums">{metric(group.totalTokens)}</td>

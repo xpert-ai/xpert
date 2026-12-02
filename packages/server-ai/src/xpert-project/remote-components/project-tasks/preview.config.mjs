@@ -219,6 +219,8 @@ export default {
     async handleRequest(message, { state }) {
         if (message.type === 'requestData') return { data: { item: state.graph } }
         if (message.type === 'executeAction') {
+            if (message.actionKey === 'pipeline-operation-actions')
+                return { data: { success: true, data: { operationId: null, messages: [], items: [] } } }
             if (message.actionKey === 'pipeline-catalog') return { data: { success: true, data: state.catalog } }
             if (message.actionKey === 'pipeline-configurations')
                 return { data: { success: true, data: { items: state.bindings, next: null } } }

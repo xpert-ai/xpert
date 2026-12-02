@@ -7,4 +7,5 @@ import { XpertProjectBaseEntity } from '../entities/project.base'
 export class XpertProjectConfiguration extends XpertProjectBaseEntity {
     @Column({ type: 'jsonb', default: {} }) values: ProjectConfigurationValues
     @Column({ type: 'int', default: 0 }) revision: number
+    @Column({ type: 'uuid', nullable: true }) pendingConfirmationId?: string | null
 }

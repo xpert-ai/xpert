@@ -43,6 +43,21 @@ function codes(input: unknown) {
 }
 
 describe('Project Pipeline public configuration', () => {
+  it('accepts platform bindings without a deadline and preserves explicit time limits', () => {
+    const config = managed()
+    const limits = config.binding.limits!
+    delete limits.runTimeoutMinutes
+    expect(projectPipelineConfigurationSchema.parse(config).binding.limits).not.toHaveProperty('runTimeoutMinutes')
+    for (const runTimeoutMinutes of [1, 240, 43200, 43201, 64800, Number.MAX_SAFE_INTEGER]) {
+      expect(codes({ ...config, binding: { ...config.binding, limits: { ...limits, runTimeoutMinutes } } })).toEqual([])
+    }
+    for (const runTimeoutMinutes of [0, -1, 1.5, null, Number.MAX_SAFE_INTEGER + 1, Infinity, NaN]) {
+      expect(
+        codes({ ...config, binding: { ...config.binding, limits: { ...limits, runTimeoutMinutes } } })
+      ).not.toEqual([])
+    }
+  })
+
   it('requires explicit native budget protocol and rejects arbitrary counters or hard-cost claims', () => {
     const config = managed()
     const budget = { maxCalls: 3, maxTokens: 10000, reservationTokens: 1000 }
@@ -67,6 +82,26 @@ describe('Project Pipeline public configuration', () => {
   })
   it.each(['bom', 'code-review'])('validates the canonical %s plan configuration', (name) => {
     expect(example(name).schemaVersion).toBe(1)
+  })
+
+  it('accepts nonempty assignments only on human role bindings in platform-managed pipelines', () => {
+    const config = managed()
+    const human = Object.values(config.binding.roleBindings).find((role) => role.kind === 'human')!
+    human.approval = { projectRoles: ['manager'] }
+    expect(codes(config)).toEqual([])
+    human.approval = {}
+    expect(codes(config)).toContain('EMPTY_APPROVAL_RULE')
+    delete human.approval
+    config.binding.roleBindings['owner'] = {
+      kind: 'assistant',
+      selectionKey: 'assistant',
+      approval: { projectRoles: ['manager'] }
+    }
+    expect(codes(config)).toContain('HUMAN_BINDING_REQUIRED')
+
+    const provider = example('bom')
+    provider.binding.roleBindings['approver'].approval = { projectRoles: ['owner'] }
+    expect(codes(provider)).toContain('PROVIDER_CONTROLS_EXECUTION')
   })
 
   it('never accepts proposal-only metadata or embedded executable source as configuration', () => {
@@ -138,7 +173,22 @@ describe('Project Pipeline public configuration', () => {
     ).toContain('EXECUTOR_BINDING_MISSING_OR_WRONG_LANE')
   })
 
-  it('pins the binding to an exact template version and requires bounded execution', () => {
+  it('allows an omitted round ceiling and validates explicit ceilings', () => {
+    const config = managed()
+    const policy = config.template.roundPolicy
+    delete policy.maxRounds
+    expect(projectPipelineDefinitionSchema.parse(config.template)).not.toHaveProperty('roundPolicy.maxRounds')
+    for (const maxRounds of [1, 10, 100]) {
+      expect(codes({ ...config, template: { ...config.template, roundPolicy: { ...policy, maxRounds } } })).toEqual([])
+    }
+    for (const maxRounds of [0, -1, 1.5, 101, null]) {
+      expect(codes({ ...config, template: { ...config.template, roundPolicy: { ...policy, maxRounds } } })).not.toEqual(
+        []
+      )
+    }
+  })
+
+  it('pins the binding to an exact template version and requires platform execution limits', () => {
     const config = managed()
     expect(codes({ ...config, binding: { ...config.binding, templateRef: 'example.other@1' } })).toContain(
       'TEMPLATE_VERSION_MISMATCH'
@@ -146,12 +196,6 @@ describe('Project Pipeline public configuration', () => {
     expect(codes({ ...config, binding: { ...config.binding, limits: undefined } })).toContain(
       'EXECUTION_LIMITS_REQUIRED'
     )
-    expect(
-      codes({
-        ...config,
-        template: { ...config.template, roundPolicy: { ...config.template.roundPolicy, maxRounds: 0 } }
-      })
-    ).not.toEqual([])
   })
 
   it('rejects duplicate keys, missing destinations, unreachable nodes and cycles', () => {

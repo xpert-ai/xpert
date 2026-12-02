@@ -11,6 +11,7 @@
     "baseUrl": "../../../../..",
     "paths": {
       "@xpert-ai/contracts": ["packages/contracts/src/index.ts"],
+      "@xpert-ai/plugin-sdk/browser": ["packages/plugin-sdk/src/browser.ts"],
       "lucide-react": ["packages/shadcn-ui/node_modules/lucide-react"],
       "@xpert-ai/shadcn-ui": ["packages/shadcn-ui/src/index.ts"],
       "@/*": ["packages/shadcn-ui/src/*"]

@@ -16,7 +16,8 @@ export function ExecutionIndicators({
     onError,
     variant = 'inline',
     className,
-    taskTitles
+    taskTitles,
+    returnPosition
 }: {
     title: string
     attempts: Attempt[]
@@ -25,13 +26,14 @@ export function ExecutionIndicators({
     onError: (message: string) => void
     variant?: 'inline' | 'card'
     className?: string
+    returnPosition?: (attempt: Attempt) => Parameters<typeof openTaskExecution>[3]
     taskTitles?: ReadonlyMap<string, string>
 }) {
     const [busy, setBusy] = useState<string | null>(null)
     const open = async (attempt: Attempt) => {
         setBusy(attempt.id)
         try {
-            await openTaskExecution(attempt.id, t.openFailed)
+            await openTaskExecution(attempt.id, t.openFailed, 'execution', returnPosition?.(attempt))
         } catch (error) {
             onError(error instanceof Error ? error.message : t.error)
         } finally {

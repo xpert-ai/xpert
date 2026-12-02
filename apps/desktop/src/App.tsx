@@ -29,6 +29,8 @@ import { BosiOnboarding } from './bosi/BosiOnboarding'
 import { useBosiEntry } from './bosi/useBosiEntry'
 import { notifyEmbeddedAppActivation, subscribeAppActivation } from './app-activation'
 
+import { emptyHistory, updatePosition, visit, type ChatPosition, type WindowHistory } from './window-history'
+
 export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => void }) {
   useEffect(() => subscribeAppActivation(() => notifyEmbeddedAppActivation()), [])
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null)
@@ -48,6 +50,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const [initialThread, setInitialThread] = useState<string | null>(null)
   const [notice, setNotice] = useState<ConversationNotice>()
   const [selectionVersion, setSelectionVersion] = useState(0)
+  const selectionRef = useRef(selectionVersion)
+  selectionRef.current = selectionVersion
   const [onboardingDismissed, setOnboardingDismissed] = useState(false)
   const [bosiVisit, setBosiVisit] = useState(0)
   const [initialWorkbench, setInitialWorkbench] = useState<DesktopWorkbenchTarget | null>(null)
@@ -55,7 +59,17 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const entryBotRef = useRef(entryBot)
   entryBotRef.current = entryBot
   const runtimeScope = useRef<WorkbenchRuntimeScope | null>(null)
-  const selectBot = (id: string, threadId: string | null = null) => {
+  const [history, setHistory] = useState(emptyHistory)
+  const historyRef = useRef(history)
+  const writeHistory = (next: WindowHistory) => {
+    historyRef.current = next
+    setHistory(next)
+  }
+  const currentPosition = () => historyRef.current.entries[historyRef.current.index]
+  const [authority, setAuthority] = useState<DesktopWorkbenchTarget>()
+  const selectBot = (id: string, threadId: string | null = null, destinationWorkspace = workspaceId) => {
+    writeHistory(visit(historyRef.current, { botId: id, threadId, workspaceId: destinationWorkspace }))
+    setAuthority(undefined)
     setEntryBot(null)
     setInitialWorkbench(null)
     setInboxScope(null)
@@ -71,6 +85,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     rememberSession({ botId: id, threadId })
   }
   const selectGroup = (id: string) => {
+    writeHistory(visit(historyRef.current, { groupId: id, workspaceId }))
+    setAuthority(undefined)
     setEntryBot(null)
     setInboxScope(null)
     navigationVersion.current++
@@ -222,6 +238,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setEntryBot(null)
     setInboxScope(null)
     setWorkspaceId(id)
+    const current = currentPosition()
+    if (current && 'botId' in current && !entryBot)
+      writeHistory(updatePosition(historyRef.current, { ...current, workspaceId: id }))
+    setAuthority(undefined)
     navigationVersion.current++
   }
   useEffect(() => {
@@ -249,7 +269,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setCreateGroup(false)
     setWorkspaceId('')
     if (entryBot || selectedGroup || selected !== botId || (notice?.threadId ?? initialThread) !== threadId)
-      selectBot(botId, threadId)
+      selectBot(botId, threadId, '')
   }
   useEffect(() => {
     if (!navigationReady || !state?.profile?.organizationId) return
@@ -270,7 +290,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
       selected !== target.id ||
       (target.threadId && (notice?.threadId ?? initialThread) !== target.threadId)
     ) {
-      selectBot(target.id, target.threadId)
+      selectBot(target.id, target.threadId, '')
     } else {
       setInboxScope(null)
     }
@@ -336,6 +356,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
               restored &&
               items.some((item) => item.id === restored.botId)
             ) {
+              writeHistory(visit(historyRef.current, { ...restored, workspaceId: '' }))
               selectedRef.current = restored.botId
               setSelected(restored.botId)
               setInitialThread(restored.threadId)
@@ -346,6 +367,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
           }
           if (!page?.next && !entryBotRef.current && !items.some((item) => item.id === selectedRef.current)) {
             selectedRef.current = items[0]?.id ?? null
+            if (selectedRef.current)
+              writeHistory(visit(historyRef.current, { botId: selectedRef.current, threadId: null, workspaceId: '' }))
             setSelected(selectedRef.current)
             setInitialThread(null)
             setInitialVoice(null)
@@ -373,6 +396,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     request.current++
     navigationVersion.current++
     restorePending.current = true
+    writeHistory(emptyHistory)
+    setAuthority(undefined)
     selectedRef.current = null
     setNavigationReady(false)
     setBots([])
@@ -455,8 +480,90 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     const target = bots.find((bot) => (bot.assistantId || bot.id) === action.assistantId)
     if (!target || !action.threadId) throw new Error(t('Unavailable'))
     revealBot(target.id)
-    selectBot(target.id, action.threadId)
+    selectBot(target.id, action.threadId, workspace && target.workspaceId !== workspace.id ? '' : workspaceId)
   }
+  const positionFor = (session: DesktopLastSession): ChatPosition => ({
+    ...session,
+    workspaceId,
+    entryBot: entryBot ?? undefined,
+    authority: authority ?? (initialWorkbench?.source ? initialWorkbench : undefined)
+  })
+  const currentChatPosition = (session: DesktopLastSession) => {
+    const current = currentPosition()
+    return bindingRef.current === binding &&
+      selectionRef.current === selectionVersion &&
+      current &&
+      'botId' in current &&
+      current.botId === session.botId
+      ? current
+      : undefined
+  }
+  const trackSession = (session: DesktopLastSession) => {
+    const current = currentChatPosition(session)
+    if (!current) return
+    if (current.threadId !== session.threadId) {
+      const next = positionFor(session)
+      // The first thread ID assigned to an empty composer identifies the existing page.
+      writeHistory(
+        current.threadId ? visit(historyRef.current, next) : updatePosition(historyRef.current, { ...current, ...next })
+      )
+    }
+    if (!entryBot) rememberSession(session)
+  }
+  const historyIndex = (offset: -1 | 1) => {
+    const stack = historyRef.current
+    for (let index = stack.index + offset; index >= 0 && index < stack.entries.length; index += offset) {
+      const position = stack.entries[index]
+      if ('groupId' in position || position.entryBot || bots.some((item) => item.id === position.botId)) return index
+    }
+    return -1
+  }
+  const navigateHistory = (offset: -1 | 1) => {
+    const stack = historyRef.current
+    const index = historyIndex(offset)
+    if (index < 0) return
+    const position = stack.entries[index]
+    const revision = ++navigationVersion.current
+    writeHistory({ entries: stack.entries, index })
+    setOnboardingDismissed(true)
+    setWorkspaceId(position.workspaceId)
+    setInboxScope(null)
+    setNotice(undefined)
+    setSelectionVersion((value) => value + 1)
+    if ('groupId' in position) {
+      selectedRef.current = null
+      setSelectedGroup(position.groupId)
+      setEntryBot(null)
+      setInitialWorkbench(null)
+      setAuthority(undefined)
+      return
+    }
+    selectedRef.current = position.botId
+    setSelectedGroup(null)
+    setSelected(position.botId)
+    setEntryBot(position.entryBot ?? null)
+    setAuthority(position.authority)
+    setInitialThread(position.threadId)
+    setInitialVoice(position.conversation ?? null)
+    const view = position.view
+    setInitialWorkbench(
+      view
+        ? {
+            ...view,
+            requestId: String(revision),
+            parameters: view.restoreLayout ? { ...view.parameters, historyVisit: String(revision) } : view.parameters
+          }
+        : null
+    )
+    if (!position.entryBot)
+      rememberSession({ botId: position.botId, threadId: position.threadId, conversation: position.conversation })
+  }
+  const active = history.entries[history.index]
+  const activeAssistantId = active && 'conversation' in active ? active.conversation?.assistantId : undefined
+  const activeBotId =
+    activeAssistantId && (bot?.assistantId || bot?.id) !== activeAssistantId
+      ? (bots.find((item) => (item.assistantId || item.id) === activeAssistantId)?.id ?? null)
+      : (bot?.id ?? null)
   const openWorkbench = async (target: WorkbenchNavigation) => {
     const revision = ++navigationVersion.current
     const entry = await invoke('resolveWorkbenchEntry', target)
@@ -471,8 +578,23 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
       entry.organizationId === state.profile?.organizationId
         ? bots.find((item) => (item.assistantId || item.id) === entry.assistantId)
         : undefined
-    setEntryBot((reuse && bot) || listed || entry.bot)
-    setInitialWorkbench({ ...entry, requestId: String(revision) })
+    const owner = (reuse && bot) || listed || entry.bot
+    const view = { ...entry, requestId: String(revision) }
+    const previous = currentPosition()
+    const session = reuse && previous && 'botId' in previous ? previous : { threadId: null }
+    writeHistory(
+      visit(historyRef.current, {
+        ...session,
+        botId: owner.id,
+        entryBot: owner,
+        workspaceId: '',
+        authority: view,
+        view
+      })
+    )
+    setAuthority(view)
+    setEntryBot(owner)
+    setInitialWorkbench(view)
     setInboxScope(null)
     setSelectedGroup(null)
     setWorkspaceId('')
@@ -537,12 +659,13 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     workspaceError={workspaceError}
                     retryWorkspaces={() => setWorkspaceRevision((value) => value + 1)}
                     selected={
-                      showOnboarding || selectedGroup
+                      showOnboarding || selectedGroup || !bots.some((item) => item.id === activeBotId)
                         ? null
-                        : entryBot
-                          ? (bots.find((item) => item.id === entryBot.id)?.id ?? null)
-                          : selected
+                        : activeBotId
                     }
+                    canGoBack={historyIndex(-1) >= 0}
+                    canGoForward={historyIndex(1) >= 0}
+                    onNavigate={navigateHistory}
                     selectedGroup={selectedGroup}
                     groupRevision={groupRevision}
                     onSelectGroup={selectGroup}
@@ -653,7 +776,39 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         onRuntimeScope={(scope) => {
                           runtimeScope.current = scope
                         }}
-                        onSessionChange={entryBot ? undefined : rememberSession}
+                        authority={authority}
+                        onNavigateSession={(source, destination, view) => {
+                          const current = currentChatPosition(source)
+                          if (!current) return
+                          const origin = { ...positionFor(source), view: view ?? current.view }
+                          const next = positionFor(destination)
+                          const target = bots.find(
+                            (item) => (item.assistantId || item.id) === destination.conversation?.assistantId
+                          )
+                          if (workspace && target && target.workspaceId !== workspace.id) {
+                            next.workspaceId = ''
+                            setWorkspaceId('')
+                          }
+                          writeHistory(visit(historyRef.current, next, origin))
+                        }}
+                        onHistoryUpdate={(visitId, parameters) => {
+                          const current = currentPosition()
+                          if (
+                            bindingRef.current !== binding ||
+                            selectionRef.current !== selectionVersion ||
+                            visitId !== initialWorkbench?.requestId ||
+                            !current ||
+                            !('view' in current) ||
+                            !current.view?.restoreLayout
+                          )
+                            return
+                          // Updating the viewport does not change the arrow buttons or the selected Assistant.
+                          historyRef.current = updatePosition(historyRef.current, {
+                            ...current,
+                            view: { ...current.view, parameters: { ...current.view.parameters, ...parameters } }
+                          })
+                        }}
+                        onSessionChange={trackSession}
                         bot={bot}
                         config={{ ...state.config, appearance, locale }}
                         dark={dark}

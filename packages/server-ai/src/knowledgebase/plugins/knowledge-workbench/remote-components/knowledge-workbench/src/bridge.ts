@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { z } from 'zod/v3'
 import type { DocumentRow, ViewData } from './types'
 import { viewContextEventSchema } from '../../../../../../view-extension/remote-context'
@@ -61,10 +62,7 @@ export function sendToHost(type: string, body: Record<string, unknown> = {}) {
 }
 
 function requestHost<T>(type: string, body: Record<string, unknown>, responseType: string): Promise<T> {
-    const requestId =
-        typeof crypto !== 'undefined' && 'randomUUID' in crypto
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    const requestId = createSecureUuid()
 
     return new Promise((resolve, reject) => {
         pendingRequests.set(requestId, { requestId, resolve, reject })

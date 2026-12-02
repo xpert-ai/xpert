@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { buttonVariants, installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
 import { viewContextEventSchema } from '../../../../view-extension/remote-context'
 import { downloadRemoteFile } from '../../../../view-extension/remote-file-download'
@@ -64,7 +65,7 @@ function send(type: string, body: object = {}) {
     )
 }
 function request(type: string, body: object): Promise<unknown> {
-    const requestId = crypto.randomUUID()
+    const requestId = createSecureUuid()
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {
             pending.delete(requestId)

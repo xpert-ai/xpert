@@ -1,5 +1,61 @@
 # @xpert-ai/contracts
 
+## 3.40.0
+
+### Minor Changes
+
+- e39193c: Attach validated skill usage metadata to the existing read tool completion and hide legacy metadata-only skill cards without losing provenance. Preserve existing Computer/Dashboard categories and Widget, MCP, search, retriever and Canvas behavior.
+- 7036731: Allow tool-owned public presentation policies to opt into validated immutable image attachments. Publish these references on normal tool lifecycle events without exposing private artifact payloads or image bytes.
+
+  Keep cached presentation declarations scoped to the execution, call ID and tool name so reused call IDs cannot inherit another execution's image opt-in.
+
+- 2e24728: Assign human pipeline gates to organization accounts, user groups, or project roles in Web and Bosi application settings. The platform resolves eligible accounts for personal notifications and verifies current membership before accepting a decision. Existing applications can retain their saved user assignments.
+- 48df540: Add tool-owned activity and target declarations, bounded participant-visible tool events, and authorized immutable detail snapshots. Skill, Sandbox Files and Shell tools provide descriptive activity metadata without changing model results, skill usage records or existing Computer result components.
+
+  Coordinate publication with the ChatKit shared protocol, Xpert SDK tool-detail API and ChatKit UI release.
+
+- 05e4a0b: Support archiving and restoring side chats through authorized thread metadata updates. Delete a side chat and its message-edit branches atomically while preserving main and sibling conversation history, rejecting active threads and independent child branches. Add localized validation errors and HTTP, lineage, and PostgreSQL regression coverage.
+
+### Patch Changes
+
+- 9046284: Explain when an account can access an organization but has not joined it as a member. Preserve group authorization, show a clear sidebar notice with a refresh action, and pause automatic group-list retries until the user checks again.
+- eaa6101: Upgrade ChatKit to 0.30.0 across Cloud, Bosi Desktop, server contracts and the
+  draft plugin. Include semantic tool timelines and image previews, side-chat
+  lifecycle menus and numbered titles, improved Workbench tabs and launcher,
+  and stable hosted-session renewal. Keep workspace and all deployment locks
+  aligned with the published packages.
+- e4ac458: Allow platform-managed project pipelines to omit the run timeout or specify any positive safe integer in minutes, including approval periods longer than 30 days. Bindings with an explicit timeout retain their original deadline.
+
+  Make the maximum number of business rounds optional. An omitted ceiling allows additional rounds and subsequent runs on the same instance. Explicit ceilings still apply cumulatively.
+
+## 3.39.0
+
+### Minor Changes
+
+- 8529cf0: Let Assistant capabilities declare existing workspace MCP connections by an opaque binding key and required enabled tools. Resolve authorized connections during setup, preview and installation, track graph ownership for disablement, and recompose saved selections before replacing an installed Assistant's base draft.
+
+### Patch Changes
+
+- 261e450: Upgrade ChatKit UI to 0.29.0 with Xpert SDK 0.30.0, retaining the compatible
+  0.28.0 Angular, Web Component, shared runtime and type packages across Cloud,
+  Bosi Desktop and server contracts. Route writable spreadsheet files to installed
+  editor plugins and include follow-up recovery fixes, with consistent dependency
+  versions across workspace and deployment locks.
+- fd1ddcd: Show ordinary tool inputs, results and errors in live chat and conversation history by default. Tools with a public presentation declaration continue to publish only their selected details.
+- c00d8c1: Allow artifact types to opt authenticated share viewers into downloading generated files.
+- 8295c71: Require an explicit runId for pipeline cancellation instead of expectedRevision. Pin the confirmation dialog to the observed run, preserve authorization and request idempotency, and report a historical run's terminal state without touching a newer run. API and UI consumers must update together; revision-only cancellation requests are rejected. Retry and next-round revision checks remain unchanged.
+- 426a843: Preserve committed task receipts after partial batch creation and expose task hierarchy, current revisions and authorized review modes to coordinators. Distinguish missing reports from invalid references, stop repeated pending-report reads only when durable delivery targets the current conversation, and retain independent work and result resumption. Keep decision references consistent with transactional task state so completed tasks do not invite another acceptance or rework decision.
+- d15d7e6: Give new side chats independent titles with explicit default, generated and manual ownership. Seed a first-question label and optionally summarize the side question and reply using the Assistant's title model. Atomically preserve manual renames and completed titles; never overwrite the shared conversation or inherited graph title. Retain legacy labels whose ownership is unknown.
+- 4c9e182: Expose workspace file views as a platform capability so installed editor views
+  can open without requiring file tools in the Assistant's middleware.
+
+## 3.38.1
+
+### Patch Changes
+
+- 338aa7c: Use ChatKit types 0.24.1 and UI 0.27.1 to keep background activities such as title generation out of live and reopened conversations.
+- a98f2e2: Support organization-owned application setup, published role bindings, and in-place completion of existing installations.
+
 ## 3.38.0
 
 ## 3.37.2

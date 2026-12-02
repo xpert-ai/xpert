@@ -8,7 +8,7 @@ import type {
 import { t } from 'i18next'
 import { dirname } from 'node:path'
 import { assertAssistantAudience } from '../../ai/assistant-audience'
-import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
 import { AgentPluginInstallationsService } from '../agent-plugin-installations.service'

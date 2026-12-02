@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { z } from 'zod/v3'
 import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
 import { executionObservationQuerySchema } from '@xpert-ai/contracts'
@@ -129,7 +130,7 @@ export function connect(init: (context: Init) => void, reset: () => void) {
 }
 export function request(type: 'requestData' | 'executeAction' | 'invokeClientCommand', body: object): Promise<unknown> {
   if (!instanceId) return Promise.reject(Error('View has not initialized'))
-  const requestId = crypto.randomUUID()
+  const requestId = createSecureUuid()
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
       pending.delete(requestId)

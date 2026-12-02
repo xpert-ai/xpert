@@ -69,12 +69,15 @@ postgres('manual retention on PostgreSQL', () => {
         await runner.query(`
             CREATE TEMP TABLE copilot_checkpoint (id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid,
                 "createdAt" timestamptz, thread_id text, checkpoint_ns text, checkpoint_id text, parent_id text);
+            ALTER TABLE copilot_checkpoint ADD COLUMN type text DEFAULT 'json', ADD COLUMN metadata bytea DEFAULT '{"parents":{}}';
             CREATE TEMP TABLE copilot_checkpoint_writes ("tenantId" uuid, "organizationId" uuid, thread_id text, checkpoint_ns text, checkpoint_id text);
+            ALTER TABLE copilot_checkpoint_writes ADD COLUMN "createdAt" timestamptz DEFAULT '2020-01-10';
             CREATE TEMP TABLE chat_message ("tenantId" uuid, "organizationId" uuid, "deletedAt" timestamptz,
                 "createdInThreadId" text, "inputCheckpoint" jsonb, "outputCheckpoint" jsonb);
-            CREATE TEMP TABLE chat_conversation_thread ("threadId" text, "runControl" jsonb);
+            CREATE TEMP TABLE chat_conversation_thread ("threadId" text, "runControl" jsonb, "tenantId" text, "organizationId" text);
             CREATE TEMP TABLE xpert_agent_execution ("tenantId" uuid, "organizationId" uuid, "threadId" text,
                 status text, metadata jsonb);
+            ALTER TABLE xpert_agent_execution ADD COLUMN "checkpointNs" text, ADD COLUMN "checkpointId" text;
             CREATE TEMP TABLE model_gateway_call (id uuid PRIMARY KEY, "tenantId" uuid, "requestId" uuid, status text,
                 "createdAt" timestamptz, "completedAt" timestamptz, "totalTokens" bigint, "priceAmount" numeric);
             CREATE TEMP TABLE membership_point_ledger (id uuid PRIMARY KEY, "tenantId" uuid, source text,
@@ -109,6 +112,11 @@ postgres('manual retention on PostgreSQL', () => {
         await runner.query(
             `INSERT INTO copilot_checkpoint VALUES ($1::uuid, $2, $3, $4, $1::text, '', $1::text, NULL)`,
             [id, tenant, organizationId, date]
+        )
+        await runner.query(
+            `INSERT INTO copilot_checkpoint (id,"tenantId","organizationId","createdAt",thread_id,checkpoint_ns,checkpoint_id)
+            VALUES (gen_random_uuid(),$1,$2,'2100-01-01',$3,'','~head')`,
+            [tenant, organizationId, id]
         )
         await runner.query(`INSERT INTO copilot_checkpoint_writes VALUES ($1, $2, $3, '', $3)`, [
             tenant,
@@ -151,7 +159,7 @@ postgres('manual retention on PostgreSQL', () => {
             deletedWriteCount: 1,
             skippedCount: 0
         })
-        expect((await runner.query('SELECT * FROM copilot_checkpoint')).length).toBe(2)
+        expect((await runner.query("SELECT * FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).length).toBe(2)
         await expect(service.execute({ previewToken: preview.previewToken, confirmed: true })).rejects.toThrow()
     })
     it('does not include new rows and rechecks newly protected records', async () => {
@@ -164,9 +172,9 @@ postgres('manual retention on PostgreSQL', () => {
             deletedWriteCount: 0,
             skippedCount: 1
         })
-        expect((await runner.query('SELECT * FROM copilot_checkpoint')).length).toBe(2)
+        expect((await runner.query("SELECT * FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).length).toBe(2)
     })
-    it('preserves branch ancestors and active threads', async () => {
+    it('preserves branch anchors and active threads while expiring step history', async () => {
         const parent = await checkpoint()
         const child = await checkpoint()
         await runner.query('UPDATE copilot_checkpoint SET thread_id = $1, parent_id = $1 WHERE id = $2', [
@@ -183,8 +191,8 @@ postgres('manual retention on PostgreSQL', () => {
         await runner.query(`INSERT INTO chat_conversation_thread VALUES ($1, '{}')`, [active])
         expect(await service.preview(checkpointRange)).toMatchObject({
             matchedCount: 3,
-            protectedCount: 3,
-            selectedCount: 0
+            protectedCount: 2,
+            selectedCount: 1
         })
     })
     it('rejects other tenants, non-super-admins, other actors and expired receipts', async () => {
@@ -202,11 +210,16 @@ postgres('manual retention on PostgreSQL', () => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actorId)
         jest.spyOn(Date, 'now').mockReturnValue(Date.parse(preview.expiresAt) + 1)
         await expect(service.execute({ previewToken: preview.previewToken, confirmed: true })).rejects.toThrow()
-        expect((await runner.query('SELECT * FROM copilot_checkpoint')).length).toBe(1)
+        expect((await runner.query("SELECT * FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).length).toBe(1)
     })
     it('limits the approved batch to 1000 records', async () => {
         await runner.query(
-            `INSERT INTO copilot_checkpoint SELECT gen_random_uuid(), $1, $2, '2020-01-10', i::text, '', i::text, NULL FROM generate_series(1, 1001) i`,
+            `INSERT INTO copilot_checkpoint SELECT gen_random_uuid(), $1, $2, '2020-01-10', 'batch-thread', '', lpad(i::text, 6, '0'), NULL FROM generate_series(1, 1001) i`,
+            [tenantId, organizationId]
+        )
+        await runner.query(
+            `INSERT INTO copilot_checkpoint (id,"tenantId","organizationId","createdAt",thread_id,checkpoint_ns,checkpoint_id)
+            VALUES (gen_random_uuid(),$1,$2,'2100-01-01','batch-thread','','~head')`,
             [tenantId, organizationId]
         )
         const preview = await service.preview(checkpointRange)
@@ -271,8 +284,8 @@ postgres('manual retention on PostgreSQL', () => {
         { name: 'string recovery version', version: '1', protected: true },
         { name: 'different execution thread', mismatch: 'executionThread', protected: false },
         { name: 'different input thread', mismatch: 'threadId', protected: false },
-        { name: 'different namespace', mismatch: 'checkpointNs', protected: false },
-        { name: 'different checkpoint', mismatch: 'checkpointId', protected: false },
+        { name: 'different namespace', mismatch: 'checkpointNs', protected: true },
+        { name: 'different checkpoint', mismatch: 'checkpointId', protected: true },
         { name: 'different tenant', mismatch: 'tenant', protected: false },
         { name: 'different organization', mismatch: 'organization', protected: false },
         { name: 'both scopes null', nullScopes: true, protected: true },
@@ -282,7 +295,7 @@ postgres('manual retention on PostgreSQL', () => {
         const id = await checkpoint()
         if (testCase.nullScopes) {
             await runner.query(
-                'UPDATE copilot_checkpoint SET "tenantId" = NULL, "organizationId" = NULL WHERE id = $1',
+                'UPDATE copilot_checkpoint SET "tenantId" = NULL, "organizationId" = NULL WHERE thread_id = $1',
                 [id]
             )
         }
@@ -353,13 +366,15 @@ postgres('manual retention on PostgreSQL', () => {
                 deletedWriteCount: 0,
                 skippedCount: 1
             })
-            expect(await runner.query('SELECT id FROM copilot_checkpoint')).toEqual([{ id }])
+            expect(await runner.query("SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toEqual([
+                { id }
+            ])
             expect((await runner.query('SELECT * FROM copilot_checkpoint_writes')).length).toBe(1)
         }
     )
 
     it.each([false, true])(
-        'retains ancestors referenced outside the time range, including cycles (null scopes: %s)',
+        'retains transitive metadata dependencies of out-of-range snapshots, including cycles (null scopes: %s)',
         async (nullScopes) => {
             const parent = await checkpoint()
             const child = await checkpoint('2020-02-02')
@@ -386,24 +401,39 @@ postgres('manual retention on PostgreSQL', () => {
                 parent,
                 { checkpoints: [{ threadId: parent, checkpointNs: '', checkpointId: child }] }
             ])
+            await runner.query(
+                `UPDATE copilot_checkpoint SET metadata=convert_to(jsonb_build_object('parents',jsonb_build_object('', $1::text))::text,'UTF8') WHERE id=$2`,
+                [parent, child]
+            )
+            await runner.query(
+                `UPDATE copilot_checkpoint SET metadata=convert_to(jsonb_build_object('parents',jsonb_build_object('', $1::text))::text,'UTF8') WHERE id=$2`,
+                [child, parent]
+            )
+            await runner.query(
+                `INSERT INTO copilot_checkpoint (id,"tenantId","organizationId","createdAt",thread_id,checkpoint_ns,checkpoint_id)
+                SELECT gen_random_uuid(),"tenantId","organizationId",'2100-01-01',thread_id,'','~head' FROM copilot_checkpoint WHERE id=$1`,
+                [foreign]
+            )
             const preview = await service.preview(checkpointRange)
             expect(preview).toMatchObject({ matchedCount: 2, protectedCount: 1, selectedCount: 1 })
             expect(await service.execute({ previewToken: preview.previewToken, confirmed: true })).toMatchObject({
                 deletedCount: 1
             })
-            const remaining: Array<{ id: string }> = await runner.query('SELECT id FROM copilot_checkpoint')
+            const remaining: Array<{ id: string }> = await runner.query(
+                "SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'"
+            )
             expect(remaining.map(({ id }) => id).sort()).toEqual([parent, child].sort())
         }
     )
 
-    it('ignores deleted references and mismatched input coordinates, preserving the existing unscoped input rule', async () => {
+    it('ignores deleted and foreign-scope references and retains exact edit inputs', async () => {
         const deleted = await checkpoint()
         const mismatched = await checkpoint()
         const input = await checkpoint()
         for (const id of [deleted, mismatched, input]) {
             await runner.query('INSERT INTO chat_message VALUES ($1, $2, $3, $4, $5, $6)', [
-                randomUUID(),
-                randomUUID(),
+                id === input ? tenantId : randomUUID(),
+                id === input ? organizationId : randomUUID(),
                 id === deleted ? '2020-01-15' : null,
                 id,
                 { checkpoint: { threadId: id, checkpointNs: id === mismatched ? 'other' : '', checkpointId: id } },
@@ -420,7 +450,9 @@ postgres('manual retention on PostgreSQL', () => {
         const preview = await service.preview(checkpointRange)
         expect(preview).toMatchObject({ matchedCount: 3, protectedCount: 1, selectedCount: 2 })
         await service.execute({ previewToken: preview.previewToken, confirmed: true })
-        expect(await runner.query('SELECT id FROM copilot_checkpoint')).toEqual([{ id: input }])
+        expect(await runner.query("SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toEqual([
+            { id: input }
+        ])
     })
 
     it('previews 100,000 checkpoints without rescanning protection sets per candidate', async () => {
@@ -435,8 +467,8 @@ postgres('manual retention on PostgreSQL', () => {
         await runner.query(
             `
             INSERT INTO copilot_checkpoint
-            SELECT gen_random_uuid(), $1, $2, '2020-01-10', 'thread-' || ((i - 1) / 1000), '', i::text,
-                CASE WHEN (i - 1) % 1000 = 0 THEN NULL ELSE (i - 1)::text END
+            SELECT gen_random_uuid(), $1, $2, '2020-01-10', 'thread-' || ((i - 1) / 1000), '', lpad(i::text, 6, '0'),
+                CASE WHEN (i - 1) % 1000 = 0 THEN NULL ELSE lpad((i - 1)::text, 6, '0') END
             FROM generate_series(1, 100000) i;
         `,
             [tenantId, organizationId]
@@ -446,7 +478,7 @@ postgres('manual retention on PostgreSQL', () => {
             INSERT INTO chat_message
             SELECT $1, $2, NULL, 'thread-' || (i - 1), NULL,
                 jsonb_build_object('checkpoints', jsonb_build_array(jsonb_build_object(
-                    'threadId', 'thread-' || (i - 1), 'checkpointNs', '', 'checkpointId', (i * 1000)::text)))
+                    'threadId', 'thread-' || (i - 1), 'checkpointNs', '', 'checkpointId', lpad((i * 1000)::text, 6, '0'))))
             FROM generate_series(1, 76) i;
         `,
             [tenantId, organizationId]
@@ -462,7 +494,7 @@ postgres('manual retention on PostgreSQL', () => {
             `
             INSERT INTO xpert_agent_execution
             SELECT $1, $2, 'thread-80', 'interrupted', jsonb_build_object('recovery', jsonb_build_object(
-                'version', 1, 'input', jsonb_build_object('threadId', 'thread-80', 'checkpointNs', '', 'checkpointId', i::text)))
+                'version', 1, 'input', jsonb_build_object('threadId', 'thread-80', 'checkpointNs', '', 'checkpointId', lpad(i::text, 6, '0'))))
             FROM generate_series(80001, 80016) i;
         `,
             [tenantId, organizationId]
@@ -483,14 +515,14 @@ postgres('manual retention on PostgreSQL', () => {
         const elapsedMs = performance.now() - started
         expect(preview).toMatchObject({
             matchedCount: 100000,
-            protectedCount: 77016,
-            eligibleCount: 22984,
+            protectedCount: 1115,
+            eligibleCount: 98885,
             selectedCount: 1000,
             relatedWriteCount: 2000
         })
         const expected: Array<{ id: string }> = await runner.query(`
             SELECT id FROM copilot_checkpoint
-            WHERE checkpoint_id::int > 76000 AND checkpoint_id::int NOT BETWEEN 80001 AND 80016
+            WHERE checkpoint_id::int % 1000 <> 0 AND checkpoint_id::int NOT BETWEEN 80001 AND 80016
                 AND thread_id <> 'thread-90'
             ORDER BY "createdAt", id LIMIT 1000
         `)
@@ -511,7 +543,7 @@ postgres('manual retention on PostgreSQL', () => {
         expect(executionScans.length).toBeGreaterThan(0)
         expect(executionScans.every((node) => node['Actual Loops'] === 1)).toBe(true)
         const branchScans = nodes.filter(
-            (node) => node['Node Type'] === 'CTE Scan' && node['CTE Name'] === 'branch_checkpoints'
+            (node) => node['Node Type'] === 'CTE Scan' && node['CTE Name'] === 'protected_checkpoints'
         )
         expect(branchScans.length).toBeGreaterThan(0)
         expect(branchScans.every((node) => node['Actual Loops'] === 1)).toBe(true)
@@ -519,7 +551,7 @@ postgres('manual retention on PostgreSQL', () => {
             expect.objectContaining({ 'Actual Rows': 100000, 'Actual Loops': 1 })
         ])
         console.info(
-            `Retention benchmark: checkpoints=100000, protected=77016, executions=20016, previewMs=${Math.round(elapsedMs)}`
+            `Retention benchmark: checkpoints=100000, protected=1115, executions=20016, previewMs=${Math.round(elapsedMs)}`
         )
     }, 90000)
 })

@@ -2,7 +2,7 @@ import { executionDuration, executionSummary, formatExecutionDuration } from './
 import { texts } from './i18n'
 import type { Attempt } from './model'
 import { graphSchema } from './bridge'
-jest.mock('@xpert-ai/shadcn-ui', () => ({ installShadcnThemeVars: jest.fn() }))
+jest.mock('@xpert-ai/shadcn-ui', () => ({ applyRemoteComponentTheme: jest.fn() }))
 const start = '2026-10-19T10:00:00Z',
     end = '2026-10-19T10:01:16Z'
 const attempt: Attempt = {

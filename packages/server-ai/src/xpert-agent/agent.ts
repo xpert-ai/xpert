@@ -27,7 +27,7 @@ import { AgentStateAnnotation, createTextChunk } from '../shared'
 import { getSkillUsageSummary } from '../skill-package/plugins/skills-middleware/skill-usage'
 
 import { parseToolIcon } from './tool-icon'
-import { presentToolValue, toolPresentation } from './tool-presentation'
+import { presentToolChangeSummary, presentToolValue, toolPresentation } from './tool-presentation'
 import { presentToolImages } from './tool-image-presentation'
 import { ToolTimelineProjection, type ToolDetailWriter } from './tool-timeline'
 import { ToolCallStatusProjection } from './tool-call-status'
@@ -130,9 +130,9 @@ function resolveLocalizedToolTitle(value: unknown, language?: string): string | 
 }
 
 function toolTitle(metadata: Record<string, unknown>, name: string, language?: string) {
-    return (
+    const title =
         resolveLocalizedToolTitle(metadata['toolName'], language) ?? resolveLocalizedToolTitle(metadata[name], language)
-    )
+    return title !== name ? title : undefined
 }
 
 function toolIcon(metadata: Record<string, unknown>): IconDefinition | undefined {
@@ -420,7 +420,7 @@ export function createMapStreamEvents(
                         tool_call_id,
                         rest.name,
                         {
-                            title: rest.name,
+                            title: presentToolChangeSummary(policy, input) ?? rest.name,
                             created_date: new Date(),
                             status: 'running'
                         },
@@ -566,10 +566,12 @@ export function createMapStreamEvents(
                                 : data.publicToolPresentation
                         )
                         const error = presentToolValue(policy, 'error', data.error)
+                        const title = presentToolChangeSummary(policy, data.toolCall?.args)
                         sendToolStep(
                             id,
                             name,
                             {
+                                ...(title ? { title } : {}),
                                 status: 'fail',
                                 end_date: new Date()
                             },
@@ -609,13 +611,15 @@ export function createMapStreamEvents(
                                 if (value !== undefined) fields[phase] = value
                             }
                             if (name || data.status) {
+                                const title =
+                                    typeof data.title === 'string' && data.title.trim() && data.title !== name
+                                        ? data.title
+                                        : presentToolChangeSummary(policy, data.input)
                                 sendToolStep(
                                     id,
                                     name,
                                     {
-                                        ...(typeof data.title === 'string' && data.title !== name
-                                            ? { title: data.title }
-                                            : {}),
+                                        ...(title ? { title } : {}),
                                         ...(typeof data.toolset === 'string' ? { toolset: data.toolset } : {}),
                                         ...(['running', 'success', 'fail', 'canceled'].includes(data.status)
                                             ? { status: data.status }

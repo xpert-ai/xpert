@@ -68,7 +68,8 @@ export const projectPipelineDefinitionShapeSchema = z.discriminatedUnion('execut
       roundPolicy: z
         .object({
           entryNodeKey: projectPipelineKeySchema,
-          maxRounds: z.number().int().min(1).max(100),
+          /** Optional ceiling on cumulative business rounds across an instance's runs. */
+          maxRounds: z.number().int().min(1).max(100).optional(),
           onRework: z.literal('await_new_subject_then_next_round'),
           onLimit: z.literal('attention'),
           newVersionWhileActive: z.literal('supersede_round'),

@@ -124,7 +124,9 @@ export function PipelineStatistics({ graph, locale, t }: { graph: PipelineGraph;
                                                 <p className="truncate" title={name}>
                                                     {name}
                                                 </p>
-                                                <p className="text-xs text-muted-foreground">{provider}</p>
+                                                <p className="truncate text-xs text-muted-foreground" title={provider}>
+                                                    {provider}
+                                                </p>
                                             </td>
                                             <td className="p-2 tabular-nums">
                                                 {rate(group.attempts.successRate)}

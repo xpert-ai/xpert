@@ -69,6 +69,19 @@ test('discovers any registered workbench engine without platform names or creden
 function actorScope() {
 	return { tenantId: actor.tenantId, organizationId: actor.organizationId }
 }
+test('query disclosure requires source management and pins its scoped configuration revision without opening credentials', async () => {
+	const { service, repository, source, sources, strategy } = fixture()
+	await expect(service.assertManage({ actor, dataSourceId: source.id })).resolves.toEqual({ revision: source.updatedAt.toISOString() })
+	expect(repository.findOne).toHaveBeenCalledWith({ where: { id: source.id, ...actorScope() }, select: { id: true, updatedAt: true } })
+	expect(sources.prepareDataSource).not.toHaveBeenCalled()
+	expect(strategy.create).not.toHaveBeenCalled()
+	jest.mocked(RequestContext.hasPermission).mockImplementation(permission => permission !== PermissionsEnum.DATA_SOURCE_EDIT)
+	await expect(service.assertManage({ actor, dataSourceId: source.id })).rejects.toThrow('permission denied')
+	jest.mocked(RequestContext.hasPermission).mockReturnValue(true)
+	await expect(service.assertManage({ actor: { ...actor, tenantId: 'other' }, dataSourceId: source.id })).rejects.toThrow('scope mismatch')
+	repository.findOne.mockResolvedValue(null)
+	await expect(service.assertManage({ actor, dataSourceId: source.id })).rejects.toThrow('sharing unavailable')
+})
 test('passes location to the plugin while preserving saved credentials and options', async () => {
 	const { service, source, strategy, runner, adapter } = fixture()
 	const location = { database: 'requested', schema: 'sales', engineCatalog: 'plugin-owned' }

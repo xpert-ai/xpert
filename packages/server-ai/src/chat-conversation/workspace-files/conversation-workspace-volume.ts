@@ -3,10 +3,7 @@ import type { CommandBus } from '@nestjs/cqrs'
 import type { ChatConversation } from '../conversation.entity'
 import { VolumeClient, VolumeSubtreeClient } from '../../shared/volume'
 import { ResolveConversationEnvironmentFilesCommand } from './resolve-conversation-environment-files.command'
-import {
-    AssistantFileOperation,
-    ResolveAssistantFileAccessCommand
-} from '../../xpert/assistant-files/resolve-assistant-file-access.command'
+import { AssistantFileOperation, ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
 
 /** Call only after conversation authorization; retain Project precedence and the Assistant file ACL. */
 export async function createConversationWorkspaceVolumeClient(

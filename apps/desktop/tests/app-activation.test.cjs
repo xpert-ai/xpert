@@ -224,6 +224,7 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
   const { App } = renderer(
     'App.tsx',
     {
+      './window-history': require('../src/window-history.ts'),
       './catalog/catalog-cache': renderer('catalog/catalog-cache.ts', {}, globals),
       './notifications/NotificationProvider': { NotificationProvider: ({ children }) => children },
       './host': host,

@@ -88,7 +88,7 @@ import { XpertAgentInvokeHandler } from './invoke.handler'
 import { XpertWorkAreaResolver } from '../../../shared'
 import { ExecutionCancelService } from '../../../execution-control/execution-cancel.service'
 import { AssertAssistantTemplateDependenciesCommand } from '../../../plugin-resource/template-installation/template-readiness.command'
-import { InitializeAssistantTemplateFilesCommand } from '../../../xpert/assistant-files/initialize-assistant-template-files.command'
+import { InitializeAssistantTemplateFilesCommand } from '../../../xpert/assistant-files/commands/index'
 import { ChatMessageEventTypeEnum, ChatMessageTypeEnum, type TXpertOptions } from '@xpert-ai/contracts'
 
 import { Test, TestingModule } from '@nestjs/testing'

@@ -1,11 +1,13 @@
 import { Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common'
 import { HttpAdapterHost } from '@nestjs/core'
+import { registerWebSocketUpgradeRoutes } from '@xpert-ai/server-core'
 import { IncomingMessage, Server } from 'node:http'
 import { Duplex } from 'node:stream'
 import { WebSocketServer } from 'ws'
 import { VoiceSessionService } from './voice-session.service'
 import { VoiceTaskService } from './voice-task.service'
 import { VoiceConnection } from './voice-connection'
+import { VOICE_STREAM_PATH } from './voice.schema'
 
 export function voiceOriginAllowed(origin: string | undefined, mode: 'web' | 'desktop', allowed: string[]) {
     if (mode === 'desktop') return origin === 'null' || (typeof origin === 'string' && allowed.includes(origin))
@@ -14,7 +16,7 @@ export function voiceOriginAllowed(origin: string | undefined, mode: 'web' | 'de
 
 @Injectable()
 export class VoiceGateway implements OnApplicationBootstrap, OnModuleDestroy {
-    private server?: Server
+    private unregisterUpgrade?: () => void
     private readonly sockets = new Set<VoiceConnection>()
     private readonly ws = new WebSocketServer({
         noServer: true,
@@ -29,17 +31,16 @@ export class VoiceGateway implements OnApplicationBootstrap, OnModuleDestroy {
     ) {}
 
     onApplicationBootstrap() {
-        this.server = this.http.httpAdapter?.getHttpServer()
-        this.server?.on('upgrade', this.upgrade)
+        const server: Server | undefined = this.http.httpAdapter?.getHttpServer()
+        if (server) this.unregisterUpgrade = registerWebSocketUpgradeRoutes(server, [VOICE_STREAM_PATH], this.upgrade)
     }
     onModuleDestroy() {
-        this.server?.off('upgrade', this.upgrade)
+        this.unregisterUpgrade?.()
         for (const connection of this.sockets) connection.close()
         this.ws.close()
     }
 
     private upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-        if (request.url?.split('?')[0] !== '/api/ai/voice/stream') return
         void this.attach(request, socket, head).catch(() => {
             if (!socket.destroyed) socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
         })

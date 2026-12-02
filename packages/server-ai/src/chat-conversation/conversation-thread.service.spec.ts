@@ -387,8 +387,26 @@ describe('ChatConversationThreadService', () => {
             findOne: jest.fn().mockResolvedValue(source),
             create: jest.fn((value) => value)
         }
+        const heads = {
+            select: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            distinctOn: jest.fn().mockReturnThis(),
+            orderBy: jest.fn().mockReturnThis(),
+            addOrderBy: jest.fn().mockReturnThis(),
+            getMany: jest
+                .fn()
+                .mockResolvedValue([{ thread_id: 'root-thread', checkpoint_id: 'checkpoint-1', checkpoint_ns: '' }])
+        }
         const checkpointRepository = {
-            find: jest.fn().mockResolvedValue([{ checkpoint_id: 'checkpoint-1', checkpoint_ns: '' }]),
+            createQueryBuilder: () => heads,
+            find: jest.fn().mockResolvedValue([
+                {
+                    thread_id: 'root-thread',
+                    checkpoint_id: 'checkpoint-1',
+                    checkpoint_ns: '',
+                    metadata: Buffer.from('{"source":"loop","step":1,"parents":{}}')
+                }
+            ]),
             create: jest.fn((value) => {
                 createdSnapshots.push(value)
                 return value
@@ -501,12 +519,26 @@ describe('ChatConversationThreadService', () => {
                 create: jest.fn((value) => value)
             }
             const checkpoints = {
-                findOne: jest.fn(async () => ({
-                    checkpoint_id: 'before-edit',
-                    checkpoint_ns: '',
-                    parent_id: 'older',
-                    checkpoint: { value: 'before' }
-                })),
+                find: jest.fn(async ({ where }: { where: { checkpoint_ns: string; checkpoint_id: string } }) => {
+                    const root = where.checkpoint_ns === '' && where.checkpoint_id === 'before-edit'
+                    if (!root && !(where.checkpoint_ns === 'child' && where.checkpoint_id === 'child-input')) return []
+                    return [
+                        {
+                            thread_id: 'ancestor',
+                            checkpoint_ns: where.checkpoint_ns,
+                            checkpoint_id: where.checkpoint_id,
+                            metadata: Buffer.from(
+                                JSON.stringify({
+                                    source: 'loop',
+                                    step: 1,
+                                    parents: root ? { child: 'child-input' } : {}
+                                })
+                            ),
+                            parent_id: 'expired-step',
+                            checkpoint: { value: root ? 'before' : 'child state' }
+                        }
+                    ]
+                }),
                 create: jest.fn((value) => value)
             }
             const conversation = { id: 'conversation', threadId: 'source' }
@@ -552,7 +584,8 @@ describe('ChatConversationThreadService', () => {
             expect(conversation.threadId).toBe('source')
             expect(branch.conversation).toMatchObject({ id: 'conversation' })
             if (hasCheckpoint) {
-                expect(checkpoints.findOne).toHaveBeenCalledWith({
+                expect(checkpoints.find).toHaveBeenCalledWith({
+                    take: 2,
                     where: {
                         thread_id: 'ancestor',
                         checkpoint_ns: '',
@@ -561,10 +594,19 @@ describe('ChatConversationThreadService', () => {
                         organizationId: 'org'
                     }
                 })
-                expect(checkpoints.create).toHaveBeenCalledWith(
-                    expect.objectContaining({ thread_id: branch.threadId, parent_id: null })
-                )
-            } else expect(checkpoints.findOne).not.toHaveBeenCalled()
+                expect(checkpoints.find).toHaveBeenCalledTimes(2)
+                expect(
+                    checkpoints.create.mock.calls.map(([row]) => [
+                        row.thread_id,
+                        row.checkpoint_ns,
+                        row.checkpoint_id,
+                        row.parent_id
+                    ])
+                ).toEqual([
+                    [branch.threadId, '', 'before-edit', null],
+                    [branch.threadId, 'child', 'child-input', null]
+                ])
+            } else expect(checkpoints.find).not.toHaveBeenCalled()
             const saves = manager.save.mock.calls.length
             expect(await service.copyThread('source', { beforeMessageId: 'edited-input', requestId: 'request' })).toBe(
                 branch

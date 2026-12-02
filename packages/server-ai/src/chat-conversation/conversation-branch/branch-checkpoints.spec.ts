@@ -8,11 +8,6 @@ import { CopilotCheckpointWrites } from '../../copilot-checkpoint/writes/writes.
 import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { copyBranchCheckpoints } from './branch-checkpoints'
 
-// Repository doubles do not need the server-core database bootstrap.
-jest.mock('@xpert-ai/server-core', () => ({
-    TenantOrganizationBaseEntity: class TenantOrganizationBaseEntity {}
-}))
-
 /** Real graph/serializer, with an in-memory implementation of the persistence boundary. */
 function store() {
     const rows: CopilotCheckpoint[] = []
@@ -69,7 +64,6 @@ function store() {
             if (order) matching.sort((a, b) => b.checkpoint_id.localeCompare(a.checkpoint_id))
             return take ? matching.slice(0, take) : matching
         }),
-        findOne: jest.fn(async ({ where }: { where: Where }) => find(where)[0] ?? null),
         create: (input: CopilotCheckpoint) => input,
         save: async (input: CopilotCheckpoint) => {
             rows.push(input)
@@ -160,6 +154,8 @@ describe('conversation branch checkpoints', () => {
                 outputCheckpoint: { version: 1, checkpoint: anchor, checkpoints: [anchor], graphRevision: 'revision' }
             }
         ] as ChatMessage[]
+        // Simulate retention removing intermediate steps before the first fork.
+        db.rows.splice(0, db.rows.length, ...db.rows.filter((row) => row.checkpoint_id === anchor.checkpointId))
         await copyBranchCheckpoints({
             manager: db.manager,
             serializer: db.saver.serde,
@@ -171,6 +167,9 @@ describe('conversation branch checkpoints', () => {
             allowedThreadIds: new Set(['source']),
             messageIds: new Map()
         })
+        expect(db.rows.filter((row) => row.thread_id === 'target')).toEqual([
+            expect.objectContaining({ checkpoint_id: anchor.checkpointId, parent_id: null })
+        ])
         const targetConfig = { configurable: { ...sourceConfig.configurable, thread_id: 'target' } }
         const before = await graph.getState(targetConfig)
         expect(before.values.messages.map((message: HumanMessage) => message.content)).toEqual([
@@ -226,6 +225,61 @@ describe('conversation branch checkpoints', () => {
         expect(toolCalls).toBe(4)
     })
 
+    it('copies transitive namespace dependencies and aborts when one is missing from the source scope', async () => {
+        const db = store()
+        const source = { thread_id: 'source', tenantId: 'tenant', organizationId: 'org' }
+        const root = emptyCheckpoint(),
+            child = emptyCheckpoint(),
+            leaf = emptyCheckpoint()
+        for (const [ns, state, parents] of [
+            ['', root, { child: child.id }],
+            ['child', child, { leaf: leaf.id }],
+            ['leaf', leaf, {}]
+        ] as const) {
+            await db.saver.put(
+                { configurable: { ...source, checkpoint_ns: ns, checkpoint_id: 'expired-step' } },
+                state,
+                { source: 'loop', step: 2, parents }
+            )
+        }
+        const reference = { threadId: 'source', checkpointNs: '', checkpointId: root.id }
+        const options = {
+            manager: db.manager,
+            serializer: db.saver.serde,
+            messages: [
+                { inputCheckpoint: { version: 1, graphRevision: 'rev', checkpoint: reference } }
+            ] as ChatMessage[],
+            targetThreadId: 'target',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            userId: 'user',
+            allowedThreadIds: new Set(['source']),
+            messageIds: new Map<string, string>()
+        }
+        const leafRow = db.rows.find((row) => row.checkpoint_id === leaf.id)!
+        leafRow.organizationId = 'other'
+        await expect(copyBranchCheckpoints(options)).rejects.toMatchObject({
+            response: { code: 'checkpoint_unavailable' }
+        })
+        expect(db.rows.filter((row) => row.thread_id === 'target')).toHaveLength(0)
+        leafRow.organizationId = 'org'
+        db.rows.push(leafRow)
+        await expect(copyBranchCheckpoints(options)).rejects.toMatchObject({
+            response: { code: 'checkpoint_unavailable' }
+        })
+        db.rows.pop()
+        expect(await copyBranchCheckpoints(options)).toBe(3)
+        expect(
+            db.rows
+                .filter((row) => row.thread_id === 'target')
+                .map((row) => [row.checkpoint_ns, row.checkpoint_id, row.parent_id])
+        ).toEqual([
+            ['', root.id, null],
+            ['child', child.id, null],
+            ['leaf', leaf.id, null]
+        ])
+    })
+
     it('fails closed for a missing or unauthorized checkpoint', async () => {
         const db = store()
         const reference = { threadId: 'other-tenant-thread', checkpointNs: '', checkpointId: 'missing' }
@@ -243,7 +297,14 @@ describe('conversation branch checkpoints', () => {
             messageIds: new Map<string, string>()
         }
         await expect(copyBranchCheckpoints(params)).rejects.toThrow()
-        expect(db.repository.findOne).not.toHaveBeenCalled()
+        await expect(
+            copyBranchCheckpoints({
+                ...params,
+                allowedThreadIds: new Set([reference.threadId]),
+                messages: [{ inputCheckpoint: { checkpoint: { threadId: reference.threadId } } }] as ChatMessage[]
+            })
+        ).rejects.toThrow()
+        expect(db.repository.find).not.toHaveBeenCalled()
         await expect(
             copyBranchCheckpoints({ ...params, allowedThreadIds: new Set([reference.threadId]) })
         ).rejects.toThrow()

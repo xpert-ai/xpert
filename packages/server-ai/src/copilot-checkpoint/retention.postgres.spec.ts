@@ -30,15 +30,18 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
                 id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, "createdAt" timestamptz,
                 thread_id text, checkpoint_ns text, checkpoint_id text, parent_id text
             );
+            ALTER TABLE copilot_checkpoint ADD COLUMN type text DEFAULT 'json', ADD COLUMN metadata bytea DEFAULT '{"parents":{}}';
             CREATE TEMP TABLE copilot_checkpoint_writes (
                 "tenantId" uuid, "organizationId" uuid, thread_id text, checkpoint_ns text, checkpoint_id text
             );
+            ALTER TABLE copilot_checkpoint_writes ADD COLUMN "createdAt" timestamptz DEFAULT '2020-01-10';
             CREATE TEMP TABLE chat_message (
                 "tenantId" uuid, "organizationId" uuid, "deletedAt" timestamptz,
                 "createdInThreadId" text, "inputCheckpoint" jsonb, "outputCheckpoint" jsonb
             );
             CREATE TEMP TABLE xpert_agent_execution ("tenantId" uuid, "organizationId" uuid, "threadId" text, status text, metadata jsonb);
-            CREATE TEMP TABLE chat_conversation_thread ("threadId" text, "runControl" jsonb);
+            ALTER TABLE xpert_agent_execution ADD COLUMN "checkpointNs" text, ADD COLUMN "checkpointId" text;
+            CREATE TEMP TABLE chat_conversation_thread ("threadId" text, "runControl" jsonb, "tenantId" text, "organizationId" text);
         `)
         service = new CopilotCheckpointRetentionService({ manager: runner.manager } as Repository<CopilotCheckpoint>)
     })
@@ -77,6 +80,12 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
             ($1::uuid, $2, $3, now() - make_interval(days => $4), $5, '', $1::text, $6)`,
             [id, tenantId, organizationId, ageDays, threadId, parentId]
         )
+        await runner.query(
+            `INSERT INTO copilot_checkpoint (id,"tenantId","organizationId","createdAt",thread_id,checkpoint_ns,checkpoint_id)
+            SELECT gen_random_uuid(), $1::uuid, $2::uuid, now(), $3, '', '~head'
+            WHERE NOT EXISTS (SELECT 1 FROM copilot_checkpoint WHERE thread_id=$3 AND checkpoint_id='~head')`,
+            [tenantId, organizationId, threadId]
+        )
         await runner.query(`INSERT INTO copilot_checkpoint_writes VALUES ($1, $2, $3, '', $4)`, [
             tenantId,
             organizationId,
@@ -100,7 +109,9 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
             deletedWriteCount: 4,
             batches: 2
         })
-        expect(await runner.query('SELECT id FROM copilot_checkpoint')).toEqual([{ id: recent.id }])
+        expect(await runner.query("SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toEqual([
+            { id: recent.id }
+        ])
         expect(await runner.query('SELECT checkpoint_id FROM copilot_checkpoint_writes')).toEqual([
             { checkpoint_id: recent.id }
         ])
@@ -111,10 +122,12 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
         await settings(otherTenantId, 'true', '1')
         const old = await checkpoint(otherTenantId, 100)
         expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 0, deletedWriteCount: 0 })
-        expect(await runner.query('SELECT id FROM copilot_checkpoint')).toEqual([{ id: old.id }])
+        expect(await runner.query("SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toEqual([
+            { id: old.id }
+        ])
     })
 
-    it('retains branch ancestors, input references and run-controlled threads in other tenants', async () => {
+    it('collects step history while retaining sealed outputs, edit inputs and run-controlled threads across tenants', async () => {
         await settings(defaultTenantId, 'true')
         const ancestor = await checkpoint(otherTenantId)
         const branch = await checkpoint(otherTenantId, 30, ancestor.threadId, ancestor.id)
@@ -132,10 +145,63 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
         ])
         await runner.query(`INSERT INTO chat_conversation_thread VALUES ($1, '{}')`, [running.threadId])
 
-        expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 1, deletedWriteCount: 1 })
-        const remaining: Array<{ id: string }> = await runner.query('SELECT id FROM copilot_checkpoint')
-        expect(remaining.map(({ id }) => id).sort()).toEqual([ancestor.id, branch.id, input.id, running.id].sort())
+        expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 2, deletedWriteCount: 2 })
+        const remaining: Array<{ id: string }> = await runner.query(
+            "SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'"
+        )
+        expect(remaining.map(({ id }) => id).sort()).toEqual([branch.id, input.id, running.id].sort())
     })
+    it('keeps transitive namespace parents of a recently written checkpoint and quarantines a thread with a broken reference', async () => {
+        await settings(defaultTenantId, 'true', '5')
+        const root = await checkpoint(otherTenantId)
+        const thread = root.threadId
+        const child = await checkpoint(otherTenantId, 30, thread)
+        const leaf = await checkpoint(otherTenantId, 30, thread)
+        const unrelated = await checkpoint(otherTenantId, 30, thread)
+        for (const [ns, row] of [
+            ['child', child],
+            ['leaf', leaf]
+        ] as const) {
+            // Each namespace has a newer head so that only the dependency protects these older rows.
+            await runner.query(
+                `INSERT INTO copilot_checkpoint (id,"tenantId","organizationId","createdAt",thread_id,checkpoint_ns,checkpoint_id)
+                VALUES (gen_random_uuid(),$1,$2,now(),$3,$4,'~head')`,
+                [otherTenantId, organizationId, thread, ns]
+            )
+            await runner.query('UPDATE copilot_checkpoint SET checkpoint_ns=$1 WHERE id=$2', [ns, row.id])
+            await runner.query('UPDATE copilot_checkpoint_writes SET checkpoint_ns=$1 WHERE checkpoint_id=$2', [
+                ns,
+                row.id
+            ])
+        }
+        for (const [id, parents] of [
+            [root.id, { child: child.id }],
+            [child.id, { leaf: leaf.id }]
+        ] as const) {
+            await runner.query('UPDATE copilot_checkpoint SET metadata=$1 WHERE id=$2', [
+                Buffer.from(JSON.stringify({ parents })),
+                id
+            ])
+        }
+        await runner.query('UPDATE copilot_checkpoint_writes SET "createdAt"=now() WHERE checkpoint_id=$1', [root.id])
+        const broken = await checkpoint(otherTenantId)
+        const sibling = await checkpoint(otherTenantId, 30, broken.threadId)
+        await runner.query('UPDATE copilot_checkpoint SET metadata=$1 WHERE id=$2', [
+            Buffer.from('{"parents":{"child":"missing"}}'),
+            broken.id
+        ])
+        expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 1, deletedWriteCount: 1 })
+        const remaining = await runner.query(
+            "SELECT checkpoint_id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'"
+        )
+        expect(remaining.map((row) => row.checkpoint_id).sort()).toEqual(
+            [root.id, child.id, leaf.id, broken.id, sibling.id].sort()
+        )
+        expect(
+            await runner.query('SELECT 1 FROM copilot_checkpoint_writes WHERE checkpoint_id=$1', [unrelated.id])
+        ).toHaveLength(0)
+    })
+
     it('pins a failed execution input after owner cleanup, without pinning other scopes or successful runs', async () => {
         await settings(defaultTenantId, 'true')
         const failed = await checkpoint(otherTenantId),
@@ -155,6 +221,8 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
             ])
         }
         expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 2, deletedWriteCount: 2 })
-        expect(await runner.query('SELECT id FROM copilot_checkpoint')).toEqual([{ id: failed.id }])
+        expect(await runner.query("SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toEqual([
+            { id: failed.id }
+        ])
     })
 })

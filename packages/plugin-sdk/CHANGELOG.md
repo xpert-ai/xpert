@@ -1,5 +1,62 @@
 # @xpert-ai/plugin-sdk
 
+## 3.40.0
+
+### Minor Changes
+
+- 2e24728: Assign human pipeline gates to organization accounts, user groups, or project roles in Web and Bosi application settings. The platform resolves eligible accounts for personal notifications and verifies current membership before accepting a decision. Existing applications can retain their saved user assignments.
+
+### Patch Changes
+
+- 32a0ca0: Show pending human approvals first in the project pipeline node dialog. Approvers can review evidence and select an outcome before submitting their decision.
+
+  Display evidence properties and arrays as nested lists, with formatted Markdown for summary and markdown fields in the approval and evidence views.
+
+  Document the optional `summary` and `markdown` evidence fields on the plugin SDK's evidence resolver.
+
+- Updated dependencies [9046284]
+- Updated dependencies [eaa6101]
+- Updated dependencies [e39193c]
+- Updated dependencies [7036731]
+- Updated dependencies [e4ac458]
+- Updated dependencies [2e24728]
+- Updated dependencies [48df540]
+- Updated dependencies [05e4a0b]
+  - @xpert-ai/contracts@3.40.0
+
+## 3.39.0
+
+### Minor Changes
+
+- 8529cf0: Let Assistant capabilities declare existing workspace MCP connections by an opaque binding key and required enabled tools. Resolve authorized connections during setup, preview and installation, track graph ownership for disablement, and recompose saved selections before replacing an installed Assistant's base draft.
+- 8b46342: Allow installed file editor plugins to open and save standalone Assistant files
+  using the published Assistant's authorization and volume scope. Preserve file
+  revision checks and keep download references bound to the authorized volume.
+
+### Patch Changes
+
+- c00d8c1: Allow artifact types to opt authenticated share viewers into downloading generated files.
+- 8295c71: Require an explicit runId for pipeline cancellation instead of expectedRevision. Pin the confirmation dialog to the observed run, preserve authorization and request idempotency, and report a historical run's terminal state without touching a newer run. API and UI consumers must update together; revision-only cancellation requests are rejected. Retry and next-round revision checks remain unchanged.
+- Updated dependencies [8529cf0]
+- Updated dependencies [261e450]
+- Updated dependencies [fd1ddcd]
+- Updated dependencies [c00d8c1]
+- Updated dependencies [8295c71]
+- Updated dependencies [426a843]
+- Updated dependencies [d15d7e6]
+- Updated dependencies [4c9e182]
+  - @xpert-ai/contracts@3.39.0
+
+## 3.38.1
+
+### Patch Changes
+
+- a98f2e2: Support organization-owned application setup, published role bindings, and in-place completion of existing installations.
+- fdc02dc: Keep up to three verified recent tool images in a current image-inspection request so sequential reads can be compared. Bound history to the same user turn and twelve messages, prioritize current images, revalidate access and hashes, and keep pixels out of persistent checkpoints.
+- Updated dependencies [338aa7c]
+- Updated dependencies [a98f2e2]
+  - @xpert-ai/contracts@3.38.1
+
 ## 3.38.0
 
 ### Minor Changes

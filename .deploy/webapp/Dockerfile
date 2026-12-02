@@ -48,7 +48,8 @@ COPY --chown=node:node packages/desktop-protocol ./packages/desktop-protocol
 COPY --chown=node:node packages/ui ./packages/ui
 COPY --chown=node:node libs/formly ./libs/formly
 COPY --chown=node:node libs/template-installation ./libs/template-installation
-# Connector contracts are browser-safe source; do not install the server SDK.
+# Browser utilities and connector contracts do not require the server SDK.
+COPY --chown=node:node packages/plugin-sdk/src/browser.ts ./packages/plugin-sdk/src/
 COPY --chown=node:node packages/plugin-sdk/src/connector.ts ./packages/plugin-sdk/src/
 COPY --chown=node:node packages/plugin-sdk/src/lib/connector/strategy.interface.ts ./packages/plugin-sdk/src/lib/connector/
 COPY --chown=node:node packages/plugin-sdk/src/lib/connector/document-source.ts ./packages/plugin-sdk/src/lib/connector/

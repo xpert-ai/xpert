@@ -1,5 +1,5 @@
 import { CommandBus } from '@nestjs/cqrs'
-import { InitializeAssistantTemplateFilesCommand } from './assistant-files/initialize-assistant-template-files.command'
+import { InitializeAssistantTemplateFilesCommand } from './assistant-files/commands/index'
 import { LanguagesEnum, TXpertTemplate } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/server-common'
 import { Injectable, Logger } from '@nestjs/common'

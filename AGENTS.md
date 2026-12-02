@@ -65,10 +65,13 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 
 ### Shared CQRS operations
 
-- Within the platform server container, when a reusable capability has one cohesive entry point, prefer a typed CQRS Command and Handler over requiring consumers to inject its Service and import its owning Module. Register the Handler once in the owning platform module; consumers use the shared `CommandBus` and public Command contract.
+- Within the platform server container, when a reusable capability has one cohesive entry point, prefer a typed CQRS operation over requiring consumers to import its module and inject its service. Consumers dispatch commands through `CommandBus` and queries through `QueryBus`.
+- Keep each command or query in its own `commands/<operation>.command.ts` or `queries/<operation>.query.ts` under its owning feature. Place the matching handler in that directory's `handlers/<operation>.handler.ts`.
+- Export operation classes and their public contract types from `commands/index.ts` or `queries/index.ts`. Callers import from the explicit `commands/index` or `queries/index` path so moving an implementation only requires updating that entry point.
+- Export a `CommandHandlers` array from `commands/handlers/index.ts` and a `QueryHandlers` array from `queries/handlers/index.ts`. When a subfeature shares its parent's module, include its array in the parent's corresponding array. Register each handler exactly once by spreading the arrays into the owning module's `providers`.
 - Keep reusable policy decisions, including role-specific exceptions, inside the owning capability. Business callers supply trusted scope, handle the result using their domain errors, and retain their action and resource authorization checks.
-- Keep Command JSDoc brief: describe purpose, when to use the command, and essential responsibility boundaries. Let types express inputs and results; avoid detailed Returns sections, error inventories, and Handler implementation details such as database queries or branching rules. Document non-obvious implementation constraints in the Handler when needed.
-- Keep small, single-entry API usage guidance in the Command comments and general design principles in this guide. Add a separate feature document only when it provides material beyond those two sources.
+- Give each command and query brief conceptual JSDoc covering its purpose, when to use it, and the scope or authority it requires. Keep inputs and results in the types and implementation constraints in the handler.
+- Keep single-operation usage guidance in its JSDoc and general design principles in this guide. Add a separate feature document only when it provides material beyond those two sources.
 
 ### ChatKit API boundary
 
@@ -95,6 +98,16 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 - Schemas validate payload shape, not authorization. Resolve tenant, organization, actor and billing scope from trusted context, and keep access checks in the authorization/business layer.
 - Add HTTP route tests for pipe wiring, conversion/defaults, invalid and extra fields, and unchanged error responses. Direct calls to controller methods bypass NestJS pipes and cannot prove request validation works.
 
+### Agent tool change summaries
+
+- Declare `changeSummary` in new or updated first-party Agent tool schemas:
+  a concise operation summary supplied by the Agent in the user's language.
+- Preserve existing contracts with an optional field where needed; never inject
+  it into tools whose schemas do not support it.
+- The server resolves `title` from the configured title, allowed `changeSummary`,
+  then tool name, respecting public presentation policies. ChatKit consumes
+  display fields and does not parse tool inputs for titles.
+
 ### Backend I18n
 
 - New server-side runtime messages and errors must use `i18next`, not `nestjs-i18n` service injection.
@@ -103,6 +116,7 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 
 ## Frontend (Angular)
 
+- Generate browser UUIDs with `createSecureUuid` from `@xpert-ai/plugin-sdk/browser`, including remote-view request IDs. Do not call the secure-context-only `crypto.randomUUID()` or fall back to `Math.random()`/timestamps; iframe ancestors may make an otherwise HTTPS page a non-secure context.
 - Services live in `apps/cloud/src/app/@core/services`; export them via the barrel.
 - New settings pages belong under `apps/cloud/src/app/features/setting/**`, use standalone components and lazy routing files exporting `routes`.
 - RxJS: use `forkJoin` only with finite observables. Many repo services are wrapped by org/store streams (`selectOrganizationId`, `BehaviorSubject`, refresh streams) and may emit without completing; when combining them with `forkJoin`, always convert them to one-shot requests first with `take(1)`/`firstValueFrom`, otherwise loading states can hang forever. Use `combineLatest` instead when live updates are intended.

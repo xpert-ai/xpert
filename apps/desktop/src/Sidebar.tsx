@@ -26,6 +26,9 @@ export function Sidebar({
   bots,
   bosi,
   selected,
+  canGoBack,
+  canGoForward,
+  onNavigate,
   workspaceId,
   workspaces,
   onWorkspace,
@@ -49,6 +52,9 @@ export function Sidebar({
   onSelectGroup,
   onCreateGroup
 }: {
+  canGoBack: boolean
+  canGoForward: boolean
+  onNavigate: (offset: -1 | 1) => void
   workspaceId: string
   workspaces: DiscoveryWorkspace[]
   onWorkspace: (id: string) => void
@@ -184,7 +190,6 @@ export function Sidebar({
       renderRow(row.assistant, mode)
     )
   const sections = groups.filter((group) => group.kind !== 'pinned')
-  const [history, setHistory] = useState<{ ids: string[]; index: number }>({ ids: [], index: -1 })
   const searchInput = useRef<HTMLInputElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
   const profile = state.profile!
@@ -194,24 +199,8 @@ export function Sidebar({
   }, [collapsed])
   useEffect(() => () => window.xpertDesktop?.setSidebarCollapsed?.(false), [])
   useEffect(() => {
-    if (!selected) return
-    setHistory((current) => {
-      if (current.ids[current.index] === selected) return current
-      const ids = [...current.ids.slice(0, current.index + 1), selected].slice(-50)
-      return { ids, index: ids.length - 1 }
-    })
-  }, [selected])
-  useEffect(() => {
     if (searchOpen && !collapsed) searchInput.current?.focus()
   }, [searchOpen, collapsed])
-  const canNavigate = (offset: number) => !pending && bots.some((bot) => bot.id === history.ids[history.index + offset])
-  const navigate = (offset: number) => {
-    if (!canNavigate(offset)) return
-    const index = history.index + offset
-    setHistory({ ...history, index })
-    const row = assistantRows(bots, list.sidebar, list.activities, '').find((row) => row.bot.id === history.ids[index])
-    if (row) selectRow(row)
-  }
   const closeSearch = () => {
     setQuery('')
     setSearchOpen(false)
@@ -245,10 +234,10 @@ export function Sidebar({
               size="icon"
               variant="ghost"
               className="size-8"
-              aria-label={t('Back to previous Bot')}
-              title={t('Back to previous Bot')}
-              disabled={!canNavigate(-1)}
-              onClick={() => navigate(-1)}
+              aria-label={t('Navigate back')}
+              title={t('Navigate back')}
+              disabled={pending || !canGoBack}
+              onClick={() => onNavigate(-1)}
             >
               <ArrowLeft className="size-4" />
             </Button>
@@ -256,10 +245,10 @@ export function Sidebar({
               size="icon"
               variant="ghost"
               className="size-8"
-              aria-label={t('Forward to next Bot')}
-              title={t('Forward to next Bot')}
-              disabled={!canNavigate(1)}
-              onClick={() => navigate(1)}
+              aria-label={t('Navigate forward')}
+              title={t('Navigate forward')}
+              disabled={pending || !canGoForward}
+              onClick={() => onNavigate(1)}
             >
               <ArrowRight className="size-4" />
             </Button>

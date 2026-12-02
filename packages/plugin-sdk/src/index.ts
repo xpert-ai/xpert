@@ -35,6 +35,7 @@ export * from './lib/evolution/index'
 export * from './lib/mcp/index'
 export * from './lib/tool-provider/index'
 export * from './lib/project-type/index'
+export * from './lib/project-configuration/index'
 export * from './lib/project-task/index'
 export * from './lib/project-pipeline'
 

@@ -34,7 +34,7 @@ const nsjailRuntimeInputs = [
 ]
 
 // The Docker dependency profiles own the list of shared source packages. Web
-// also copies two browser-safe plugin-sdk contracts without installing the SDK.
+// also copies browser-safe plugin-sdk sources without installing the SDK.
 export const services = [
   {
     name: '@xpert-ai/xpert-api',
@@ -76,6 +76,7 @@ export const services = [
       'tailwind.theme.vars.js',
       ...web.packages.map((directory) => `${directory}/`),
       'libs/template-installation/',
+      'packages/plugin-sdk/src/browser.ts',
       'packages/plugin-sdk/src/connector.ts',
       'packages/plugin-sdk/src/lib/connector/strategy.interface.ts',
       'packages/plugin-sdk/src/lib/connector/document-source.ts'

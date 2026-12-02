@@ -20,7 +20,12 @@ import {
 import { request } from '@xpert-ai/plugin-sdk/remote-component'
 import { configurationI18n } from '../i18n'
 import type { ProjectConfigurationOverview } from '@xpert-ai/contracts'
-export type EditorProps = { overview: ProjectConfigurationOverview; locale: string; onDeleted: () => void }
+export type EditorProps = {
+    initialRequest?: string
+    overview: ProjectConfigurationOverview
+    locale: string
+    onDeleted: () => void
+}
 export const labelSchema = z.union([
     z.string(),
     z.object({ en_US: z.string().optional(), zh_Hans: z.string().optional() }).passthrough()

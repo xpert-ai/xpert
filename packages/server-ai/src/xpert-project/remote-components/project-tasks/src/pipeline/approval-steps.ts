@@ -4,6 +4,7 @@ type Edge = PipelineGraph['edges'][number]
 export interface ApprovalStep {
     node: PipelineNode
     outcomes: string[]
+    selectedOutcome?: string
     destination: PipelineNode
 }
 
@@ -65,6 +66,9 @@ export function approvalStageMap(graph: PipelineGraph) {
             {
                 node,
                 destination,
+                selectedOutcome: selected?.outcome
+                    ? (gate.outcomeLabels?.[selected.outcome] ?? selected.outcome)
+                    : undefined,
                 outcomes: gate.outcomes
                     .filter((key) => before.some((e) => e.outcome === key))
                     .map((key) => gate.outcomeLabels?.[key] ?? key)

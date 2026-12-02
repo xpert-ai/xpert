@@ -1,6 +1,12 @@
 import 'reflect-metadata'
 import { DiscoveryService, Reflector } from '@nestjs/core'
-import { ArtifactTypeProvider, ArtifactTypeRegistry, artifactTypeKey, type IArtifactTypeProvider } from './index'
+import {
+  authenticatedArtifactPresentation,
+  ArtifactTypeProvider,
+  ArtifactTypeRegistry,
+  artifactTypeKey,
+  type IArtifactTypeProvider
+} from './index'
 import {
   BUILTIN_GLOBAL_SCOPE,
   PLUGIN_METADATA_KEY,
@@ -33,6 +39,32 @@ const registry = () =>
   new ArtifactTypeRegistry({ getProviders: () => [] } as unknown as DiscoveryService, new Reflector())
 
 describe('Artifact type extension protocol', () => {
+  it('accepts a viewer download policy only on authenticated presentations', () => {
+    const { definition } = provider()
+    for (const allowDownloads of [true, false, undefined]) {
+      const presentation = authenticatedArtifactPresentation({ allowDownloads })
+      expect(artifactTypeDefinitionSchema.parse({ ...definition, presentation }).presentation).toEqual({
+        mode: 'authenticated',
+        allowDownloads: allowDownloads === true
+      })
+    }
+    for (const invalid of [
+      { mode: 'authenticated', allowDownloads: 'true' },
+      { mode: 'file', allowDownloads: true },
+      { mode: 'snapshot', allowDownloads: true }
+    ]) {
+      expect(artifactTypeDefinitionSchema.safeParse({ ...definition, presentation: invalid }).success).toBe(false)
+    }
+  })
+  it('requires explicit bounded operations and authenticated presentation for durable token opt-in', () => {
+    const definition = { ...provider().definition, tokenSharing: { queryOperations: ['query'] } }
+    expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(false)
+    definition.presentation = { mode: 'authenticated' }
+    expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(true)
+    for (const tokenSharing of [{ queryOperations: [] }, { queryOperations: Array(17).fill('query') }, { queryOperations: ['query'], allowAll: true }]) {
+      expect(artifactTypeDefinitionSchema.safeParse({ ...definition, tokenSharing }).success).toBe(false)
+    }
+  })
   it('registers optional analytics on the existing type without requiring a presentation provider', () => {
     const r = registry()
     const analytics = { resolveBindings: async () => [] }
@@ -63,7 +95,7 @@ describe('Artifact type extension protocol', () => {
       expect(artifactTypeDefinitionSchema.safeParse({ ...p.definition, useGrants }).success).toBe(false)
     }
   })
-  it('allows Project link audiences only for authenticated organization or workspace shares', () => {
+  it('allows Project link audiences only for authenticated team or explicit-principal shares', () => {
     const p = provider()
     p.definition.sharing = {
       projectAccess: 'link-audience',
@@ -76,6 +108,10 @@ describe('Artifact type extension protocol', () => {
     expect(() => registry().register(artifactTypeKey(type), p, plugin())).toThrow()
     p.definition.presentation = { mode: 'authenticated' }
     expect(() => registry().register(artifactTypeKey(type), p, plugin())).not.toThrow()
+    p.definition.sharing.accessModes = ['custom_principals']
+    expect(() => registry().register(artifactTypeKey(type), p, plugin())).not.toThrow()
+    p.definition.sharing.accessModes = ['signed_preview']
+    expect(() => registry().register(artifactTypeKey(type), p, plugin())).toThrow()
     p.definition.sharing.accessModes = ['public_link']
     expect(() => registry().register(artifactTypeKey(type), p, plugin())).toThrow()
   })

@@ -1,22 +1,19 @@
 // Candidate roles belong to the policy. Notifications never call authorizeDecision or execute a gate.
 import { Injectable, OnModuleInit } from '@nestjs/common'
-import { DataSource, IsNull, In } from 'typeorm'
-import { z } from 'zod/v3'
+import { DataSource, IsNull } from 'typeorm'
+import { approvalRecipients } from '../runtime/approval-recipients'
 import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
 import {
     projectPipelineBindingSchema,
-    UserType,
     type ActionNotificationPresentation,
     type ActionNotificationSource
 } from '@xpert-ai/contracts'
-import { User, UserOrganization } from '@xpert-ai/server-core'
 import {
     ActionNotificationSources,
     ActionNotificationSourceProvider,
     ActionNotificationRecipient
 } from '../../../user-notification/actions/action-notification.sources'
 import { XpertProject } from '../../entities/project.entity'
-import { XpertProjectMembership } from '../../entities/project-membership.entity'
 import {
     ProjectPipelineAttentionEntity,
     ProjectPipelineInstanceEntity,
@@ -24,8 +21,6 @@ import {
     ProjectPipelineRoundEntity,
     ProjectPipelineRunEntity
 } from '../persistence/pipeline.entity'
-
-const rolesSchema = z.array(z.enum(['owner', 'manager', 'editor'])).max(3)
 
 @Injectable()
 export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNotificationSourceProvider {
@@ -70,39 +65,13 @@ export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNo
         const candidate = binding.roleBindings[attention.candidateRoleKey]
         if (candidate?.kind !== 'human') return null
         const policy = this.adapters.resolve('policy', attention.policyRef, attention)
-        const roles = rolesSchema.parse(policy.decisionRecipientRoles?.(candidate.selectionKey) ?? [])
-        const memberships =
-            roles.length && project.status !== 'archived'
-                ? await this.database
-                      .getRepository(XpertProjectMembership)
-                      .findBy({ ...scope, role: In(roles), removedAt: IsNull() })
-                : []
-        const ids = new Set(memberships.map((row) => row.userId))
-        if (roles.includes('owner') && project.ownerId && project.status !== 'archived') ids.add(project.ownerId)
-        const users = ids.size
-            ? this.database
-                  .getRepository(User)
-                  .createQueryBuilder('u')
-                  .select('u.id', 'id')
-                  .where('u.id IN (:...ids) AND u.tenantId = :tenantId AND u.isActive = true AND u.type = :type', {
-                      ids: [...ids],
-                      tenantId: attention.tenantId,
-                      type: UserType.USER
-                  })
-            : null
-        if (users && attention.organizationId)
-            users.andWhere(
-                `EXISTS (${this.database
-                    .getRepository(UserOrganization)
-                    .createQueryBuilder('o')
-                    .select('1')
-                    .where(
-                        'o.userId = u.id AND o.tenantId = u.tenantId AND o.organizationId = :organizationId AND o.isActive = true'
-                    )
-                    .getQuery()})`,
-                { organizationId: attention.organizationId }
-            )
-        const recipientIds = users ? (await users.getRawMany<{ id: string }>()).map((row) => row.id) : []
+        const recipientIds = await approvalRecipients(
+            this.database.manager,
+            attention,
+            project,
+            policy.decisionRecipientRoles?.(candidate.selectionKey, candidate.approval),
+            candidate.approval
+        )
         const state: ActionNotificationPresentation['state'] =
             attention.state === 'resolved' && attention.decisionId
                 ? 'handled'

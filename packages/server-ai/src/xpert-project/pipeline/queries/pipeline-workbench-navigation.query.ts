@@ -1,5 +1,5 @@
-// Navigation uses persisted bindings and current Project access. Ambiguous Assistant bindings
-// fail explicitly; role names, the current client Bot and notification payloads never select an Assistant.
+// A focused multi-Assistant run uses its registered subject entry to select the Workbench host.
+// Role names, the current client Bot and notification payloads never select an Assistant.
 import { NotFoundException } from '@nestjs/common'
 import { Query, QueryHandler, IQueryHandler } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
@@ -18,6 +18,7 @@ import {
     ProjectPipelineNodeEntity
 } from '../persistence/pipeline.entity'
 import type { PipelineWorkbenchFocus } from './pipeline-workbench-navigation.schema'
+import { ProjectPipelineWorkspaceService } from './pipeline-workspace.service'
 
 /** Resolve a Project Workbench destination under the requesting actor's current access. */
 export class ProjectPipelineWorkbenchQuery extends Query<ProjectWorkbenchEntry> {
@@ -35,7 +36,8 @@ export class ProjectPipelineWorkbenchHandler implements IQueryHandler<ProjectPip
         private readonly database: DataSource,
         private readonly access: XpertProjectAccessService,
         private readonly bindings: XpertProjectXpertBindingService,
-        private readonly projectTypes: XpertProjectTypeService
+        private readonly projectTypes: XpertProjectTypeService,
+        private readonly workspace: ProjectPipelineWorkspaceService
     ) {}
 
     async execute({ context, focus }: ProjectPipelineWorkbenchQuery): Promise<ProjectWorkbenchEntry> {
@@ -91,8 +93,18 @@ export class ProjectPipelineWorkbenchHandler implements IQueryHandler<ProjectPip
         )
         if (!assistants.length || assistants.some((assistant) => !assistant)) throw missing()
         const ids = new Set(assistants.map((assistant) => assistant?.id))
-        if (ids.size !== 1) throw missing()
-        const assistant = assistants[0]!
+        let assistant = assistants[0]
+        if (ids.size > 1) {
+            if (!focus.pipelineInstanceId) throw missing()
+            const entry = await this.workspace.entry(context, {
+                instanceId: focus.pipelineInstanceId,
+                roundId: focus.pipelineRoundId,
+                pipelineNodeId: focus.pipelineNodeId
+            })
+            if (entry.kind !== 'assistant') throw missing()
+            assistant = await this.bindings.resolveCurrentById(entry.xpertId, context.actor)
+        }
+        if (!assistant) throw missing()
         await this.access.assertCanUseXpert(context.projectId, assistant.id)
         return {
             projectId: context.projectId,

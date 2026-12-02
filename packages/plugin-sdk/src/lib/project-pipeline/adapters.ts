@@ -1,4 +1,6 @@
 import type {
+  ApprovalProjectRole,
+  ApprovalRule,
   ProjectPipelineEvidenceRef,
   ProjectPipelineNodeWorkbench,
   ProjectPipelineJsonValue,
@@ -38,6 +40,10 @@ export interface ProjectPipelineSubjectResolver {
   ): Promise<XpertProjectViewSelection & { xpertId: string }>
 }
 
+/**
+ * Resolves versioned evidence under the plugin's result schema. Object evidence may include
+ * `summary` for a short assessment and `markdown` for a longer explanation. Both are Markdown strings.
+ */
 export interface ProjectPipelineEvidenceResolver {
   /** Reauthorize exact object and version; a stored reference is not a bearer credential. */
   read(context: ProjectPipelineContext, reference: ProjectPipelineEvidenceRef): Promise<ProjectPipelineJsonValue>
@@ -117,12 +123,17 @@ export interface ProjectPipelineCompletionEvaluator {
 export interface ProjectPipelinePolicyEvaluator {
   /** Pure evaluation: reevaluation after a lost worker must not perform a business write. */
   evaluate(context: ProjectPipelineOperationContext): Promise<ProjectPipelinePolicyReceipt>
-  /** Candidate notification audience only; it cannot authorize a decision or installation. */
-  decisionRecipientRoles?(candidateSelectionKey: string): readonly ProjectPipelineDecisionRecipientRole[]
+  /** Project role bounds for notifications and explicit assignments. A match alone grants no decision authority. */
+  decisionRecipientRoles?(
+    candidateSelectionKey: string,
+    approval?: ApprovalRule
+  ): readonly ProjectPipelineDecisionRecipientRole[]
   /** Required for human gates. Reauthorize the candidate selector and validate this exact decision. */
   authorizeDecision?(
     context: ProjectPipelineOperationContext,
     input: {
+      /** Frozen assignment subject to host membership checks for this decision. */
+      approval?: ApprovalRule
       candidateSelectionKey: string
       outcome: string
       evidence: ProjectPipelineEvidenceRef[]
@@ -130,11 +141,5 @@ export interface ProjectPipelinePolicyEvaluator {
   ): Promise<boolean>
 }
 
-/** Project-scoped human audience. An absent declaration produces no implicit recipients. */
-export type ProjectPipelineDecisionRecipientRole =
-  /** The current Project owner; ownership must remain active. */
-  | 'owner'
-  /** Active Project managers; global administration alone is insufficient. */
-  | 'manager'
-  /** Active Project editors; the decision policy still determines eligible outcomes. */
-  | 'editor'
+/** Project role scope of the policy’s eligible human recipients. */
+export type ProjectPipelineDecisionRecipientRole = ApprovalProjectRole

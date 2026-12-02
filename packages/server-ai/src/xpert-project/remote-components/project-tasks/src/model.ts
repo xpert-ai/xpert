@@ -1,6 +1,6 @@
 import type { Graph, Node } from './bridge'
 export type View = 'all' | 'tree' | 'gantt' | 'board'
-export type Grouping = 'hierarchy' | 'none' | 'status' | 'assignee' | 'kind'
+export type Grouping = 'hierarchy' | 'pipelineStage' | 'none' | 'status' | 'assignee' | 'kind'
 export type Scale = 'hour' | 'day' | 'week'
 export type Sort = 'source' | 'title' | 'start'
 export type Attempt = Graph['executions'][number]
@@ -25,6 +25,8 @@ export interface GroupRow {
     id: string
     value: string
     count: number
+    section?: 'instance' | 'stage' | 'noPipeline' | 'noStage' | 'sharedStages'
+    depth?: number
 }
 export type Row = TaskRow | GroupRow
 export const initialFilters: Filters = { search: '', statuses: [], assignee: '', kind: '' }
@@ -59,58 +61,8 @@ export function buildRows(
     sort: Sort
 ): Row[] {
     const matches = filteredTasks(tasks, filters, sort)
-    if (grouping === 'hierarchy') {
-        const instanceId = filters.pipelineInstance?.id
-        const scoped = instanceId ? tasks.filter((task) => task.pipelineInstanceId === instanceId) : tasks
-        const byId = new Map(scoped.map((task) => [task.id, task]))
-        const children = new Map<string | null, Node[]>()
-        for (const task of scoped) {
-            const parent = task.parentTaskId && byId.has(task.parentTaskId) ? task.parentTaskId : null
-            const siblings = children.get(parent)
-            if (siblings) siblings.push(task)
-            else children.set(parent, [task])
-        }
-        const included = new Set(matches.map((task) => task.id))
-        matches.forEach((task) => {
-            let parent = task.parentTaskId
-            const visited = new Set<string>()
-            while (parent && !visited.has(parent)) {
-                visited.add(parent)
-                included.add(parent)
-                parent = byId.get(parent)?.parentTaskId ?? null
-            }
-        })
-        const filtering =
-            !!filters.pipelineInstance ||
-            !!filters.search.trim() ||
-            !!filters.statuses.length ||
-            !!filters.kind ||
-            !!filters.assignee
-        const result: Row[] = [],
-            visited = new Set<string>(),
-            matched = new Set(matches.map((task) => task.id))
-        const visit = (parent: string | null, depth: number) => {
-            const siblings = filteredTasks(
-                children.get(parent) ?? [],
-                { ...initialFilters, includeInactive: true },
-                sort
-            )
-            siblings.forEach((task) => {
-                if (visited.has(task.id) || !included.has(task.id)) return
-                visited.add(task.id)
-                result.push({
-                    type: 'task',
-                    task,
-                    depth,
-                    hasChildren: children.has(task.id) && !filtering,
-                    contextOnly: !matched.has(task.id)
-                })
-                if (filtering || !collapsed.has(task.id)) visit(task.id, depth + 1)
-            })
-        }
-        visit(null, 0)
-        return result
-    }
+    if (grouping === 'pipelineStage') return pipelineStageRows(tasks, matches, filters, collapsed, sort)
+    if (grouping === 'hierarchy') return hierarchyRows(tasks, matches, filters, collapsed, sort)
     const row = (task: Node): TaskRow => ({ type: 'task', task, depth: 0, hasChildren: false, contextOnly: false })
     if (grouping === 'none') return matches.map(row)
     const groups = new Map<string, Node[]>()
@@ -123,6 +75,148 @@ export function buildRows(
         ...items.map(row)
     ])
 }
+function hierarchyRows(
+    tasks: Node[],
+    matches: Node[],
+    filters: Filters,
+    collapsed: Set<string>,
+    sort: Sort,
+    depth = 0,
+    parentOf: (task: Node) => string | null = (task) => task.parentTaskId
+): TaskRow[] {
+    const instanceId = filters.pipelineInstance?.id
+    const scoped = instanceId ? tasks.filter((task) => task.pipelineInstanceId === instanceId) : tasks
+    const byId = new Map(scoped.map((task) => [task.id, task]))
+    const children = new Map<string | null, Node[]>()
+    for (const task of scoped) {
+        const candidate = parentOf(task)
+        const parent = candidate && byId.has(candidate) ? candidate : null
+        const siblings = children.get(parent)
+        if (siblings) siblings.push(task)
+        else children.set(parent, [task])
+    }
+    const included = new Set(matches.map((task) => task.id))
+    matches.forEach((task) => {
+        let parent = parentOf(task)
+        const visited = new Set<string>()
+        while (parent && !visited.has(parent)) {
+            visited.add(parent)
+            included.add(parent)
+            const ancestor = byId.get(parent)
+            parent = ancestor ? parentOf(ancestor) : null
+        }
+    })
+    const filtering =
+        !!filters.pipelineInstance ||
+        !!filters.search.trim() ||
+        !!filters.statuses.length ||
+        !!filters.kind ||
+        !!filters.assignee
+    const result: TaskRow[] = [],
+        visited = new Set<string>(),
+        matched = new Set(matches.map((task) => task.id))
+    const visit = (parent: string | null, depth: number) => {
+        const siblings = filteredTasks(children.get(parent) ?? [], { ...initialFilters, includeInactive: true }, sort)
+        siblings.forEach((task) => {
+            if (visited.has(task.id) || !included.has(task.id)) return
+            visited.add(task.id)
+            result.push({
+                type: 'task',
+                task,
+                depth,
+                hasChildren: children.has(task.id) && !filtering,
+                contextOnly: !matched.has(task.id)
+            })
+            if (filtering || !collapsed.has(task.id)) visit(task.id, depth + 1)
+        })
+    }
+    visit(null, depth)
+    return result
+}
+
+function pipelineStageRows(
+    tasks: Node[],
+    matches: Node[],
+    filters: Filters,
+    collapsed: Set<string>,
+    sort: Sort
+): Row[] {
+    const result: Row[] = []
+    const matched = new Set(matches.map((task) => task.id))
+    const instances = new Map<string | null, Node[]>()
+    for (const task of tasks) {
+        const key = task.pipelineInstanceId ?? null
+        const members = instances.get(key) ?? []
+        members.push(task)
+        instances.set(key, members)
+    }
+    for (const [id, members] of instances) {
+        const count = members.reduce((sum, task) => sum + Number(matched.has(task.id)), 0)
+        if (!count) continue
+        const instanceId = JSON.stringify(['pipeline', id])
+        result.push({
+            type: 'group',
+            id: instanceId,
+            section: id ? 'instance' : 'noPipeline',
+            value: members[0].pipelineInstanceTitle ?? id ?? '',
+            depth: 0,
+            count
+        })
+        if (collapsed.has(instanceId)) continue
+        if (!id) {
+            result.push(
+                ...hierarchyRows(
+                    members,
+                    members.filter((task) => matched.has(task.id)),
+                    filters,
+                    collapsed,
+                    sort,
+                    1
+                )
+            )
+            continue
+        }
+        const stages = new Map<string, { header: GroupRow; order: number; members: Node[]; matches: Node[] }>()
+        for (const task of members) {
+            const assigned = task.pipelineStages ?? []
+            const stage = assigned.length === 1 ? assigned[0] : undefined
+            const section = stage ? 'stage' : assigned.length ? 'sharedStages' : 'noStage'
+            const key = JSON.stringify(['pipeline', id, section, stage?.key])
+            let bucket = stages.get(key)
+            if (!bucket) {
+                bucket = {
+                    header: { type: 'group', id: key, section, value: stage?.label ?? '', depth: 1, count: 0 },
+                    order: stage?.order ?? Infinity,
+                    members: [],
+                    matches: []
+                }
+                stages.set(key, bucket)
+            }
+            bucket.members.push(task)
+            if (matched.has(task.id)) bucket.matches.push(task)
+        }
+        for (const bucket of [...stages.values()].sort(
+            (a, b) => a.order - b.order || a.header.id.localeCompare(b.header.id)
+        )) {
+            if (!bucket.matches.length) continue
+            result.push({ ...bucket.header, count: bucket.matches.length })
+            if (!collapsed.has(bucket.header.id))
+                result.push(
+                    ...hierarchyRows(
+                        bucket.members,
+                        bucket.matches,
+                        filters,
+                        collapsed,
+                        sort,
+                        2,
+                        (task) => task.pipelineApprovalTaskId ?? task.parentTaskId
+                    )
+                )
+        }
+    }
+    return result
+}
+
 export function plannedEnd(task: Node) {
     return (
         task.plannedEndAt ??

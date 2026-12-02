@@ -636,6 +636,24 @@ describe('ArtifactsService', () => {
             artifactVersionId: version.id,
             access: { mode: 'workspace_all' }
         })
+        const selectedLink = await api.createArtifactLink({
+            artifactId: artifact.id, artifactVersionId: version.id,
+            access: { mode: 'custom_principals', customPrincipals: ['user:member-1'] }
+        })
+        await expect(runAsUser({ id: 'member-1', tenantId: 'tenant-1' }, () =>
+            authorizedService.resolveForAuthenticatedAccess({ slug: selectedLink.slug })
+        )).resolves.toMatchObject({ buffer: expect.any(Buffer) })
+        await expect(runAsUser({ id: 'other-member', tenantId: 'tenant-1' }, () =>
+            authorizedService.resolveForAuthenticatedAccess({ slug: selectedLink.slug })
+        )).rejects.toThrow()
+        await expect(authorizedService.resolveForPublicAccess({ slug: selectedLink.slug })).rejects.toThrow()
+        membership.mockResolvedValueOnce({ isActive: false })
+        await expect(runAsUser({ id: 'member-1', tenantId: 'tenant-1' }, () =>
+            authorizedService.resolveForAuthenticatedAccess({ slug: selectedLink.slug })
+        )).rejects.toThrow()
+        await expect(runAsUser({ id: 'member-1', tenantId: 'foreign-tenant' }, () =>
+            authorizedService.resolveForAuthenticatedAccess({ slug: selectedLink.slug })
+        )).rejects.toThrow()
 
         const organizationContent = await runAsUser({ id: 'member-1', tenantId: 'tenant-1' }, () =>
             authorizedService.resolveForAuthenticatedAccess({ slug: organizationLink.slug })

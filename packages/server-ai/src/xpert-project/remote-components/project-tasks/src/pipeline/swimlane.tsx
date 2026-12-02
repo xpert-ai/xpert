@@ -3,10 +3,12 @@ import { pipelineExecutions } from './executions'
 import { type PipelineFocus } from '../bridge'
 import { pipelineStageIcons } from './stage-icons'
 import { isCurrentNode } from './selection'
+import { primaryNodeState } from './node-state-label'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { GitBranch, Layers, UserCheck, ExternalLink, Flag, Split, Merge, Info } from 'lucide-react'
 import { cn } from '@xpert-ai/shadcn-ui'
 import { Assignee } from '../assignee'
+import { pipelineReturnPosition } from '../execution-navigation'
 import { ExecutionIndicators } from '../execution-indicators'
 import { texts } from '../i18n'
 import { PipelineViewport } from './viewport'
@@ -69,8 +71,12 @@ export function Swimlane({
     const viewport = useRef<HTMLDivElement>(null)
     const nodeElements = useRef(new Map<string, HTMLElement>())
     useEffect(() => {
-        if (focusNode) nodeElements.current.get(focusNode)?.scrollIntoView({ block: 'nearest', inline: 'center' })
-    }, [focusNode, onlyBlocked])
+        if (focusNode)
+            nodeElements.current.get(focusNode)?.scrollIntoView({
+                block: 'nearest',
+                inline: initialScroll?.pipelineReturn === 'canvas' ? 'nearest' : 'center'
+            })
+    }, [focusNode, onlyBlocked, initialScroll?.pipelineReturn])
     const visible = (node: PipelineNode) =>
         !onlyBlocked || (isCurrentNode(node) && node.projection.state.readiness === 'blocked')
     const marker = useId().replace(/:/g, '')
@@ -242,6 +248,7 @@ export function Swimlane({
                             </div>
                             <ExecutionIndicators
                                 title={row.label}
+                                returnPosition={(attempt) => pipelineReturnPosition(graph, attempt.id)}
                                 attempts={pipelineExecutions(
                                     graph,
                                     graph.nodes.filter((node) => node.projection.laneKey === row.key)
@@ -345,16 +352,8 @@ export function Swimlane({
                     const Icon =
                         projection.kind === 'work' && stageIcon ? pipelineStageIcons[stageIcon] : icons[projection.kind]
                     const logic = isControlNode(projection.kind)
-                    const label =
-                        state.freshness === 'superseded'
-                            ? 'superseded'
-                            : state.applicability === 'excluded'
-                              ? 'excluded'
-                              : state.applicability === 'undetermined'
-                                ? 'undetermined'
-                                : state.lifecycle === 'pending' || state.lifecycle === 'active'
-                                  ? state.readiness
-                                  : state.lifecycle
+                    const label = primaryNodeState(state)
+                    const activeLabel = label === 'ready' || label === 'queued' || label === 'running'
                     const followUp = approvalSteps?.get(node.id)
                     const followUpState = followUp?.find(
                         ({ node }) =>
@@ -419,12 +418,12 @@ export function Swimlane({
                             }}
                             className={cn(
                                 'absolute z-10 rounded-xl border bg-background shadow-sm transition-shadow hover:shadow-md',
-                                selected === node.id ? 'ring-2 ring-primary/20' : '',
+                                focusNode === node.id || selected === node.id ? 'ring-2 ring-primary/20' : '',
                                 label === 'blocked'
                                     ? 'border-warning/60 bg-warning/5'
                                     : label === 'completed'
                                       ? 'border-success/60'
-                                      : label === 'ready'
+                                      : activeLabel
                                         ? 'border-info/60'
                                         : 'border-border',
                                 projection.kind === 'human_gate' && 'bg-warning/5',
@@ -457,7 +456,7 @@ export function Swimlane({
                                                 ? 'border-warning/50 bg-warning/10 text-warning'
                                                 : label === 'completed'
                                                   ? 'border-success/40 bg-success/10 text-success'
-                                                  : label === 'ready'
+                                                  : activeLabel
                                                     ? 'border-info/40 bg-info/10 text-info'
                                                     : 'border-border text-muted-foreground'
                                         )}
@@ -495,6 +494,7 @@ export function Swimlane({
                             </button>
                             <ExecutionIndicators
                                 title={projection.title}
+                                returnPosition={(attempt) => pipelineReturnPosition(graph, attempt.id, node.id)}
                                 attempts={pipelineExecutions(graph, [node])}
                                 t={texts(locale)}
                                 locale={locale}

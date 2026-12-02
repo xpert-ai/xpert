@@ -1,5 +1,5 @@
 import { CommandBus } from '@nestjs/cqrs'
-import { ResolveAssistantFileAccessCommand } from '../xpert/assistant-files/resolve-assistant-file-access.command'
+import { ResolveAssistantFileAccessCommand } from '../xpert/assistant-files/commands/index'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { environment } from '@xpert-ai/server-config'

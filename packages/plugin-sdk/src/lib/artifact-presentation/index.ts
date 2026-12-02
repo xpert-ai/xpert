@@ -27,6 +27,11 @@ export const ArtifactPresentationProvider = (source: ArtifactPresentationSource)
 export interface ArtifactPresentationContext extends ArtifactVersionContext {
   /** Optional host-derived cross-project usage; absent for ordinary source presentation. Never accept it from tool input. */
   usage?: {
+    /** The visitor is a bearer holder; actor is the freshly authorized consenting user, not the visitor. */
+    kind: 'token-share'
+    linkId: string
+    approvedById: string
+  } | {
     /** Explicit usage discriminator; future kinds need their own host authorization and provider support. */
     kind: 'group-reference'
     /** Accepted placement being accessed, distinct from the backing grant and source Artifact. */

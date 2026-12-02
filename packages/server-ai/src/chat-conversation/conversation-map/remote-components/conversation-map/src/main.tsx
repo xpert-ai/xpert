@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { X, ArrowUpRight, Copy, Loader2 } from 'lucide-react'
@@ -275,7 +276,7 @@ function App() {
     const idempotency = (key: string) => {
         let id = requests.current.get(key)
         if (!id) {
-            id = crypto.randomUUID()
+            id = createSecureUuid()
             requests.current.set(key, id)
         }
         return id

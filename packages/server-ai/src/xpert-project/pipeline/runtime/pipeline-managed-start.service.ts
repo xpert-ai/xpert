@@ -206,7 +206,8 @@ export class ProjectPipelineManagedStartService {
                     projectId: context.projectId
                 })
                 .getCount()
-            if (rounds >= template.roundPolicy.maxRounds) throw pipelineProjectionConflict('ROUND_LIMIT_EXCEEDED')
+            const { maxRounds } = template.roundPolicy
+            if (maxRounds !== undefined && rounds >= maxRounds) throw pipelineProjectionConflict('ROUND_LIMIT_EXCEEDED')
             const instance = await manager.save(
                 ProjectPipelineInstanceEntity,
                 manager.create(ProjectPipelineInstanceEntity, {

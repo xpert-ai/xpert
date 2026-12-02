@@ -57,6 +57,7 @@ function fixture() {
                 }
             }
         } as never,
+        {} as never,
         {} as never
     )
     const projects = new ProjectAccessRuntimeService({} as never, {} as never, noAssistantPrincipal)

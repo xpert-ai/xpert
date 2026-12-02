@@ -1,5 +1,6 @@
 import { projectPipelineInvocationScopeSchema } from '@xpert-ai/plugin-sdk'
 import { AuthorizeProjectPipelineRuntimeCommand } from '../../xpert-project/pipeline/runtime/pipeline-runtime-access.command'
+import { ResolveProjectTaskExecutionCommand } from '../../xpert-project/commands/index'
 import { Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { ResolveGroupTaskTargetCommand } from '../../chat-group/group-project/group-task.commands'
@@ -40,7 +41,27 @@ export class ExecutionReaderService {
             scope.userId !== context.userId ||
             scope.tenantId !== context.tenantId ||
             scope.organizationId !== context.organizationId ||
-            scope.projectId !== projectId ||
+            scope.projectId !== projectId
+        )
+            throw invocationError('NotFound')
+        if (row.invocation.request.dispatch?.projectTask || scope.callerType === 'project_pipeline') {
+            // Task-associated reads reauthorize the persisted link from every View host,
+            // including the originating conversation. Navigation never grants lasting access.
+            if (!projectId) throw invocationError('NotFound')
+            await this.commands.execute(
+                new ResolveProjectTaskExecutionCommand(
+                    {
+                        projectId,
+                        actor: {
+                            userId: context.userId,
+                            tenantId: context.tenantId,
+                            organizationId: context.organizationId
+                        }
+                    },
+                    { kind: 'invocation', invocationId: id }
+                )
+            )
+        } else if (
             (context.hostType === 'agent' && scope.callerXpertId !== context.hostId) ||
             (context.runtimeScope?.conversationId && scope.conversationId !== context.runtimeScope.conversationId)
         )

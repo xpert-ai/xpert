@@ -131,6 +131,13 @@ export class ProjectConfigurationRuntimeService implements ProjectConfigurationA
         const { projectId } = await this.resolve(scope)
         return this.editors.get(projectId)
     }
+    async form(
+        scope: ProjectConfigurationScope,
+        input: Parameters<ProjectConfigurationApi['form']>[1]
+    ): ReturnType<ProjectConfigurationApi['form']> {
+        const { projectId } = await this.resolve(scope)
+        return this.configurations.form(projectId, input)
+    }
     async update(
         scope: ProjectConfigurationScope,
         input: Parameters<ProjectConfigurationApi['update']>[1]

@@ -63,6 +63,40 @@ module.exports = (mountCatalog) => {
     })
   })
 
+  test('edits a saved approval by selecting a group and a project role in the install form', async (t) => {
+    const field = { kind: 'approvers', key: 'contract', label: 'Contract approval', projectRoles: ['manager'] }
+    const view = await mountCatalog(t, (method, input) => {
+      if (method === 'applicationSetup') return setup(app, [field])
+      if (method === 'applicationOrganizationSettings')
+        return {
+          settings: { revision: 2, members: {}, queries: {}, approvals: { contract: { userIds: ['demo'] } } },
+          users: [{ id: 'demo', label: 'Demo' }],
+          groups: [{ id: 'team', label: 'Review team' }],
+          sources: []
+        }
+      if (method === 'initializeApplication') return { botId: 'installed' }
+      return defaultResult(method, input)
+    })
+    await view.click('Apps')
+    await view.click('Meetings')
+    await view.click('Organization members · Demo')
+    assert.ok(document.querySelector('form button[type=submit]').disabled)
+    for (const value of ['group:team', 'role:manager']) {
+      const select = document.querySelector('select[aria-label="Select approvers"]')
+      await React.act(async () => {
+        select.value = value
+        select.dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
+      })
+    }
+    await view.click('Install & use')
+    const settings = view.calls.find((call) => call.method === 'initializeApplication').input.organizationSettings
+    assert.deepEqual(JSON.parse(JSON.stringify(settings.approvals.contract)), {
+      userIds: [],
+      groupIds: ['team'],
+      projectRoles: ['manager']
+    })
+  })
+
   test('ready app keeps its open action and completes queries in place using the authorized source version', async (t) => {
     const item = { ...app, status: 'ready', botId: 'original' }
     const field = {
