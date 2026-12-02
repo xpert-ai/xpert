@@ -1,3 +1,5 @@
+import { SkillRequestController } from './skill-request.controller'
+import { SkillRequestService } from './skill-request.service'
 import { CqrsModule } from '@nestjs/cqrs'
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
@@ -53,9 +55,15 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
             CapabilityVersionEntity
         ])
     ],
-    controllers: [SkillGovernanceController, SkillImprovementController, SkillEvaluationController],
+    controllers: [
+        SkillRequestController,
+        SkillGovernanceController,
+        SkillImprovementController,
+        SkillEvaluationController
+    ],
     providers: [
         ...CommandHandlers,
+        SkillRequestService,
         SkillEvaluationService,
         SkillEvolutionProvider,
         SkillGitSourceService,

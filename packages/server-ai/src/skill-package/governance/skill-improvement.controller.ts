@@ -3,26 +3,14 @@ import { ZodValidationPipe } from '@xpert-ai/server-core'
 import { authorManagedSkillSchema, skillFeedbackInputSchema, skillTriageSchema } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
 import { SkillImprovementService } from './skill-improvement.service'
-import { managedSkillIdSchema } from './skill-governance.schema'
+import { managedSkillIdSchema, skillRequestPageSchema } from './skill-governance.schema'
 import { skillGovernanceError } from './skill-governance.errors'
 
 const validate = <T>(schema: z.ZodType<T>) =>
     new ZodValidationPipe(schema, () => skillGovernanceError('skill_request_invalid'))
-const pageSchema = z
-    .object({
-        page: z.coerce.number().int().positive().default(1),
-        pageSize: z.coerce.number().int().min(1).max(100).default(20)
-    })
-    .strict()
-
 @Controller('skills/governance')
 export class SkillImprovementController {
     constructor(private readonly service: SkillImprovementService) {}
-
-    @Get('requests/mine')
-    mine() {
-        return this.service.myRequests()
-    }
 
     @Get('reads/:projectId')
     reads(@Param('projectId', validate(managedSkillIdSchema)) projectId: string) {
@@ -45,7 +33,7 @@ export class SkillImprovementController {
     @Get(':id/requests')
     requests(
         @Param('id', validate(managedSkillIdSchema)) id: string,
-        @Query(validate(pageSchema)) query: z.output<typeof pageSchema>
+        @Query(validate(skillRequestPageSchema)) query: z.output<typeof skillRequestPageSchema>
     ) {
         return this.service.skillRequests(id, query.page, query.pageSize)
     }

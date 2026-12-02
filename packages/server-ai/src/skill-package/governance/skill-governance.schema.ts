@@ -11,3 +11,10 @@ export const managedSkillCatalogSchema = z
     })
     .strict()
 export type ManagedSkillCatalogQuery = z.output<typeof managedSkillCatalogSchema>
+
+export const skillRequestPageSchema = z
+    .object({
+        page: z.coerce.number().int().positive().default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(20)
+    })
+    .strict()

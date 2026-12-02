@@ -207,7 +207,7 @@ export class SkillImprovementService {
         return { items: items.filter((item) => allowed.has(item.skillId)).slice(0, 50) }
     }
     /** Native runs persist messages in their checkpoint. Never substitute model text for tool artifacts. */
-    private async ownExecutionMessages(execution: XpertAgentExecution) {
+    async ownExecutionMessages(execution: XpertAgentExecution) {
         const identity = this.governance.identity()
         if (
             execution.tenantId !== identity.tenantId ||
@@ -338,17 +338,6 @@ export class SkillImprovementService {
             verificationExecutionId: record.verificationExecutionId,
             verification: record.verification
         }
-    }
-    async myRequests() {
-        const records = await this.requests.find({
-            where: { ...this.governance.scope(), submittedById: this.governance.identity().userId },
-            order: { createdAt: 'DESC' },
-            take: 100
-        })
-        const allowed = new Set(
-            (await this.projects.readableProjects(records.map((row) => row.projectId))).map(({ project }) => project.id)
-        )
-        return { items: records.filter((row) => allowed.has(row.projectId)).map((row) => this.requestSummary(row)) }
     }
     async triage(requestId: string, input: SkillTriageInput) {
         const found = await this.requests.findOneBy({ ...this.governance.scope(), id: requestId })

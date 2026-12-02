@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { DataSource, Entity, PrimaryColumn } from 'typeorm'
+import { DataSource, Entity, PrimaryColumn, EntitySchema } from 'typeorm'
 import type { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions'
 import { SKILL_GOVERNANCE_ENTITIES } from './skill-governance.entities'
 
@@ -25,7 +25,7 @@ class User {
 /** Use the real governance decorators; only unrelated base relation targets are reduced to IDs. */
 export function governanceDataSource(
     connection: Partial<PostgresConnectionOptions> = {},
-    additionalEntities: Function[] = []
+    additionalEntities: Array<Function | EntitySchema> = []
 ) {
     return new GovernanceDataSource({
         ...connection,

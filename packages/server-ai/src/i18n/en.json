@@ -1631,7 +1631,13 @@
         "skill_assigned_reviewer_required": "This stage is assigned to a different reviewer.",
         "skill_approved_evaluation_required": "Publication requires an approved candidate with a passing evaluation.",
         "skill_merged_package_changed": "The merged skill package differs from the evaluated candidate.",
-        "skill_publication_receipt_mismatch": "The published version does not match the approved skill candidate."
+        "skill_publication_receipt_mismatch": "The published version does not match the approved skill candidate.",
+        "skill_published_version_not_found": "The requested version has no matching completed publication.",
+        "skill_request_verification_complete": "This feedback already has a verification result.",
+        "skill_already_adopted": "An adopted version cannot be deferred.",
+        "skill_request_published_version_required": "Adopt the published version linked to this feedback in its original Project.",
+        "skill_request_adoption_required": "Adopt the feedback version and refresh its revision before verifying.",
+        "skill_verification_execution_required": "Select your own successful execution that loaded this version after adoption."
     },
     "Mcp": {
         "Test": {

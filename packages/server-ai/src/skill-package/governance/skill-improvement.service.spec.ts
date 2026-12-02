@@ -329,9 +329,7 @@ describe('feedback and candidate authorization with replayable delivery', () => 
         await expect(service.submitFeedback(input)).resolves.toMatchObject({ skillId, summary: input.summary })
         expect(requestSave).toHaveBeenCalledTimes(1)
     })
-    it('filters revoked business Projects from mine and only shares expected/actual with engineers', async () => {
-        projects.readableProjects.mockResolvedValue([])
-        expect(await service.myRequests()).toEqual({ items: [] })
+    it('only shares expected/actual with authorized engineers', async () => {
         const result = await service.skillRequests(skillId, 2, 5)
         expect(governance.get).toHaveBeenCalledWith(skillId, 'read')
         expect(requests.findAndCount).toHaveBeenCalledWith(

@@ -2,6 +2,18 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { t } from 'i18next'
 
 const errors = {
+    skill_published_version_not_found: [404, 'The requested version has no matching completed publication.'],
+    skill_request_verification_complete: [409, 'This feedback already has a verification result.'],
+    skill_already_adopted: [409, 'An adopted version cannot be deferred.'],
+    skill_request_published_version_required: [
+        409,
+        'Adopt the published version linked to this feedback in its original Project.'
+    ],
+    skill_request_adoption_required: [409, 'Adopt the feedback version and refresh its revision before verifying.'],
+    skill_verification_execution_required: [
+        400,
+        'Select your own successful execution that loaded this version after adoption.'
+    ],
     skill_evaluator_unavailable: [
         400,
         'The independent sandbox evaluator is unavailable. Install its Action and configure a healthy compute runtime.'

@@ -10,3 +10,5 @@ export * from './adopt-managed-project-skill.command'
 export * from './resolve-managed-project-skills.command'
 export * from './read-managed-execution-skills.command'
 export * from './ensure-project-delivery.command'
+
+export { ListProjectSkillsCommand } from './project-skills.command'

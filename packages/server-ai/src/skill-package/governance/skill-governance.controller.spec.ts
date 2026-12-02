@@ -1,3 +1,6 @@
+import { SkillRequestService } from './skill-request.service'
+import { SkillRequestController } from './skill-request.controller'
+import { AdoptSkillVersionHandler } from './commands/handlers/adopt-skill-version.handler'
 import { AgentEvolutionModule } from '../../agent-evolution/agent-evolution.module'
 import { SandboxModule } from '../../sandbox/sandbox.module'
 import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-files-runtime.module'
@@ -90,6 +93,9 @@ it('assembles the production governance module with explicit access, source and 
         .compile()
     try {
         await module.init()
+        expect(module.get(SkillRequestService)).toBeInstanceOf(SkillRequestService)
+        expect(module.get(SkillRequestController)).toBeInstanceOf(SkillRequestController)
+        expect(module.get(AdoptSkillVersionHandler)).toBeInstanceOf(AdoptSkillVersionHandler)
         expect(module.get(SkillEvaluationService)).toBeInstanceOf(SkillEvaluationService)
         expect(module.get(SkillEvolutionProvider)).toBeInstanceOf(SkillEvolutionProvider)
         expect(module.get(SubmitSkillChangeHandler)).toBeInstanceOf(SubmitSkillChangeHandler)

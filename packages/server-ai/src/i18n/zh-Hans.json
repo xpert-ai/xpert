@@ -1631,7 +1631,13 @@
         "skill_assigned_reviewer_required": "此阶段已指定其他评审人。",
         "skill_approved_evaluation_required": "发布必须基于已批准且评测通过的候选。",
         "skill_merged_package_changed": "合并后的技能包与已评测候选不一致。",
-        "skill_publication_receipt_mismatch": "已发布版本与获批技能候选不一致。"
+        "skill_publication_receipt_mismatch": "已发布版本与获批技能候选不一致。",
+        "skill_published_version_not_found": "所选版本尚无匹配的已完成发布记录。",
+        "skill_request_verification_complete": "这条反馈已有复验结果。",
+        "skill_already_adopted": "已采用的版本不能再标记为暂缓采用。",
+        "skill_request_published_version_required": "请在原项目中采用这条反馈关联的已发布版本。",
+        "skill_request_adoption_required": "复验前请先采用反馈关联的版本，并刷新反馈修订号。",
+        "skill_verification_execution_required": "请选择采用后由你执行成功、且实际加载了此版本的记录。"
     },
     "Mcp": {
         "Test": {

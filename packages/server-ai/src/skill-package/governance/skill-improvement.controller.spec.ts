@@ -11,7 +11,6 @@ describe('skill feedback and candidate HTTP boundary', () => {
     let app: INestApplication, base: string
     let authenticationAttempts: string[]
     const service = {
-        myRequests: jest.fn(),
         recentReads: jest.fn(),
         submitFeedback: jest.fn(),
         triage: jest.fn(),
@@ -154,9 +153,7 @@ describe('skill feedback and candidate HTTP boundary', () => {
             expect((await post(`/${id}/author`, invalid)).status).toBe(400)
         expect(service.author).not.toHaveBeenCalled()
     })
-    it('routes mine, reads and request pages alongside the existing skill detail route', async () => {
-        expect((await get('/requests/mine')).status).toBe(200)
-        expect(service.myRequests).toHaveBeenCalled()
+    it('routes reads and request pages alongside the existing skill detail route', async () => {
         expect((await get(`/reads/${id}`)).status).toBe(200)
         expect(service.recentReads).toHaveBeenCalledWith(id)
         expect((await get(`/${id}/requests`)).status).toBe(200)
