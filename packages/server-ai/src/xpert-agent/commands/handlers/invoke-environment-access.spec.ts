@@ -18,7 +18,7 @@ jest.mock('../../../shared', () => ({
 
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
-import { IUser, RolesEnum } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, IUser, RolesEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Subscriber } from 'rxjs'
 import { FindOneOptions, Repository } from 'typeorm'
@@ -45,7 +45,14 @@ describe('Agent environment runtime authorization', () => {
     const graphBoundary = new Error('Environment authorized; graph compilation reached')
 
     beforeEach(() => {
-        actor = { id: 'guest', tenantId: 'tenant', role: { name: RolesEnum.VIEWER } } as IUser
+        actor = {
+            id: 'guest',
+            tenantId: 'tenant',
+            role: {
+                name: RolesEnum.VIEWER,
+                rolePermissions: [{ permission: AIPermissionsEnum.CHAT_VIEW, enabled: true }]
+            }
+        } as IUser
         groupGrant = true
         jest.spyOn(RequestContext, 'currentTenantId').mockImplementation(() => actor.tenantId)
         jest.spyOn(RequestContext, 'currentUserId').mockImplementation(() => actor.id)
@@ -174,7 +181,19 @@ describe('Agent environment runtime authorization', () => {
     })
 
     it.each([false, true])('allows the workspace owner to load the environment (draft=%s)', async (isDraft) => {
-        actor = { ...actor, id: workspace.ownerId }
+        actor = {
+            ...actor,
+            id: workspace.ownerId,
+            role: {
+                ...actor.role,
+                rolePermissions: [AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_VIEW].map((permission) => ({
+                    permission,
+                    enabled: true,
+                    roleId: 'viewer-role',
+                    role: actor.role
+                }))
+            }
+        }
         groupGrant = false
         await expect(invoke(isDraft)).rejects.toBe(graphBoundary)
         expect(compile).toHaveBeenCalledWith(

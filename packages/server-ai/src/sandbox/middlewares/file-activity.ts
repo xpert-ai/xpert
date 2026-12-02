@@ -106,9 +106,15 @@ export async function observeFileChanges<T>(
         }
     }
 }
-export async function emitFileActivity(id: string, _tool: string, taskSummary: TChatTaskSummaryContribution) {
+export async function emitFileActivity(
+    id: string,
+    _tool: string,
+    taskSummary: TChatTaskSummaryContribution,
+    deliveryKey?: string
+) {
     const kind = taskSummary.outputs ? 'delivery' : 'changes'
-    const receiptId = `${id}:${kind}`
+    // A script can deliver several independent files during one tool call.
+    const receiptId = `${id}:${kind}${kind === 'delivery' && deliveryKey ? `:${deliveryKey}` : ''}`
     const base = { version: 1 as const, receiptId, toolCallId: id, updatedAt: new Date().toISOString() }
     const data: FileActivityReceipt = taskSummary.outputs
         ? { ...base, kind: 'delivery', status: 'success', outputs: taskSummary.outputs }
