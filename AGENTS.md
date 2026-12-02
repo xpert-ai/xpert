@@ -18,6 +18,21 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 - Never guess types, categories, or payload meaning from names, display text, localized copy, sample data, or incidental field combinations. Logic that depends on machine-readable distinctions must use explicit typed fields defined in shared contracts, such as discriminated unions or a stable `type`.
 - If the required discriminator or type is missing, do not invent one locally and do not hard-code heuristic detection. Add the type to the shared contract first, or pause and confirm the new type before implementing downstream filtering, routing, rendering, or business logic.
 
+## SDK type documentation
+
+- SDK type definitions belong to the abstract contract layer. Comments on types, interfaces, properties and methods should describe only their role, responsibilities, scope, semantic boundaries and required principles.
+- Document every enum member and literal union value individually. Each comment should explain the value's role in the contract and the principles governing its selection or use.
+- Keep invocation steps, usage examples, specific UI purposes, host or plugin workflows, fallback mechanisms and other usage or implementation details out of type comments. Put them in implementation code or usage documentation.
+- Keep comments concise and add only essential semantics that the declaration cannot express. Do not repeat names or type information, or present one implementation's behavior as a universal contract.
+
+## Agent autonomy and middleware boundaries
+
+- By default, provide the Agent model with sufficient, accurate and bounded context so the Agent loop can decide whether to continue calling tools, correct a call, request human assistance, or finish and reply. Improve tool descriptions, observations and error results before adding flow interception that replaces model judgment.
+- Minimize restrictions, checks and business branches in `wrapModelCall` and `wrapToolCall`. Prefer these hooks for context injection, call adaptation and tracing. Avoid hard-coded tool sequences, site-specific decisions or retry policies, and do not terminate the Agent loop by throwing on a tool error it can handle.
+- Return recoverable tool errors to the model as structured tool results. Preserve the original cause, whether the operation was applied or its outcome is unknown, available evidence and possible next steps. The model may use this information to resolve the issue or explain the cause and unfinished work; never replace the original error with a generic failure message.
+- Distinguish blocking an operation, waiting for human confirmation and ending the entire Agent execution. Blocking a tool operation must not automatically prevent the model from explaining the situation using existing context. Handle explicit user cancellation and infrastructure failures that prevent further execution through the execution lifecycle.
+- Enforce authorization, input validation, concurrency ownership and protection against duplicate side effects at tool execution or the owning domain service boundary whenever possible. These constraints must not depend solely on prompts or be removable by the model. Prohibit automatic replay when the outcome is uncertain, while preserving the model's ability to explain the situation and request verification. When interception in a call hook is necessary, provide a concrete execution-control reason and verify that normal explanation and completion remain possible.
+
 ## Backend (NestJS)
 
 - New code must import `RequestContext` from `@xpert-ai/plugin-sdk`, never `@xpert-ai/server-core`. The pre-commit check reads staged changes and rejects new legacy imports without requiring an unrelated migration of existing code.
@@ -172,3 +187,24 @@ Component standards: `docs/en/guides/ui-token-guidance.mdx` and `docs/zh-Hans/gu
 - Golden rule: do not nest Cards to structure a section. Use a Title/divider plus Accordion, Tabs, or Carousel for grouping, and reserve Cards for leaf content.
 - Favor a modern enterprise aesthetic: structured layouts, restrained visual accents, clear information hierarchy, and confident CTAs.
 - Provide loading/empty states; support search/filter/sort when dealing with lists.
+
+## No database backups by default in local development
+
+- Local development and test environments in this workspace are not production environments. Do not back up the database by default when pulling code, starting or restarting services, or running normal database synchronization or migrations, unless the user explicitly requests it.
+- Do not automatically perform full data exports, schema backups, database clones or snapshots, or make backups a prerequisite for local startup or upgrades.
+- This rule does not authorize clearing, resetting or deleting existing business data. Preserve user data and follow normal migration procedures and access controls.
+
+## Do not mistake missing organization context for insufficient permissions
+
+- Successful login establishes a valid identity; it does not establish that subsequent requests use the correct organization. If a workspace endpoint returns `403`, or `/api/xpert-workspace/my?purpose=author` does not list the target workspace, check request scope first. Do not immediately conclude that the account lacks permission, the workspace does not exist or the credentials are invalid.
+- Use `requireAuthentication` and `createRequestHeaders` from the platform's `tools/scripts/local-plugin-cli.mjs`. Obtain credentials from the configured login environment or Keychain; never read browser credentials, print tokens or bypass access controls.
+- Organization references must come from trusted context in the current session or API results the current account is authorized to read. When context is unknown, read only the necessary fields from the organization list endpoint, then query editable workspaces within the corresponding organization scope to confirm access to the target. The current endpoint is `GET /api/organization?data=<URL-encoded JSON>`, for example `{ "select": ["id"], "take": 100 }`; follow the platform source if the endpoint changes, and handle pagination.
+- Build organization-scoped headers with `createRequestHeaders({ scope: 'organization', orgId }, token, tenantId)`, including `organization-id`, `tenant-id` and `x-scope-level: organization`. Keep the same organization context when reading or modifying the workspace's Assistants, publishing templates and calling View APIs.
+- Resolve missing context through read-only discovery before retrying access to the target. If access is still denied with the correct organization context, report the actual authorization restriction. Do not switch to an unrelated organization, change permissions or write directly to the database to bypass the denial.
+
+## Select plugin installation scope and business access scope separately
+
+- Plugin installation scope is determined by `xpert.plugin.level` in `package.json`. Install `system` plugins at tenant scope in the Default tenant as required by the platform; do not switch to organization scope because the business workspace belongs to an organization.
+- A single release may deploy the plugin at tenant scope and then update the organization's Assistant or workspace at organization scope. Construct headers separately for each scope; do not reuse headers from the wrong scope.
+- Retain verified organization-to-workspace mappings during the current task rather than guessing them again on every call. Store machine-specific scope identifiers only in protected local run receipts, never in source code, reusable templates, AGENTS.md or chat output.
+- Record release acceptance separately for authentication, organization and workspace access, plugin registration, actual plugin loading, Assistant publication and business execution results. A successful plugin refresh or loaded template does not mean the installed Assistant has been updated and published.
