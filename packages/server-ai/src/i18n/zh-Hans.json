@@ -116,6 +116,8 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "AssistantSkillFeedbackUnavailable": "技能工程插件或技能执行组件不可用（{{providers}}）。请先启用对应组件。",
+        "AssistantSkillFeedbackAgentUnsupported": "技能使用与反馈需要可调用工具的可见主智能体，请关闭隐藏或结构化输出模式。",
         "skill_delivery_existing_round": "此反馈已有交付轮次。请恢复当前轮次，或明确重新启动失败的 Assistant 轮次。",
         "skill_file_not_found": "未找到技能清单中的文件。",
         "skill_file_too_large_for_tool": "技能文件超过工具读取的 128 KiB 限制。",

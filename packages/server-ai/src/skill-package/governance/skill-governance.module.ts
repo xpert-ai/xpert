@@ -4,6 +4,8 @@ import { User } from '@xpert-ai/server-core'
 import { SkillRepository } from '../../skill-repository/skill-repository.entity'
 import { SkillManagementRuntimeService } from './skill-management-runtime.service'
 import { SkillEngineeringRuntimeService } from './skill-engineering-runtime.service'
+import { SkillUsageFeedbackCapabilityProvider } from './skill-usage-feedback.capability'
+import { XpertAgentModule } from '../../xpert-agent/xpert-agent.module'
 import { SkillRequestController } from './skill-request.controller'
 import { SkillRequestService } from './skill-request.service'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -45,6 +47,7 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
         CqrsModule,
         AgentEvolutionModule,
         SandboxModule,
+        XpertAgentModule,
         WorkspaceFilesRuntimeModule,
         XpertProjectAccessModule,
         SkillRepositoryModule,
@@ -73,6 +76,7 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
         ...CommandHandlers,
         SkillManagementRuntimeService,
         SkillEngineeringRuntimeService,
+        SkillUsageFeedbackCapabilityProvider,
         SkillRequestService,
         SkillEvaluationService,
         SkillEvolutionProvider,

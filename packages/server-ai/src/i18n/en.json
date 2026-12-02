@@ -116,6 +116,8 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "AssistantSkillFeedbackUnavailable": "Skill engineering or skill execution components are unavailable ({{providers}}). Enable the required components first.",
+        "AssistantSkillFeedbackAgentUnsupported": "Skill usage and feedback requires a visible primary Agent with tool calling. Turn off hidden or structured output mode.",
         "skill_delivery_existing_round": "This feedback already has a delivery round. Recover it or explicitly restart a failed Assistant attempt.",
         "skill_file_not_found": "The declared skill file was not found.",
         "skill_file_too_large_for_tool": "The skill file exceeds the 128 KiB tool read limit.",

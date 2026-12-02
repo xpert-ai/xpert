@@ -2,6 +2,10 @@ import { SkillAssistantDeliveryService } from './skill-assistant-delivery.servic
 import { SKILL_ASSISTANT_ADAPTERS } from './skill-assistant-delivery.adapters'
 import { SkillManagementRuntimeService } from './skill-management-runtime.service'
 import { SkillEngineeringRuntimeService } from './skill-engineering-runtime.service'
+import { SkillUsageFeedbackCapabilityProvider } from './skill-usage-feedback.capability'
+import { XpertAgentModule } from '../../xpert-agent/xpert-agent.module'
+import { SandboxToolsCapabilityProvider } from '../../xpert-template/capabilities/builtin-capabilities'
+import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
 import { StartSkillDeliveryHandler } from './commands/handlers/start-skill-delivery.handler'
 import { SkillRequestService } from './skill-request.service'
 import { SkillRequestController } from './skill-request.controller'
@@ -73,10 +77,18 @@ class AccessFixtureModule {}
 @Module({})
 class EvolutionFixtureModule {}
 @Module({
-    providers: [{ provide: SandboxJobRuntimeCapabilityService, useValue: {} }],
-    exports: [SandboxJobRuntimeCapabilityService]
+    providers: [
+        { provide: SandboxJobRuntimeCapabilityService, useValue: {} },
+        { provide: SandboxToolsCapabilityProvider, useValue: {} }
+    ],
+    exports: [SandboxJobRuntimeCapabilityService, SandboxToolsCapabilityProvider]
 })
 class SandboxFixtureModule {}
+@Module({
+    providers: [{ provide: AgentMiddlewareRegistry, useValue: {} }],
+    exports: [AgentMiddlewareRegistry]
+})
+class AgentFixtureModule {}
 @Module({
     providers: [{ provide: WorkspaceFilesRuntimeCapabilityService, useValue: {} }],
     exports: [WorkspaceFilesRuntimeCapabilityService]
@@ -89,6 +101,8 @@ it('assembles the production governance module with explicit access, source and 
         .useModule(EvolutionFixtureModule)
         .overrideModule(SandboxModule)
         .useModule(SandboxFixtureModule)
+        .overrideModule(XpertAgentModule)
+        .useModule(AgentFixtureModule)
         .overrideModule(WorkspaceFilesRuntimeModule)
         .useModule(FilesFixtureModule)
         .overrideModule(SkillRepositoryModule)
@@ -100,6 +114,7 @@ it('assembles the production governance module with explicit access, source and 
         await module.init()
         expect(module.get(SkillManagementRuntimeService)).toBeInstanceOf(SkillManagementRuntimeService)
         expect(module.get(SkillEngineeringRuntimeService)).toBeInstanceOf(SkillEngineeringRuntimeService)
+        expect(module.get(SkillUsageFeedbackCapabilityProvider)).toBeInstanceOf(SkillUsageFeedbackCapabilityProvider)
         expect(module.get(StartSkillDeliveryHandler)).toBeInstanceOf(StartSkillDeliveryHandler)
         expect(module.get(SkillRequestService)).toBeInstanceOf(SkillRequestService)
         expect(module.get(SkillRequestController)).toBeInstanceOf(SkillRequestController)
