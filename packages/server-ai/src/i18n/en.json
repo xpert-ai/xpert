@@ -1089,6 +1089,7 @@
         "NsJailProxyRequestFailed": "Failed to proxy sandbox service request: {{reason}}",
         "AuthenticatedUserRequired": "An authenticated user is required.",
         "ConversationAccessDenied": "You do not have access to this conversation.",
+        "ConversationDetailQueryInvalid": "Invalid conversation relation options. Use one JSON array of relation names in $relations or data.relations.",
         "ExecutionAccessDenied": "You do not have access to this execution.",
         "ExecutionThreadImmutable": "An execution cannot be moved to another thread.",
         "CheckpointThreadRequired": "A checkpoint thread is required.",

@@ -1089,6 +1089,7 @@
         "NsJailProxyRequestFailed": "代理沙盒服务请求失败：{{reason}}",
         "AuthenticatedUserRequired": "需要已登录的用户。",
         "ConversationAccessDenied": "你无权访问此会话。",
+        "ConversationDetailQueryInvalid": "会话关联查询参数无效。请仅在 $relations 或 data.relations 中提供关联名称的 JSON 数组。",
         "ExecutionAccessDenied": "你无权访问此执行记录。",
         "ExecutionThreadImmutable": "执行记录创建后不能切换到其他线程。",
         "CheckpointThreadRequired": "检查点必须指定线程。",
