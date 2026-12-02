@@ -1,16 +1,13 @@
-import {
-    Global,
-    Module,
-    UnauthorizedException,
-    ForbiddenException,
-    type ExecutionContext,
-    type INestApplication
-} from '@nestjs/common'
-import { AuthGuard } from '@nestjs/passport'
+import { installGovernanceTestAuthentication } from './skill-governance-http.test-fixture'
+import { Global, Module, ForbiddenException, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import { randomUUID } from 'node:crypto'
 import { SkillGovernanceController } from './skill-governance.controller'
+import { SkillImprovementService } from './skill-improvement.service'
+import { SkillPipelineService } from './skill-pipeline.service'
+import { SkillDeliveryPreparationService } from './skill-delivery-preparation.service'
+import { SKILL_PIPELINE_ADAPTERS } from './skill-pipeline.adapters'
 import { SkillGovernanceService } from './skill-governance.service'
 import { SkillGovernanceModule } from './skill-governance.module'
 import { SkillGitSourceService } from './skill-git-source.service'
@@ -65,6 +62,10 @@ it('assembles the production governance module with explicit access, source and 
     try {
         await module.init()
         expect(module.get(SkillGovernanceService)).toBeInstanceOf(SkillGovernanceService)
+        expect(module.get(SkillImprovementService)).toBeInstanceOf(SkillImprovementService)
+        expect(module.get(SkillPipelineService)).toBeInstanceOf(SkillPipelineService)
+        expect(module.get(SkillDeliveryPreparationService)).toBeInstanceOf(SkillDeliveryPreparationService)
+        for (const adapter of SKILL_PIPELINE_ADAPTERS) expect(module.get(adapter)).toBeInstanceOf(adapter)
         expect(module.get(SkillGitSourceService)).toBeInstanceOf(SkillGitSourceService)
         expect(module.get(SkillGovernanceController)).toBeInstanceOf(SkillGovernanceController)
     } finally {
@@ -74,6 +75,7 @@ it('assembles the production governance module with explicit access, source and 
 
 describe('managed skill HTTP validation and guard wiring', () => {
     let app: INestApplication, base: string
+    let authenticationAttempts: string[]
     const service = { register: jest.fn(), catalog: jest.fn(), get: jest.fn(), summary: jest.fn() }
     const input = () => ({
         engineeringProjectId: randomUUID(),
@@ -86,17 +88,9 @@ describe('managed skill HTTP validation and guard wiring', () => {
         const module = await Test.createTestingModule({
             controllers: [SkillGovernanceController],
             providers: [{ provide: SkillGovernanceService, useValue: service }]
-        })
-            .overrideGuard(AuthGuard('jwt'))
-            .useValue({
-                canActivate: (context: ExecutionContext) => {
-                    const request = context.switchToHttp().getRequest<{ headers: { authorization?: string } }>()
-                    if (request.headers.authorization !== 'Bearer fixture') throw new UnauthorizedException()
-                    return true
-                }
-            })
-            .compile()
+        }).compile()
         app = module.createNestApplication()
+        authenticationAttempts = installGovernanceTestAuthentication(app)
         await app.listen(0, '127.0.0.1')
         base = `${await app.getUrl()}/skills/governance`
     })
@@ -105,6 +99,7 @@ describe('managed skill HTTP validation and guard wiring', () => {
     })
     beforeEach(() => {
         jest.resetAllMocks()
+        authenticationAttempts.length = 0
         service.register.mockResolvedValue({ id: randomUUID(), revision: 1 })
         service.catalog.mockResolvedValue({ items: [], total: 0 })
         service.get.mockResolvedValue({ id: randomUUID() })
@@ -117,6 +112,15 @@ describe('managed skill HTTP validation and guard wiring', () => {
             body: JSON.stringify(value)
         })
     const get = (suffix = '') => fetch(base + suffix, { headers: { Authorization: 'Bearer fixture' } })
+
+    it.each(['Bearer fixture', 'Basic fixture'])(
+        'uses only the global authentication chain for %s',
+        async (authorization) => {
+            expect((await post(input(), authorization)).status).toBe(201)
+            expect(authenticationAttempts).toEqual(authorization.startsWith('Bearer') ? ['jwt'] : ['jwt', 'basic'])
+            expect(service.register).toHaveBeenCalledTimes(1)
+        }
+    )
 
     it('requires authentication before invoking registration', async () => {
         expect((await post(input(), '')).status).toBe(401)

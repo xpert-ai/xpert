@@ -1580,7 +1580,36 @@
         "skill_snapshot_identity_conflict": "The snapshot belongs to a different managed skill.",
         "skill_snapshot_not_found": "The skill snapshot was not found.",
         "skill_snapshot_manifest_mismatch": "The stored snapshot does not match its recorded manifest.",
-        "skill_snapshot_reference_invalid": "The skill snapshot reference is invalid."
+        "skill_snapshot_reference_invalid": "The skill snapshot reference is invalid.",
+        "skill_candidate_file_limits": "Candidate files exceed the size limit or contain duplicate paths.",
+        "skill_reviewer_cannot_author": "An independent reviewer cannot author this skill candidate.",
+        "skill_author_request_conflict": "This authoring request ID was already used with different input.",
+        "skill_draft_revision_conflict": "The skill draft has changed. Refresh before editing.",
+        "skill_execution_not_owned": "Only your own skill execution can support this feedback.",
+        "skill_execution_not_available": "The execution is unavailable in this Project.",
+        "skill_read_evidence_required": "A successful native skill read from this execution is required.",
+        "skill_execution_binding_mismatch": "The skill version does not match the recorded execution.",
+        "skill_version_not_found": "The skill version was not found.",
+        "skill_feedback_request_conflict": "This feedback request key was already used with different input.",
+        "skill_request_not_found": "The skill feedback was not found.",
+        "skill_triage_already_submitted": "This feedback is already linked to a submitted change.",
+        "skill_triage_project_mismatch": "Triage must use the skill engineering Project.",
+        "skill_request_revision_conflict": "The feedback has changed. Refresh before updating.",
+        "skill_delivery_triage_already_started": "This delivery attempt has already advanced beyond editable triage.",
+        "skill_request_already_linked": "The feedback is already linked to an active change.",
+        "skill_request_triage_required": "Triage this feedback as a skill defect or capability gap first.",
+        "skill_delivery_restart_required": "Start an explicit new Assistant delivery attempt before preparing another candidate.",
+        "skill_pipeline_actor_required": "Skill delivery requires an authenticated actor.",
+        "skill_pipeline_request_mismatch": "The feedback does not belong to this delivery subject.",
+        "skill_pipeline_project_mismatch": "The delivery Project does not own this skill.",
+        "skill_pipeline_target_mismatch": "The change does not target a skill package.",
+        "skill_pipeline_candidate_changed": "The submitted snapshot does not match this delivery candidate.",
+        "skill_pipeline_subject_changed": "The delivery subject has changed; this worker is stale.",
+        "skill_pipeline_evidence_changed": "The delivery evidence no longer matches its recorded reference.",
+        "skill_pipeline_evidence_required": "Delivery routing requires authoritative evidence.",
+        "project_delivery_binding_required": "Configure a compatible delivery pipeline in this Project first.",
+        "project_delivery_binding_ambiguous": "Multiple delivery configurations match; select a binding explicitly.",
+        "project_delivery_reconciliation_conflict": "The delivery advanced concurrently. Refresh and retry."
     },
     "Mcp": {
         "Test": {
@@ -1783,5 +1812,8 @@
         "Summary": "Built-in template synchronization: {{added}} added, {{updated}} updated, {{adopted}} adopted, {{preserved}} preserved, {{conflicted}} conflicts.",
         "Conflict": "Preserved local template {{file}}: modified content, removed entry, or no historical hash. Review and merge the current built-in version manually.",
         "Asset": "Template asset {{file}}: {{status}}."
+    },
+    "SkillDelivery": {
+        "Title": "{{name}} · Skill improvement delivery"
     }
 }

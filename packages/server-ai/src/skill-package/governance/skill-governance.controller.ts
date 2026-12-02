@@ -1,5 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common'
-import { AuthGuard } from '@nestjs/passport'
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common'
 import { ZodValidationPipe } from '@xpert-ai/server-core'
 import { z } from 'zod/v3'
 import { SkillGovernanceService } from './skill-governance.service'
@@ -10,7 +9,6 @@ const validate = <T>(schema: z.ZodType<T>) =>
     new ZodValidationPipe(schema, () => skillGovernanceError('skill_request_invalid'))
 
 @Controller('skills/governance')
-@UseGuards(AuthGuard('jwt'))
 export class SkillGovernanceController {
     constructor(private readonly service: SkillGovernanceService) {}
 

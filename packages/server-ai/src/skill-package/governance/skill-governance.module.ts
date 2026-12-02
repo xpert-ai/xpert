@@ -1,3 +1,4 @@
+import { CqrsModule } from '@nestjs/cqrs'
 import { Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
 import { XpertProject } from '../../xpert-project/entities/project.entity'
@@ -5,20 +6,50 @@ import { XpertProjectMembership } from '../../xpert-project/entities/project-mem
 import { XpertProjectAccessModule } from '../../xpert-project/project-access.module'
 import { SkillRepositoryModule } from '../../skill-repository/skill-repository.module'
 import { SkillSnapshotStoreModule } from './snapshot-store.module'
-import { ManagedSkill, ManagedSkillSnapshot } from './skill-governance.entities'
+import {
+    ManagedSkill,
+    ManagedSkillSnapshot,
+    SkillImprovementRequest,
+    ManagedSkillAuthorOperation
+} from './skill-governance.entities'
 import { SkillGitSourceService } from './skill-git-source.service'
 import { SkillGovernanceService } from './skill-governance.service'
 import { SkillGovernanceController } from './skill-governance.controller'
 
+import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
+import { CapabilityVersionEntity } from '../../agent-evolution/entities/evolution.entities'
+import { SkillImprovementController } from './skill-improvement.controller'
+import { SkillImprovementService } from './skill-improvement.service'
+import { SkillDeliveryPreparationService } from './skill-delivery-preparation.service'
+import { SkillPipelineService } from './skill-pipeline.service'
+import { SKILL_PIPELINE_ADAPTERS } from './skill-pipeline.adapters'
+
 @Module({
     imports: [
+        CqrsModule,
         XpertProjectAccessModule,
         SkillRepositoryModule,
         SkillSnapshotStoreModule,
-        TypeOrmModule.forFeature([ManagedSkill, ManagedSkillSnapshot, XpertProject, XpertProjectMembership])
+        TypeOrmModule.forFeature([
+            ManagedSkill,
+            ManagedSkillSnapshot,
+            XpertProject,
+            XpertProjectMembership,
+            SkillImprovementRequest,
+            ManagedSkillAuthorOperation,
+            XpertAgentExecution,
+            CapabilityVersionEntity
+        ])
     ],
-    controllers: [SkillGovernanceController],
-    providers: [SkillGitSourceService, SkillGovernanceService],
-    exports: [SkillGovernanceService]
+    controllers: [SkillGovernanceController, SkillImprovementController],
+    providers: [
+        SkillGitSourceService,
+        SkillGovernanceService,
+        SkillImprovementService,
+        SkillDeliveryPreparationService,
+        SkillPipelineService,
+        ...SKILL_PIPELINE_ADAPTERS
+    ],
+    exports: [SkillGovernanceService, SkillImprovementService]
 })
 export class SkillGovernanceModule {}

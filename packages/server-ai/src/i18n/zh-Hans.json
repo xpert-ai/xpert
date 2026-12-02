@@ -1580,7 +1580,36 @@
         "skill_snapshot_identity_conflict": "该快照属于另一个受管技能。",
         "skill_snapshot_not_found": "未找到技能快照。",
         "skill_snapshot_manifest_mismatch": "存储的技能快照与清单记录不一致。",
-        "skill_snapshot_reference_invalid": "技能快照引用无效。"
+        "skill_snapshot_reference_invalid": "技能快照引用无效。",
+        "skill_candidate_file_limits": "候选文件超出大小限制或含有重复路径。",
+        "skill_reviewer_cannot_author": "独立审核者不能编写此技能的候选变更。",
+        "skill_author_request_conflict": "此候选修改请求 ID 已用于其他输入。",
+        "skill_draft_revision_conflict": "技能草稿已变化，请刷新后再修改。",
+        "skill_execution_not_owned": "只能使用你自己的技能执行记录提交反馈。",
+        "skill_execution_not_available": "此项目中无法访问该执行记录。",
+        "skill_read_evidence_required": "需要该次执行中成功读取技能的原生工具证据。",
+        "skill_execution_binding_mismatch": "技能版本与执行记录不一致。",
+        "skill_version_not_found": "未找到该技能版本。",
+        "skill_feedback_request_conflict": "此反馈请求标识已用于其他输入。",
+        "skill_request_not_found": "未找到该技能反馈。",
+        "skill_triage_already_submitted": "此反馈已关联提交的变更。",
+        "skill_triage_project_mismatch": "分诊必须使用该技能的维护项目。",
+        "skill_request_revision_conflict": "反馈已变化，请刷新后再更新。",
+        "skill_delivery_triage_already_started": "本轮交付已进入后续阶段，无法再次修改分诊。",
+        "skill_request_already_linked": "反馈已关联有效的变更。",
+        "skill_request_triage_required": "请先将反馈分诊为技能缺陷或能力缺口。",
+        "skill_delivery_restart_required": "准备新候选前，请明确启动新一轮 Assistant 交付。",
+        "skill_pipeline_actor_required": "技能交付需要有效的执行身份。",
+        "skill_pipeline_request_mismatch": "反馈与本次交付对象不匹配。",
+        "skill_pipeline_project_mismatch": "该交付项目不是此技能的维护项目。",
+        "skill_pipeline_target_mismatch": "此变更不是技能包变更。",
+        "skill_pipeline_candidate_changed": "提交的快照与本轮交付候选不匹配。",
+        "skill_pipeline_subject_changed": "交付对象已变化，本次执行已过期。",
+        "skill_pipeline_evidence_changed": "交付证据与记录的引用不再一致。",
+        "skill_pipeline_evidence_required": "交付路由需要权威证据。",
+        "project_delivery_binding_required": "请先在项目中配置兼容的交付流水线。",
+        "project_delivery_binding_ambiguous": "存在多个不同的交付配置，请明确选择一个。",
+        "project_delivery_reconciliation_conflict": "交付正在并发推进，请刷新后重试。"
     },
     "Mcp": {
         "Test": {
@@ -1783,5 +1812,8 @@
         "Summary": "内置模板同步：新增 {{added}}，更新 {{updated}}，接管 {{adopted}}，保留 {{preserved}}，冲突 {{conflicted}}。",
         "Conflict": "已保留本地模板 {{file}}：内容已修改、条目已移除或缺少历史 hash。请核对当前内置版本后手动合并。",
         "Asset": "模板资源 {{file}}：{{status}}。"
+    },
+    "SkillDelivery": {
+        "Title": "{{name}} · 技能改进交付"
     }
 }

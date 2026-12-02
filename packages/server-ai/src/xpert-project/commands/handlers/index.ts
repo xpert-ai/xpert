@@ -1,3 +1,4 @@
+import { EnsureProjectDeliveryHandler } from './ensure-project-delivery.handler'
 import { AdoptManagedProjectSkillHandler } from './adopt-managed-project-skill.handler'
 import { ResolveManagedProjectSkillsHandler } from './resolve-managed-project-skills.handler'
 import { ReadManagedExecutionSkillsHandler } from './read-managed-execution-skills.handler'
@@ -12,6 +13,8 @@ import { EnsureXpertProjectHandler } from './ensure-project.handler'
 import { EnsureXpertProjectMemberHandler } from './ensure-project-member.handler'
 
 export const CommandHandlers = [
+    EnsureProjectDeliveryHandler,
+
     AdoptManagedProjectSkillHandler,
     ResolveManagedProjectSkillsHandler,
     ReadManagedExecutionSkillsHandler,

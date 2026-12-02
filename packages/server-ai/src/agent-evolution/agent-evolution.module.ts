@@ -1,3 +1,4 @@
+import { QueryHandlers } from './queries/handlers'
 import { ExecutionReviewService } from './execution-review/execution-review.service'
 import { CheckedProposalService } from './learning/checked-proposal.service'
 import { LearningDirectoryService } from './learning/learning-directory.service'
@@ -47,6 +48,7 @@ import { AGENT_EVOLUTION_CONFORMANCE_PROVIDERS } from './providers'
         AgentEvolutionController
     ],
     providers: [
+        ...QueryHandlers,
         ExecutionReviewService,
         EvolutionBaselineService,
         LearningDirectoryService,

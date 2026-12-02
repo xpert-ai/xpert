@@ -84,6 +84,7 @@ import { XpertProjectSprint } from './entities/project-sprint.entity'
 import { XpertProjectSwimlane } from './entities/project-swimlane.entity'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { CommandHandlers } from './commands/handlers'
+import { QueryHandlers } from './queries/handlers'
 import {
     XpertProjectActivityService,
     XpertProjectAssetService,
@@ -377,6 +378,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         XpertProjectFeatureGuard,
         XpertProjectOwnerGuard,
         XpertProjectPermissionGuard,
+        ...QueryHandlers,
         ...CommandHandlers
     ],
     exports: [
