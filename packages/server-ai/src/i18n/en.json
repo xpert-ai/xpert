@@ -1569,7 +1569,18 @@
         "skill_managed_binding_requires_adoption": "Use version adoption to update a managed skill.",
         "skill_execution_id_invalid": "A valid host execution ID is required.",
         "skill_execution_identity_required": "A host execution ID is required to load managed skills.",
-        "skill_execution_version_changed": "The adopted skill version changed. Start a new execution to use the current version."
+        "skill_execution_version_changed": "The adopted skill version changed. Start a new execution to use the current version.",
+        "skill_request_invalid": "The skill request is invalid.",
+        "skill_governance_identity_required": "An authenticated user and organization are required.",
+        "managed_skill_not_found": "The managed skill was not found.",
+        "skill_engineering_project_required": "Select a skill engineering Project.",
+        "skill_project_already_bound": "The Project or repository path is already bound to a managed skill.",
+        "skill_independent_reviewer_required": "Choose a reviewer other than the skill maintainer.",
+        "skill_reviewer_project_membership_required": "Every reviewer must have current access to the engineering Project.",
+        "skill_snapshot_identity_conflict": "The snapshot belongs to a different managed skill.",
+        "skill_snapshot_not_found": "The skill snapshot was not found.",
+        "skill_snapshot_manifest_mismatch": "The stored snapshot does not match its recorded manifest.",
+        "skill_snapshot_reference_invalid": "The skill snapshot reference is invalid."
     },
     "Mcp": {
         "Test": {

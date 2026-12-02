@@ -1569,7 +1569,18 @@
         "skill_managed_binding_requires_adoption": "请通过版本采用操作更新受管技能。",
         "skill_execution_id_invalid": "需要有效的执行 ID。",
         "skill_execution_identity_required": "加载受管技能需要执行 ID。",
-        "skill_execution_version_changed": "技能采用版本已变更，请发起新的执行以使用当前版本。"
+        "skill_execution_version_changed": "技能采用版本已变更，请发起新的执行以使用当前版本。",
+        "skill_request_invalid": "技能请求无效。",
+        "skill_governance_identity_required": "需要已登录用户和当前组织。",
+        "managed_skill_not_found": "未找到受管技能。",
+        "skill_engineering_project_required": "请选择技能工程项目。",
+        "skill_project_already_bound": "该项目或仓库路径已绑定受管技能。",
+        "skill_independent_reviewer_required": "请选择技能维护者以外的独立审核人。",
+        "skill_reviewer_project_membership_required": "每位审核人都必须具有技能工程项目的有效访问权限。",
+        "skill_snapshot_identity_conflict": "该快照属于另一个受管技能。",
+        "skill_snapshot_not_found": "未找到技能快照。",
+        "skill_snapshot_manifest_mismatch": "存储的技能快照与清单记录不一致。",
+        "skill_snapshot_reference_invalid": "技能快照引用无效。"
     },
     "Mcp": {
         "Test": {

@@ -1,0 +1,183 @@
+import {
+    Global,
+    Module,
+    UnauthorizedException,
+    ForbiddenException,
+    type ExecutionContext,
+    type INestApplication
+} from '@nestjs/common'
+import { AuthGuard } from '@nestjs/passport'
+import { Test } from '@nestjs/testing'
+import { DataSource } from 'typeorm'
+import { randomUUID } from 'node:crypto'
+import { SkillGovernanceController } from './skill-governance.controller'
+import { SkillGovernanceService } from './skill-governance.service'
+import { SkillGovernanceModule } from './skill-governance.module'
+import { SkillGitSourceService } from './skill-git-source.service'
+import { SkillRepositoryModule } from '../../skill-repository/skill-repository.module'
+import { SkillRepositoryService } from '../../skill-repository/skill-repository.service'
+import { SkillSourceVersionControlService } from '../../skill-repository/version-control/skill-source-version-control.service'
+import { XpertProjectAccessModule } from '../../xpert-project/project-access.module'
+import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
+import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
+
+@Global()
+@Module({
+    providers: [
+        {
+            provide: DataSource,
+            useValue: {
+                entityMetadatas: [],
+                options: { type: 'postgres' },
+                getRepository: () => ({})
+            }
+        }
+    ],
+    exports: [DataSource]
+})
+class DatabaseFixtureModule {}
+
+@Module({
+    providers: [
+        { provide: SkillRepositoryService, useValue: {} },
+        { provide: SkillSourceVersionControlService, useValue: {} }
+    ],
+    exports: [SkillRepositoryService, SkillSourceVersionControlService]
+})
+class SourceFixtureModule {}
+
+@Module({
+    providers: [
+        { provide: XpertProjectAccessService, useValue: {} },
+        { provide: ProjectAccessRuntimeService, useValue: {} }
+    ],
+    exports: [XpertProjectAccessService, ProjectAccessRuntimeService]
+})
+class AccessFixtureModule {}
+
+it('assembles the production governance module with explicit access, source and snapshot imports', async () => {
+    const module = await Test.createTestingModule({ imports: [DatabaseFixtureModule, SkillGovernanceModule] })
+        .overrideModule(SkillRepositoryModule)
+        .useModule(SourceFixtureModule)
+        .overrideModule(XpertProjectAccessModule)
+        .useModule(AccessFixtureModule)
+        .compile()
+    try {
+        await module.init()
+        expect(module.get(SkillGovernanceService)).toBeInstanceOf(SkillGovernanceService)
+        expect(module.get(SkillGitSourceService)).toBeInstanceOf(SkillGitSourceService)
+        expect(module.get(SkillGovernanceController)).toBeInstanceOf(SkillGovernanceController)
+    } finally {
+        await module.close()
+    }
+})
+
+describe('managed skill HTTP validation and guard wiring', () => {
+    let app: INestApplication, base: string
+    const service = { register: jest.fn(), catalog: jest.fn(), get: jest.fn(), summary: jest.fn() }
+    const input = () => ({
+        engineeringProjectId: randomUUID(),
+        source: { repositoryId: randomUUID(), commit: 'a'.repeat(40), skillPath: 'skills/example' },
+        name: '  Example  ',
+        description: '  Useful skill  ',
+        reviewerIds: [randomUUID()]
+    })
+    beforeAll(async () => {
+        const module = await Test.createTestingModule({
+            controllers: [SkillGovernanceController],
+            providers: [{ provide: SkillGovernanceService, useValue: service }]
+        })
+            .overrideGuard(AuthGuard('jwt'))
+            .useValue({
+                canActivate: (context: ExecutionContext) => {
+                    const request = context.switchToHttp().getRequest<{ headers: { authorization?: string } }>()
+                    if (request.headers.authorization !== 'Bearer fixture') throw new UnauthorizedException()
+                    return true
+                }
+            })
+            .compile()
+        app = module.createNestApplication()
+        await app.listen(0, '127.0.0.1')
+        base = `${await app.getUrl()}/skills/governance`
+    })
+    afterAll(async () => {
+        await app?.close()
+    })
+    beforeEach(() => {
+        jest.resetAllMocks()
+        service.register.mockResolvedValue({ id: randomUUID(), revision: 1 })
+        service.catalog.mockResolvedValue({ items: [], total: 0 })
+        service.get.mockResolvedValue({ id: randomUUID() })
+        service.summary.mockImplementation((row) => row)
+    })
+    const post = (value: object, authorization = 'Bearer fixture') =>
+        fetch(base, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: authorization },
+            body: JSON.stringify(value)
+        })
+    const get = (suffix = '') => fetch(base + suffix, { headers: { Authorization: 'Bearer fixture' } })
+
+    it('requires authentication before invoking registration', async () => {
+        expect((await post(input(), '')).status).toBe(401)
+        expect(service.register).not.toHaveBeenCalled()
+    })
+
+    it('normalizes registration input and preserves domain access denials', async () => {
+        const body = input()
+        expect((await post(body)).status).toBe(201)
+        expect(service.register).toHaveBeenCalledWith({ ...body, name: 'Example', description: 'Useful skill' })
+        service.register.mockRejectedValueOnce(new ForbiddenException({ code: 'project_access_denied' }))
+        const response = await post(body)
+        expect(response.status).toBe(403)
+        expect(await response.json()).toMatchObject({ code: 'project_access_denied' })
+    })
+
+    it('rejects invalid fields and client identity overrides before domain work', async () => {
+        const body = input()
+        for (const invalid of [
+            { ...body, tenantId: randomUUID() },
+            { ...body, organizationId: randomUUID() },
+            { ...body, maintainerId: randomUUID() },
+            { ...body, reviewerIds: [] },
+            { ...body, reviewerIds: ['invalid'] },
+            { ...body, engineeringProjectId: '../project' },
+            { ...body, source: { ...body.source, commit: 'main' } },
+            { ...body, source: { ...body.source, skillPath: '../private' } },
+            { ...body, source: { ...body.source, credentials: 'secret' } },
+            { ...body, name: '  ' }
+        ]) {
+            const response = await post(invalid)
+            expect(response.status).toBe(400)
+            expect(await response.json()).toMatchObject({ code: 'skill_request_invalid' })
+        }
+        expect(service.register).not.toHaveBeenCalled()
+    })
+
+    it('applies catalog defaults, numeric conversion and search trimming at the HTTP boundary', async () => {
+        expect((await get()).status).toBe(200)
+        expect(service.catalog).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, search: '' })
+        expect((await get('?page=2&pageSize=5&search=%20Example%20')).status).toBe(200)
+        expect(service.catalog).toHaveBeenLastCalledWith({ page: 2, pageSize: 5, search: 'Example' })
+        service.catalog.mockClear()
+        for (const suffix of [
+            '?page=0',
+            '?page=1.5',
+            '?pageSize=101',
+            '?page=abc',
+            '?tenantId=override',
+            '?search=' + 'x'.repeat(201)
+        ])
+            expect((await get(suffix)).status).toBe(400)
+        expect(service.catalog).not.toHaveBeenCalled()
+    })
+
+    it('validates detail IDs before invoking the service', async () => {
+        const id = randomUUID()
+        expect((await get(`/${id}`)).status).toBe(200)
+        expect(service.get).toHaveBeenCalledWith(id)
+        service.get.mockClear()
+        expect((await get('/not-a-uuid')).status).toBe(400)
+        expect(service.get).not.toHaveBeenCalled()
+    })
+})
