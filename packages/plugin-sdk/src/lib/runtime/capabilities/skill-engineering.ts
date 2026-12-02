@@ -16,7 +16,8 @@ import type {
   ProjectPipelineStartReceipt,
   SkillRegistrationOptions,
   RegisterManagedSkill,
-  SkillEvaluationSuiteInput
+  SkillEvaluationSuiteInput,
+  SkillEvaluationSuiteReceipt
 } from '@xpert-ai/contracts'
 import { createRuntimeCapability } from '../../core/runtime-capability'
 
@@ -110,11 +111,9 @@ export interface SkillEngineeringManagementApi {
   /**
    * Freeze an independent reviewer's evaluation inputs and expected outcomes as an immutable suite for candidate comparison.
    * Expected answers stay outside candidate authoring and runtime execution; freezing alone does not run evaluation.
+   * Retries return the original receipt and revision without restoring a superseded suite.
    */
-  freezeEvaluation(
-    skillId: string,
-    input: SkillEvaluationSuiteInput
-  ): Promise<{ id: string; hash: string; count: number; evaluatorId: string }>
+  freezeEvaluation(skillId: string, input: SkillEvaluationSuiteInput): Promise<SkillEvaluationSuiteReceipt>
 }
 export const SkillEngineeringManagementRuntimeCapability = createRuntimeCapability<SkillEngineeringManagementApi>(
   'platform.skills.engineering_management',

@@ -3,6 +3,10 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { skillFeedbackInputSchema } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { SkillGovernanceService } from './skill-governance.service'
+import { FreezeSkillEvaluationSuiteCommand } from './commands/index'
+import { FreezeSkillEvaluationSuiteHandler } from './commands/handlers/freeze-skill-evaluation-suite.handler'
 import { synchronizeWithMigrations } from '../../../../server/src/database/schema-migration'
 import { governanceDataSource, skillRecord } from './skill-governance.test-fixture'
 import {
@@ -73,8 +77,80 @@ databaseTests('Skill governance on PostgreSQL', () => {
     beforeEach(async () => {
         for (const entity of SKILL_GOVERNANCE_ENTITIES) await db.getRepository(entity).clear()
     })
+    afterEach(() => jest.restoreAllMocks())
 
     const createSkill = () => db.getRepository(ManagedSkill).save(skillRecord(scope))
+    const evaluationFixture = async () => {
+        const skill = await createSkill()
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(scope.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(scope.organizationId)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(skill.reviewerIds[0])
+        // Role and membership denials are covered with the real Project access service in the handler tests.
+        const access = { assertCanRead: jest.fn(), assertCanUse: jest.fn() }
+        const governance = new SkillGovernanceService(
+            db.getRepository(ManagedSkill),
+            db.getRepository(ManagedSkillSnapshot),
+            {} as never,
+            access as never,
+            {} as never,
+            {} as never,
+            {} as never
+        )
+        const handler = new FreezeSkillEvaluationSuiteHandler(
+            db.getRepository(ManagedSkillEvaluationSuite),
+            governance,
+            access as never
+        )
+        const input = {
+            requestId: randomUUID(),
+            expectedRevision: 1,
+            interpreter: 'python3' as const,
+            entrypoint: 'scripts/convert.py',
+            cases: [{ key: 'valid', input: '{"millimeters":1000}', expected: '{"meters":"1.000000"}' }]
+        }
+        return { skill, handler, input }
+    }
+
+    it('serializes concurrent freeze retries into one immutable suite and one revision increment', async () => {
+        const { skill, handler, input } = await evaluationFixture()
+        const receipts = await Promise.all(
+            Array.from({ length: 6 }, () => handler.execute(new FreezeSkillEvaluationSuiteCommand(skill.id, input)))
+        )
+        for (const receipt of receipts) expect(receipt).toEqual(receipts[0])
+        expect(receipts[0]).toMatchObject({ revision: 2, count: 1, evaluatorId: skill.reviewerIds[0] })
+        expect(await db.getRepository(ManagedSkillEvaluationSuite).countBy({ ...scope, skillId: skill.id })).toBe(1)
+        expect(await db.getRepository(ManagedSkill).findOneByOrFail({ ...scope, id: skill.id })).toMatchObject({
+            evaluationSuiteId: receipts[0].id,
+            revision: 2
+        })
+        // A later freeze can supersede the active pointer, but replay must not restore the older pointer.
+        const next = await handler.execute(
+            new FreezeSkillEvaluationSuiteCommand(skill.id, { ...input, requestId: randomUUID(), expectedRevision: 2 })
+        )
+        expect(await handler.execute(new FreezeSkillEvaluationSuiteCommand(skill.id, input))).toEqual(receipts[0])
+        expect(await db.getRepository(ManagedSkill).findOneByOrFail({ ...scope, id: skill.id })).toMatchObject({
+            evaluationSuiteId: next.id,
+            revision: 3
+        })
+    })
+
+    it('rejects competing freezes at the same revision without leaving an orphaned suite', async () => {
+        const { skill, handler, input } = await evaluationFixture()
+        const results = await Promise.allSettled(
+            Array.from({ length: 4 }, () =>
+                handler.execute(new FreezeSkillEvaluationSuiteCommand(skill.id, { ...input, requestId: randomUUID() }))
+            )
+        )
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+        for (const result of results)
+            if (result.status === 'rejected')
+                expect(result.reason).toMatchObject({ response: { code: 'skill_draft_revision_conflict' } })
+        expect(await db.getRepository(ManagedSkillEvaluationSuite).countBy({ ...scope, skillId: skill.id })).toBe(1)
+        expect(await db.getRepository(ManagedSkill).findOneByOrFail({ ...scope, id: skill.id })).toMatchObject({
+            revision: 2
+        })
+    })
+
     const feedback = (
         skillId: string,
         actorId = randomUUID(),

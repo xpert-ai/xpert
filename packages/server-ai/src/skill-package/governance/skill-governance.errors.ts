@@ -2,6 +2,16 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { t } from 'i18next'
 
 const errors = {
+    skill_independent_evaluator_required: [
+        403,
+        'Only an assigned reviewer other than the skill maintainer can freeze evaluation criteria.'
+    ],
+    skill_evaluation_suite_too_large: [400, 'The evaluation suite exceeds the size limit.'],
+    skill_suite_request_conflict: [
+        409,
+        'This evaluation request ID was already used with different input or by another evaluator.'
+    ],
+    skill_suite_changed: [409, 'The frozen evaluation suite no longer matches its recorded content.'],
     skill_candidate_file_limits: [400, 'Candidate files exceed the size limit or contain duplicate paths.'],
     skill_reviewer_cannot_author: [403, 'An independent reviewer cannot author this skill candidate.'],
     skill_author_request_conflict: [409, 'This authoring request ID was already used with different input.'],

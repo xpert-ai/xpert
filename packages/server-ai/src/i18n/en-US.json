@@ -1609,7 +1609,11 @@
         "skill_pipeline_evidence_required": "Delivery routing requires authoritative evidence.",
         "project_delivery_binding_required": "Configure a compatible delivery pipeline in this Project first.",
         "project_delivery_binding_ambiguous": "Multiple delivery configurations match; select a binding explicitly.",
-        "project_delivery_reconciliation_conflict": "The delivery advanced concurrently. Refresh and retry."
+        "project_delivery_reconciliation_conflict": "The delivery advanced concurrently. Refresh and retry.",
+        "skill_independent_evaluator_required": "Only an assigned reviewer other than the skill maintainer can freeze evaluation criteria.",
+        "skill_evaluation_suite_too_large": "The evaluation suite exceeds the size limit.",
+        "skill_suite_request_conflict": "This evaluation request ID was already used with different input or by another evaluator.",
+        "skill_suite_changed": "The frozen evaluation suite no longer matches its recorded content."
     },
     "Mcp": {
         "Test": {

@@ -10,7 +10,8 @@ import {
     ManagedSkill,
     ManagedSkillSnapshot,
     SkillImprovementRequest,
-    ManagedSkillAuthorOperation
+    ManagedSkillAuthorOperation,
+    ManagedSkillEvaluationSuite
 } from './skill-governance.entities'
 import { SkillGitSourceService } from './skill-git-source.service'
 import { SkillGovernanceService } from './skill-governance.service'
@@ -23,6 +24,8 @@ import { SkillImprovementService } from './skill-improvement.service'
 import { SkillDeliveryPreparationService } from './skill-delivery-preparation.service'
 import { SkillPipelineService } from './skill-pipeline.service'
 import { SKILL_PIPELINE_ADAPTERS } from './skill-pipeline.adapters'
+import { CommandHandlers } from './commands/handlers/index'
+import { SkillEvaluationController } from './skill-evaluation.controller'
 
 @Module({
     imports: [
@@ -37,12 +40,14 @@ import { SKILL_PIPELINE_ADAPTERS } from './skill-pipeline.adapters'
             XpertProjectMembership,
             SkillImprovementRequest,
             ManagedSkillAuthorOperation,
+            ManagedSkillEvaluationSuite,
             XpertAgentExecution,
             CapabilityVersionEntity
         ])
     ],
-    controllers: [SkillGovernanceController, SkillImprovementController],
+    controllers: [SkillGovernanceController, SkillImprovementController, SkillEvaluationController],
     providers: [
+        ...CommandHandlers,
         SkillGitSourceService,
         SkillGovernanceService,
         SkillImprovementService,

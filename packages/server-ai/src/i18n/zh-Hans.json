@@ -1609,7 +1609,11 @@
         "skill_pipeline_evidence_required": "交付路由需要权威证据。",
         "project_delivery_binding_required": "请先在项目中配置兼容的交付流水线。",
         "project_delivery_binding_ambiguous": "存在多个不同的交付配置，请明确选择一个。",
-        "project_delivery_reconciliation_conflict": "交付正在并发推进，请刷新后重试。"
+        "project_delivery_reconciliation_conflict": "交付正在并发推进，请刷新后重试。",
+        "skill_independent_evaluator_required": "仅技能维护者以外的指定评审人可以冻结评测标准。",
+        "skill_evaluation_suite_too_large": "评测用例集超过大小限制。",
+        "skill_suite_request_conflict": "该评测请求 ID 已被用于其他输入或被另一位评测人使用。",
+        "skill_suite_changed": "冻结评测用例集与其记录的内容不一致。"
     },
     "Mcp": {
         "Test": {

@@ -4,6 +4,8 @@ import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import { randomUUID } from 'node:crypto'
 import { SkillGovernanceController } from './skill-governance.controller'
+import { SkillEvaluationController } from './skill-evaluation.controller'
+import { FreezeSkillEvaluationSuiteHandler } from './commands/handlers/freeze-skill-evaluation-suite.handler'
 import { SkillImprovementService } from './skill-improvement.service'
 import { SkillPipelineService } from './skill-pipeline.service'
 import { SkillDeliveryPreparationService } from './skill-delivery-preparation.service'
@@ -68,6 +70,8 @@ it('assembles the production governance module with explicit access, source and 
         for (const adapter of SKILL_PIPELINE_ADAPTERS) expect(module.get(adapter)).toBeInstanceOf(adapter)
         expect(module.get(SkillGitSourceService)).toBeInstanceOf(SkillGitSourceService)
         expect(module.get(SkillGovernanceController)).toBeInstanceOf(SkillGovernanceController)
+        expect(module.get(SkillEvaluationController)).toBeInstanceOf(SkillEvaluationController)
+        expect(module.get(FreezeSkillEvaluationSuiteHandler)).toBeInstanceOf(FreezeSkillEvaluationSuiteHandler)
     } finally {
         await module.close()
     }

@@ -95,6 +95,7 @@ export class SkillGovernanceService {
             engineeringProjectId: skill.engineeringProjectId,
             maintainerId: skill.maintainerId,
             revision: skill.revision,
+            evaluationSuiteId: skill.evaluationSuiteId,
             publishedVersionId: skill.publishedVersionId,
             source: skill.source,
             changeRequest: skill.changeRequest,

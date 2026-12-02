@@ -201,6 +201,15 @@ export const submitSkillChangeSchema = z
   })
   .strict()
 export type SkillEvaluationSuiteInput = z.infer<typeof skillEvaluationSuiteSchema>
+/** Public freeze receipt; test inputs and expected answers remain private to the evaluation store. */
+export interface SkillEvaluationSuiteReceipt {
+  id: string
+  hash: string
+  count: number
+  evaluatorId: string
+  /** Revision produced by this freeze, including when an older request is replayed. */
+  revision: number
+}
 export type SubmitSkillChange = z.infer<typeof submitSkillChangeSchema>
 
 export const skillAdoptionChoiceSchema = z
@@ -310,6 +319,7 @@ export const managedSkillSummarySchema = z.object({
   engineeringProjectId: z.string().uuid(),
   maintainerId: z.string().uuid(),
   revision: z.number(),
+  evaluationSuiteId: z.string().uuid().nullable().optional(),
   publishedVersionId: z.string().nullable(),
   source: skillGitSourceSchema,
   changeRequest: gitChangeRequestSchema.nullable().optional(),
