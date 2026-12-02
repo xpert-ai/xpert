@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { gitChangeRequestSchema, gitCommitSchema, gitRepositoryPathSchema } from '../git-repository.model'
 
 /** Source revision, publication, Project adoption and verified outcome are separate facts. */
 export const SKILL_EVOLUTION_TARGET = 'skills.package'
@@ -10,23 +11,8 @@ export const SKILL_ENGINEERING_PROJECT_TYPE = {
 } as const
 
 export const skillDigestSchema = z.string().regex(/^[a-f0-9]{64}$/)
-export const skillCommitSchema = z.string().regex(/^[a-f0-9]{40}$/)
-export const skillPackagePathSchema = z
-  .string()
-  .min(1)
-  .max(512)
-  .refine(
-    (value) =>
-      !value.includes('\\') &&
-      !value.startsWith('/') &&
-      value
-        .split('/')
-        .every(
-          (segment) =>
-            !!segment && segment !== '.' && segment !== '..' && segment !== '.git' && !/[\x00-\x1f\x7f]/.test(segment)
-        ),
-    'Use a normalized relative path without traversal or Git metadata'
-  )
+export const skillCommitSchema = gitCommitSchema
+export const skillPackagePathSchema = gitRepositoryPathSchema
 
 export const skillGitSourceSchema = z
   .object({
@@ -251,6 +237,40 @@ export const skillRequestDeliveryHistorySchema = z
   .strict()
 export type SkillRequestDeliveryHistory = z.infer<typeof skillRequestDeliveryHistorySchema>
 
+const skillCandidateBaseSchema = z.object({
+  snapshotId: z.string().uuid(),
+  artifactHash: skillDigestSchema,
+  source: skillGitSourceSchema,
+  operationId: z.string().uuid().optional()
+})
+const skillCandidateSchema = skillCandidateBaseSchema.extend({ changeRequest: gitChangeRequestSchema }).strict()
+/** Read old GitHub receipts at the persistence boundary; all new writes use changeRequest. */
+export const skillDeliveryCandidateSchema = z
+  .union([
+    skillCandidateSchema,
+    skillCandidateBaseSchema
+      .extend({
+        pullRequest: z.number().int().positive(),
+        pullRequestUrl: z.string().url()
+      })
+      .strict()
+      .transform(({ pullRequest, pullRequestUrl, ...candidate }) => ({
+        ...candidate,
+        changeRequest: {
+          provider: 'github',
+          repositoryId: candidate.source.repositoryId,
+          externalId: String(pullRequest),
+          displayId: `#${pullRequest}`,
+          url: pullRequestUrl
+        }
+      }))
+      .pipe(skillCandidateSchema)
+  ])
+  .refine(
+    (candidate) => candidate.changeRequest.repositoryId === candidate.source.repositoryId,
+    'The change request must belong to the source repository'
+  )
+
 /** Assistant rounds can start before triage; their candidate and Evolution link are write-once facts. */
 export const skillDeliveryAttemptSchema = z
   .object({
@@ -266,17 +286,7 @@ export const skillDeliveryAttemptSchema = z
       })
       .strict()
       .optional(),
-    candidate: z
-      .object({
-        snapshotId: z.string().uuid(),
-        artifactHash: skillDigestSchema,
-        source: skillGitSourceSchema,
-        pullRequest: z.number().int().positive(),
-        pullRequestUrl: z.string().url(),
-        operationId: z.string().uuid().optional()
-      })
-      .strict()
-      .nullable(),
+    candidate: skillDeliveryCandidateSchema.nullable(),
     changeId: z
       .string()
       .regex(/^EVO-[a-f0-9-]{36}$/)
@@ -302,7 +312,9 @@ export const managedSkillSummarySchema = z.object({
   revision: z.number(),
   publishedVersionId: z.string().nullable(),
   source: skillGitSourceSchema,
-  pullRequestUrl: z.string().nullable()
+  changeRequest: gitChangeRequestSchema.nullable().optional(),
+  /** @deprecated Display-only compatibility for catalogs written before changeRequest. */
+  pullRequestUrl: z.string().nullable().optional()
 })
 export const managedSkillDetailSchema = managedSkillSummarySchema.extend({
   packageHash: skillDigestSchema,

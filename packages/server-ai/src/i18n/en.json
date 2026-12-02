@@ -116,6 +116,15 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "GitProviderChanged": "The skill source provider changed. Retry with its current version.",
+        "GitCapabilityUnavailable": "This repository provider does not support the required Git operation.",
+        "GitRepositoryInvalid": "The Git repository configuration or operation input is invalid.",
+        "GitRequestFailed": "The Git provider request failed. Check access and retry.",
+        "GitIntegrityFailure": "The Git provider did not return a complete, verified revision.",
+        "GitVerificationLimit": "Git verification exceeded the supported history or review scan limit.",
+        "GitCandidateConflict": "The candidate branch or change request changed. Refresh before continuing.",
+        "GitReviewNotMerged": "The reviewed commit has not been merged into the configured target.",
+        "GitRevisionNotReachable": "The source revision is not reachable from the publication branch.",
         "ArtifactShareRecipientsInvalid": "Invalid share recipient search.",
         "SideChatArchiveOnly": "Only side-chat threads can be archived through this endpoint",
         "ThreadDeletionInvalidLineage": "Invalid thread lineage",

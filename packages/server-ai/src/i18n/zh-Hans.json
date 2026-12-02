@@ -116,6 +116,15 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "GitProviderChanged": "技能来源提供方已变化，请使用当前版本重试。",
+        "GitCapabilityUnavailable": "此仓库提供方不支持所需的 Git 操作。",
+        "GitRepositoryInvalid": "Git 仓库配置或操作参数无效。",
+        "GitRequestFailed": "Git 提供方请求失败，请检查访问权限后重试。",
+        "GitIntegrityFailure": "Git 提供方未返回完整且通过校验的修订。",
+        "GitVerificationLimit": "Git 校验超过支持的历史记录或评审扫描上限。",
+        "GitCandidateConflict": "候选分支或变更请求已变化，请刷新后继续。",
+        "GitReviewNotMerged": "已评审的提交尚未合并到配置的目标分支。",
+        "GitRevisionNotReachable": "源修订不在发布分支的提交历史中。",
         "ArtifactShareRecipientsInvalid": "分享接收人搜索条件无效。",
         "SideChatArchiveOnly": "只能通过此接口归档侧边聊天。",
         "ThreadDeletionInvalidLineage": "对话分支关系异常，无法删除。",
