@@ -1641,7 +1641,7 @@
         "skill_management_human_required": "Skill management requires an active authenticated human account.",
         "skill_delivery_phase_mismatch": "This Assistant task cannot perform that action or change a different feedback request.",
         "skill_delivery_work_inactive": "This skill delivery attempt is no longer active.",
-        "project_delivery_work_inactive": "The Assistant delivery task is no longer active or does not match this invocation."
+        "project_delivery_work_inactive": "The delivery task is no longer active or does not match this invocation."
     },
     "Mcp": {
         "Test": {

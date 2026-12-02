@@ -4,7 +4,7 @@
 import { CommandBus, QueryBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { SKILL_EVOLUTION_TARGET, type EvolutionChange } from '@xpert-ai/contracts'
+import { SKILL_EVOLUTION_TARGET, skillPipelineRefs, type EvolutionChange } from '@xpert-ai/contracts'
 import {
     PrepareEvolutionChangeCommand,
     DispatchEvolutionChangeCommand
@@ -19,6 +19,7 @@ import { SkillDeliveryPreparationService, deliveryAttempts } from '../../skill-d
 import { currentSkillChangeRequest, skillEvolutionInputSchema } from '../../skill-evolution-input'
 import { skillGovernanceError } from '../../skill-governance.errors'
 import { SubmitSkillChangeCommand } from '../index'
+import { ResolveProjectDeliveryWorkQuery } from '../../../../xpert-project/queries/index'
 
 @CommandHandler(SubmitSkillChangeCommand)
 export class SubmitSkillChangeHandler implements ICommandHandler<SubmitSkillChangeCommand> {
@@ -32,7 +33,7 @@ export class SubmitSkillChangeHandler implements ICommandHandler<SubmitSkillChan
         @InjectRepository(CapabilityVersionEntity) private readonly versions: Repository<CapabilityVersionEntity>
     ) {}
 
-    async execute({ skillId, input }: SubmitSkillChangeCommand): Promise<EvolutionChange> {
+    async execute({ skillId, input, work }: SubmitSkillChangeCommand): Promise<EvolutionChange> {
         const actor = this.governance.identity(),
             scope = this.governance.scope()
         const skill = await this.governance.get(skillId, 'edit')
@@ -45,6 +46,32 @@ export class SubmitSkillChangeHandler implements ICommandHandler<SubmitSkillChan
                 skillId,
                 requestIds
             )
+            const authorized = work
+                ? await this.queries.execute(new ResolveProjectDeliveryWorkQuery(work, manager))
+                : null
+            const subject = authorized?.context.subjects[0]
+            if (
+                authorized &&
+                (authorized.handlerRef !== skillPipelineRefs.evaluate ||
+                    authorized.context.projectId !== skill.engineeringProjectId ||
+                    authorized.context.work.operationId !== input.requestId ||
+                    authorized.context.subjects.length !== 1 ||
+                    requestIds.length !== 1 ||
+                    subject?.resolverRef !== skillPipelineRefs.subject ||
+                    subject.objectKey !== `${skillId}/${requestIds[0]}`)
+            )
+                throw skillGovernanceError('skill_delivery_phase_mismatch')
+            const assertAttempt = (request: SkillImprovementRequest | null, snapshotId: string) => {
+                if (!authorized) return
+                const attempt = request && deliveryAttempts(request).at(-1)
+                if (
+                    !attempt ||
+                    attempt.mode !== 'assistant' ||
+                    subject?.version !== `PREP-${attempt.id}` ||
+                    attempt.candidate?.snapshotId !== snapshotId
+                )
+                    throw skillGovernanceError('skill_delivery_work_inactive')
+            }
             await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
                 `skill-submit:${scope.tenantId}:${scope.organizationId}:${input.requestId}`
             ])
@@ -60,6 +87,15 @@ export class SubmitSkillChangeHandler implements ICommandHandler<SubmitSkillChan
                     JSON.stringify(original.requestIds) !== JSON.stringify(requestIds)
                 )
                     throw skillGovernanceError('skill_submit_request_conflict')
+                if (authorized) {
+                    const request = await manager.findOne(SkillImprovementRequest, {
+                        where: { ...scope, id: requestIds[0], skillId },
+                        lock: { mode: 'pessimistic_write' }
+                    })
+                    assertAttempt(request, original.snapshotId)
+                    if (deliveryAttempts(request!).at(-1)?.changeId !== prior.changeId)
+                        throw skillGovernanceError('skill_delivery_work_inactive')
+                }
                 return prior
             }
             const current = await manager.findOne(ManagedSkill, {
@@ -90,6 +126,7 @@ export class SubmitSkillChangeHandler implements ICommandHandler<SubmitSkillChan
                 })
                 if (!request || !['skill_defect', 'capability_gap'].includes(request.triage?.kind))
                     throw skillGovernanceError('skill_request_triage_required')
+                assertAttempt(request, current.draftSnapshotId)
                 const attempt = deliveryAttempts(request).at(-1)
                 if (attempt && (attempt.changeId || attempt.candidate?.snapshotId !== current.draftSnapshotId))
                     throw skillGovernanceError('skill_delivery_candidate_required')

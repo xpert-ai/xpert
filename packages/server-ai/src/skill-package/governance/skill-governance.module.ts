@@ -1,3 +1,5 @@
+import { SkillAssistantDeliveryService } from './skill-assistant-delivery.service'
+import { SKILL_ASSISTANT_ADAPTERS } from './skill-assistant-delivery.adapters'
 import { User } from '@xpert-ai/server-core'
 import { SkillRepository } from '../../skill-repository/skill-repository.entity'
 import { SkillManagementRuntimeService } from './skill-management-runtime.service'
@@ -77,6 +79,8 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
         SkillImprovementService,
         SkillDeliveryPreparationService,
         SkillPipelineService,
+        SkillAssistantDeliveryService,
+        ...SKILL_ASSISTANT_ADAPTERS,
         ...SKILL_PIPELINE_ADAPTERS
     ],
     exports: [SkillGovernanceService, SkillImprovementService]

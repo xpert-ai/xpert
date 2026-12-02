@@ -12,8 +12,9 @@ import {
     ProjectPipelineNodeEntity
 } from '../../pipeline/persistence/pipeline.entity'
 import { lockManagedProject } from '../../pipeline/runtime/pipeline-transaction'
-import { ResolveProjectDeliveryAssistantQuery } from '../index'
+import { ResolveProjectDeliveryAssistantQuery, ResolveProjectDeliveryWorkQuery } from '../index'
 import { ResolveProjectDeliveryAssistantHandler } from './resolve-project-delivery-assistant.handler'
+import { ResolveProjectDeliveryWorkHandler } from './resolve-project-delivery-work.handler'
 jest.mock('../../pipeline/runtime/pipeline-transaction', () => ({ lockManagedProject: jest.fn() }))
 jest.mock('../../services/project-access-runtime.service', () => ({ ProjectAccessRuntimeService: class {} }))
 
@@ -100,13 +101,15 @@ describe('host conversation delivery authorization through QueryBus', () => {
             projection: { state: { freshness: 'current' } }
         })
         jest.spyOn(manager, 'findOneBy').mockImplementation(async (entity) =>
-            entity === ProjectPipelineInstanceEntity
-                ? instance
-                : entity === ProjectPipelineRunEntity
-                  ? run
-                  : entity === ProjectPipelineRoundEntity
-                    ? round
-                    : node
+            entity === ProjectPipelineOperationEntity
+                ? operation
+                : entity === ProjectPipelineInstanceEntity
+                  ? instance
+                  : entity === ProjectPipelineRunEntity
+                    ? run
+                    : entity === ProjectPipelineRoundEntity
+                      ? round
+                      : node
         )
         builder = new SelectQueryBuilder<ProjectPipelineOperationEntity>(manager.connection)
         for (const method of ['addSelect', 'where', 'andWhere', 'take'] as const)
@@ -117,6 +120,7 @@ describe('host conversation delivery authorization through QueryBus', () => {
             imports: [CqrsModule],
             providers: [
                 ResolveProjectDeliveryAssistantHandler,
+                ResolveProjectDeliveryWorkHandler,
                 { provide: ProjectAccessRuntimeService, useValue: { assertEdit } }
             ]
         }).compile()
@@ -200,5 +204,47 @@ describe('host conversation delivery authorization through QueryBus', () => {
         assertEdit.mockRejectedValue(new Error('revoked'))
         await expect(resolve()).rejects.toThrow('revoked')
         expect(lockManagedProject).not.toHaveBeenCalled()
+    })
+    it('fences platform work through QueryBus and returns its persisted context rather than caller-supplied subjects', async () => {
+        const altered = {
+            ...context,
+            subjects: [{ resolverRef: 'untrusted@1', objectKey: 'other', version: '1', digest: 'b'.repeat(64) }]
+        }
+        const result = await bus.execute(new ResolveProjectDeliveryWorkQuery(altered, manager))
+        expect(result.context).toBe(operation.context)
+        expect(result.context.subjects).toEqual([])
+        expect(lockManagedProject).toHaveBeenCalledWith(manager, altered)
+        const lockOrder = jest.mocked(lockManagedProject).mock.invocationCallOrder[0]
+        expect(jest.mocked(manager.findOneBy).mock.invocationCallOrder[0]).toBeGreaterThan(lockOrder)
+        expect(manager.findOneBy).toHaveBeenCalledWith(ProjectPipelineOperationEntity, {
+            tenantId: context.actor.tenantId,
+            organizationId: context.actor.organizationId,
+            projectId: context.projectId,
+            id: context.work.operationId
+        })
+    })
+    it.each(['cancelled', 'superseded', 'generation', 'digest', 'actor', 'missing'])(
+        'rejects platform %s work',
+        async (scenario) => {
+            if (scenario === 'cancelled' || scenario === 'superseded') operation.state = scenario
+            if (scenario === 'generation') round.generation++
+            if (scenario === 'digest') operation.context.work.inputDigest = 'b'.repeat(64)
+            if (scenario === 'actor') jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(randomUUID())
+            if (scenario === 'missing') jest.mocked(manager.findOneBy).mockResolvedValueOnce(null)
+            await expect(bus.execute(new ResolveProjectDeliveryWorkQuery(context, manager))).rejects.toMatchObject({
+                response: { code: 'project_delivery_work_inactive' }
+            })
+        }
+    )
+    it('rechecks platform access before locking and catches cancellation observed while waiting for the lock', async () => {
+        assertEdit.mockRejectedValueOnce(new Error('revoked'))
+        await expect(bus.execute(new ResolveProjectDeliveryWorkQuery(context, manager))).rejects.toThrow('revoked')
+        expect(lockManagedProject).not.toHaveBeenCalled()
+        jest.mocked(lockManagedProject).mockImplementation(async () => {
+            operation.cancelRequestedAt = new Date()
+        })
+        await expect(bus.execute(new ResolveProjectDeliveryWorkQuery(context, manager))).rejects.toMatchObject({
+            response: { code: 'project_delivery_work_inactive' }
+        })
     })
 })

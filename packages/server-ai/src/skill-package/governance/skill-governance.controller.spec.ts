@@ -1,3 +1,5 @@
+import { SkillAssistantDeliveryService } from './skill-assistant-delivery.service'
+import { SKILL_ASSISTANT_ADAPTERS } from './skill-assistant-delivery.adapters'
 import { SkillManagementRuntimeService } from './skill-management-runtime.service'
 import { SkillRequestService } from './skill-request.service'
 import { SkillRequestController } from './skill-request.controller'
@@ -105,7 +107,9 @@ it('assembles the production governance module with explicit access, source and 
         expect(module.get(SkillImprovementService)).toBeInstanceOf(SkillImprovementService)
         expect(module.get(SkillPipelineService)).toBeInstanceOf(SkillPipelineService)
         expect(module.get(SkillDeliveryPreparationService)).toBeInstanceOf(SkillDeliveryPreparationService)
-        for (const adapter of SKILL_PIPELINE_ADAPTERS) expect(module.get(adapter)).toBeInstanceOf(adapter)
+        expect(module.get(SkillAssistantDeliveryService)).toBeInstanceOf(SkillAssistantDeliveryService)
+        for (const adapter of [...SKILL_PIPELINE_ADAPTERS, ...SKILL_ASSISTANT_ADAPTERS])
+            expect(module.get(adapter)).toBeInstanceOf(adapter)
         expect(module.get(SkillGitSourceService)).toBeInstanceOf(SkillGitSourceService)
         expect(module.get(SkillGovernanceController)).toBeInstanceOf(SkillGovernanceController)
         expect(module.get(SkillEvaluationController)).toBeInstanceOf(SkillEvaluationController)
