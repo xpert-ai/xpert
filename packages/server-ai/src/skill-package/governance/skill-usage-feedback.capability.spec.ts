@@ -8,9 +8,13 @@ import {
     AiModelTypeEnum,
     LanguagesEnum,
     ModelFeature,
+    XpertTypeEnum,
     SKILLS_MIDDLEWARE_NAME,
     SKILL_FEEDBACK_MIDDLEWARE_NAME
 } from '@xpert-ai/contracts'
+import { dailyTemplate } from '../../../../plugins/skill-engineering/src/daily-template'
+import { leadTemplate } from '../../../../plugins/skill-engineering/src/template'
+import type { TXpertTemplate } from '@xpert-ai/contracts'
 import {
     AgentMiddlewareRegistry,
     AssistantCapabilityProviderRegistry,
@@ -100,6 +104,60 @@ describe('Skill usage and feedback Assistant capability', () => {
     afterEach(async () => {
         for (const module of modules.splice(0)) await module.close()
         jest.restoreAllMocks()
+    })
+    it('installs the plugin daily template through the required capability using the configured sandbox', async () => {
+        const { service, context } = await harness()
+        const template: TXpertTemplate = {
+            id: `@xpert-ai/plugin-skill-engineering:${dailyTemplate.key}`,
+            key: dailyTemplate.key,
+            name: dailyTemplate.key,
+            title: 'Skill-assisted work',
+            description: 'Use Project skills and share feedback.',
+            category: 'Plugin',
+            copyright: '',
+            avatar: {},
+            type: XpertTypeEnum.Agent,
+            export_data: dailyTemplate.dslContent,
+            capabilities: dailyTemplate.capabilities,
+            manifest: dailyTemplate.manifest
+        }
+        const setup = await service.setup(template, context.language)
+        expect(setup.canInstall).toBe(true)
+        expect(setup.models.map(({ copilotModel }) => copilotModel.model)).toEqual(['tool-capable'])
+        const composed = await service.compose(template, context.language, [], context.loadTemplate)
+        const draft = parseCapabilityTemplateDraft(composed.export_data)
+        expect(draft.team.features?.sandbox).toEqual({ enabled: true, provider: 'configured-sandbox' })
+        expect(draft.connections).toHaveLength(4)
+        for (const name of [SKILLS_MIDDLEWARE_NAME, 'SandboxShell', 'SandboxFile', SKILL_FEEDBACK_MIDDLEWARE_NAME])
+            expect(hasAssistantMiddleware(draft, name)).toBe(true)
+        expect(hasAssistantMiddleware(draft, 'SkillEngineering')).toBe(false)
+        expect(draft.team.options?.workspaceScope).toBeUndefined()
+        expect(primaryAgent(draft).entity.prompt).toContain(SKILL_USAGE_FEEDBACK_INSTRUCTIONS)
+    })
+    it('keeps the maintenance template independent of daily sandbox tools', async () => {
+        const { service, context, sandboxes } = await harness()
+        sandboxes.list.mockReturnValue([])
+        const template: TXpertTemplate = {
+            id: `@xpert-ai/plugin-skill-engineering:${leadTemplate.key}`,
+            key: leadTemplate.key,
+            name: leadTemplate.key,
+            title: 'Skill engineering lead',
+            description: 'Coordinate authorized skill improvements.',
+            category: 'Plugin',
+            copyright: '',
+            avatar: {},
+            type: XpertTypeEnum.Agent,
+            export_data: leadTemplate.dslContent,
+            manifest: leadTemplate.manifest
+        }
+        const setup = await service.setup(template, context.language)
+        expect(setup.canInstall).toBe(true)
+        expect(setup.requiredModelFeatures).toEqual([ModelFeature.TOOL_CALL])
+        const composed = await service.compose(template, context.language, [], context.loadTemplate)
+        const draft = parseCapabilityTemplateDraft(composed.export_data)
+        expect(hasAssistantMiddleware(draft, 'SkillEngineering')).toBe(true)
+        expect(hasAssistantMiddleware(draft, SKILL_FEEDBACK_MIDDLEWARE_NAME)).toBe(false)
+        expect(draft.team.features?.sandbox).toBeUndefined()
     })
     it('discovers the provider through the existing registry and offers a default-off switch with tool-capable models', async () => {
         const { service, context, capability } = await harness()

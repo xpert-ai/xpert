@@ -4,6 +4,9 @@ import manifest from '../package.json'
 import { SkillEngineeringMiddleware, SkillFeedbackMiddleware } from './middleware'
 import { SkillEngineeringPipelineContribution } from './pipeline'
 import { NAMESPACE, FEATURE, FEEDBACK_FEATURE, ICON, label } from './constants'
+import { leadTemplate } from './template'
+import { dailyTemplate } from './daily-template'
+import { skillEngineeringApplication } from './application'
 
 @XpertServerPlugin({
   providers: [SkillEngineeringMiddleware, SkillFeedbackMiddleware, SkillEngineeringPipelineContribution]
@@ -24,12 +27,13 @@ const plugin: XpertPlugin = {
     targetApps: ['xpert'],
     targetAppMeta: {
       xpert: {
-        types: ['assistant-tool'],
+        types: ['business-app', 'assistant-tool'],
         capabilities: [FEATURE, FEEDBACK_FEATURE],
-        marketplace: { category: 'developer-tools', subcategory: 'middleware' }
+        marketplace: { category: 'developer-tools', subcategory: 'middleware', contents: [skillEngineeringApplication] }
       }
     }
   },
+  templates: [leadTemplate, dailyTemplate],
   config: { schema: z.object({}).strict(), defaults: {} },
   register() {
     return { module: SkillEngineeringModule }

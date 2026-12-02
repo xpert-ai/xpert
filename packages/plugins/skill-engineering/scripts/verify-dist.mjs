@@ -32,6 +32,15 @@ assert.equal(plugin.meta.name, manifest.name)
 assert.equal(plugin.meta.version, manifest.version)
 assert.equal(plugin.meta.level, packed.xpert.plugin.level)
 assert.equal(plugin.meta.artifactNamespace, packed.xpert.plugin.artifactNamespace)
+assert.deepEqual(
+  plugin.templates.map(({ key }) => key),
+  ['skill-engineering-lead', 'skill-assisted-work']
+)
+const application = plugin.meta.targetAppMeta.xpert.marketplace.contents.find(({ type }) => type === 'app')
+assert.equal(application.appConfig.assistantTemplateKey, plugin.templates[0].key)
+assert.equal(application.appConfig.workspace.sharing, 'private')
+assert.deepEqual(plugin.templates[1].capabilities, [{ key: 'skill-usage-feedback', required: true }])
+assert.equal(JSON.parse(plugin.templates[1].dslContent).team.features?.sandbox, undefined)
 const { Test } = require('@nestjs/testing')
 const { DiscoveryModule } = require('@nestjs/core')
 const { StrategyBus, AgentMiddlewareRegistry, ProjectPipelineContributionRegistry } = require('@xpert-ai/plugin-sdk')
@@ -53,5 +62,5 @@ try {
   await module.close()
 }
 console.log(
-  'Built plugin loads through Nest discovery; both tool roles, pipeline contributions and evaluation Action assets verified.'
+  'Built plugin loads through Nest discovery; tool roles, pipelines, evaluation Action, Assistant templates and App setup declaration verified.'
 )
