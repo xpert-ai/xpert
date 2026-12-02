@@ -1,0 +1,9 @@
+{
+  "name": "skill_engineering.evaluate",
+  "version": "1.0.0",
+  "runtimeProfile": "compute/node-python/v1",
+  "runtimeContractVersion": "1",
+  "bundle": "./bundle",
+  "entrypoint": "runner.mjs",
+  "bundleSha256": "e2283c9139b544d1c0a9f38bd0a22cca12c0858167d945d1bf38d08fcb2ffedc"
+}

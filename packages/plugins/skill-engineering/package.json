@@ -1,0 +1,36 @@
+{
+  "name": "@xpert-ai/plugin-skill-engineering",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0",
+  "description": "Governed Git-backed skill engineering projects.",
+  "main": "./index.cjs.js",
+  "module": "./index.esm.js",
+  "types": "./index.d.ts",
+  "files": [
+    "*.js",
+    "**/*.d.ts",
+    "sandbox-actions",
+    ".xpertai-plugin"
+  ],
+  "xpert": {
+    "plugin": {
+      "level": "system",
+      "artifactNamespace": "skill_engineering"
+    }
+  },
+  "peerDependencies": {
+    "@nestjs/common": ">=11",
+    "@xpert-ai/contracts": "workspace:^",
+    "@xpert-ai/plugin-sdk": "workspace:^",
+    "zod": "^3.25.0",
+    "@langchain/core": "0.3.72",
+    "@nestjs/core": ">=11",
+    "i18next": "^23.14.0"
+  },
+  "scripts": {
+    "build": "corepack pnpm -w exec nx build skill-engineering && node scripts/verify-dist.mjs",
+    "test": "corepack pnpm -w exec nx test skill-engineering --runInBand && node --test scripts/evaluation-runner.test.mjs",
+    "verify:dist": "node scripts/verify-dist.mjs"
+  }
+}

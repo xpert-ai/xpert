@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const dist = resolve(root, '../../../dist/packages/plugins/skill-engineering')
+const require = createRequire(resolve(dist, 'index.cjs.js'))
+const manifest = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
+const packed = JSON.parse(await readFile(resolve(dist, 'package.json'), 'utf8'))
+for (const file of ['index.cjs.js', 'index.esm.js', 'index.d.ts']) await readFile(resolve(dist, file))
+for (const file of [
+  '.xpertai-plugin/plugin.json',
+  'sandbox-actions/evaluate/action.json',
+  'sandbox-actions/evaluate/bundle/runner.mjs'
+]) {
+  assert.deepEqual(
+    await readFile(resolve(dist, file)),
+    await readFile(resolve(root, file)),
+    `Stale shipped asset: ${file}`
+  )
+}
+const action = JSON.parse(await readFile(resolve(dist, 'sandbox-actions/evaluate/action.json'), 'utf8'))
+const runner = await readFile(resolve(dist, 'sandbox-actions/evaluate/bundle/runner.mjs'))
+const hash = (value) => createHash('sha256').update(value).digest('hex')
+assert.equal(action.bundleSha256, hash(`runner.mjs\0${runner.length}\0${hash(runner)}\n`))
+const entry = require('./index.cjs.js'),
+  plugin = entry.default
+assert.equal(plugin.meta.name, manifest.name)
+assert.equal(plugin.meta.version, manifest.version)
+assert.equal(plugin.meta.level, packed.xpert.plugin.level)
+assert.equal(plugin.meta.artifactNamespace, packed.xpert.plugin.artifactNamespace)
+const { Test } = require('@nestjs/testing')
+const { DiscoveryModule } = require('@nestjs/core')
+const { StrategyBus, AgentMiddlewareRegistry, ProjectPipelineContributionRegistry } = require('@xpert-ai/plugin-sdk')
+const module = await Test.createTestingModule({
+  imports: [DiscoveryModule, plugin.register({}).module],
+  providers: [StrategyBus, AgentMiddlewareRegistry, ProjectPipelineContributionRegistry]
+}).compile()
+try {
+  await module.init()
+  const middleware = module.get(AgentMiddlewareRegistry)
+  assert.equal(middleware.findByName('SkillEngineering')?.getToolNames({}).length, 8)
+  assert.equal(middleware.findByName('SkillFeedback')?.getToolNames({}).length, 3)
+  const contribution = module
+    .get(ProjectPipelineContributionRegistry)
+    .list()
+    .find(({ key }) => key === 'skill_engineering')
+  assert.equal(contribution?.configurations.length, 2)
+} finally {
+  await module.close()
+}
+console.log(
+  'Built plugin loads through Nest discovery; both tool roles, pipeline contributions and evaluation Action assets verified.'
+)
