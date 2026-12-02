@@ -1,4 +1,7 @@
 import { skillGovernanceError } from './skill-governance.errors'
+import { SkillParticipantsService } from './skill-participants.service'
+import type { ProjectPipelineResponsibilityContext } from '@xpert-ai/plugin-sdk'
+import type { ProjectPipelineParticipantUpdate } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
 import {
     skillPipelineRefs as refs,
@@ -19,7 +22,20 @@ import { SkillPipelineService } from './skill-pipeline.service'
 export class SkillDeliverySubject {
     readonly kind = 'subject' as const
     readonly ref = refs.subject
-    constructor(private readonly service: SkillPipelineService) {}
+    constructor(
+        private readonly service: SkillPipelineService,
+        private readonly participants: SkillParticipantsService
+    ) {}
+    responsibilities(context: ProjectPipelineContext, input: ProjectPipelineResponsibilityContext) {
+        return this.participants.describe(context, input)
+    }
+    configureParticipant(
+        context: ProjectPipelineContext,
+        input: ProjectPipelineResponsibilityContext,
+        update: ProjectPipelineParticipantUpdate
+    ) {
+        return this.participants.configure(context, input, update)
+    }
     resolve(context: ProjectPipelineContext, objectKey: string) {
         return this.service.resolve(context, objectKey)
     }

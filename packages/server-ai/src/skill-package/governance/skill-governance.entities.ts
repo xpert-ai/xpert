@@ -7,7 +7,8 @@ import type {
     GitChangeRequest,
     SkillDeliveryAttempt,
     SkillRequestDeliveryHistory,
-    SkillVerificationInput
+    SkillVerificationInput,
+    ProjectPipelineParticipantUpdate
 } from '@xpert-ai/contracts'
 import { TenantOrganizationBaseEntity } from '@xpert-ai/server-core'
 import { Column, Entity, Index } from 'typeorm'
@@ -92,10 +93,23 @@ export class ManagedSkillAuthorOperation extends TenantOrganizationBaseEntity {
     @Column({ type: 'varchar', nullable: true }) pullRequestUrl: string | null
 }
 
+/** Idempotent responsibility edits; never approvals or execution records. */
+@Entity('managed_skill_participant_operation')
+@Index(['tenantId', 'organizationId', 'requestId'], { unique: true })
+export class ManagedSkillParticipantOperation extends TenantOrganizationBaseEntity {
+    @Column('uuid') skillId: string
+    @Column('uuid') requestId: string
+    @Column('uuid') actorId: string
+    @Column('varchar') inputHash: string
+    @Column('jsonb') change: ProjectPipelineParticipantUpdate
+    @Column('jsonb') previousIds: string[]
+}
+
 export const SKILL_GOVERNANCE_ENTITIES = [
     ManagedSkill,
     ManagedSkillSnapshot,
     SkillImprovementRequest,
     ManagedSkillEvaluationSuite,
-    ManagedSkillAuthorOperation
+    ManagedSkillAuthorOperation,
+    ManagedSkillParticipantOperation
 ]

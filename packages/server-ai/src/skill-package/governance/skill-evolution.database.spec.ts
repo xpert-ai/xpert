@@ -196,7 +196,8 @@ databaseTests('atomic Skill/Evolution preparation on PostgreSQL', () => {
             access as never,
             evaluation,
             {} as never,
-            db.getRepository(CapabilityVersionEntity)
+            db.getRepository(CapabilityVersionEntity),
+            { authorize: jest.fn() } as never
         )
         const registry = { get: () => target }
         const records = new EvolutionChangeStore(db)

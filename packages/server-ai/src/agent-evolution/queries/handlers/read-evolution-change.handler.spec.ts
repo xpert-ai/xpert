@@ -18,7 +18,9 @@ it('dispatches scoped lifecycle reads through the owning query handler and calle
         expect(await module.get(QueryBus).execute(new ReadEvolutionChangeQuery(scope, 'EVO-fixture', manager))).toEqual(
             { changeId: 'EVO-fixture', status: 'preparing' }
         )
-        expect(read).toHaveBeenCalledWith(manager, scope, 'EVO-fixture')
+        expect(read).toHaveBeenCalledWith(manager, scope, 'EVO-fixture', false)
+        await module.get(QueryBus).execute(new ReadEvolutionChangeQuery(scope, 'EVO-fixture', manager, true))
+        expect(read).toHaveBeenLastCalledWith(manager, scope, 'EVO-fixture', true)
         read.mockRejectedValueOnce(new Error('Not found in this scope'))
         await expect(
             module

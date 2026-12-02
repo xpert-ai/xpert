@@ -2,8 +2,24 @@
     "Participant": {
         "HistoryUnrecorded": "此历史轮次未记录责任人配置，请以实际操作记录为准。",
         "Unavailable": "暂时无法确认责任分工，请刷新重试。",
+        "AccountUnavailable": "账号不可用或已无项目权限",
+        "IndependentRequired": "审核人必须具备项目权限，且不能是维护者或变更发起者。",
+        "ReviewerMissing": "未配置可用审核人，请在对应人工阶段开始前补齐。",
+        "EvaluationPassed": "评测通过",
+        "EvaluationFailed": "评测未通过",
+        "ExecutionCompleted": "评测执行已完成；业务结果单独判断。",
+        "Approved": "审核已批准",
+        "Rejected": "审核已驳回",
+        "ReviewRecorded": "审核意见已记录，等待完整审批结果",
         "ReadOnly": "当前权限、历史轮次或已完成的责任阶段不允许重新分配。",
-        "Stale": "责任分工或当前轮次已变化，请刷新后再保存。"
+        "Stale": "责任分工或当前轮次已变化，请刷新后再保存。",
+        "SelectionInvalid": "请选择当前项目中符合规则的人工账号。",
+        "ReviewRole": "审核负责人",
+        "PublicationRole": "发布负责人",
+        "SkillReviewers": "技能审核人",
+        "InheritReviewers": "继承技能审核人",
+        "ReviewerScope": "修改技能审核人名单，影响该技能所有尚未处理的相关请求。",
+        "ReviewerRequired": "指定账号已不在技能审核人名单中。"
     },
     "Widgets": {
         "DuplicateTool": "小部件工具名称不能重复。",

@@ -32,6 +32,7 @@ import { SkillDeliveryPreparationService } from './skill-delivery-preparation.se
 import { SKILL_PIPELINE_ADAPTERS } from './skill-pipeline.adapters'
 import { SkillGovernanceService } from './skill-governance.service'
 import { SkillGovernanceModule } from './skill-governance.module'
+import { SkillParticipantsService } from './skill-participants.service'
 import { SkillGitSourceService } from './skill-git-source.service'
 import { SkillRepositoryModule } from '../../skill-repository/skill-repository.module'
 import { SkillRepositoryService } from '../../skill-repository/skill-repository.service'
@@ -121,6 +122,7 @@ it('assembles the production governance module with explicit access, source and 
         expect(module.get(AdoptSkillVersionHandler)).toBeInstanceOf(AdoptSkillVersionHandler)
         expect(module.get(SkillEvaluationService)).toBeInstanceOf(SkillEvaluationService)
         expect(module.get(SkillEvolutionProvider)).toBeInstanceOf(SkillEvolutionProvider)
+        expect(module.get(SkillParticipantsService)).toBeInstanceOf(SkillParticipantsService)
         expect(module.get(SubmitSkillChangeHandler)).toBeInstanceOf(SubmitSkillChangeHandler)
         expect(module.get(SkillGovernanceService)).toBeInstanceOf(SkillGovernanceService)
         expect(module.get(SkillImprovementService)).toBeInstanceOf(SkillImprovementService)

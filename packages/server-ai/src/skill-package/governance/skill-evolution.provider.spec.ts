@@ -7,6 +7,14 @@ import { CapabilityVersionEntity } from '../../agent-evolution/entities/evolutio
 import { assembleSkillPackage, type SkillPackageBytes } from './package-snapshot'
 import { skillRecord } from './skill-governance.test-fixture'
 import { initialStages } from '../../agent-evolution/changes/strategy.service'
+import { Test } from '@nestjs/testing'
+import { QueryBus } from '@nestjs/cqrs'
+import { User, UserOrganization } from '@xpert-ai/server-core'
+import { SkillParticipantsService } from './skill-participants.service'
+import { SkillGovernanceService } from './skill-governance.service'
+import { SkillPipelineService } from './skill-pipeline.service'
+import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
+import { XpertProjectMembership } from '../../xpert-project/entities/project-membership.entity'
 
 describe('skill Evolution target', () => {
     const scope = { tenantId: randomUUID(), organizationId: randomUUID() },
@@ -105,6 +113,37 @@ describe('skill Evolution target', () => {
         git.publishedSource.mockResolvedValue(skill.source)
         git.snapshot.mockResolvedValue(bundle)
         saveSnapshot.mockResolvedValue(final)
+        const participantModule = await Test.createTestingModule({
+            providers: [
+                SkillParticipantsService,
+                {
+                    provide: SkillGovernanceService,
+                    useValue: {
+                        scope: () => scope,
+                        skills: {
+                            manager: {
+                                findOneBy: async () => ({ ownerId: reviewerId, status: 'active' }),
+                                find: async (entity: unknown) =>
+                                    entity === User
+                                        ? [reviewerId, publisherId].map((id) => ({
+                                              id,
+                                              isActive: true,
+                                              type: UserType.USER
+                                          }))
+                                        : entity === UserOrganization
+                                          ? [reviewerId, publisherId].map((userId) => ({ userId }))
+                                          : entity === XpertProjectMembership
+                                            ? [{ userId: publisherId }]
+                                            : requests.find()
+                            }
+                        }
+                    }
+                },
+                { provide: SkillPipelineService, useValue: {} },
+                { provide: QueryBus, useValue: {} },
+                { provide: XpertProjectAccessService, useValue: access }
+            ]
+        }).compile()
         provider = new SkillEvolutionProvider(
             {
                 get,
@@ -119,8 +158,10 @@ describe('skill Evolution target', () => {
             access as never,
             { find: findSuite, evaluate } as never,
             git as never,
-            versions as never
+            versions as never,
+            participantModule.get(SkillParticipantsService)
         )
+        await participantModule.close()
         const definition = provider.descriptor.strategies[0]
         const changeId = `EVO-${randomUUID()}`
         operation = {

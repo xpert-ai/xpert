@@ -2,6 +2,7 @@ import { governanceDataSource } from './skill-governance.test-fixture'
 import {
     ManagedSkill,
     ManagedSkillAuthorOperation,
+    ManagedSkillParticipantOperation,
     SkillImprovementRequest,
     SKILL_GOVERNANCE_ENTITIES
 } from './skill-governance.entities'
@@ -16,7 +17,8 @@ describe('Skill governance persistence metadata', () => {
             'managed_skill_snapshot',
             'skill_improvement_request',
             'managed_skill_evaluation_suite',
-            'managed_skill_author_operation'
+            'managed_skill_author_operation',
+            'managed_skill_participant_operation'
         ])
         for (const entity of SKILL_GOVERNANCE_ENTITIES) {
             const metadata = db.getMetadata(entity)
@@ -25,6 +27,18 @@ describe('Skill governance persistence metadata', () => {
             )
             expect(metadata.columns.filter((column) => column.isCreateDate || column.isUpdateDate)).toHaveLength(2)
         }
+    })
+
+    it('retains scoped idempotency and before/after evidence for responsibility edits', () => {
+        const metadata = db.getMetadata(ManagedSkillParticipantOperation)
+        expect(
+            metadata.indices
+                .filter((index) => index.isUnique)
+                .map((index) => index.columns.map((column) => column.propertyName))
+        ).toContainEqual(['tenantId', 'organizationId', 'requestId'])
+        expect(metadata.findColumnWithPropertyName('change')).toMatchObject({ type: 'jsonb' })
+        expect(metadata.findColumnWithPropertyName('previousIds')).toMatchObject({ type: 'jsonb' })
+        expect(metadata.findColumnWithPropertyName('actorId')).toMatchObject({ type: 'uuid' })
     })
 
     it('supports canonical provider references without requiring GitHub-only receipt fields', () => {

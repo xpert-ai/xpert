@@ -1,4 +1,5 @@
 import { SkillAssistantDeliveryService } from './skill-assistant-delivery.service'
+import { SkillParticipantsService } from './skill-participants.service'
 import { SKILL_ASSISTANT_ADAPTERS } from './skill-assistant-delivery.adapters'
 import { User } from '@xpert-ai/server-core'
 import { SkillRepository } from '../../skill-repository/skill-repository.entity'
@@ -21,7 +22,8 @@ import {
     ManagedSkillSnapshot,
     SkillImprovementRequest,
     ManagedSkillAuthorOperation,
-    ManagedSkillEvaluationSuite
+    ManagedSkillEvaluationSuite,
+    ManagedSkillParticipantOperation
 } from './skill-governance.entities'
 import { SkillGitSourceService } from './skill-git-source.service'
 import { SkillGovernanceService } from './skill-governance.service'
@@ -62,6 +64,7 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
             SkillImprovementRequest,
             ManagedSkillAuthorOperation,
             ManagedSkillEvaluationSuite,
+            ManagedSkillParticipantOperation,
             XpertAgentExecution,
             CapabilityVersionEntity
         ])
@@ -74,6 +77,7 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
     ],
     providers: [
         ...CommandHandlers,
+        SkillParticipantsService,
         SkillManagementRuntimeService,
         SkillEngineeringRuntimeService,
         SkillUsageFeedbackCapabilityProvider,

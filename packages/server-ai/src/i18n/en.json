@@ -2,8 +2,24 @@
     "Participant": {
         "HistoryUnrecorded": "This historical round did not record responsibility configuration. Refer to actual operation records.",
         "Unavailable": "Responsibilities could not be confirmed. Refresh and retry.",
+        "AccountUnavailable": "Account unavailable or Project access revoked",
+        "IndependentRequired": "Reviewers need Project access and must not be the maintainer or change author.",
+        "ReviewerMissing": "No eligible reviewer is configured. Configure one before this human stage.",
+        "EvaluationPassed": "Evaluation passed",
+        "EvaluationFailed": "Evaluation failed",
+        "ExecutionCompleted": "Evaluation execution completed; the business outcome is reported separately.",
+        "Approved": "Review approved",
+        "Rejected": "Review rejected",
+        "ReviewRecorded": "Review recorded; awaiting the full approval result",
         "ReadOnly": "Your role, a historical round or a completed responsibility does not allow reassignment.",
-        "Stale": "Responsibilities or the current round changed. Refresh before saving."
+        "Stale": "Responsibilities or the current round changed. Refresh before saving.",
+        "SelectionInvalid": "Select eligible human accounts in the current Project.",
+        "ReviewRole": "Review owner",
+        "PublicationRole": "Publication owner",
+        "SkillReviewers": "Skill reviewers",
+        "InheritReviewers": "Inherit skill reviewers",
+        "ReviewerScope": "Changes the authoritative reviewer list for all pending requests for this skill.",
+        "ReviewerRequired": "The assigned account is no longer a skill reviewer."
     },
     "Widgets": {
         "DuplicateTool": "Widget tool names must be unique.",

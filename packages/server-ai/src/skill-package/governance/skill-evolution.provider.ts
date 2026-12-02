@@ -2,6 +2,7 @@
 // independent domain checks, Git merge equivalence and explicit-adoption versions.
 // Evaluation and publication never replace a Project's adopted runtime files.
 import { t } from 'i18next'
+import { SkillParticipantsService } from './skill-participants.service'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
@@ -25,8 +26,7 @@ import { CapabilityVersionEntity } from '../../agent-evolution/entities/evolutio
 import { SkillGovernanceService } from './skill-governance.service'
 import { SkillEvaluationService } from './skill-evaluation.service'
 import { SkillGitSourceService } from './skill-git-source.service'
-import { ManagedSkill, ManagedSkillSnapshot, SkillImprovementRequest } from './skill-governance.entities'
-import { deliveryAttempts } from './skill-delivery-preparation.service'
+import { ManagedSkill, ManagedSkillSnapshot } from './skill-governance.entities'
 
 @Injectable()
 @EvolutionTargetProviderStrategy(SKILL_EVOLUTION_TARGET)
@@ -71,7 +71,8 @@ export class SkillEvolutionProvider implements EvolutionTargetProvider, Evolutio
         private readonly access: XpertProjectAccessService,
         private readonly evaluation: SkillEvaluationService,
         private readonly git: SkillGitSourceService,
-        @InjectRepository(CapabilityVersionEntity) private readonly versions: Repository<CapabilityVersionEntity>
+        @InjectRepository(CapabilityVersionEntity) private readonly versions: Repository<CapabilityVersionEntity>,
+        private readonly participants: SkillParticipantsService
     ) {}
 
     private async resolve(operation: EvolutionChangeOperation) {
@@ -241,20 +242,10 @@ export class SkillEvolutionProvider implements EvolutionTargetProvider, Evolutio
         if (
             actor.actorType !== 'human' ||
             actor.actorId !== this.governance.identity().userId ||
-            RequestContext.currentUser()?.type !== UserType.USER ||
-            !skill.reviewerIds.includes(actor.actorId) ||
-            actor.actorId === operation.change.createdBy ||
-            actor.actorId === skill.maintainerId
+            RequestContext.currentUser()?.type !== UserType.USER
         )
             throw skillGovernanceError('skill_independent_publication_required')
-        const requests = await this.governance.skills.manager.find(SkillImprovementRequest, {
-            where: { ...this.governance.scope(), skillId: skill.id, changeId: operation.change.changeId }
-        })
-        for (const request of requests) {
-            const attempt = deliveryAttempts(request).find((item) => item.changeId === operation.change.changeId)
-            const assigned = attempt?.responsibilities?.[stage]
-            if (assigned && assigned !== actor.actorId) throw skillGovernanceError('skill_assigned_reviewer_required')
-        }
+        await this.participants.authorize(operation, stage, skill)
     }
     async publish(operation: EvolutionChangeOperation) {
         await this.authorizePublication(operation)
