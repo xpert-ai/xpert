@@ -1,3 +1,4 @@
+import { SKILL_GOVERNANCE_ENTITIES } from '../../skill-package/governance/skill-governance.entities'
 import { XpertProjectConfiguration } from '../../xpert-project/configuration/project-configuration.entity'
 import { USER_NOTIFICATION_ENTITIES } from '../../user-notification/notification.entities'
 import { ModelReplacementOperation } from '../../xpert/model-replacement/operation.entity'
@@ -220,6 +221,7 @@ export const ALL_AI_ENTITIES = [
     SandboxJobEntity,
     SandboxManagedServiceEntity,
     ...AGENT_EVOLUTION_ENTITIES,
+    ...SKILL_GOVERNANCE_ENTITIES,
     ChatConversationReadState,
     CollaborationDocument,
     CollaborationUpdate,
