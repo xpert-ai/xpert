@@ -8,7 +8,8 @@ jest.mock('../shared', () => ({ AgentStateAnnotation: { State: {} }, createTextC
 
 function capture() {
     const next = jest.fn()
-    const map = createMapStreamEvents(new Logger(), new Subscriber({ next }), { unmutes: [], language: 'zh-Hans' })
+    const observer = new Subscriber({ next, error: jest.fn(), complete: jest.fn() })
+    const map = createMapStreamEvents(new Logger(), observer, { unmutes: [], language: 'zh-Hans' })
     return { map, row: () => next.mock.lastCall[0].data.data.data }
 }
 
