@@ -1610,10 +1610,28 @@
         "project_delivery_binding_required": "请先在项目中配置兼容的交付流水线。",
         "project_delivery_binding_ambiguous": "存在多个不同的交付配置，请明确选择一个。",
         "project_delivery_reconciliation_conflict": "交付正在并发推进，请刷新后重试。",
-        "skill_independent_evaluator_required": "仅技能维护者以外的指定评审人可以冻结评测标准。",
+        "skill_independent_evaluator_required": "此操作需要技能维护者以外的指定评测人。",
         "skill_evaluation_suite_too_large": "评测用例集超过大小限制。",
         "skill_suite_request_conflict": "该评测请求 ID 已被用于其他输入或被另一位评测人使用。",
-        "skill_suite_changed": "冻结评测用例集与其记录的内容不一致。"
+        "skill_suite_changed": "冻结评测用例集与其记录的内容不一致。",
+        "skill_evaluator_unavailable": "独立沙盒评测不可用，请安装对应 Action 并配置健康的计算运行时。",
+        "skill_evaluator_entrypoint_missing": "不可变技能包中缺少评测入口文件。",
+        "skill_evaluator_input_changed": "评测输入包与记录不一致。",
+        "skill_evaluator_output_missing": "沙盒任务未产生完整评测输出。",
+        "skill_evaluator_output_changed": "评测输出与记录的摘要或大小不一致。",
+        "skill_evaluator_output_invalid": "沙盒评测输出格式无效。",
+        "skill_submit_request_conflict": "该提交请求 ID 已被用于其他输入或被另一位操作者使用。",
+        "skill_candidate_or_evaluation_not_ready": "候选修订或独立评测用例集尚未就绪。",
+        "skill_baseline_not_found": "未找到已发布技能基线。",
+        "skill_delivery_candidate_required": "提交前，反馈交付必须关联当前候选。",
+        "skill_evolution_scope_mismatch": "变更不属于当前技能治理范围。",
+        "skill_evolution_snapshot_mismatch": "变更证据与不可变技能及评测快照不一致。",
+        "skill_candidate_stale": "技能候选或基线在提交后发生了变化。",
+        "skill_independent_publication_required": "必须由维护者和提交者以外的独立人工评审人操作。",
+        "skill_assigned_reviewer_required": "此阶段已指定其他评审人。",
+        "skill_approved_evaluation_required": "发布必须基于已批准且评测通过的候选。",
+        "skill_merged_package_changed": "合并后的技能包与已评测候选不一致。",
+        "skill_publication_receipt_mismatch": "已发布版本与获批技能候选不一致。"
     },
     "Mcp": {
         "Test": {
@@ -1819,5 +1837,15 @@
     },
     "SkillDelivery": {
         "Title": "{{name}} · 技能改进交付"
+    },
+    "SkillEvaluation": {
+        "FileChanged": "运行文件已变更",
+        "Package": "技能包",
+        "CompletePackage": "完整不可变技能包",
+        "IntegrityChecked": "已核对运行文件清单及文件摘要。",
+        "Comparison": "候选：{{candidate}}；基线：{{baseline}}",
+        "NoBaseline": "无基线（首次发布）",
+        "Passed": "通过",
+        "Failed": "失败"
     }
 }

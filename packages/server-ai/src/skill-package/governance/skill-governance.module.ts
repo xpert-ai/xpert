@@ -26,10 +26,18 @@ import { SkillPipelineService } from './skill-pipeline.service'
 import { SKILL_PIPELINE_ADAPTERS } from './skill-pipeline.adapters'
 import { CommandHandlers } from './commands/handlers/index'
 import { SkillEvaluationController } from './skill-evaluation.controller'
+import { SkillEvaluationService } from './skill-evaluation.service'
+import { SkillEvolutionProvider } from './skill-evolution.provider'
+import { AgentEvolutionModule } from '../../agent-evolution/agent-evolution.module'
+import { SandboxModule } from '../../sandbox/sandbox.module'
+import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-files-runtime.module'
 
 @Module({
     imports: [
         CqrsModule,
+        AgentEvolutionModule,
+        SandboxModule,
+        WorkspaceFilesRuntimeModule,
         XpertProjectAccessModule,
         SkillRepositoryModule,
         SkillSnapshotStoreModule,
@@ -48,6 +56,8 @@ import { SkillEvaluationController } from './skill-evaluation.controller'
     controllers: [SkillGovernanceController, SkillImprovementController, SkillEvaluationController],
     providers: [
         ...CommandHandlers,
+        SkillEvaluationService,
+        SkillEvolutionProvider,
         SkillGitSourceService,
         SkillGovernanceService,
         SkillImprovementService,

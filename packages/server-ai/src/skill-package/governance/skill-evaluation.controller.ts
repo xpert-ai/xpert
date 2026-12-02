@@ -1,9 +1,9 @@
 import { Body, Controller, Param, Post } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { ZodValidationPipe } from '@xpert-ai/server-core'
-import { skillEvaluationSuiteSchema } from '@xpert-ai/contracts'
+import { skillEvaluationSuiteSchema, submitSkillChangeSchema } from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
-import { FreezeSkillEvaluationSuiteCommand } from './commands/index'
+import { FreezeSkillEvaluationSuiteCommand, SubmitSkillChangeCommand } from './commands/index'
 import { managedSkillIdSchema } from './skill-governance.schema'
 import { skillGovernanceError } from './skill-governance.errors'
 
@@ -13,6 +13,14 @@ const validate = <T>(schema: z.ZodType<T>) =>
 @Controller('skills/governance')
 export class SkillEvaluationController {
     constructor(private readonly commands: CommandBus) {}
+
+    @Post(':id/changes')
+    submit(
+        @Param('id', validate(managedSkillIdSchema)) id: string,
+        @Body(validate(submitSkillChangeSchema)) body: z.output<typeof submitSkillChangeSchema>
+    ) {
+        return this.commands.execute(new SubmitSkillChangeCommand(id, body))
+    }
 
     @Post(':id/evaluation-suites')
     freeze(

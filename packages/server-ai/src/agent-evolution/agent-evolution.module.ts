@@ -19,6 +19,7 @@ import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import { TypeOrmModule } from '@nestjs/typeorm'
+import { CommandHandlers } from './commands/handlers/index'
 import {
     AgentEvolutionRuntimeService,
     AgentEvolutionGovernanceService,
@@ -48,6 +49,7 @@ import { AGENT_EVOLUTION_CONFORMANCE_PROVIDERS } from './providers'
         AgentEvolutionController
     ],
     providers: [
+        ...CommandHandlers,
         ...QueryHandlers,
         ExecutionReviewService,
         EvolutionBaselineService,

@@ -15,12 +15,12 @@ import type {
 } from '@xpert-ai/contracts'
 import { AIPermissionsEnum, RolesEnum } from '@xpert-ai/contracts'
 import {
+    RequestContext,
     EvolutionChangeRuntimeCapability,
     EvolutionTargetProviderRegistry,
     MANAGED_QUEUE_SERVICE_TOKEN,
     type ManagedQueueService
 } from '@xpert-ai/plugin-sdk'
-import { RequestContext } from '@xpert-ai/server-core'
 import { DataSource, EntityManager } from 'typeorm'
 import { RuntimeCapabilityProvider } from '../../shared/runtime'
 import { AgentEvolutionStore } from '../application/agent-evolution.store'
@@ -61,7 +61,9 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
         @Optional() private readonly conversations?: EvolutionExecutionConversationService
     ) {}
 
-    async prepare(input: SubmitEvolutionChange, options: { defer?: boolean } = {}) {
+    /** A caller-owned transaction must defer dispatch until its domain links have committed. */
+    async prepare(input: SubmitEvolutionChange, options: { defer?: boolean; manager?: EntityManager } = {}) {
+        if (options.manager && !options.defer) changeError('transaction_requires_deferred_dispatch')
         this.checkIdentity(input)
         const target = this.providers.get(input.targetId, input.organizationId)
         const strategy = this.strategies.freeze(
@@ -129,17 +131,28 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
             createdAt: now,
             updatedAt: now
         }
-        const record = await this.records.create(input, change)
+        const record = await this.records.create(input, change, options.manager)
         if (record.changeId === changeId)
-            await this.store.saveJob(input, {
-                jobId: record.jobId,
-                jobType: 'change_preparation',
-                resourceId: record.changeId,
-                status: 'queued',
-                createdAt: record.createdAt
-            })
+            await this.store.saveJob(
+                input,
+                {
+                    jobId: record.jobId,
+                    jobType: 'change_preparation',
+                    resourceId: record.changeId,
+                    status: 'queued',
+                    createdAt: record.createdAt
+                },
+                options.manager
+            )
         if (!options.defer && ['preparing', 'failed'].includes(record.status)) await this.enqueue(input, record)
         return record
+    }
+
+    /** Dispatch a committed preparation; the stable job ID also recovers queue failures on retry. */
+    async dispatchPrepared(input: EvolutionChangeIdentity & { changeId: string }) {
+        this.checkIdentity(input)
+        const change = await this.records.read(this.db.manager, input, input.changeId)
+        if (['preparing', 'failed'].includes(change.status)) await this.enqueue(input, change)
     }
 
     async get(input: EvolutionChangeIdentity & { changeId: string }) {
@@ -370,7 +383,10 @@ export class EvolutionChangeService implements EvolutionChangeRuntimeApi {
             }
             if (!['pending_approval', 'test_failed'].includes(change.status)) changeError('not_reviewable')
             const operation = this.operation(input, change, actor)
-            if (target.versionPublisher) await target.versionPublisher.authorizePublication(operation)
+            if (target.versionPublisher) {
+                if (target.versionPublisher.authorizeReview) await target.versionPublisher.authorizeReview(operation)
+                else await target.versionPublisher.authorizePublication(operation)
+            }
             if (input.decision === 'approved') {
                 if (!change.evaluation.passed) changeError('tests_must_pass')
                 await this.assertCurrent(operation, target)

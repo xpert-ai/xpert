@@ -201,6 +201,8 @@ export interface EvolutionChangeProvider {
   evaluate(operation: EvolutionChangeOperation): Promise<EvolutionChangeEvaluation>
   /** Reports whether the change's reviewed inputs are still current for the target. */
   validateCurrent(operation: EvolutionChangeOperation): Promise<{ valid: boolean; reasons: string[] }>
+  /** Enforces review-stage authority when it differs from publication; absent implementations retain publication policy. */
+  authorizeReview?(operation: EvolutionChangeOperation): Promise<void>
   /** Enforces target-specific authority to publish; approval alone does not grant that authority. */
   authorizePublication(operation: EvolutionChangeOperation): Promise<void>
   /** Publishes the approved resource version and returns evidence identifying what was written. */

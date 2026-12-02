@@ -1610,10 +1610,28 @@
         "project_delivery_binding_required": "Configure a compatible delivery pipeline in this Project first.",
         "project_delivery_binding_ambiguous": "Multiple delivery configurations match; select a binding explicitly.",
         "project_delivery_reconciliation_conflict": "The delivery advanced concurrently. Refresh and retry.",
-        "skill_independent_evaluator_required": "Only an assigned reviewer other than the skill maintainer can freeze evaluation criteria.",
+        "skill_independent_evaluator_required": "This operation requires an assigned evaluator other than the skill maintainer.",
         "skill_evaluation_suite_too_large": "The evaluation suite exceeds the size limit.",
         "skill_suite_request_conflict": "This evaluation request ID was already used with different input or by another evaluator.",
-        "skill_suite_changed": "The frozen evaluation suite no longer matches its recorded content."
+        "skill_suite_changed": "The frozen evaluation suite no longer matches its recorded content.",
+        "skill_evaluator_unavailable": "The independent sandbox evaluator is unavailable. Install its Action and configure a healthy compute runtime.",
+        "skill_evaluator_entrypoint_missing": "The evaluation entrypoint is absent from the immutable package.",
+        "skill_evaluator_input_changed": "The stored evaluation package has changed.",
+        "skill_evaluator_output_missing": "The sandbox job did not produce a completed evaluation output.",
+        "skill_evaluator_output_changed": "The evaluation output does not match its recorded digest and size.",
+        "skill_evaluator_output_invalid": "The sandbox evaluation output is invalid.",
+        "skill_submit_request_conflict": "This submission request ID was used for different input or by another actor.",
+        "skill_candidate_or_evaluation_not_ready": "The candidate revision or independent evaluation suite is not ready.",
+        "skill_baseline_not_found": "The published skill baseline was not found.",
+        "skill_delivery_candidate_required": "This feedback delivery must reference the current candidate before submission.",
+        "skill_evolution_scope_mismatch": "The change is outside the current skill governance scope.",
+        "skill_evolution_snapshot_mismatch": "The change evidence does not match its immutable skill and evaluation snapshots.",
+        "skill_candidate_stale": "The skill candidate or baseline changed after submission.",
+        "skill_independent_publication_required": "An independent human reviewer other than the maintainer and submitter is required.",
+        "skill_assigned_reviewer_required": "This stage is assigned to a different reviewer.",
+        "skill_approved_evaluation_required": "Publication requires an approved candidate with a passing evaluation.",
+        "skill_merged_package_changed": "The merged skill package differs from the evaluated candidate.",
+        "skill_publication_receipt_mismatch": "The published version does not match the approved skill candidate."
     },
     "Mcp": {
         "Test": {
@@ -1819,5 +1837,15 @@
     },
     "SkillDelivery": {
         "Title": "{{name}} · Skill improvement delivery"
+    },
+    "SkillEvaluation": {
+        "FileChanged": "Runtime file changed",
+        "Package": "Skill package",
+        "CompletePackage": "Complete immutable package",
+        "IntegrityChecked": "Runtime allowlist and file digests verified.",
+        "Comparison": "Candidate: {{candidate}}; baseline: {{baseline}}",
+        "NoBaseline": "not available (first publication)",
+        "Passed": "pass",
+        "Failed": "fail"
     }
 }

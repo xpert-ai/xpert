@@ -1,3 +1,11 @@
+import { AgentEvolutionModule } from '../../agent-evolution/agent-evolution.module'
+import { SandboxModule } from '../../sandbox/sandbox.module'
+import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-files-runtime.module'
+import { WorkspaceFilesRuntimeCapabilityService } from '../../shared/runtime/workspace-files-runtime-capability.service'
+import { SandboxJobRuntimeCapabilityService } from '../../sandbox/sandbox-job/sandbox-job-runtime-capability.service'
+import { SkillEvaluationService } from './skill-evaluation.service'
+import { SkillEvolutionProvider } from './skill-evolution.provider'
+import { SubmitSkillChangeHandler } from './commands/handlers/submit-skill-change.handler'
 import { installGovernanceTestAuthentication } from './skill-governance-http.test-fixture'
 import { Global, Module, ForbiddenException, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -54,8 +62,27 @@ class SourceFixtureModule {}
 })
 class AccessFixtureModule {}
 
+@Module({})
+class EvolutionFixtureModule {}
+@Module({
+    providers: [{ provide: SandboxJobRuntimeCapabilityService, useValue: {} }],
+    exports: [SandboxJobRuntimeCapabilityService]
+})
+class SandboxFixtureModule {}
+@Module({
+    providers: [{ provide: WorkspaceFilesRuntimeCapabilityService, useValue: {} }],
+    exports: [WorkspaceFilesRuntimeCapabilityService]
+})
+class FilesFixtureModule {}
+
 it('assembles the production governance module with explicit access, source and snapshot imports', async () => {
     const module = await Test.createTestingModule({ imports: [DatabaseFixtureModule, SkillGovernanceModule] })
+        .overrideModule(AgentEvolutionModule)
+        .useModule(EvolutionFixtureModule)
+        .overrideModule(SandboxModule)
+        .useModule(SandboxFixtureModule)
+        .overrideModule(WorkspaceFilesRuntimeModule)
+        .useModule(FilesFixtureModule)
         .overrideModule(SkillRepositoryModule)
         .useModule(SourceFixtureModule)
         .overrideModule(XpertProjectAccessModule)
@@ -63,6 +90,9 @@ it('assembles the production governance module with explicit access, source and 
         .compile()
     try {
         await module.init()
+        expect(module.get(SkillEvaluationService)).toBeInstanceOf(SkillEvaluationService)
+        expect(module.get(SkillEvolutionProvider)).toBeInstanceOf(SkillEvolutionProvider)
+        expect(module.get(SubmitSkillChangeHandler)).toBeInstanceOf(SubmitSkillChangeHandler)
         expect(module.get(SkillGovernanceService)).toBeInstanceOf(SkillGovernanceService)
         expect(module.get(SkillImprovementService)).toBeInstanceOf(SkillImprovementService)
         expect(module.get(SkillPipelineService)).toBeInstanceOf(SkillPipelineService)

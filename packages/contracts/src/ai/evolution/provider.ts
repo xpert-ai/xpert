@@ -81,7 +81,7 @@ export interface EvolutionTargetProvider {
   /** Owns freshness, authorization and publication for strategies that write a target version directly. */
   readonly versionPublisher?: Pick<
     import('./change').EvolutionChangeProvider,
-    'validateCurrent' | 'authorizePublication' | 'publish'
+    'validateCurrent' | 'authorizeReview' | 'authorizePublication' | 'publish'
   >
   /** Contributes domain explanations and effect information; presentation does not decide release eligibility. */
   readonly presenter?: Pick<import('./change').EvolutionChangeProvider, 'describe'>

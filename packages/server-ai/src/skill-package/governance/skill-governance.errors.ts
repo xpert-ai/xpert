@@ -2,9 +2,46 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { t } from 'i18next'
 
 const errors = {
+    skill_evaluator_unavailable: [
+        400,
+        'The independent sandbox evaluator is unavailable. Install its Action and configure a healthy compute runtime.'
+    ],
+    skill_evaluator_entrypoint_missing: [400, 'The evaluation entrypoint is absent from the immutable package.'],
+    skill_evaluator_input_changed: [409, 'The stored evaluation package has changed.'],
+    skill_evaluator_output_missing: [409, 'The sandbox job did not produce a completed evaluation output.'],
+    skill_evaluator_output_changed: [409, 'The evaluation output does not match its recorded digest and size.'],
+    skill_evaluator_output_invalid: [400, 'The sandbox evaluation output is invalid.'],
+    skill_submit_request_conflict: [
+        409,
+        'This submission request ID was used for different input or by another actor.'
+    ],
+    skill_candidate_or_evaluation_not_ready: [
+        409,
+        'The candidate revision or independent evaluation suite is not ready.'
+    ],
+    skill_baseline_not_found: [409, 'The published skill baseline was not found.'],
+    skill_delivery_candidate_required: [
+        409,
+        'This feedback delivery must reference the current candidate before submission.'
+    ],
+    skill_evolution_scope_mismatch: [403, 'The change is outside the current skill governance scope.'],
+    skill_evolution_snapshot_mismatch: [
+        409,
+        'The change evidence does not match its immutable skill and evaluation snapshots.'
+    ],
+    skill_candidate_stale: [409, 'The skill candidate or baseline changed after submission.'],
+    skill_independent_publication_required: [
+        403,
+        'An independent human reviewer other than the maintainer and submitter is required.'
+    ],
+    skill_assigned_reviewer_required: [403, 'This stage is assigned to a different reviewer.'],
+    skill_approved_evaluation_required: [403, 'Publication requires an approved candidate with a passing evaluation.'],
+    skill_merged_package_changed: [409, 'The merged skill package differs from the evaluated candidate.'],
+    skill_publication_receipt_mismatch: [409, 'The published version does not match the approved skill candidate.'],
+
     skill_independent_evaluator_required: [
         403,
-        'Only an assigned reviewer other than the skill maintainer can freeze evaluation criteria.'
+        'This operation requires an assigned evaluator other than the skill maintainer.'
     ],
     skill_evaluation_suite_too_large: [400, 'The evaluation suite exceeds the size limit.'],
     skill_suite_request_conflict: [

@@ -23,14 +23,17 @@ class User {
 }
 
 /** Use the real governance decorators; only unrelated base relation targets are reduced to IDs. */
-export function governanceDataSource(connection: Partial<PostgresConnectionOptions> = {}) {
+export function governanceDataSource(
+    connection: Partial<PostgresConnectionOptions> = {},
+    additionalEntities: Function[] = []
+) {
     return new GovernanceDataSource({
         ...connection,
         type: 'postgres',
         database: 'postgres',
         synchronize: false,
         logging: false,
-        entities: [Tenant, Organization, User, ...SKILL_GOVERNANCE_ENTITIES]
+        entities: [Tenant, Organization, User, ...SKILL_GOVERNANCE_ENTITIES, ...additionalEntities]
     })
 }
 

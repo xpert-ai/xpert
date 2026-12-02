@@ -1,10 +1,14 @@
+import { CapabilityVersionEntity } from '../../agent-evolution/entities/evolution.entities'
+import { SkillEvaluationService } from './skill-evaluation.service'
+import { SkillDeliveryPreparationService } from './skill-delivery-preparation.service'
 import { type INestApplication } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
-import { CommandHandlers } from './commands/handlers/index'
+import { SubmitSkillChangeHandler } from './commands/handlers/submit-skill-change.handler'
+import { SubmitSkillChangeCommand } from './commands/index'
 import { FreezeSkillEvaluationSuiteHandler } from './commands/handlers/freeze-skill-evaluation-suite.handler'
 import { FreezeSkillEvaluationSuiteCommand } from './commands/index'
 import { SkillEvaluationController } from './skill-evaluation.controller'
@@ -16,6 +20,7 @@ import { installGovernanceTestAuthentication } from './skill-governance-http.tes
 describe('evaluation suite HTTP boundary', () => {
     let app: INestApplication, base: string, authenticationAttempts: string[]
     let execute: jest.SpyInstance
+    let submit: jest.SpyInstance
     const skillId = randomUUID(),
         evaluatorId = randomUUID()
     const receipt = { id: randomUUID(), hash: 'a'.repeat(64), count: 1, evaluatorId, revision: 2 }
@@ -31,7 +36,13 @@ describe('evaluation suite HTTP boundary', () => {
             imports: [CqrsModule],
             controllers: [SkillEvaluationController],
             providers: [
-                ...CommandHandlers,
+                FreezeSkillEvaluationSuiteHandler,
+                SubmitSkillChangeHandler,
+                ...[SkillEvaluationService, SkillDeliveryPreparationService].map((provide) => ({
+                    provide,
+                    useValue: {}
+                })),
+                { provide: getRepositoryToken(CapabilityVersionEntity), useValue: {} },
                 { provide: getRepositoryToken(ManagedSkillEvaluationSuite), useValue: {} },
                 { provide: SkillGovernanceService, useValue: {} },
                 { provide: XpertProjectAccessService, useValue: {} }
@@ -42,6 +53,7 @@ describe('evaluation suite HTTP boundary', () => {
         await app.listen(0, '127.0.0.1')
         base = `${await app.getUrl()}/skills/governance`
         execute = jest.spyOn(module.get(FreezeSkillEvaluationSuiteHandler), 'execute')
+        submit = jest.spyOn(module.get(SubmitSkillChangeHandler), 'execute')
     })
     afterAll(async () => {
         await app?.close()
@@ -49,6 +61,7 @@ describe('evaluation suite HTTP boundary', () => {
     })
     beforeEach(() => {
         execute.mockReset().mockResolvedValue(receipt)
+        submit.mockReset().mockResolvedValue({ changeId: `EVO-${skillId}`, status: 'preparing' })
         authenticationAttempts.length = 0
     })
     const post = (body: object, id: string = skillId, authorization = 'Bearer fixture') =>
@@ -57,6 +70,31 @@ describe('evaluation suite HTTP boundary', () => {
             headers: { 'Content-Type': 'application/json', Authorization: authorization },
             body: JSON.stringify(body)
         })
+
+    it('validates and dispatches change submissions without accepting runtime authority', async () => {
+        const body = { requestId: randomUUID(), expectedRevision: 2 }
+        const send = (input: object, token = 'Bearer fixture') =>
+            fetch(`${base}/${skillId}/changes`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: token },
+                body: JSON.stringify(input)
+            })
+        const response = await send(body)
+        expect(response.status).toBe(201)
+        expect(await response.json()).toMatchObject({ status: 'preparing' })
+        expect(submit).toHaveBeenCalledWith(new SubmitSkillChangeCommand(skillId, { ...body, requestIds: [] }))
+        submit.mockClear()
+        expect((await send(body, '')).status).toBe(401)
+        for (const invalid of [
+            { ...body, expectedRevision: 0 },
+            { ...body, requestIds: ['invalid'] },
+            { ...body, work: {} },
+            { ...body, userId: evaluatorId },
+            { ...body, candidateInput: {} }
+        ])
+            expect((await send(invalid)).status).toBe(400)
+        expect(submit).not.toHaveBeenCalled()
+    })
 
     it.each(['Bearer fixture', 'Basic fixture'])(
         'uses global authentication once and real CommandBus dispatch for %s',
