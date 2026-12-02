@@ -1,3 +1,4 @@
+import { SkillManagementRuntimeService } from './skill-management-runtime.service'
 import { SkillRequestService } from './skill-request.service'
 import { SkillRequestController } from './skill-request.controller'
 import { AdoptSkillVersionHandler } from './commands/handlers/adopt-skill-version.handler'
@@ -93,6 +94,7 @@ it('assembles the production governance module with explicit access, source and 
         .compile()
     try {
         await module.init()
+        expect(module.get(SkillManagementRuntimeService)).toBeInstanceOf(SkillManagementRuntimeService)
         expect(module.get(SkillRequestService)).toBeInstanceOf(SkillRequestService)
         expect(module.get(SkillRequestController)).toBeInstanceOf(SkillRequestController)
         expect(module.get(AdoptSkillVersionHandler)).toBeInstanceOf(AdoptSkillVersionHandler)

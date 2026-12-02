@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { t } from 'i18next'
 
 const errors = {
+    skill_management_human_required: [403, 'Skill management requires an active authenticated human account.'],
     skill_published_version_not_found: [404, 'The requested version has no matching completed publication.'],
     skill_request_verification_complete: [409, 'This feedback already has a verification result.'],
     skill_already_adopted: [409, 'An adopted version cannot be deferred.'],

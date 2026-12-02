@@ -1,3 +1,6 @@
+import { User } from '@xpert-ai/server-core'
+import { SkillRepository } from '../../skill-repository/skill-repository.entity'
+import { SkillManagementRuntimeService } from './skill-management-runtime.service'
 import { SkillRequestController } from './skill-request.controller'
 import { SkillRequestService } from './skill-request.service'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -44,6 +47,8 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
         SkillRepositoryModule,
         SkillSnapshotStoreModule,
         TypeOrmModule.forFeature([
+            User,
+            SkillRepository,
             ManagedSkill,
             ManagedSkillSnapshot,
             XpertProject,
@@ -63,6 +68,7 @@ import { WorkspaceFilesRuntimeModule } from '../../shared/runtime/workspace-file
     ],
     providers: [
         ...CommandHandlers,
+        SkillManagementRuntimeService,
         SkillRequestService,
         SkillEvaluationService,
         SkillEvolutionProvider,

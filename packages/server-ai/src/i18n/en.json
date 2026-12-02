@@ -1637,7 +1637,8 @@
         "skill_already_adopted": "An adopted version cannot be deferred.",
         "skill_request_published_version_required": "Adopt the published version linked to this feedback in its original Project.",
         "skill_request_adoption_required": "Adopt the feedback version and refresh its revision before verifying.",
-        "skill_verification_execution_required": "Select your own successful execution that loaded this version after adoption."
+        "skill_verification_execution_required": "Select your own successful execution that loaded this version after adoption.",
+        "skill_management_human_required": "Skill management requires an active authenticated human account."
     },
     "Mcp": {
         "Test": {
