@@ -3,10 +3,38 @@ import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { extractGitSkillPackage, validateSkillPackageBytes } from './package-snapshot'
+import { extractGitSkillPackage, validateSkillPackageBytes, skillPackageHash, skillBytesHash } from './package-snapshot'
 
 const execute = promisify(execFile)
 const repositoryId = '17e5961d-51b2-413c-a83a-36d6247215f1'
+
+it('keeps existing schema-ordered hashes stable across JSON property reordering', () => {
+    const file = { path: 'SKILL.md', sha256: 'a'.repeat(64), size: 10, executable: false }
+    const dependency = {
+        repositoryId,
+        commit: 'b'.repeat(40),
+        skillPath: 'common',
+        mountPath: 'dependencies/common',
+        packageHash: 'c'.repeat(64)
+    }
+    const existing = skillBytesHash(JSON.stringify({ files: [file], dependencies: [dependency] }))
+    expect(skillPackageHash([file], [dependency])).toBe(existing)
+    expect(
+        skillPackageHash(
+            [{ executable: file.executable, size: file.size, sha256: file.sha256, path: file.path }],
+            [
+                {
+                    packageHash: dependency.packageHash,
+                    mountPath: dependency.mountPath,
+                    skillPath: dependency.skillPath,
+                    commit: dependency.commit,
+                    repositoryId
+                }
+            ]
+        )
+    ).toBe(existing)
+})
+
 describe('immutable Git skill packages', () => {
     let root: string
     const git = async (...args: string[]) => (await execute('git', ['-C', root, ...args])).stdout.trim()

@@ -32,10 +32,20 @@ export class SkillSnapshotError extends Error {
 export function skillPackageHash(files: SkillPackageSnapshot['files'], dependencies: SkillRuntimeDependency[]) {
     return skillBytesHash(
         JSON.stringify({
-            files: [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-            dependencies: [...dependencies].sort((a, b) =>
-                a.mountPath < b.mountPath ? -1 : a.mountPath > b.mountPath ? 1 : 0
-            )
+            // Keep the schema's original field order so existing package hashes remain valid.
+            // JSON object insertion order must not change identity across persistence boundaries.
+            files: files
+                .map(({ path, sha256, size, executable }) => ({ path, sha256, size, executable }))
+                .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+            dependencies: dependencies
+                .map(({ repositoryId, commit, skillPath, mountPath, packageHash }) => ({
+                    repositoryId,
+                    commit,
+                    skillPath,
+                    mountPath,
+                    packageHash
+                }))
+                .sort((a, b) => (a.mountPath < b.mountPath ? -1 : a.mountPath > b.mountPath ? 1 : 0))
         })
     )
 }

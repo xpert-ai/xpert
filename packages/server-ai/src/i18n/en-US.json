@@ -141,7 +141,6 @@
         "CapabilityBindingCategory": "Workspace connection {{binding}} has an incompatible category.",
         "CapabilityBindingTools": "Workspace connection {{binding}} is missing enabled tools: {{tools}}.",
         "CapabilityTargetMissing": "The target Agent for this capability is missing from the draft.",
-
         "ThreadHasChildBranches": "A thread with child branches cannot be deleted",
         "ApplicationModelBootstrapAccess": "Select a private workspace you manage in this organization and check access to the dedicated area and reader.",
         "ApplicationModelReaderTitle": "{{model}} · Read-only access",
@@ -1560,7 +1559,17 @@
         "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size.",
         "ArtifactTokenShareInvalid": "Invalid token sharing request.",
         "ArtifactTokenShareUnavailable": "Token sharing is unavailable. It may have expired, been revoked, or lost data access.",
-        "ArtifactTokenShareBusy": "Too many requests for this shared content. Try again shortly."
+        "ArtifactTokenShareBusy": "Too many requests for this shared content. Try again shortly.",
+        "skill_adoption_package_mismatch": "The package does not match the adopted skill version.",
+        "skill_adoption_receipt_mismatch": "This adoption ID was already used with different version details.",
+        "skill_local_changes_preserved": "Skill files have local changes or failed integrity checks. Your files were preserved.",
+        "skill_adoption_revision_conflict": "The adopted version changed. Refresh and retry.",
+        "skill_adoption_identity_mismatch": "The adoption refers to a different skill.",
+        "skill_package_limit": "The skill package exceeds the permitted file or size limit.",
+        "skill_managed_binding_requires_adoption": "Use version adoption to update a managed skill.",
+        "skill_execution_id_invalid": "A valid host execution ID is required.",
+        "skill_execution_identity_required": "A host execution ID is required to load managed skills.",
+        "skill_execution_version_changed": "The adopted skill version changed. Start a new execution to use the current version."
     },
     "Mcp": {
         "Test": {

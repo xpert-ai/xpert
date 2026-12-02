@@ -1,3 +1,5 @@
+import { ResolveManagedProjectSkillsCommand } from '../../../xpert-project/commands/index'
+import { managedSkillConflict } from '../../../xpert-project/services/project-managed-skill-errors'
 import {
     RUNTIME_RESOURCE_SKILLS,
     RuntimeResourceMiddlewareContext
@@ -15,7 +17,7 @@ import {
     IAgentMiddlewareStrategy,
     resolveSandboxBackend
 } from '@xpert-ai/plugin-sdk'
-import { isAbsolute, join, relative } from 'path'
+import { dirname, isAbsolute, join, relative } from 'path'
 import { In, Repository } from 'typeorm'
 import { z } from 'zod/v3'
 import { t } from 'i18next'
@@ -81,6 +83,7 @@ export class SkillsMiddleware
         const resourceSources =
             (context as IAgentMiddlewareContext & RuntimeResourceMiddlewareContext)[RUNTIME_RESOURCE_SKILLS] ?? []
         let activeResourceSkills: SkillPromptMetadata[] = []
+        let activeManagedSkills: SkillPromptMetadata[] = []
         let registeredSkillUsages: RegisteredSkillUsage[] = []
         let runtimeSandbox: unknown = null
         let runtimeSkillsRootInContainer = join(FALLBACK_RUNTIME_ROOT_IN_CONTAINER, RUNTIME_SKILLS_DIRECTORY)
@@ -171,7 +174,7 @@ export class SkillsMiddleware
                 new SandboxCopyTreeCommand(sandbox, {
                     version: skill.version,
                     localPath: localSkillPath,
-                    containerPath: join(runtimeSkillsRoot, runtimePath),
+                    containerPath: skill.projectPath ? dirname(skill.path!) : join(runtimeSkillsRoot, runtimePath),
                     overwrite: true
                 })
             )
@@ -188,7 +191,7 @@ export class SkillsMiddleware
             }
 
             const runtimePath = skill.runtimePath?.trim() || packagePath
-            const containerPath = join(runtimeSkillsRoot, runtimePath)
+            const containerPath = skill.projectPath ? dirname(skill.path!) : join(runtimeSkillsRoot, runtimePath)
             const sandboxIdentity = buildSandboxSyncIdentity(sandbox)
             const pathKey = getSkillSyncPathKey(sandboxIdentity, containerPath)
             const key = buildSkillSyncKey(sandbox, containerPath, String(skill.version))
@@ -287,6 +290,22 @@ export class SkillsMiddleware
                 if (!fullPath) {
                     throw new Error(`Access to path "${path}" is denied.`)
                 }
+                const managed = activeManagedSkills.find((skill) => fullPath.startsWith(`${dirname(skill.path!)}/`))
+                const assertManagedVersion = async () => {
+                    if (!managed || !projectId) return
+                    const current = await this.commandBus.execute(
+                        new ResolveManagedProjectSkillsCommand(projectId, config.configurable?.executionId, [
+                            managed.id
+                        ])
+                    )
+                    if (
+                        !current.some(
+                            (skill) => skill.id === managed.id && skill.managedVersion?.versionId === managed.version
+                        )
+                    )
+                        throw managedSkillConflict('skill_execution_version_changed')
+                }
+                await assertManagedVersion()
                 // Only the registered main file counts; reading a skill's supporting files is not activation.
                 const usage = registeredSkillUsages.find((skill) => skill.path === fullPath)
 
@@ -316,6 +335,7 @@ export class SkillsMiddleware
                     if (result.exitCode !== 0) {
                         throw new Error(result.output || `Failed to read file: ${fullPath}`)
                     }
+                    await assertManagedVersion()
                     return skillReadResult(result.output, usage, config)
                 }
 
@@ -331,13 +351,14 @@ export class SkillsMiddleware
                 if (result.exitCode !== 0) {
                     throw new Error(result.output || `Failed to read file: ${fullPath}`)
                 }
+                await assertManagedVersion()
                 return skillReadResult(result.output, usage, config)
             },
             {
                 name: 'read_skill_file',
                 metadata: readSkillFileDisplayMetadata,
                 responseFormat: 'content_and_artifact',
-                description: `Read a skill's file from the current working directory. Use this to read full SKILL.md instructions from installed skills, including .xpert/skills and .agents/skills.`,
+                description: `Read a skill's file from the current working directory. Use this to read full SKILL.md instructions from installed skills, including Project skills under skills/, .xpert/skills and .agents/skills.`,
                 schema: z.object({
                     path: z
                         .string()
@@ -631,7 +652,10 @@ export class SkillsMiddleware
                         runtimeSkillsRootInContainer,
                         tenantId,
                         projectId,
-                        selectedProjectSkillIds
+                        selectedProjectSkillIds,
+                        typeof request.runtime?.configurable?.executionId === 'string'
+                            ? request.runtime.configurable.executionId
+                            : undefined
                     )
                     skills.push(...projectSkills)
 
@@ -745,6 +769,7 @@ export class SkillsMiddleware
                     this.deduplicateSkillMetadata(skills),
                     disabledSkillIds
                 )
+                activeManagedSkills = effectiveSkills.filter((skill) => skill.projectPath)
                 registeredSkillUsages = registerSkillUsages(effectiveSkills, resourceSources, context)
 
                 activeResourceSkills = effectiveSkills.filter((skill) =>

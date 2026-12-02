@@ -2,12 +2,13 @@ import { Inject, Logger } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { ISkillRepositoryIndex, parseRuntimeSkillCapabilityId, TRuntimeSkillSource } from '@xpert-ai/contracts'
 import { IAgentMiddlewareContext, SandboxBackendProtocol, resolveSandboxBackend } from '@xpert-ai/plugin-sdk'
-import { access, readFile, stat } from 'fs/promises'
+import { access, readFile, realpath, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'path'
 import { In, Repository } from 'typeorm'
 import { z } from 'zod/v3'
 import { t } from 'i18next'
 import { SkillPackage } from '../../skill-package.entity'
+import { ResolveManagedProjectSkillsCommand } from '../../../xpert-project/commands/index'
 import { XpertWorkspaceAccessService } from '../../../xpert-workspace'
 import { SandboxAcquireBackendCommand } from '../../../sandbox'
 import {
@@ -435,10 +436,10 @@ export class SkillMetadataLoader {
         runtimeSkillsRoot: string,
         tenantId: string,
         projectId: string,
-        allowedSkillIds?: ReadonlySet<string>
+        allowedSkillIds?: ReadonlySet<string>,
+        executionId?: string
     ): Promise<SkillPromptMetadata[]> {
         const projectRoot = VolumeClient._getWorkspaceRoot(tenantId, 'projects', projectId)
-        const skillsRoot = join(projectRoot, 'skills')
         const skillFiles = await findValidatedProjectSkillFiles(projectRoot).catch((error: unknown) => {
             const message = error instanceof Error ? error.message : String(error)
             throw new Error(
@@ -448,6 +449,9 @@ export class SkillMetadataLoader {
                 })
             )
         })
+        // The validator returns canonical file paths (e.g. /private/var on macOS).
+        // Derive IDs from the same root so aliases cannot bypass selection or disabled state.
+        const skillsRoot = await realpath(join(projectRoot, 'skills'))
         const projectSkillManifest = await readProjectSkillManifest(projectRoot).catch((error: unknown) => {
             const message = error instanceof Error ? error.message : String(error)
             throw new Error(
@@ -460,12 +464,16 @@ export class SkillMetadataLoader {
         const disabledSkillIds = new Set(
             projectSkillManifest.items.filter((item) => !item.enabled).map((item) => item.id)
         )
+        const managedSkillIds = new Set(
+            projectSkillManifest.items.filter((item) => item.source === 'managed').map((item) => item.id)
+        )
         const skills: SkillPromptMetadata[] = []
         for (const skillMdPath of skillFiles) {
             const parsed = await this.parseSkillMetadata(skillMdPath)
             if (!parsed) continue
             const relativeSkillDirectory = relative(skillsRoot, dirname(skillMdPath)).replace(/\\/g, '/') || '_root'
             if (
+                managedSkillIds.has(relativeSkillDirectory) ||
                 disabledSkillIds.has(relativeSkillDirectory) ||
                 (allowedSkillIds && !allowedSkillIds.has(relativeSkillDirectory))
             ) {
@@ -486,6 +494,43 @@ export class SkillMetadataLoader {
                 version: String(sourceStat.mtimeMs),
                 localPath: dirname(skillMdPath)
             })
+        }
+        if (
+            projectSkillManifest.items.some(
+                (item) =>
+                    item.source === 'managed' && item.enabled && (!allowedSkillIds || allowedSkillIds.has(item.id))
+            )
+        ) {
+            if (!executionId)
+                throw new Error(
+                    t('server-ai:Error.skill_execution_identity_required', {
+                        defaultValue: 'A host execution ID is required to load managed skills.'
+                    })
+                )
+            const managed = await this.commandBus.execute(
+                new ResolveManagedProjectSkillsCommand(
+                    projectId,
+                    executionId,
+                    allowedSkillIds ? [...allowedSkillIds] : undefined
+                )
+            )
+            for (const skill of managed) {
+                if (!skill.managedVersion || (allowedSkillIds && !allowedSkillIds.has(skill.id))) continue
+                const projectPath = join('skills', skill.id)
+                skills.push({
+                    id: skill.id,
+                    name: skill.name,
+                    description: skill.description,
+                    path: join(runtimeSkillsRoot, '../..', projectPath, SKILL_FILE_NAME),
+                    source: 'project',
+                    packagePath: skill.id,
+                    projectPath,
+                    runtimeSource: 'project',
+                    workspaceId: `project:${projectId}`,
+                    version: skill.managedVersion.versionId,
+                    localPath: skill.localPath
+                })
+            }
         }
         return skills
     }

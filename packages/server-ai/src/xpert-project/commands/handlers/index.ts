@@ -1,3 +1,6 @@
+import { AdoptManagedProjectSkillHandler } from './adopt-managed-project-skill.handler'
+import { ResolveManagedProjectSkillsHandler } from './resolve-managed-project-skills.handler'
+import { ReadManagedExecutionSkillsHandler } from './read-managed-execution-skills.handler'
 import { ListProjectSkillsHandler, InstallProjectSkillHandler } from './project-skills.handler'
 import { PrepareProjectSkillContextHandler } from './prepare-project-skill-context.handler'
 import { ReadProjectTaskAcceptanceHandler } from './read-project-task-acceptance.handler'
@@ -9,6 +12,10 @@ import { EnsureXpertProjectHandler } from './ensure-project.handler'
 import { EnsureXpertProjectMemberHandler } from './ensure-project-member.handler'
 
 export const CommandHandlers = [
+    AdoptManagedProjectSkillHandler,
+    ResolveManagedProjectSkillsHandler,
+    ReadManagedExecutionSkillsHandler,
+
     ListProjectSkillsHandler,
     InstallProjectSkillHandler,
     PrepareProjectSkillContextHandler,

@@ -31,7 +31,7 @@ export class SkillSnapshotStore {
     }
     artifactHash(bundle: SkillPackageBytes) {
         validateSkillPackageBytes(bundle)
-        return skillBytesHash(JSON.stringify(bundle.manifest))
+        return skillBytesHash(JSON.stringify(skillPackageSnapshotSchema.parse(bundle.manifest)))
     }
     async put(bundle: SkillPackageBytes) {
         const artifactHash = this.artifactHash(bundle)

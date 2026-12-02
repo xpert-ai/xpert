@@ -1,4 +1,6 @@
 import { prepareProjectSkillContext } from './project-skill-context'
+import { projectSkillSummary } from './project-skill-summary'
+import { managedSkillConflict } from './project-managed-skill-errors'
 import { withWorkspaceLock } from '../../shared/volume/workspace-storage-lock'
 import { BadRequestException, Inject, Injectable } from '@nestjs/common'
 import { TXpertProjectSkillFile, TXpertProjectSkills } from '@xpert-ai/contracts'
@@ -105,7 +107,9 @@ export class XpertProjectContentService {
                 }
             })
             .sort((left, right) => left.path.localeCompare(right.path))
-        return { items, total: items.length }
+        const managed = manifest.items.filter((entry) => entry.source === 'managed').map(projectSkillSummary)
+        const all = [...items.filter((item) => !managed.some((entry) => entry.id === item.id)), ...managed]
+        return { items: all, total: all.length }
     }
 
     async installSkill(
@@ -154,6 +158,7 @@ export class XpertProjectContentService {
             const provider = this.skillSourceProviderRegistry.get(index.repository.provider)
             const installedPath = await provider.installSkillPackage(index, stagingRoot)
             const id = normalizeInstalledProjectSkillId(stagingRoot, installedPath)
+            await this.assertSkillPathMutable(volume, `skills/${id}`)
             await copyStagedProjectSkill(volume, stagingRoot, installedPath, id, options.onlyIfMissing)
             await this.assertInstalledSkillExists(volume.serverRoot, id)
             const entry: ProjectSkillManifestEntry = {
@@ -206,6 +211,7 @@ export class XpertProjectContentService {
             }
             const skillsRoot = await realpath(volume.path('skills'))
             const installable = extracted.skills.map(normalizeUploadedProjectSkill)
+            for (const skill of installable) await this.assertSkillPathMutable(volume, `skills/${skill.skillPath}`)
             const installed = await installUploadedSkills(installable, skillsRoot)
             const entries = installed.map<ProjectSkillManifestEntry>((skill) => ({
                 id: normalizeProjectSkillId(skill.skillPath),
@@ -249,7 +255,8 @@ export class XpertProjectContentService {
                 ...(persisted?.description ? { description: persisted.description } : {}),
                 ...(persisted?.version ? { version: persisted.version } : {}),
                 ...(persisted?.skillIndexId ? { skillIndexId: persisted.skillIndexId } : {}),
-                ...(persisted?.provider ? { provider: persisted.provider } : {})
+                ...(persisted?.provider ? { provider: persisted.provider } : {}),
+                ...(persisted?.managedVersion ? { managedVersion: persisted.managedVersion } : {})
             }
         ])
         return { ...current, enabled }
@@ -261,11 +268,11 @@ export class XpertProjectContentService {
         const id = normalizeProjectSkillId(skillId)
         const skills = await this.listSkills(projectId)
         if (!skills.items.some((item) => item.id === id)) throwProjectSkillNotFound()
-        await volume.deleteFile(`skills/${id}`)
         await withWorkspaceLock(
             volume.path(PROJECT_SKILL_MANIFEST_PATH),
             async () => {
                 const manifest = await readProjectSkillManifest(volume.serverRoot)
+                await volume.deleteFile(`skills/${id}`)
                 await this.writeManifest(volume, {
                     version: 1,
                     items: manifest.items.filter((item) => item.id !== id)
@@ -288,7 +295,14 @@ export class XpertProjectContentService {
         const volume = await this.initialize(project)
         await this.findSkillFiles(volume.serverRoot)
         const normalizedPath = normalizeProjectSkillContentPath(filePath)
-        await volume.writeFile(normalizedPath, content ?? '', { encoding: 'utf8' })
+        await withWorkspaceLock(
+            volume.path(PROJECT_SKILL_MANIFEST_PATH),
+            async () => {
+                await this.assertSkillPathMutable(volume, normalizedPath)
+                await volume.writeFile(normalizedPath, content ?? '', { encoding: 'utf8' })
+            },
+            5000
+        )
         return { path: normalizedPath, content: content ?? '' }
     }
 
@@ -296,7 +310,29 @@ export class XpertProjectContentService {
         const { project } = await this.accessService.assertCanEdit(projectId)
         const volume = await this.initialize(project)
         await this.findSkillFiles(volume.serverRoot)
-        await volume.deleteFile(normalizeProjectSkillContentPath(filePath))
+        const normalizedPath = normalizeProjectSkillContentPath(filePath)
+        await withWorkspaceLock(
+            volume.path(PROJECT_SKILL_MANIFEST_PATH),
+            async () => {
+                await this.assertSkillPathMutable(volume, normalizedPath)
+                await volume.deleteFile(normalizedPath)
+            },
+            5000
+        )
+    }
+
+    private async assertSkillPathMutable(volume: VolumeHandle, filePath: string) {
+        const manifest = await readProjectSkillManifest(volume.serverRoot)
+        if (
+            manifest.items.some(
+                (entry) =>
+                    entry.source === 'managed' &&
+                    (filePath === `skills/${entry.id}` ||
+                        filePath.startsWith(`skills/${entry.id}/`) ||
+                        `skills/${entry.id}`.startsWith(`${filePath}/`))
+            )
+        )
+            throw managedSkillConflict('skill_managed_binding_requires_adoption')
     }
 
     async initializeById(projectId: string) {
@@ -347,7 +383,16 @@ export class XpertProjectContentService {
                     throw error
                 })
                 const byId = new Map(manifest.items.map((item) => [item.id, item]))
-                for (const entry of entries) byId.set(entry.id, entry)
+                for (const entry of entries) {
+                    const prior = byId.get(entry.id)
+                    if (
+                        prior?.source === 'managed' &&
+                        (entry.source !== 'managed' ||
+                            JSON.stringify(prior.managedVersion) !== JSON.stringify(entry.managedVersion))
+                    )
+                        throw managedSkillConflict('skill_managed_binding_requires_adoption')
+                    byId.set(entry.id, entry)
+                }
                 await this.writeManifest(volume, { version: 1, items: [...byId.values()] })
             },
             5000
@@ -358,19 +403,6 @@ export class XpertProjectContentService {
         return volume.writeFile(PROJECT_SKILL_MANIFEST_PATH, JSON.stringify(manifest, null, 2), {
             encoding: 'utf8'
         })
-    }
-}
-
-function projectSkillSummary(entry: ProjectSkillManifestEntry) {
-    return {
-        id: entry.id,
-        name: entry.name,
-        path: `skills/${entry.id}/SKILL.md`,
-        enabled: entry.enabled,
-        source: entry.source,
-        ...(entry.skillIndexId ? { skillIndexId: entry.skillIndexId } : {}),
-        ...(entry.description ? { description: entry.description } : {}),
-        ...(entry.version ? { version: entry.version } : {})
     }
 }
 

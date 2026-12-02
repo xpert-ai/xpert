@@ -61,6 +61,28 @@ describe('scoped immutable skill snapshot storage', () => {
         expect((await store.get(nextHash)).manifest.source.commit).toBe('b'.repeat(40))
     })
 
+    it('keeps artifact identity stable when typed JSON properties arrive in a different order', async () => {
+        const firstHash = store.artifactHash(bundle)
+        const { manifest } = bundle
+        const reordered: SkillPackageBytes = {
+            files: bundle.files,
+            manifest: {
+                packageHash: manifest.packageHash,
+                dependencies: manifest.dependencies,
+                files: manifest.files.map(({ path, sha256, size, executable }) => ({ executable, size, sha256, path })),
+                source: {
+                    skillPath: manifest.source.skillPath,
+                    commit: manifest.source.commit,
+                    repositoryId: manifest.source.repositoryId
+                },
+                schemaVersion: 1
+            }
+        }
+        expect(await store.put(reordered)).toBe(firstHash)
+        expect(await store.get(firstHash)).toEqual(bundle)
+        expect(await store.put(bundle)).toBe(firstHash)
+    })
+
     it('resolves storage using the current tenant and organization for every read', async () => {
         const hash = await store.put(bundle)
         mockOrganization = other
