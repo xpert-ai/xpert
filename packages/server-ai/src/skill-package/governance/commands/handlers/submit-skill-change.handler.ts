@@ -38,6 +38,13 @@ export class SubmitSkillChangeHandler implements ICommandHandler<SubmitSkillChan
         const skill = await this.governance.get(skillId, 'edit')
         const requestIds = [...new Set(input.requestIds)].sort()
         const change = await this.governance.skills.manager.transaction(async (manager) => {
+            await this.delivery.guard(
+                manager,
+                { actor, projectId: skill.engineeringProjectId },
+                'submit',
+                skillId,
+                requestIds
+            )
             await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
                 `skill-submit:${scope.tenantId}:${scope.organizationId}:${input.requestId}`
             ])

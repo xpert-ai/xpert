@@ -1638,7 +1638,10 @@
         "skill_request_published_version_required": "请在原项目中采用这条反馈关联的已发布版本。",
         "skill_request_adoption_required": "复验前请先采用反馈关联的版本，并刷新反馈修订号。",
         "skill_verification_execution_required": "请选择采用后由你执行成功、且实际加载了此版本的记录。",
-        "skill_management_human_required": "技能管理需要已登录且处于启用状态的人工账号。"
+        "skill_management_human_required": "技能管理需要已登录且处于启用状态的人工账号。",
+        "skill_delivery_phase_mismatch": "此 Assistant 任务不能执行该操作或修改其他反馈。",
+        "skill_delivery_work_inactive": "此技能交付轮次已失效。",
+        "project_delivery_work_inactive": "此 Assistant 交付任务已失效，或与当前调用不匹配。"
     },
     "Mcp": {
         "Test": {

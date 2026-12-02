@@ -59,8 +59,17 @@ export class SkillImprovementService {
                 16 * 1024 * 1024
         )
             throw skillGovernanceError('skill_candidate_file_limits')
-        await this.governance.get(skillId, 'edit')
+        const target = await this.governance.get(skillId, 'edit')
+        const context = { actor: this.governance.identity(), projectId: target.engineeringProjectId }
         const authored = await this.governance.skills.manager.transaction(async (manager) => {
+            const operationId = await this.delivery.guard(
+                manager,
+                context,
+                'author',
+                skillId,
+                input.improvementRequestIds ?? [],
+                input.requestId
+            )
             const repository = manager.getRepository(ManagedSkill)
             const skill = await repository.findOne({
                 where: { ...this.governance.scope(), id: skillId },
@@ -116,6 +125,7 @@ export class SkillImprovementService {
                 input.improvementRequestIds ?? [],
                 {
                     snapshotId: snapshot.id,
+                    ...(operationId ? { operationId } : {}),
                     artifactHash: snapshot.artifactHash,
                     source: result.source,
                     changeRequest: result.changeRequest
@@ -345,6 +355,7 @@ export class SkillImprovementService {
         const skill = await this.governance.get(found.skillId, 'edit')
         const context = { actor: this.governance.identity(), projectId: skill.engineeringProjectId }
         await this.requests.manager.transaction(async (manager) => {
+            const operationId = await this.delivery.guard(manager, context, 'triage', skill.id, [requestId])
             const request = await manager.findOneOrFail(SkillImprovementRequest, {
                 where: { ...this.governance.scope(), id: requestId },
                 lock: { mode: 'pessimistic_write' }
@@ -368,6 +379,7 @@ export class SkillImprovementService {
                 )
                     throw skillGovernanceError('skill_delivery_triage_already_started')
                 attempt.triage = input
+                if (operationId) attempt.triageOperationId = operationId
             } else if (['skill_defect', 'capability_gap'].includes(input.kind)) {
                 const selected = await this.delivery.selection(context, input.deliveryBindingId ?? attempt?.bindingId)
                 attempts.push({

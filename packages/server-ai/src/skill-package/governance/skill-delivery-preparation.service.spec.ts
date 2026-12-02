@@ -3,10 +3,15 @@ import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
 import { EnsureProjectDeliveryCommand } from '../../xpert-project/commands/index'
-import { ResolveProjectDeliveryBindingQuery } from '../../xpert-project/queries/index'
+import {
+    ResolveProjectDeliveryAssistantQuery,
+    ResolveProjectDeliveryBindingQuery
+} from '../../xpert-project/queries/index'
 import { SkillImprovementRequest } from './skill-governance.entities'
 import { SkillDeliveryPreparationService } from './skill-delivery-preparation.service'
-import { type SkillDeliveryAttempt } from '@xpert-ai/contracts'
+import { skillPipelineRefs, type SkillDeliveryAttempt } from '@xpert-ai/contracts'
+import type { SkillEngineeringApi } from '@xpert-ai/plugin-sdk'
+import { scopedSkillEngineeringApi } from './skill-invocation'
 
 const context = {
     actor: { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() },
@@ -32,13 +37,15 @@ describe('write-once delivery preparation', () => {
     const manager = new DataSource({ type: 'postgres' }).manager
     const execute = jest.fn(),
         read = jest.fn(),
-        select = jest.fn()
+        select = jest.fn(),
+        authorize = jest.fn()
     let service: SkillDeliveryPreparationService, request: SkillImprovementRequest
     beforeEach(async () => {
         jest.restoreAllMocks()
         jest.resetAllMocks()
         select.mockResolvedValue({ id: bindingId, templateRef: 'skill_engineering.delivery@1.0.0' })
         read.mockResolvedValue({ status: 'test_failed' })
+        authorize.mockResolvedValue(null)
         const triage = { expectedRevision: 1, kind: 'capability_gap' as const, summary: 'Add centimeters' }
         request = Object.assign(new SkillImprovementRequest(), {
             id: randomUUID(),
@@ -62,12 +69,104 @@ describe('write-once delivery preparation', () => {
                     provide: QueryBus,
                     useValue: {
                         execute: (query: object) =>
-                            query instanceof ResolveProjectDeliveryBindingQuery ? select(query) : read(query)
+                            query instanceof ResolveProjectDeliveryBindingQuery
+                                ? select(query)
+                                : query instanceof ResolveProjectDeliveryAssistantQuery
+                                  ? authorize(query)
+                                  : read(query)
                     }
                 }
             ]
         }).compile()
         service = module.get(SkillDeliveryPreparationService)
+    })
+    it.each([
+        'triage',
+        'author',
+        'wrong_phase',
+        'wrong_feedback',
+        'wrong_author_key',
+        'submit',
+        'stale_attempt',
+        'missing_attempt'
+    ])('fences %s through the host-bound API', async (scenario) => {
+        const operationId = randomUUID(),
+            attempt = request.deliveryAttempts[0]
+        attempt.mode = 'assistant'
+        const phase = ['author', 'wrong_author_key'].includes(scenario)
+            ? 'author'
+            : scenario === 'submit'
+              ? 'submit'
+              : 'triage'
+        authorize.mockResolvedValue({
+            handlerRef:
+                phase === 'author' || scenario === 'wrong_phase' ? skillPipelineRefs.author : skillPipelineRefs.triage,
+            context: {
+                subjects: [
+                    {
+                        resolverRef: skillPipelineRefs.subject,
+                        objectKey: `${skillId}/${request.id}`,
+                        version: scenario === 'stale_attempt' ? `PREP-${randomUUID()}` : `PREP-${attempt.id}`
+                    }
+                ],
+                work: { operationId }
+            }
+        })
+        jest.spyOn(manager, 'findOneBy').mockResolvedValue(scenario === 'missing_attempt' ? null : request)
+        let observed: string | null = null
+        const unused = (): never => {
+            throw new Error('unused')
+        }
+        const api: SkillEngineeringApi = {
+            catalog: unused,
+            get: unused,
+            readFile: unused,
+            requests: unused,
+            author: unused,
+            submit: unused,
+            startDelivery: unused,
+            mine: unused,
+            recentReads: unused,
+            feedback: unused,
+            choose: unused,
+            verificationExecutions: unused,
+            verify: unused,
+            triage: async () => {
+                observed = await service.guard(
+                    manager,
+                    context,
+                    phase,
+                    skillId,
+                    [scenario === 'wrong_feedback' ? randomUUID() : request.id],
+                    scenario === 'wrong_author_key' ? randomUUID() : operationId
+                )
+                throw new Error('authorized probe')
+            }
+        }
+        const invocation = {
+            ...context.actor,
+            projectId: context.projectId,
+            conversationId: randomUUID(),
+            xpertId: randomUUID()
+        }
+        const bound = scopedSkillEngineeringApi(api, () => invocation)
+        if (scenario === 'triage' || scenario === 'author') {
+            await expect(bound.triage(request.id, request.triage!)).rejects.toThrow('authorized probe')
+            expect(observed).toBe(operationId)
+        } else
+            await expect(bound.triage(request.id, request.triage!)).rejects.toMatchObject({
+                response: {
+                    code: ['stale_attempt', 'missing_attempt'].includes(scenario)
+                        ? 'skill_delivery_work_inactive'
+                        : 'skill_delivery_phase_mismatch'
+                }
+            })
+        expect(authorize).toHaveBeenCalledWith(new ResolveProjectDeliveryAssistantQuery(context, invocation, manager))
+        expect(manager.update).not.toHaveBeenCalled()
+    })
+    it('leaves ordinary authorized domain writes unchanged when no pipeline invocation is bound', async () => {
+        expect(await service.guard(manager, context, 'author', skillId, [request.id], randomUUID())).toBeNull()
+        expect(authorize).not.toHaveBeenCalled()
     })
     it('resolves the binding through QueryBus without starting or modifying a delivery', async () => {
         expect(await service.selection(context, bindingId)).toEqual({

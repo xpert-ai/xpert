@@ -2,6 +2,11 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { t } from 'i18next'
 
 const errors = {
+    skill_delivery_phase_mismatch: [
+        409,
+        'This Assistant task cannot perform that action or change a different feedback request.'
+    ],
+    skill_delivery_work_inactive: [409, 'This skill delivery attempt is no longer active.'],
     skill_management_human_required: [403, 'Skill management requires an active authenticated human account.'],
     skill_published_version_not_found: [404, 'The requested version has no matching completed publication.'],
     skill_request_verification_complete: [409, 'This feedback already has a verification result.'],

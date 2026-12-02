@@ -1638,7 +1638,10 @@
         "skill_request_published_version_required": "Adopt the published version linked to this feedback in its original Project.",
         "skill_request_adoption_required": "Adopt the feedback version and refresh its revision before verifying.",
         "skill_verification_execution_required": "Select your own successful execution that loaded this version after adoption.",
-        "skill_management_human_required": "Skill management requires an active authenticated human account."
+        "skill_management_human_required": "Skill management requires an active authenticated human account.",
+        "skill_delivery_phase_mismatch": "This Assistant task cannot perform that action or change a different feedback request.",
+        "skill_delivery_work_inactive": "This skill delivery attempt is no longer active.",
+        "project_delivery_work_inactive": "The Assistant delivery task is no longer active or does not match this invocation."
     },
     "Mcp": {
         "Test": {

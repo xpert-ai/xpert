@@ -16,7 +16,7 @@ describe('skill change submission', () => {
     const records = { list: jest.fn(), read: jest.fn() },
         evaluation = { find: jest.fn() }
     const changes = { prepare: jest.fn(), dispatchPrepared: jest.fn() },
-        delivery = { ensure: jest.fn() }
+        delivery = { ensure: jest.fn(), guard: jest.fn() }
     const access = { assertCanEdit: jest.fn() },
         versions = { findOneBy: jest.fn() }
     const requests = { findOne: jest.fn(), update: jest.fn() },
@@ -127,6 +127,13 @@ describe('skill change submission', () => {
         )
     })
 
+    it('rejects a pipeline Assistant submission before replay lookup or preparing Evolution work', async () => {
+        delivery.guard.mockRejectedValue(new Error('wrong delivery phase'))
+        await expect(submit()).rejects.toThrow('wrong delivery phase')
+        expect(changes.prepare).not.toHaveBeenCalled()
+        expect(changes.dispatchPrepared).not.toHaveBeenCalled()
+        expect(manager.query).not.toHaveBeenCalled()
+    })
     it('commits exact candidate/suite references and feedback linkage before dispatch', async () => {
         const body = input(),
             result = await submit({ ...body, requestIds: [request.id, request.id] })

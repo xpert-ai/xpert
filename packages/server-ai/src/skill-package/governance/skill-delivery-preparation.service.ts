@@ -9,7 +9,11 @@ import { skillDeliveryAttemptSchema, skillPipelineRefs, type SkillDeliveryAttemp
 import type { ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import { ReadEvolutionChangeQuery } from '../../agent-evolution/queries/index'
 import { EnsureProjectDeliveryCommand } from '../../xpert-project/commands/index'
-import { ResolveProjectDeliveryBindingQuery } from '../../xpert-project/queries/index'
+import {
+    ResolveProjectDeliveryBindingQuery,
+    ResolveProjectDeliveryAssistantQuery
+} from '../../xpert-project/queries/index'
+import { currentSkillInvocation } from './skill-invocation'
 import { SkillImprovementRequest, type ManagedSkill } from './skill-governance.entities'
 
 export const deliveryAttempts = (request: Pick<SkillImprovementRequest, 'deliveryAttempts'>) =>
@@ -34,6 +38,43 @@ export class SkillDeliveryPreparationService {
     }
     async binding(context: ProjectPipelineContext, bindingId?: string) {
         return (await this.selection(context, bindingId)).id
+    }
+    /** Fence Assistant writes before any skill/feedback locks; normal authorized chats retain their domain policy. */
+    async guard(
+        manager: EntityManager,
+        context: ProjectPipelineContext,
+        phase: 'triage' | 'author' | 'submit',
+        skillId: string,
+        requestIds: string[],
+        authorRequestId?: string
+    ) {
+        const invocation = currentSkillInvocation()
+        if (!invocation) return null
+        const work = await this.queries.execute(new ResolveProjectDeliveryAssistantQuery(context, invocation, manager))
+        if (!work) return null
+        const subject = work.context.subjects[0]
+        const permitted =
+            phase === 'triage' ? skillPipelineRefs.triage : phase === 'author' ? skillPipelineRefs.author : null
+        if (
+            !permitted ||
+            work.handlerRef !== permitted ||
+            work.context.subjects.length !== 1 ||
+            requestIds.length !== 1 ||
+            subject.resolverRef !== skillPipelineRefs.subject ||
+            subject.objectKey !== `${skillId}/${requestIds[0]}` ||
+            (phase === 'author' && authorRequestId !== work.context.work.operationId)
+        )
+            throw skillGovernanceError('skill_delivery_phase_mismatch')
+        const request = await manager.findOneBy(SkillImprovementRequest, {
+            tenantId: context.actor.tenantId,
+            organizationId: context.actor.organizationId,
+            id: requestIds[0],
+            skillId
+        })
+        const attempt = request && deliveryAttempts(request).at(-1)
+        if (!attempt || attempt.mode !== 'assistant' || subject.version !== `PREP-${attempt.id}`)
+            throw skillGovernanceError('skill_delivery_work_inactive')
+        return work.context.work.operationId
     }
     async candidate(
         manager: EntityManager,

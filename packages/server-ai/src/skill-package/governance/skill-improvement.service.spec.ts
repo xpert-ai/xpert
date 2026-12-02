@@ -97,6 +97,7 @@ describe('feedback and candidate authorization with replayable delivery', () => 
     const git = { candidate: jest.fn(), snapshot: jest.fn() },
         files = { get: jest.fn() }
     const delivery = {
+        guard: jest.fn(),
         selection: jest.fn(),
         validateCandidateRequests: jest.fn(),
         candidate: jest.fn(),
@@ -247,6 +248,53 @@ describe('feedback and candidate authorization with replayable delivery', () => 
             ]
         }).compile()
         service = module.get(SkillImprovementService)
+    })
+    it('records the authorized task on triage and candidate evidence before advancing delivery', async () => {
+        const operationId = randomUUID()
+        delivery.guard.mockResolvedValue(operationId)
+        request.deliveryAttempts = [
+            {
+                id: randomUUID(),
+                bindingId: randomUUID(),
+                mode: 'assistant',
+                triage: null,
+                candidate: null,
+                changeId: null
+            }
+        ]
+        const input: SkillTriageInput = {
+            expectedRevision: request.revision,
+            kind: 'skill_defect',
+            summary: 'Fix this task'
+        }
+        await service.triage(request.id, input)
+        expect(request.deliveryAttempts[0].triageOperationId).toBe(operationId)
+        expect(delivery.guard).toHaveBeenCalledWith(
+            manager,
+            { actor, projectId: skill.engineeringProjectId },
+            'triage',
+            skill.id,
+            [request.id]
+        )
+        const authored = { ...authorInput(), requestId: operationId, improvementRequestIds: [request.id] }
+        await service.author(skillId, authored)
+        expect(delivery.candidate).toHaveBeenCalledWith(
+            manager,
+            { actor, projectId: skill.engineeringProjectId },
+            skillId,
+            [request.id],
+            expect.objectContaining({ operationId, snapshotId: snapshot.id })
+        )
+    })
+    it('rejects inactive delivery work before modifying feedback or contacting the Git source', async () => {
+        delivery.guard.mockRejectedValue(new Error('inactive work'))
+        await expect(
+            service.triage(request.id, { expectedRevision: request.revision, kind: 'skill_defect', summary: 'Fix' })
+        ).rejects.toThrow('inactive work')
+        await expect(service.author(skillId, authorInput())).rejects.toThrow('inactive work')
+        expect(git.candidate).not.toHaveBeenCalled()
+        expect(skillSave).not.toHaveBeenCalled()
+        expect(delivery.ensure).not.toHaveBeenCalled()
     })
     it('accepts native evidence from a business Project without requiring engineering membership', async () => {
         governance.get.mockRejectedValue(new ForbiddenException())
