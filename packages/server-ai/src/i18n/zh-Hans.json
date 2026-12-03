@@ -885,6 +885,7 @@
         "RestrictedAssistantBindingRequired": "受限数字专家会话未绑定数字专家。",
         "RestrictedAssistantUserContextRequired": "访问受限数字专家会话需要用户上下文。",
         "EnterpriseAssistantBindingRequired": "企业数字专家会话未绑定数字专家。",
+        "AssistantInactive": "此助手已停用，不能继续执行。历史对话仍保留，请选择可用的助手开始新对话。",
         "AssistantAccessForbidden": "你无权访问该数字专家。",
         "ReferralInvalidCode": "邀请码无效。",
         "ReferralCodeNotFound": "未找到邀请码。",

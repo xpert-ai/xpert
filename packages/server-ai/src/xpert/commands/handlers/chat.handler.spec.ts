@@ -85,6 +85,50 @@ describe('XpertChatHandler', () => {
         agentConfig: {}
     } as any
 
+    it.each([undefined, 'conversation-1'])(
+        'rejects an inactive Assistant before writing chat history (%s)',
+        async (conversationId) => {
+            xpertService.findOneForRuntime.mockResolvedValueOnce({ ...xpert, active: false })
+            await expect(
+                handler.execute(
+                    new XpertChatCommand(
+                        { action: 'send', conversationId, message: { input: { input: 'Continue' } } },
+                        { xpertId: xpert.id }
+                    )
+                )
+            ).rejects.toBeInstanceOf(ForbiddenException)
+            expect(commandBus.execute).not.toHaveBeenCalled()
+            expect(assistantBindingService.getUserPreferenceByAssistantId).not.toHaveBeenCalled()
+        }
+    )
+
+    it.each(['queue', 'steer'] as const)('rejects follow-up %s to an inactive Assistant', async (mode) => {
+        queryBus.execute.mockResolvedValue({
+            id: 'conversation-1',
+            xpertId: xpert.id,
+            createdById: 'user-1',
+            threadId: 'thread-1',
+            status: XpertAgentExecutionStatusEnum.RUNNING,
+            messages: []
+        })
+        xpertService.findOneForRuntime.mockResolvedValueOnce({ ...xpert, active: false })
+        await expect(
+            handler.execute(
+                new XpertChatCommand(
+                    {
+                        action: 'follow_up',
+                        conversationId: 'conversation-1',
+                        mode,
+                        message: { input: { input: 'Continue' } }
+                    },
+                    { xpertId: xpert.id }
+                )
+            )
+        ).rejects.toBeInstanceOf(ForbiddenException)
+        expect(xpertService.findOneForRuntime).toHaveBeenCalledWith(xpert.id, expect.anything())
+        expect(commandBus.execute).not.toHaveBeenCalled()
+    })
+
     beforeAll(() => {
         currentUserIdSpy = jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user-1')
     })
@@ -219,11 +263,13 @@ describe('XpertChatHandler', () => {
     async function executeQueuedFollowUp(
         xpertType: XpertTypeEnum,
         assistantModelSelectionService: { resolveSelection: jest.Mock },
-        isDraft = false
+        isDraft = false,
+        active = true
     ) {
         xpertService.findOneForRuntime.mockResolvedValue({
             ...xpert,
-            type: xpertType
+            type: xpertType,
+            active
         })
         queryBus.execute.mockResolvedValue({
             id: 'conversation-1',
@@ -399,9 +445,9 @@ describe('XpertChatHandler', () => {
             resolveSelection: jest.fn().mockRejectedValue(new Error('must not resolve a published model override'))
         }
 
-        await expect(executeQueuedFollowUp(XpertTypeEnum.Agent, assistantModelSelectionService, true)).resolves.toEqual(
-            []
-        )
+        await expect(
+            executeQueuedFollowUp(XpertTypeEnum.Agent, assistantModelSelectionService, true, false)
+        ).resolves.toEqual([])
         expect(assistantModelSelectionService.resolveSelection).not.toHaveBeenCalled()
     })
 

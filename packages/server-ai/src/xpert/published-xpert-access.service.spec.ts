@@ -66,6 +66,22 @@ describe('PublishedXpertAccessService', () => {
         ;(RequestContext.isTenantScope as jest.Mock).mockReturnValue(false)
     })
 
+    it('excludes inactive Assistants from catalogs and counts while retaining tenant history lookups', async () => {
+        const qb = createQueryBuilderMock()
+        const inactive = { id: 'retired', tenantId: 'tenant-1', active: false, publishAt: new Date() }
+        const repository = {
+            createQueryBuilder: jest.fn().mockReturnValue(qb),
+            findOne: jest.fn().mockResolvedValue(inactive)
+        }
+        const service = new PublishedXpertAccessService(asXpertRepository(repository))
+        await service.findAccessiblePublishedXperts()
+        expect(qb.andWhere).toHaveBeenCalledWith('xpert.active = true')
+        qb.andWhere.mockClear()
+        await service.countAccessiblePublishedXperts()
+        expect(qb.andWhere).toHaveBeenCalledWith('xpert.active = true')
+        expect(await service.getPublishedXpertInTenant('retired')).toBe(inactive)
+    })
+
     it('returns every published version id in the accessible Xpert family', async () => {
         const xpert = {
             id: 'xpert-current',
@@ -423,11 +439,23 @@ describe('PublishedXpertAccessService', () => {
         })
         await expect(service.findAccessiblePublishedResources('other-parent')).rejects.toThrow(ForbiddenException)
         expect(qb.getRawMany).toHaveBeenCalledTimes(1)
-        const options = { where: { latest: true, organizationId: 'org-requested' }, excludeIds: ['bound'], skip: 0, take: 20 }
-        await expect(service.pageAccessiblePublishedResources(options, 'other-parent')).rejects.toThrow(ForbiddenException)
-        await expect(service.pageAccessiblePublishedResources(options, 'parent')).resolves.toEqual({ items: [{ id: 'resource' }], total: 1 })
+        const options = {
+            where: { latest: true, organizationId: 'org-requested' },
+            excludeIds: ['bound'],
+            skip: 0,
+            take: 20
+        }
+        await expect(service.pageAccessiblePublishedResources(options, 'other-parent')).rejects.toThrow(
+            ForbiddenException
+        )
+        await expect(service.pageAccessiblePublishedResources(options, 'parent')).resolves.toEqual({
+            items: [{ id: 'resource' }],
+            total: 1
+        })
         expect(qb.andWhere).toHaveBeenCalledWith('xpert.id NOT IN (:...excludedIds)', { excludedIds: ['bound'] })
-        expect(qb.andWhere).toHaveBeenCalledWith('xpert.organizationId = :whereOrganizationId', { whereOrganizationId: 'org-requested' })
+        expect(qb.andWhere).toHaveBeenCalledWith('xpert.organizationId = :whereOrganizationId', {
+            whereOrganizationId: 'org-requested'
+        })
     })
 
     it('delegates only the resolved live resource without changing the credential audience, including concurrent reads and revocation', async () => {
