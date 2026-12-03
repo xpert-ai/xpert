@@ -1,4 +1,10 @@
 {
+  "highlight": {
+    "previous": "上一步",
+    "next": "下一步",
+    "finish": "完成",
+    "close": "关闭"
+  },
   "datePicker": {
     "chooseDate": "选择日期",
     "chooseMonth": "选择月份",
