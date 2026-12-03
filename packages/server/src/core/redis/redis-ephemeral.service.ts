@@ -24,7 +24,7 @@ end
 local latest = redis.call('ZREVRANGE', KEYS[1], 0, 0, 'WITHSCORES')
 redis.call('PEXPIRE', KEYS[1], math.ceil(tonumber(latest[2]) - now))
 return 1`
-const TOUCH_ACTIVITY = `
+const UPDATE_ACTIVITY = `
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
@@ -32,10 +32,14 @@ redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
 local latest = redis.call('ZREVRANGE', KEYS[1], 0, 0, 'WITHSCORES')
 redis.call('PEXPIRE', KEYS[1], math.ceil(tonumber(latest[2]) - now))
 return 1`
+const TOUCH_ACTIVITY = `
+if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+${UPDATE_ACTIVITY}`
 const RENEW_WITH_ACTIVITY = `
+if redis.call('EXISTS', KEYS[3]) == 1 then return 0 end
 if redis.call('GET', KEYS[2]) ~= ARGV[3] then return 0 end
 redis.call('PEXPIRE', KEYS[2], ARGV[2])
-${TOUCH_ACTIVITY}`
+${UPDATE_ACTIVITY}`
 const ACTIVITY_REMAINING = `
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
@@ -43,6 +47,18 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
 local latest = redis.call('ZREVRANGE', KEYS[1], 0, 0, 'WITHSCORES')
 if #latest == 0 then return 0 end
 return math.max(0, math.ceil(tonumber(latest[2]) - now))`
+const FENCE_IDLE_ACTIVITY = `
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+if redis.call('ZCARD', KEYS[1]) > 0 then return 0 end
+return redis.call('SET', KEYS[2], ARGV[1], 'NX', 'PX', ARGV[2]) and 1 or 0`
+
+export class ActivityFenceError extends Error {
+	constructor() {
+		super('Resource activity is busy or its maintenance ownership was lost')
+	}
+}
 
 @Injectable()
 export class RedisEphemeralService {
@@ -119,7 +135,11 @@ export class RedisEphemeralService {
 		assertTtl(ttlMs)
 		return (
 			(await this.redis.eval(RENEW_WITH_ACTIVITY, {
-				keys: [this.key('activity', activity), this.key('lease', resource)],
+				keys: [
+					this.key('activity', activity),
+					this.key('lease', resource),
+					this.key('lease', `activity-fence:${activity}`)
+				],
 				arguments: [activityOwner, String(ttlMs), owner]
 			})) === 1
 		)
@@ -128,10 +148,48 @@ export class RedisEphemeralService {
 	async touchActivity(resource: string, owner: string, ttlMs: number): Promise<void> {
 		assertTtl(ttlMs)
 		assertOwner(owner)
-		await this.redis.eval(TOUCH_ACTIVITY, {
-			keys: [this.key('activity', resource)],
+		const touched = await this.redis.eval(TOUCH_ACTIVITY, {
+			keys: [this.key('activity', resource), this.key('lease', `activity-fence:${resource}`)],
 			arguments: [owner, String(ttlMs)]
 		})
+		if (touched !== 1) throw new ActivityFenceError()
+	}
+
+	/** Maintenance admission and activity admission are mutually exclusive across replicas. */
+	async withIdleActivityFence<T>(
+		resource: string,
+		action: (assertFence: () => Promise<void>) => Promise<T>
+	): Promise<T> {
+		const fence = `activity-fence:${resource}`
+		const owner = randomBytes(32).toString('hex')
+		const ttl = 60_000
+		const acquired = await this.redis.eval(FENCE_IDLE_ACTIVITY, {
+			keys: [this.key('activity', resource), this.key('lease', fence)],
+			arguments: [owner, String(ttl)]
+		})
+		if (acquired !== 1) throw new ActivityFenceError()
+		let lost = false
+		const assertFence = async () => {
+			if (lost || !(await this.renewLease(fence, owner, ttl))) {
+				lost = true
+				throw new ActivityFenceError()
+			}
+		}
+		const timer = setInterval(
+			() =>
+				void assertFence().catch(() => {
+					lost = true
+				}),
+			ttl / 3
+		)
+		timer.unref()
+		try {
+			await assertFence()
+			return await action(assertFence)
+		} finally {
+			clearInterval(timer)
+			await this.releaseLease(fence, owner)
+		}
 	}
 
 	/** An optional bounded idle window retains the resource, never execution authority. */

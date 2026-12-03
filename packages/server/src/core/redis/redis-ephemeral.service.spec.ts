@@ -13,6 +13,48 @@ integration('RedisEphemeralService integration', () => {
 	afterAll(async () => {
 		await redis.quit()
 	})
+	it('atomically excludes existing activity and prevents new admission during maintenance', async () => {
+		const resource = randomUUID()
+		await service.touchActivity(resource, 'handoff', 3000)
+		const action = jest.fn()
+		await expect(service.withIdleActivityFence(resource, action)).rejects.toThrow()
+		expect(action).not.toHaveBeenCalled()
+		await service.releaseActivity(resource, 'handoff')
+		await service.acquireLease(resource, 'viewer', 3000)
+		await service.withIdleActivityFence(resource, async (assertFence) => {
+			await assertFence()
+			await expect(service.touchActivity(resource, 'shell', 3000)).rejects.toThrow()
+			expect(await service.renewLeaseWithActivity(resource, 'viewer', resource, 'view', 3000)).toBe(false)
+			await expect(service.withIdleActivityFence(resource, action)).rejects.toThrow()
+		})
+		await service.touchActivity(resource, 'after', 1000)
+		expect(await service.activityRemainingMs(resource)).toBeGreaterThan(0)
+	})
+	it('releases its maintenance fence after failure without clearing concurrent owners', async () => {
+		const resource = randomUUID()
+		await expect(
+			service.withIdleActivityFence(resource, async () => {
+				throw new Error('stop failed')
+			})
+		).rejects.toThrow('stop failed')
+		await service.touchActivity(resource, 'viewer', 1000)
+		expect(await service.activityRemainingMs(resource)).toBeGreaterThan(0)
+	})
+	it('admits only activity or maintenance when both race for an idle resource', async () => {
+		for (let index = 0; index < 20; index++) {
+			const resource = randomUUID()
+			let entered = false
+			const outcomes = await Promise.allSettled([
+				service.withIdleActivityFence(resource, async () => {
+					entered = true
+					await new Promise((resolve) => setTimeout(resolve, 5))
+				}),
+				service.touchActivity(resource, 'runner', 1000)
+			])
+			expect(outcomes.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+			expect(entered).toBe(outcomes[0].status === 'fulfilled')
+		}
+	})
 	it('allows exactly one redemption across concurrent clients and isolates namespaces', async () => {
 		const namespace = randomUUID()
 		const ticket = await service.issueTicket(namespace, 'private', 1000)
