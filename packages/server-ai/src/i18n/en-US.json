@@ -117,6 +117,7 @@
     },
     "Error": {
         "AgentRequiredToolCallMissing": "The model did not return the required tool call. No execution result has been verified.",
+        "ArtifactShareRecipientsInvalid": "Invalid share recipient search.",
         "SideChatArchiveOnly": "Only side-chat threads can be archived through this endpoint",
         "ThreadDeletionInvalidLineage": "Invalid thread lineage",
         "ThreadDeletionHasIndependentBranches": "A thread with independent child branches cannot be deleted",
@@ -378,6 +379,7 @@
         "BosiSelectionLimit": "Select at most 50 capabilities and 50 connections.",
         "PersonalWorkspaceScopeRequired": "Preparing a personal workspace requires an authenticated user and a selected organization.",
         "PersonalWorkspaceOrganizationAccessDenied": "You cannot prepare a personal workspace in this organization.",
+        "PluginTemplateQueryInvalid": "Invalid plugin template query.",
         "TemplateInstallationInvalid": "Invalid template installation request.",
         "TemplateInstallationScope": "A signed-in user and an accessible organization are required.",
         "TemplateInstallationNotFound": "Template installation was not found.",
@@ -1089,6 +1091,7 @@
         "NsJailProxyRequestFailed": "Failed to proxy sandbox service request: {{reason}}",
         "AuthenticatedUserRequired": "An authenticated user is required.",
         "ConversationAccessDenied": "You do not have access to this conversation.",
+        "ConversationDetailQueryInvalid": "Invalid conversation relation options. Use one JSON array of relation names in $relations or data.relations.",
         "ExecutionAccessDenied": "You do not have access to this execution.",
         "ExecutionThreadImmutable": "An execution cannot be moved to another thread.",
         "CheckpointThreadRequired": "A checkpoint thread is required.",
@@ -1548,7 +1551,10 @@
         "ResourceAnalysisIncomplete": "The upstream dataset is incomplete. Aggregation would produce an unreliable total.",
         "ResourceAnalysisBudget": "The analysis query exceeds its allowed query, row or result-size budget.",
         "ResourceAnalysisSourceDenied": "Source data is unavailable for the requesting member. Check current source permissions and the declared query parameters.",
-        "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size."
+        "InvalidDocumentFingerprintFilter": "Use a SHA-256 source fingerprint and a non-negative integer byte size.",
+        "ArtifactTokenShareInvalid": "Invalid token sharing request.",
+        "ArtifactTokenShareUnavailable": "Token sharing is unavailable. It may have expired, been revoked, or lost data access.",
+        "ArtifactTokenShareBusy": "Too many requests for this shared content. Try again shortly."
     },
     "Mcp": {
         "Test": {

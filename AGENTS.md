@@ -113,6 +113,16 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 - Schemas validate payload shape, not authorization. Resolve tenant, organization, actor and billing scope from trusted context, and keep access checks in the authorization/business layer.
 - Add HTTP route tests for pipe wiring, conversion/defaults, invalid and extra fields, and unchanged error responses. Direct calls to controller methods bypass NestJS pipes and cannot prove request validation works.
 
+### Agent tool change summaries
+
+- Declare `changeSummary` in new or updated first-party Agent tool schemas:
+  a concise operation summary supplied by the Agent in the user's language.
+- Preserve existing contracts with an optional field where needed; never inject
+  it into tools whose schemas do not support it.
+- The server resolves `title` from the configured title, allowed `changeSummary`,
+  then tool name, respecting public presentation policies. ChatKit consumes
+  display fields and does not parse tool inputs for titles.
+
 ### Backend I18n
 
 - New server-side runtime messages and errors must use `i18next`, not `nestjs-i18n` service injection.
@@ -121,6 +131,7 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 
 ## Frontend (Angular)
 
+- Generate browser UUIDs with `createSecureUuid` from `@xpert-ai/plugin-sdk/browser`, including remote-view request IDs. Do not call the secure-context-only `crypto.randomUUID()` or fall back to `Math.random()`/timestamps; iframe ancestors may make an otherwise HTTPS page a non-secure context.
 - Services live in `apps/cloud/src/app/@core/services`; export them via the barrel.
 - New settings pages belong under `apps/cloud/src/app/features/setting/**`, use standalone components and lazy routing files exporting `routes`.
 - RxJS: use `forkJoin` only with finite observables. Many repo services are wrapped by org/store streams (`selectOrganizationId`, `BehaviorSubject`, refresh streams) and may emit without completing; when combining them with `forkJoin`, always convert them to one-shot requests first with `take(1)`/`firstValueFrom`, otherwise loading states can hang forever. Use `combineLatest` instead when live updates are intended.

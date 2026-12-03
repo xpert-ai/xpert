@@ -36,6 +36,19 @@ const routes: Routes = [
       import('./artifacts/presentation/artifact-library-page.component').then((m) => m.ArtifactLibraryPageComponent)
   },
   {
+    path: 'artifacts/open/:artifactLinkSlug',
+    data: { tokenAccess: true },
+    loadComponent: () =>
+      import('./artifacts/presentation/artifact-share-page.component').then((m) => m.ArtifactSharePageComponent)
+  },
+  {
+    // Compatibility for links issued before the presentation route was renamed.
+    path: 'artifacts/token/:artifactLinkSlug',
+    data: { tokenAccess: true },
+    loadComponent: () =>
+      import('./artifacts/presentation/artifact-share-page.component').then((m) => m.ArtifactSharePageComponent)
+  },
+  {
     path: 'artifacts/snapshot/:artifactLinkSlug',
     data: { snapshot: true },
     loadComponent: () =>

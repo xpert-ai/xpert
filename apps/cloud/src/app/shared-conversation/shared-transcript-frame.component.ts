@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { DOCUMENT } from '@angular/common'
 import {
   Component,
@@ -48,7 +49,7 @@ export class SharedTranscriptFrameComponent implements OnDestroy {
   private readonly translate = inject(TranslateService)
   private readonly sanitizer = inject(DomSanitizer)
   private readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame')
-  private readonly channelId = crypto.randomUUID()
+  private readonly channelId = createSecureUuid()
   private readonly target = new URL(
     normalizeAssistantFrameUrl(environment.CHATKIT_FRAME_URL || '/chatkit'),
     this.document.baseURI

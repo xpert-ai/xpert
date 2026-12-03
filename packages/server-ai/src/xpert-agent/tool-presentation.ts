@@ -2,6 +2,17 @@ import type { ToolCall } from '@langchain/core/messages/tool'
 import type { JSONValue, PublicToolPresentation } from '@xpert-ai/contracts'
 import { redactCredentials } from '../shared/redact-credentials'
 
+/** Unfiltered tools may use the agent's summary as their title, never as an extra input field. */
+export function presentToolChangeSummary(
+    policy: PublicToolPresentation | undefined,
+    input: unknown
+): string | undefined {
+    // A declared public projection owns disclosure; do not read around it for a title.
+    if (policy || !input || typeof input !== 'object' || !('changeSummary' in input)) return
+    if (typeof input.changeSummary !== 'string') return
+    return redactCredentials(input.changeSummary).trim() || undefined
+}
+
 /** Run only in-process declarations owned by this tool; nested LangChain calls inherit metadata. */
 export function toolPresentation(value: unknown, name: string): PublicToolPresentation | undefined {
     if (value === undefined && name) return

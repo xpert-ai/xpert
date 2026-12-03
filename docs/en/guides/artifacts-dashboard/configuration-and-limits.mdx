@@ -5,7 +5,7 @@ description: 'Configure existing dashboard capabilities and understand runtime r
 
 ## Assistant and runtime setup
 
-1. Use matching platform, contracts and SDK builds with Analytics, Artifact drafts, document hosting and presentation providers. Backend and frontend support must be present together; upgrading only the plugin cannot add the viewer route.
+1. Use matching platform, contracts and SDK builds with Analytics, Artifact drafts, document hosting and presentation providers. Backend and frontend support must be present together; upgrading only the plugin cannot add the viewer route. Token sharing also needs source-management authorization, and browser callers depend on `@xpert-ai/plugin-sdk/browser`; verify companion versions and dependency ranges when releasing.
 2. Install Live Dashboard and required source plugins. SQL sources also need their platform driver; MySQL/Doris share the MySQL driver plugin.
 3. Connect `LiveDashboard` middleware and activate `live_dashboard`. A dedicated dashboard Assistant can require this connection. General Assistants retain explicit optional-tool selection. A visible View does not prove that Agent tools are enabled.
 4. Configure a usable model and skill-reading capability, and install the packaged `live-dashboard` skill. Use platform `SandboxFile` for authoring. Scripts also require `WorkspaceScriptDataset` and the `workspace-script-dataset` skill.
@@ -19,15 +19,16 @@ Data-xpert sources also need the correct service URL, audience, Assistant/Worksp
 
 ## Current limits
 
-| Scope                                 | Limit                                                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| One platform Analytics query          | 30 seconds, 1,000 rows; up to 2 MB of UTF-8 JSON for normalized `rows`                                                          |
-| Dashboard definition                  | 8 Bindings, 24 controls; standard mode allows 20 charts and 20 tables                                                           |
-| HTML and dependencies                 | 300 KB HTML; up to 8 platform dependencies, 4 MB each and 8 MB total; 9 MB dashboard package                                    |
-| Document query bridge                 | 8 concurrent requests, 60 requests per minute; this does not grant source capacity                                              |
-| Declarative file input (`file.table`) | The file plugin limits input to 8 MB and 50,000 rows; oversized inputs fail, while output still follows platform Dataset limits |
-| Workspace script                      | One 64 KB file, standard libraries, UTF-8 inputs; 8 file aliases and 4 source aliases                                           |
-| Script execution                      | 1 MB per input file, 16 calls, 8 MB cumulative invocation data, 4,000 source input rows; bounded by the parent deadline         |
+| Scope                                 | Limit                                                                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| One platform Analytics query          | 30 seconds, 1,000 rows; up to 2 MB of UTF-8 JSON for normalized `rows`                                                             |
+| Token access (process-local)          | 120 reads/queries per grant per minute, eight concurrent per grant, 64 process-wide; does not provide a shared multi-replica quota |
+| Dashboard definition                  | 8 Bindings, 24 controls; standard mode allows 20 charts and 20 tables                                                              |
+| HTML and dependencies                 | 300 KB HTML; up to 8 platform dependencies, 4 MB each and 8 MB total; 9 MB dashboard package                                       |
+| Document query bridge                 | 8 concurrent requests, 60 requests per minute; this does not grant source capacity                                                 |
+| Declarative file input (`file.table`) | The file plugin limits input to 8 MB and 50,000 rows; oversized inputs fail, while output still follows platform Dataset limits    |
+| Workspace script                      | One 64 KB file, standard libraries, UTF-8 inputs; 8 file aliases and 4 source aliases                                              |
+| Script execution                      | 1 MB per input file, 16 calls, 8 MB cumulative invocation data, 4,000 source input rows; bounded by the parent deadline            |
 
 KB and MB above use decimal byte units. The dashboard plugin currently offers only ECharts and Three.js; an Agent can select either or both. The platform limit does not mean the plugin offers eight libraries.
 
@@ -53,7 +54,9 @@ Current sources include PostgreSQL, MySQL, Doris, data-xpert, Workspace scripts,
 
 Three.js core objects and packaging have been checked, but a full real-SSO GPU/WebGL page has not. Private Workspace scripts cannot be shared directly; organization reuse requires explicit definition publication and upstream access checks. The latest sharing regression did not verify a newly provisioned data-xpert SSO team account.
 
-There is no unified background refresh job, server change-stream push, browsable draft history, real-time collaborative merge, general version-diff UI or anonymous dashboard sharing. Published history can be restored to a new draft for review and publication. Standard dashboards refresh while visible; optional result reuse requires a Provider that rechecks authorization and source versions. Data Xpert continues to query fresh data. See [Trusted data and artifact conversion](/en/guides/collaborative-artifacts/trusted-data). Available ontology adapters depend on data-xpert's published resources and Actions, not a new direct REST or semantic-model provider.
+There is no unified background refresh job, server change-stream push, browsable draft history, real-time collaborative merge, general version-diff UI or credential-free public live dashboard. Login-free live access with a valid token is supported; a fixed version is not a frozen data snapshot. Published history can be restored to a new draft for review and publication. Standard dashboards refresh while visible; optional result reuse requires a Provider that rechecks authorization and source versions. Data Xpert continues to query fresh data. See [Trusted data and artifact conversion](/en/guides/collaborative-artifacts/trusted-data). Available ontology adapters depend on data-xpert's published resources and Actions, not a new direct REST or semantic-model provider.
+
+File-token queries and PostgreSQL HTML anonymous iframes have scoped real local-chain evidence. MySQL, Doris and HANA token integration has targeted tests, paired builds and mocked lifecycle checks; this does not establish real embedded acceptance against each database. Open-source HTML preflight uses a Linux Browser Runtime meeting execution-control requirements. Non-secure iframe contexts have local regression coverage; the user’s intranet portal and target older browsers require separate verification.
 
 Local evidence does not establish npm release compatibility, production images/deployment or multi-tenant load performance. Maintain feature descriptions from source contracts and explicitly scoped acceptance reports.
 

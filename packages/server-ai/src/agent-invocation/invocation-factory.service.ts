@@ -242,7 +242,15 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
             | GroupTaskTargetItem
         > = this.commands ? await this.commands.execute(new ListGroupTaskTargetsCommand(scope)) : []
         for (const binding of candidates) {
-            const target = await api.resolve(binding.id)
+            let target: AgentTarget
+            try {
+                target = await api.resolve(binding.id)
+            } catch (error) {
+                // Retained bindings may reference retired provider deployments. Discovery
+                // must still return current runtimes; explicit dispatch continues to fail.
+                if (error instanceof AgentInvocationError && error.code === 'ProviderUnavailable') continue
+                throw error
+            }
             items.push({
                 bindingId: binding.id,
                 title: binding.title,

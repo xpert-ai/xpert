@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { viewContextEventSchema } from '../../../../view-extension/remote-context'
 import { z } from 'zod'
 import { installShadcnThemeVars } from '@xpert-ai/shadcn-ui'
@@ -96,7 +97,7 @@ export function connect(
     }
 }
 export function request(type: string, body: object): Promise<unknown> {
-    const requestId = crypto.randomUUID()
+    const requestId = createSecureUuid()
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {
             pending.delete(requestId)

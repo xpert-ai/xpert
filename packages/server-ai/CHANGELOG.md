@@ -1,5 +1,128 @@
 # @xpert-ai/server-ai
 
+## 3.40.0
+
+### Minor Changes
+
+- 7036731: Allow tool-owned public presentation policies to opt into validated immutable image attachments. Publish these references on normal tool lifecycle events without exposing private artifact payloads or image bytes.
+
+    Keep cached presentation declarations scoped to the execution, call ID and tool name so reused call IDs cannot inherit another execution's image opt-in.
+
+- 48df540: Add tool-owned activity and target declarations, bounded participant-visible tool events, and authorized immutable detail snapshots. Skill, Sandbox Files and Shell tools provide descriptive activity metadata without changing model results, skill usage records or existing Computer result components.
+
+    Coordinate publication with the ChatKit shared protocol, Xpert SDK tool-detail API and ChatKit UI release.
+
+- 05e4a0b: Support archiving and restoring side chats through authorized thread metadata updates. Delete a side chat and its message-edit branches atomically while preserving main and sibling conversation history, rejecting active threads and independent child branches. Add localized validation errors and HTTP, lineage, and PostgreSQL regression coverage.
+
+### Patch Changes
+
+- 9046284: Explain when an account can access an organization but has not joined it as a member. Preserve group authorization, show a clear sidebar notice with a refresh action, and pause automatic group-list retries until the user checks again.
+- 3029b15: Use Bosi’s Back and Forward buttons to revisit conversations and project pipeline executions. Opening an execution selects its Assistant in the sidebar. Returning restores the source conversation, pipeline round and node.
+- eaa6101: Upgrade ChatKit to 0.30.0 across Cloud, Bosi Desktop, server contracts and the
+  draft plugin. Include semantic tool timelines and image previews, side-chat
+  lifecycle menus and numbered titles, improved Workbench tabs and launcher,
+  and stable hosted-session renewal. Keep workspace and all deployment locks
+  aligned with the published packages.
+- e39193c: Attach validated skill usage metadata to the existing read tool completion and hide legacy metadata-only skill cards without losing provenance. Preserve existing Computer/Dashboard categories and Widget, MCP, search, retriever and Canvas behavior.
+- e4ac458: Allow platform-managed project pipelines to omit the run timeout or specify any positive safe integer in minutes, including approval periods longer than 30 days. Bindings with an explicit timeout retain their original deadline.
+
+    Make the maximum number of business rounds optional. An omitted ceiling allows additional rounds and subsequent runs on the same instance. Explicit ceilings still apply cumulatively.
+
+- 2e24728: Assign human pipeline gates to organization accounts, user groups, or project roles in Web and Bosi application settings. The platform resolves eligible accounts for personal notifications and verifies current membership before accepting a decision. Existing applications can retain their saved user assignments.
+- 32a0ca0: Show pending human approvals first in the project pipeline node dialog. Approvers can review evidence and select an outcome before submitting their decision.
+
+    Display evidence properties and arrays as nested lists, with formatted Markdown for summary and markdown fields in the approval and evidence views.
+
+    Document the optional `summary` and `markdown` evidence fields on the plugin SDK's evidence resolver.
+
+- ea023ea: Preserve registered tool titles, icons and activity declarations on failure events, including validation errors before a tool start event. Prefer the failing tool's public error declaration over inherited parent metadata, and keep display metadata scoped to the matching tool.
+- Updated dependencies [9046284]
+- Updated dependencies [eaa6101]
+- Updated dependencies [e39193c]
+- Updated dependencies [7036731]
+- Updated dependencies [e4ac458]
+- Updated dependencies [2e24728]
+- Updated dependencies [58ff1b6]
+- Updated dependencies [32a0ca0]
+- Updated dependencies [48df540]
+- Updated dependencies [05e4a0b]
+    - @xpert-ai/contracts@3.40.0
+    - @xpert-ai/plugin-sdk@3.40.0
+    - @xpert-ai/server-core@3.40.0
+    - @xpert-ai/desktop-protocol@0.5.9
+    - @xpert-ai/server-auth@3.40.0
+    - @xpert-ai/server-common@3.40.0
+    - @xpert-ai/server-config@3.40.0
+
+## 3.39.0
+
+### Patch Changes
+
+- aa27249: Prepare execution activity output files outside database transactions, then atomically commit activity rows and their source cursor after rechecking the captured checkpoint. Batch database reads and inserts, preserve idempotent updates and first sequence numbers, and freeze expired activity before reclaiming its private volume without holding a database connection during file I/O. Reclaim late output that recreates an expired volume, keep failed cleanup retryable, and preserve the original storage error.
+- 8529cf0: Let Assistant capabilities declare existing workspace MCP connections by an opaque binding key and required enabled tools. Resolve authorized connections during setup, preview and installation, track graph ownership for disablement, and recompose saved selections before replacing an installed Assistant's base draft.
+- 8b46342: Allow installed file editor plugins to open and save standalone Assistant files
+  using the published Assistant's authorization and volume scope. Preserve file
+  revision checks and keep download references bound to the authorized volume.
+- 261e450: Upgrade ChatKit UI to 0.29.0 with Xpert SDK 0.30.0, retaining the compatible
+  0.28.0 Angular, Web Component, shared runtime and type packages across Cloud,
+  Bosi Desktop and server contracts. Route writable spreadsheet files to installed
+  editor plugins and include follow-up recovery fixes, with consistent dependency
+  versions across workspace and deployment locks.
+- 372dfa6: Validate coding delivery materials through the delivery submission tool before review and again before sealing accepted evidence. Return repair guidance for incomplete exports and corrective tasks after premature acceptance. Preserve general task decision behavior.
+
+    Restore installed immutable revisions of built-in system plugins during startup. Prevent duplicate implementation dispatches and repeated pending-result reads when durable delivery will resume the coordinator.
+
+- 46a7976: Refresh execution-control capabilities independently from plugin business readiness and validate all registered control schemas from one fresh catalog query. Preserve capability expiry and fail closed when validation is unavailable. Check stable running invocations every five seconds while retaining fresh authorization on each observation and the existing cadence for observed control changes.
+- fd1ddcd: Show ordinary tool inputs, results and errors in live chat and conversation history by default. Tools with a public presentation declaration continue to publish only their selected details.
+- c00d8c1: Allow artifact types to opt authenticated share viewers into downloading generated files.
+- 822a9c8: Let signed-in users and enterprise H5 users select an available published model and save their own preference across chat sessions.
+- d7dedf1: Retry model budget admission up to three total attempts after PostgreSQL lock timeouts roll back the transaction. Recheck persisted work and budget on each attempt, retain the first lock failure when retries are exhausted, and leave business denials and uncertain connection outcomes unretried.
+- 8295c71: Require an explicit runId for pipeline cancellation instead of expectedRevision. Pin the confirmation dialog to the observed run, preserve authorization and request idempotency, and report a historical run's terminal state without touching a newer run. API and UI consumers must update together; revision-only cancellation requests are rejected. Retry and next-round revision checks remain unchanged.
+- 45dab3a: Let project permission guards enforce the current project ACL without a second tenant-wide management requirement. Preserve collection-level grants and authenticated project scope. Add fresh, bounded project catalog authorization that batches ordinary ownership and membership reads while retaining live Assistant principal binding checks and propagating incomplete authorization reads.
+- 426a843: Preserve committed task receipts after partial batch creation and expose task hierarchy, current revisions and authorized review modes to coordinators. Distinguish missing reports from invalid references, stop repeated pending-report reads only when durable delivery targets the current conversation, and retain independent work and result resumption. Keep decision references consistent with transactional task state so completed tasks do not invite another acceptance or rework decision.
+- 8bf6e68: Let public Assistant visitors use ChatKit with a visitor-scoped session and save their own model preference.
+- 6a88a62: Defer new Runtime result continuations during process drain or module destruction while retaining durable, unstarted reservations for recovery. Preserve the original execution type on retry and paused-run resumption. Classify an unknown execution outcome as service unavailability instead of authorization denial, without automatically restarting an uncertain run.
+- d15d7e6: Give new side chats independent titles with explicit default, generated and manual ownership. Seed a first-question label and optionally summarize the side question and reply using the Assistant's title model. Atomically preserve manual renames and completed titles; never overwrite the shared conversation or inherited graph title. Retain legacy labels whose ownership is unknown.
+- 4c9e182: Expose workspace file views as a platform capability so installed editor views
+  can open without requiring file tools in the Assistant's middleware.
+- Updated dependencies [8529cf0]
+- Updated dependencies [8b46342]
+- Updated dependencies [261e450]
+- Updated dependencies [46a7976]
+- Updated dependencies [fd1ddcd]
+- Updated dependencies [c00d8c1]
+- Updated dependencies [8295c71]
+- Updated dependencies [2cdc8e4]
+- Updated dependencies [a3eb73d]
+- Updated dependencies [426a843]
+- Updated dependencies [8bf6e68]
+- Updated dependencies [d15d7e6]
+- Updated dependencies [4c9e182]
+    - @xpert-ai/contracts@3.39.0
+    - @xpert-ai/plugin-sdk@3.39.0
+    - @xpert-ai/server-core@3.39.0
+    - @xpert-ai/desktop-protocol@0.5.8
+    - @xpert-ai/server-auth@3.39.0
+    - @xpert-ai/server-common@3.39.0
+    - @xpert-ai/server-config@3.39.0
+
+## 3.38.1
+
+### Patch Changes
+
+- a98f2e2: Support organization-owned application setup, published role bindings, and in-place completion of existing installations.
+- fdc02dc: Keep up to three verified recent tool images in a current image-inspection request so sequential reads can be compared. Bound history to the same user turn and twelve messages, prioritize current images, revalidate access and hashes, and keep pixels out of persistent checkpoints.
+- Updated dependencies [338aa7c]
+- Updated dependencies [a98f2e2]
+- Updated dependencies [fdc02dc]
+    - @xpert-ai/contracts@3.38.1
+    - @xpert-ai/plugin-sdk@3.38.1
+    - @xpert-ai/desktop-protocol@0.5.7
+    - @xpert-ai/server-core@3.38.1
+    - @xpert-ai/server-auth@3.38.1
+    - @xpert-ai/server-common@3.38.1
+    - @xpert-ai/server-config@3.38.1
+
 ## 3.38.0
 
 ### Patch Changes

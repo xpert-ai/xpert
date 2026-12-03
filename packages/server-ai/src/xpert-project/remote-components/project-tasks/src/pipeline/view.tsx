@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useViewVisible } from '../view-visibility'
 import { PipelineNodeDialog } from './node-dialog'
 import { PipelineHeading } from './pipeline-heading'
@@ -222,7 +223,7 @@ export function PipelineView({
     const nextRound = async () => {
         if (!graph || actionBusy) return
         const key = `${graph.instance.id}:${graph.instance.revision}`
-        if (nextRequest.current?.key !== key) nextRequest.current = { key, id: crypto.randomUUID() }
+        if (nextRequest.current?.key !== key) nextRequest.current = { key, id: createSecureUuid() }
         setActionBusy(true)
         try {
             await nextPipelineRound(graph, nextRequest.current.id)

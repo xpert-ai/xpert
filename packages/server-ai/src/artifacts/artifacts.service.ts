@@ -1,3 +1,5 @@
+import { listArtifactShareRecipients, hasArtifactOrganizationAccess } from './artifact-share-recipients'
+import type { ArtifactShareRecipientsInput } from '@xpert-ai/plugin-sdk'
 import { readArtifactVersion } from './artifact-version-reader'
 import { repairArtifactType } from './types/repair-artifact-type'
 import {
@@ -88,8 +90,7 @@ import {
     readCookie,
     resolveExpiresAt,
     safeEqualString,
-    sameTenant,
-    sameTenantAndOrganization
+    sameTenant
 } from './artifact-utils'
 import { Artifact, ArtifactAccessLog, ArtifactLink, ArtifactVersion } from './entities'
 import { ArtifactTypesService } from './types/artifact-types.service'
@@ -165,6 +166,8 @@ export class ArtifactsService implements ArtifactsApi {
             deleteArtifact: (idOrSlug) => this.persistence.deleteArtifactWithDefaults(idOrSlug, defaults),
             createArtifactLink: (input) => this.createArtifactLinkWithDefaults(input, defaults),
             getArtifactShare: (input) => this.getArtifactShareWithDefaults(input, defaults),
+            listArtifactShareRecipients: (input) =>
+                listArtifactShareRecipients(this.persistence, this.userOrganizationService, input, defaults),
             ensureArtifactShare: (input) => this.ensureArtifactShareWithDefaults(input, defaults),
             revokeArtifactShare: (input) => this.revokeArtifactShareWithDefaults(input, defaults),
             createSignedPreviewLink: (input) => this.createSignedPreviewLinkWithDefaults(input, defaults),
@@ -216,6 +219,10 @@ export class ArtifactsService implements ArtifactsApi {
 
     async getArtifactShare(input: ArtifactShareKeyInput): Promise<ArtifactLinkRecord | null> {
         return this.getArtifactShareWithDefaults(input, {})
+    }
+
+    listArtifactShareRecipients(input: ArtifactShareRecipientsInput) {
+        return listArtifactShareRecipients(this.persistence, this.userOrganizationService, input, {})
     }
 
     async ensureArtifactShare(input: ArtifactShareInput): Promise<EnsureArtifactShareResult> {
@@ -865,26 +872,17 @@ export class ArtifactsService implements ArtifactsApi {
                     principal?.userId && (principal.userId === link.createdById || principal.userId === link.userId)
                 )
             case 'organization_all':
-                return this.hasOrganizationAccess(link, principal)
+                return hasArtifactOrganizationAccess(this.userOrganizationService, link, principal)
             case 'workspace_all':
                 return this.hasWorkspaceAccess(link, principal, authenticatedUser)
             case 'custom_principals':
-                return sameTenantAndOrganization(link, principal) && matchesCustomPrincipal(link, principal)
+                return (
+                    (await hasArtifactOrganizationAccess(this.userOrganizationService, link, principal)) &&
+                    matchesCustomPrincipal(link, { ...principal, organizationId: link.organizationId })
+                )
             default:
                 return false
         }
-    }
-
-    private async hasOrganizationAccess(link: ArtifactLink, principal?: ArtifactAccessPrincipal | null) {
-        if (!sameTenant(link, principal) || !principal?.userId || !link.organizationId) {
-            return false
-        }
-        const membership = await this.userOrganizationService?.findMembershipByUserAndOrganization({
-            organizationId: link.organizationId,
-            tenantId: link.tenantId,
-            userId: principal.userId
-        })
-        return Boolean(membership?.isActive)
     }
 
     private async hasWorkspaceAccess(

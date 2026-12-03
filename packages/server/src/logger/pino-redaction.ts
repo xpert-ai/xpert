@@ -38,6 +38,7 @@ export const HTTP_LOG_REDACTION: redactOptions = {
 		'req.headers.cookie',
 		'res.headers["set-cookie"]',
 		'req.headers["x-api-key"]',
+		'req.headers["x-artifact-token"]',
 		'req.body.password',
 		'req.body.token',
 		'req.body.accessToken',

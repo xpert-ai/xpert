@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { DOCUMENT } from '@angular/common'
 import { HttpErrorResponse } from '@angular/common/http'
 import { RouterLink } from '@angular/router'
@@ -18,6 +19,7 @@ import { isolatePresentationHtml, presentationMessage } from './presentation-bri
   imports: [TranslateModule, RouterLink],
   host: { class: 'block h-full w-full min-h-0' },
   template: `
+    @let viewer = entry();
     @if (signIn()) {
       <section class="flex h-full items-center justify-center p-6">
         <a routerLink="/auth/login" [queryParams]="{ returnUrl: '/artifacts/snapshot/' + slug() }" class="underline">
@@ -45,13 +47,21 @@ import { isolatePresentationHtml, presentationMessage } from './presentation-bri
           {{ 'ArtifactPresentation.Reopen' | translate: { Default: 'Reopen shared page' } }}
         </button>
       </section>
-    } @else if (entry()) {
+    } @else if (viewer?.allowDownloads) {
+      <iframe
+        #frame
+        class="block h-full w-full border-0"
+        sandbox="allow-scripts allow-downloads"
+        [title]="title()"
+        [srcdoc]="viewer.html"
+      ></iframe>
+    } @else if (viewer) {
       <iframe
         #frame
         class="block h-full w-full border-0"
         sandbox="allow-scripts"
         [title]="title()"
-        [srcdoc]="entry()"
+        [srcdoc]="viewer.html"
       ></iframe>
     } @else {
       <div role="status" class="flex h-full items-center justify-center gap-3 text-text-secondary">
@@ -64,10 +74,12 @@ import { isolatePresentationHtml, presentationMessage } from './presentation-bri
 export class ArtifactPresentationComponent {
   readonly library = input(false)
   readonly snapshot = input(false)
+  readonly tokenAccess = input(false)
+  readonly accessToken = input('')
   readonly signIn = signal(false)
   readonly slug = input.required<string>()
   readonly frame = viewChild<ElementRef<HTMLIFrameElement>>('frame')
-  readonly entry = signal<SafeHtml | null>(null)
+  readonly entry = signal<{ html: SafeHtml; allowDownloads: boolean } | null>(null)
   readonly supportUnavailable = signal(false)
   readonly error = signal(false)
   readonly title = signal('')
@@ -142,19 +154,25 @@ export class ArtifactPresentationComponent {
     this.signIn.set(false)
     this.ready.set(false)
     this.activeSlug = slug
-    this.instanceId = `artifact-${sequence}-${crypto.randomUUID()}`
+    this.instanceId = ''
     try {
+      this.instanceId = `artifact-${sequence}-${createSecureUuid()}`
       const request = this.library()
         ? this.api.readLibraryPresentation(slug)
-        : this.snapshot()
-          ? this.api.readSnapshot(slug)
-          : this.api.read(slug)
+        : this.tokenAccess()
+          ? this.api.readToken(slug, this.accessToken())
+          : this.snapshot()
+            ? this.api.readSnapshot(slug)
+            : this.api.read(slug)
       const presentation = await firstValueFrom(request.pipe(takeUntil(this.cancelled)))
       if (sequence !== this.sequence) return
       this.presentation = presentation
       this.title.set(presentation.title)
-      this.entry.set(this.sanitizer.bypassSecurityTrustHtml(isolatePresentationHtml(presentation.entry.html)))
-      if (this.snapshot() || this.library()) this.scheduleSnapshotCheck(presentation, sequence)
+      this.entry.set({
+        html: this.sanitizer.bypassSecurityTrustHtml(isolatePresentationHtml(presentation.entry.html)),
+        allowDownloads: !this.library() && !this.snapshot() && presentation.allowDownloads === true
+      })
+      if (this.snapshot() || this.library() || this.tokenAccess()) this.scheduleSnapshotCheck(presentation, sequence)
     } catch (error) {
       if (sequence === this.sequence) {
         if (this.snapshot() && error instanceof HttpErrorResponse && error.status === 401) this.signIn.set(true)
@@ -178,7 +196,7 @@ export class ArtifactPresentationComponent {
     if (presentation.expiresAt)
       this.expiryTimer = setTimeout(
         () => {
-          if (sequence === this.sequence) {
+          if (sequence === this.sequence && Date.parse(presentation.expiresAt!) <= Date.now()) {
             this.presentation = null
             this.entry.set(null)
             this.error.set(true)
@@ -191,7 +209,9 @@ export class ArtifactPresentationComponent {
         const current = await firstValueFrom(
           (this.library()
             ? this.api.readLibraryPresentation(this.activeSlug)
-            : this.api.readSnapshot(this.activeSlug)
+            : this.tokenAccess()
+              ? this.api.readToken(this.activeSlug, this.accessToken())
+              : this.api.readSnapshot(this.activeSlug)
           ).pipe(takeUntil(this.cancelled))
         )
         if (sequence !== this.sequence) return
@@ -246,18 +266,43 @@ export class ArtifactPresentationComponent {
     }
     ++this.inFlight
     try {
+      const input = { target: presentation.target, operation: message.actionKey, input: message.input }
       const data = await firstValueFrom(
-        (this.library() ? this.api.queryLibrary.bind(this.api) : this.api.query.bind(this.api))(this.activeSlug, {
-          target: presentation.target,
-          operation: message.actionKey,
-          input: message.input
-        }).pipe(takeUntil(this.cancelled))
+        (this.tokenAccess()
+          ? this.api.queryToken(this.activeSlug, this.accessToken(), input)
+          : (this.library() ? this.api.queryLibrary.bind(this.api) : this.api.query.bind(this.api))(
+              this.activeSlug,
+              input
+            )
+        ).pipe(takeUntil(this.cancelled))
       )
       send({ type: 'actionResult', requestId: message.requestId, result: { success: true, data } })
     } catch {
-      if (instanceId === this.instanceId) {
-        this.error.set(true)
-        this.entry.set(null)
+      if (instanceId !== this.instanceId) return
+      try {
+        // A query failure does not prove the share was revoked. Reauthorize the
+        // displayed version before returning a bounded error to its renderer.
+        const current = await firstValueFrom(
+          (this.library()
+            ? this.api.readLibraryPresentation(this.activeSlug)
+            : this.tokenAccess()
+              ? this.api.readToken(this.activeSlug, this.accessToken())
+              : this.api.read(this.activeSlug)
+          ).pipe(takeUntil(this.cancelled))
+        )
+        if (instanceId !== this.instanceId) return
+        if (
+          current.target.artifactId !== presentation.target.artifactId ||
+          current.target.versionId !== presentation.target.versionId ||
+          !current.operations.includes(message.actionKey)
+        )
+          throw new Error('Artifact presentation changed')
+        send({ type: 'error', requestId: message.requestId, message: 'ARTIFACT_READ_OPERATION_FAILED' })
+      } catch {
+        if (instanceId === this.instanceId) {
+          this.error.set(true)
+          this.entry.set(null)
+        }
       }
     } finally {
       --this.inFlight

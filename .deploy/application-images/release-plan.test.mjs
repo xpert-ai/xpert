@@ -265,7 +265,12 @@ test('shared source and common lock fixes rebuild their pending consumers', (t) 
     services.map((service) => service.name)
   )
   let before = f.commit()
-  for (const file of ['packages/contracts/src/example.ts', 'pnpm-lock.yaml', '.deploy/api/entrypoint.prod.sh']) {
+  for (const file of [
+    'packages/contracts/src/example.ts',
+    'packages/plugin-sdk/src/browser.ts',
+    'pnpm-lock.yaml',
+    '.deploy/api/entrypoint.prod.sh'
+  ]) {
     f.write(file, 'fix')
     const after = f.commit()
     assert.deepEqual(

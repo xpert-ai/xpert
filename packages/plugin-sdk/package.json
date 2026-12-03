@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/plugin-sdk",
-  "version": "3.38.0",
+  "version": "3.40.0",
   "license": "AGPL-3.0",
   "repository": {
     "type": "git",
@@ -12,6 +12,11 @@
   "main": "./index.cjs",
   "module": "./index.js",
   "exports": {
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.esm.js",
+      "default": "./dist/browser.cjs.js"
+    },
     "./analytics": {
       "types": "./dist/analytics.d.ts",
       "import": "./dist/analytics.esm.js",

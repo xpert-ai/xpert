@@ -500,7 +500,11 @@ export class AgentInvocationRuntime {
             if (!strategy.capabilities.cancellation || !strategy.cancel) throw invocationError('Unsupported')
             const control = record.invocation.control
             if (Date.parse(control.deliveryUntil ?? '') > Date.now()) return record.invocation
-            if (control.attempted && !strategy.capabilities.idempotentCancellation) {
+            // A saved outcome needs exit reconciliation, not another cancellation of completed work.
+            if (
+                record.invocation.reportedOutcome ||
+                (control.attempted && !strategy.capabilities.idempotentCancellation)
+            ) {
                 observation = await strategy.inspect(handle, context)
             } else {
                 const token = randomUUID()

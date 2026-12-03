@@ -62,13 +62,13 @@ New dashboard clears the selected target and enters creation state in the curren
 | Editor           | Reads, creates and updates drafts with an exact revision baseline                         |
 | Owner or manager | Edits drafts and explicitly publishes, shares or deletes                                  |
 
-Archived Projects are omitted from the picker. Existing entry points still enforce current access and deny mutations. Publication and sharing do not grant source-data access; queries use each viewer's own permissions.
+Archived Projects are omitted from the picker. Existing entry points still enforce current access and deny mutations. Publication and account sharing do not grant source access; account queries use the viewer's own permissions. Login-free token queries require separate data-sharing approval; see [Lifecycle and sharing](./lifecycle-and-sharing).
 
 ## Protected content and sharing
 
 Dashboard definitions use protected Artifact-owned storage. Generic Project file lists and tools cannot read draft bytes. Platform Artifacts owns content references, checksums and authorization for drafts and formal versions. The plugin declares a `draft-only` version policy so generic version uploads cannot bypass publication checks.
 
-An explicit manager-created, authenticated organization share may let a non-Project member read the published definition. This exception is limited to the authorized share link. It never exposes drafts, editing, generic files or data sources and cannot enable anonymous access.
+An explicit manager-created, authenticated organization or specific-account share may let a non-Project member read the published definition. This exception is limited to the authorized share link. It never exposes drafts, editing, generic files or data sources and cannot enable token delegation. Tokens are a separately approved, fixed-version entry and grant no Project identity.
 
 ## Companion versions and verification
 

@@ -1,6 +1,6 @@
 {
     "name": "@xpert-ai/server-ai",
-    "version": "3.38.0",
+    "version": "3.40.0",
     "private": true,
     "type": "commonjs",
     "license": "AGPL-3.0",
@@ -92,6 +92,7 @@
         "python-shell": "5.0.0",
         "quickjs-emscripten": "0.32.0",
         "react-markdown": "10.1.0",
+        "redis": "4.7.1",
         "reflect-metadata": "^0.2.2",
         "remark-gfm": "4.0.1",
         "rxjs": "~7.8.0",

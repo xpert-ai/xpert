@@ -12,6 +12,9 @@ import { BrowserAudioCaptureService } from './browser-audio-capture.service'
 import { AudioCaptureTrack, BROWSER_AUDIO_CAPTURE_COMMANDS } from '@xpert-ai/desktop-protocol/audio-capture'
 import * as devices from './browser-audio-devices'
 
+// The host API is supplied below; avoid bootstrapping the application/auth graph in this unit test.
+jest.mock('../../@core/services/view-extension-api.service', () => ({ ViewExtensionApiService: class {} }))
+
 const context: ViewClientCommandContext = {
   hostType: 'agent',
   hostId: 'assistant',
@@ -86,7 +89,11 @@ describe('browser capture host authorization', () => {
     Object.defineProperty(globalThis, 'crypto', {
       configurable: true,
       value: {
-        randomUUID: () => captureId,
+        getRandomValues: (bytes: Uint8Array) => {
+          bytes.fill(0)
+          bytes[15] = 1
+          return bytes
+        },
         subtle: { digest: jest.fn(async () => new Uint8Array(32).fill(0xab).buffer) }
       }
     })

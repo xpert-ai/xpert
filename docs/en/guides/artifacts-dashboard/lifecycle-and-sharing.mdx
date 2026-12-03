@@ -1,6 +1,6 @@
 ---
 title: 'Editing, resource cards and sharing'
-description: 'Drafts, human publication, ChatKit navigation and read-only sharing under one Artifact identity.'
+description: 'Drafts, human publication, ChatKit navigation, account sharing, token delegation and embedding under one Artifact identity.'
 ---
 
 ## Creation and save evidence
@@ -50,27 +50,76 @@ Draft cards display the state recorded in that reply but open the current saved 
 
 This is distinct from ordinary generated-file preview: the JSON definition is not opened as a report, and no host-navigation mode is needed. `assistant.context.set` supplies the selected target to the Agent for navigation, never as authorization.
 
-## Team presentation
+## Sharing model and access methods
 
-The personal dashboard owner or Project manager enables sharing in Workbench, following the latest formal version or pinning one. Draft-only dashboards cannot be shared, and sharing itself never publishes.
+Artifact, immutable ArtifactVersion and ArtifactLink own identity, published definitions and access entries. Audience, version, expiry, data-execution identity and allowed operations are separate permission dimensions. Live Dashboard sharing exposes published versions, never publishes a draft or grants Project editing rights.
 
-The platform returns a `presentationUrl` at `/artifacts/view/:slug`. The page requires login and organization membership. Personal dashboards retain owner access. Project members consume formal versions, editors author drafts, and managers publish or share. An explicit organization share may grant published-definition viewing to non-Project members; see [Project integration](./project-integration). Queries use the viewer's permissions, not the creator's identity.
+| Method                                   | Identity and version                                                                   | Data permissions                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Organization members: `organization_all` | Current active members of the organization in the same tenant; latest or fixed version | The viewer's own source permissions                                                              |
+| Specific accounts: `custom_principals`   | Selected active organization members; latest or fixed version                          | The viewer's own source permissions                                                              |
+| Durable token: `token_link`              | Possession of a revocable credential without login; fixed version                      | Separately approved bindings and operations, with the authorizer's current permissions rechecked |
 
-These organization share links retain viewer-permission semantics. Providing bounded query results to a group requires a separately issued and explicitly accepted delegation; see [Trusted data and artifact conversion](/en/guides/collaborative-artifacts/trusted-data). Ordinary sharing does not enable it automatically.
+`public_link` requires no separate credential; `signed_preview` is temporary preview access. Neither substitutes for durable data delegation. Conceptual definitions live in `packages/contracts/src/artifacts/artifact.model.ts`; declaring a mode does not make every Artifact type support it.
 
-Platform `ArtifactPresentationRegistry` selects a provider by plugin and resource type. The plugin interprets the saved package and read-only `query` / `query-binding` operations; the platform owns link policy, formal targets, identity and isolation.
+### Account sharing and recipients
 
-- `GET /api/artifacts/shared-links/:slug/presentation` returns an authorized formal target, viewer entry and allowed operations.
-- `POST /api/artifacts/shared-links/:slug/presentation/query` accepts `{ target, operation, input }`; access and version are checked before and after execution.
-- Publication while a latest-following page is open causes a target conflict; reopen to avoid mixing old HTML with new Bindings.
-- Changing a share target replaces its link. Revocation denies subsequent access and queries, but cannot retract data already seen.
+An owner of a personal dashboard or Project manager selects organization members or specific accounts, a version policy and expiry in Workbench. New account shares default to seven days or can have no expiry. `ArtifactsApi.listArtifactShareRecipients` provides search, pagination and selected-member resolution behind Artifact management permission. Access revalidates persisted active organization membership.
 
-The standalone toolbar starts as a translucent floating button. Hover expands it; click pins it. Escape, close and canvas clicks collapse it without taking space from the canvas.
+The current named share is `team-readonly`. Changes to audience, expiry or version policy replace its link; the same configuration reuses it. The returned `presentationUrl` is `/artifacts/view/:slug`. Explicit account shares can expose a published definition to non-Project members, but not drafts, files or source access. See [Project integration](./project-integration).
 
-## Controlled opening
+- `GET /api/artifacts/shared-links/:slug/presentation` returns the authorized target, entry and operations.
+- `POST /api/artifacts/shared-links/:slug/presentation/query` accepts `{ target, operation, input }` and rechecks access and version before and after execution.
+- Queries use the viewer, never the creator. Reopen after a published target changes to avoid mixing old HTML with new Bindings.
+- Query errors trigger share revalidation. If access and version remain valid, the renderer stays open: partial failures preserve successful views; total failure shows an explanation and retry. Revocation or target changes close the old presentation.
 
-The authoring View declares and invokes `artifact.presentation.open`. The platform opens only a same-origin `/artifacts/view/:slug` page, clears its opener and reports blocked popups. This avoids inheriting the remote iframe sandbox, which would prevent the login application from starting.
+Bounded group results require separately issued and accepted grants; see [Trusted data and artifact conversion](/en/guides/collaborative-artifacts/trusted-data). Account shares, group delegation and token authorization are not interchangeable.
 
-An Artifact feature provider registers the command through explicit AppModule composition and unregisters it on destruction. `ViewClientCommandRegistry` remains generic. The command opens shared pages; cards still use ChatKit Workbench navigation. The read-only bridge exposes no client-command, file or write channel.
+### Durable token delegation
 
-Private Workspace scripts remain `owner_only`; their definitions and inputs are not shared automatically. For organization reuse, the owner reviews pinned code and files in Analytics and explicitly publishes Organization visibility, then updates the dashboard Binding and publishes a formal version. SQL, ontology and upstream script sources continue to authorize each viewer. Project editors may update the same draft sequentially with revision checks; real-time collaborative merging and anonymous sharing are unavailable.
+Each Artifact currently has one independent `platform-token-query` grant, managed separately from its account share. It pins a published version, defaults to 90 days and supports no expiry, rotation and revocation. The management UI lists all bindings, fields and filters for explicit consent. Creation shows server-authoritative approval; replacement requires fresh confirmation, while cancellation preserves the existing grant.
+
+Approval binds the authorizer, published-content digest, normalized Binding digest and allowed operations. It covers that version's full query scope; the panel cannot further trim fields or define customer row scopes. Existing fixed-query filters still apply. A new version needs new approval.
+
+- Artifact types opt in with `tokenSharing.queryOperations`; Live Dashboard declares `query` and `query-binding`.
+- Each Analytics Provider separately implements `authorizeTokenSharing`. Query capability alone does not authorize disclosure; unsupported providers deny it.
+- At entry and before returning results, the platform restores/rechecks the authorizer's current ordinary execution identity, Artifact management and source-sharing rights. Visitor and execution identities remain separate, without supplying a publisher login session.
+- Clients can use only the approved version, Bindings, controls and operations. They cannot replace source identity or submit arbitrary SQL. Tokens do not grant draft, edit, account-API or generic-file access.
+
+### Source authorization and configuration revisions
+
+| Source                         | Requirement for token sharing                                                                      |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Analytics Files / `file.table` | Source-Project management, not group visibility                                                    |
+| PostgreSQL, MySQL, Doris, HANA | View and edit access to the exact organization data source                                         |
+| Other providers                | Explicit token-authorization implementation; ordinary read queries do not imply delegation support |
+
+SQL providers validate their Bindings, then call SDK `authorizeDataSourceTokenSharing(runtime, context)`. It takes trusted `actor` and `source`, calls `DataSourceRuntimeApi.assertManage`, validates tenant, organization and the exact connection ID, and returns `sourceVersion`. Shared authorization lives in `packages/plugin-sdk/src/lib/data/analytics/analytics-token-sharing.ts`; dialect validation remains provider-owned, and MySQL/Doris retain their protocol base class.
+
+The source configuration revision is included in the binding-authorization digest and compared before and after execution. Connection changes or lost permissions invalidate the old grant; changing business rows does not change that revision. Providers without revisions retain digest compatibility. Hosts missing the management interface deny SQL token sharing.
+
+### Credentials, routes and lifecycle
+
+The server creates a 256-bit random token, stores only its SHA-256 digest and returns the secret only at creation. The page URL is `/artifacts/open/<share-id>#token=<credential>`, with the previous `/artifacts/token/` route retained. The path ID locates the record; the fragment is a bearer credential. The host submits it through `X-Artifact-Token`; a query-string value cannot authenticate. Embedding must preserve the complete fragment.
+
+- Login-protected management uses `/api/artifacts/token-shares` for inspection, creation/rotation and `revoke`. Generic link APIs do not directly create `token_link` grants.
+- `GET /api/artifacts/token-view/:slug` and `POST /api/artifacts/token-view/:slug/query` validate the token without account login. A `Public` route decorator skips account authentication, not credential or data authorization.
+- The token remains in the host, outside plugin iframe messages, logs and request URLs. Responses use `private, no-store`; reads declare no indexing and no referrer.
+- Rotation immediately invalidates the previous credential. Revocation blocks subsequent requests and return-time checks; open pages discover changes on their next operation or approximately one-minute periodic check. Previously displayed data cannot be recalled.
+- Process-local budgets allow 120 reads/queries per grant per minute, eight concurrent requests per grant and 64 process-wide. Analytics limits also apply. This is not a shared multi-replica quota.
+
+## Standalone pages, iframes and browser compatibility
+
+Standard-dashboard filters stay in the header. “…” directly opens refresh, auto-refresh, result reuse and update-time options. Enter sends a query through input handling instead of native form submission blocked by the iframe sandbox. Refresh retains filters; reopening restores defaults. Custom HTML may provide its own controls and reads authorized Datasets through `window.xpertLiveArtifact`.
+
+The host preserves its isolated sandbox. The read-only bridge exposes no client-command, file or write channel. Embedding a token page does not change this boundary or add external subject exchange or customer-locked data scope. The embedding page can see the complete token link; use account sharing for named-person access.
+
+Browser IDs use `createSecureUuid` from the standalone `@xpert-ai/plugin-sdk/browser` entry. It generates UUID v4 with `crypto.getRandomValues`, without depending on `crypto.randomUUID` or falling back to timestamps or `Math.random`. Missing secure randomness fails explicitly. Artifact initialization catches the error and provides retry instead of hanging during access checks. An HTTP ancestor can make an HTTPS iframe non-secure; UUID compatibility does not fix certificate trust or all other browser requirements.
+
+The authoring `artifact.presentation.open` command accepts only a same-origin account-share page, clears its opener and reports blocked popups. An Artifact feature provider explicitly registers it. Token pages use their complete links; resource cards continue to use ChatKit Workbench navigation.
+
+## Spaces and capability boundaries
+
+Space references share Artifact identity and version, not a copy of its permissions. Access to page text does not imply access to a referenced dashboard or its sources; adding a reference does not publish a public link. Private Workspace scripts retain definition and input boundaries. Organization reuse requires explicit source publication and a Binding update; token delegation still needs provider opt-in.
+
+There is no credential-free live dashboard publication, frozen data snapshot, per-account dataset grant, external-identity exchange for short-lived embedding credentials or aggregate public Space publication. Project membership and source access remain separately managed. See [Configuration and limits](./configuration-and-limits) for companion versions and verification scope.

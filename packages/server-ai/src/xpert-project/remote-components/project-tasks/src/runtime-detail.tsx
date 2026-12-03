@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ExecutionResult } from './execution-result'
 import { isViewVisible, useViewVisible } from './view-visibility'
 import { CodingToolIcon } from '../../../../shared/coding-tools/coding-tool-icon'
@@ -310,7 +311,7 @@ export function RuntimeDetail({
     const decide = (outcome: 'accept' | 'rework') => {
         if (!decision?.decisionRef) return
         void act('decide-task-reference', {
-            requestId: crypto.randomUUID(),
+            requestId: createSecureUuid(),
             decisionRef: decision.decisionRef,
             outcome,
             rationale,

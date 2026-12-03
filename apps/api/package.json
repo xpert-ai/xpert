@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/xpert-api",
-  "version": "3.38.0",
+  "version": "3.40.0",
   "description": "Xpert API",
   "license": "AGPL-3.0",
   "homepage": "https://xpertai.cn",
@@ -39,7 +39,8 @@
   "dependencies": {
     "@nestjs/platform-socket.io": "^11.1.6",
     "@nestjs/websockets": "^11.1.6",
-    "core-js": "3.37.1"
+    "core-js": "3.37.1",
+    "redis": "4.7.1"
   },
   "devDependencies": {
     "@types/socket.io": "3.0.1",

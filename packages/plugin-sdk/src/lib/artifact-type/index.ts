@@ -1,6 +1,7 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common'
 import type {
   ArtifactAccessMode,
+  ArtifactDownloadPolicy,
   ArtifactKind,
   ArtifactLinkVersionMode,
   ArtifactTypeReference,
@@ -74,6 +75,10 @@ export interface ArtifactTypeDefinition {
      */
     queryOperations?: readonly string[]
   }
+  /** Explicit opt-in to bearer access to a fixed published version. The host
+   * separately authorizes every source and restores the persisted consenting user.
+   * Omission forbids token shares; ordinary presentation remains viewer-scoped. */
+  tokenSharing?: { queryOperations: readonly string[] }
   sharing?: {
     /** Opt in to authenticated Project shares beyond membership; source ACL and data policy still apply. */
     projectAccess?: 'link-audience'
@@ -86,8 +91,14 @@ export interface ArtifactTypeDefinition {
     shareKey?: string
   }
   /** Built-in surfaces are resolved by host composition; plugins use the platform viewer. */
-  presentation: { mode: 'file' } | { mode: 'snapshot' } | { mode: 'authenticated' }
+  presentation: { mode: 'file' } | { mode: 'snapshot' } | ({ mode: 'authenticated' } & ArtifactDownloadPolicy)
 }
+
+/** Use the same trusted download policy for the share and its embedded document. */
+export function authenticatedArtifactPresentation({ allowDownloads }: ArtifactDownloadPolicy) {
+  return { mode: 'authenticated', allowDownloads: allowDownloads === true } as const
+}
+
 export interface ArtifactSnapshotContext {
   /** This is the export's scope, not an authenticated principal. */
   source: ArtifactTypeSource

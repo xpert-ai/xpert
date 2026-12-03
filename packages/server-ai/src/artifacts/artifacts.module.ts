@@ -49,6 +49,11 @@ import { DiscoveryModule } from '@nestjs/core'
 import { ArtifactPresentationRegistry } from '@xpert-ai/plugin-sdk'
 import { ArtifactPresentationService } from './presentation/artifact-presentation.service'
 import { ArtifactPresentationController } from './presentation/artifact-presentation.controller'
+import { ArtifactTokenSharesService } from './token-shares/artifact-token-shares.service'
+import {
+    ArtifactTokenSharesController,
+    ArtifactTokenViewController
+} from './token-shares/artifact-token-shares.controller'
 
 @Module({
     imports: [
@@ -77,6 +82,8 @@ import { ArtifactPresentationController } from './presentation/artifact-presenta
         VolumeModule
     ],
     controllers: [
+        ArtifactTokenSharesController,
+        ArtifactTokenViewController,
         ArtifactUseGrantsController,
         ArtifactLibraryController,
         ArtifactsPublicController,
@@ -86,6 +93,7 @@ import { ArtifactPresentationController } from './presentation/artifact-presenta
         ArtifactSnapshotsController
     ],
     providers: [
+        ArtifactTokenSharesService,
         DiscoverGroupResourcesHandler,
         ArtifactGroupContentService,
         GroupResourceAnalysisService,

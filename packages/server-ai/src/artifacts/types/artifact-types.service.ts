@@ -135,7 +135,7 @@ export class ArtifactTypesService {
         return (
             definition.presentation.mode === 'authenticated' &&
             definition.sharing?.projectAccess === 'link-audience' &&
-            ['organization_all', 'workspace_all'].includes(link.accessMode) &&
+            ['organization_all', 'workspace_all', 'custom_principals'].includes(link.accessMode) &&
             definition.sharing.accessModes.includes(link.accessMode)
         )
     }

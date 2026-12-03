@@ -247,6 +247,17 @@ export type UpdateArtifactLinkAccessInput = {
   versionMode?: ArtifactLinkVersionMode | null
 }
 
+/** Bounded recipient discovery for Artifact sharing within its organization. */
+export type ArtifactShareRecipientsInput = {
+  artifactId: string
+  search?: string
+  userIds?: string[]
+  offset?: number
+  limit?: number
+}
+export type ArtifactShareRecipient = { userId: string; name: string; email: string }
+export type ArtifactShareRecipientsResult = { items: ArtifactShareRecipient[]; nextOffset: number | null }
+
 /** Platform runtime capability exposed to plugins for managing generated Artifacts. */
 export interface ArtifactsApi {
   /** Authorized immutable bytes, with status, digest and type validation. Copying additionally checks the type's export policy. */
@@ -268,6 +279,8 @@ export interface ArtifactsApi {
   deleteArtifact(idOrSlug: string): Promise<ArtifactRecord>
   createArtifactLink(input: CreateArtifactLinkInput): Promise<ArtifactLinkRecord>
   getArtifactShare(input: ArtifactShareKeyInput): Promise<ArtifactLinkRecord | null>
+  /** Live Dashboard's recipient picker; requires Artifact management and returns active organization members only. */
+  listArtifactShareRecipients(input: ArtifactShareRecipientsInput): Promise<ArtifactShareRecipientsResult>
   ensureArtifactShare(input: ArtifactShareInput): Promise<EnsureArtifactShareResult>
   revokeArtifactShare(input: ArtifactShareKeyInput): Promise<ArtifactLinkRecord | null>
   createSignedPreviewLink(input: CreateSignedArtifactPreviewLinkInput): Promise<ArtifactLinkRecord>

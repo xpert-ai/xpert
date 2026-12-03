@@ -113,3 +113,20 @@ it('does not treat inherited object properties as advertised feature protocols',
     'toString'
   ])
 })
+
+it.each(['template', 'stage', 'binding'])('rejects Coding configuration on a generic Pipeline %s', (source) => {
+  const defaults = { cli: 'codex', authentication: 'native' }
+  const candidate = {
+    ...configuration,
+    template: {
+      ...configuration.template,
+      ...(source === 'template' ? { codingDefaults: defaults } : {}),
+      stages: configuration.template.stages.map((stage) => ({
+        ...stage,
+        ...(source === 'stage' ? { codingDefaults: defaults } : {})
+      }))
+    },
+    binding: { ...configuration.binding, ...(source === 'binding' ? { codingDefaults: defaults } : {}) }
+  }
+  expect(projectPipelineConfigurationSchema.safeParse(candidate).success).toBe(false)
+})

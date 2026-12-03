@@ -188,17 +188,25 @@ describe('RemoteComponentRendererComponent', () => {
       '<!doctype html><html><head><script>window.__remote_component_probe = true</script></head><body><div id="root"></div></body></html>'
     api.getRemoteComponentEntry.mockReturnValue(of(remoteHtml))
 
-    const fixture = TestBed.createComponent(RemoteComponentRendererComponent)
-    fixture.componentRef.setInput('hostType', 'agent')
-    fixture.componentRef.setInput('hostId', 'assistant-1')
-    fixture.componentRef.setInput('manifest', manifest)
-    await flushRemoteEntry(fixture)
+    // jsdom does not load blob URLs; model the successful document this case describes.
+    const loaded = document.implementation.createHTMLDocument()
+    loaded.body.appendChild(loaded.createElement('div'))
+    const contentDocument = jest.spyOn(HTMLIFrameElement.prototype, 'contentDocument', 'get').mockReturnValue(loaded)
+    try {
+      const fixture = TestBed.createComponent(RemoteComponentRendererComponent)
+      fixture.componentRef.setInput('hostType', 'agent')
+      fixture.componentRef.setInput('hostId', 'assistant-1')
+      fixture.componentRef.setInput('manifest', manifest)
+      await flushRemoteEntry(fixture)
 
-    const frame = fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement
-    const blob = (URL.createObjectURL as jest.Mock).mock.calls[0][0] as Blob
-    await expect(readBlobText(blob)).resolves.toBe(remoteHtml)
-    expect(frame.getAttribute('src')).toBe('blob:remote-component-entry-1')
-    expect(frame.hasAttribute('srcdoc')).toBe(false)
+      const frame = fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement
+      const blob = (URL.createObjectURL as jest.Mock).mock.calls[0][0] as Blob
+      await expect(readBlobText(blob)).resolves.toBe(remoteHtml)
+      expect(frame.getAttribute('src')).toBe('blob:remote-component-entry-1')
+      expect(frame.hasAttribute('srcdoc')).toBe(false)
+    } finally {
+      contentDocument.mockRestore()
+    }
   })
 
   it('does not render a remote component iframe before the entry URL is ready', async () => {
@@ -307,7 +315,7 @@ describe('RemoteComponentRendererComponent', () => {
       })
       expect(publish).toHaveBeenCalledWith(
         expect.objectContaining({
-          id: expect.stringMatching(/^\d+-[0-9a-f]+$/),
+          id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
           type: 'view.data.changed',
           data: expect.objectContaining({ actionKey: 'create_document' })
         })

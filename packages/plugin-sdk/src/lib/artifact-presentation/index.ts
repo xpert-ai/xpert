@@ -26,20 +26,27 @@ export const ArtifactPresentationProvider = (source: ArtifactPresentationSource)
 /** Authorized version plus optional host-derived usage metadata for read-only presentation. */
 export interface ArtifactPresentationContext extends ArtifactVersionContext {
   /** Optional host-derived cross-project usage; absent for ordinary source presentation. Never accept it from tool input. */
-  usage?: {
-    /** Explicit usage discriminator; future kinds need their own host authorization and provider support. */
-    kind: 'group-reference'
-    /** Accepted placement being accessed, distinct from the backing grant and source Artifact. */
-    referenceId: string
-    /** Live grant whose scope and lifecycle the host rechecks. */
-    grantId: string
-    /** Receiving group audience; sharing its runtime Project does not share its grant. */
-    groupId: string
-    /** Usage Project bound to the group; do not use it to locate source version bytes. */
-    runtimeProjectId: string
-    /** Source Project, consistent with artifact.projectId; does not confer source membership or Assistant binding. */
-    ownerProjectId: string
-  }
+  usage?:
+    | {
+        /** The visitor is a bearer holder; actor is the freshly authorized consenting user, not the visitor. */
+        kind: 'token-share'
+        linkId: string
+        approvedById: string
+      }
+    | {
+        /** Explicit usage discriminator; future kinds need their own host authorization and provider support. */
+        kind: 'group-reference'
+        /** Accepted placement being accessed, distinct from the backing grant and source Artifact. */
+        referenceId: string
+        /** Live grant whose scope and lifecycle the host rechecks. */
+        grantId: string
+        /** Receiving group audience; sharing its runtime Project does not share its grant. */
+        groupId: string
+        /** Usage Project bound to the group; do not use it to locate source version bytes. */
+        runtimeProjectId: string
+        /** Source Project, consistent with artifact.projectId; does not confer source membership or Assistant binding. */
+        ownerProjectId: string
+      }
 }
 
 /**

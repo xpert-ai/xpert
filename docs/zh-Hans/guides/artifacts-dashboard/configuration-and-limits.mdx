@@ -5,7 +5,7 @@ description: '配置现有看板能力，理解不同来源、运行环境和验
 
 ## Assistant 与环境配置
 
-1. 使用包含 Analytics、Artifact 草稿、文档宿主与展示 Provider 能力的配套平台、contracts 和 SDK。平台前后端需一起支持相关接口；只升级插件不能补出独立页。
+1. 使用包含 Analytics、Artifact 草稿、文档宿主与展示 Provider 能力的配套平台、contracts 和 SDK。平台前后端需一起支持相关接口；只升级插件不能补出独立页。Token 分享还需来源管理授权合同；浏览器调用方依赖 `@xpert-ai/plugin-sdk/browser`，发布时需核对配套版本及依赖范围。
 2. 安装 Live Dashboard 与所需来源插件。SQL 来源同时需要对应平台驱动；MySQL/Doris 共用 MySQL 驱动插件。
 3. 为 Assistant 连接 `LiveDashboard` 中间件并启用 `live_dashboard`。专用看板 Assistant 可将连接设为 `required: true`；普通 Assistant 保留可选工具的显式启用机制。仅看到 View 不代表 Agent 已获工具。
 4. 配置可用模型和技能读取能力，安装插件随附的 `live-dashboard` 技能。文件编写使用平台 `SandboxFile`；脚本另接入 `WorkspaceScriptDataset` 与 `workspace-script-dataset` 技能。
@@ -22,6 +22,7 @@ data-xpert 来源还需要正确的服务地址、受众、Assistant/Workspace �
 | 范围                           | 当前限制                                                                            |
 | ------------------------------ | ----------------------------------------------------------------------------------- |
 | 平台单次 Analytics 查询        | 30 秒、1,000 行；标准化 `rows` JSON 的 UTF-8 内容最多 2 MB                          |
+| Token 访问（进程内）           | 每授权每分钟 120 次读取/查询、8 个并发；全进程 64 个并发。不提供跨副本统一配额      |
 | 看板定义                       | 最多 8 个 Binding、24 个控件；标准模式最多 20 张图、20 张表                         |
 | HTML 与依赖                    | HTML 300 KB；平台最多 8 项依赖，单项 4 MB、合计 8 MB；看板包最大 9 MB               |
 | 文档查询桥                     | 最多 8 个并发、每分钟 60 次请求；这不是数据源查询配额授权                           |
@@ -53,7 +54,9 @@ data-xpert 来源还需要正确的服务地址、受众、Assistant/Workspace �
 
 Three.js 核心对象和打包已验证，真实 SSO 的 GPU/WebGL 页面尚未完成完整验收。私有 Workspace 脚本不能直接团队共享，组织共享需先显式发布定义且保留上游访问控制；团队成员的 data-xpert 新账号 SSO 不在最近一次分享复验范围。
 
-目前没有统一后台刷新任务、服务端数据变更推送、浏览型草稿历史、多人实时合并、通用版本差异界面或匿名看板分享。已发布历史可恢复为新草稿，审核后再发布。标准看板支持可见页面刷新；可选结果复用要求 Provider 复核当前授权和来源版本，Data Xpert 继续执行新查询，见[可信数据与成果转换](/zh-Hans/guides/collaborative-artifacts/trusted-data)。data-xpert 的可用本体适配器由其已发布资源和 Action 决定，不等于新增了直接 REST/语义模型 Provider。
+目前没有统一后台刷新任务、服务端数据变更推送、浏览型草稿历史、多人实时合并、通用版本差异界面或完全无凭据的公开实时看板。持有效 Token 的免登录实时访问已经支持，固定版本不等于冻结数据快照。已发布历史可恢复为新草稿，审核后再发布。标准看板支持可见页面刷新；可选结果复用要求 Provider 复核当前授权和来源版本，Data Xpert 继续执行新查询，见[可信数据与成果转换](/zh-Hans/guides/collaborative-artifacts/trusted-data)。data-xpert 的可用本体适配器由其已发布资源和 Action 决定，不等于新增了直接 REST/语义模型 Provider。
+
+文件 Token 查询和 PostgreSQL HTML 匿名 iframe 已有范围明确的本地真实链路验证；MySQL、Doris、HANA 的 Token 接入完成定向测试、配套构建及模拟生命周期检查，不能据此宣称各数据库的真实嵌入场景均已验收。开源 HTML 预检使用满足执行控制要求的 Linux Browser Runtime；非安全 iframe 上下文有本地回归，用户内网门户和目标旧浏览器仍需单独验证。
 
 不把 npm 发行、生产镜像、生产部署、多租户压力或公开包版本兼容性视为已验证。功能维护以源码契约和范围明确的验收记录为依据。
 

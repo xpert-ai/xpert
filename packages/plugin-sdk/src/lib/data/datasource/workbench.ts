@@ -122,6 +122,10 @@ export interface DataSourceWorkbenchScope {
 export interface DataSourceRuntimeApi {
   list(actor: DataSourceActor): Promise<DataSourceSummary[]>
   open(input: DataSourceWorkbenchScope): Promise<DatabaseWorkbenchAdapter>
+  /** Authorize management of this exact connection, separately from query access.
+   * The opaque, non-secret revision changes with saved connection configuration;
+   * consumers delegating query results must pin it and recheck before disclosure. */
+  assertManage(input: { actor: DataSourceActor; dataSourceId: string }): Promise<{ revision: string }>
 }
 export const DataSourceRuntimeCapability = Object.freeze({
   id: 'platform.datasource.workbench',

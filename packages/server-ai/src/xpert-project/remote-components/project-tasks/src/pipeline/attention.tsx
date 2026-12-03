@@ -1,3 +1,4 @@
+import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ClipboardCheck } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import {
@@ -44,7 +45,7 @@ export function PipelineAttention({
     const submit = async () => {
         if (!graph.permissions.canEdit || !attention.outcomes.includes(outcome) || busy) return
         const key = `${attention.id}:${attention.revision}:${outcome}`
-        if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() }
+        if (request.current?.key !== key) request.current = { key, id: createSecureUuid() }
         setBusy(true)
         setError('')
         try {

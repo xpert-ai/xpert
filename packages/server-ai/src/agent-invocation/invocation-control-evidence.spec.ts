@@ -1,5 +1,6 @@
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { DiscoveryService, Reflector } from '@nestjs/core'
+import { randomUUID } from 'node:crypto'
 import { AgentInvocationRuntime } from './invocation-runtime'
 import { MemoryInvocationStore } from './invocation-test-store'
 import {
@@ -10,7 +11,7 @@ import {
     AgentRuntimeObservation,
     AgentInvocationRequest
 } from '@xpert-ai/plugin-sdk'
-import { ExecutionControlEvidence } from '@xpert-ai/contracts'
+import { ExecutionControlEvidence, ExecutionRuntimeTarget } from '@xpert-ai/contracts'
 import { checkedControlObservation, invocationCanRelease } from './invocation-control-evidence'
 
 function fixture(supported = true) {
@@ -58,7 +59,11 @@ function fixture(supported = true) {
     }
     return { store, registry, runtime, access, request, strategy, start, inspect, cancel, api: runtime.scoped(access) }
 }
-function receipt(id: string, outcome: 'cancelled' | 'succeeded' = 'cancelled'): ExecutionControlEvidence {
+function receipt(
+    id: string,
+    outcome: 'cancelled' | 'succeeded' | 'failed' = 'cancelled',
+    target?: ExecutionRuntimeTarget
+): ExecutionControlEvidence {
     return {
         version: 1,
         source: 'provider',
@@ -68,12 +73,129 @@ function receipt(id: string, outcome: 'cancelled' | 'succeeded' = 'cancelled'): 
         outcome,
         sessionId: 'session',
         runId: 'original',
+        ...(target ? { target } : {}),
         receiptKey: 'original-exited',
         observedAt: new Date().toISOString()
     }
 }
 
+async function savedOutcomeFixture(status: 'succeeded' | 'failed' | 'cancelled') {
+    const f = fixture()
+    f.strategy.capabilities.completionEvidence = 2
+    f.strategy.capabilities.idempotentCancellation = true
+    const started = await f.api.start(f.request)
+    const saved: NonNullable<AgentRuntimeContext['settlement']> = {
+        status,
+        result: { text: 'saved result', export: { mode: 'none', status: 'not_requested' } },
+        ...(status === 'failed' ? { error: 'saved failure' } : {})
+    }
+    f.inspect.mockResolvedValueOnce(saved)
+    const pending = await f.api.inspect(started.id)
+    expect(pending.reportedOutcome).toBe(status)
+    expect(invocationCanRelease(pending)).toBe(false)
+    f.inspect.mockReset()
+    return { ...f, started, saved }
+}
+
 describe('Invocation completion evidence', () => {
+    it.each(['succeeded', 'failed', 'cancelled'] as const)(
+        'reconciles saved %s through the pinned inspector when cancellation is requested',
+        async (status) => {
+            const f = await savedOutcomeFixture(status)
+            f.inspect.mockImplementation(async (handle, context) => {
+                expect(handle).toEqual(f.started.handle)
+                expect(context.settlement).toEqual(f.saved)
+                expect(context.executionTarget).toEqual(f.started.executionTarget)
+                return { ...f.saved, controlEvidence: receipt(f.started.id, status, context.executionTarget) }
+            })
+            const result = await f.api.cancel(f.started.id)
+            expect(result).toMatchObject({ ...f.saved, control: { intent: 'terminated' } })
+            expect(result.controlEvidence).toMatchObject({ outcome: status, target: f.started.executionTarget })
+            expect(invocationCanRelease(result)).toBe(true)
+            expect(f.inspect).toHaveBeenCalledTimes(1)
+            expect(f.cancel).not.toHaveBeenCalled()
+            expect(f.start).toHaveBeenCalledTimes(1)
+        }
+    )
+
+    it.each(['succeeded', 'failed', 'cancelled'] as const)(
+        'retains saved %s and cancellation intent until inspection supplies completion proof',
+        async (status) => {
+            const f = await savedOutcomeFixture(status)
+            f.inspect.mockResolvedValue(f.saved)
+            for (const action of [() => f.api.cancel(f.started.id), () => f.api.inspect(f.started.id)]) {
+                const pending = await action()
+                expect(pending).toMatchObject({
+                    status: 'cancelling',
+                    reportedOutcome: status,
+                    result: f.saved.result,
+                    control: { intent: 'terminated' }
+                })
+                expect(invocationCanRelease(pending)).toBe(false)
+            }
+            f.inspect.mockResolvedValue({
+                ...f.saved,
+                controlEvidence: receipt(f.started.id, status, f.started.executionTarget)
+            })
+            expect(invocationCanRelease(await f.api.inspect(f.started.id))).toBe(true)
+            expect(f.cancel).not.toHaveBeenCalled()
+            expect(f.start).toHaveBeenCalledTimes(1)
+        }
+    )
+
+    it('still sends cancellation when no outcome has been saved', async () => {
+        const f = fixture()
+        f.strategy.capabilities.completionEvidence = 2
+        f.strategy.capabilities.idempotentCancellation = true
+        const started = await f.api.start(f.request)
+        expect(started.reportedOutcome).toBeUndefined()
+        expect((await f.api.cancel(started.id)).status).toBe('cancelling')
+        expect(f.cancel).toHaveBeenCalledTimes(1)
+        expect(f.inspect).not.toHaveBeenCalled()
+    })
+
+    it.each(['outcome', 'run', 'target'] as const)(
+        'rejects mismatched %s proof while reconciling a saved result',
+        async (kind) => {
+            const f = await savedOutcomeFixture('succeeded')
+            const target = f.started.executionTarget
+            if (!target) throw new Error('Fixture execution target required')
+            const proof = receipt(f.started.id, 'succeeded', target)
+            if (proof.source !== 'provider') throw new Error('Fixture provider proof required')
+            const controlEvidence: ExecutionControlEvidence = {
+                ...proof,
+                ...(kind === 'outcome' ? { outcome: 'cancelled' as const } : {}),
+                ...(kind === 'run' ? { runId: 'replacement' } : {}),
+                ...(kind === 'target' ? { target: { ...target, generation: randomUUID() } } : {})
+            }
+            f.inspect.mockResolvedValue({ ...f.saved, controlEvidence })
+            await expect(f.api.cancel(f.started.id)).rejects.toMatchObject({ code: 'InvalidRequest' })
+            const current = f.store.rows.get(f.started.id).invocation
+            expect(current).toMatchObject({
+                status: 'cancelling',
+                reportedOutcome: 'succeeded',
+                result: f.saved.result
+            })
+            expect(invocationCanRelease(current)).toBe(false)
+            expect(f.cancel).not.toHaveBeenCalled()
+        }
+    )
+
+    it('rejects settlement when the persisted execution target changes during inspection', async () => {
+        const f = await savedOutcomeFixture('succeeded')
+        const target = f.started.executionTarget
+        if (!target) throw new Error('Fixture execution target required')
+        f.inspect.mockImplementation(async () => {
+            const current = f.store.rows.get(f.started.id).invocation
+            current.executionTarget = { ...target, generation: randomUUID() }
+            current.revision++
+            return { ...f.saved, controlEvidence: receipt(f.started.id, 'succeeded', target) }
+        })
+        await expect(f.api.cancel(f.started.id)).rejects.toMatchObject({ code: 'CallConflict' })
+        expect(invocationCanRelease(f.store.rows.get(f.started.id).invocation)).toBe(false)
+        expect(f.cancel).not.toHaveBeenCalled()
+    })
+
     it('does not accept a provider-supplied host termination intent', async () => {
         const f = fixture(),
             started = await f.api.start(f.request)

@@ -1,6 +1,7 @@
 // Invariants: installed strategies supply launch settings; declarations never grant actor access.
 // Disabled presets fence admission across revisions; secrets never enter bindings.
 // Discovery may omit denied Computer candidates; explicit resolution must still fail closed.
+import { managedProfileConfiguration } from './managed-profile-configuration'
 import { AgentInvocationError } from '../invocation-errors'
 import { HttpException, Injectable } from '@nestjs/common'
 import { CommandBus, CommandHandlerNotFoundException, QueryBus } from '@nestjs/cqrs'
@@ -233,6 +234,7 @@ export class ManagedRuntimeService {
             )
         if (!candidate) throw invocationError('ProviderUnavailable')
         const { provider, profile, deploymentRevision } = candidate
+        const configuration = managedProfileConfiguration(profile.configuration)
         const { modelSourceId } = context
         const scopeKey = [scope.tenantId, scope.organizationId, scope.workspaceId, provider, profile.reference]
         return this.bindings.manager.transaction(async (manager) => {
@@ -247,6 +249,7 @@ export class ManagedRuntimeService {
                     row.target.provider === provider &&
                     row.target.reference === profile.reference &&
                     row.target.configuration.profileVersion === profile.version &&
+                    sameInvocationData(row.target.configuration.providerOptions, configuration?.value) &&
                     row.target.configuration.deploymentRevision === deploymentRevision &&
                     (scope.callerType !== 'project_agent'
                         ? !row.target.configuration.modelSource
@@ -260,7 +263,8 @@ export class ManagedRuntimeService {
                 ...scopeKey,
                 profile.version,
                 deploymentRevision ?? 'computer',
-                scope.callerType === 'project_agent' ? modelSourceId : 'assistant-context'
+                scope.callerType === 'project_agent' ? modelSourceId : 'assistant-context',
+                ...(configuration ? [configuration.revision] : [])
             ])
             const target: AgentTarget = {
                 bindingId: id,
@@ -269,6 +273,7 @@ export class ManagedRuntimeService {
                 revision: id,
                 configuration: {
                     profileVersion: profile.version,
+                    ...(configuration ? { providerOptions: configuration.value } : {}),
                     executionEnvironment: { type: profile.environment },
                     managedRuntime: { type: 'builtin', version: profile.version },
                     ...(deploymentRevision ? { deploymentRevision } : {}),
