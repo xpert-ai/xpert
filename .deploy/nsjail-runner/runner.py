@@ -43,7 +43,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from network import EgressConfig, NetworkLease, NetworkManager
 from bounded_upload import upload_as_workspace_user
-from bounded_workspace import StorageBudget, StorageBudgetError, parse_budget, run_bounded
+from bounded_workspace import StorageBudget, StorageBudgetError, WorkspaceSnapshotUnstable, parse_budget, run_bounded
 from workspace_identity import WorkspaceIdentity
 
 RUNNER_HOST = os.environ.get("XPERT_NSJAIL_RUNNER_HOST", "0.0.0.0")
@@ -130,6 +130,13 @@ class RunnerError(Exception):
     def __init__(self, message: str, status: int = HTTPStatus.BAD_REQUEST) -> None:
         super().__init__(message)
         self.status = status
+
+
+def runner_error_payload(error: RunnerError | StorageBudgetError) -> dict[str, str]:
+    payload = {"error": str(error)}
+    if isinstance(error, WorkspaceSnapshotUnstable):
+        payload["code"] = "workspace_snapshot_unstable"
+    return payload
 
 
 def utc_now() -> str:
@@ -1641,7 +1648,7 @@ class RunnerHandler(BaseHTTPRequestHandler):
                 return
             raise RunnerError("Route not found", HTTPStatus.NOT_FOUND)
         except (RunnerError, StorageBudgetError) as error:
-            self._write_json({"error": str(error)}, error.status)
+            self._write_json(runner_error_payload(error), error.status)
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception as error:
@@ -1685,7 +1692,8 @@ class RunnerHandler(BaseHTTPRequestHandler):
                 result = execute_command(runtime, command, timeout_ms, max_output_bytes, on_line, budget)
                 self.wfile.write((json.dumps({"result": result, "type": "result"}) + "\n").encode())
             except (RunnerError, StorageBudgetError) as error:
-                self.wfile.write((json.dumps({"error": str(error), "status": error.status, "type": "error"}) + "\n").encode())
+                event = {**runner_error_payload(error), "status": error.status, "type": "error"}
+                self.wfile.write((json.dumps(event) + "\n").encode())
             self.wfile.flush()
             return
         if parts == ["files", "upload"] and method == "POST":

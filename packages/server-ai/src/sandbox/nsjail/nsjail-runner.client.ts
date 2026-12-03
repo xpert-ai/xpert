@@ -301,7 +301,8 @@ export class NsjailRunnerRequestError extends Error {
     constructor(
         message: string,
         readonly status: number,
-        readonly runnerMessage?: string
+        readonly runnerMessage?: string,
+        readonly code?: string
     ) {
         super(message)
         this.name = 'NsjailRunnerRequestError'
@@ -449,7 +450,8 @@ export class NsjailRunnerClient {
                 throw new NsjailRunnerRequestError(
                     'Sandbox execution failed',
                     status ?? 500,
-                    readString(event, 'error') ?? undefined
+                    readString(event, 'error') ?? undefined,
+                    readString(event, 'code') ?? undefined
                 )
             }
         }
@@ -625,9 +627,11 @@ export class NsjailRunnerClient {
                 options.acceptAnyStatus && response.headers.get(NSJAIL_PROXY_RESPONSE_HEADER) === '1'
             if (!isProxyResponse && !response.ok) {
                 let runnerMessage: string | undefined
+                let runnerCode: string | undefined
                 try {
                     const payload: unknown = await response.json()
                     if (isObjectLike(payload)) {
+                        runnerCode = readString(payload, 'code') ?? undefined
                         const error = readString(payload, 'error')
                         if (error) {
                             runnerMessage = error
@@ -643,7 +647,8 @@ export class NsjailRunnerClient {
                         status: response.status
                     }),
                     response.status,
-                    runnerMessage
+                    runnerMessage,
+                    runnerCode
                 )
             }
             return response

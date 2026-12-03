@@ -98,6 +98,24 @@ describe('NsjailRunnerClient', () => {
         })
     })
 
+    it.each(['json', 'stream'])('preserves the snapshot conflict code in a %s response', async (transport) => {
+        const failure = { error: 'Inspection interrupted', code: 'workspace_snapshot_unstable' }
+        const stream = transport === 'stream'
+        fetchSpy.mockResolvedValue(
+            new Response(
+                stream ? JSON.stringify({ ...failure, type: 'error', status: 409 }) + '\n' : JSON.stringify(failure),
+                {
+                    status: stream ? 200 : 409,
+                    headers: { 'content-type': stream ? 'application/x-ndjson' : 'application/json' }
+                }
+            )
+        )
+        const runtime = 'a'.repeat(32)
+        const execution = stream ? client.streamExecute(runtime, 'pwd', jest.fn()) : client.execute(runtime, 'pwd')
+        await expect(execution).rejects.toMatchObject({ status: 409, runnerMessage: failure.error, code: failure.code })
+        expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
+
     it('maps execute options and validates the Runner result', async () => {
         fetchSpy.mockResolvedValue(
             new Response(JSON.stringify({ exitCode: 0, output: 'ok\n', timedOut: false, truncated: false }), {

@@ -13,6 +13,7 @@ import stat
 import subprocess
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Callable, Iterator, TypeVar
@@ -28,6 +29,11 @@ class StorageBudgetError(Exception):
     def __init__(self, message: str, status: int = 507):
         super().__init__(message)
         self.status = status
+
+
+class WorkspaceSnapshotUnstable(StorageBudgetError):
+    def __init__(self, message: str):
+        super().__init__(message, 409)
 
 
 @dataclass(frozen=True)
@@ -56,6 +62,16 @@ class Entry:
 
 
 def manifest(root: pathlib.Path, *, overlay_upper: bool = False) -> dict[str, Entry]:
+    # Atomic replacements can race inspection. Restart the scan with an empty manifest.
+    for delay in (0.025, 0.050):
+        try:
+            return _manifest_once(root, overlay_upper=overlay_upper)
+        except WorkspaceSnapshotUnstable:
+            time.sleep(delay)
+    return _manifest_once(root, overlay_upper=overlay_upper)
+
+
+def _manifest_once(root: pathlib.Path, *, overlay_upper: bool) -> dict[str, Entry]:
     result: dict[str, Entry] = {}
 
     def visit(descriptor: int, prefix: str = '') -> None:
@@ -68,7 +84,7 @@ def manifest(root: pathlib.Path, *, overlay_upper: bool = False) -> dict[str, En
                     try:
                         opened = os.fstat(child)
                         if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
-                            raise StorageBudgetError('Workspace changed during inspection', 409)
+                            raise WorkspaceSnapshotUnstable('Workspace changed during inspection')
                         result[name] = Entry('directory')
                         visit(child, name)
                     finally:
@@ -79,12 +95,12 @@ def manifest(root: pathlib.Path, *, overlay_upper: bool = False) -> dict[str, En
                     with os.fdopen(fd, 'rb') as source:
                         opened = os.fstat(source.fileno())
                         if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
-                            raise StorageBudgetError('Workspace changed during inspection', 409)
+                            raise WorkspaceSnapshotUnstable('Workspace changed during inspection')
                         for chunk in iter(lambda: source.read(1024 * 1024), b''):
                             digest.update(chunk)
                         final = os.fstat(source.fileno())
                         if (final.st_size, final.st_mtime_ns) != (opened.st_size, opened.st_mtime_ns):
-                            raise StorageBudgetError('Workspace changed during inspection', 409)
+                            raise WorkspaceSnapshotUnstable('Workspace changed during inspection')
                     result[name] = Entry('file', final.st_size, digest.hexdigest())
                 elif stat.S_ISLNK(info.st_mode):
                     result[name] = Entry('link', info.st_size, os.readlink(item.name, dir_fd=descriptor))
@@ -96,7 +112,7 @@ def manifest(root: pathlib.Path, *, overlay_upper: bool = False) -> dict[str, En
     try:
         visit(descriptor)
     except FileNotFoundError as error:
-        raise StorageBudgetError('Workspace entry disappeared during inspection', 409) from error
+        raise WorkspaceSnapshotUnstable('Workspace entry disappeared during inspection') from error
     finally:
         os.close(descriptor)
     return result
