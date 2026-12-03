@@ -76,6 +76,27 @@ function modelSelection(model) {
     }
 }
 
+function publishedGraphHash(graph) {
+    // Normalize only the nullable model relation; durable draft/state hashes stay exact.
+    const normalized = {
+        ...graph,
+        nodes: (graph?.nodes ?? []).map((node) => {
+            if (node.type !== 'agent' || !node.entity?.copilotModel || node.entity.copilotModel.referencedId != null)
+                return node
+            const { referencedId, ...copilotModel } = node.entity.copilotModel
+            return { ...node, entity: { ...node.entity, copilotModel } }
+        })
+    }
+    return graphHash(normalized)
+}
+
+function publishedGraphMatches(graph, expectedHash, expectedPublishedHash) {
+    if (expectedPublishedHash !== undefined) return publishedGraphHash(graph) === expectedPublishedHash
+    // Legacy checkpoints have only an exact hash. Do not infer a new expected hash
+    // from an already-published graph: it could include edits outside this release.
+    return graphHash(graph) === expectedHash || publishedGraphHash(graph) === expectedHash
+}
+
 function stateHash(team) {
     return hash({
         version: team.version ?? null,
@@ -116,5 +137,7 @@ function authoringProperties(team) {
 
 exports.hash = hash
 exports.graphHash = graphHash
+exports.publishedGraphHash = publishedGraphHash
+exports.publishedGraphMatches = publishedGraphMatches
 exports.stateHash = stateHash
 exports.modelHash = modelHash
