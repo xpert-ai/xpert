@@ -28,6 +28,16 @@ function assistant(id: string, templateKey: string, primary: string): IXpert {
     } as IXpert
 }
 describe('governed application suite graph', () => {
+    it('supports independent members without granting coordinator delegation', () => {
+        const independent = { ...suite, roles: [], coordinatorRoleKeys: [], standaloneAssistants: suite.roles }
+        expect(() => validateApplicationSuite(independent, 'coordinator')).not.toThrow()
+        expect(() => validateApplicationSuite({ ...independent, standaloneAssistants: [] }, 'coordinator')).toThrow()
+        const coordinator = assistant('coordinator', 'coordinator', 'Agent_Coordinator')
+        const quality = assistant('quality', 'quality', 'Agent_Quality')
+        expect(connectApplicationSuite(coordinator, independent, new Map([['quality', quality]])).connections).toEqual(
+            []
+        )
+    })
     const nestedSuite: PluginMarketplaceAppAssistantSuite = {
         ...suite,
         coordinatorRoleKeys: ['quality'],

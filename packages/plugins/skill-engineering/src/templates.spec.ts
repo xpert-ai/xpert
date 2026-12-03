@@ -86,6 +86,11 @@ it('provides localized setup content while leaving resource creation to the host
     expect(text.zh_Hans).toMatch(/[\u4e00-\u9fff]/)
   }
   expect(app.appConfig).not.toHaveProperty('knowledgebases')
-  expect(app.appConfig).not.toHaveProperty('assistantSuite')
+  expect(app.appConfig.assistantSuite).toMatchObject({
+    coordinatorAgentKey: 'skill-engineering-lead',
+    coordinatorRoleKeys: [],
+    roles: [],
+    standaloneAssistants: [{ key: 'daily', templateKey: dailyTemplate.key, primaryAgentKey: 'skill-assisted-work' }]
+  })
   expect(app.projectTypes).toEqual([{ key: NAMESPACE, title: expect.any(Object), binding: { kind: 'project' } }])
 })

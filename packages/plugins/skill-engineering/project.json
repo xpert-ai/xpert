@@ -17,6 +17,16 @@
         "format": ["cjs", "esm"],
         "assets": [
           {
+            "glob": "*.svg",
+            "input": "packages/plugins/skill-engineering/assets",
+            "output": "assets"
+          },
+          {
+            "glob": "*.png",
+            "input": "packages/plugins/skill-engineering/src/avatars",
+            "output": "avatars"
+          },
+          {
             "glob": "**/*",
             "input": "packages/plugins/skill-engineering/sandbox-actions",
             "output": "sandbox-actions"

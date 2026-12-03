@@ -10,6 +10,8 @@
   "files": [
     "*.js",
     "**/*.d.ts",
+    "avatars/*.png",
+    "assets/*.svg",
     "sandbox-actions",
     ".xpertai-plugin",
     "remote-components/workbench/app.*"
@@ -32,6 +34,7 @@
     "react-dom": "^18.2.0"
   },
   "scripts": {
+    "build:cover": "node scripts/cover/build.mjs",
     "build": "corepack pnpm -w exec nx build skill-engineering && node scripts/verify-dist.mjs",
     "test": "corepack pnpm -w exec nx test skill-engineering --runInBand && node --test scripts/evaluation-runner.test.mjs",
     "verify:dist": "node scripts/verify-dist.mjs",
