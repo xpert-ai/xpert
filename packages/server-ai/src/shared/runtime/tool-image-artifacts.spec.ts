@@ -1,5 +1,5 @@
 import { ModelFeature } from '@xpert-ai/contracts'
-import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages'
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
 import type {
     ArtifactRecord,
     ArtifactVersionRecord,
@@ -96,6 +96,39 @@ function fixture(textResultPolicy?: ToolImageTextResultPolicy, options?: ToolIma
 describe('Tool image artifacts', () => {
     beforeAll(async () => {
         await i18next.init({ lng: 'en', resources: {} })
+    })
+    it('retains current pixels when system context surrounds tool receipts', async () => {
+        const { images, save, files } = fixture(undefined, { includeRecentImages: false })
+        const { messages, png } = await save()
+        const guidance = new SystemMessage('Use the actual observation')
+        const input = [messages[0], guidance, messages[1], guidance]
+        const checkpoint = JSON.stringify(input)
+        const result = await images.prepareModelInput(input, [toolName])
+        expect(result.requirements?.features).toContain(ModelFeature.VISION)
+        expect(JSON.stringify(result.messages.at(-1).content)).toContain(png.toString('base64'))
+        expect(files.readRuntimeBuffer).toHaveBeenCalledTimes(1)
+        expect(JSON.stringify(input)).toBe(checkpoint)
+    })
+    it('keeps round validation and new-user boundaries with system context', async () => {
+        const { images, save } = fixture(undefined, { includeRecentImages: false })
+        const { messages } = await save()
+        const guidance = new SystemMessage('Evidence context')
+        const incomplete = new AIMessage({
+            content: '',
+            tool_calls: [
+                { name: toolName, id: 'call', args: {} },
+                { name: toolName, id: 'missing', args: {} }
+            ]
+        })
+        await expect(
+            images.prepareModelInput([incomplete, guidance, messages[1], guidance], [toolName])
+        ).rejects.toThrow('incomplete')
+        const nextTurn = await images.prepareModelInput(
+            [...messages, new HumanMessage('New task'), guidance],
+            [toolName]
+        )
+        expect(nextTurn.requirements).toBeUndefined()
+        expect(JSON.stringify(nextTurn.messages)).not.toContain('data:image')
     })
     it.each(['text', 'blocks'] as const)(
         'supplies only current pixels and removes historical %s coordinates',
@@ -272,6 +305,16 @@ describe('Tool image artifacts', () => {
             expect(JSON.stringify(messages)).toBe(original)
             expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
             expect(f.artifacts.getArtifact).not.toHaveBeenCalled()
+        })
+        it('keeps validated text receipts when system context separates calls and replies', async () => {
+            const f = fixture(textPolicy)
+            const current = round()
+            const guidance = new SystemMessage('Use the actual result')
+            const messages = [current[0], guidance, current[1], guidance]
+            const result = await f.images.prepareModelInput(messages, [toolName])
+            expect(result.messages).toBe(messages)
+            expect(result.requirements).toBeUndefined()
+            expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
         })
 
         it('still requires an image unless the host explicitly enables a text policy', async () => {
