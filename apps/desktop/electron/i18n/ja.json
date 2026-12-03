@@ -370,6 +370,8 @@
   "Invalid catalog pagination.": "カタログのページ情報が無効です。",
   "Invalid installation check response.": "インストール確認の応答が無効です。",
   "This app cannot be installed. Check the platform settings.": "このアプリをインストールできません。プラットフォームの設定を確認してください。",
+  "Primary model": "プライマリモデル",
+  "This model applies to this application. The organization default stays unchanged.": "このモデルはこのアプリケーションに適用されます。組織の既定モデルは変更されません。",
   "Embedding model": "埋め込みモデル",
   "Vision model": "ビジョンモデル",
   "The app is installing. Refresh shortly.": "アプリをインストール中です。しばらくしてから更新してください。",

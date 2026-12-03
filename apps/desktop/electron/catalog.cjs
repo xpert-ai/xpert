@@ -363,6 +363,7 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
       const check = detail?.preflight
       if (!check || typeof check.canInitialize !== 'boolean')
         throw new ClientError('Invalid installation check response.', 502)
+      const primaryModels = modelOptions(check.primaryModels, this.config.locale)
       const embeddingModels = modelOptions(check.embeddingModels, this.config.locale)
       const visionModels = modelOptions(check.visionModels, this.config.locale)
       return {
@@ -378,12 +379,15 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         reason:
           preflightReasons[check.reason] ||
           (check.canInitialize ? '' : 'This app cannot be installed. Check the platform settings.'),
+        primaryModels,
         embeddingModels,
         visionModels,
+        requirePrimary: check.modelRequirements?.primary === true,
         requireEmbedding: check.modelRequirements?.embedding === true,
         requireVision: check.modelRequirements?.vision === true,
         embeddingLabel: localizedText(check.modelRequirements?.embeddingLabel, this.config.locale) || 'Embedding model',
         visionLabel: localizedText(check.modelRequirements?.visionLabel, this.config.locale) || 'Vision model',
+        defaultPrimaryModelId: primaryModels.find((item) => item.id === check.defaultPrimaryModelId)?.id || '',
         defaultEmbeddingModelId: embeddingModels.find((item) => item.id === check.defaultEmbeddingModelId)?.id || '',
         defaultVisionModelId: visionModels.find((item) => item.id === check.defaultVisionModelId)?.id || ''
       }
@@ -469,9 +473,11 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         operationId: required(input?.operationId, 'Installation operation ID', 128)
       }
       for (const [field, options, needed] of [
+        ['primaryModelId', setup.primaryModels, setup.requirePrimary],
         ['embeddingModelId', setup.embeddingModels, setup.requireEmbedding],
         ['visionModelId', setup.visionModels, setup.requireVision]
       ]) {
+        if (field === 'primaryModelId' && !needed) continue
         const id = input?.[field]
         if (id && !options.some((item) => item.id === id))
           throw new ClientError('The selected model is no longer available. Select another model.')

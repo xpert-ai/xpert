@@ -1,13 +1,23 @@
-import { signal } from '@angular/core'
+import { NO_ERRORS_SCHEMA, Pipe, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
+import { By } from '@angular/platform-browser'
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router'
 import { TranslateService } from '@ngx-translate/core'
-import { AiModelTypeEnum, PluginApplicationDetail } from '@xpert-ai/contracts'
-import { of, Subject } from 'rxjs'
+import {
+  AiModelTypeEnum,
+  AnalyticsBinding,
+  OrganizationApplicationSetupForm,
+  PluginApplicationDetail
+} from '@xpert-ai/contracts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { of, Subject, throwError } from 'rxjs'
+
+const mockToastr = { error: jest.fn(), success: jest.fn() }
 
 jest.mock('@cloud/app/@core', () => ({
   PluginApplicationService: class PluginApplicationService {},
-  injectToastr: () => ({ error: jest.fn(), success: jest.fn() }),
+  injectToastr: () => mockToastr,
   getErrorMessage: (error: Error) => error.message
 }))
 jest.mock('@cloud/app/@core/state', () => ({
@@ -37,6 +47,21 @@ import { PluginApplicationService } from '@cloud/app/@core'
 import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
 import { ExploreScopeService } from '../explore-scope.service'
 import { ApplicationDetailComponent } from './app-detail.component'
+import { AppOrganizationSettingsComponent } from './app-organization-settings.component'
+
+@Pipe({ name: 'translate', standalone: true })
+class TestTranslatePipe {
+  transform(value: string) {
+    return value
+  }
+}
+
+@Pipe({ name: 'i18n', standalone: true })
+class TestI18nPipe {
+  transform(value: unknown) {
+    return typeof value === 'string' ? value : ''
+  }
+}
 
 const tenantDetail: PluginApplicationDetail = {
   application: {
@@ -57,6 +82,7 @@ const tenantDetail: PluginApplicationDetail = {
     scope: 'organization',
     canInitialize: false,
     reason: 'organization_scope_required',
+    primaryModels: [],
     embeddingModels: [],
     visionModels: [],
     primaryModelAvailable: false,
@@ -76,7 +102,8 @@ describe('ApplicationDetail scope transitions', () => {
     getDetail: jest.fn(),
     initialize: jest.fn(),
     discardConfiguration: jest.fn(),
-    completeOrganizationSettings: jest.fn()
+    completeOrganizationSettings: jest.fn(),
+    organizationSettings: jest.fn()
   }
   const router = { navigate: jest.fn().mockResolvedValue(true) }
   const settingsDetail: PluginApplicationDetail = {
@@ -123,6 +150,111 @@ describe('ApplicationDetail scope transitions', () => {
     await settle()
     return fixture
   }
+
+  const primaryDetail: PluginApplicationDetail = {
+    ...organizationDetail,
+    preflight: {
+      ...organizationDetail.preflight,
+      modelRequirements: { primary: true },
+      primaryModels: ['first', 'default', 'selected'].map((name) => ({
+        id: `provider/${name}`,
+        copilotId: 'provider',
+        model: name,
+        label: name,
+        modelType: AiModelTypeEnum.LLM
+      })),
+      defaultPrimaryModelId: 'provider/default'
+    }
+  }
+
+  it('prefills only an eligible primary default and submits the selected App model', async () => {
+    applications.getDetail.mockReturnValue(of(primaryDetail))
+    const component = (await create()).componentInstance
+    expect(component.primaryModelId()).toBe('provider/default')
+    component.primaryModel.set({ copilotId: 'provider', model: 'selected', modelType: AiModelTypeEnum.LLM })
+    applications.initialize.mockReturnValue(of({ appId: 'plugin:app', status: 'initializing' }))
+    await component.initialize()
+    expect(applications.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ primaryModelId: 'provider/selected' })
+    )
+  })
+
+  it.each([undefined, 'provider/unavailable'])(
+    'requires primary selection when the default is %s',
+    async (defaultPrimaryModelId) => {
+      applications.getDetail.mockReturnValue(
+        of({
+          ...primaryDetail,
+          preflight: { ...primaryDetail.preflight, defaultPrimaryModelId }
+        })
+      )
+      const fixture = await create()
+      const component = fixture.componentInstance
+      expect(component.primaryModel()).toBeNull()
+      expect(component.canSubmit()).toBe(false)
+      component.primaryModel.set({ copilotId: 'provider', model: 'unavailable', modelType: AiModelTypeEnum.LLM })
+      expect(component.canSubmit()).toBe(false)
+      await component.initialize()
+      expect(applications.initialize).not.toHaveBeenCalled()
+      component.primaryModel.set({ copilotId: 'provider', model: 'selected', modelType: AiModelTypeEnum.LLM })
+      expect(component.canSubmit()).toBe(true)
+      applications.getDetail.mockReturnValue(of(tenantDetail))
+      scope.key.set('other-organization')
+      fixture.detectChanges()
+      await settle()
+      expect(component.primaryModel()).toBeNull()
+    }
+  )
+
+  it('preserves the original initialization error and setup when recovery refresh fails', async () => {
+    applications.getDetail.mockReturnValueOnce(of(primaryDetail))
+    const component = (await create()).componentInstance
+    component.primaryModel.set({ copilotId: 'provider', model: 'selected', modelType: AiModelTypeEnum.LLM })
+    component.setupOpen.set(true)
+    applications.initialize.mockReturnValue(throwError(() => new Error('Select a primary model')))
+    const refresh = new Subject<PluginApplicationDetail>()
+    applications.getDetail.mockReturnValue(refresh)
+
+    const initialization = component.initialize()
+    await settle()
+    expect(component.loading()).toBe(true)
+    expect(component.canSubmit()).toBe(false)
+    await component.initialize()
+    expect(applications.initialize).toHaveBeenCalledTimes(1)
+    refresh.error(new Error('The API instance is not ready'))
+    await initialization
+
+    expect(mockToastr.error.mock.calls).toEqual([['Select a primary model']])
+    expect(component.detail()).toEqual(primaryDetail)
+    expect(component.primaryModelId()).toBe('provider/selected')
+    expect(component.setupOpen()).toBe(true)
+    expect(component.initializing()).toBe(false)
+    expect(component.loading()).toBe(false)
+    expect(component.canSubmit()).toBe(true)
+  })
+
+  it('refreshes failed initialization status without replacing a still-eligible selection', async () => {
+    applications.getDetail.mockReturnValueOnce(of(primaryDetail))
+    const component = (await create()).componentInstance
+    component.primaryModel.set({ copilotId: 'provider', model: 'selected', modelType: AiModelTypeEnum.LLM })
+    applications.initialize.mockReturnValue(throwError(() => new Error('Template import failed')))
+    applications.getDetail.mockReturnValue(
+      of({ ...primaryDetail, status: { ...primaryDetail.status, status: 'failed' } })
+    )
+    await component.initialize()
+    expect(component.status()).toBe('failed')
+    expect(component.primaryModelId()).toBe('provider/selected')
+    expect(component.initializing()).toBe(false)
+    expect(mockToastr.error.mock.calls).toEqual([['Template import failed']])
+  })
+
+  it('still reports a detail request failure outside initialization recovery', async () => {
+    const component = (await create()).componentInstance
+    applications.getDetail.mockReturnValue(throwError(() => new Error('Details unavailable')))
+    await component.load()
+    expect(component.detail()).toBeNull()
+    expect(mockToastr.error.mock.calls).toEqual([['Details unavailable']])
+  })
 
   it('requires organization settings before initialization and clears them on an organization switch', async () => {
     applications.getDetail.mockReturnValue(of(settingsDetail))
@@ -302,5 +434,169 @@ describe('ApplicationDetail scope transitions', () => {
     await settle()
     expect(fixture.componentInstance.detail()).toEqual(organizationDetail)
     expect(fixture.componentInstance.refreshingToolsets()).toBe(false)
+  })
+
+  describe('mounted organization setup during recovery', () => {
+    const binding: AnalyticsBinding = {
+      id: 'query',
+      source: { kind: 'definition', definitionId: 'source', versionId: 'v1' },
+      providerId: 'analytics',
+      operation: 'query',
+      contractVersion: 1,
+      payload: { query: 'saved' },
+      parameters: [],
+      output: {
+        datasetId: 'result',
+        grain: [],
+        fields: [
+          {
+            id: 'total',
+            sourceField: 'total',
+            label: 'Total',
+            logicalType: 'float64',
+            nullable: false,
+            role: 'measure'
+          }
+        ]
+      }
+    }
+    const setupForm: OrganizationApplicationSetupForm = {
+      settings: {
+        revision: 2,
+        members: { reviewers: ['saved-user'] },
+        approvals: { approval: { userIds: ['saved-user'] } },
+        queries: { report: binding }
+      },
+      users: ['saved-user', 'draft-user'].map((id) => ({ id, label: id })),
+      sources: [
+        {
+          source: binding.source,
+          name: 'Source',
+          providers: [{ id: 'analytics', name: 'Analytics', sourceKinds: ['definition'], operations: [] }]
+        }
+      ]
+    }
+    const setupDetail: PluginApplicationDetail = {
+      ...primaryDetail,
+      status: { ...primaryDetail.status, initializationAccess: 'allowed' },
+      application: {
+        ...primaryDetail.application,
+        config: {
+          ...primaryDetail.application.config,
+          organizationSetup: [
+            { kind: 'members', key: 'reviewers', label: { en_US: 'Reviewers' } },
+            { kind: 'approvers', key: 'approval', label: { en_US: 'Approvers' }, projectRoles: [] },
+            { kind: 'analytics', key: 'report', label: { en_US: 'Report' }, providerId: 'analytics' }
+          ]
+        }
+      }
+    }
+
+    beforeEach(async () => {
+      await TestBed.overrideComponent(ApplicationDetailComponent, {
+        set: {
+          imports: [AppOrganizationSettingsComponent, TestTranslatePipe, TestI18nPipe],
+          schemas: [NO_ERRORS_SCHEMA],
+          template: readFileSync(join(__dirname, 'app-detail.component.html'), 'utf8')
+        }
+      })
+        .overrideComponent(AppOrganizationSettingsComponent, {
+          set: { imports: [], template: '' }
+        })
+        .compileComponents()
+      applications.getDetail.mockReturnValue(of(setupDetail))
+      applications.organizationSettings.mockReturnValue(of(setupForm))
+    })
+
+    async function createSetup() {
+      const fixture = await create()
+      fixture.componentInstance.setupOpen.set(true)
+      fixture.detectChanges()
+      await settle()
+      fixture.detectChanges()
+      const child: AppOrganizationSettingsComponent = fixture.debugElement.query(
+        By.directive(AppOrganizationSettingsComponent)
+      ).componentInstance
+      child.selectMembers('reviewers', ['draft-user'])
+      child.selectApproval('approval', ['user:draft-user'])
+      child.editQuery('report', JSON.stringify({ ...binding, payload: { query: 'unsaved draft' } }))
+      fixture.componentInstance.primaryModel.set({
+        copilotId: 'provider',
+        model: 'selected',
+        modelType: AiModelTypeEnum.LLM
+      })
+      fixture.detectChanges()
+      return { fixture, child }
+    }
+
+    it.each(['success', 'failure'])(
+      'retains the mounted draft when the recovery request ends in %s',
+      async (outcome) => {
+        const { fixture, child } = await createSetup()
+        const component = fixture.componentInstance
+        const draft = component.organizationSettings()
+        expect(draft).toMatchObject({
+          members: { reviewers: ['draft-user'] },
+          queries: { report: { payload: { query: 'unsaved draft' } } }
+        })
+        const refresh = new Subject<PluginApplicationDetail>()
+        applications.initialize.mockReturnValue(throwError(() => new Error('Template import failed')))
+        applications.getDetail.mockReturnValue(refresh)
+
+        const initialization = component.initialize()
+        await settle()
+        fixture.detectChanges()
+        expect(component.loading()).toBe(true)
+        expect(component.canSubmit()).toBe(false)
+        expect(fixture.debugElement.query(By.directive(AppOrganizationSettingsComponent))?.componentInstance).toBe(
+          child
+        )
+        await component.initialize()
+        expect(applications.initialize).toHaveBeenCalledTimes(1)
+
+        if (outcome === 'success') refresh.next({ ...setupDetail, status: { ...setupDetail.status, status: 'failed' } })
+        else refresh.error(new Error('The API instance is not ready'))
+        await initialization
+        fixture.detectChanges()
+        await settle()
+
+        expect(fixture.debugElement.query(By.directive(AppOrganizationSettingsComponent))?.componentInstance).toBe(
+          child
+        )
+        expect(applications.organizationSettings).toHaveBeenCalledTimes(1)
+        expect(component.organizationSettings()).toEqual(draft)
+        expect(child.members()).toEqual({ reviewers: ['draft-user'] })
+        expect(child.approvals().approval.userIds).toEqual(['draft-user'])
+        expect(child.definitions().report).toContain('unsaved draft')
+        expect(component.primaryModelId()).toBe('provider/selected')
+        expect(component.canSubmit()).toBe(true)
+        expect(mockToastr.error.mock.calls).toEqual([['Template import failed']])
+      }
+    )
+
+    it('clears the mounted draft when the organization changes during recovery', async () => {
+      const { fixture } = await createSetup()
+      const refresh = new Subject<PluginApplicationDetail>()
+      const nextScope = new Subject<PluginApplicationDetail>()
+      applications.initialize.mockReturnValue(throwError(() => new Error('Template import failed')))
+      applications.getDetail.mockReturnValueOnce(refresh).mockReturnValue(nextScope)
+      const initialization = fixture.componentInstance.initialize()
+      await settle()
+      fixture.detectChanges()
+
+      scope.key.set('other-organization')
+      fixture.detectChanges()
+      expect(fixture.componentInstance.detail()).toBeNull()
+      expect(fixture.componentInstance.organizationSettings()).toBeNull()
+      expect(fixture.debugElement.query(By.directive(AppOrganizationSettingsComponent))).toBeNull()
+      refresh.next(setupDetail)
+      await initialization
+      nextScope.next(organizationDetail)
+      await settle()
+      fixture.detectChanges()
+      expect(fixture.componentInstance.detail()).toEqual(organizationDetail)
+      expect(fixture.componentInstance.setupOpen()).toBe(false)
+      expect(fixture.componentInstance.organizationSettings()).toBeNull()
+    })
   })
 })

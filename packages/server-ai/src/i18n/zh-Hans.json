@@ -1430,6 +1430,7 @@
         "ArtifactDraftConflict": "ARTIFACT_DRAFT_CONFLICT: 草稿已变化，请重新打开最新修订后再修改或发布。",
         "ArtifactDraftNotFound": "ARTIFACT_DRAFT_NOT_FOUND: 未找到草稿。",
         "ArtifactDraftBaseConflict": "ARTIFACT_DRAFT_BASE_CONFLICT: 正式版本已变化，请核对并合并草稿后再发布。",
+        "ApplicationPrimaryModelRequired": "请为应用选择当前组织可用的主模型。",
         "ApplicationSpeechModelRequired": "请为应用选择当前组织可用的语音转写模型。",
         "ApplicationSpeechModelDraftPending": "助手有未发布草稿，请在 Studio 中配置语音转写模型并发布后重试。",
         "InvalidUserDirectoryQuery": "请提供有效的用户筛选条件和分页参数。",
