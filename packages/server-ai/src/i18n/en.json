@@ -1494,6 +1494,7 @@
         "MembershipStorageInvalid": "Storage capacity must be a positive safe integer in bytes.",
         "application_storage_limit": "Storage is full. Check account usage, ask your administrator to adjust the allowance, or delete unneeded files before retrying.",
         "application_storage_scope_invalid": "File storage scope could not be verified. Please try again later.",
+        "application_skill_sync_conflict": "Project skills could not be synchronized because workspace files were changing. Retry after the file updates finish.",
         "application_temporary_storage_limit": "This operation requires more temporary storage than your account allows. Contact support.",
         "Notification_busy": "Too many notification connections. Retry shortly.",
         "Notification_invalid": "The notification request is invalid.",

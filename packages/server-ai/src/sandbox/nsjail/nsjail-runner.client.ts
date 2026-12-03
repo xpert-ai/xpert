@@ -316,6 +316,14 @@ class NsjailRunnerTimeoutError extends Error {
     }
 }
 
+export function isNsjailWorkspaceSnapshotConflict(error: unknown): boolean {
+    return (
+        error instanceof NsjailRunnerRequestError &&
+        error.status === 409 &&
+        error.code === 'workspace_snapshot_unstable'
+    )
+}
+
 export function isNsjailRuntimeNotFoundError(error: unknown): boolean {
     return (
         error instanceof NsjailRunnerRequestError &&

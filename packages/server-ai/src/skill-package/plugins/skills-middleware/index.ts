@@ -23,6 +23,8 @@ import { SkillPackage } from '../../skill-package.entity'
 import { SkillPackageService } from '../../skill-package.service'
 import { SKILLS_MIDDLEWARE_NAME } from '../../types'
 import { SandboxCopyTreeCommand } from '../../../sandbox'
+import { isNsjailWorkspaceSnapshotConflict } from '../../../sandbox/nsjail/nsjail-runner.client'
+import { platformFailure } from '../../../plugin-resource/app-platform/platform-error'
 import type { WorkspaceBinding } from '../../../shared'
 import { SkillRepositoryIndexService } from '../../../skill-repository/repository-index/skill-repository-index.service'
 import { XpertWorkspaceAccessService, getWorkspaceRoot } from '../../../xpert-workspace'
@@ -767,6 +769,9 @@ export class SkillsMiddleware
                         await Promise.all(records.map((record) => record.promise))
                         const failure = records.find((record) => record.error)?.error
                         if (failure) {
+                            if (isNsjailWorkspaceSnapshotConflict(failure)) {
+                                throw platformFailure('application_skill_sync_conflict', 409)
+                            }
                             throw new Error(
                                 t('server-ai:Error.ProjectSkillProjectionFailed', {
                                     defaultValue: 'Project skills could not be prepared for this run: {{message}}',

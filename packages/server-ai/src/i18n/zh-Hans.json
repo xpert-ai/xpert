@@ -1494,6 +1494,7 @@
         "MembershipStorageInvalid": "存储容量必须为正整数且不能超过安全整数范围。",
         "application_storage_limit": "存储空间已满。请在账号用量页查看容量，联系管理员调整额度，或删除不再需要的文件后重试。",
         "application_storage_scope_invalid": "暂时无法确认文件存储范围，请稍后重试。",
+        "application_skill_sync_conflict": "工作区文件在同步期间持续变化，项目技能同步未完成。请在文件写入结束后重试。",
         "application_temporary_storage_limit": "本操作所需的临时空间超过账号上限，请联系运营人员。",
         "Notification_busy": "通知连接过多，请稍后重试。",
         "Notification_invalid": "通知请求无效。",

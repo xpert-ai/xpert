@@ -34,6 +34,7 @@ import { AIMessage, SystemMessage } from '@langchain/core/messages'
 import { createRuntimeSkillCapabilityId } from '@xpert-ai/contracts'
 import { SkillsMiddleware } from './index'
 import { externalAssistantState } from '../../../shared/agent/external-assistant-state'
+import { NsjailRunnerRequestError } from '../../../sandbox/nsjail/nsjail-runner.client'
 
 describe('SkillsMiddleware Project Content', () => {
     it('exposes the same scope-bound discovery tools in a Project run', async () => {
@@ -272,14 +273,13 @@ describe('SkillsMiddleware Project Content', () => {
         expect(loadSkillMetadata).not.toHaveBeenCalled()
     })
 
-    it('fails before model execution when a Project skill cannot be projected', async () => {
+    async function prepareFailingProjectSkill(copyError: Error) {
         const middleware = new SkillsMiddleware(
             { find: jest.fn().mockResolvedValue([]) } as never,
             { assertCanRun: jest.fn() } as never,
             { ensureInstalledSkillPackage: jest.fn() } as never,
             { findMarketplace: jest.fn() } as never
         )
-        const copyError = new Error('project skill copy failed')
         Reflect.set(middleware, 'commandBus', { execute: jest.fn().mockRejectedValue(copyError) })
         jest.spyOn(
             middleware as unknown as {
@@ -320,8 +320,9 @@ describe('SkillsMiddleware Project Content', () => {
         )
         const handler = jest.fn(async (request) => request)
 
-        await expect(
-            instance.wrapModelCall(
+        return {
+            handler,
+            run: instance.wrapModelCall(
                 {
                     runtime: {
                         configurable: {
@@ -336,7 +337,34 @@ describe('SkillsMiddleware Project Content', () => {
                 } as never,
                 handler
             )
-        ).rejects.toThrow()
+        }
+    }
+
+    it('reports the typed workspace conflict before model execution', async () => {
+        const { run, handler } = await prepareFailingProjectSkill(
+            new NsjailRunnerRequestError(
+                'copy failed: /workspace/private',
+                409,
+                undefined,
+                'workspace_snapshot_unstable'
+            )
+        )
+        await expect(run).rejects.toMatchObject({
+            status: 409,
+            response: { code: 'application_skill_sync_conflict' },
+            message: 'APP_PLATFORM_FAILURE:application_skill_sync_conflict'
+        })
+        expect(handler).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        new Error('workspace_snapshot_unstable'),
+        new NsjailRunnerRequestError('workspace_snapshot_unstable', 409),
+        new NsjailRunnerRequestError('copy failed', 503, undefined, 'workspace_snapshot_unstable')
+    ])('keeps other projection errors on the existing failure path', async (failure) => {
+        const { run, handler } = await prepareFailingProjectSkill(failure)
+        await expect(run).rejects.toThrow()
+        await expect(run).rejects.not.toMatchObject({ response: { code: 'application_skill_sync_conflict' } })
         expect(handler).not.toHaveBeenCalled()
     })
 })

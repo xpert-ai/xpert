@@ -28,6 +28,7 @@ export const platformFailureCodes = [
     'application_concurrency_limit',
     'application_storage_limit',
     'application_storage_scope_invalid',
+    'application_skill_sync_conflict',
     'application_temporary_storage_limit',
     'application_resource_migration_required',
     'application_credit_limit'
@@ -42,6 +43,7 @@ const runtimeFailureCodes: readonly PlatformFailureCode[] = [
     'application_upload_limit',
     'application_storage_limit',
     'application_storage_scope_invalid',
+    'application_skill_sync_conflict',
     'application_temporary_storage_limit',
     'application_primary_model_unavailable',
     'application_model_binding_unavailable',
