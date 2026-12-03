@@ -114,7 +114,7 @@ export class SetupPluginsService {
 					status: 'pending',
 					runtimeRequirements: []
 				}))
-				progress.phase = 'installing'
+				progress.phase = progress.items.length || progress.defaultAgentPlugins ? 'installing' : 'completed'
 				await this.store.save(tenantId, progress)
 			}
 			// The authenticated request context is inherited by this async continuation.
@@ -123,6 +123,7 @@ export class SetupPluginsService {
 				progress: structuredClone(progress),
 				automaticRestart: this.runtime.restartCapability().allowed
 			}
+			if (progress.phase === 'completed') return response
 			handedOff = true
 			void this.run(tenantId, progress)
 				.catch(async (error: unknown) => {
