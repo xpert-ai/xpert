@@ -54,7 +54,14 @@ export class PlatformProvisionerService {
                 tenantId: delivery.tenantId,
                 userId: delivery.userId
             })
-            if (!membership) throw platformFailure('application_trial_unavailable')
+            if (!membership) {
+                const access = await this.memberships.findModelAccess({
+                    tenantId: delivery.tenantId,
+                    organizationId: delivery.organizationId,
+                    userId: delivery.userId
+                })
+                if (!access?.personalPointsOnly) throw platformFailure('application_trial_unavailable')
+            }
             const actor = await this.actors.ensure(delivery)
             const definition = delivery.configuration.definition
             for (const app of appPlatformAppOrder(definition)) {
