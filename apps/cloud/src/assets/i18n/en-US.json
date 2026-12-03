@@ -1284,6 +1284,8 @@
         "StagedTitle": "Staged rollout after approval",
         "DirectAdoptHint": "Once the signature threshold is met, write a new business version. Related resources must adopt it separately; locked results retain their previous version.",
         "DirectHint": "Once the signature threshold is met, write the new version to the business system.",
+        "SeparateHint": "Approval and publication are separate steps. Once all required approvals are complete, an authorized user must publish separately.",
+        "Publish": "Publish approved version",
         "StagedHint": "After approval, create and install a release package, then start shadow observation. Advance canaries through 5%, 25%, and 50%; full activation switches the production version.",
         "Opinion": "Review rationale",
         "Placeholder": "Describe the evidence, scope and reason for this decision.",

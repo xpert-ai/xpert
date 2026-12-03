@@ -122,6 +122,8 @@ export interface EvolutionChangePresentation {
   business?: EvolutionChangeBusinessDetails
   metrics?: EvolutionPresentationMetric[]
   effect?: { status: 'pending' | 'partial' | 'active' | 'unknown'; label: I18nText; description?: I18nText }
+  /** UI action sequencing only; server authorization and publication checks still apply. Absent policy keeps legacy version-write behavior when presentation is available. */
+  publication?: { approvalAction: 'separate' | 'combined'; guidance?: I18nText }
   workbench?: EvolutionWorkbenchLink
   historyWorkbench?: EvolutionWorkbenchLink
 }
