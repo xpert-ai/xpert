@@ -378,6 +378,7 @@
         "BosiSelectionLimit": "最多选择 50 项能力和 50 个连接。",
         "PersonalWorkspaceScopeRequired": "准备个人工作空间需要已登录的用户和已选择的组织。",
         "PersonalWorkspaceOrganizationAccessDenied": "你无法在此组织中准备个人工作空间。",
+        "PluginTemplateQueryInvalid": "插件模板查询参数无效。",
         "TemplateInstallationInvalid": "模板安装请求无效。",
         "TemplateInstallationScope": "请登录并选择可访问的组织。",
         "TemplateInstallationNotFound": "未找到模板安装记录。",
