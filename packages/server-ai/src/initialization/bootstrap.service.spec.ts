@@ -172,13 +172,37 @@ describe('ServerAIBootstrapService', () => {
             getAdminUsers: jest.fn().mockResolvedValue([
                 {
                     id: 'owner-1',
-                    tenantId: 'tenant-1', roleId: 'role', role: { name: 'SUPER_ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+                    tenantId: 'tenant-1',
+                    roleId: 'role',
+                    role: {
+                        name: 'SUPER_ADMIN',
+                        rolePermissions: [
+                            {
+                                permission: AIPermissionsEnum.XPERT_EDIT,
+                                enabled: true,
+                                tenantId: 'tenant-1',
+                                roleId: 'role'
+                            }
+                        ]
+                    }
                 }
             ]),
             findOne: jest.fn().mockResolvedValue({
                 id: 'owner-1',
                 preferredLanguage: 'en_US',
-                tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+                tenantId: 'tenant-1',
+                roleId: 'role',
+                role: {
+                    name: 'ADMIN',
+                    rolePermissions: [
+                        {
+                            permission: AIPermissionsEnum.XPERT_EDIT,
+                            enabled: true,
+                            tenantId: 'tenant-1',
+                            roleId: 'role'
+                        }
+                    ]
+                }
             })
         }
         const userOrganizationService = {
@@ -356,7 +380,14 @@ describe('ServerAIBootstrapService', () => {
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: LanguagesEnum.English,
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         workspaceService.findUserDefaultWorkspace.mockResolvedValue(null)
         workspaceService.create.mockResolvedValue({
@@ -409,6 +440,7 @@ describe('ServerAIBootstrapService', () => {
             status: 'active',
             ownerId: 'owner-1',
             settings: {
+                access: { visibility: 'organization-shared' },
                 system: {
                     kind: 'org-default'
                 }
@@ -710,7 +742,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         workspaceService.findUserDefaultWorkspace.mockResolvedValue(null)
         workspaceService.findOrganizationDefaultWorkspace.mockResolvedValue({
@@ -924,7 +963,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         workspaceService.findUserDefaultWorkspace.mockResolvedValue({
             id: 'workspace-existing',
@@ -953,7 +999,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'TRIAL', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'TRIAL',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         workspaceService.findUserDefaultWorkspace.mockResolvedValue({
             id: 'workspace-existing',
@@ -983,7 +1036,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         workspaceService.findUserDefaultWorkspace.mockResolvedValue({
             id: 'workspace-existing',
@@ -1014,7 +1074,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'owner-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'SUPER_ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'SUPER_ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         workspaceService.findOrganizationDefaultWorkspace.mockResolvedValue({
             id: 'org-workspace-1'
@@ -1045,7 +1112,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         xpertTemplateService.getUserDefaultSkillRefs.mockResolvedValue([
             {
@@ -1103,7 +1177,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         xpertTemplateService.getBootstrapDefaultSkillRefs.mockResolvedValue([
             {
@@ -1142,7 +1223,14 @@ connections: []`
         userService.findOne.mockResolvedValue({
             id: 'member-1',
             preferredLanguage: 'en_US',
-            tenantId: 'tenant-1', roleId: 'role', role: { name: 'ADMIN', rolePermissions: [{ permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }] }
+            tenantId: 'tenant-1',
+            roleId: 'role',
+            role: {
+                name: 'ADMIN',
+                rolePermissions: [
+                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
+                ]
+            }
         })
         xpertTemplateService.getBootstrapDefaultSkillRefs.mockResolvedValue([
             {
