@@ -2,6 +2,8 @@
 
 `assistant:suite:init` creates or updates every role listed in a portable `xpert-assistant-suite@1` profile, including specialists not directly connected to the orchestrator. It uses the existing platform authentication and organization-scoped authoring APIs.
 
+A standalone Assistant uses `roles: []` and `orchestrator.externalRoleKeys: []`. Refreshing a multi-Assistant installation with that profile keeps the existing orchestrator identity, models and environment, disconnects all retired roles, and retains their historical Assistants.
+
 ## Update an installed suite
 
 Keep credentials in the configured environment or Keychain. Keep installation/release receipts outside the repository: they contain deployment-specific resource IDs, but no tokens, credentials or draft content.
