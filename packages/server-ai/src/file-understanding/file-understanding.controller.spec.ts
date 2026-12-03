@@ -33,7 +33,9 @@ describe('FileUnderstandingController restricted assistant access', () => {
         fileAssetAccessService?: { resolve: jest.Mock; assertConversationAccess: jest.Mock }
     }) => {
         const commandBus = overrides?.commandBus ?? { execute: jest.fn().mockResolvedValue({ id: 'file-1' }) }
-        const queryBus = overrides?.queryBus ?? { execute: jest.fn().mockResolvedValue({ id: 'file-1', status: 'ready' }) }
+        const queryBus = overrides?.queryBus ?? {
+            execute: jest.fn().mockResolvedValue({ id: 'file-1', status: 'ready' })
+        }
         const fileAssetAccessService = overrides?.fileAssetAccessService ?? {
             resolve: jest.fn().mockResolvedValue({
                 asset: {
@@ -122,6 +124,7 @@ describe('FileUnderstandingController restricted assistant access', () => {
 
     it.each([
         ['status', (controller: FileUnderstandingController) => controller.getFileStatus('file-1'), 'read'],
+        ['reindex vectors', (controller: FileUnderstandingController) => controller.reindexVectors('file-1'), 'parse'],
         ['retry', (controller: FileUnderstandingController) => controller.retryParse('file-1'), 'parse'],
         ['search', (controller: FileUnderstandingController) => controller.searchFile('file-1', {}), 'read'],
         ['preview', (controller: FileUnderstandingController) => controller.getPreview('file-1'), 'read'],
@@ -138,6 +141,16 @@ describe('FileUnderstandingController restricted assistant access', () => {
             authority: { kind: 'current-owner' },
             operation
         })
+    })
+
+    it('rejects unauthorized vector rebuilds before invoking the command', async () => {
+        const fileAssetAccessService = {
+            resolve: jest.fn().mockRejectedValue(new ForbiddenException()),
+            assertConversationAccess: jest.fn()
+        }
+        const { controller, commandBus } = createController({ fileAssetAccessService })
+        await expect(controller.reindexVectors('file-other')).rejects.toBeInstanceOf(ForbiddenException)
+        expect(commandBus.execute).not.toHaveBeenCalled()
     })
 
     it('authorizes the persisted conversation before listing its files', async () => {

@@ -55,7 +55,8 @@ describe('FileAssetDeletionService', () => {
                         mode === 'denied'
                             ? jest.fn().mockRejectedValue(new ForbiddenException())
                             : jest.fn().mockResolvedValue({ project: { id: 'project-1', tenantId: 'tenant-1' } })
-                }
+                },
+                { run: jest.fn(async (_id, action) => action({ assertActive: jest.fn() })) }
             ]) as FileAssetDeletionService
 
             if (mode === 'wrong-project' || mode === 'denied') {

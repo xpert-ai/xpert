@@ -20,7 +20,7 @@ import {
 } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
-import { DeleteFileAssetCommand, RetryFileParseCommand } from './commands'
+import { DeleteFileAssetCommand, IndexFileChunksCommand, RetryFileParseCommand } from './commands'
 import {
     GetFileParseStatusQuery,
     GetFilePreviewQuery,
@@ -68,6 +68,13 @@ export class FileUnderstandingController {
         return publicFileAsset(await this.commandBus.execute(new RetryFileParseCommand(fileAsset.id)))
     }
 
+    @Post('files/:fileId/vectors/reindex')
+    async reindexVectors(@Param('fileId') fileId: string) {
+        const asset = await this.authorizeFile(fileId, 'parse')
+        const chunks = await this.commandBus.execute(new IndexFileChunksCommand(asset.id, 'vectors-only'))
+        return { fileId: asset.id, chunkCount: chunks.length }
+    }
+
     @Post('files/:fileId/search')
     async searchFile(@Param('fileId') fileId: string, @Body() body: { query?: string; limit?: number }) {
         const fileAsset = await this.authorizeFile(fileId, 'read')
@@ -99,7 +106,9 @@ export class FileUnderstandingController {
         if (getPublicXpertSessionConversationScope()) {
             await assertPublicXpertSessionConversationAccess(conversation, this.queryBus)
         }
-        const files = await this.queryBus.execute<ListConversationFilesQuery, FileAsset[]>(new ListConversationFilesQuery(conversation.id))
+        const files = await this.queryBus.execute<ListConversationFilesQuery, FileAsset[]>(
+            new ListConversationFilesQuery(conversation.id)
+        )
         return files.map(publicFileAsset)
     }
 

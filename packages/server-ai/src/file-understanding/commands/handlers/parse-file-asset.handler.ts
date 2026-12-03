@@ -18,6 +18,7 @@ import {
 } from '../../domain/workspace-file'
 import { FileArtifact, FileAsset, FileChunk } from '../../entities'
 import { FileAssetAccessService } from '../../file-asset-access.service'
+import { FileAssetMutationLocks, type FileAssetMutationLease } from '../../file-asset-mutation-locks'
 import { FileWorkspaceProjectionService } from '../../file-workspace-projection.service'
 import {
     FileUnderstandingVectorIndexError,
@@ -48,17 +49,30 @@ export class ParseFileAssetHandler implements ICommandHandler<ParseFileAssetComm
         private readonly workspaceProjectionService: FileWorkspaceProjectionService,
         private readonly fileAssetAccessService: FileAssetAccessService,
         @Inject(VOLUME_CLIENT)
-        private readonly volumeClient: Pick<VolumeClient, 'resolve'>
+        private readonly volumeClient: Pick<VolumeClient, 'resolve'>,
+        private readonly mutations: FileAssetMutationLocks
     ) {}
 
     async execute(command: ParseFileAssetCommand) {
+        // Authorize before claiming a resource; re-read under the lock before mutating it.
+        await this.fileAssetAccessService.resolve({
+            locator: { fileAssetId: command.fileAssetId },
+            authority: { kind: 'current-owner' },
+            operation: 'parse'
+        })
+        return this.mutations.run(command.fileAssetId, (lease) => this.parse(command, lease))
+    }
+
+    private async parse(command: ParseFileAssetCommand, lease: FileAssetMutationLease) {
         const { asset, storageFile } = await this.fileAssetAccessService.resolve({
             locator: { fileAssetId: command.fileAssetId },
             authority: { kind: 'current-owner' },
             operation: 'parse'
         })
+        await lease.assertActive()
         if (asset.parseMode === 'none') {
             asset.status = 'ready'
+            asset.error = null
             asset.parsedAt = new Date()
             return this.fileAssetRepository.save(asset)
         }
@@ -90,9 +104,10 @@ export class ParseFileAssetHandler implements ICommandHandler<ParseFileAssetComm
             }
             const parser = this.parserRegistry.getParser(source)
             const parsed = await parser.parse(source)
+            await lease.assertActive()
             await this.replaceArtifacts(asset, parsed.artifacts)
             const chunks = await this.commandBus.execute<IndexFileChunksCommand, FileChunk[]>(
-                new IndexFileChunksCommand(asset.id)
+                new IndexFileChunksCommand(asset.id, 'rebuild', lease)
             )
 
             asset.status = parsed.status ?? 'ready'
@@ -109,11 +124,14 @@ export class ParseFileAssetHandler implements ICommandHandler<ParseFileAssetComm
             asset.parsedAt = new Date()
             asset.failedAt = null
             asset.error = null
+            await lease.assertActive()
             const savedAsset = await this.fileAssetRepository.save(asset)
             const projectedAsset = await this.projectParsedPageImages(savedAsset)
             await this.deleteStalePageImages(storageFile?.storageProvider, savedAsset, stalePageImages)
             return projectedAsset ?? savedAsset
         } catch (error) {
+            // An expired owner must not overwrite a newer operation's terminal state.
+            await lease.assertActive()
             this.#logger.warn(
                 `Failed to parse file asset ${command.fileAssetId}: ${error instanceof Error ? error.message : error}`
             )

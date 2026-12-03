@@ -1,8 +1,9 @@
 import { AiProviderRole } from '@xpert-ai/contracts'
-import { CopilotOneByRoleQuery } from '../copilot'
+import { ResolveDefaultModelQuery } from '../copilot'
 import { CopilotModelGetEmbeddingsQuery } from '../copilot-model'
 import { createEmbeddingFingerprint } from '../knowledgebase/embedding/embedding-state'
 import { RagCreateVStoreCommand } from '../rag-vstore'
+import { platformFailure } from '../plugin-resource/app-platform/platform-error'
 import { FileAsset, FileChunk } from './entities'
 import { FileUnderstandingVectorService } from './file-understanding-vector.service'
 
@@ -15,7 +16,7 @@ function createService(options?: { addDocuments?: jest.Mock }) {
     const fileEmbeddingRepository = {
         find: jest.fn().mockResolvedValue([]),
         create: jest.fn((entity) => entity),
-        save: jest.fn(async (entities) => entities)
+        upsert: jest.fn().mockResolvedValue({})
     }
     const commandBus = {
         execute: jest.fn(async (command) => {
@@ -47,7 +48,7 @@ function createService(options?: { addDocuments?: jest.Mock }) {
     }
     const queryBus = {
         execute: jest.fn(async (query) => {
-            if (query instanceof CopilotOneByRoleQuery) {
+            if (query instanceof ResolveDefaultModelQuery) {
                 return copilot
             }
             if (query instanceof CopilotModelGetEmbeddingsQuery) {
@@ -111,6 +112,94 @@ function expectedFingerprint() {
 }
 
 describe('FileUnderstandingVectorService', () => {
+    it('does not attribute host model-resolution failures to the provider', async () => {
+        const f = createService()
+        f.queryBus.execute.mockRejectedValueOnce(Object.assign(new Error('permission denied'), { status: 401 }))
+        await expect(f.service.searchChunkIds(asset({ parseMode: 'deep' }), 'query', 3)).rejects.toMatchObject({
+            code: 'file_understanding_vector_index_failed'
+        })
+        f.queryBus.execute.mockResolvedValueOnce(null)
+        await expect(f.service.searchChunkIds(asset({ parseMode: 'deep' }), 'query', 3)).rejects.toMatchObject({
+            code: 'file_understanding_embedding_unavailable'
+        })
+    })
+    it('classifies authentication only when an actual embedding call rejects', async () => {
+        const f = createService()
+        f.embeddings.embedDocuments.mockRejectedValueOnce(Object.assign(new Error('secret'), { status: 401 }))
+        f.vectorStore.addDocuments.mockImplementation(async (documents) => {
+            const call = f.commandBus.execute.mock.calls.at(-1)[0] as RagCreateVStoreCommand
+            await call.embeddings.embedDocuments(
+                documents.map((document: { pageContent: string }) => document.pageContent)
+            )
+        })
+        await expect(f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])).rejects.toMatchObject({
+            code: 'file_understanding_embedding_provider_failed',
+            message: expect.stringContaining('FILE_EMBEDDING_PROVIDER:credentials:')
+        })
+        expect(f.fileEmbeddingRepository.upsert).not.toHaveBeenCalled()
+    })
+
+    it('classifies the dimension probe at its provider invocation boundary', async () => {
+        const f = createService()
+        f.copilot.copilotModel.options.dimensions = 0
+        f.embeddings.embedQuery.mockRejectedValueOnce(Object.assign(new Error('secret'), { status: 429 }))
+        await expect(f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])).rejects.toMatchObject({
+            code: 'file_understanding_embedding_provider_failed',
+            message: expect.stringContaining('FILE_EMBEDDING_PROVIDER:rate_limit:')
+        })
+        expect(f.fileEmbeddingRepository.upsert).not.toHaveBeenCalled()
+    })
+
+    it.each(['create-store', 'read-metadata', 'write-metadata', 'write-vectors'] as const)(
+        'does not classify %s failures as provider authentication failures',
+        async (stage) => {
+            const f = createService()
+            const failure = Object.assign(new Error('permission denied for table file_embedding'), { status: 403 })
+            if (stage === 'create-store') f.commandBus.execute.mockRejectedValueOnce(failure)
+            if (stage === 'read-metadata') f.fileEmbeddingRepository.find.mockRejectedValueOnce(failure)
+            if (stage === 'write-metadata') f.fileEmbeddingRepository.upsert.mockRejectedValueOnce(failure)
+            if (stage === 'write-vectors') f.vectorStore.addDocuments.mockRejectedValueOnce(failure)
+            await expect(f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])).rejects.toMatchObject(
+                {
+                    code: 'file_understanding_vector_index_failed'
+                }
+            )
+        }
+    )
+
+    it.each(['model', 'store'] as const)('separates search failures from the %s boundary', async (source) => {
+        const f = createService()
+        const indexed = await f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])
+        f.fileEmbeddingRepository.find.mockResolvedValue(indexed)
+        const failure = Object.assign(new Error('private endpoint'), { status: 403 })
+        if (source === 'store') f.vectorStore.similaritySearchWithScore.mockRejectedValueOnce(failure)
+        else {
+            f.embeddings.embedQuery.mockRejectedValueOnce(failure)
+            f.vectorStore.similaritySearchWithScore.mockImplementation(async (query) => {
+                const call = f.commandBus.execute.mock.calls.at(-1)[0] as RagCreateVStoreCommand
+                await call.embeddings.embedQuery(query)
+                return []
+            })
+        }
+        await expect(f.service.searchChunkIds(asset({ parseMode: 'deep' }), 'query', 3)).rejects.toMatchObject({
+            code:
+                source === 'model'
+                    ? 'file_understanding_embedding_provider_failed'
+                    : 'file_understanding_vector_index_failed'
+        })
+    })
+
+    it('preserves an explicit platform quota error from model execution', async () => {
+        const f = createService()
+        const failure = platformFailure('application_credit_limit', 429)
+        f.embeddings.embedDocuments.mockRejectedValueOnce(failure)
+        f.vectorStore.addDocuments.mockImplementation(async () => {
+            const call = f.commandBus.execute.mock.calls.at(-1)[0] as RagCreateVStoreCommand
+            await call.embeddings.embedDocuments(['content'])
+        })
+        await expect(f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])).rejects.toBe(failure)
+    })
+
     it('uses xpert and embedding fingerprint for the collection when xpertId exists', async () => {
         const { service, commandBus, queryBus, fileEmbeddingRepository, embeddings } = createService()
 
@@ -120,7 +209,7 @@ describe('FileUnderstandingVectorService', () => {
 
         const collectionName = (commandBus.execute.mock.calls[0][0] as RagCreateVStoreCommand).config.collectionName
         expect(collectionName).toBe(`file-understanding:xpert:xpert-1:${expectedFingerprint()}`)
-        expect(fileEmbeddingRepository.save.mock.calls[0][0][0].metadata).toMatchObject({
+        expect(fileEmbeddingRepository.upsert.mock.calls[0][0][0].metadata).toMatchObject({
             collectionName,
             collectionScope: { type: 'xpert', id: 'xpert-1' },
             fingerprint: expectedFingerprint(),
@@ -153,7 +242,7 @@ describe('FileUnderstandingVectorService', () => {
         })
 
         await expect(service.indexChunks(asset({ xpertId: 'xpert-1' }), [chunk('chunk-1')])).resolves.toEqual([])
-        expect(fileEmbeddingRepository.save).not.toHaveBeenCalled()
+        expect(fileEmbeddingRepository.upsert).not.toHaveBeenCalled()
     })
 
     it('bounds embedding requests by aggregate document size and validates the vectors', async () => {
@@ -179,4 +268,37 @@ describe('FileUnderstandingVectorService', () => {
             'Embedding model returned a zero vector'
         )
     })
+})
+
+it('reuses only the current collection metadata identity when rebuilding vectors', async () => {
+    const { service, fileEmbeddingRepository } = createService()
+    const result = await service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])
+    fileEmbeddingRepository.find.mockResolvedValue([
+        { ...result[0], id: 'current-index' },
+        { ...result[0], id: 'old-model-index', metadata: { collectionName: 'previous-model' } }
+    ])
+    const repeated = await service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])
+    expect(repeated[0]).toMatchObject({ id: 'current-index', chunkId: 'chunk-1' })
+})
+
+it('keeps logical citations stable but isolates physical vector ids across models and repeated migrations', async () => {
+    const f = createService()
+    const physical = new Map<string, string>()
+    f.vectorStore.addDocuments.mockImplementation(async (_documents, { ids }) => {
+        const name = (f.commandBus.execute.mock.calls.at(-1)[0] as RagCreateVStoreCommand).config.collectionName
+        for (const id of ids) {
+            if (physical.has(id) && physical.get(id) !== name) throw Error('cross-collection collision')
+            physical.set(id, name)
+        }
+    })
+    const original = await f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])
+    f.fileEmbeddingRepository.find.mockResolvedValue(original)
+    f.copilot.copilotModel.model = 'replacement-model'
+    const migrated = await f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])
+    expect(migrated[0].chunkId).toBe(original[0].chunkId)
+    expect(migrated[0].vectorId).not.toBe(original[0].vectorId)
+    f.fileEmbeddingRepository.find.mockResolvedValue([...original, ...migrated])
+    const repeated = await f.service.indexChunks(asset({ parseMode: 'deep' }), [chunk('chunk-1')])
+    expect(repeated[0].vectorId).toBe(migrated[0].vectorId)
+    expect(physical.size).toBe(2)
 })
