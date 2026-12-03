@@ -33,7 +33,7 @@ export async function build(root = resolve(dirname(fileURLToPath(import.meta.url
       '-t',
       'build',
       '-p',
-      'api,cli-model-profiles,vlm-default,draft,github-integration,execution-observability,coding-project',
+      'api,cli-model-profiles,vlm-default,draft,github-integration,execution-observability,coding-project,skill-engineering',
       '--parallel=2',
       '--outputStyle=static'
     ],

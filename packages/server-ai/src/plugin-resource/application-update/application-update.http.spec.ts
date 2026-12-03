@@ -47,10 +47,21 @@ describe('application update HTTP boundary', () => {
         { installationScope: ['personal'] },
         { resume: 'false' },
         { operationId: 'bad' },
-        { templates: [] }
+        { templates: [] },
+        { standaloneBindings: [{ key: 'daily', xpertId: 'not-a-uuid' }] },
+        { standaloneBindings: [{ key: 'daily', xpertId: input.operationId, workspaceId: 'foreign' }] },
+        { standaloneBindings: [{ key: 'daily', xpertId: input.operationId }], resume: true }
     ])('rejects malformed input or injected scope', async (extra) => {
         expect((await request({ ...input, ...extra })).status).toBe(400)
         expect(service.updateApplication).not.toHaveBeenCalled()
+    })
+    it('accepts explicit standalone identity selections without client workspace authority', async () => {
+        const standaloneBindings = [{ key: 'daily', xpertId: input.operationId }]
+        expect((await request({ ...input, standaloneBindings })).status).toBe(201)
+        expect(service.updateApplication).toHaveBeenCalledWith({ ...input, standaloneBindings, resume: false })
+        expect(
+            (await request({ ...input, standaloneBindings: [...standaloneBindings, ...standaloneBindings] })).status
+        ).toBe(400)
     })
     it('validates progress queries and preserves authorization errors', async () => {
         expect(

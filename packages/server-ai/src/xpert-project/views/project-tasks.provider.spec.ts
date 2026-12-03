@@ -1,5 +1,5 @@
 import { CommandBus } from '@nestjs/cqrs'
-import { ResolveProjectTaskExecutionCommand } from '../commands/index'
+import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecutionCommand } from '../commands/index'
 import { ProjectPipelineOperationActionsService } from '../pipeline/operation-actions/operation-actions.service'
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
 import { Test } from '@nestjs/testing'
@@ -251,4 +251,50 @@ it('pins Pipeline graph and analytics reads to the resolved host scope and rejec
     ).rejects.toThrow()
     expect(pipelines.graph).not.toHaveBeenCalled()
     expect(analytics.read).not.toHaveBeenCalled()
+})
+
+it('configures responsibilities through the same scoped command from Project and Assistant hosts', async () => {
+    const { provider, commands } = await fixture()
+    const input = {
+        instanceId: '99999999-9999-4999-8999-999999999999',
+        roundId: '88888888-8888-4888-8888-888888888888',
+        requestId: '77777777-7777-4777-8777-777777777777',
+        key: 'review',
+        expectedRevision: '2',
+        mode: 'inherit' as const,
+        userIds: [],
+        reason: 'Restore eligible reviewers'
+    }
+    commands.execute.mockResolvedValue({ accepted: true })
+    for (const host of [project, agent]) {
+        const result = await provider.executeViewAction(host, 'timeline', 'pipeline-participant-configure', { input })
+        expect(result).toEqual({ success: true, data: { accepted: true } })
+        expect(commands.execute).toHaveBeenLastCalledWith(
+            new ConfigureProjectPipelineParticipantCommand(
+                { projectId: 'p', actor: { tenantId: 't', organizationId: 'o', userId: 'u' } },
+                input
+            )
+        )
+    }
+    commands.execute.mockClear()
+    for (const field of ['projectId', 'tenantId', 'organizationId', 'actor', 'scope']) {
+        await expect(
+            provider.executeViewAction(agent, 'timeline', 'pipeline-participant-configure', {
+                input: { ...input, [field]: 'forged' }
+            })
+        ).rejects.toThrow()
+    }
+    await expect(
+        provider.executeViewAction(
+            { ...agent, runtimeScope: undefined },
+            'timeline',
+            'pipeline-participant-configure',
+            { input }
+        )
+    ).rejects.toThrow()
+    expect(commands.execute).not.toHaveBeenCalled()
+    commands.execute.mockRejectedValue(new Error('read-only'))
+    await expect(
+        provider.executeViewAction(agent, 'timeline', 'pipeline-participant-configure', { input })
+    ).rejects.toThrow('read-only')
 })

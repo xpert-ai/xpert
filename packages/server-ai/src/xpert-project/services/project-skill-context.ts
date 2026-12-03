@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { z } from 'zod/v3'
-import type { TXpertProjectSkills } from '@xpert-ai/contracts'
+import { type TXpertProjectSkills } from '@xpert-ai/contracts'
 import { VolumeHandle } from '../../shared/volume'
 import { ProjectContentIntegrityError } from '../../shared/volume/project-content-integrity'
 import { normalizeProjectSkillId } from '../../shared/volume/project-skill-manifest'
@@ -11,7 +11,7 @@ import { withWorkspaceLock } from '../../shared/volume/workspace-storage-lock'
 export type ProjectSkillContextReceipt = { path: string; sha256: string }
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
-const fileSchema = z.object({ path: z.string(), sha256: digest })
+const fileSchema = z.object({ path: z.string(), sha256: digest, executable: z.boolean().optional() })
 const contextSchema = z.object({
     version: z.literal(1),
     projectId: z.string(),
@@ -40,7 +40,7 @@ export async function prepareProjectSkillContext(
             const manifestPath = `${root}/context.json`
             let count = 0,
                 bytes = 0
-            const read = async (path: string) => {
+            const snapshot = async (path: string) => {
                 const opened = await VolumeHandle.openFileSnapshot(volume.serverRoot, path, { followSymlink: false })
                 try {
                     bytes += opened.fileStat.size
@@ -48,11 +48,15 @@ export async function prepareProjectSkillContext(
                         throw new ProjectContentIntegrityError(path, 'invalid_skill_file')
                     if (++count > 10001 || opened.fileStat.size > 10 * 1024 * 1024 || bytes > 128 * 1024 * 1024)
                         throw new ProjectContentIntegrityError(path, 'skill_context_limit')
-                    return await opened.fileHandle.readFile()
+                    return {
+                        content: await opened.fileHandle.readFile(),
+                        executable: Boolean(opened.fileStat.mode & 0o111)
+                    }
                 } finally {
                     await opened.fileHandle.close()
                 }
             }
+            const read = async (path: string) => (await snapshot(path)).content
             // Replayed starts retain and verify the completed copy, even after its source is removed.
             let existing: Buffer | undefined
             try {
@@ -65,10 +69,12 @@ export async function prepareProjectSkillContext(
                 if (context.projectId !== projectId || context.invocationId !== invocationId)
                     throw new ProjectContentIntegrityError(manifestPath, 'context_identity')
                 for (const file of [context.instructions, ...context.skills.flatMap((skill) => skill.files)]) {
+                    if (!file.path.startsWith(`${root}/`) || file.path.split('/').includes('..'))
+                        throw new ProjectContentIntegrityError(file.path, 'context_changed')
+                    const copied = await snapshot(file.path)
                     if (
-                        !file.path.startsWith(`${root}/`) ||
-                        file.path.split('/').includes('..') ||
-                        hash(await read(file.path)) !== file.sha256
+                        hash(copied.content) !== file.sha256 ||
+                        (file.executable !== undefined && copied.executable !== file.executable)
                     )
                         throw new ProjectContentIntegrityError(file.path, 'context_changed')
                 }
@@ -105,11 +111,19 @@ export async function prepareProjectSkillContext(
                         to = `${target}/${entry.name}`
                     if (entry.isDirectory()) files.push(...(await copyTree(from, to)))
                     else {
-                        const content = await read(from),
-                            sha256 = hash(content)
+                        const { content, executable } = await snapshot(from)
+                        const sha256 = hash(content)
                         await volume.writeFile(to, content)
-                        sources.push({ path: from, sha256 })
-                        files.push({ path: to, sha256 })
+                        const targetFile = await VolumeHandle.openFileSnapshot(volume.serverRoot, to, {
+                            followSymlink: false
+                        })
+                        try {
+                            await targetFile.fileHandle.chmod(executable ? 0o755 : 0o644)
+                        } finally {
+                            await targetFile.fileHandle.close()
+                        }
+                        sources.push({ path: from, sha256, executable })
+                        files.push({ path: to, sha256, executable })
                     }
                 }
                 return files
@@ -118,11 +132,12 @@ export async function prepareProjectSkillContext(
             sources.push({ path: 'project.md', sha256: hash(instructions) })
             await volume.writeFile(`${root}/project.md`, instructions)
             const skills = []
-            for (const skill of installed.items.filter((item) => item.enabled)) {
+            for (const skill of installed.items.filter((item) => item.enabled && item.source !== 'managed')) {
+                // Managed skills are resolved from the current workarea by the skills middleware.
                 const source = `skills/${normalizeProjectSkillId(skill.id)}`
                 if (skill.path !== `${source}/SKILL.md`)
                     throw new ProjectContentIntegrityError(skill.path, 'invalid_skill_path')
-                const target = `${root}/${source}`
+                const target = `${root}/skills/${normalizeProjectSkillId(skill.id)}`
                 const files = await copyTree(source, target)
                 const entry = files.find((file) => file.path === `${target}/SKILL.md`)
                 if (!entry) throw new ProjectContentIntegrityError(skill.path, 'missing_skill_file')
@@ -140,7 +155,11 @@ export async function prepareProjectSkillContext(
                     throw new ProjectContentIntegrityError(directory.path, 'source_changed')
             }
             for (const file of sources) {
-                if (hash(await read(file.path)) !== file.sha256)
+                const current = await snapshot(file.path)
+                if (
+                    hash(current.content) !== file.sha256 ||
+                    (file.executable !== undefined && current.executable !== file.executable)
+                )
                     throw new ProjectContentIntegrityError(file.path, 'source_changed')
             }
             const manifest = JSON.stringify(

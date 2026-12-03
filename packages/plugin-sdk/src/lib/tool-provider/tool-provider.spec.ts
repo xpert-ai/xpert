@@ -1,16 +1,28 @@
 import { DefaultRuntimeCapabilityRegistry } from '../core/runtime-capability'
 import type { XpertBusinessToolContext } from './types'
 import { z } from 'zod/v3'
-import { Reflector } from '@nestjs/core'
+import { DiscoveryModule, Reflector } from '@nestjs/core'
+import { Test } from '@nestjs/testing'
 import { DecoratedAgentMiddlewareStrategy, DecoratedToolsetStrategy } from './adapters'
 import { XpertTool, XpertToolProvider } from './decorators'
 import { describeXpertToolProvider } from './descriptor'
 import { parseDecoratedToolResult } from './tool-result'
 import { prepareToolResult } from './prepared-result'
 import { XpertToolProviderRegistry } from './registry'
+import { XpertToolProviderCoordinator } from './coordinator'
+import { AgentMiddlewareRegistry } from '../agent/middleware/strategy.registry'
+import { ToolsetRegistry } from '../toolset/strategy.registry'
+import { StrategyBus } from '../core/strategy-bus'
 import type { IAgentMiddlewareContext } from '../agent/middleware/strategy.interface'
+import type { AgentMiddlewareTemplatePolicy } from '../agent/middleware/template'
 import type { ToolExecutionContext } from '../toolset/tool-execution-context'
 
+const templateOptions = z.object({ mode: z.enum(['read', 'write']) }).strict()
+const exampleTemplatePolicy: AgentMiddlewareTemplatePolicy = {
+  kind: 'options',
+  exportOptions: (value) => templateOptions.parse(value),
+  importOptions: (value) => templateOptions.parse(value)
+}
 const inputSchema = z.object({ value: z.string() }).strict()
 const outputSchema = z.object({ value: z.string(), surface: z.enum(['middleware', 'mcp']) }).strict()
 const mcp = {
@@ -33,7 +45,7 @@ const dashboardApp = {
   apps: [dashboardApp],
   defaultMiddleware: 'default_group',
   middlewares: [
-    { provider: 'default_group', meta: middlewareMeta('default_group') },
+    { provider: 'default_group', meta: middlewareMeta('default_group'), template: exampleTemplatePolicy },
     { provider: 'alternate_group', meta: middlewareMeta('alternate_group') }
   ]
 })
@@ -91,6 +103,33 @@ class DecoratedTestProvider {
 }
 
 describe('decorated business Tool adapters', () => {
+  it('registers template metadata separately from generated runtime adapters', async () => {
+    const module = await Test.createTestingModule({
+      imports: [DiscoveryModule],
+      providers: [
+        DecoratedTestProvider,
+        StrategyBus,
+        AgentMiddlewareRegistry,
+        ToolsetRegistry,
+        XpertToolProviderRegistry,
+        XpertToolProviderCoordinator
+      ]
+    }).compile()
+    try {
+      await module.init()
+      const registry = module.get(AgentMiddlewareRegistry)
+      const definition = registry.findDefinition('default_group')
+      expect(definition?.template).toBe(exampleTemplatePolicy)
+      expect(registry.findDefinition('alternate_group')?.template).toBeUndefined()
+      expect(registry.get('default_group')).not.toHaveProperty('template')
+      const policy = definition?.template
+      if (policy?.kind !== 'options') throw new Error('Expected options policy')
+      expect(policy.exportOptions({ mode: 'read' })).toEqual({ mode: 'read' })
+      expect(() => policy.importOptions({ token: 'private' })).toThrow()
+    } finally {
+      await module.close()
+    }
+  })
   it('delegates configuration validation to the provider and awaits asynchronous rejection', async () => {
     class ValidatingProvider extends DecoratedTestProvider {
       readonly validateConfig = jest.fn(async (values: unknown) => {

@@ -6,6 +6,8 @@ This directory contains the Mintlify site. With the `mint` CLI available on `PAT
 corepack pnpm start:docs
 ```
 
+For development-client connection failures during Xpert acceptance, use the Codex browser and executor proxy guide in [English](./en/guides/codex-browser-proxy-troubleshooting.mdx) or [中文](./zh-Hans/guides/codex-browser-proxy-troubleshooting.mdx). Keep both versions aligned; personal configuration and local acceptance logs remain outside the guide.
+
 ## Language navigation
 
 Configure languages centrally in `docs.json` under `navigation.languages`. Keep each directory and URL prefix identical to its language identifier, including case: `en` and `zh-Hans`.
@@ -81,6 +83,16 @@ batches, local machine context or future proposals into the current feature page
 The separate product-docs repository maintains task-oriented instructions under
 `{language}/ai/live-dashboard/`, in the standalone AI → Live Dashboard (实时看板)
 section, and maintains its navigation order configuration.
+
+## Skill Engineering functional documentation
+
+Maintain matching `en/guides/skill-engineering/` and `zh-Hans/guides/skill-engineering/` routes:
+
+- [User workflow](./en/guides/skill-engineering/overview.mdx) / [使用流程](./zh-Hans/guides/skill-engineering/overview.mdx): Assistant setup, feedback, maintenance, delivery, adoption and confirmation.
+- [Configuration and extension](./en/guides/skill-engineering/configuration-and-extension.mdx) / [配置与扩展](./zh-Hans/guides/skill-engineering/configuration-and-extension.mdx): runtime packages, GitHub/Gitea source providers, template portability and authorization boundaries.
+- [Acceptance and operations](./en/guides/skill-engineering/acceptance.mdx) / [验收与运维](./zh-Hans/guides/skill-engineering/acceptance.mdx): synthetic scenarios, deployment checks and evidence requirements.
+
+These pages consolidate the implemented behavior from the skill scenario and Git provider plans. Keep local plans, prototype screenshots and dated acceptance evidence separate. First-time adoption, runtime availability and business verification remain explicit; documentation conversion does not establish deployment acceptance or implement deferred rollout policies.
 
 ## Project Pipeline functional documentation
 

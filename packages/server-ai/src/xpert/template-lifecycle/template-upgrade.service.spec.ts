@@ -1,3 +1,4 @@
+import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
 import { Test } from '@nestjs/testing'
 import { CommandBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
@@ -34,6 +35,7 @@ describe('template upgrade durable workflow', () => {
         xperts = { saveDraft: jest.fn() },
         templates = { getTemplateDetail: jest.fn() }
     const commands = { execute: jest.fn() }
+    const middleware = { findDefinition: jest.fn() }
     const repository = { findOne: jest.fn(), create: jest.fn(), save: jest.fn() }
     const database = { getRepository: () => repository, transaction: async (run) => run({ query: jest.fn() }) }
     beforeAll(async () => {
@@ -41,6 +43,7 @@ describe('template upgrade durable workflow', () => {
             providers: [
                 TemplateUpgradeService,
                 { provide: TemplateAuthoring, useValue: authoring },
+                { provide: AgentMiddlewareRegistry, useValue: middleware },
                 { provide: DataSource, useValue: database },
                 { provide: XpertService, useValue: xperts },
                 { provide: XpertTemplateService, useValue: templates },
@@ -51,6 +54,7 @@ describe('template upgrade durable workflow', () => {
     })
     beforeEach(() => {
         jest.clearAllMocks()
+        middleware.findDefinition.mockReset()
         row = null
         revision = 'initial'
         publishFailure = false
@@ -145,6 +149,33 @@ describe('template upgrade durable workflow', () => {
         const calls = commands.execute.mock.calls.length
         expect((await service.resume('assistant', operation.id)).state).toBe('published')
         expect(commands.execute).toHaveBeenCalledTimes(calls)
+    })
+    it('rechecks provider portability before resuming a saved upgrade and leaves the draft untouched when unavailable', async () => {
+        const incoming = content()
+        incoming.runtime.middleware.push({
+            key: 'tools',
+            provider: 'ExternalTools',
+            required: true,
+            tools: {},
+            options: {}
+        })
+        incoming.runtime.connections.push({ from: 'primary', to: 'tools', type: 'workflow', required: true })
+        templates.getTemplateDetail.mockResolvedValue({
+            ...(await templates.getTemplateDetail()),
+            export_data: JSON.stringify(portableDraft(incoming))
+        })
+        middleware.findDefinition.mockReturnValue({ provider: 'ExternalTools' })
+        const operation = await service.apply('assistant', LanguagesEnum.English, {
+            ...(await input()),
+            choices: { runtime: 'replace' }
+        })
+        middleware.findDefinition.mockReturnValue(undefined)
+        xperts.saveDraft.mockClear()
+        commands.execute.mockClear()
+        await expect(service.resume('assistant', operation.id)).rejects.toMatchObject({ status: 400 })
+        expect(xperts.saveDraft).not.toHaveBeenCalled()
+        expect(commands.execute).not.toHaveBeenCalled()
+        expect(row.state).toBe('failed')
     })
     it('refuses recovery after a later local edit without overwriting it', async () => {
         const operation = await service.apply('assistant', LanguagesEnum.English, await input())

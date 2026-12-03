@@ -15,7 +15,11 @@ import {
 } from '@xpert-ai/contracts'
 import { ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
-import { changeTitle, changeWorkbenchLink } from '../shared/evolution-change-presentation'
+import {
+  changeTitle,
+  changeWorkbenchLink,
+  combinesApprovalAndPublication
+} from '../shared/evolution-change-presentation'
 import { changeDetailPresentation } from './change-detail-presentation'
 
 @Component({
@@ -76,13 +80,14 @@ export class EvolutionChangePanelComponent {
       this.change().evaluation?.passed === true &&
       this.change().status === 'pending_approval'
   )
-  readonly combinedPublication = computed(() => this.change().strategy.definition.publication.mode === 'version_write')
+  readonly directPublication = computed(() => this.change().strategy.definition.publication.mode === 'version_write')
+  readonly combinedPublication = computed(() => combinesApprovalAndPublication(this.change()))
   readonly canPublish = computed(
     () =>
       !this.readOnly() &&
       this.canManage() &&
       this.change().evaluation?.passed === true &&
-      (this.change().status === 'approved' || (this.combinedPublication() && this.change().status === 'publishing'))
+      (this.change().status === 'approved' || (this.directPublication() && this.change().status === 'publishing'))
   )
   constructor() {
     let selectedId: string | undefined
@@ -103,7 +108,7 @@ export class EvolutionChangePanelComponent {
   }
   publish() {
     if (this.busy() || !this.canPublish()) return
-    if (this.combinedPublication()) return this.facade.publishApprovedChange(this.change())
+    if (this.directPublication()) return this.facade.publishApprovedChange(this.change())
     return this.facade.packageRelease(this.change())
   }
 }

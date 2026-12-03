@@ -24,6 +24,11 @@ import { AssistantBindingXpertDTO } from './dto/assistant-binding-xpert.dto'
 export class AssistantBindingController {
     constructor(private readonly service: AssistantBindingService) {}
 
+    private assertPersonalOrAuthoringScope(scope: AssistantBindingScope) {
+        if (scope !== AssistantBindingScope.USER && !RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT))
+            throw new ForbiddenException(t('server-ai:Error.ApplicationAuthoringDenied'))
+    }
+
     @Get()
     async getScopedBindings(@Query('scope') scope: AssistantBindingScope = AssistantBindingScope.ORGANIZATION) {
         return this.service.getScopedBindings(scope)
@@ -57,6 +62,7 @@ export class AssistantBindingController {
     }
 
     @Get(':code/preference')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async getBindingPreference(
         @Param('code') code: AssistantCode,
         @Query('scope') scope: AssistantBindingScope = AssistantBindingScope.USER
@@ -65,19 +71,24 @@ export class AssistantBindingController {
     }
 
     @Get(':code')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async getBinding(
         @Param('code') code: AssistantCode,
         @Query('scope') scope: AssistantBindingScope = AssistantBindingScope.ORGANIZATION
     ) {
+        this.assertPersonalOrAuthoringScope(scope)
         return this.service.getBinding(code, scope)
     }
 
     @Post()
+    @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async upsertBinding(@Body() input: IAssistantBindingUpsertInput) {
+        this.assertPersonalOrAuthoringScope(input.scope)
         return this.service.upsertBinding(input)
     }
 
     @Post(':code/preference')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async upsertBindingPreference(
         @Param('code') code: AssistantCode,
         @Body() input: IAssistantBindingUserPreferenceUpsertInput
@@ -86,10 +97,12 @@ export class AssistantBindingController {
     }
 
     @Delete(':code')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async deleteBinding(
         @Param('code') code: AssistantCode,
         @Query('scope') scope: AssistantBindingScope = AssistantBindingScope.ORGANIZATION
     ) {
+        this.assertPersonalOrAuthoringScope(scope)
         return this.service.deleteBinding(code, scope)
     }
 }

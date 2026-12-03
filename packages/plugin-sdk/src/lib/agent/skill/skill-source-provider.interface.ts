@@ -1,29 +1,33 @@
 import { ISkillRepository, ISkillRepositoryIndex, TSkillSourceMeta } from '@xpert-ai/contracts'
+import type { ISkillSourceVersionControl } from './skill-source-version-control.interface'
 
 export interface ISkillSourceProvider {
-	type: string
+  type: string
 
-	meta: TSkillSourceMeta
+  meta: TSkillSourceMeta
 
-	/**
-	 * Whether the provider can handle a given source type
-	 */
-	canHandle(sourceType: string): boolean
+  /** Optional governed editing support; sources without it retain discovery/install behavior. */
+  readonly versionControl?: ISkillSourceVersionControl
 
-	/**
-	 * List skill index entries from a source
-	 */
-	listSkills(config: ISkillRepository): Promise<ISkillRepositoryIndex[]>
+  /**
+   * Whether the provider can handle a given source type
+   */
+  canHandle(sourceType: string): boolean
 
-	/**
-	 * Fetch a concrete skill package into a temporary directory
-	 */
-	installSkillPackage(index: ISkillRepositoryIndex, installDir: string): Promise<string>
+  /**
+   * List skill index entries from a source
+   */
+  listSkills(config: ISkillRepository): Promise<ISkillRepositoryIndex[]>
 
-	/**
-	 * Uninstall a skill package from a given path.
-	 *
-	 * @param path
-	 */
-	uninstallSkillPackage(path: string): Promise<void>
+  /**
+   * Fetch a concrete skill package into a temporary directory
+   */
+  installSkillPackage(index: ISkillRepositoryIndex, installDir: string): Promise<string>
+
+  /**
+   * Uninstall a skill package from a given path.
+   *
+   * @param path
+   */
+  uninstallSkillPackage(path: string): Promise<void>
 }

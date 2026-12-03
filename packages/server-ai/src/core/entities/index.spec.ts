@@ -3,6 +3,7 @@ import { coreEntities } from '@xpert-ai/server-core'
 import { DataSource } from 'typeorm'
 import { XpertProjectInvitation, XpertProjectMembership } from './internal'
 import { ALL_AI_ENTITIES } from '.'
+import { SKILL_GOVERNANCE_ENTITIES } from '../../skill-package/governance/skill-governance.entities'
 import * as WikiEntities from '../../knowledgebase/wiki/entities'
 import * as DocumentLifecycleEntities from '../../knowledge-document/deletion'
 import * as GraphEntities from '../../graphrag/entities'
@@ -36,7 +37,8 @@ describe('ALL_AI_ENTITIES', () => {
         ['event inbox', AGENT_EVENT_ENTITIES],
         ['group chat', GROUP_ENTITIES],
         ['sandbox runtime', [SandboxJobEntity, SandboxManagedServiceEntity]],
-        ['agent evolution', AGENT_EVOLUTION_ENTITIES]
+        ['agent evolution', AGENT_EVOLUTION_ENTITIES],
+        ['skill governance', SKILL_GOVERNANCE_ENTITIES]
     ])('registers %s entities for standalone schema-sync', (_name, entities) => {
         for (const entity of entities) expect(ALL_AI_ENTITIES).toContain(entity)
     })

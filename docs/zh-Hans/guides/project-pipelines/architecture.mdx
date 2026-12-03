@@ -1,9 +1,9 @@
 ---
 title: '流水线架构与插件接入'
-description: '公共数据模型、Task 原子投影、执行协调、插件接口以及 BOM 和 Code Review 的接入职责。'
+description: '公共数据模型、Task 原子投影、执行协调、ProjectDelivery 领域交付边界及插件接入职责。'
 ---
 
-Contracts 定义共享协议与校验，SDK 提供目录、Provider 和运行适配器注册，Server AI 持久化与协调，公共远程组件呈现图与交互。领域条件、对象解析和工作台路由由插件拥有。
+Contracts 定义共享协议与校验，SDK 提供目录、Provider 和运行适配器注册，Server AI 持久化与协调，公共远程组件呈现图与交互。领域条件、对象解析和工作台路由由业务领域及其插件拥有。
 
 ## 数据流与组件
 
@@ -44,6 +44,34 @@ Provider 投影的 `sourceKey`、`sourceEpoch` 和 `sourceSequence` 标识来源
 原生 Assistant 和 Runtime 执行由宿主固定真实身份、已发布版本、工作空间与稳定执行标识。插件的 `prepare()` 只生成有界业务输入；`collect()` 在真实执行成功后收集类型化证据。插件不能覆盖用户、项目、模型授权或执行目标。业务完成仍由 Completion Evaluator 或 Provider 判断。
 
 资源声明只协调已解析的实际资源占用，不构成操作系统沙箱。执行器仍需落实文件、进程及资源身份隔离。此机制不保证外部副作用“恰好一次”，也不保证所有未知结果都能自动恢复。
+
+## ProjectDelivery 领域交付接入
+
+ProjectDelivery 通过一组平台内部 Command/Query 入口连接业务操作与项目流水线。它复用现有 `ProjectPipelineCommandsService` 和流水线持久化模型，主要负责适用绑定选择、交付启动与恢复，以及业务写入前的任务授权校验。
+
+业务领域决定交付对象、业务输入版本、是否允许重做以及完成证据。例如，技能领域保留反馈分类、候选修改、独立评测、版本发布、采用和验证规则；项目流水线管理执行依赖、任务归属、取消和轮次历史。公共接口不承担这些技能业务规则。
+
+平台内的复用入口位于 `packages/server-ai/src/xpert-project/commands` 和 `queries`：
+
+| 入口                                   | 职责与边界                                                                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `ListProjectDeliveryBindingsQuery`     | 检查项目编辑权限，返回适用绑定的 ID 和标题，不返回完整配置                                                                          |
+| `ResolveProjectDeliveryBindingQuery`   | 按领域 Subject Resolver、项目适用性和平台执行权选择绑定；不同配置有歧义时要求明确选择，传入事务时先取得项目锁                       |
+| `EnsureProjectDeliveryCommand`         | 为已授权的业务对象创建或恢复流水线；核对当前 Subject 摘要，输入变化时通过现有流水线命令协调下一轮，返回当前实例、运行、轮次和修订号 |
+| `ResolveProjectDeliveryAssistantQuery` | 将宿主绑定的 Assistant 会话解析到有效交付任务；普通会话返回空，已取消、被替代或不匹配的任务会被拒绝                                 |
+| `ResolveProjectDeliveryWorkQuery`      | 在平台任务写入业务数据前重新校验操作者、项目权限及持久化任务上下文，调用者提交的 Subject 不替换真实任务授权                         |
+
+绑定发现与解析使用同一套适用性过滤。未传入 `bindingId` 时，解析器可以先按可用的 `preferredTemplateRef` 缩小选择范围；配置等价的绑定可以复用，剩余配置的摘要不同时要求明确选择。绑定适用不代表执行环境已就绪，执行前仍需校验执行器配置和运行依赖。
+
+领域调用方在调用 `EnsureProjectDeliveryCommand` 前完成自己的写入授权和状态规则检查。该命令协调输入版本，不决定一次业务重做是否合理。以 `StartSkillDeliveryCommand` 为例，它先在项目锁和反馈锁保护下建立或复用准备尝试，再在事务提交后启动交付；启动失败可以恢复同一尝试。显式重做保留历史，已过时的尝试请求不能借此启动新的当前轮次。
+
+业务对象通过 Subject Resolver 解析成带版本与摘要的输入。对技能反馈，稳定对象键为 `skillId/improvementRequestId`，Assistant 准备尝试使用独立的 `PREP-<attemptId>` 版本；它与技能发布版本具有不同用途。领域先允许创建新尝试，流水线再根据新的 Subject 摘要建立相应轮次。
+
+任务写入校验在领域锁之前取得项目取消锁，并在同一事务内保持该锁。宿主提供真实调用范围，领域代码继续核对操作是否属于当前阶段和业务对象。这样可以拒绝已失效任务的写入，而普通授权对话仍遵守原有领域权限。启动或恢复回执不能替代评测、审批、发布等完成证据。
+
+这些 CQRS 入口仅供平台服务容器内部调用。外部插件使用宿主提供的、以稳定字符串 ID 标识的 Runtime Capability；技能工具通过现有 `SkillEngineeringApi` 调用领域操作，不向插件导出 Command/Query 类，也不使用插件自己的 CQRS 总线跨容器派发。
+
+Git 来源、包身份和发布校验见[技能工程配置与扩展](/zh-Hans/guides/skill-engineering/configuration-and-extension)。这些规则由技能领域及来源适配器拥有。
 
 ## 插件扩展接口
 

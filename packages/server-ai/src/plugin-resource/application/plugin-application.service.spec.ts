@@ -9,11 +9,20 @@ import {
 import { RequestContext, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { NotFoundException } from '@nestjs/common'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
+import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { PluginApplicationService } from './plugin-application.service'
 import { CopilotOneByRoleQuery, FindCopilotModelsQuery } from '../../copilot/queries'
 
 function withToolsets(service: PluginApplicationService) {
     Object.assign(service, {
+        assistantModels: new ApplicationAssistantModelsService(
+            service['xpertRepo'],
+            service['workspaceRepo'],
+            { getTemplateDetail: jest.fn().mockResolvedValue({}) } as never,
+            { modelSetup: jest.fn().mockResolvedValue({ requiresModel: false }) } as never,
+            service['assistantSuites'],
+            service['queryBus']
+        ),
         initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
         applicationAccess: {
             assertMembership: jest.fn().mockResolvedValue(undefined),
@@ -53,6 +62,7 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 {} as never,
                 queryBus as never,
+                {} as never,
                 [
                     {
                         name: '@acme/plugin-example-app',
@@ -514,6 +524,7 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 {} as never,
                 queryBus as never,
+                {} as never,
                 [
                     {
                         name: '@acme/plugin-example-app',
@@ -654,6 +665,7 @@ describe('PluginApplicationService', () => {
                 { validateName: jest.fn().mockResolvedValue(true) } as never,
                 commandBus as never,
                 { execute: jest.fn() } as never,
+                {} as never,
                 [
                     {
                         name: '@acme/plugin-example-app',

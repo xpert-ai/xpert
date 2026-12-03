@@ -1,3 +1,4 @@
+import { participantTexts } from './participant-i18n'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useEffect, useRef, useState } from 'react'
 import { Settings2 } from 'lucide-react'
@@ -50,11 +51,13 @@ const itemKey = (item: ProjectPipelineCatalog['items'][number]) =>
 export function PipelineConfiguration({
     locale,
     projectId,
-    initialOpen = false
+    initialOpen = false,
+    onResponsibilities
 }: {
     locale: string
     projectId?: string
     initialOpen?: boolean
+    onResponsibilities?: () => void
 }) {
     const t = pipelineConfigurationTexts(locale)
     const [catalog, setCatalog] = useState<ProjectPipelineCatalog | null>(null),
@@ -246,6 +249,17 @@ export function PipelineConfiguration({
                 <DialogHeader>
                     <DialogTitle>{t.configure}</DialogTitle>
                     <DialogDescription>{t.description}</DialogDescription>
+                    {onResponsibilities && (
+                        <Button
+                            variant="outline"
+                            onClick={() => {
+                                setOpen(false)
+                                onResponsibilities()
+                            }}
+                        >
+                            {participantTexts(locale).title}
+                        </Button>
+                    )}
                 </DialogHeader>
                 <div className="min-h-0 space-y-5 overflow-y-auto">
                     {catalog && (

@@ -283,6 +283,7 @@ describe('XpertAgentService', () => {
                 {
                     name: 'sandbox_shell',
                     description: 'Run shell commands',
+                    metadata: { toolName: { en_US: 'Run command', zh_Hans: '执行命令' }, internal: 'not public' },
                     schema: null
                 }
             ]
@@ -303,10 +304,16 @@ describe('XpertAgentService', () => {
             }
         })
 
-        await service.getMiddlewareTools('SandboxShell', {
+        const preview = await service.getMiddlewareTools('SandboxShell', {
             xpertId: 'xpert-1',
             options: {}
         })
+
+        expect(preview.tools[0]).toMatchObject({
+            name: 'sandbox_shell',
+            title: { en_US: 'Run command', zh_Hans: '执行命令' }
+        })
+        expect(preview.tools[0]).not.toHaveProperty('metadata')
 
         expect(queryBus.execute).toHaveBeenCalledWith(
             expect.objectContaining({

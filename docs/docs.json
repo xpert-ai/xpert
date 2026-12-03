@@ -52,6 +52,14 @@
                 ]
               },
               {
+                "group": "Skill Engineering",
+                "pages": [
+                  "en/guides/skill-engineering/overview",
+                  "en/guides/skill-engineering/configuration-and-extension",
+                  "en/guides/skill-engineering/acceptance"
+                ]
+              },
+              {
                 "group": "Collaborative Artifacts",
                 "pages": [
                   "en/guides/collaborative-artifacts/overview",
@@ -142,6 +150,10 @@
                   "en/guides/knowledgebase/faq-semantic-exclusion",
                   "en/guides/knowledgebase/wiki"
                 ]
+              },
+              {
+                "group": "Development and troubleshooting",
+                "pages": ["en/guides/codex-browser-proxy-troubleshooting"]
               }
             ]
           },
@@ -215,6 +227,14 @@
                   "zh-Hans/guides/project-pipelines/overview",
                   "zh-Hans/guides/project-pipelines/architecture",
                   "zh-Hans/guides/project-pipelines/operations"
+                ]
+              },
+              {
+                "group": "技能工程",
+                "pages": [
+                  "zh-Hans/guides/skill-engineering/overview",
+                  "zh-Hans/guides/skill-engineering/configuration-and-extension",
+                  "zh-Hans/guides/skill-engineering/acceptance"
                 ]
               },
               {
@@ -321,6 +341,10 @@
                   "zh-Hans/guides/knowledgebase/wiki",
                   "zh-Hans/guides/graphrag"
                 ]
+              },
+              {
+                "group": "开发与排障",
+                "pages": ["zh-Hans/guides/codex-browser-proxy-troubleshooting"]
               }
             ]
           },

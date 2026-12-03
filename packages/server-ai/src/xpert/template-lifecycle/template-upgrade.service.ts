@@ -1,3 +1,4 @@
+import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
 import {
     Injectable,
     ConflictException,
@@ -38,11 +39,14 @@ import { mergeTemplateUpgrade } from './template-upgrade-merge'
 export class TemplateUpgradeService {
     constructor(
         private readonly authoring: TemplateAuthoring,
+        private readonly middleware: AgentMiddlewareRegistry,
         private readonly database: DataSource,
         @Inject(forwardRef(() => XpertService)) private readonly xperts: XpertService,
         private readonly templates: XpertTemplateService,
         private readonly commands: CommandBus
     ) {}
+
+    private readonly resolveMiddleware = (provider: string) => this.middleware.findDefinition(provider)
 
     private async latest(id: string) {
         const { xpert } = await this.authoring.load(id)
@@ -80,8 +84,8 @@ export class TemplateUpgradeService {
             ...local,
             source,
             template,
-            incoming: portableTemplate(parseCapabilityTemplateDraft(template.export_data)),
-            current: portableTemplate(local.draft)
+            incoming: portableTemplate(parseCapabilityTemplateDraft(template.export_data), this.resolveMiddleware),
+            current: portableTemplate(local.draft, this.resolveMiddleware)
         }
     }
     async preview(id: string, language: LanguagesEnum, targetTemplateId?: string): Promise<TemplateUpgradePreview> {
@@ -165,8 +169,8 @@ export class TemplateUpgradeService {
                     if (!next || fingerprint(routine) !== fingerprint(next)) this.unsupported()
                 }
             }
-            let after = mergeTemplateUpgrade(draft, incoming.content, input)
-            const selected = portableTemplate(after).content
+            let after = mergeTemplateUpgrade(draft, incoming.content, input, this.resolveMiddleware)
+            const selected = portableTemplate(after, this.resolveMiddleware).content
             const selectedTemplate: TXpertTemplate = { ...template, export_data: stringify(portableDraft(selected)) }
             const prepared = await this.commands.execute(
                 new PrepareAssistantDefinitionCommand(selectedTemplate, xpert.workspaceId)
@@ -236,8 +240,10 @@ export class TemplateUpgradeService {
             try {
                 const alreadyPublished = row.prepared && !local.xpert.draft
                 if (!alreadyPublished) {
+                    const projection = portableTemplate(row.after, this.resolveMiddleware)
+                    if (projection.blocked.length) this.unsupported()
+                    const content = projection.content
                     await this.xperts.saveDraft(id, refreshAgentRevisions(row.after, local.xpert))
-                    const content = portableTemplate(row.after).content
                     const template: TXpertTemplate = {
                         id: row.after.team.options.templateSource.templateId,
                         name: 'upgrade',

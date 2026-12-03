@@ -135,6 +135,24 @@ describe('remote component browser transport', () => {
     expect(init).toHaveBeenLastCalledWith({ locale: 'en-US', initialQuery: {} }, true)
   })
 
+  it('passes host View metadata without replaying query defaults on appearance updates', () => {
+    const init = jest.fn()
+    close = connect(init, jest.fn())
+    const metadata = { manifest: { key: 'plugin__workbench' }, debug: { enabled: false, production: true } }
+    const initialQuery = { selectionId: 'skill-a', page: 2, parameters: { screen: 'skill' } }
+    message('init', { scopeRevision: 1, ...metadata, initialQuery })
+    expect(init).toHaveBeenLastCalledWith(
+      { locale: 'en-US', viewKey: 'plugin__workbench', debug: metadata.debug, initialQuery },
+      true
+    )
+
+    message('init', { scopeRevision: 1, ...metadata, initialQuery, locale: 'zh-Hans', theme: { mode: 'dark' } })
+    expect(init).toHaveBeenLastCalledWith(
+      { locale: 'zh-Hans', theme: { mode: 'dark' }, viewKey: 'plugin__workbench', debug: metadata.debug },
+      false
+    )
+  })
+
   it.each([
     null,
     [],
@@ -181,6 +199,68 @@ describe('remote component browser transport', () => {
     close()
     await expect(beforeClose).rejects.toThrow('View closed')
     await expect(request('requestData')).rejects.toThrow('not connected')
+    expect(jest.getTimerCount()).toBe(0)
+  })
+
+  it('automatically reinitializes a retained View after context changes and resumes scoped reads', async () => {
+    let revision = 1
+    let rendered: string | null = null
+    const host = jest.mocked(window.parent.postMessage)
+    host.mockImplementation((data: { type: string }) => {
+      if (data.type === 'ready') {
+        const readyRevision = revision
+        void Promise.resolve().then(() =>
+          message('init', { scopeRevision: readyRevision, initialQuery: { selectionId: `skill-${readyRevision}` } })
+        )
+      }
+    })
+    const init = jest.fn((context: RemoteComponentInit, changed: boolean) => {
+      if (changed) rendered = context.initialQuery?.selectionId ?? null
+    })
+    close = connect(init, () => {
+      rendered = null
+    })
+    await Promise.resolve()
+    expect(rendered).toBe('skill-1')
+    const oldRead = request('requestData')
+    const oldReadRejected = expect(oldRead).rejects.toThrow('View context changed')
+    const pinned = scopedRequest()
+    const changeContext = (nextRevision: number) =>
+      message('hostEvent', {
+        event: {
+          type: 'view.context.changed',
+          data: { revision: nextRevision, runtimeScope: { projectId: 'project' } }
+        }
+      })
+
+    for (revision of [2, 3]) {
+      changeContext(revision)
+      expect(rendered).toBeNull()
+      await Promise.resolve()
+      expect(rendered).toBe(`skill-${revision}`)
+      expect(init).toHaveBeenLastCalledWith(
+        expect.objectContaining({ initialQuery: { selectionId: `skill-${revision}` } }),
+        true
+      )
+      const read = request('requestData')
+      const { requestId, scopeRevision } = host.mock.calls[host.mock.calls.length - 1][0]
+      expect(scopeRevision).toBe(revision)
+      message('data', { requestId, scopeRevision: revision - 1, data: 'stale' })
+      message('data', { requestId, scopeRevision: revision, data: 'current' })
+      await expect(read).resolves.toBe('current')
+
+      const calls = host.mock.calls.length
+      changeContext(revision)
+      changeContext(revision - 1)
+      expect(host).toHaveBeenCalledTimes(calls)
+    }
+
+    await oldReadRejected
+    await expect(pinned('executeAction')).rejects.toThrow('View context changed')
+    close()
+    const calls = host.mock.calls.length
+    changeContext(4)
+    expect(host).toHaveBeenCalledTimes(calls)
     expect(jest.getTimerCount()).toBe(0)
   })
 })

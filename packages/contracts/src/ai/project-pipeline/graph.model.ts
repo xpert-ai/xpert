@@ -25,6 +25,8 @@ export interface ProjectPipelineGraph {
   cursor: string
   definition: ProjectPipelineDefinition
   nodeWorkbench?: ProjectPipelineNodeWorkbench
+  /** Optional on older hosts; configuration facts never prove execution or approval. */
+  responsibilities?: import('./participants.schema').ProjectPipelineResponsibilities
   runId: string
   runState: string
   roundId: string

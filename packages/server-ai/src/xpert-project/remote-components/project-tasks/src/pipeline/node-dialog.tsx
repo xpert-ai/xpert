@@ -1,3 +1,4 @@
+import { nodeBusinessResult, BusinessResult, ParticipantConfiguration } from './participants'
 import { OperationActions } from './operation-actions'
 import type { ApprovalStep } from './approval-steps'
 import { ApprovalResult, type NodeDetailTab } from './approval-result'
@@ -49,6 +50,7 @@ export function PipelineNodeDialog({
     projectId,
     t,
     reload,
+    reloadResponsibilities = reload,
     close,
     onTask,
     now = Date.now()
@@ -63,6 +65,7 @@ export function PipelineNodeDialog({
     t: PipelineTexts
     now?: number
     reload: () => Promise<void>
+    reloadResponsibilities?: () => Promise<void>
     close: () => void
     onTask: (task: Node, graph: Graph) => void
 }) {
@@ -128,6 +131,21 @@ export function PipelineNodeDialog({
                             )}
                             {!!approvalSteps?.length && (
                                 <ApprovalResult steps={approvalSteps} t={t} openNode={openNode} />
+                            )}
+                            {nodeBusinessResult(graph, node) && (
+                                <BusinessResult result={nodeBusinessResult(graph, node)!} locale={locale} />
+                            )}
+                            {graph.responsibilities?.participants.some((item) =>
+                                item.nodeKeys.includes(node.projection.nodeKey)
+                            ) && (
+                                <ParticipantConfiguration
+                                    graph={graph}
+                                    items={graph.responsibilities.participants.filter((item) =>
+                                        item.nodeKeys.includes(node.projection.nodeKey)
+                                    )}
+                                    locale={locale}
+                                    reload={reloadResponsibilities}
+                                />
                             )}
                             <section aria-label={t.basicInformation}>
                                 <h3 className="mb-4 text-sm font-semibold">{t.basicInformation}</h3>

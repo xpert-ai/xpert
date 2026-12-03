@@ -6,7 +6,7 @@ import { type Attempt, owner } from './model'
 import { type Texts } from './i18n'
 import { ExecutionIndicators } from './execution-indicators'
 
-function avatarEmoji(unified: string | undefined) {
+export function avatarEmoji(unified: string | undefined) {
     if (!unified || !/^[\da-f]+(?:-[\da-f]+)*$/i.test(unified)) return null
     const points = unified.split('-').map((part) => parseInt(part, 16))
     return points.every((point) => point <= 0x10ffff) ? String.fromCodePoint(...points) : null

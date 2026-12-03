@@ -1,0 +1,111 @@
+---
+title: '技能工程配置与扩展边界'
+description: '技能运行包、固定版本、GitHub/Gitea 来源、Assistant 模板迁移和插件接口的职责。'
+---
+
+技能源码、发布版本、项目采用和用户确认由不同记录表达。集成时应复用这些契约，避免把一次 Git 提交、工具调用成功或流水线结束当成全部业务结果。使用流程见 [技能工程](/zh-Hans/guides/skill-engineering/overview)。
+
+## 运行包与来源
+
+每个受管技能的来源包含 `repositoryId`、固定 `commit` 和仓库根目录相对的 `skillPath`。当前提交格式为 40 位小写 SHA-1；分支名只用于来源配置和可达性校验，不能替代固定版本。
+
+技能目录内的 `.skill-package.json` 明确声明运行文件。例如：
+
+```json
+{
+  "schemaVersion": 1,
+  "runtimeFiles": ["SKILL.md", "references/spec.md", "scripts/convert.py"],
+  "dependencies": []
+}
+```
+
+所有路径相对技能目录，必须包括 `SKILL.md`。只有白名单文件进入运行包；独立评测输入和预期答案应留在评测侧。普通文件和可执行文件受支持，符号链接、路径穿越和 Git LFS 指针不会被当作可运行文件接受。
+
+依赖项明确给出 `repositoryId`、`commit`、`skillPath`、`mountPath` 和 `packageHash`。平台解析固定提交，校验依赖摘要和挂载冲突；不会根据说明文本中的相对引用自动猜测或下载依赖。循环依赖和过深链路会被拒绝。
+
+运行包记录每个文件的路径、摘要、大小、可执行位和依赖，生成内容摘要。合并可能改变提交 SHA，但发布仍必须核对完整包内容一致。当前单文件上限为 10 MiB，完整包为 64 MiB；白名单最多 1,000 项、直接依赖最多 32 项。来源适配器还有各自的有界读取限制。
+
+## 当前采用版本与执行
+
+| 位置或记录                     | 保存内容                             | Agent 是否需要直接处理           |
+| ------------------------------ | ------------------------------------ | -------------------------------- |
+| 项目工作区 `skills/<skillId>/` | 当前采用版本的运行文件               | 是，通过平台发现的路径读取和运行 |
+| 平台快照存储                   | 历史包字节、文件清单和内容摘要       | 否                               |
+| 项目采用记录                   | 技能、发布版本、来源、摘要与采用修订 | 平台管理                         |
+| 执行引用及工具证据             | 本次执行绑定的版本和实际技能读取     | 平台核对，反馈使用引用           |
+
+采用更新会替换当前包、移除旧版本遗留路径，并保留停用状态；检测到本地文件改动或修订冲突时不能静默覆盖。替换失败的恢复使用平台保存的原包。平台不向 Agent 暴露一套额外的执行版本目录。
+
+旧执行不能在项目升级后静默切换到新包；应新建执行再读取。反馈和验证核对执行所属用户、项目、技能、版本及成功读取证据。历史查询不通过在工作区还原旧文件来伪造本次使用。
+
+## 配置 GitHub 或 Gitea
+
+通过既有技能仓库管理登记来源，凭据保存在仓库配置中。普通读取与候选写入需要不同远端权限；来源能力声明不代替当前用户的授权。
+
+| 配置项              | GitHub                                       | Gitea                                                 |
+| ------------------- | -------------------------------------------- | ----------------------------------------------------- |
+| `provider`          | `github`                                     | `gitea`                                               |
+| `options.url`       | `https://github.com/organization/repository` | API 进程可达的 HTTP(S) 仓库地址，支持端口和服务子路径 |
+| `options.branch`    | 配置读取/发布分支                            | 留空使用仓库默认分支                                  |
+| `options.path`      | 可选扫描目录                                 | 可选扫描目录                                          |
+| `credentials.token` | 具备所需仓库权限的令牌                       | 具备所需仓库与 PR 权限的令牌                          |
+
+`options.path` 是发现技能时的扫描范围；治理来源的 `skillPath` 始终相对仓库根目录，不能重复拼接扫描前缀。凭据不要写进 URL、模板、反馈或运行包。
+
+本地 Gitea 可以作为真实 Git 服务使用。例如 API 与 Gitea 同机运行时，仓库地址可以是 `http://localhost:3330/team/skills`。API 在容器中时，localhost 指向容器自身，须使用容器可达地址。Gitea 适配器使用同源 API v1，从受信配置推导 API 地址，不跟随重定向；部署者仍负责仓库配置权限与网络出站限制。
+
+Gitea 候选通过固定基线引用和多文件写入生成提交。重试仅在候选树、父提交和 PR 信息一致时复用，不强推已存在候选。`<candidate-branch>-base` 基线分支随候选保留，清理由仓库保留策略管理。合并校验检查目标分支、已合并状态、已评测 head、落地提交和真实祖先关系。
+
+当前内置支持 GitHub 和 Gitea。GitLab 等服务需实现来源扩展；GitHub Enterprise、SSH 仓库 URL 和 Git SHA-256 对象库不在当前内置支持范围。Gitea 服务版本的实际兼容性需在部署环境验证。
+
+## 使用现有 Skill Source Provider 扩展 Git
+
+```mermaid
+flowchart TD
+  G[技能治理与授权] --> S[SkillGitSourceService]
+  S --> R[作用域内的 SkillRepository]
+  S --> V[SkillSourceVersionControlService]
+  V --> P[现有 SkillSourceProviderRegistry]
+  P --> E[来源 Provider 的可选 versionControl]
+  E --> H[GitHub 或 Gitea 客户端]
+```
+
+`ISkillSourceProvider.versionControl` 是可选的 `ISkillSourceVersionControl` 扩展，使用明确的 `kind: 'git'`。平台继续使用现有来源注册、组织/租户作用域和插件卸载机制，没有第二套 Git Provider 注册表。
+
+| 能力                      | 方法                    | 责任                                         |
+| ------------------------- | ----------------------- | -------------------------------------------- |
+| `readRevision`            | `readRevision`          | 读取固定提交，返回校验后的普通文件与可执行位 |
+| `writeCandidate`          | `prepareCandidate`      | 基于固定提交创建或安全复用候选分支和变更请求 |
+| `changeRequests`          | `resolveMergedRevision` | 核验已评测 head 对应的合并结果               |
+| `publicationReachability` | `assertReachable`       | 核验指定提交在配置的发布分支中可达           |
+
+宿主同时核对能力声明和方法实现，在远端写入前拒绝缺失能力。作用域内的来源没有写能力时，不能绕过它回退到另一个内置写入实现。已经取得的文件读取器也不能在插件替换或卸载后继续调用旧实例。
+
+变更请求统一使用 `provider`、`repositoryId`、`externalId`，以及展示用的 `displayId`、`url`。平台不从 URL 或编号猜测提供方。旧 GitHub 字段在持久化读取边界转换；新写入使用通用引用。
+
+来源层负责远端协议、认证、对象完整性和 PR 语义；技能层负责运行白名单、依赖与包摘要；治理层负责授权、独立评测、审批、发布和采用。ZIP、ClawHub 或只读来源无需实现写入占位方法，原有发现/安装接口继续存在。
+
+## Assistant、插件与平台的接口
+
+插件通过宿主绑定作用域的 `SkillEngineeringApi` 和 `SkillEngineeringManagementApi` 操作能力。前者提供技能目录、反馈、分诊、候选、提交、交付等操作；后者提供登记选项、登记和冻结评测。各方法仍做领域权限检查，不能通过工具输入改写租户、组织、用户或 Assistant 身份。
+
+平台内部使用拥有该业务职责的 Command/Query Handler。插件不通过跨包 CQRS 类身份直接调用宿主。维护 Assistant 被流水线派发时，其写入还绑定活动工作项、阶段、轮次和操作 ID；取消、过期或阶段不符的执行不能继续写入。
+
+模板可移植配置由中间件提供方注册元数据中的可选 `template` 策略声明，不属于 `IAgentMiddlewareStrategy` 的运行时职责：
+
+- 已注册中间件只有空 `options` 时，可以不声明策略；无须显式写 `emptyMiddlewareTemplatePolicy`。
+- 有非空配置时，提供方需明确校验哪些设置可导出，以及导入时如何处理。通用层不能直接复制全部实例配置。
+- 连接器、本地资源 ID、凭据和项目绑定不能因为导出模板而获得跨实例效力。依赖型配置通过声明的模板依赖重建。
+- 升级可以保留经校验兼容的本地绑定；必需节点和工具开关不能在导出或导入时丢失。
+
+例如可复用的展示选项可以导出，而某工作空间的连接器 ID 应由目标工作空间重新绑定。策略负责同步的数据转换，不执行工具或解析凭据。
+
+## 评测、发布和恢复的权威
+
+独立评测人的冻结套件与运行包分开保存。评测 Action 在隔离、无网络的计算配置中运行，收到包和输入，不收到预期答案；结果回到平台进行比较。当前套件支持 `python3`、`node`，1–50 个唯一用例，入口必须属于运行包。脚本从标准输入读取 JSON，在标准输出返回完整 JSON，并以退出码 0 结束；非零退出或非 JSON 输出不能完成评测。单次脚本运行限时 15 秒，标准输出与错误输出合计上限 1 MiB。外部业务依赖和模型行为需另行验收。
+
+Evolution 保有候选、评测、审批和发布事实；流水线组织交付并关联这些事实，不另建一套审批结果。发布检查审批所绑定的候选、评测集、证据及包摘要，并核对 Git 落地来源。审批、发布、采用和用户确认各自保留回执。
+
+同一请求重试复用已持久化结果，修订冲突要求重新读取。技术重试与业务返工分开：允许的失败或驳回后才创建新改进尝试；已发布问题的返工需要相应的仍失败验证。配置负责人、保存流水线绑定和收到启动回执均不等于执行后续业务动作。
+
+实现入口位于 `packages/server-ai/src/skill-package/governance/`、`packages/server-ai/src/skill-repository/version-control/`、`packages/server-ai/src/xpert-project/commands/` 与 `queries/`，插件位于 `packages/plugins/skill-engineering/`。部署核验见 [验收与运维](/zh-Hans/guides/skill-engineering/acceptance)。

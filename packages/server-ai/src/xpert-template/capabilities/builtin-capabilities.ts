@@ -155,9 +155,17 @@ export class SandboxToolsCapabilityProvider implements IAssistantCapabilityProvi
     async apply({ draft }: AssistantCapabilityApplyContext) {
         const provider = draft.team.features?.sandbox?.provider ?? (await this.sandbox.getDefaultProviderType())
         if (!provider) throw new BadRequestException(t('server-ai:Error.AssistantSandboxUnavailable'))
-        draft.team.features = { ...draft.team.features, sandbox: { enabled: true, provider } }
-        addMiddleware(draft, 'SandboxShell')
-        addMiddleware(draft, 'SandboxFile')
+        draft.team.features = {
+            ...draft.team.features,
+            sandbox: { ...draft.team.features?.sandbox, enabled: true, provider }
+        }
+        for (const name of ['SandboxShell', 'SandboxFile'])
+            applyAssistantMiddleware(draft, {
+                provider: name,
+                key: `Capability_${name}`,
+                title: name,
+                instructions: ''
+            })
         appendPrompt(
             draft,
             "Sandbox commands and files run on the server, not the user's computer. On a clear DNS or network error, explain that external access may be unavailable and stop repeating requests to that destination."

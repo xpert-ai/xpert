@@ -1,0 +1,78 @@
+{
+  "name": "skill-engineering",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/plugins/skill-engineering/src",
+  "projectType": "library",
+  "targets": {
+    "build": {
+      "executor": "@nx/rollup:rollup",
+      "dependsOn": ["^build", "build-action", "build-remote"],
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/packages/plugins/skill-engineering",
+        "main": "packages/plugins/skill-engineering/src/index.ts",
+        "tsConfig": "packages/plugins/skill-engineering/tsconfig.lib.json",
+        "project": "packages/plugins/skill-engineering/package.json",
+        "compiler": "swc",
+        "format": ["cjs", "esm"],
+        "assets": [
+          {
+            "glob": "*.svg",
+            "input": "packages/plugins/skill-engineering/assets",
+            "output": "assets"
+          },
+          {
+            "glob": "*.png",
+            "input": "packages/plugins/skill-engineering/src/avatars",
+            "output": "avatars"
+          },
+          {
+            "glob": "**/*",
+            "input": "packages/plugins/skill-engineering/sandbox-actions",
+            "output": "sandbox-actions"
+          },
+          {
+            "glob": "**/*",
+            "input": "packages/plugins/skill-engineering/.xpertai-plugin",
+            "output": ".xpertai-plugin"
+          },
+          {
+            "glob": "app.*",
+            "input": "packages/plugins/skill-engineering/remote-components/workbench",
+            "output": "remote-components/workbench"
+          }
+        ],
+        "external": [
+          "@nestjs/common",
+          "@xpert-ai/contracts",
+          "@xpert-ai/plugin-sdk",
+          "zod/v3",
+          "@langchain/core",
+          "@langchain/core/tools",
+          "@nestjs/core",
+          "i18next"
+        ]
+      }
+    },
+    "build-action": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node packages/plugins/skill-engineering/build-action.mjs"
+      }
+    },
+    "test": {
+      "executor": "@nx/jest:jest",
+      "dependsOn": ["^build"],
+      "options": {
+        "jestConfig": "packages/plugins/skill-engineering/jest.config.ts"
+      }
+    },
+    "build-remote": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["^build"],
+      "options": {
+        "command": "node packages/plugins/skill-engineering/build.mjs"
+      }
+    }
+  }
+}

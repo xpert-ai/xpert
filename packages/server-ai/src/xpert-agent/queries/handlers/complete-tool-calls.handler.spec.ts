@@ -52,11 +52,13 @@ describe('CompleteToolCallsHandler workspace scope', () => {
                     tasks,
                     {
                         agent_old_channel: {
+                            agent: { key: 'agent_old' },
                             messages: [
                                 new Message({ content: '', tool_calls: [{ id: 'old', name: 'read', args: {} }] })
                             ]
                         },
                         agent_current_channel: {
+                            agent: { key: 'agent_current' },
                             messages: [
                                 new Message({ content: '', tool_calls: calls }),
                                 new ToolMessage({ content: 'OK', tool_call_id: 'call-0' })
@@ -85,7 +87,7 @@ describe('CompleteToolCallsHandler workspace scope', () => {
     ] as const)('passes persisted Xpert policy through the %s toolset lookup', async (_label, projectId) => {
         const commandBus = { execute: jest.fn().mockResolvedValue([]) }
         const agent = {
-            key: 'agent_1',
+            key: 'release_channel_assistant',
             toolsetIds: ['toolset-1'],
             team: {
                 id: 'xpert-1',
@@ -106,6 +108,7 @@ describe('CompleteToolCallsHandler workspace scope', () => {
                 [{ id: 'task-1', name: 'search' }] as never,
                 {
                     [channelName(agent.key)]: {
+                        agent: { key: agent.key },
                         messages: [new AIMessageChunk({ content: '', tool_calls: [toolCall] })]
                     }
                 } as never,
@@ -115,6 +118,7 @@ describe('CompleteToolCallsHandler workspace scope', () => {
         )
 
         const getToolsCommand = commandBus.execute.mock.calls[0][0] as ToolsetGetToolsCommand
+        expect(queryBus.execute.mock.calls[0][0].agentKey).toBe('release_channel_assistant')
         expect(getToolsCommand.environment).toEqual(
             expect.objectContaining({
                 projectId,
@@ -156,7 +160,12 @@ describe('CompleteToolCallsHandler managed interrupts', () => {
         const query = new CompleteToolCallsQuery(
             'xpert',
             [task],
-            { agent_current_channel: { messages: [new AIMessage({ content: '', tool_calls: [call] })] } },
+            {
+                [channelName('agent_current')]: {
+                    agent: { key: 'agent_current' },
+                    messages: [new AIMessage({ content: '', tool_calls: [call] })]
+                }
+            },
             false,
             undefined,
             checkpoint

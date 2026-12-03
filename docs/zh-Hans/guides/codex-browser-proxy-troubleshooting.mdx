@@ -1,0 +1,65 @@
+---
+title: 'Codex 浏览器与执行器代理排障'
+description: '定位 Xpert 本地验收中的浏览器控制故障，并在每台开发电脑上验证代理配置。'
+---
+
+通过 Codex 或 ChatGPT 桌面客户端验收 Xpert 时，可用本文排查浏览器控制故障。Xpert 页面可访问与浏览器控制连接可用，需要分别验证。下述代理配置属于开发客户端，不属于 Xpert 服务端。
+
+## 先定位故障层
+
+| 观察到的症状                                                                            | 下一步检查                                                           |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Kernel state was reset after inactivity`                                               | 按工具说明重新初始化浏览器运行时，再重试读取。                       |
+| `Local browser access is unavailable for this chat`                                     | 检查当前聊天的浏览器访问状态；浏览器面板可见，不代表自动控制已获准。 |
+| `Noise executor failed to connect to rendezvous`，伴随 `websocket_error` 或 `timed_out` | 先检查本地执行器的网络连接与代理路径，再重试导航。                   |
+| 浏览器已能控制，但 Xpert 页面或 API 请求失败                                            | 检查业务服务、访问地址和认证状态。                                   |
+
+这些故障可能同时发生。连续重试导航无法区分原因，应先记录最早失败的操作及其错误。
+
+## 本地调查确认了什么
+
+2026 年 12 月 2 日的调查记录显示：系统代理已运行，`respect_system_proxy` 未启用，执行器持续连接超时。不携带凭据的连接对照中，直连超时，显式经过代理后能够到达远端服务器并收到 HTTP 401/404。
+
+这些证据支持让执行器尝试现有代理。HTTP 401/404 只能说明服务器可达，不能证明认证成功、WebSocket 已建立或当前聊天拥有浏览器控制权限。原记录确认了配置修改，未证明重启客户端后浏览器访问已经恢复。
+
+## 在每台电脑上配置
+
+1. 核对该电脑的代理地址及监听端口。其他开发电脑使用的端口只能作为示例。
+2. 找到桌面客户端内置的 CLI，检查版本和可用功能。独立安装的 CLI 可能不同；应使用实际随客户端分发的可执行文件，安装路径以本机为准。参见[官方版本与排障说明](https://learn.chatgpt.com/docs/reference/troubleshooting#feature-is-working-in-the-codex-cli-but-not-in-the-chatgpt-desktop-app)。
+
+```sh
+# 使用已核对的客户端内置可执行文件运行。
+codex --version
+codex features list
+```
+
+3. 若该运行时支持 `respect_system_proxy`，备份它实际读取的用户配置，常见位置为 `~/.codex/config.toml`；设置了 `CODEX_HOME` 时应核对对应目录。在已有 `[features]` 表中添加或更新以下键，避免重复表名或替换其他配置：
+
+```toml
+[features]
+respect_system_proxy = true
+```
+
+4. 保存进行中的工作，完全退出并重新打开桌面客户端。代理配置中保留 localhost 及必要内网地址的直连例外。
+
+这是针对 Codex 自有原生网络客户端的实验性选项，项目级配置不能开启它。macOS、Windows 支持原生系统代理发现；其他平台回退到环境代理或直连。它不统一配置所有浏览器、插件和 shell 进程。具体边界见[官方适用范围与限制](https://learn.chatgpt.com/docs/enterprise/managed-configuration#use-the-system-proxy-for-native-client-requests)。
+
+不需要为这个客户端问题修改 Xpert 的 `.env`。在终端导出代理变量，也不能证明已经运行的桌面执行器继承了该变量。
+
+## 分别验证三个结果
+
+| 检查项     | 应记录的证据                                                       |
+| ---------- | ------------------------------------------------------------------ |
+| 配置读取   | 已核对的 CLI 显示 `respect_system_proxy` 为 `true`。               |
+| 执行器联网 | 新进程成功建立中继连接，持续超时消失；必要时检查实际连接路径。     |
+| 浏览器控制 | 当前聊天通过受支持的浏览器工具读取目标标签页，取得页面状态或截图。 |
+
+三项未全部通过前，记录仍失败的层次。配置成功不等于浏览器验收通过。联网恢复后若仍被拒绝访问，应继续检查聊天与浏览器的访问关联，不要反复重启 Xpert 或放宽全局权限。
+
+日志位置参见[官方排障说明](https://learn.chatgpt.com/docs/reference/troubleshooting#feedback-and-logs)。共享记录只保留客户端及运行时版本、操作系统、错误类型和连接结果，去除凭据及私有会话内容。
+
+## 回退与跨电脑复用
+
+在启用该键的配置源中将它设为 `false`，然后重启客户端。这会关闭主动启用的选项，但不保证所有流量仅走直连，因为受支持版本另有代理回退机制。参见[官方回退行为说明](https://learn.chatgpt.com/docs/enterprise/managed-configuration#sign-in-and-cloud-defaults)。
+
+若备份后又修改了其他设置，只调整该键。个人配置不会随仓库分发，每台电脑均需单独配置并验证。将本地验收记录与这份可复用指南分开维护。

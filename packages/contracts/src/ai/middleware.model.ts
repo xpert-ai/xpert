@@ -25,6 +25,14 @@ export type TMiddlewareToolConfig = {
   enabled?: boolean
 }
 
+/** Authoring preview keeps display titles separate from callable tool names. */
+export type TAgentMiddlewareTool = {
+  name: string
+  title?: I18nText
+  description?: string
+  schema?: JsonSchemaObjectType
+}
+
 export function isMiddlewareToolEnabled(config?: TMiddlewareToolConfig | boolean) {
   if (typeof config === 'boolean') {
     return config

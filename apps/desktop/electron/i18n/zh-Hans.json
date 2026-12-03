@@ -381,6 +381,8 @@
   "Invalid catalog pagination.": "目录分页无效。",
   "Invalid installation check response.": "安装检查响应无效。",
   "This app cannot be installed. Check the platform settings.": "此应用当前无法安装，请检查平台配置。",
+  "Primary model": "主模型",
+  "This model applies to this application. The organization default stays unchanged.": "此模型仅用于当前应用，不会更改组织默认模型。",
   "Embedding model": "Embedding 模型",
   "Vision model": "视觉模型",
   "The app is installing. Refresh shortly.": "应用正在安装，请稍后刷新。",

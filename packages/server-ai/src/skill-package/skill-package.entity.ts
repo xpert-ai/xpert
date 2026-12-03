@@ -16,7 +16,7 @@ export class SkillPackage extends WorkspaceBaseEntity implements ISkillPackage {
     skillIndex?: SkillRepositoryIndex
 
     @Column({ type: 'json', nullable: true })
-    name?: any
+    name?: ISkillPackage['name']
 
     @Column({ type: 'varchar', default: 'private' })
     visibility: 'private' | 'team' | 'tenant'

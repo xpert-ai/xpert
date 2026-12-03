@@ -325,6 +325,81 @@ test('application preflight denial and initializing state prevent writes; ready 
   assert.ok(calls.every((call) => call.method === 'GET'))
 })
 
+test('application primary models expose only an eligible default and require an authorized selection', async () => {
+  const response = structuredClone(detail)
+  response.preflight.modelRequirements = { primary: true }
+  response.preflight.primaryModels = [
+    { id: 'provider/first', label: 'First', privateKey: 'never-expose' },
+    { id: 'provider/default', label: 'Default' },
+    { id: 'provider/selected', label: 'Selected' }
+  ]
+  response.preflight.defaultPrimaryModelId = 'provider/default'
+  const { service, calls } = fixture((path) =>
+    path.endsWith('/initialize') ? { status: 'ready', xpertId: 'new-assistant' } : response
+  )
+  const setup = await service.applicationSetup(app)
+  assert.equal(setup.requirePrimary, true)
+  assert.equal(setup.defaultPrimaryModelId, 'provider/default')
+  assert.deepEqual(setup.primaryModels[0], { id: 'provider/first', label: 'First' })
+  response.preflight.defaultPrimaryModelId = 'provider/unavailable'
+  assert.equal((await service.applicationSetup(app)).defaultPrimaryModelId, '')
+  delete response.preflight.defaultPrimaryModelId
+  assert.equal((await service.applicationSetup(app)).defaultPrimaryModelId, '')
+  await assert.rejects(service.initializeApplication({ ...app, operationId: 'op-primary' }), { status: 400 })
+  await assert.rejects(service.initializeApplication({ ...app, operationId: 'op-primary', primaryModelId: 'forged' }), {
+    status: 400
+  })
+  assert.ok(!calls.some((call) => call.method === 'POST'))
+  await service.initializeApplication({ ...app, operationId: 'op-primary', primaryModelId: 'provider/selected' })
+  assert.deepEqual(calls.at(-1).body, {
+    pluginName: '@test/app',
+    appName: 'office',
+    operationId: 'op-primary',
+    primaryModelId: 'provider/selected'
+  })
+  assert.ok(calls.every((call) => !call.path.includes('role-defaults')))
+})
+
+test('application repair omits a stale primary selection when fresh preflight reuses the assistant', async () => {
+  const response = structuredClone(detail)
+  response.application.config.modelRequirements = { primary: true }
+  response.status = { status: 'degraded', initializationAccess: 'allowed', xpertId: 'existing-assistant' }
+  response.preflight.modelRequirements = { primary: false }
+  response.preflight.primaryModels = []
+  response.preflight.defaultPrimaryModelId = null
+  const { service, calls } = fixture((path) =>
+    path.endsWith('/initialize') ? { status: 'ready', xpertId: 'existing-assistant' } : response
+  )
+  const setup = await service.applicationSetup(app)
+  assert.equal(setup.requirePrimary, false)
+  assert.deepEqual(setup.primaryModels, [])
+  assert.equal(setup.defaultPrimaryModelId, '')
+  for (const primaryModelId of [undefined, 'provider/previous-selection']) {
+    const result = await service.initializeApplication({ ...app, operationId: 'op-repair', primaryModelId })
+    assert.equal(result.botId, 'existing-assistant')
+  }
+  assert.deepEqual(
+    calls.filter((call) => call.method === 'POST').map((call) => call.body),
+    Array.from({ length: 2 }, () => ({
+      pluginName: '@test/app',
+      appName: 'office',
+      operationId: 'op-repair'
+    }))
+  )
+})
+
+test('application repair still rejects an unavailable optional embedding selection', async () => {
+  const response = structuredClone(detail)
+  response.status = { status: 'failed', initializationAccess: 'allowed', xpertId: 'existing-assistant' }
+  response.preflight.modelRequirements = { primary: false, embedding: false }
+  const { service, calls } = fixture(() => response)
+  await assert.rejects(
+    service.initializeApplication({ ...app, operationId: 'op-repair', embeddingModelId: 'unavailable' }),
+    { status: 400 }
+  )
+  assert.ok(calls.every((call) => call.method === 'GET'))
+})
+
 test('template install requires a writable workspace, excludes app templates and publishes the created assistant', async () => {
   let isApp = false
   const { service, calls } = fixture((path) => {

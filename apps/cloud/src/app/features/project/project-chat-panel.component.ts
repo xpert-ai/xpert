@@ -1,5 +1,16 @@
 import { CommonModule } from '@angular/common'
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  afterNextRender,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+  viewChild
+} from '@angular/core'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
@@ -28,7 +39,8 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
       cdkDrag
       cdkDragBoundary=".xp-project-shell"
       [cdkDragDisabled]="!floating()"
-      class="group relative flex h-full min-h-0 min-w-0 flex-col rounded-lg border border-divider-regular bg-components-card-bg shadow-xl lg:rounded-none lg:border-0 lg:shadow-none"
+      (keydown.escape)="$event.stopPropagation(); closed.emit()"
+      class="group relative flex h-full min-h-0 min-w-0 flex-col rounded-lg border border-divider-regular bg-components-card-bg shadow-xl"
     >
       <div
         class="absolute inset-y-0 left-0 z-50 flex w-3 -translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center"
@@ -83,7 +95,7 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
             zSize="sm"
             class="shrink-0 px-2 text-xs text-text-secondary"
             [routerLink]="['/project', projectId(), 'config']"
-            [queryParams]="{ chat: 'open' }"
+            [queryParams]="{ chat: null }"
             queryParamsHandling="merge"
             [attr.aria-label]="'XP.XProject.ViewProjectConfiguration' | translate"
             [title]="'XP.XProject.ViewProjectConfiguration' | translate"
@@ -92,6 +104,7 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
             <i class="ri-arrow-right-up-line sm:ml-1"></i>
           </a>
           <button
+            #closeButton
             z-button
             zType="ghost"
             zSize="icon"
@@ -140,7 +153,15 @@ import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '
                 }
               </div>
             } @else {
-              <a z-button zType="outline" zSize="sm" class="mt-4" [routerLink]="['/project', projectId(), 'config']">
+              <a
+                z-button
+                zType="outline"
+                zSize="sm"
+                class="mt-4"
+                [routerLink]="['/project', projectId(), 'config']"
+                [queryParams]="{ chat: null }"
+                queryParamsHandling="merge"
+              >
                 {{ 'XP.XProject.GoToProjectConfiguration' | translate }}
               </a>
             }
@@ -174,6 +195,8 @@ export class XpertProjectChatPanelComponent {
   readonly resizeStart = output<{ event: PointerEvent; panel: HTMLElement; handle: HTMLElement }>()
   readonly resizeLost = output<void>()
   readonly resizeKeydown = output<KeyboardEvent>()
+
+  readonly closeButton = viewChild('closeButton', { read: ElementRef<HTMLButtonElement> })
 
   readonly selectedAssistantId = signal<string | null>(null)
 
@@ -231,6 +254,7 @@ export class XpertProjectChatPanelComponent {
   })
 
   constructor() {
+    afterNextRender(() => this.closeButton()?.nativeElement.focus({ preventScroll: true }))
     effect(() => {
       this.identity()
       this.ready.set(false)

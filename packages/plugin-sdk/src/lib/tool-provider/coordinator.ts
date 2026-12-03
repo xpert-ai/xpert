@@ -58,6 +58,7 @@ export class XpertToolProviderCoordinator implements OnModuleInit, OnModuleDestr
       .filter((definition) => descriptor.tools.some((item) => item.middlewareProvider === definition.provider))
       .map((definition) => ({
         provider: definition.provider,
+        definition,
         strategy: new DecoratedAgentMiddlewareStrategy(provider, descriptor, definition.provider)
       }))
     try {
@@ -72,7 +73,7 @@ export class XpertToolProviderCoordinator implements OnModuleInit, OnModuleDestr
 
     this.toolsetRegistry.register(descriptor.options.provider, toolsetAdapter, source)
     for (const adapter of middlewareAdapters) {
-      this.middlewareRegistry.register(adapter.provider, adapter.strategy, source)
+      this.middlewareRegistry.register(adapter.provider, adapter.strategy, source, adapter.definition)
     }
     this.processed.add(instance)
   }

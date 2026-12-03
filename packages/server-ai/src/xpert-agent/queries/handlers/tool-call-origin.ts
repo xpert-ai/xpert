@@ -7,14 +7,18 @@ import type { Checkpoint } from '@langchain/langgraph-checkpoint'
 import type { PregelTaskDescription } from '@langchain/langgraph/dist/pregel/types'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
+import { channelName as agentChannelName } from '@xpert-ai/contracts'
 
-const channelSchema = z.object({ messages: z.array(z.custom<BaseMessage>(isBaseMessage)) })
+const channelSchema = z.object({
+    agent: z.object({ key: z.string().min(1) }),
+    messages: z.array(z.custom<BaseMessage>(isBaseMessage))
+})
 const sendSchema = z.object({ node: z.string(), args: z.unknown() })
 // LangGraph 0.4.x Topic checkpoints store [seen, pending Send packets].
 const tasksChannelSchema = z.tuple([z.array(z.unknown()), z.array(sendSchema)])
 const toolInputSchema = z.object({ toolCall: z.object({ id: z.string().min(1), name: z.string() }) })
 
-type ToolCallOrigin = { channelName: string; message: BaseMessage; toolCall: ToolCall }
+type ToolCallOrigin = { channelName: string; agentKey: string; message: BaseMessage; toolCall: ToolCall }
 
 function unresolved(task: PregelTaskDescription): Error {
     return new Error(
@@ -51,9 +55,8 @@ export function findToolCallOrigin(
 
     const candidates: ToolCallOrigin[] = []
     for (const [channelName, value] of Object.entries(values)) {
-        if (!channelName.startsWith('agent_')) continue
         const channel = channelSchema.safeParse(value)
-        if (!channel.success) continue
+        if (!channel.success || channelName !== agentChannelName(channel.data.agent.key)) continue
         const answered = new Set<string>()
         for (let index = channel.data.messages.length - 1; index >= 0; index--) {
             const message = channel.data.messages[index]
@@ -64,7 +67,9 @@ export function findToolCallOrigin(
                     ? call.id === toolCallId && call.name === task.name
                     : call.name === task.name && (!call.id || !answered.has(call.id))
             )
-            candidates.push(...matching.map((toolCall) => ({ channelName, message, toolCall })))
+            candidates.push(
+                ...matching.map((toolCall) => ({ channelName, agentKey: channel.data.agent.key, message, toolCall }))
+            )
             // An identity can locate an older AI message. Without one, only the
             // latest assistant turn in each channel is a valid legacy candidate.
             if (!toolCallId || matching.length) break

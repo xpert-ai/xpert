@@ -856,7 +856,7 @@ export class SkillPackageService extends XpertWorkspaceBaseService<SkillPackage>
                     await this.update(existingSkillPackage.id, {
                         workspaceId,
                         metadata
-                    } as Partial<SkillPackage>)
+                    })
                 }
                 if (indexChanged) {
                     await this.skillIndexService.update(existingIndex.id, presentation)
@@ -931,7 +931,7 @@ export class SkillPackageService extends XpertWorkspaceBaseService<SkillPackage>
                 name: frontmatter.name?.trim() || skillBaseName,
                 packagePath,
                 metadata: persistedMetadata
-            } as Partial<SkillPackage>)
+            })
         }
 
         try {

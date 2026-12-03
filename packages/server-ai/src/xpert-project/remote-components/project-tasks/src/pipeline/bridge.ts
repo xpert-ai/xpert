@@ -1,4 +1,8 @@
-import { projectPipelineOperationActionsSchema, type ProjectPipelineOperationAction } from '@xpert-ai/contracts'
+import {
+    projectPipelineResponsibilitiesSchema,
+    projectPipelineOperationActionsSchema,
+    type ProjectPipelineOperationAction
+} from '@xpert-ai/contracts'
 import { z } from 'zod'
 import {
     projectPipelineNodePresentationSchema,
@@ -28,6 +32,7 @@ export const summarySchema = z.object({
     updatedAt: z.string()
 })
 export const pipelineGraphSchema = z.object({
+    responsibilities: projectPipelineResponsibilitiesSchema.optional(),
     projectId: z.string().uuid(),
     instance: summarySchema,
     cursor: z.string(),
@@ -210,14 +215,12 @@ export async function readProviderNodeDetails(instanceId: string, nodeInstanceId
 }
 
 export async function readOperationActions(instanceId: string, nodeInstanceId: string) {
-    return z
-        .object({ success: z.literal(true), data: projectPipelineOperationActionsSchema })
-        .parse(
-            await request('executeAction', {
-                actionKey: 'pipeline-operation-actions',
-                input: { instanceId, nodeInstanceId }
-            })
-        ).data
+    return z.object({ success: z.literal(true), data: projectPipelineOperationActionsSchema }).parse(
+        await request('executeAction', {
+            actionKey: 'pipeline-operation-actions',
+            input: { instanceId, nodeInstanceId }
+        })
+    ).data
 }
 export async function submitOperationAction(input: ProjectPipelineOperationAction) {
     return z
