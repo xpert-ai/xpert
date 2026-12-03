@@ -320,6 +320,15 @@ type RecommendedTemplateToolsetDependency = {
         </div>
 
         <div class="flex shrink-0 items-center justify-end gap-2">
+          <button
+            z-button
+            zType="ghost"
+            type="button"
+            [disabled]="creatingXpert() || savingModelProvider() || enablingPrimaryCopilot()"
+            (click)="cancelInitialization()"
+          >
+            {{ 'XP.Chat.ClawXpert.ExitOnboarding' | translate }}
+          </button>
           @if (hasLoadedLlmModelProviders()) {
             @if (!hasSelectedCopilotModel() && hasCopilotFeature()) {
               <button
@@ -525,6 +534,11 @@ export class ClawXpertSetupWizardComponent {
   openRecommendedTemplateDetails(template: PluginTemplateSummary, event?: MouseEvent) {
     event?.stopPropagation()
     void this.openRecommendedTemplateDetailsDialog(template)
+  }
+
+  cancelInitialization() {
+    if (this.creatingXpert() || this.savingModelProvider() || this.enablingPrimaryCopilot()) return
+    this.#dialogRef?.close()
   }
 
   private async initializeSelectedExperts() {
