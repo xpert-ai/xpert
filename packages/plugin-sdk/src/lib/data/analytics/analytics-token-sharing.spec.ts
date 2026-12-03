@@ -10,7 +10,9 @@ const context = {
 function fixture() {
   const api = {
     list: jest.fn(async () => []),
-    open: jest.fn(async () => { throw new Error('Authorization must not open a connection') }),
+    open: jest.fn(async () => {
+      throw new Error('Authorization must not open a connection')
+    }),
     assertManage: jest.fn(async () => ({ revision: 'config-v1' }))
   }
   const runtime = new DefaultRuntimeCapabilityRegistry().register(DataSourceRuntimeCapability, api)
@@ -46,21 +48,32 @@ describe('database Token sharing authorization', () => {
   ])('rejects $kind sources before resolving a database capability', async (source) => {
     const { api, runtime } = fixture()
     const require = jest.spyOn(runtime, 'require')
-    await expect(authorizeDataSourceTokenSharing(runtime, { ...context, source })).rejects.toThrow('ANALYTICS_SOURCE_UNAVAILABLE')
+    await expect(authorizeDataSourceTokenSharing(runtime, { ...context, source })).rejects.toThrow(
+      'ANALYTICS_SOURCE_UNAVAILABLE'
+    )
     expect(require).not.toHaveBeenCalled()
     expect(api.assertManage).not.toHaveBeenCalled()
   })
 
-  it.each([undefined, null, 'unsupported'])('rejects an older or incompatible management interface: %s', async (assertManage) => {
-    const open = jest.fn()
-    // String-key registration models an older host without claiming the current API type.
-    const runtime = new DefaultRuntimeCapabilityRegistry().register(DataSourceRuntimeCapability.id, { open, assertManage })
-    await expect(authorizeDataSourceTokenSharing(runtime, context)).rejects.toThrow('ANALYTICS_TOKEN_SHARING_UNAVAILABLE')
-    expect(open).not.toHaveBeenCalled()
-  })
+  it.each([undefined, null, 'unsupported'])(
+    'rejects an older or incompatible management interface: %s',
+    async (assertManage) => {
+      const open = jest.fn()
+      // String-key registration models an older host without claiming the current API type.
+      const runtime = new DefaultRuntimeCapabilityRegistry().register(DataSourceRuntimeCapability.id, {
+        open,
+        assertManage
+      })
+      await expect(authorizeDataSourceTokenSharing(runtime, context)).rejects.toThrow(
+        'ANALYTICS_TOKEN_SHARING_UNAVAILABLE'
+      )
+      expect(open).not.toHaveBeenCalled()
+    }
+  )
 
   it('rejects a host without the database runtime capability', async () => {
-    await expect(authorizeDataSourceTokenSharing(new DefaultRuntimeCapabilityRegistry(), context))
-      .rejects.toThrow("Runtime capability 'platform.datasource.workbench' is not available")
+    await expect(authorizeDataSourceTokenSharing(new DefaultRuntimeCapabilityRegistry(), context)).rejects.toThrow(
+      "Runtime capability 'platform.datasource.workbench' is not available"
+    )
   })
 })

@@ -55,6 +55,7 @@ import { ChatConversationPublicDTO, ChatConversationSimpleDTO } from './dto'
 import { CancelConversationCommand, ChatConversationBindXpertCommand } from './commands'
 import { ChatConversationGoalService } from './goal'
 import { assertSafeChatConversationRelations } from './conversation-relations'
+import { conversationDetailRelationsSchema, type ConversationDetailRelations } from './conversation-detail.schema'
 import { navigationThreadSchema, navigationMessageSchema } from './workbench-navigation.schema'
 import { WorkbenchAssistantConversationNavigationService } from './workbench-assistant-conversation-navigation.service'
 import { GetGroupConversationEntryCommand } from '../chat-group/group-conversation-entry.command'
@@ -205,7 +206,13 @@ export class ChatConversationController {
     async findOneById(
         @Param('id', UUIDValidationPipe) id: string,
         @Query('organizationId') organizationId: string,
-        @Query('$relations', ParseJsonPipe) relations?: PaginationParams<ChatConversation>['relations'],
+        @Query(
+            new ZodValidationPipe(
+                conversationDetailRelationsSchema,
+                () => new BadRequestException(t('server-ai:Error.ConversationDetailQueryInvalid'))
+            )
+        )
+        relations?: ConversationDetailRelations,
         @Query('$select', ParseJsonPipe) select?: PaginationParams<ChatConversation>['select'],
         ...options: any[]
     ): Promise<ChatConversationPublicDTO> {

@@ -323,7 +323,9 @@ describe('one Analytics Runtime for governed sources', () => {
         await expect(runtime.authorizeTokenSharing(actor, binding)).resolves.toEqual({ sourceVersion: 'connection-v1' })
         provider.authorizeTokenSharing = jest.fn().mockResolvedValue({ sourceVersion: '' })
         await expect(runtime.authorizeTokenSharing(actor, binding)).rejects.toThrow()
-        provider.authorizeTokenSharing = jest.fn(async () => { revalidate.mockRejectedValue(new Error('source revoked')) })
+        provider.authorizeTokenSharing = jest.fn(async () => {
+            revalidate.mockRejectedValue(new Error('source revoked'))
+        })
         await expect(runtime.authorizeTokenSharing(actor, binding)).rejects.toThrow()
     })
     it('retains source-specific sharing restrictions without weakening a private provider', async () => {

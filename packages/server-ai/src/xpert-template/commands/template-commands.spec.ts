@@ -16,6 +16,7 @@ import { SkillRepositoryIndexService } from '../../skill-repository/repository-i
 import { AssistantCapabilityService } from '../capabilities/assistant-capability.service'
 import { XpertTemplate } from '../xpert-template.entity'
 import { XpertTemplateService } from '../xpert-template.service'
+import { TemplatePublicationStore } from '../lifecycle/template-publication.store'
 import { EnsureTemplateDirectoryCommand, ResolveTemplateSkillRefsCommand } from './index'
 import { CommandHandlers } from './handlers'
 
@@ -31,6 +32,7 @@ it('registers both commands and initializes assets after CQRS handlers become av
         providers: [
             ...CommandHandlers,
             XpertTemplateService,
+            { provide: TemplatePublicationStore, useValue: {} },
             { provide: ConfigService, useValue: fixture.configService },
             { provide: CACHE_MANAGER, useValue: fixture.cacheManager },
             { provide: getRepositoryToken(XpertTemplate), useValue: {} },

@@ -54,11 +54,11 @@ This is distinct from ordinary generated-file preview: the JSON definition is no
 
 Artifact, immutable ArtifactVersion and ArtifactLink own identity, published definitions and access entries. Audience, version, expiry, data-execution identity and allowed operations are separate permission dimensions. Live Dashboard sharing exposes published versions, never publishes a draft or grants Project editing rights.
 
-| Method | Identity and version | Data permissions |
-| --- | --- | --- |
-| Organization members: `organization_all` | Current active members of the organization in the same tenant; latest or fixed version | The viewer's own source permissions |
-| Specific accounts: `custom_principals` | Selected active organization members; latest or fixed version | The viewer's own source permissions |
-| Durable token: `token_link` | Possession of a revocable credential without login; fixed version | Separately approved bindings and operations, with the authorizer's current permissions rechecked |
+| Method                                   | Identity and version                                                                   | Data permissions                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Organization members: `organization_all` | Current active members of the organization in the same tenant; latest or fixed version | The viewer's own source permissions                                                              |
+| Specific accounts: `custom_principals`   | Selected active organization members; latest or fixed version                          | The viewer's own source permissions                                                              |
+| Durable token: `token_link`              | Possession of a revocable credential without login; fixed version                      | Separately approved bindings and operations, with the authorizer's current permissions rechecked |
 
 `public_link` requires no separate credential; `signed_preview` is temporary preview access. Neither substitutes for durable data delegation. Conceptual definitions live in `packages/contracts/src/artifacts/artifact.model.ts`; declaring a mode does not make every Artifact type support it.
 
@@ -88,11 +88,11 @@ Approval binds the authorizer, published-content digest, normalized Binding dige
 
 ### Source authorization and configuration revisions
 
-| Source | Requirement for token sharing |
-| --- | --- |
-| Analytics Files / `file.table` | Source-Project management, not group visibility |
-| PostgreSQL, MySQL, Doris, HANA | View and edit access to the exact organization data source |
-| Other providers | Explicit token-authorization implementation; ordinary read queries do not imply delegation support |
+| Source                         | Requirement for token sharing                                                                      |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Analytics Files / `file.table` | Source-Project management, not group visibility                                                    |
+| PostgreSQL, MySQL, Doris, HANA | View and edit access to the exact organization data source                                         |
+| Other providers                | Explicit token-authorization implementation; ordinary read queries do not imply delegation support |
 
 SQL providers validate their Bindings, then call SDK `authorizeDataSourceTokenSharing(runtime, context)`. It takes trusted `actor` and `source`, calls `DataSourceRuntimeApi.assertManage`, validates tenant, organization and the exact connection ID, and returns `sourceVersion`. Shared authorization lives in `packages/plugin-sdk/src/lib/data/analytics/analytics-token-sharing.ts`; dialect validation remains provider-owned, and MySQL/Doris retain their protocol base class.
 

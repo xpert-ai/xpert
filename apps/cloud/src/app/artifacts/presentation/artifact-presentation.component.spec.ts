@@ -76,7 +76,10 @@ describe('Artifact presentation page boundary', () => {
       ]
     })
   })
-  afterEach(() => { TestBed.resetTestingModule(); jest.restoreAllMocks() })
+  afterEach(() => {
+    TestBed.resetTestingModule()
+    jest.restoreAllMocks()
+  })
 
   async function open(snapshot = false, library = false, tokenAccess = false) {
     const fixture = TestBed.createComponent(ArtifactPresentationComponent)
@@ -135,7 +138,9 @@ describe('Artifact presentation page boundary', () => {
   })
 
   it('shows a recoverable error instead of hanging when secure randomness fails', async () => {
-    const random = jest.spyOn(crypto, 'getRandomValues').mockImplementation(() => { throw new Error('SECURE_RANDOM_UNAVAILABLE') })
+    const random = jest.spyOn(crypto, 'getRandomValues').mockImplementation(() => {
+      throw new Error('SECURE_RANDOM_UNAVAILABLE')
+    })
     const fixture = TestBed.createComponent(ArtifactPresentationComponent)
     fixture.componentRef.setInput('slug', 'shared-one')
     await settle(fixture)
@@ -155,10 +160,18 @@ describe('Artifact presentation page boundary', () => {
     expect(readToken).toHaveBeenCalledWith('shared-one', 'host-only-secret')
     expect(read).not.toHaveBeenCalled()
     expect(readSnapshot).not.toHaveBeenCalled()
-    receive(source, { type: 'executeAction', requestId: 'query', instanceId, actionKey: 'query', input: { controls: {} } })
+    receive(source, {
+      type: 'executeAction',
+      requestId: 'query',
+      instanceId,
+      actionKey: 'query',
+      input: { controls: {} }
+    })
     await settleQuery(fixture)
     expect(queryToken).toHaveBeenCalledWith('shared-one', 'host-only-secret', {
-      target: presentation().target, operation: 'query', input: { controls: {} }
+      target: presentation().target,
+      operation: 'query',
+      input: { controls: {} }
     })
     expect(query).not.toHaveBeenCalled()
     expect(JSON.stringify(post.mock.calls)).not.toContain('host-only-secret')
@@ -202,10 +215,12 @@ describe('Artifact presentation page boundary', () => {
   it('shows login for a restricted snapshot without rendering content', async () => {
     // HTTP failures arrive after subscription; a synchronous rejection inside
     // Angular's effect leaks through Zone's unhandled-rejection test hook.
-    readSnapshot.mockReturnValueOnce(new Observable<ArtifactPresentation>((subscriber) => {
-      const timer = setTimeout(() => subscriber.error(new HttpErrorResponse({ status: 401 })), 0)
-      return () => clearTimeout(timer)
-    }))
+    readSnapshot.mockReturnValueOnce(
+      new Observable<ArtifactPresentation>((subscriber) => {
+        const timer = setTimeout(() => subscriber.error(new HttpErrorResponse({ status: 401 })), 0)
+        return () => clearTimeout(timer)
+      })
+    )
     const fixture = TestBed.createComponent(ArtifactPresentationComponent)
     fixture.componentRef.setInput('slug', 'shared-one')
     fixture.componentRef.setInput('snapshot', true)
@@ -298,17 +313,28 @@ describe('Artifact presentation page boundary', () => {
 
   it.each([400, 403, 500])('keeps an authorized viewer after a data query returns HTTP %s', async (status) => {
     const { fixture, source, post, instanceId } = await open()
-    query.mockReturnValueOnce(throwError(() => new HttpErrorResponse({
-      status, error: { message: 'Private driver details must not reach the renderer' }
-    })))
+    query.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status,
+            error: { message: 'Private driver details must not reach the renderer' }
+          })
+      )
+    )
     receive(source, { type: 'executeAction', requestId: 'query-1', instanceId, actionKey: 'query', input: {} })
     await settleQuery(fixture)
     expect(read).toHaveBeenCalledTimes(2)
     expect(frameWindow(fixture)).toBe(source)
     expect(fixture.componentInstance.error()).toBe(false)
-    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: 'error', requestId: 'query-1', message: 'ARTIFACT_READ_OPERATION_FAILED'
-    }), '*')
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        requestId: 'query-1',
+        message: 'ARTIFACT_READ_OPERATION_FAILED'
+      }),
+      '*'
+    )
     expect(JSON.stringify(post.mock.calls)).not.toContain('Private driver details')
   })
 

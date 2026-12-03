@@ -57,9 +57,15 @@ export type ToolImageScope = {
     conversationId: string
 }
 
+export type ToolImageArtifactsOptions = {
+    /** Whether recent image outputs are eligible for comparison in model input. */
+    includeRecentImages?: boolean
+}
+
 /** Pass trusted host scope and scoped APIs, never model-selected identities or paths. */
 export class ToolImageArtifacts implements ToolImagesApi {
     private readonly scopeHash: string
+    private readonly includeRecentImages: boolean
     constructor(
         private readonly artifacts: Pick<
             ArtifactsApi,
@@ -72,8 +78,10 @@ export class ToolImageArtifacts implements ToolImagesApi {
             resourceType: string
             presentationSource: ToolOutputImageAttachment['source']
         },
-        private readonly textResultPolicy?: ToolImageTextResultPolicy
+        private readonly textResultPolicy?: ToolImageTextResultPolicy,
+        options: ToolImageArtifactsOptions = {}
     ) {
+        this.includeRecentImages = options.includeRecentImages ?? true
         if (!scope.tenantId || !scope.organizationId || !scope.userId || !scope.conversationId) throw unavailableImage()
         this.scopeHash = hash(
             Buffer.from(JSON.stringify([scope.tenantId, scope.organizationId, scope.userId, scope.conversationId]))
@@ -192,7 +200,7 @@ export class ToolImageArtifacts implements ToolImagesApi {
                 })
             )
         }
-        if (batches.length) {
+        if (batches.length && this.includeRecentImages) {
             // Sequential inspection must retain the other document long enough
             // to compare it. Current images have priority; history is bounded,
             // deduplicated and re-authorized through read() on every request.
@@ -218,6 +226,9 @@ export class ToolImageArtifacts implements ToolImagesApi {
         const projected = messages.map((message) => {
             if (!isToolMessage(message) || !names.has(message.name ?? '')) return message
             if (textResults.has(message)) return message
+            // A live desktop observation supersedes old image metadata as well as
+            // its pixels. Old frame transforms must not anchor the next point.
+            if (!this.includeRecentImages && !ready.includes(message)) return imageToolMessageForModel(message)
             return imageToolMessageForModel(message, parsePresentation(message.artifact))
         })
         if (!batches.length)

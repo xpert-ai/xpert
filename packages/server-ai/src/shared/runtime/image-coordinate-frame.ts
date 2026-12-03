@@ -37,6 +37,23 @@ export function fullImageFrame(width: number, height: number): ImageCoordinateFr
     })
 }
 
+/** Inclusive input-coordinate bounds of visible content; padding is excluded. */
+export function imagePointerBounds(frame: ImageCoordinateFrame, system: ImageCoordinateSystem) {
+    const content = frame.content ?? { left: 0, top: 0, width: frame.imageWidth, height: frame.imageHeight }
+    const range = (origin: number, length: number, imageSize: number) => {
+        const maximum = system.kind === 'normalized' ? system.maximum : imageSize - 1
+        if (imageSize === 1) return [0, maximum]
+        // Multiply integer coordinates first so floating-point scaling cannot lose an endpoint.
+        return [
+            Math.ceil((origin * maximum) / (imageSize - 1)),
+            Math.floor(((origin + length - 1) * maximum) / (imageSize - 1))
+        ]
+    }
+    const [left, right] = range(content.left, content.width, frame.imageWidth)
+    const [top, bottom] = range(content.top, content.height, frame.imageHeight)
+    return { left, top, right, bottom }
+}
+
 export function imagePointToSource(
     point: ImagePoint,
     frame: ImageCoordinateFrame,

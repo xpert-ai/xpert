@@ -1,4 +1,8 @@
-import { projectPipelineRuntimeInputSchema, projectPipelineOperationReceiptSchema } from './operation.schema'
+import {
+  projectPipelineAssistantInputSchema,
+  projectPipelineRuntimeInputSchema,
+  projectPipelineOperationReceiptSchema
+} from './operation.schema'
 const id = '00000000-0000-4000-8000-000000000001'
 
 it('accepts bounded Runtime input without credential or dispatch identity overrides', () => {
@@ -40,3 +44,11 @@ it('preserves Runtime status as an explicit receipt variant and rejects mixed id
     }).success
   ).toBe(false)
 })
+
+it.each([projectPipelineAssistantInputSchema, projectPipelineRuntimeInputSchema])(
+  'rejects Coding-specific operation inputs',
+  (schema) => {
+    for (const extra of [{ codingDefaults: { cli: 'codex' } }, { coding: { cli: 'codex' } }])
+      expect(schema.safeParse({ prompt: 'Assess pinned input', ...extra }).success).toBe(false)
+  }
+)

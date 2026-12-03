@@ -204,7 +204,9 @@ describe('RemoteComponentRendererComponent', () => {
       await expect(readBlobText(blob)).resolves.toBe(remoteHtml)
       expect(frame.getAttribute('src')).toBe('blob:remote-component-entry-1')
       expect(frame.hasAttribute('srcdoc')).toBe(false)
-    } finally { contentDocument.mockRestore() }
+    } finally {
+      contentDocument.mockRestore()
+    }
   })
 
   it('does not render a remote component iframe before the entry URL is ready', async () => {

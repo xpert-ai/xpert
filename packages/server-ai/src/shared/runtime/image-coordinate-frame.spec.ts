@@ -1,6 +1,53 @@
-import { fullImageFrame, imageCoordinateFrameSchema, imagePointToSource } from './image-coordinate-frame'
+import {
+    fullImageFrame,
+    imageCoordinateFrameSchema,
+    imagePointerBounds,
+    imagePointToSource
+} from './image-coordinate-frame'
 
 describe('Image coordinate frames', () => {
+    it('reports only integer points accepted by the visible-content mapping', () => {
+        for (const system of [
+            { kind: 'pixels' as const },
+            { kind: 'normalized' as const, maximum: 999 as const },
+            { kind: 'normalized' as const, maximum: 1000 as const }
+        ]) {
+            for (const dimensions of [
+                { imageWidth: 1000, imageHeight: 1000, content: { left: 257, top: 0, width: 485, height: 1000 } },
+                { imageWidth: 600, imageHeight: 400, content: { left: 50, top: 20, width: 500, height: 360 } }
+            ]) {
+                const frame = imageCoordinateFrameSchema.parse({ ...fullImageFrame(1280, 800), ...dimensions })
+                const bounds = imagePointerBounds(frame, system)
+                expect(() => imagePointToSource({ x: bounds.left, y: bounds.top }, frame, system)).not.toThrow()
+                expect(() => imagePointToSource({ x: bounds.right, y: bounds.bottom }, frame, system)).not.toThrow()
+                expect(() => imagePointToSource({ x: bounds.left - 1, y: bounds.top }, frame, system)).toThrow()
+                expect(() => imagePointToSource({ x: bounds.right + 1, y: bounds.bottom }, frame, system)).toThrow()
+                expect(() => imagePointToSource({ x: bounds.left, y: bounds.top - 1 }, frame, system)).toThrow()
+                expect(() => imagePointToSource({ x: bounds.right, y: bounds.bottom + 1 }, frame, system)).toThrow()
+            }
+        }
+        expect(imagePointerBounds(fullImageFrame(1, 1), { kind: 'pixels' })).toEqual({
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0
+        })
+    })
+    it.each([999, 1000] as const)(
+        'preserves full-image and single-pixel bounds with normalized maximum %s',
+        (maximum) => {
+            const system = { kind: 'normalized' as const, maximum }
+            for (const frame of [fullImageFrame(14, 16), fullImageFrame(1, 1)]) {
+                const bounds = imagePointerBounds(frame, system)
+                expect(bounds).toEqual({ left: 0, top: 0, right: maximum, bottom: maximum })
+                expect(imagePointToSource({ x: bounds.left, y: bounds.top }, frame, system)).toEqual({ x: 0, y: 0 })
+                expect(imagePointToSource({ x: bounds.right, y: bounds.bottom }, frame, system)).toEqual({
+                    x: frame.sourceWidth - 1,
+                    y: frame.sourceHeight - 1
+                })
+            }
+        }
+    )
     it('maps normalized endpoints and preserves non-square geometry', () => {
         const frame = fullImageFrame(1280, 800)
         expect(imagePointToSource({ x: 999, y: 999 }, frame, { kind: 'normalized', maximum: 999 })).toEqual({

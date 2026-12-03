@@ -2,7 +2,13 @@ jest.mock('../../shared/runtime/workspace-files-runtime-capability.service', () 
     WorkspaceFilesRuntimeCapabilityService: class {}
 }))
 import { FileActivityStorage } from './file-activity-storage.service'
-import { ChatMessageEventTypeEnum, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
+import {
+    ChatMessageEventTypeEnum,
+    WorkflowNodeTypeEnum,
+    XpertAgentExecutionStatusEnum,
+    appendMessageContent,
+    IChatMessage
+} from '@xpert-ai/contracts'
 import { createHash } from 'node:crypto'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import {
@@ -14,7 +20,9 @@ import {
     WorkspaceFilesApi,
     WorkspaceFilesRuntimeCapability
 } from '@xpert-ai/plugin-sdk'
-import { observeFileChanges } from './file-activity'
+import { emitFileActivity, observeFileChanges } from './file-activity'
+import { bindFileActivityEvent } from '../../chat-message/file-activity-event'
+import { extractChatMessageTaskSummary } from '../../chat-message/task-summary'
 import { presentFiles } from './present-files'
 import { snapshotWorkspace } from './file-activity-snapshot'
 import { isSupportedArtifactMimeType } from '../../artifacts/artifact-mime-policy'
@@ -81,6 +89,60 @@ describe('explicit file presentation and independent change observation', () => 
             workspacePath: 'private/snapshot.json',
             catalog: 'users'
         })
+    })
+    it('preserves independent deliveries and deduplicates a repeated receipt from one tool call', async () => {
+        for (const key of ['first', 'second', 'first']) {
+            await emitFileActivity(
+                'batch-call',
+                'batch_export',
+                {
+                    version: 1,
+                    fileActivityVersion: 1,
+                    outputs: [
+                        {
+                            id: key,
+                            kind: 'file',
+                            title: key,
+                            status: 'success',
+                            origin: 'tool',
+                            resource: { type: 'artifact', artifactId: key, artifactVersionId: `${key}-version` }
+                        }
+                    ]
+                },
+                key
+            )
+        }
+        const message: IChatMessage = {
+            id: 'reply',
+            role: 'ai',
+            status: XpertAgentExecutionStatusEnum.SUCCESS,
+            content: ''
+        }
+        for (const [, data] of jest.mocked(dispatchCustomEvent).mock.calls) {
+            const event = bindFileActivityEvent({ type: 'event', event: 'on_chat_event', data }, { messageId: 'reply' })
+            if (!event) throw new Error('Missing file event')
+            expect(event.data.data.toolCallId).toBe('batch-call')
+            appendMessageContent(message, event.data)
+        }
+        expect(message.content).toHaveLength(2)
+        expect(extractChatMessageTaskSummary(message).outputs).toEqual([
+            expect.objectContaining({
+                resource: { type: 'artifact', artifactId: 'first', artifactVersionId: 'first-version' }
+            }),
+            expect.objectContaining({
+                resource: { type: 'artifact', artifactId: 'second', artifactVersionId: 'second-version' }
+            })
+        ])
+    })
+    it('retains the original receipt identity when no delivery key is supplied', async () => {
+        await emitFileActivity('call', 'present_files', { version: 1, outputs: [] })
+        expect(dispatchCustomEvent).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({
+                id: 'call:delivery',
+                data: expect.objectContaining({ receiptId: 'call:delivery', toolCallId: 'call' })
+            })
+        )
     })
     it('registers outputs-directory JSON with pinned versions, private scope and no public link', async () => {
         await presentFiles(storage, context, backend, 'call', ['outputs/final.json'])

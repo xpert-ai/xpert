@@ -26,7 +26,7 @@ export type XpertRuntimeWorkAreaInput = {
     xpertId?: string | null
     projectId?: string | null
     conversationId?: string | null
-    /** Selected runtime for path mapping; projectId still takes precedence for storage identity. */
+    /** Selected runtime for path mapping; Project and Assistant identities take precedence for storage. */
     environmentId?: string | null
     workspaceDataScope?: XpertWorkspaceDataScope | null
 }
@@ -181,7 +181,7 @@ export class XpertWorkAreaResolver {
         }
     }
 
-    /** Project files remain in the project volume even when execution targets a separate environment. */
+    /** Runtime selection does not move Project or Assistant files into an environment volume. */
     private resolveVolumeScope(input: XpertRuntimeWorkAreaInput): VolumeScope {
         if (input.projectId) {
             return {
@@ -192,7 +192,7 @@ export class XpertWorkAreaResolver {
             }
         }
 
-        if (input.environmentId) {
+        if (input.environmentId && !input.xpertId) {
             return {
                 tenantId: input.tenantId,
                 catalog: 'environment',
@@ -241,7 +241,7 @@ export class XpertWorkAreaResolver {
             }
         }
 
-        if (input.environmentId) {
+        if (input.environmentId && !input.xpertId) {
             return {
                 defaultPath: '',
                 allPaths: ['']

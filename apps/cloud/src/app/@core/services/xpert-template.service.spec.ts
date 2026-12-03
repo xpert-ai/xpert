@@ -29,6 +29,16 @@ describe('Xpert template catalog requests', () => {
     request.flush({ id })
   })
 
+  it('sends all configured plugin ids in one summary request', () => {
+    const ids = Array.from({ length: 21 }, (_, index) => '@tools/plugin:assistant-' + index)
+    service.getPluginSummaries(ids).subscribe()
+    const request = http.expectOne((item) => item.url.endsWith('/xpert-template/plugin-summaries'))
+    expect(request.request.method).toBe('POST')
+    expect(request.request.body).toEqual({ ids })
+    expect(request.request.params.has('id')).toBe(false)
+    request.flush([])
+  })
+
   it('sends named query parameters and resolves the explicitly selected language', () => {
     service.getCatalog({ search: 'frontend', offset: 24, limit: 24 }).subscribe()
     const catalog = http.expectOne((request) => request.url.endsWith('/xpert-template/catalog'))

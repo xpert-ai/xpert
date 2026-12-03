@@ -358,17 +358,39 @@ describe('original runtime host control', () => {
         release()
         await rejection
     })
-    it('lets an explicit host cancellation settle after a saved successful result', async () => {
+    it('reconciles a saved successful result under explicit host cancellation without cancelling it again', async () => {
         const f = fixture(),
             run = await f.apiA.start(f.request)
         await f.original().checkpoint({ status: 'succeeded', result: { text: 'saved' } })
-        f.stop()
-        expect(await f.apiA.cancel(run.id)).toMatchObject({
-            status: 'cancelled',
-            control: { intent: 'terminated' },
-            reportedOutcome: 'cancelled'
+        f.a.inspect = jest.fn(async (handle, context): Promise<AgentRuntimeObservation> => {
+            expect(context.settlement).toEqual({ status: 'succeeded', result: { text: 'saved' }, error: undefined })
+            return {
+                ...context.settlement,
+                status: 'succeeded',
+                handle,
+                controlEvidence: {
+                    version: 1,
+                    source: 'provider',
+                    subject: { kind: 'invocation', id: context.invocationId },
+                    scope: 'operation',
+                    state: 'settled',
+                    outcome: 'succeeded',
+                    sessionId: handle.sessionId,
+                    runId: handle.runId,
+                    target: context.executionTarget,
+                    receiptKey: 'saved-result-exit',
+                    observedAt: new Date().toISOString()
+                }
+            }
         })
-        expect(f.a.cancel).toHaveBeenCalledTimes(1)
+        expect(await f.apiA.cancel(run.id)).toMatchObject({
+            status: 'succeeded',
+            result: { text: 'saved' },
+            control: { intent: 'terminated' },
+            reportedOutcome: 'succeeded'
+        })
+        expect(f.a.inspect).toHaveBeenCalledTimes(1)
+        expect(f.a.cancel).not.toHaveBeenCalled()
     })
     it('uses matching stale completion proof without replacing newer result metadata or diagnostics', async () => {
         const f = fixture(false),

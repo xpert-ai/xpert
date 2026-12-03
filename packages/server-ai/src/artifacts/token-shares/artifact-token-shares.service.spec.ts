@@ -100,7 +100,9 @@ async function fixture() {
     const authorize = jest.fn(async () => {
         expect(RequestContext.currentUserId()).toBe(actor.userId)
     })
-    const sourceAuthorization = jest.fn(async (): Promise<void | { sourceVersion: string }> => { await authorize() })
+    const sourceAuthorization = jest.fn(async (): Promise<void | { sourceVersion: string }> => {
+        await authorize()
+    })
     const query = jest.fn(async () => ({ rows: [{ value: 12 }] }))
     const provider = {
         operations: ['query', 'delete'],
@@ -178,23 +180,41 @@ describe('Durable Artifact token query boundaries', () => {
     it.each(['before', 'during'])('rejects a connection configuration change %s query execution', async (when) => {
         const f = await fixture()
         f.sourceAuthorization.mockResolvedValue({ sourceVersion: 'connection-v1' })
-        const identity = createExecutionIdentity({ id: f.actor.userId, tenantId: f.actor.tenantId }, { ...f.actor, kind: 'user' })
-        const approved = await runWithExecutionIdentity(identity, () => f.service.authorizeVersion(f.artifact.id, f.version.id))
+        const identity = createExecutionIdentity(
+            { id: f.actor.userId, tenantId: f.actor.tenantId },
+            { ...f.actor, kind: 'user' }
+        )
+        const approved = await runWithExecutionIdentity(identity, () =>
+            f.service.authorizeVersion(f.artifact.id, f.version.id)
+        )
         f.link.metadata.tokenShare.bindingsHash = approved.bindingsHash
         await expect(f.service.read(f.link.slug, f.token)).resolves.toBeDefined()
         const change = () => f.sourceAuthorization.mockResolvedValue({ sourceVersion: 'connection-v2' })
         if (when === 'before') change()
-        else f.query.mockImplementation(async () => { change(); return { rows: [{ value: 99 }] } })
+        else
+            f.query.mockImplementation(async () => {
+                change()
+                return { rows: [{ value: 99 }] }
+            })
         await expect(f.service.query(f.link.slug, f.token, f.input)).rejects.toThrow()
         if (when === 'before') expect(f.query).not.toHaveBeenCalled()
     })
     it('finds project-owned grants without accidentally filtering by the manager user ID', async () => {
         const f = await fixture()
-        const identity = createExecutionIdentity({ id: f.actor.userId, tenantId: f.actor.tenantId }, { ...f.actor, kind: 'user' })
+        const identity = createExecutionIdentity(
+            { id: f.actor.userId, tenantId: f.actor.tenantId },
+            { ...f.actor, kind: 'user' }
+        )
         const result = await runWithExecutionIdentity(identity, () => f.service.inspect(f.artifact.id, f.version.id))
         expect(result.link?.id).toBe(f.link.id)
-        expect(f.links.findOneBy).toHaveBeenCalledWith({ artifactId: f.artifact.id, tenantId: f.actor.tenantId,
-            organizationId: f.actor.organizationId, shareKey: 'platform-token-query', accessMode: 'token_link', status: 'active' })
+        expect(f.links.findOneBy).toHaveBeenCalledWith({
+            artifactId: f.artifact.id,
+            tenantId: f.actor.tenantId,
+            organizationId: f.actor.organizationId,
+            shareKey: 'platform-token-query',
+            accessMode: 'token_link',
+            status: 'active'
+        })
     })
     it('restores the persisted consenting identity and separates it from the bearer visitor', async () => {
         const f = await fixture()

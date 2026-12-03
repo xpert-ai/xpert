@@ -4,8 +4,7 @@ import {
     ManagedQueueService,
     ManagedQueueHandlerRegistryService,
     ManagedQueueProcessor,
-    type ManagedQueueEnvelope,
-    type UserService
+    type ManagedQueueEnvelope
 } from '@xpert-ai/server-core'
 import { ProjectPipelineProviderActionStore } from '../provider-action.store'
 import { ProjectPipelineProviderActionsService } from '../provider-actions.service'
@@ -14,7 +13,7 @@ import {
     ProjectPipelineProviderActionWorkerService
 } from '../provider-action-worker.service'
 
-/** Real Redis + production ManagedQueue; only user storage is replaced by a test fixture. */
+/** Real Redis and production queue processing; identity resolution uses a scoped test actor. */
 export function providerActionQueueFixture(
     store: ProjectPipelineProviderActionStore,
     actions: ProjectPipelineProviderActionsService,
@@ -28,7 +27,10 @@ export function providerActionQueueFixture(
         queue,
         { getJob: jest.fn().mockResolvedValue(null) } as never,
         { getJob: jest.fn().mockResolvedValue(null) } as never,
-        { producer: jest.fn().mockResolvedValue(undefined) } as never
+        { producer: jest.fn().mockResolvedValue(undefined) } as never,
+        queue,
+        queue,
+        { requireQueueWorker: jest.fn() } as never
     )
     const service = () => new ProjectPipelineProviderActionWorkerService(store, actions, managed)
     const workers: Worker<ManagedQueueEnvelope>[] = []
@@ -42,10 +44,10 @@ export function providerActionQueueFixture(
                 concurrency: 4,
                 handler: (job, scope) => observer.handle(job, scope)
             })
-            const users = { findOneByIdWithinTenant: async (id: string, tenantId: string) => ({ id, tenantId }) }
+            const identities = { resolve: async (id: string, tenantId: string) => ({ id, tenantId }) }
             const processor = new ManagedQueueProcessor(
                 handlers,
-                users as UserService,
+                identities as ConstructorParameters<typeof ManagedQueueProcessor>[1],
                 undefined as never,
                 undefined as never
             )

@@ -60,7 +60,11 @@ export class DataSourceRuntimeService implements DataSourceRuntimeApi {
 		this.authorize(input.actor)
 		this.authorize(input.actor, true)
 		const source = await this.repository.findOne({
-			where: { id: input.dataSourceId, tenantId: input.actor.tenantId, organizationId: input.actor.organizationId },
+			where: {
+				id: input.dataSourceId,
+				tenantId: input.actor.tenantId,
+				organizationId: input.actor.organizationId
+			},
 			select: { id: true, updatedAt: true }
 		})
 		if (!source?.updatedAt) throw new ForbiddenException('Data source sharing unavailable')

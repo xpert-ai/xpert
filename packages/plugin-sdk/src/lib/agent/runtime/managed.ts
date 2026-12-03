@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import type { AgentJson } from './types'
 import { createRuntimeCapability } from '../../core/runtime-capability'
 
 /** Adapter declarations are discoverability metadata, never an execution grant. */
@@ -9,6 +10,8 @@ export interface ManagedAgentRuntimeProfile {
   toolName: string
   description: string
   environment: 'computer' | 'process' | 'sdk' | 'service'
+  /** Provider-validated, credential-free options pinned into a binding; never caller identity or launch permissions. */
+  configuration?: { [key: string]: AgentJson }
 }
 
 export interface ManagedAgentRuntimeSelection {

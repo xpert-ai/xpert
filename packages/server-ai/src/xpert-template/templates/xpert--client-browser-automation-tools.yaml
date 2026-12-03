@@ -149,7 +149,7 @@ nodes:
           type: middleware
           key: Middleware_g1hZi8kL6o
           title: 中间件 3
-          provider: FileMemorySystemMiddleware
+          provider: XpertFileMemoryMiddleware
           required: true
           options:
               recall:

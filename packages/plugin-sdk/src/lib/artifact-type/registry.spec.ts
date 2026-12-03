@@ -61,7 +61,11 @@ describe('Artifact type extension protocol', () => {
     expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(false)
     definition.presentation = { mode: 'authenticated' }
     expect(artifactTypeDefinitionSchema.safeParse(definition).success).toBe(true)
-    for (const tokenSharing of [{ queryOperations: [] }, { queryOperations: Array(17).fill('query') }, { queryOperations: ['query'], allowAll: true }]) {
+    for (const tokenSharing of [
+      { queryOperations: [] },
+      { queryOperations: Array(17).fill('query') },
+      { queryOperations: ['query'], allowAll: true }
+    ]) {
       expect(artifactTypeDefinitionSchema.safeParse({ ...definition, tokenSharing }).success).toBe(false)
     }
   })

@@ -433,3 +433,35 @@ describe('inherited managed Agent runtime admission', () => {
         }
     })
 })
+
+describe('provider configuration snapshots', () => {
+    it('pins opaque options in a distinct target without changing reserved host fields', async () => {
+        const f = fixture()
+        f.profile.configuration = { mode: 'careful', nested: { limit: 5 }, executionEnvironment: 'provider value' }
+        const target = await f.service.resolve(f.scope, f.selection)
+        expect(target.configuration.providerOptions).toEqual(f.profile.configuration)
+        expect(target.configuration.executionEnvironment).toEqual({ type: 'computer' })
+        f.profile.configuration.nested = { limit: 9 }
+        const next = await f.service.resolve(f.scope, f.selection)
+        expect(next.bindingId).not.toBe(target.bindingId)
+        expect(f.rows[0].target.configuration.providerOptions).toEqual({
+            mode: 'careful',
+            nested: { limit: 5 },
+            executionEnvironment: 'provider value'
+        })
+        await expect(f.service.assertEnabled(f.scope, f.rows[0])).resolves.toBeUndefined()
+        f.profile.configuration = { executionEnvironment: 'provider value', nested: { limit: 9 }, mode: 'careful' }
+        expect(await f.service.resolve(f.scope, f.selection)).toEqual(next)
+        expect(f.rows).toHaveLength(2)
+    })
+    it('preserves legacy targets without options and rejects caller-supplied configuration', async () => {
+        const f = fixture()
+        const target = await f.service.resolve(f.scope, f.selection)
+        expect(target.configuration).not.toHaveProperty('providerOptions')
+        await expect(
+            f.service.resolve(f.scope, Object.assign({}, f.selection, { configuration: { mode: 'unsafe' } }))
+        ).rejects.toMatchObject({ code: 'InvalidRequest' })
+        expect(await f.service.resolve(f.scope, f.selection)).toEqual(target)
+        expect(f.rows).toHaveLength(1)
+    })
+})

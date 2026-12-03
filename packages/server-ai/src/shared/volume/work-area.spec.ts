@@ -236,6 +236,41 @@ describe('XpertWorkAreaResolver', () => {
         expect(workArea.workingDirectory).toBe(tempRoot)
     })
 
+    it.each(['user', 'shared'] as const)(
+        'retains existing %s Assistant files and paths when selecting a runtime',
+        async (workspaceDataScope) => {
+            const input = {
+                tenantId: 'tenant-1',
+                userId: 'user-1',
+                xpertId: 'xpert-1',
+                conversationId: 'conversation-1',
+                workspaceDataScope
+            }
+            const before = await resolver.resolve(input)
+            await fsPromises.writeFile(path.join(before.volumePath, 'receipt.json'), '{"parsed":true}')
+            const after = await resolver.resolve({ ...input, environmentId: 'environment-1' })
+            expect(after.volumeScope).toEqual(before.volumeScope)
+            expect(after.sessionPath).toEqual(before.sessionPath)
+            expect(after.memoryPath).toEqual(before.memoryPath)
+            expect(await fsPromises.readFile(path.join(after.volumePath, 'receipt.json'), 'utf8')).toBe(
+                '{"parsed":true}'
+            )
+            expect(volumeClient.resolve.mock.calls.every(([scope]) => scope.catalog !== 'environment')).toBe(true)
+        }
+    )
+
+    it('retains environment storage for work without an Assistant or Project', async () => {
+        const area = await resolver.resolve({ tenantId: 'tenant-1', userId: 'user-1', environmentId: 'environment-1' })
+        expect(area.volumeScope).toEqual({
+            tenantId: 'tenant-1',
+            userId: 'user-1',
+            catalog: 'environment',
+            environmentId: 'environment-1'
+        })
+        expect(area.sessionPath).toBeUndefined()
+        expect(area.memoryPath).toBeUndefined()
+    })
+
     it('delegates container workspace mapping to the selected mapper strategy', async () => {
         const workArea = await resolver.resolve({
             tenantId: 'tenant-1',
