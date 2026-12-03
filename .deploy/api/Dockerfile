@@ -22,6 +22,7 @@ COPY --chown=node:node packages/plugins/cli-model-profiles/package.json ./packag
 COPY --chown=node:node packages/plugins/draft/package.json ./packages/plugins/draft/
 COPY --chown=node:node packages/plugins/execution-observability/package.json ./packages/plugins/execution-observability/
 COPY --chown=node:node packages/plugins/coding-project/package.json ./packages/plugins/coding-project/
+COPY --chown=node:node packages/plugins/skill-engineering/package.json ./packages/plugins/skill-engineering/
 COPY --chown=node:node packages/plugins/github-integration/package.json ./packages/plugins/github-integration/
 COPY --chown=node:node packages/plugins/vlm-default/package.json ./packages/plugins/vlm-default/
 
