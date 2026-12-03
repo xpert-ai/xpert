@@ -37,9 +37,7 @@ export class CompleteToolCallsHandler implements IQueryHandler<CompleteToolCalls
                 if (!origin) {
                     return task
                 }
-                const { channelName, toolCall } = origin
-
-                const agentKey = channelName.replace('_channel', '')
+                const { agentKey, toolCall } = origin
                 const agent = await this.queryBus.execute<GetXpertAgentQuery, IXpertAgent>(
                     new GetXpertAgentQuery(xpertId, agentKey, isDraft)
                 )
