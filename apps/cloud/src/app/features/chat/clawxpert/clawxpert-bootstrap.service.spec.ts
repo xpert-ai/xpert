@@ -150,6 +150,7 @@ describe('ClawXpertBootstrapService', () => {
       router,
       service: TestBed.inject(ClawXpertBootstrapService),
       toastrService,
+      workspaceService,
       xpertAgentService,
       xpertService,
       xpertTemplateService
@@ -209,7 +210,7 @@ describe('ClawXpertBootstrapService', () => {
     xpertTemplateService.getTemplate.mockReturnValue(
       of({
         dependencies: {
-          plugins: ['@xpert-ai/plugin-file-memory']
+          plugins: ['@xpert-ai/plugin-view-image']
         }
       })
     )
@@ -219,7 +220,7 @@ describe('ClawXpertBootstrapService', () => {
 
     await service.createClawXpert(createCopilotModel())
 
-    expect(mockPluginAPI.install).toHaveBeenCalledWith({ pluginName: '@xpert-ai/plugin-file-memory' })
+    expect(mockPluginAPI.install).toHaveBeenCalledWith({ pluginName: '@xpert-ai/plugin-view-image' })
     expect(xpertTemplateService.getTemplate.mock.invocationCallOrder[0]).toBeLessThan(
       xpertTemplateService.installTemplate.mock.invocationCallOrder[0]
     )
@@ -252,23 +253,23 @@ describe('ClawXpertBootstrapService', () => {
     xpertTemplateService.getTemplate.mockReturnValue(
       of({
         dependencies: {
-          plugins: ['@xpert-ai/plugin-file-memory']
+          plugins: ['@xpert-ai/plugin-view-image']
         }
       })
     )
     xpertTemplateService.installTemplate.mockReturnValue(of({ xpert: createXpert('created-clawxpert') }))
     const installedPlugin: IPluginDescriptor = {
-      name: '@xpert-ai/plugin-file-memory@0.2.1',
-      packageName: '@xpert-ai/plugin-file-memory',
+      name: '@xpert-ai/plugin-view-image@0.2.1',
+      packageName: '@xpert-ai/plugin-view-image',
       isGlobal: false,
       level: PLUGIN_LEVEL.ORGANIZATION,
       effectiveInCurrentScope: true,
       meta: {
-        name: '@xpert-ai/plugin-file-memory',
+        name: '@xpert-ai/plugin-view-image',
         version: '0.2.1',
         category: 'middleware',
-        displayName: 'File memory',
-        description: 'File memory',
+        displayName: 'View image',
+        description: 'View image',
         author: 'XpertAI'
       }
     }
@@ -280,53 +281,19 @@ describe('ClawXpertBootstrapService', () => {
     expect(xpertAgentService.refresh).toHaveBeenCalledTimes(1)
   })
 
-  it('continues creating ClawXpert when plugin preparation fails', async () => {
-    const { service, toastrService, xpertTemplateService } = setup()
-    xpertTemplateService.getTemplate.mockReturnValue(
-      of({
-        dependencies: {
-          plugins: ['@xpert-ai/plugin-file-memory']
-        }
-      })
-    )
-    xpertTemplateService.installTemplate.mockReturnValue(of({ xpert: createXpert('created-clawxpert') }))
+  it('reports the required plugin and stops installation before creating a workspace or assistant', async () => {
+    const { service, workspaceService, xpertTemplateService } = setup()
+    const pluginName = '@xpert-ai/plugin-view-image'
+    xpertTemplateService.getTemplate.mockReturnValue(of({ dependencies: { plugins: [pluginName] } }))
     mockPluginAPI.getPlugins.mockReturnValue(of([]))
-    mockPluginAPI.install.mockReturnValue(throwError(() => new Error('install failed')))
+    mockPluginAPI.install.mockReturnValue(throwError(() => new Error('Cannot load image provider')))
 
-    await expect(service.createClawXpert(createCopilotModel())).resolves.toMatchObject({
-      id: 'created-clawxpert'
-    })
-
-    expect(xpertTemplateService.installTemplate).toHaveBeenCalled()
-    expect(toastrService.warning).toHaveBeenCalledWith('XP.Chat.ClawXpert.PluginPrepareFailed', {
-      Default:
-        'Digital expert was created, but plugin preparation did not finish. Some middleware may appear missing until plugins are installed.'
-    })
-  })
-
-  it('suppresses plugin preparation warnings when requested by setup', async () => {
-    const { service, toastrService, xpertTemplateService } = setup()
-    xpertTemplateService.getTemplate.mockReturnValue(
-      of({
-        dependencies: {
-          plugins: ['@xpert-ai/plugin-file-memory']
-        }
-      })
+    await expect(service.createClawXpert(createCopilotModel(), { suppressPluginPrepareWarning: true })).rejects.toThrow(
+      `${pluginName}: Cannot load image provider`
     )
-    xpertTemplateService.installTemplate.mockReturnValue(of({ xpert: createXpert('created-clawxpert') }))
-    mockPluginAPI.getPlugins.mockReturnValue(of([]))
-    mockPluginAPI.install.mockReturnValue(throwError(() => new Error('install failed')))
 
-    await expect(
-      service.createClawXpert(createCopilotModel(), {
-        suppressPluginPrepareWarning: true
-      })
-    ).resolves.toMatchObject({
-      id: 'created-clawxpert'
-    })
-
-    expect(xpertTemplateService.installTemplate).toHaveBeenCalled()
-    expect(toastrService.warning).not.toHaveBeenCalled()
+    expect(workspaceService.getMyDefault).not.toHaveBeenCalled()
+    expect(xpertTemplateService.installTemplate).not.toHaveBeenCalled()
   })
 
   it('suppresses auto publish warnings when requested by setup', async () => {

@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { LanguagesEnum } from '@xpert-ai/contracts'
+import { LanguagesEnum, XPERT_FILE_MEMORY_MIDDLEWARE_NAME } from '@xpert-ai/contracts'
+import { parseCapabilityTemplateDraft } from '../capabilities/template-draft'
 import {
     cleanupTemplateFixtures,
     createService,
@@ -65,6 +66,35 @@ it('initializes the actual bundled catalog and assets and leaves a second startu
     expect(again.updated).toEqual([])
     expect(again.conflicted).toEqual([])
 })
+
+it.each(['xpert-my-claw-xpert', 'xpert-authoring-assistant', 'xpert--client-browser-automation-tools'])(
+    'upgrades %s to built-in file memory while preserving its graph',
+    async (templateId) => {
+        const file = `templates/${templateId}.yaml`
+        const content = await fs.readFile(join(__dirname, '..', file), 'utf8')
+        const legacyContent = content.replaceAll(XPERT_FILE_MEMORY_MIDDLEWARE_NAME, 'FileMemorySystemMiddleware')
+        await write(builtin, file, legacyContent)
+        await sync()
+        await write(builtin, file, content)
+
+        expect((await sync()).updated).toContain(file)
+        const installed = parseCapabilityTemplateDraft(await read(file))
+        const original = parseCapabilityTemplateDraft(legacyContent)
+        expect(installed.nodes).toContainEqual(
+            expect.objectContaining({
+                entity: expect.objectContaining({
+                    type: 'middleware',
+                    provider: XPERT_FILE_MEMORY_MIDDLEWARE_NAME,
+                    required: true
+                })
+            })
+        )
+        expect(await read(file)).toBe(content)
+        expect(installed.nodes.map(({ key }) => key)).toEqual(original.nodes.map(({ key }) => key))
+        expect(installed.connections).toEqual(original.connections)
+        expect((await sync()).updated).toEqual([])
+    }
+)
 
 it('preserves local edits and keeps the last synchronized baseline across repeated upgrades', async () => {
     await sync()

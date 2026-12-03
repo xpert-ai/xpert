@@ -211,8 +211,8 @@ nodes:
       id: Middleware_mkPBzOxg9l
       type: middleware
       key: Middleware_mkPBzOxg9l
-      title: FileMemorySystemMiddleware
-      provider: FileMemorySystemMiddleware
+      title: XpertFileMemoryMiddleware
+      provider: XpertFileMemoryMiddleware
       required: true
   - type: workflow
     key: Middleware_Og6WsPgSJx

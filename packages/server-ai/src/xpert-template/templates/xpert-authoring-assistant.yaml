@@ -678,8 +678,8 @@ nodes:
           id: Middleware_3Fc7LSAypv
           type: middleware
           key: Middleware_3Fc7LSAypv
-          title: FileMemorySystemMiddleware
-          provider: FileMemorySystemMiddleware
+          title: XpertFileMemoryMiddleware
+          provider: XpertFileMemoryMiddleware
           required: true
     - type: workflow
       key: Middleware_508rxLZJ7Q

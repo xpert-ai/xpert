@@ -1281,7 +1281,9 @@ describe('ClawXpertSetupWizardComponent', () => {
           }),
           showActions: false
         },
-        backdropClass: 'backdrop-blur-xs-black'
+        backdropClass: 'backdrop-blur-xs-black',
+        panelClass: 'xp-overlay-pane-dialog',
+        maxWidth: 'calc(100vw - 32px)'
       })
     )
   })
