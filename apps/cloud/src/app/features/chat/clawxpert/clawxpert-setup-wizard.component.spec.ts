@@ -234,20 +234,10 @@ function createCopilotServerMock() {
   const refresh$ = new BehaviorSubject(false)
 
   return {
-    enableCopilot: jest.fn(() => of({})),
+    prepareDefaultModelSetup: jest.fn(() => of({})),
     refresh: jest.fn(() => refresh$.next(true)),
     refresh$,
-    getAllInOrg: jest.fn(() =>
-      of({
-        items: [
-          {
-            id: 'copilot-primary',
-            enabled: true,
-            role: 'primary'
-          }
-        ]
-      })
-    ),
+    getDefaultModelSetup: jest.fn(() => of({ id: 'copilot-primary', enabled: true, role: 'primary' })),
     getCopilotModels: jest.fn(() =>
       of([
         {
@@ -795,7 +785,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     const modelProviders$ = new Subject<unknown[]>()
     const copilotServer = {
       ...createCopilotServerMock(),
-      getAllInOrg: jest.fn(() => of({ items: [] })),
+      getDefaultModelSetup: jest.fn(() => of(null)),
       getCopilotModels: jest.fn(() => modelProviders$)
     }
 
@@ -846,7 +836,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     fixture.detectChanges()
 
     expect(fixture.componentInstance.llmCopilots()).toBeNull()
-    expect(copilotServer.enableCopilot).not.toHaveBeenCalled()
+    expect(copilotServer.prepareDefaultModelSetup).not.toHaveBeenCalled()
     expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.CheckingModelProviders')
     expect(fixture.nativeElement.querySelector('[data-clawxpert-default-install]')).toBeNull()
 
@@ -854,7 +844,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     await fixture.whenStable()
     fixture.detectChanges()
 
-    expect(copilotServer.enableCopilot).toHaveBeenCalledWith('primary')
+    expect(copilotServer.prepareDefaultModelSetup).toHaveBeenCalledWith('primary')
   })
 
   it('shows model provider setup only when no usable model exists and initializes after saving', async () => {
@@ -1236,7 +1226,9 @@ describe('ClawXpertSetupWizardComponent', () => {
         }),
         showActions: false
       },
-      backdropClass: 'backdrop-blur-sm-black'
+      backdropClass: 'backdrop-blur-xs-black',
+      panelClass: 'xp-overlay-pane-dialog',
+      maxWidth: 'calc(100vw - 32px)'
     })
   })
 
@@ -1787,17 +1779,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     }
     const copilotServer = {
       ...createCopilotServerMock(),
-      getAllInOrg: jest.fn(() =>
-        of({
-          items: [
-            {
-              id: 'copilot-primary',
-              enabled: false,
-              role: 'primary'
-            }
-          ]
-        })
-      )
+      getDefaultModelSetup: jest.fn(() => of({ id: 'copilot-primary', enabled: false, role: 'primary' }))
     }
 
     await TestBed.configureTestingModule({
