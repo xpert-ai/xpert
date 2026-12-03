@@ -1,6 +1,7 @@
 import { AIPermissionsEnum, AiModelTypeEnum, RolesEnum, TCopilotModel } from '@xpert-ai/contracts'
 import { RequestContext, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { ConflictException } from '@nestjs/common'
+import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { PluginApplicationService } from './plugin-application.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { PluginTemplateInstallCommand } from '../commands/install-template.command'
@@ -107,6 +108,7 @@ function fixture(existing = false) {
         xperts as never,
         commandBus as never,
         queryBus as never,
+        {} as never,
         [
             {
                 name: input.pluginName,
@@ -140,6 +142,14 @@ function fixture(existing = false) {
         ] as never
     )
     Object.assign(service, {
+        assistantModels: new ApplicationAssistantModelsService(
+            service['xpertRepo'],
+            service['workspaceRepo'],
+            {} as never,
+            {} as never,
+            {} as never,
+            queryBus as never
+        ),
         initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
         applicationAccess: {
             assertMembership: jest.fn().mockResolvedValue(undefined),

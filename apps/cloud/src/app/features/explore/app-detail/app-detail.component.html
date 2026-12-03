@@ -1,4 +1,4 @@
-@if (loading()) {
+@if (loading() && !detail()) {
   <div class="flex min-h-[70vh] items-center justify-center text-sm text-muted-foreground">
     {{ 'XP.Explore.Application.LoadingDetails' | translate: { Default: 'Loading application details…' } }}
   </div>
@@ -371,8 +371,35 @@
               }
             </div>
 
-            @if (modelRequirements().embedding || modelRequirements().vision || modelRequirements().speechToText) {
+            @if (
+              modelRequirements().primary ||
+              modelRequirements().embedding ||
+              modelRequirements().vision ||
+              modelRequirements().speechToText
+            ) {
               <div class="mt-8 space-y-5">
+                @if (modelRequirements().primary) {
+                  <div>
+                    <div class="text-sm font-semibold text-foreground">
+                      {{ 'XP.Explore.Application.PrimaryModel' | translate }}
+                    </div>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                      {{ 'XP.Explore.Application.PrimaryModelDescription' | translate }}
+                    </p>
+                    <copilot-model-select
+                      class="mt-2 block w-full"
+                      hiddenLabel
+                      required
+                      [readonly]="initializing()"
+                      [modelType]="modelType.LLM"
+                      [allowedModels]="primaryModels()"
+                      [showParameters]="false"
+                      [confirmChanges]="false"
+                      [(ngModel)]="primaryModel"
+                      [ngModelOptions]="{ standalone: true }"
+                    />
+                  </div>
+                }
                 @if (modelRequirements().embedding) {
                   <div>
                     <div class="text-sm font-semibold text-foreground">

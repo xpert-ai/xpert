@@ -1431,6 +1431,7 @@
         "ArtifactDraftConflict": "ARTIFACT_DRAFT_CONFLICT: The draft changed. Reopen the latest revision before editing or publishing.",
         "ArtifactDraftNotFound": "ARTIFACT_DRAFT_NOT_FOUND: The draft was not found.",
         "ArtifactDraftBaseConflict": "ARTIFACT_DRAFT_BASE_CONFLICT: The published version changed. Review and reconcile the draft before publishing.",
+        "ApplicationPrimaryModelRequired": "Select an available primary model for this application in the current organization.",
         "ApplicationSpeechModelRequired": "Select an available speech-to-text model for this application in the current organization.",
         "ApplicationSpeechModelDraftPending": "This Assistant has an unpublished draft. Configure its speech-to-text model and publish it in Studio before retrying.",
         "InvalidUserDirectoryQuery": "Provide valid user filters and pagination.",

@@ -49,12 +49,15 @@ export interface ApplicationSetup {
   application: ApplicationItem
   canInitialize: boolean
   reason: string
+  requirePrimary: boolean
   requireEmbedding: boolean
   requireVision: boolean
   embeddingLabel: string
   visionLabel: string
+  primaryModels: ModelOption[]
   embeddingModels: ModelOption[]
   visionModels: ModelOption[]
+  defaultPrimaryModelId: string
   defaultEmbeddingModelId: string
   defaultVisionModelId: string
   canConfigure: boolean
@@ -130,6 +133,7 @@ export interface InitializeApplicationInput extends ApplicationInput {
   operationId: string
   organizationId?: string
   organizationSettings?: OrganizationSettings
+  primaryModelId?: string
   embeddingModelId?: string
   visionModelId?: string
   toolsets?: ApplicationToolsetSelection[]

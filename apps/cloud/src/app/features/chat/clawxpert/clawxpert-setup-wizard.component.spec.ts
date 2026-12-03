@@ -1005,7 +1005,7 @@ describe('ClawXpertSetupWizardComponent', () => {
     expect(dialogRef.close).toHaveBeenCalled()
   })
 
-  it('does not expose close or cancel actions because setup must finish by creating ClawXpert', async () => {
+  it('allows exiting setup before creation but blocks exit while an operation is in progress', async () => {
     const facade = createFacadeMock({
       resolvedPreference: {
         assistantId: 'existing-xpert'
@@ -1016,6 +1016,7 @@ describe('ClawXpertSetupWizardComponent', () => {
         closed: of(undefined)
       }))
     }
+    const dialogRef = { close: jest.fn() }
 
     await TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot(), ClawXpertSetupWizardComponent],
@@ -1029,6 +1030,7 @@ describe('ClawXpertSetupWizardComponent', () => {
           provide: Dialog,
           useValue: dialog
         },
+        { provide: DialogRef, useValue: dialogRef },
         {
           provide: Store,
           useValue: createStoreMock()
@@ -1066,7 +1068,29 @@ describe('ClawXpertSetupWizardComponent', () => {
     fixture.detectChanges()
 
     expect(fixture.nativeElement.querySelector('button[aria-label="XP.ACTIONS.Close"]')).toBeNull()
-    expect(fixture.nativeElement.textContent).not.toContain('XP.ACTIONS.Cancel')
+    const element: HTMLElement = fixture.nativeElement
+    const exitButton = Array.from(element.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+      button.textContent?.includes('XP.Chat.ClawXpert.ExitOnboarding')
+    )
+    expect(exitButton).toBeDefined()
+    const component = fixture.componentInstance
+    component.creatingXpert.set(true)
+    fixture.detectChanges()
+    expect(exitButton.disabled).toBe(true)
+    component.cancelInitialization()
+    expect(dialogRef.close).not.toHaveBeenCalled()
+    component.creatingXpert.set(false)
+    component.savingModelProvider.set(true)
+    component.cancelInitialization()
+    expect(dialogRef.close).not.toHaveBeenCalled()
+    component.savingModelProvider.set(false)
+    component.enablingPrimaryCopilot.set(true)
+    component.cancelInitialization()
+    expect(dialogRef.close).not.toHaveBeenCalled()
+    component.enablingPrimaryCopilot.set(false)
+    fixture.detectChanges()
+    exitButton.click()
+    expect(dialogRef.close).toHaveBeenCalledTimes(1)
   })
 
   it('does not render the general plugin marketplace list in the setup wizard', async () => {

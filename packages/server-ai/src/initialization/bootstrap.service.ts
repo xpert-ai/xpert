@@ -423,6 +423,9 @@ export class ServerAIBootstrapService {
                 status: 'active',
                 ownerId,
                 settings: {
+                    access: {
+                        visibility: 'organization-shared'
+                    },
                     system: {
                         kind: 'org-default'
                     }

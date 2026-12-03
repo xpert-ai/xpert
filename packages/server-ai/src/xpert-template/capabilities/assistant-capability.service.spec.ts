@@ -88,6 +88,38 @@ describe('Assistant capabilities (OSS)', () => {
             }
         ])
     })
+    it('resolves capability-compatible models before workspace resources exist while installation still checks them', async () => {
+        const provider = {
+            ...createProvider('required-tool', [ModelFeature.VISION, ModelFeature.TOOL_CALL]),
+            templates: [{ templateId: template.id, required: true }],
+            toolsets: [{ bindingKey: 'tools', category: 'mcp' as const, requiredTools: ['run'] }]
+        }
+        providers.push(provider)
+        const choice = await service.modelSetup(template, language)
+        expect(choice.models.map((option) => option.id)).toEqual(['authorized/capable'])
+        expect(provider.check).not.toHaveBeenCalled()
+        expect(await service.setup(template, language)).toMatchObject({ canInstall: false, models: [] })
+        await expect(
+            service.prepareInstallation(
+                template,
+                parseCapabilityTemplateDraft(template.export_data),
+                language,
+                [],
+                model,
+                []
+            )
+        ).rejects.toThrow()
+        provider.toolsets = []
+        jest.mocked(provider.check).mockResolvedValue({ available: false, reason: 'provider_unavailable' })
+        expect((await service.modelSetup(template, language)).models.map((option) => option.id)).toEqual([
+            'authorized/capable'
+        ])
+        expect(await service.setup(template, language)).toMatchObject({
+            canInstall: false,
+            reason: 'provider_unavailable'
+        })
+    })
+
     it('offers models without distribution providers and leaves ordinary template composition unchanged', async () => {
         expect(await service.setup(template, language)).toMatchObject({
             canInstall: true,

@@ -206,6 +206,16 @@ describe('skill engineering runtime boundary', () => {
         await api.startDelivery(start)
         expect(commands.execute).toHaveBeenCalledWith(new StartSkillDeliveryCommand(start))
     })
+    it('applies the requestIds default before dispatching a submitted skill change', async () => {
+        commands.execute.mockResolvedValue({ changeId: 'change', status: 'preparing' })
+        expect(await api.submit(skillId, { requestId, expectedRevision: 2 } as never)).toEqual({
+            changeId: 'change',
+            status: 'preparing'
+        })
+        expect(commands.execute).toHaveBeenCalledWith(
+            new SubmitSkillChangeCommand(skillId, { requestId, expectedRevision: 2, requestIds: [] })
+        )
+    })
     it('delegates consumer feedback and verification without requiring engineering membership', async () => {
         const body = feedback(),
             choice = { expectedRevision: 2, choice: 'defer' as const }

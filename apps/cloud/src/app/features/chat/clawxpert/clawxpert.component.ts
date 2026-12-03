@@ -1,10 +1,10 @@
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
-import { Component, computed, DestroyRef, effect, inject, Injector, OnDestroy, signal } from '@angular/core'
+import { Component, computed, DestroyRef, effect, inject, Injector, OnDestroy, signal, untracked } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { firstValueFrom } from 'rxjs'
-import { Store, XpertAPIService, XpertTypeEnum } from '../../../@core'
+import { catchError, firstValueFrom, of } from 'rxjs'
+import { XpertAPIService, XpertTypeEnum } from '../../../@core'
 import { shouldCreateClawXpertAfterEntryOnboarding } from '../../features-onboarding'
 import { ClawXpertFacade } from './clawxpert.facade'
 import { TranslateModule } from '@ngx-translate/core'
@@ -13,6 +13,8 @@ import { ClawXpertSetupWizardComponent } from './clawxpert-setup-wizard.componen
 import { ClawXpertConversationPaneComponent } from './clawxpert-conversation-pane.component'
 import { clawXpertConversationScope } from './clawxpert-conversation-scope'
 import type { ClawXpertConversationScope } from '@xpert-ai/contracts'
+import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ClawXpertOrganizationPromptComponent } from './clawxpert-organization-prompt.component'
 
 const ENTRY_ONBOARDING_QUERY_VALUE = 'clawxpert'
 
@@ -24,21 +26,47 @@ const ENTRY_ONBOARDING_QUERY_VALUE = 'clawxpert'
     RouterModule,
     TranslateModule,
     ClawXpertBindingWizardComponent,
-    ClawXpertConversationPaneComponent
+    ClawXpertConversationPaneComponent,
+    ClawXpertOrganizationPromptComponent,
+    ZardButtonComponent
   ],
   template: `
     <div class="h-full overflow-hidden">
-      @if (facade.loading()) {
+      @if (!facade.organizationId()) {
+        @if (entryOnboardingRequested()) {
+          <xp-clawxpert-organization-prompt
+            class="block h-full overflow-y-auto"
+            (cancelled)="cancelEntryOnboarding()"
+          />
+        } @else {
+          <p role="status" class="p-8 text-center text-text-secondary">
+            {{ 'XP.Chat.ClawXpert.OrganizationRequired' | translate }}
+          </p>
+        }
+      } @else if (entryOnboardingRequested()) {
+        <div class="flex flex-wrap items-center justify-center gap-2 p-4">
+          @if (entryOnboardingCheck() === 'error') {
+            <p role="alert" class="text-sm text-text-destructive">
+              {{ 'XP.Chat.ClawXpert.OnboardingCheckFailed' | translate }}
+            </p>
+            <button z-button zType="outline" type="button" (click)="retryEntryOnboarding()">
+              {{ 'XP.ACTIONS.Retry' | translate }}
+            </button>
+          } @else if (facade.viewState() === 'error') {
+            <p role="alert" class="text-sm text-text-destructive">{{ 'XP.Chat.ClawXpert.LoadFailed' | translate }}</p>
+          } @else {
+            <p role="status" class="text-sm text-text-secondary">{{ 'XP.Chat.ClawXpert.Loading' | translate }}</p>
+          }
+          <button z-button zType="ghost" type="button" (click)="cancelEntryOnboarding()">
+            {{ 'XP.Chat.ClawXpert.ExitOnboarding' | translate }}
+          </button>
+        </div>
+      } @else if (facade.loading()) {
         <p role="status" class="p-8 text-center text-text-secondary">{{ 'XP.Chat.ClawXpert.Loading' | translate }}</p>
       } @else if (facade.viewState() === 'wizard') {
         <xp-clawxpert-binding-wizard class="block h-full" />
-      } @else if (facade.viewState() === 'error' || !facade.organizationId()) {
-        <p role="alert" class="p-8 text-center text-text-secondary">
-          {{
-            (!facade.organizationId() ? 'XP.Chat.ClawXpert.OrganizationRequired' : 'XP.Chat.ClawXpert.LoadFailed')
-              | translate
-          }}
-        </p>
+      } @else if (facade.viewState() === 'error') {
+        <p role="alert" class="p-8 text-center text-text-secondary">{{ 'XP.Chat.ClawXpert.LoadFailed' | translate }}</p>
       }
       @for (scope of mountedScopes(); track scope) {
         @for (owner of conversationOwnerKeys(); track owner.key) {
@@ -62,9 +90,9 @@ export class ClawXpertComponent implements OnDestroy {
   readonly #injector = inject(Injector)
   readonly #route = inject(ActivatedRoute)
   readonly #router = inject(Router)
-  readonly #store = inject(Store)
   readonly #xpertService = inject(XpertAPIService)
-  readonly #entryOnboardingRequested = signal(false)
+  readonly entryOnboardingRequested = signal(false)
+  readonly entryOnboardingCheck = signal<'idle' | 'checking' | 'error'>('idle')
   readonly activeScope = computed(() => clawXpertConversationScope(this.#facade.currentUrl()))
   readonly mountedScopes = signal<ClawXpertConversationScope[]>([])
   readonly conversationOwnerKeys = computed(() => [
@@ -85,23 +113,57 @@ export class ClawXpertComponent implements OnDestroy {
         return
       }
 
-      void this.handleEntryOnboardingRoute()
+      this.entryOnboardingRequested.set(true)
     })
 
     effect(() => {
-      this.#facade.viewState()
+      this.#facade.organizationId()
+      this.#facade.userId()
+      untracked(() => {
+        this.#entryOnboardingRequestId++
+        this.entryOnboardingCheck.set('idle')
+        this.closeSetupDialog()
+      })
+    })
 
-      if (this.#entryOnboardingRequested()) {
-        this.openSetupDialog()
-        return
-      }
+    effect(() => {
+      const requested = this.entryOnboardingRequested()
+      const organizationId = this.#facade.organizationId()
+      const userId = this.#facade.userId()
+      const loading = this.#facade.loading()
+      const viewState = this.#facade.viewState()
+      if (!requested || !organizationId || !userId || loading) return
 
-      this.closeSetupDialog()
+      untracked(() => {
+        if (this.#setupDialogRef) return
+        if (viewState === 'ready') {
+          this.cancelEntryOnboarding()
+        } else if (viewState === 'wizard') {
+          void this.handleEntryOnboardingRoute(organizationId, userId)
+        }
+      })
     })
   }
 
   ngOnDestroy() {
+    this.#entryOnboardingRequestId++
     this.closeSetupDialog()
+  }
+
+  cancelEntryOnboarding() {
+    this.#entryOnboardingRequestId++
+    this.entryOnboardingRequested.set(false)
+    this.entryOnboardingCheck.set('idle')
+    this.closeSetupDialog()
+    void this.clearEntryOnboardingQuery()
+  }
+
+  retryEntryOnboarding() {
+    const organizationId = this.#facade.organizationId()
+    const userId = this.#facade.userId()
+    if (this.entryOnboardingRequested() && organizationId && userId && !this.#facade.loading()) {
+      void this.handleEntryOnboardingRoute(organizationId, userId)
+    }
   }
 
   private openSetupDialog() {
@@ -109,16 +171,18 @@ export class ClawXpertComponent implements OnDestroy {
       return
     }
 
-    this.#setupDialogRef = this.#dialog.open(ClawXpertSetupWizardComponent, {
+    const dialogRef = this.#dialog.open(ClawXpertSetupWizardComponent, {
       disableClose: true,
       backdropClass: 'backdrop-blur-xs-black',
       panelClass: 'xp-overlay-pane-dialog',
       maxWidth: 'calc(100vw - 2rem)',
       injector: this.#injector
     })
-    this.#setupDialogRef.closed.subscribe(() => {
+    this.#setupDialogRef = dialogRef
+    dialogRef.closed.pipe(takeUntilDestroyed(this.#destroyRef)).subscribe(() => {
+      if (this.#setupDialogRef !== dialogRef) return
       this.#setupDialogRef = null
-      this.#entryOnboardingRequested.set(false)
+      this.cancelEntryOnboarding()
     })
   }
 
@@ -132,43 +196,52 @@ export class ClawXpertComponent implements OnDestroy {
     dialogRef.close()
   }
 
-  private async handleEntryOnboardingRoute() {
+  private async handleEntryOnboardingRoute(organizationId: string, userId: string) {
     const requestId = ++this.#entryOnboardingRequestId
-    let xpertCount: number | null = null
+    const isCurrent = () =>
+      !this.#destroyRef.destroyed &&
+      requestId === this.#entryOnboardingRequestId &&
+      this.entryOnboardingRequested() &&
+      organizationId === this.#facade.organizationId() &&
+      userId === this.#facade.userId()
+    this.entryOnboardingCheck.set('checking')
     try {
-      xpertCount = await this.loadEntryOnboardingXpertCount()
-    } catch {
-      xpertCount = null
-    } finally {
-      if (requestId !== this.#entryOnboardingRequestId) {
-        return
-      }
+      const xpertCount = await this.loadEntryOnboardingXpertCount(organizationId, userId)
+      if (!isCurrent()) return
 
-      if (shouldCreateClawXpertAfterEntryOnboarding(xpertCount)) {
-        this.#entryOnboardingRequested.set(true)
+      this.entryOnboardingCheck.set('idle')
+      if (this.#facade.loading() || this.#facade.viewState() === 'error') return
+      if (this.#facade.viewState() === 'ready') {
+        this.cancelEntryOnboarding()
+      } else if (xpertCount === null) {
+        this.entryOnboardingCheck.set('error')
+      } else if (shouldCreateClawXpertAfterEntryOnboarding(xpertCount)) {
+        this.openSetupDialog()
+        void this.clearEntryOnboardingQuery()
+      } else {
+        this.cancelEntryOnboarding()
       }
-      void this.clearEntryOnboardingQuery()
+    } catch {
+      if (isCurrent()) this.entryOnboardingCheck.set('error')
     }
   }
 
-  private async loadEntryOnboardingXpertCount(): Promise<number | null> {
-    const userId = this.#store.userId
-    if (!userId) {
-      return null
-    }
-
+  private async loadEntryOnboardingXpertCount(organizationId: string, userId: string): Promise<number | null> {
     const result = await firstValueFrom(
-      this.#xpertService.getMyAll({
-        where: {
-          createdById: userId,
-          type: XpertTypeEnum.Agent,
-          latest: true
-        },
-        take: 1
-      })
+      this.#xpertService
+        .getMyAll({
+          where: {
+            createdById: userId,
+            organizationId,
+            type: XpertTypeEnum.Agent,
+            latest: true
+          },
+          take: 1
+        })
+        .pipe(catchError(() => of(null)))
     )
 
-    return result.total ?? result.items?.length ?? null
+    return result?.total ?? result?.items?.length ?? null
   }
 
   private clearEntryOnboardingQuery() {
