@@ -1,5 +1,6 @@
 // The database lock serializes releases across API replicas. Receipts survive browser
 // disconnects and process restarts; resumption rechecks scope, source and live revisions.
+import { applyApplicationVisionModel } from '../application/application-vision-model'
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -184,11 +185,24 @@ export class ApplicationUpdateService {
                         install: unavailable,
                         sync: async (id) => {
                             await this.commands.execute(new XpertSyncTemplateCommand(id, language))
-                            if (!options.primaryModel) return
+                            if (!options.primaryModel && !options.visionModel) return
                             const updated = await this.load(id, row)
                             if (!updated.draft) this.conflict('ApplicationUpdateUnavailable')
-                            await this.xperts.saveDraft(id, { ...updated.draft,
-                                team: { ...updated.draft.team, copilotModel: options.primaryModel } })
+                            const draft = updated.draft
+                            const primaryKey = draft.team.agent?.key
+                            const primary = draft.nodes.find((node) => node.type === 'agent' && node.key === primaryKey)
+                            if (primary?.type !== 'agent') this.conflict('ApplicationUpdateUnavailable')
+                            // Runtime prefers the primary node's model over the team default.
+                            if (options.primaryModel) {
+                                const model = {
+                                    ...options.primaryModel,
+                                    referencedId: options.primaryModel.referencedId ?? null
+                                }
+                                primary.entity = { ...primary.entity, copilotModel: model, copilotModelId: null }
+                                draft.team = { ...draft.team, copilotModel: model, agent: primary.entity }
+                            }
+                            applyApplicationVisionModel(draft, options.visionModel)
+                            await this.xperts.saveDraft(id, draft)
                         },
                         draft: (id, draft) => this.xperts.saveDraft(id, draft),
                         publish: (id, input) =>
@@ -218,8 +232,17 @@ export class ApplicationUpdateService {
                 release.errorCode = 'UPDATE_FAILED'
                 await save()
                 // Raw errors can contain instance data. The durable stage identifies the failing resource.
-                this.logger.warn({ phase: 'application_release', errorCode: release.errorCode,
-                    frames: error instanceof Error ? error.stack?.split('\n').filter((line) => /^\s+at /.test(line)).slice(0, 4) : [] })
+                this.logger.warn({
+                    phase: 'application_release',
+                    errorCode: release.errorCode,
+                    frames:
+                        error instanceof Error
+                            ? error.stack
+                                  ?.split('\n')
+                                  .filter((line) => /^\s+at /.test(line))
+                                  .slice(0, 4)
+                            : []
+                })
                 throw new ConflictException(t('server-ai:Error.ApplicationUpdateFailed'))
             }
         })

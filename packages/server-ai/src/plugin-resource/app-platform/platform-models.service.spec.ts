@@ -41,6 +41,49 @@ function fixture(rows = [copilot()]) {
 }
 
 describe('managed platform model and tool bindings', () => {
+    it('selects an explicit tenant connection without using legacy roles or organization preference', async () => {
+        const f = fixture([
+            copilot(),
+            copilot({ id: 'organization-model', organizationId: 'org' }),
+            copilot({ id: 'named-connection', role: null })
+        ])
+        const selected = await f.service.resolve('tenant', 'org', {
+            ...configuration,
+            primary: { ...configuration.primary, copilotId: 'named-connection' },
+            vision: configuration.primary
+        })
+        expect(selected.primary.copilotId).toBe('named-connection')
+        expect(selected.visionModelId).toBe('organization-model/chat')
+        expect(selected.billingModels.map(({ copilotId }) => copilotId)).toEqual([
+            'named-connection',
+            'organization-model'
+        ])
+        expect(f.models.find).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: [
+                    { tenantId: 'tenant', organizationId: 'org', enabled: true },
+                    { tenantId: 'tenant', organizationId: IsNull(), enabled: true }
+                ]
+            })
+        )
+    })
+
+    it.each(
+        [
+            [],
+            [copilot({ id: 'explicit', modelProvider: { providerName: 'provider', isValid: false } })],
+            [copilot({ id: 'explicit', modelProvider: { providerName: 'other', isValid: true } })]
+        ].map((rows) => ({ rows }))
+    )('never substitutes a legacy default when the explicit connection is unavailable (%#)', async ({ rows }) => {
+        const f = fixture([copilot(), ...rows])
+        await expect(
+            f.service.resolve('tenant', 'org', {
+                ...configuration,
+                primary: { ...configuration.primary, copilotId: 'explicit' }
+            })
+        ).rejects.toMatchObject({ response: { code: 'application_model_binding_unavailable' } })
+    })
+
     it('prefers an organization model over the tenant default within the requested scope', async () => {
         const f = fixture([copilot(), copilot({ id: 'organization-model', organizationId: 'org' })])
         const selected = await f.service.resolve('tenant', 'org', configuration)
@@ -71,12 +114,14 @@ describe('managed platform model and tool bindings', () => {
             auxiliaryModels: [{ provider: 'provider', model: 'image', modelType: AiModelTypeEnum.IMAGE }],
             embedding: { provider: 'provider', model: 'embed/v2' },
             vision: { provider: 'provider', model: 'vision', role: 'secondary' },
+            agentVision: { provider: 'provider', model: 'agent-vision', copilotId: 'tenant-model' },
             speechToText: { provider: 'provider', model: 'speech' }
         })
         expect(selected).toMatchObject({
             primary: { copilotId: 'tenant-model' },
             embeddingModelId: 'embedding/embed%2Fv2',
             visionModelId: 'vision/vision',
+            visionModel: { copilotId: 'tenant-model', model: 'agent-vision' },
             speechToTextModelId: 'tenant-model/speech',
             auxiliary: [{ copilotId: 'tenant-model', model: 'image', modelType: AiModelTypeEnum.IMAGE }]
         })
@@ -85,6 +130,7 @@ describe('managed platform model and tool bindings', () => {
             ['image', 'provider', AiModelTypeEnum.IMAGE],
             ['embed/v2', 'provider', AiModelTypeEnum.TEXT_EMBEDDING],
             ['vision', 'provider', AiModelTypeEnum.LLM],
+            ['agent-vision', 'provider', AiModelTypeEnum.LLM],
             ['speech', 'provider', AiModelTypeEnum.SPEECH2TEXT]
         ])
     })

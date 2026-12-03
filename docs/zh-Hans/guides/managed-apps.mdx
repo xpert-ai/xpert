@@ -108,7 +108,9 @@ entitlements:
 | `bindings`                    | 显式资源共享；当前支持 `knowledgebase`，来源必须被 App 导出                      |
 | `entitlements.defaultPlanRef` | 本平台账号领取的试用计划配置                                                     |
 
-环境文件中的 `configurations` 支持 `primary`、`embedding`、`vision`、`speechToText`、`auxiliaryModels` 与 `tools`。模型按提供商与模型名引用，辅助模型还声明 `modelType`；工具按提供商和源配置名称引用。它们不包含数据库主键、组织标识或密钥。
+环境文件中的 `configurations` 支持 `primary`、`embedding`、`vision`、`agentVision`、`speechToText`、`auxiliaryModels` 与 `tools`。模型按提供商与模型名引用，辅助模型还声明 `modelType`；工具按提供商和源配置名称引用。平台定义不包含数据库主键、组织标识或密钥。环境文件可用 `copilotId` 显式选择当前租户或组织中已有的模型连接，不保存密钥。
+
+`agentVision` 指定 Agent 明确需要看图时使用的后备模型。纯文本轮次保持主模型；主模型不具备视觉能力时，看图轮次使用已配置的视觉模型。它独立于知识资源解析使用的 `vision`。采用新的 `agentVision` 配置会更新并发布现有 Assistant 套件，不替换知识资源；连接权限、能力校验和用量计费仍然生效。需要指定某个提供商连接时使用 `copilotId`，不能同时填写旧的 `role` 选择器。普通模板刷新保留实例的后备模型及其禁用状态，只有运营人员显式采用平台模型变更时才更新该绑定。
 
 `plans` 包含 `trialDays`、`creditLimit`、`maxProjects`、`maxUploadBytes`、`maxStorageBytes`、`maxTemporaryBytes`、`maxConcurrentRuns`。费用按账号统一额度控制；本期不提供 App 单独金额上限，已移除 `appCreditLimits`，旧配置携带该字段会校验失败。
 

@@ -19,6 +19,7 @@ export type PlatformModels = {
     auxiliary: TCopilotModel[]
     embeddingModelId?: string
     visionModelId?: string
+    visionModel?: TCopilotModel
     speechToTextModelId?: string
     billingModels: Array<TCopilotModel & { provider: string }>
 }
@@ -49,12 +50,13 @@ export class PlatformModelsService {
                 (modelType === AiModelTypeEnum.TEXT_EMBEDDING ? AiProviderRole.Embedding : AiProviderRole.Primary)
             const candidates = copilots.filter(
                 (copilot) =>
-                    copilot.role === role &&
+                    (binding.copilotId ? copilot.id === binding.copilotId : copilot.role === role) &&
                     copilot.modelProvider?.providerName === binding.provider &&
                     copilot.modelProvider.isValid !== false
             )
             const scoped = candidates.filter((copilot) => copilot.organizationId === organizationId)
-            const available = scoped.length ? scoped : candidates
+            // An explicit connection must never fall back to another credential or role.
+            const available = binding.copilotId ? candidates : scoped.length ? scoped : candidates
             if (available.length !== 1) throw platformFailure('application_model_binding_unavailable')
             const model = { copilotId: available[0].id, model: binding.model, modelType }
             selected.push({ copilot: available[0], model })
@@ -69,6 +71,7 @@ export class PlatformModelsService {
             auxiliary: config.auxiliaryModels.map((binding) => resolve(binding, binding.modelType)),
             ...(config.embedding ? { embeddingModelId: option(config.embedding, AiModelTypeEnum.TEXT_EMBEDDING) } : {}),
             ...(config.vision ? { visionModelId: option(config.vision, AiModelTypeEnum.LLM) } : {}),
+            ...(config.agentVision ? { visionModel: resolve(config.agentVision, AiModelTypeEnum.LLM) } : {}),
             ...(config.speechToText
                 ? { speechToTextModelId: option(config.speechToText, AiModelTypeEnum.SPEECH2TEXT) }
                 : {})

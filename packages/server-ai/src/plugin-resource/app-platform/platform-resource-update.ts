@@ -29,11 +29,13 @@ export function assertPlatformResourceUpdate(previous: AppPlatformConfiguration,
         if (!old) continue
         const {
             primary: _oldPrimary,
+            agentVision: _oldAgentVision,
             auxiliaryModels: _oldAuxiliary,
             ...oldResources
         } = previous.environment.configurations[old.configurationRef]
         const {
             primary: _newPrimary,
+            agentVision: _newAgentVision,
             auxiliaryModels: _newAuxiliary,
             ...newResources
         } = next.environment.configurations[app.configurationRef]

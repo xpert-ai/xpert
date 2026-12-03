@@ -109,6 +109,7 @@ export class PlatformProvisionerService {
                     })
                     const installOptions = {
                         primaryModel: model.primary,
+                        visionModel: model.visionModel,
                         knowledgebaseBindings: bindings,
                         toolsetSourceIds
                     }
@@ -150,7 +151,7 @@ export class PlatformProvisionerService {
                                     )
                                         throw platformFailure('application_model_binding_unavailable')
                                 }
-                                const { primary, auxiliary, billingModels, ...choices } = model
+                                const { primary, auxiliary, billingModels, visionModel, ...choices } = model
                                 const toolsets = detail.preflight.toolsetRequirements.map((requirement) => {
                                     const toolsetId =
                                         requirement.configuredToolsetId ??

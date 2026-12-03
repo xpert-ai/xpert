@@ -211,6 +211,23 @@ describe('explicit platform adoption', () => {
         expect(row.apps[0]).toMatchObject({ installationId, status: 'pending' })
     })
 
+    it('adopts an Agent visual binding without changing knowledge resource models', async () => {
+        const config = getConfig().appPlatform
+        config.environment = {
+            ...environment,
+            configurations: {
+                default: {
+                    ...environment.configurations.default,
+                    agentVision: { provider: 'provider', model: 'agent-vision' }
+                }
+            }
+        }
+        const installationId = row.apps[0].installationId
+        await service.adopt(row.id, row.configurationDigest)
+        expect(commands.execute).toHaveBeenCalledTimes(1)
+        expect(row.apps[0]).toMatchObject({ installationId, status: 'pending' })
+    })
+
     it('does not persist or schedule a definition when membership policy adoption fails', async () => {
         commands.execute.mockRejectedValue(new Error('Membership policy unavailable'))
         await expect(service.adopt(row.id, row.configurationDigest)).rejects.toThrow('Membership policy unavailable')

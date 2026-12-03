@@ -136,6 +136,8 @@ describe('App update uses the shared suite release engine', () => {
             if (failPublish && team.id === 'main') throw new Error('publication failed')
             team.copilotModel = team.draft.team.copilotModel
             team.graph = { nodes: team.draft.nodes, connections: team.draft.connections }
+            const primary = team.graph.nodes.find((node) => node.type === 'agent' && node.key === team.agent.key)
+            if (primary?.type === 'agent') team.agent = primary.entity
             team.version = String(Number(team.version) + 1)
             team.draft = null
         })
@@ -147,8 +149,46 @@ describe('App update uses the shared suite release engine', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
         const model = { copilotId: 'platform', model: 'next-model' }
-        await service.update(application, installation, '2', input, undefined, { primaryModel: model })
+        for (const team of teams.values()) {
+            team.agent.copilotModel = { copilotId: 'previous', model: 'old-primary' }
+            team.graph.nodes.push({
+                key: 'Specialist',
+                type: 'agent',
+                position: { x: 0, y: 0 },
+                entity: {
+                    key: 'Specialist',
+                    leaderKey: team.agent.key,
+                    copilotModel: { copilotId: 'specialized', model: 'vision' }
+                }
+            })
+            team.graph.connections.push({
+                key: team.agent.key + '/Specialist',
+                type: 'agent',
+                from: team.agent.key,
+                to: 'Specialist'
+            })
+        }
+        const vision = { copilotId: 'vision-provider', model: 'visual-model' }
+        await service.update(application, installation, '2', input, undefined, {
+            primaryModel: model,
+            visionModel: vision
+        })
         expect([...teams.values()].every((team) => team.copilotModel.model === 'next-model')).toBe(true)
+        for (const team of teams.values()) {
+            expect(team.graph.nodes.find((node) => node.key === team.agent.key).entity).toMatchObject({
+                copilotModel: model,
+                copilotModelId: null
+            })
+            expect(team.graph.nodes.find((node) => node.key === 'Specialist').entity).toMatchObject({
+                copilotModel: { copilotId: 'specialized', model: 'vision' },
+                options: { fallback: { enabled: true, copilotModel: vision } }
+            })
+            expect(
+                team.graph.nodes
+                    .filter((node) => node.type === 'agent')
+                    .every((node) => node.entity.options.fallback.copilotModel.model === vision.model)
+            ).toBe(true)
+        }
         expect(installation.updateRelease.status).toBe('completed')
     })
 

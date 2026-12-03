@@ -1,3 +1,4 @@
+import { applyApplicationVisionModel } from '../application/application-vision-model'
 import { templateBaseline } from '../../xpert-template/lifecycle/template-baseline'
 import { AssistantTemplateToolsetBinder } from './assistant-template-toolset-binder.service'
 import { TemplateDependencyInstaller } from '../template-installation/template-dependency-installer.service'
@@ -132,6 +133,7 @@ export class PluginTemplateInstallHandler implements ICommandHandler<PluginTempl
                 speechToText: { enabled: true, copilotModel: command.basic.speechToTextModel }
             }
         }
+        applyApplicationVisionModel(draft, command.basic?.visionModel)
         await this.capabilities.configureRealtimeVoice(draft, command.basic?.realtimeVoice)
         if (command.basic?.prompt !== undefined) updateAssistantPrompt(draft, command.basic.prompt)
         const importOptions: XpertImportCommandOptions = {

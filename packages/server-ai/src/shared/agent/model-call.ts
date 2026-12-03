@@ -7,7 +7,7 @@ import { AIMessage, BaseMessage, SystemMessage } from '@langchain/core/messages'
 import { Runnable, RunnableConfig, RunnableLambda } from '@langchain/core/runnables'
 import { isLangChainTool, isRunnableToolLike } from '@langchain/core/utils/function_calling'
 import { BaseChatOpenAI } from '@langchain/openai'
-import type { IXpertAgent } from '@xpert-ai/contracts'
+import { ModelFeature, type IXpertAgent } from '@xpert-ai/contracts'
 import type { ModelRequest } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { z } from 'zod'
@@ -153,10 +153,8 @@ export async function prepareModelCall(
         })
     }
 
-    let model = bindModel(request.model)
-    if (options?.retry?.enabled) {
-        model = model.withRetry({ stopAfterAttempt: options.retry.stopAfterAttempt ?? 2 })
-    }
+    let selectedModel = request.model
+    let fallback: LanguageModelLike | undefined
     if (options?.fallback?.enabled) {
         if (!options.fallback.copilotModel?.model || !resolveFallbackModel) {
             throw new Error(
@@ -165,7 +163,21 @@ export async function prepareModelCall(
                 })
             )
         }
-        model = model.withFallbacks([bindModel(await resolveFallbackModel())])
+        fallback = await resolveFallbackModel()
+        // Route explicit image requests before retrying an incapable text model.
+        // Only the configured, authorized fallback may supply this capability.
+        if (requirements?.features?.includes(ModelFeature.VISION) && getModelVisionSupport(selectedModel) !== true) {
+            prepareMessagesForModel(messages, fallback, requirements)
+            selectedModel = fallback
+            fallback = undefined
+        }
+    }
+    let model = bindModel(selectedModel)
+    if (options?.retry?.enabled) {
+        model = model.withRetry({ stopAfterAttempt: options.retry.stopAfterAttempt ?? 2 })
+    }
+    if (fallback) {
+        model = model.withFallbacks([bindModel(fallback)])
     }
     // A static response cannot satisfy an explicit model capability requirement.
     if (options?.errorHandling?.type === 'defaultValue' && !requirements?.features?.length) {

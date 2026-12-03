@@ -322,15 +322,32 @@ describe('prepareModelCall', () => {
             },
             {
                 registeredTools,
-                agent: { options: { fallback: { enabled: true, copilotModel: { model: 'vision' } } } },
+                agent: {
+                    options: {
+                        retry: { enabled: true, stopAfterAttempt: 3 },
+                        fallback: { enabled: true, copilotModel: { model: 'vision' } }
+                    }
+                },
                 resolveFallbackModel: async () => fallback.model
             }
         )
 
         await expect(prepared.model.invoke(prepared.messages)).resolves.toBeInstanceOf(AIMessage)
         expect(primary.invoke).not.toHaveBeenCalled()
+        expect(primary.bindTools).not.toHaveBeenCalled()
         expect(fallback.invoke.mock.calls[0][0][0].content).toEqual(input[0].content)
         expect(input[0].content).toHaveLength(1)
+        const textCall = await prepareModelCall(
+            { model: primary.model, tools: [second], messages },
+            {
+                registeredTools,
+                agent: { options: { fallback: { enabled: true, copilotModel: { model: 'vision' } } } },
+                resolveFallbackModel: async () => fallback.model
+            }
+        )
+        await textCall.model.invoke(textCall.messages)
+        expect(primary.invoke).toHaveBeenCalledTimes(1)
+        expect(fallback.invoke).toHaveBeenCalledTimes(1)
     })
 
     it('rejects required image input for an unregistered replacement model', async () => {
