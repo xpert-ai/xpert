@@ -6,6 +6,8 @@ This directory contains the Mintlify site. With the `mint` CLI available on `PAT
 corepack pnpm start:docs
 ```
 
+For development-client connection failures during Xpert acceptance, use the Codex browser and executor proxy guide in [English](./en/guides/codex-browser-proxy-troubleshooting.mdx) or [中文](./zh-Hans/guides/codex-browser-proxy-troubleshooting.mdx). Keep both versions aligned; personal configuration and local acceptance logs remain outside the guide.
+
 ## Language navigation
 
 Configure languages centrally in `docs.json` under `navigation.languages`. Keep each directory and URL prefix identical to its language identifier, including case: `en` and `zh-Hans`.

@@ -170,6 +170,7 @@ Component standards: `docs/en/guides/ui-token-guidance.mdx` and `docs/zh-Hans/gu
 
 - Run targeted tests when possible; otherwise state when not run.
 - Validate forms with Angular `Validators`, show errors via Toastr and `getErrorMessage`.
+- When Codex browser control fails before navigation, distinguish runtime reset, chat access rejection and executor network failure. Follow the proxy troubleshooting guide ([English](docs/en/guides/codex-browser-proxy-troubleshooting.mdx), [中文](docs/zh-Hans/guides/codex-browser-proxy-troubleshooting.mdx)); verify configuration, executor connectivity and browser control separately. A visible tab or healthy Xpert endpoint alone does not prove browser-control readiness.
 
 ### Assistant dependency compatibility
 

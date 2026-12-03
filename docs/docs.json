@@ -150,6 +150,10 @@
                   "en/guides/knowledgebase/faq-semantic-exclusion",
                   "en/guides/knowledgebase/wiki"
                 ]
+              },
+              {
+                "group": "Development and troubleshooting",
+                "pages": ["en/guides/codex-browser-proxy-troubleshooting"]
               }
             ]
           },
@@ -337,6 +341,10 @@
                   "zh-Hans/guides/knowledgebase/wiki",
                   "zh-Hans/guides/graphrag"
                 ]
+              },
+              {
+                "group": "开发与排障",
+                "pages": ["zh-Hans/guides/codex-browser-proxy-troubleshooting"]
               }
             ]
           },
