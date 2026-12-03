@@ -82,6 +82,16 @@ The separate product-docs repository maintains task-oriented instructions under
 `{language}/ai/live-dashboard/`, in the standalone AI → Live Dashboard (实时看板)
 section, and maintains its navigation order configuration.
 
+## Skill Engineering functional documentation
+
+Maintain matching `en/guides/skill-engineering/` and `zh-Hans/guides/skill-engineering/` routes:
+
+- [User workflow](./en/guides/skill-engineering/overview.mdx) / [使用流程](./zh-Hans/guides/skill-engineering/overview.mdx): Assistant setup, feedback, maintenance, delivery, adoption and confirmation.
+- [Configuration and extension](./en/guides/skill-engineering/configuration-and-extension.mdx) / [配置与扩展](./zh-Hans/guides/skill-engineering/configuration-and-extension.mdx): runtime packages, GitHub/Gitea source providers, template portability and authorization boundaries.
+- [Acceptance and operations](./en/guides/skill-engineering/acceptance.mdx) / [验收与运维](./zh-Hans/guides/skill-engineering/acceptance.mdx): synthetic scenarios, deployment checks and evidence requirements.
+
+These pages consolidate the implemented behavior from the skill scenario and Git provider plans. Keep local plans, prototype screenshots and dated acceptance evidence separate. First-time adoption, runtime availability and business verification remain explicit; documentation conversion does not establish deployment acceptance or implement deferred rollout policies.
+
 ## Project Pipeline functional documentation
 
 Maintain implemented pipeline behavior in `en/guides/project-pipelines/` and

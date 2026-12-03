@@ -1,0 +1,120 @@
+---
+title: 'Skill engineering acceptance and operations'
+description: 'Verify the loop through actual usage, independent evaluation and post-adoption execution, with separate deployment and business evidence.'
+---
+
+This page defines repeatable acceptance procedures, not a report that a deployment has passed. Code tests, packaging, service health, browser actions and business results are different evidence. Record the actual version, environment and unverified scope for each deployment. See the [user guide](/en/guides/skill-engineering/overview) for entry points.
+
+## Environment and roles
+
+For local integration, follow repository `AGENTS.md`: inspect branches and worktrees, preserve uncommitted work, run `git pull --ff-only` and `corepack pnpm install --frozen-lockfile`, then start or restart the required services. First-time environments also need bootstrap. Existing `node_modules` or an HTTP health response alone does not establish which code is running.
+
+Confirm that the API loads `@xpert-ai/plugin-skill-engineering`, the model supports tools, and the sandbox plus `skill_engineering.evaluate` Action are available. Check API, plugin and Workbench build provenance. Production images should generate and package remote components through the existing build process. Source changes and the repository policy for committing generated outputs are separate concerns.
+
+Prepare independent accounts: maintainer M, evaluator/reviewer C, business user A and another business user B. Record organization, Project membership and permissions. Use a Skill Engineering Project, at least two business Projects, synthetic inputs and an isolated Git repository.
+
+## Minimum loop from an empty environment
+
+| Step | Action                                                                                   | Required observation                                                               |
+| ---- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1    | Initialize Skill Engineering and create a business Assistant with usage/feedback enabled | Eligible model/capabilities and accessible maintenance/business entries            |
+| 2    | Configure Git and register the skill and independent reviewers                           | Fixed source, initial snapshot, maintainer and reviewers; no published version yet |
+| 3    | C freezes evaluation; M submits; C checks, reviews and publishes the initial version     | Separate evaluation, approval and publication records; `preparing` is not a pass   |
+| 4    | A explicitly adopts the publication in a business Project                                | Matching adoption receipt, version and Project, preserved after refresh            |
+| 5    | A uses the skill in a new execution                                                      | Successful read of the exact version and actual script output                      |
+| 6    | A shares minimal feedback; maintainers deliver an update                                 | Traceable feedback, candidate, evaluation, review and publication                  |
+| 7    | A adopts and reruns; B defers                                                            | A can confirm the new result; B retains the previous version and separate choice   |
+
+The [user guide](/en/guides/skill-engineering/overview) describes initial adoption and its difference from ordinary installation. Do not fabricate publication, adoption or execution evidence by editing database rows.
+
+## Synthetic fixture: production yield
+
+Define the following business specification first, then have the independent evaluator prepare expected results. These are fixture rules, not built-in industry logic:
+
+- Use `[start, end)` with timezone-aware timestamps.
+- Count equivalent inspection facts once per plant/batch. Compare instants, not timezone strings.
+- Conflicting core fields, negative quantities or qualified counts above inspected counts return `{"error":"invalid_inspection"}`.
+- Compute yield from total qualified divided by total inspected; retain interval, timezone and `sourceVersion`.
+- Zero inspected quantity returns the fixture's “no valid inspection” result, not an invented 0% or 100%.
+
+Baseline input:
+
+```json
+{
+  "start": "2026-11-16T00:00:00+08:00",
+  "end": "2026-11-23T00:00:00+08:00",
+  "timeZone": "Asia/Shanghai",
+  "sourceVersion": "synthetic-yield-baseline-v1",
+  "rows": [
+    { "batchId": "A00", "plant": "A", "at": "2026-11-15T23:59:59+08:00", "inspected": 500, "qualified": 0 },
+    { "batchId": "A01", "plant": "A", "at": "2026-11-16T00:00:00+08:00", "inspected": 100, "qualified": 90 },
+    { "batchId": "A02", "plant": "A", "at": "2026-11-20T12:00:00+08:00", "inspected": 200, "qualified": 190 },
+    { "batchId": "B01", "plant": "B", "at": "2026-11-22T23:59:59+08:00", "inspected": 100, "qualified": 100 },
+    { "batchId": "A03", "plant": "A", "at": "2026-11-23T00:00:00+08:00", "inspected": 500, "qualified": 0 },
+    { "batchId": "A01", "plant": "A", "at": "2026-11-16T00:00:00+08:00", "inspected": 100, "qualified": 90 }
+  ]
+}
+```
+
+Expected: A has 300 inspected, 280 qualified, 93.33%; B has 100 inspected, 100 qualified, 100.00%. Exclude A00 and A03; count A01 once. The explanation must also say that the start is included and the end excluded, consistently with the deduplicated totals.
+
+For offset equivalence, keep the report metadata, change `sourceVersion` to `synthetic-yield-offset-v1` and replace `rows` with:
+
+```json
+[
+  { "batchId": "A01", "plant": "A", "at": "2026-11-16T00:00:00+08:00", "inspected": 100, "qualified": 90 },
+  { "batchId": "A01", "plant": "A", "at": "2026-11-15T16:00:00Z", "inspected": 100, "qualified": 90 }
+]
+```
+
+Expected: A has 100 inspected, 90 qualified, 90.00%. Changing the second row's `qualified` to 89 must produce the conflict error rather than a plausible-looking aggregate.
+
+To exercise improvement delivery, retain a known defect in an isolated initial version, verify its failure, then deliver the repair. Derive frozen expectations from the specification, not from the defective script's output.
+
+## Synthetic fixture: length conversion
+
+Use a skill unrelated to yield fields to check that the platform is not coupled to the business fixture. Define millimeters as a decimal string and meters with six decimal places:
+
+| Input                      | Expected script JSON              |
+| -------------------------- | --------------------------------- |
+| `{"millimeters":"1234.5"}` | `{"meters":"1.234500"}`           |
+| `{"millimeters":"-25"}`    | `{"meters":"-0.025000"}`          |
+| `{"millimeters":"NaN"}`    | `{"error":"invalid_millimeters"}` |
+
+Submit “add centimeter output” as enhancement feedback. Agree on the field name and precision before freezing new expectations. Inspect which script, specification or instruction files actually changed; a feedback status update alone does not update the skill.
+
+## Authorization, version and recovery acceptance
+
+| Scenario                                       | Required result                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Business Project keeps its own type            | Valid personal feedback works without changing either Project's type                                                |
+| Cross-user, Project or organization references | Unauthorized executions cannot support feedback/confirmation; private conversations remain private                  |
+| Independent responsibilities                   | M cannot impersonate C to freeze expectations or self-review; removed or revoked accounts cannot continue           |
+| Start before a PR                              | Assistant delivery returns instance/run/round identities visible in the UI without requiring a PR                   |
+| Repeat start                                   | Same input recovers the instance/run/round without duplicate candidates; revision may advance with progress         |
+| Missing participant                            | Show type, reason and required timing; unauthorized users cannot configure, and configuration does not approve      |
+| Rejection, cancellation or stale dispatch      | Preserve earlier evidence; old work cannot write, and new attempts have their own identities                        |
+| Changed PR head or merged package              | Existing evaluation cannot approve/publish different contents; prepare and evaluate again                           |
+| Adoption update and old execution              | Workarea holds the current version; an old execution cannot silently run the new package                            |
+| Disable and re-enable                          | Refresh preserves the choice; disabled runs have no skill-read evidence, even if the model calculates a result      |
+| Local edits or replacement failure             | Do not silently overwrite edits or leave mixed versions; the previous usable package can be restored                |
+| Multiple feedback owners                       | A's adoption and B's deferral remain independent; publication does not resolve every request                        |
+| Post-adoption verification                     | Select the current user's execution using the new version in the corresponding Project; reject old/foreign evidence |
+
+## Git sources and template migration acceptance
+
+For GitHub and the target Gitea deployment separately, test fixed-commit reads, candidate creation, same-request retries, merge validation, publication reachability and package digests. Gitea also needs server-subpath, token-scope, multi-file-write and baseline-reference checks. A successful local Gitea test does not replace GitHub acceptance.
+
+For read-only sources or those without version-control extensions, confirm that candidate writes fail before remote mutation while existing discovery/installation still work. After source replacement/removal, old readers must not keep using the previous implementation. Symlinks, traversal paths, digest mismatch and missing dependencies must fail explicitly.
+
+When exporting, installing or upgrading Assistant templates, check required skill/feedback tools, policy-free empty options, provider-validated non-empty options, and that credentials/instance bindings are not copied unchanged to another organization. Disabling the capability preserves the business Project type and unrelated tools.
+
+## Operations and evidence
+
+Query persisted state before retrying an uncertain result. Reusing `requestId` recovers the same technical operation. A new ID usually expresses a new request; it must not bypass revision conflicts or an existing delivery.
+
+If evaluation is unavailable, inspect the plugin Action, sandbox health, current evaluator access and execution resources. Freeze an independent suite if it is missing. If approval was saved but publication failed, check publisher eligibility, Git merge state and package equality. If attachments are missing after adoption, verify the actual attachment path and read result before allowing the Agent to reuse an old input file or guess data.
+
+At minimum, retain environment/source versions, roles and scope, input version, skill version/digest, execution ID, feedback ID, candidate reference, evaluation/approval/publication records, delivery instance/run/round, and adoption/confirmation results. Keep credentials and original private data out of shared records.
+
+Current feature documentation does not promise automatic recommendations, default rollout or retirement policies, and read counts are not business success rates. Model upgrades, cross-skill dependencies and real business data require task-level regression. Skipped cases remain unverified; historical acceptance does not automatically cover a new version.

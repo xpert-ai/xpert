@@ -52,6 +52,14 @@
                 ]
               },
               {
+                "group": "Skill Engineering",
+                "pages": [
+                  "en/guides/skill-engineering/overview",
+                  "en/guides/skill-engineering/configuration-and-extension",
+                  "en/guides/skill-engineering/acceptance"
+                ]
+              },
+              {
                 "group": "Collaborative Artifacts",
                 "pages": [
                   "en/guides/collaborative-artifacts/overview",
@@ -215,6 +223,14 @@
                   "zh-Hans/guides/project-pipelines/overview",
                   "zh-Hans/guides/project-pipelines/architecture",
                   "zh-Hans/guides/project-pipelines/operations"
+                ]
+              },
+              {
+                "group": "技能工程",
+                "pages": [
+                  "zh-Hans/guides/skill-engineering/overview",
+                  "zh-Hans/guides/skill-engineering/configuration-and-extension",
+                  "zh-Hans/guides/skill-engineering/acceptance"
                 ]
               },
               {
