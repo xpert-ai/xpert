@@ -190,6 +190,7 @@
         "ImmutableContentDigestMismatch": "不可变内容摘要校验失败。",
         "OrganizationAutomationUnavailableUser": "不可用用户",
         "OrganizationAutomationAccessDenied": "组织自动化授权不可用或已撤销。",
+        "EmbeddingDimensionsIncompatible": "所选连接返回的向量维度与现有索引不同。请保持原有维度后再切换连接。",
         "EmbeddingRebuildRecoveryInvalid": "重建恢复请求不能包含任务或范围覆盖参数。",
         "EmbeddingRebuildReceiptUnavailable": "无法确认此重建任务已结束，请检查任务队列。",
         "ExecutionIdentityUnavailable": "执行身份在当前范围内已不可用。",

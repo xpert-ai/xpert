@@ -18,6 +18,8 @@ import {
   KnowledgeAutomaticTaggingConfig,
   KnowledgeKeywordAnalyzer,
   KnowledgeVectorStoreOptions,
+  getKnowledgebaseEmbeddingModelName,
+  requiresKnowledgebaseEmbeddingMigration,
   VectorTypeEnum
 } from '@xpert-ai/contracts'
 import { AutomaticTaggingSettingsComponent } from '../tags/automatic-tagging-settings.component'
@@ -252,6 +254,17 @@ export class XpertNewKnowledgeComponent {
   )
   readonly incrementalSyncEnabled = model(this.#initialKnowledgebase?.incrementalSyncEnabled ?? false)
 
+  readonly embeddingMigrationRequired = computed(
+    () =>
+      this.isEditMode() &&
+      this.embeddingModelChanged() &&
+      requiresKnowledgebaseEmbeddingMigration(this.existingKnowledgebase()?.copilotModel, this.copilotModel())
+  )
+  readonly embeddingMigrationModels = computed(() => ({
+    from: getKnowledgebaseEmbeddingModelName(this.existingKnowledgebase()?.copilotModel),
+    to: getKnowledgebaseEmbeddingModelName(this.copilotModel())
+  }))
+
   readonly tagKnowledgebaseId = this.#initialKnowledgebase?.id
   readonly automaticTagging = model<KnowledgeAutomaticTaggingConfig>(
     this.#initialKnowledgebase?.automaticTagging ?? { enabled: false }
@@ -395,21 +408,38 @@ export class XpertNewKnowledgeComponent {
     const knowledgebaseId = this.existingKnowledgebase()?.id
     if (!knowledgebaseId) return
     const confirmModelCharges = this.requiresPaidWikiRebuild()
-    if (confirmModelCharges) {
+    const embeddingMigration = this.embeddingMigrationRequired()
+    if (embeddingMigration || confirmModelCharges) {
       const disableClose = this.#dialogRef.disableClose
       this.loading.set(true)
       this.#dialogRef.disableClose = true
       try {
         const confirmed = await firstValueFrom(
           this.#confirm<boolean>({
-            title: this.#translate.instant('XP.Knowledgebase.Wiki.Rebuild'),
-            information: this.#translate.instant('XP.Knowledgebase.Wiki.RebuildConfirm', {
-              Default: 'This Wiki change rebuilds existing content and may incur model charges. Continue?'
-            })
+            title: this.#translate.instant(
+              embeddingMigration ? 'XP.Knowledgebase.EmbeddingMigration.Title' : 'XP.Knowledgebase.Wiki.Rebuild'
+            ),
+            information: [
+              ...(embeddingMigration
+                ? [
+                    this.#translate.instant(
+                      'XP.Knowledgebase.EmbeddingMigration.Confirm',
+                      this.embeddingMigrationModels()
+                    )
+                  ]
+                : []),
+              ...(confirmModelCharges
+                ? [
+                    this.#translate.instant('XP.Knowledgebase.Wiki.RebuildConfirm', {
+                      Default: 'This Wiki change rebuilds existing content and may incur model charges. Continue?'
+                    })
+                  ]
+                : [])
+            ].join('\n\n')
           }),
           { defaultValue: false }
         )
-        if (!confirmed || this.#destroyRef.destroyed) return
+        if (!confirmed || this.#destroyRef.destroyed || this.isEmbeddingRebuilding()) return
       } catch (error) {
         this.#toastr.error(getErrorMessage(error))
         return
@@ -610,6 +640,9 @@ export class XpertNewKnowledgeComponent {
       incrementalSyncEnabled: this.incrementalSyncEnabled(),
       automaticTagging: this.automaticTagging()
     }
+
+    // Unrelated settings must not resubmit an already saved migration target.
+    if (this.isEditMode() && !this.embeddingModelChanged()) delete payload.copilotModel
 
     if (!this.isEditMode()) {
       payload.workspaceId = this.workspaceId()

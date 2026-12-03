@@ -23,7 +23,11 @@ export function platformConfigurationForUpgrade(previous: AppPlatformConfigurati
 
 /** Index/model and shared-resource replacement require an explicit resource migration.
  * Reject before adopting a snapshot rather than reporting unapplied settings as ready. */
-export function assertPlatformResourceUpdate(previous: AppPlatformConfiguration, next: AppPlatformConfiguration) {
+export function assertPlatformResourceUpdate(
+    previous: AppPlatformConfiguration,
+    next: AppPlatformConfiguration,
+    embeddingMigration = false
+) {
     for (const app of next.definition.apps) {
         const old = previous.definition.apps.find((item) => item.key === app.key)
         if (!old) continue
@@ -39,6 +43,10 @@ export function assertPlatformResourceUpdate(previous: AppPlatformConfiguration,
             auxiliaryModels: _newAuxiliary,
             ...newResources
         } = next.environment.configurations[app.configurationRef]
+        if (embeddingMigration) {
+            delete oldResources.embedding
+            delete newResources.embedding
+        }
         if (JSON.stringify(oldResources) !== JSON.stringify(newResources))
             throw platformFailure('application_resource_migration_required', 409)
         const bindings = (configuration: AppPlatformConfiguration) =>

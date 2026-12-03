@@ -6,6 +6,8 @@ import { I18nService } from '@cloud/app/@shared/i18n'
 import { IKnowledgebase, KnowledgebaseService, Store, ToastrService } from '../../../../../@core'
 import { KnowledgebaseComponent } from '../knowledgebase.component'
 import { KnowledgeConfigurationComponent } from './configuration.component'
+import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
+import { TranslateModule } from '@ngx-translate/core'
 
 jest.mock('../knowledgebase.component', () => ({ KnowledgebaseComponent: class {} }))
 jest.mock('apps/cloud/src/app/@shared/copilot', () => ({ CopilotModelSelectComponent: class {} }))
@@ -20,6 +22,7 @@ describe('knowledgebase configuration save', () => {
       id: 'kb-1',
       documentNum: 0,
       description: 'Before',
+      copilotModel: { id: 'embedding-1', copilotId: 'connection-1', model: 'embedding-a' },
       chatModel: { id: 'llm-1', model: 'llm' },
       wikiConfig: { enabled: true, extractionGranularity: 'standard' }
     } as IKnowledgebase
@@ -33,8 +36,11 @@ describe('knowledgebase configuration save', () => {
     }
     const parent = { knowledgebase: signal(knowledgebase), refresh: jest.fn() }
     const toastr = { error: jest.fn(), success: jest.fn() }
+    const confirm = jest.fn(() => of(true))
     TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
       providers: [
+        { provide: ZardAlertDialogService, useValue: { confirm } },
         { provide: KnowledgebaseService, useValue: api },
         { provide: KnowledgebaseComponent, useValue: parent },
         { provide: ToastrService, useValue: toastr },
@@ -46,7 +52,7 @@ describe('knowledgebase configuration save', () => {
     })
     const component = TestBed.runInInjectionContext(() => new KnowledgeConfigurationComponent())
     TestBed.flushEffects()
-    return { component, api, parent, toastr }
+    return { component, api, parent, toastr, confirm }
   }
 
   it('includes ordinary settings in the single Wiki configuration request', () => {
@@ -102,5 +108,32 @@ describe('knowledgebase configuration save', () => {
     expect(api.update).not.toHaveBeenCalled()
     expect(api.updateWikiConfiguration).not.toHaveBeenCalled()
     expect(parent.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('persists a provider-only change without confirmation or migration notice', async () => {
+    const { component, api, confirm } = createHarness()
+    component.copilotModel.set({ model: 'embedding-a', copilotId: 'connection-2' })
+    expect(component.embeddingModelDraftChanged()).toBe(true)
+    expect(component.embeddingMigrationRequired()).toBe(false)
+    await component.save()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(api.updateWikiConfiguration).toHaveBeenCalledWith(
+      'kb-1',
+      expect.objectContaining({
+        settings: expect.objectContaining({ copilotModel: expect.objectContaining({ copilotId: 'connection-2' }) })
+      })
+    )
+  })
+
+  it('requires confirmation for a different model name on the same provider', async () => {
+    const { component, api, confirm } = createHarness()
+    component.copilotModel.set({ model: 'embedding-b', copilotId: 'connection-1' })
+    expect(component.embeddingMigrationRequired()).toBe(true)
+    confirm.mockReturnValueOnce(of(false))
+    await component.save()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(api.updateWikiConfiguration).not.toHaveBeenCalled()
+    await component.save()
+    expect(api.updateWikiConfiguration).toHaveBeenCalledTimes(1)
   })
 })

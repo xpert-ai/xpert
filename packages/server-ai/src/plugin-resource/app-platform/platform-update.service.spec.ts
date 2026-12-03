@@ -14,6 +14,7 @@ import { getConfig } from '@xpert-ai/server-config'
 import { User } from '@xpert-ai/server-core'
 import { AppPlatformDelivery } from './app-platform-delivery.entity'
 import { PlatformUpdateService } from './platform-update.service'
+import { PlatformEmbeddingMigrationService } from './platform-embedding-migration.service'
 import { createHash } from 'node:crypto'
 
 jest.mock('@xpert-ai/server-config', () => ({
@@ -56,6 +57,7 @@ describe('explicit platform adoption', () => {
         transaction: jest.fn(async (run) => run(manager))
     }
     const commands = { execute: jest.fn() }
+    const embeddings = { migrate: jest.fn() }
     const locks = { run: jest.fn(async (_key, run) => run()) }
     let service: PlatformUpdateService
     let module: TestingModule
@@ -63,6 +65,7 @@ describe('explicit platform adoption', () => {
     beforeEach(async () => {
         jest.clearAllMocks()
         commands.execute.mockResolvedValue(undefined)
+        embeddings.migrate.mockResolvedValue({ ready: true, resources: [] })
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
@@ -95,7 +98,8 @@ describe('explicit platform adoption', () => {
                 { provide: DataSource, useValue: database },
                 { provide: ApplicationInitializationLocks, useValue: locks },
                 { provide: AppPlatformService, useValue: platform },
-                { provide: CommandBus, useValue: commands }
+                { provide: CommandBus, useValue: commands },
+                { provide: PlatformEmbeddingMigrationService, useValue: embeddings }
             ]
         }).compile()
         service = module.get(PlatformUpdateService)
@@ -239,6 +243,7 @@ describe('explicit platform adoption', () => {
         'rejects an unapplied %s change without replacing the active configuration',
         async (kind) => {
             const config = getConfig().appPlatform
+            if (kind === 'embedding') embeddings.migrate.mockResolvedValue({ ready: false, resources: [] })
             if (kind === 'embedding')
                 config.environment = {
                     ...environment,
@@ -287,6 +292,15 @@ describe('explicit platform adoption', () => {
             expect(platform.enqueue).not.toHaveBeenCalled()
         }
     )
+
+    it('stages only an explicitly requested migration and preserves the delivery snapshot', async () => {
+        await service.migrateEmbedding(row.id, row.configurationDigest)
+        expect(embeddings.migrate).toHaveBeenCalledWith(row, getConfig().appPlatform, true)
+        expect(deliveries.save).not.toHaveBeenCalled()
+        expect(platform.enqueue).not.toHaveBeenCalled()
+        await expect(service.migrateEmbedding(row.id, 'c'.repeat(64))).rejects.toMatchObject({ status: 409 })
+        expect(embeddings.migrate).toHaveBeenCalledTimes(1)
+    })
 
     it('rejects application users and stale operator requests before scheduling mutations', async () => {
         users.findOne.mockResolvedValue({ role: { name: RolesEnum.APP_USER } })

@@ -2711,6 +2711,12 @@
       }
     },
     "Knowledgebase": {
+      "EmbeddingMigration": {
+        "Title": "EmbeddingMigration",
+        "Notice": "The embedding model name is changing from {{from}} to {{to}}. Save and migrate to rebuild the vector index. Changing only the provider or connection does not require migration.",
+        "Confirm": "Change the embedding model from {{from}} to {{to}} and start EmbeddingMigration? Existing content will be re-embedded, which may incur model charges. The current index remains in place until the new index is ready.",
+        "Save": "Save and migrate index"
+      },
       "CheckEmbeddingRebuild": "Check rebuild status",
       "RetryEmbeddingRebuild": "Retry vector rebuild",
       "KeywordAnalyzer": {

@@ -19,6 +19,12 @@ description: 'Vector、Keyword、Graph、融合模式、索引要求及最终处
 
 FAQ 只支持 Vector、Keyword、Hybrid，默认配置见 [FAQ](./faq)。`contentScope` 独立控制原始/Wiki 内容，限制见 [Wiki](./wiki)。
 
+## 切换嵌入模型
+
+进入知识库的**配置 → 模型配置**，选择嵌入模型。只有 **model name（模型名称）** 变化时才显示 EmbeddingMigration 提示和**保存并迁移索引**入口。确认后启动已有的后台重建流程，新索引就绪后才替换当前索引。配置页可查看已保存的目标、重建状态，并在失败后重试。
+
+模型名称不变、仅更换 provider 或连接时，直接保存连接并复用原索引。新连接须返回与现有索引相同的向量维度，否则拒绝保存并明确提示，不改变当前索引。保存其他配置不会重新提交或重试已保存的迁移目标。
+
 ## 融合与失败语义
 
 Legacy Fusion 保留已有去重、分支分数、Graph 权重和稳定排序语义。旧配置不会因为新增 Keyword 而自动变成三路检索。Legacy Hybrid 在 Graph 分支失败时可回退到 Vector，并记录降级原因；Graph-only 失败则报告错误。

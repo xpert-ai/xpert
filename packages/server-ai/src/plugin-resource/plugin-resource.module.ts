@@ -5,6 +5,7 @@ import { ApplicationModelSetupService } from './application-setup/application-mo
 import { AnalyticsDefinitionModule } from '../analytics/analytics-definition.module'
 import { AnalyticsModule, Integration } from '@xpert-ai/server-core'
 import { PlatformUpdateService } from './app-platform/platform-update.service'
+import { PlatformEmbeddingMigrationService } from './app-platform/platform-embedding-migration.service'
 import { ApplicationUpdateService } from './application-update/application-update.service'
 import { ApplicationInitializationLocks } from './application/application-initialization-locks'
 import { BullModule } from '@nestjs/bull'
@@ -138,6 +139,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PlatformStorageDatabaseService,
         PlatformStorageUsageService,
         PlatformUpdateService,
+        PlatformEmbeddingMigrationService,
         AppPlatformService,
         AppPlatformWorker,
         PlatformMaintenanceActorService,

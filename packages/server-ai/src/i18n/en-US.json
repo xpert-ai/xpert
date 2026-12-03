@@ -190,6 +190,7 @@
         "ImmutableContentDigestMismatch": "Immutable content digest mismatch.",
         "OrganizationAutomationUnavailableUser": "Unavailable user",
         "OrganizationAutomationAccessDenied": "Organization automation authority is unavailable or revoked.",
+        "EmbeddingDimensionsIncompatible": "The selected connection returns a different vector dimension. Keep the existing dimension to reuse this model’s index.",
         "EmbeddingRebuildRecoveryInvalid": "Rebuild recovery does not accept task or scope overrides.",
         "EmbeddingRebuildReceiptUnavailable": "The rebuild task could not be verified as finished. Check the task queue.",
         "ExecutionIdentityUnavailable": "The execution identity is no longer available in this scope.",

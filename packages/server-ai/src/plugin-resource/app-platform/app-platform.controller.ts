@@ -59,6 +59,24 @@ export class AppPlatformController {
     presentation() {
         return this.platform.presentation()
     }
+    @Post('migrate-embedding')
+    @Permissions(AIPermissionsEnum.APPLICATION_INSTALL)
+    migrateEmbedding(
+        @Body(
+            new ZodValidationPipe(
+                z
+                    .object({ deliveryId: z.string().uuid(), expectedDigest: z.string().regex(/^[a-f0-9]{64}$/) })
+                    .strict(),
+                () => platformFailure('application_update_conflict')
+            )
+        )
+        body: {
+            deliveryId: string
+            expectedDigest: string
+        }
+    ) {
+        return this.updates.migrateEmbedding(body.deliveryId, body.expectedDigest)
+    }
     @Get('me')
     @Permissions(AIPermissionsEnum.APPLICATION_USE)
     status() {

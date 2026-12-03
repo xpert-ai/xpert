@@ -318,3 +318,15 @@ The October 31 review separated delivery services, explicit upgrades, HTTP, prov
 - Frontend tests covered login/registration, email feedback, polling, business deep-link recovery, optional retry, account-change cleanup, and rejection of old responses. Angular types/templates compiled.
 
 These checks do not replace deployment of the current code followed by PostgreSQL migration, Redis consumption, browser integration, and real-model business acceptance. Record actual host, ChatKit, loaded-plugin versions, and business outputs for every deployment; an old environment's success does not establish a new revision's acceptance.
+
+## Changing retrieval models for managed libraries
+
+Changing the tenant default retrieval model does not replace a knowledgebase's explicit model binding. An operator must allow the target model in the account's plan and explicitly migrate the managed libraries. The migration reads its target from the deployed server configuration; clients supply only the delivery ID and current configuration digest.
+
+Use `POST /api/app-platform/migrate-embedding` to start or inspect the rebuild. It resolves knowledgebases from the delivery's application installations and uses the beneficiary's current resource access, without granting authoring workspace access. The old index remains available during rebuilding. All target libraries must finish promotion before `adopt-definition` can adopt the new configuration. Failed rebuilds of the same target can resume; running jobs are not queued again. Other resource changes still require a separate migration.
+
+Migration selects the explicitly resolved `embeddingModelId`, independently of auxiliary models in the billing list. Shared libraries follow the declared and persisted resource binding to their owning installation, using the owner's embedding configuration. Tenant, organization, installation, and workspace checks remain in place. The complete resource plan is validated before starting, and each library is processed once, regardless of application ordering.
+
+Disabled applications and never-attempted first installations do not block migration. A first installation uses the new configuration. Incomplete installation attempts still require recovery because they may have persisted resources. A disabled application retains its data; re-enabling it checks the actual existing index even if its saved embedding configuration already matches the new definition.
+
+File-understanding vectors can be rebuilt with `POST /api/ai/files/:fileId/vectors/reindex`. This preserves source chunks and citation IDs while using collection-scoped physical vector IDs, preventing collisions with the old model's index. It does not mark unrelated parsing failures as successful.

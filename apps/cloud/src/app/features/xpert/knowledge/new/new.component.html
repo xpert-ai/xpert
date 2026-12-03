@@ -62,6 +62,18 @@
 
     <section class="flex min-h-0 min-w-0 flex-1 flex-col">
       <main xpDialogBody="section">
+        @if (embeddingMigrationRequired()) {
+          <div
+            role="status"
+            data-embedding-migration
+            class="mb-5 rounded-lg border border-border bg-muted/30 p-4 text-sm text-text-warning"
+          >
+            <p class="font-medium">{{ 'XP.Knowledgebase.EmbeddingMigration.Title' | translate }}</p>
+            <p class="mt-1">
+              {{ 'XP.Knowledgebase.EmbeddingMigration.Notice' | translate: embeddingMigrationModels() }}
+            </p>
+          </div>
+        }
         @if (existingKnowledgebase()?.pendingCopilotModel || isEmbeddingRebuilding()) {
           <div class="mb-5 rounded-lg border border-border bg-muted/30 p-4" data-embedding-rebuild-state>
             <p class="font-medium">{{ i18nPrefix + '.Models.SavedTarget' | translate }}</p>
@@ -762,7 +774,12 @@
       [zLoading]="loading()"
       (click)="submit()"
     >
-      {{ i18nPrefix + (isEditMode() ? '.Actions.Save' : '.Actions.Create') | translate }}
+      {{
+        (embeddingMigrationRequired()
+          ? 'XP.Knowledgebase.EmbeddingMigration.Save'
+          : i18nPrefix + (isEditMode() ? '.Actions.Save' : '.Actions.Create')
+        ) | translate
+      }}
     </button>
   </footer>
 </div>
