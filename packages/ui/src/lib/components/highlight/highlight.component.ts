@@ -26,6 +26,7 @@ import type { ClassValue } from 'clsx'
 
 import { ZardButtonComponent } from '../button/button.component'
 import { ZardStringTemplateOutletDirective } from '../../core/directives/string-template-outlet/string-template-outlet.directive'
+import { injectUiI18nService } from '../../core/i18n/ui-i18n.service'
 import { mergeClasses } from '../../utils/merge-classes'
 
 import {
@@ -146,7 +147,7 @@ interface ZardHighlightViewport {
               zSize="icon-sm"
               type="button"
               [class]="closeClasses()"
-              [attr.aria-label]="zCloseText()"
+              [attr.aria-label]="closeText()"
               data-slot="highlight-close"
               (click)="close()"
             >
@@ -191,17 +192,17 @@ interface ZardHighlightViewport {
                       data-slot="highlight-prev"
                       (click)="prev()"
                     >
-                      {{ zPrevText() }}
+                      {{ prevText() }}
                     </button>
                   }
 
                   @if (isLastStep()) {
                     <button z-button zSize="sm" type="button" data-slot="highlight-finish" (click)="finish()">
-                      {{ zFinishText() }}
+                      {{ finishText() }}
                     </button>
                   } @else {
                     <button z-button zSize="sm" type="button" data-slot="highlight-next" (click)="next()">
-                      {{ zNextText() }}
+                      {{ nextText() }}
                     </button>
                   }
                 </div>
@@ -223,6 +224,7 @@ interface ZardHighlightViewport {
 })
 export class ZardHighlightComponent {
   private readonly destroyRef = inject(DestroyRef)
+  private readonly i18n = injectUiI18nService()
   private readonly cardElement = viewChild<ElementRef<HTMLElement>>('card')
   private readonly viewportVersion = signal(0)
   private targetRevealFrame: number | null = null
@@ -238,10 +240,10 @@ export class ZardHighlightComponent {
   readonly zDisabledInteraction = input(false, { transform: booleanAttribute })
   readonly zKeyboard = input(true, { transform: booleanAttribute })
   readonly zType = input<ZardHighlightType>('default')
-  readonly zPrevText = input('上一步')
-  readonly zNextText = input('下一步')
-  readonly zFinishText = input('完成')
-  readonly zCloseText = input('关闭')
+  readonly zPrevText = input<string>()
+  readonly zNextText = input<string>()
+  readonly zFinishText = input<string>()
+  readonly zCloseText = input<string>()
   readonly zActions = input<TemplateRef<ZardHighlightActionsContext>>()
   readonly zIndicator = input<TemplateRef<ZardHighlightIndicatorContext>>()
 
@@ -250,6 +252,17 @@ export class ZardHighlightComponent {
   readonly zChange = output<number>()
   readonly zClose = output<void>()
   readonly zFinish = output<void>()
+
+  protected readonly prevText = computed(
+    () => this.zPrevText() ?? this.i18n.t('highlight.previous', { Default: 'Previous' })
+  )
+  protected readonly nextText = computed(() => this.zNextText() ?? this.i18n.t('highlight.next', { Default: 'Next' }))
+  protected readonly finishText = computed(
+    () => this.zFinishText() ?? this.i18n.t('highlight.finish', { Default: 'Finish' })
+  )
+  protected readonly closeText = computed(
+    () => this.zCloseText() ?? this.i18n.t('highlight.close', { Default: 'Close' })
+  )
 
   protected readonly totalSteps = computed(() => this.zSteps().length)
   protected readonly shouldRender = computed(() => this.zOpen() && this.totalSteps() > 0)
