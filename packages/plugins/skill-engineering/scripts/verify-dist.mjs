@@ -13,6 +13,7 @@ const packed = JSON.parse(await readFile(resolve(dist, 'package.json'), 'utf8'))
 for (const file of ['index.cjs.js', 'index.esm.js', 'index.d.ts']) await readFile(resolve(dist, file))
 for (const file of [
   '.xpertai-plugin/plugin.json',
+  'assets/skill-engineering-cover.svg',
   'sandbox-actions/evaluate/action.json',
   'sandbox-actions/evaluate/bundle/runner.mjs',
   'remote-components/workbench/app.js',
@@ -38,9 +39,26 @@ assert.deepEqual(
   plugin.templates.map(({ key }) => key),
   ['skill-engineering-lead', 'skill-assisted-work']
 )
+for (const template of plugin.templates) {
+  const file = `${template.key}-v1.png`
+  const image = await readFile(resolve(dist, 'avatars', file))
+  assert.deepEqual(image, await readFile(resolve(root, 'src/avatars', file)), `Stale portrait: ${file}`)
+  const avatar = { url: `data:image/png;base64,${image.toString('base64')}`, background: 'transparent' }
+  const draft = JSON.parse(template.dslContent)
+  assert.deepEqual(template.avatar, avatar)
+  assert.equal(template.icon.value, avatar.url)
+  assert.deepEqual(draft.team.avatar, avatar)
+  assert.deepEqual(draft.nodes.find(({ key }) => key === draft.team.agent.key).entity.avatar, avatar)
+}
 const application = plugin.meta.targetAppMeta.xpert.marketplace.contents.find(({ type }) => type === 'app')
 assert.equal(application.appConfig.assistantTemplateKey, plugin.templates[0].key)
 assert.equal(application.appConfig.workspace.sharing, 'private')
+assert.deepEqual(
+  application.appConfig.assistantSuite.standaloneAssistants.map(({ templateKey }) => templateKey),
+  ['skill-assisted-work']
+)
+assert.deepEqual(application.appConfig.assistantSuite.coordinatorRoleKeys, [])
+assert.deepEqual(application.appConfig.presentation.screenshots, ['./assets/skill-engineering-cover.svg'])
 assert.deepEqual(plugin.templates[1].capabilities, [{ key: 'skill-usage-feedback', required: true }])
 assert.equal(JSON.parse(plugin.templates[1].dslContent).team.features?.sandbox, undefined)
 const { Test } = require('@nestjs/testing')

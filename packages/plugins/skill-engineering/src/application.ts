@@ -1,6 +1,7 @@
 import type { PluginMarketplaceContribution } from '@xpert-ai/contracts'
 import { ICON, NAMESPACE, label } from './constants'
 import { leadTemplate } from './template'
+import { dailyTemplate } from './daily-template'
 
 /** Setup and repair use the host App lifecycle; skill registration and Project adoption remain explicit domain actions. */
 export const skillEngineeringApplication = {
@@ -15,10 +16,25 @@ export const skillEngineeringApplication = {
   appConfig: {
     scope: 'organization',
     assistantTemplateKey: leadTemplate.key,
+    assistantSuite: {
+      version: '1.0.0',
+      coordinatorAgentKey: 'skill-engineering-lead',
+      coordinatorRoleKeys: [],
+      roles: [],
+      standaloneAssistants: [
+        {
+          key: 'daily',
+          templateKey: dailyTemplate.key,
+          primaryAgentKey: 'skill-assisted-work',
+          title: label('Skill-assisted Work', '技能工作助手')
+        }
+      ]
+    },
     workspace: { mode: 'dedicated', name: label('Skill engineering', '技能工程'), sharing: 'private' },
     modelRequirements: { primary: true },
     entry: { type: 'assistant-chat' },
     presentation: {
+      screenshots: ['./assets/skill-engineering-cover.svg'],
       tagline: label('From observed problems to verified skill updates', '从实际问题到可验证的技能更新'),
       longDescription: label(
         'A maintenance Assistant coordinates feedback triage, Git candidates and independent evaluation within your authorized skills and Projects.',
@@ -47,18 +63,18 @@ export const skillEngineeringApplication = {
         )
       ],
       dataScope: label(
-        'Setup creates a private Workspace and a maintenance Assistant. Existing skill, repository and Project permissions still apply. Only explicitly shared feedback is available; user conversations remain private.',
-        '初始化创建私有工作空间与维护 Assistant；仍遵循既有技能、仓库及项目权限。仅处理明确分享的反馈，不开放用户私有会话。'
+        'Setup creates a private Workspace, a maintenance Assistant and a separate daily work Assistant. App updates maintain both; existing skill, repository and Project permissions still apply. Only explicitly shared feedback is available.',
+        '初始化创建私有工作空间、技能工程负责人和独立的技能工作助手，应用更新统一维护两者。仍遵循既有技能、仓库及项目权限，仅处理明确分享的反馈。'
       ),
       initializationSummary: label(
-        'Create the maintenance entry, then configure the skills and delivery participants you need.',
-        '先创建技能维护入口，再配置所需技能与交付参与者。'
+        'Create both Assistants, then configure the skills and delivery participants you need.',
+        '创建技能维护与日常使用两个助手，再配置所需技能与交付参与者。'
       ),
       initializationSteps: [
         label('Check the primary model and required plugin tools.', '检查主模型与所需插件工具。'),
         label(
-          'Create or repair the private Workspace and publish the maintenance Assistant.',
-          '创建或修复私有工作空间，并发布维护 Assistant。'
+          'Create or repair the private Workspace and publish both Assistants.',
+          '创建或修复私有工作空间，并发布两个 Assistant。'
         ),
         label(
           'Open the Assistant; register skills and configure repositories and participants through their management flows.',

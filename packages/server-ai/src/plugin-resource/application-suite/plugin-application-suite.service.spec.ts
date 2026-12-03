@@ -86,6 +86,7 @@ async function harness(definitionSuite = suite) {
         })
     }
     const xperts = {
+        assertCanAuthorById: jest.fn(async (_id: string) => undefined),
         getTeam: jest.fn(async (id: string) => {
             const team = teams.get(id)
             if (!team) throw new NotFoundException()
@@ -160,6 +161,27 @@ describe('application suite standalone Assistant provisioning', () => {
         for (const assistant of h.teams.values()) expect(assistant.copilotModel).toEqual(primaryModel)
     })
 
+    it('preserves explicit standalone workspace associations across health checks and repair', async () => {
+        const h = await harness()
+        await h.service.ensure(application, h.installation, h.installation.workspaceId)
+        const id = h.installation.resourceRefs['role:master_data']
+        h.teams.get(id).workspaceId = 'original-workspace'
+        expect(await h.service.healthy(application, h.installation)).toBe(false)
+        h.installation.resourceRefs['workspace:role:master_data'] = 'original-workspace'
+        expect(await h.service.healthy(application, h.installation)).toBe(true)
+        await expect(h.service.pendingTemplates(application, h.installation)).resolves.toEqual([])
+        const count = h.teams.size
+        await h.service.ensure(application, h.installation, h.installation.workspaceId)
+        expect(h.teams.size).toBe(count)
+        expect(h.teams.get(id).workspaceId).toBe('original-workspace')
+        expect(h.xperts.assertCanAuthorById).toHaveBeenCalledWith(id)
+        h.xperts.assertCanAuthorById.mockRejectedValueOnce(new Error('denied'))
+        await expect(h.service.ensure(application, h.installation, h.installation.workspaceId)).rejects.toThrow(
+            'denied'
+        )
+        h.xperts.assertCanAuthorById.mockRejectedValueOnce(new Error('denied'))
+        await expect(h.service.pendingTemplates(application, h.installation)).rejects.toThrow('denied')
+    })
     it('keeps all suite roles and retry receipts inside each personal installation', async () => {
         const h = await harness()
         const app: PluginTemplateApplicationSummary = {

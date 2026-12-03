@@ -89,7 +89,7 @@ export interface PluginMarketplaceAppAssistantSuite {
   coordinatorRoleKeys?: string[]
   /** Published roles, with explicit nested delegation through externalRoleKeys. */
   roles: PluginMarketplaceAppAssistantDefinition[]
-  /** Published in the same workspace without granting coordinator delegation. */
+  /** Independently published members; explicit instance associations retain their workspace and grant no delegation. */
   standaloneAssistants?: PluginMarketplaceAppAssistantDefinition[]
 }
 

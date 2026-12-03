@@ -10,6 +10,7 @@ import { PluginTemplateInstallCommand } from '../commands/install-template.comma
 import type { PluginResourceInstallResult } from '../installation/plugin-resource-installer.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { ApplicationInstallOptions } from '../application/application-install-options'
+import { applicationAssistantWorkspace } from '../application/application-assistant-workspace'
 import {
     applicationSuiteAssistants,
     applicationSuiteRoleOrder,
@@ -109,7 +110,7 @@ export class PluginApplicationSuiteService {
             // A trusted single-Assistant App upgraded to a suite. Preserve its old Assistant.
             if (
                 existing.id !== installation.xpertId ||
-                existing.workspaceId !== workspaceId ||
+                existing.workspaceId !== applicationAssistantWorkspace(installation, existing.id) ||
                 existing.organizationId !== installation.organizationId ||
                 existing.tenantId !== installation.tenantId
             ) {
@@ -120,9 +121,16 @@ export class PluginApplicationSuiteService {
             existing = null
         }
         if (existing) {
+            if (existing.workspaceId !== workspaceId) {
+                if (
+                    !application.config.assistantSuite?.standaloneAssistants?.some((role) => `role:${role.key}` === key)
+                )
+                    throw new Error('application_suite_scope_mismatch')
+                await this.xperts.assertCanAuthorById(existing.id)
+            }
             assertApplicationAssistantIdentity(existing, application.pluginName, templateKey, agentKey)
             if (
-                existing.workspaceId !== workspaceId ||
+                existing.workspaceId !== applicationAssistantWorkspace(installation, existing.id) ||
                 existing.organizationId !== installation.organizationId ||
                 existing.tenantId !== installation.tenantId
             )
@@ -270,9 +278,14 @@ export class PluginApplicationSuiteService {
                     withDeleted: false
                 })
                 if (
+                    assistant.workspaceId !== installation.workspaceId &&
+                    !suite.standaloneAssistants?.some(({ key }) => key === role.key)
+                )
+                    return false
+                if (
                     assistant.tenantId !== installation.tenantId ||
                     assistant.organizationId !== installation.organizationId ||
-                    assistant.workspaceId !== installation.workspaceId
+                    assistant.workspaceId !== applicationAssistantWorkspace(installation, assistant.id)
                 )
                     return false
                 assertApplicationAssistantIdentity(

@@ -32,9 +32,9 @@
         <xp-explore-scope class="ml-auto max-w-full" [compact]="true" />
       </header>
 
-      <section class="mt-10 grid gap-10 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div class="min-w-0">
-          <header class="flex flex-col gap-6 sm:flex-row sm:items-center">
+      <section class="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <header class="flex min-w-0 flex-col gap-6 lg:flex-row lg:items-start lg:justify-between xl:col-span-2">
+          <div class="flex min-w-0 flex-1 flex-col gap-6 sm:flex-row sm:items-center">
             <div
               class="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-3xl bg-primary/5 shadow-sm ring-1 ring-border"
             >
@@ -69,74 +69,84 @@
                   {{ 'XP.Explore.Application.SetupExplanation' | translate }}
                 </p>
               }
-              <div class="mt-6 flex flex-wrap items-center gap-3">
-                @if (installationScopes().length > 1) {
-                  <div
-                    role="group"
-                    class="flex max-w-full items-center gap-2"
-                    [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
-                  >
-                    <span class="shrink-0 text-sm text-muted-foreground">
-                      {{ 'XP.Explore.Application.InstallationTarget' | translate }}
-                    </span>
-                    <z-select
-                      class="w-28 min-w-0"
-                      [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
-                      [ngModel]="application()?.scope"
-                      (ngModelChange)="selectInstallationScope($event)"
-                      [zDisabled]="initializing() || configuringToolsets() || discarding()"
-                    >
-                      @for (scope of installationScopes(); track scope) {
-                        <z-select-item [zValue]="scope">{{ scopeLabel(scope) }}</z-select-item>
-                      }
-                    </z-select>
-                  </div>
-                }
-                <button
-                  z-button
-                  zSize="lg"
-                  type="button"
-                  (click)="primaryAction()"
-                  [zDisabled]="status() === 'initializing'"
+            </div>
+          </div>
+          <div class="min-w-0 space-y-3 lg:max-w-md lg:shrink-0">
+            @if (installationScopes().length > 1) {
+              <div
+                role="group"
+                class="flex max-w-full items-center gap-2"
+                [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
+              >
+                <span class="shrink-0 text-sm text-muted-foreground">
+                  {{ 'XP.Explore.Application.InstallationTarget' | translate }}
+                </span>
+                <z-select
+                  class="w-28 min-w-0"
+                  [attr.aria-label]="'XP.Explore.Application.InstallationTarget' | translate"
+                  [ngModel]="application()?.scope"
+                  (ngModelChange)="selectInstallationScope($event)"
+                  [zDisabled]="initializing() || configuringToolsets() || discarding()"
                 >
-                  {{ primaryActionLabel() }}
-                </button>
-                @if (
-                  needsSettings() &&
-                  (isReady() || status() === 'degraded') &&
-                  appDetail.status.xpertId &&
-                  appDetail.status.initializationAccess === 'allowed'
-                ) {
-                  <button
-                    z-button
-                    zType="outline"
-                    zSize="lg"
-                    type="button"
-                    (click)="settingsOnly.set(true); setupOpen.set(true)"
-                  >
-                    {{ 'XP.Explore.Application.OrganizationSetup.Complete' | translate }}
-                  </button>
-                }
+                  @for (scope of installationScopes(); track scope) {
+                    <z-select-item [zValue]="scope">{{ scopeLabel(scope) }}</z-select-item>
+                  }
+                </z-select>
+              </div>
+            }
+
+            <ng-template #applicationActions>
+              @if (
+                needsSettings() &&
+                (isReady() || status() === 'degraded') &&
+                appDetail.status.xpertId &&
+                appDetail.status.initializationAccess === 'allowed'
+              ) {
                 <button
                   z-button
                   zType="outline"
                   zSize="lg"
                   type="button"
-                  (click)="settingsOnly.set(false); setupOpen.set(true)"
+                  (click)="settingsOnly.set(true); setupOpen.set(true)"
                 >
-                  {{ 'XP.Explore.Application.ViewSetupDetails' | translate: { Default: 'View setup details' } }}
+                  {{ 'XP.Explore.Application.OrganizationSetup.Complete' | translate }}
                 </button>
-              </div>
-              @if (appDetail.canUpdate) {
-                <xp-application-update
-                  [application]="applicationInput()"
-                  [suite]="appDetail.application.config.assistantSuite"
-                />
               }
-            </div>
-          </header>
-
-          <section class="mt-12 max-h-[560px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+              <button
+                z-button
+                zType="ghost"
+                zSize="lg"
+                type="button"
+                (click)="settingsOnly.set(false); setupOpen.set(true)"
+              >
+                {{ 'XP.Explore.Application.ViewSetupDetails' | translate: { Default: 'View setup details' } }}
+              </button>
+              <button
+                z-button
+                zSize="lg"
+                type="button"
+                (click)="primaryAction()"
+                [zDisabled]="status() === 'initializing'"
+              >
+                {{ primaryActionLabel() }}
+              </button>
+            </ng-template>
+            @if (appDetail.canUpdate) {
+              <xp-application-update
+                [application]="applicationInput()"
+                [suite]="appDetail.application.config.assistantSuite"
+              >
+                <ng-container *ngTemplateOutlet="applicationActions" />
+              </xp-application-update>
+            } @else {
+              <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+                <ng-container *ngTemplateOutlet="applicationActions" />
+              </div>
+            }
+          </div>
+        </header>
+        <div class="min-w-0">
+          <section class="max-h-[560px] overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             @if (presentation()?.screenshots?.length) {
               <div class="grid gap-4 p-5" [class.md:grid-cols-2]="(presentation()?.screenshots?.length ?? 0) > 1">
                 @for (screenshot of presentation()?.screenshots ?? []; track screenshot) {
