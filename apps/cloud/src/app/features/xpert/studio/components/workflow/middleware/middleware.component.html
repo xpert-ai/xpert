@@ -89,9 +89,9 @@
           <i class="ri-hammer-line text-text-tertiary"></i>
           <div
             class="border-[0.5px] border-divider-deep border-solid rounded-md px-2 text-xs font-mono truncate text-text-secondary bg-background-default-subtle"
-            [title]="item.description || item.name"
+            [title]="item.name"
           >
-            {{ item.name }}
+            {{ (item.title | i18n) || item.name }}
           </div>
         </div>
 

@@ -259,7 +259,9 @@ export function createMapStreamEvents(
                 failed: status === 'fail' || status === 'canceled',
                 withheld: Boolean(presentationFor(id, name, metadata.publicToolPresentation))
             })
-            const emit = (view: Awaited<typeof projected>) =>
+            const emit = (view: Awaited<typeof projected>) => {
+                const { title: actionTitle, ...details } = view
+                const resolvedTitle = resolveLocalizedToolTitle(actionTitle, language) ?? title
                 publishComponent(id, identity, {
                     category: 'Tool',
                     toolPresentation: 'redacted',
@@ -269,9 +271,10 @@ export function createMapStreamEvents(
                     ...(icon ? { icon } : {}),
                     ...fields,
                     ...(status ? { status } : {}),
-                    ...view,
-                    ...(title ? { title } : {})
+                    ...details,
+                    ...(resolvedTitle ? { title: resolvedTitle } : {})
                 })
+            }
             if (projected instanceof Promise) pendingEmissions.push(projected.then(emit))
             else if (pendingEmissions.length)
                 pendingEmissions.push(Promise.all([...pendingEmissions]).then(() => emit(projected)))

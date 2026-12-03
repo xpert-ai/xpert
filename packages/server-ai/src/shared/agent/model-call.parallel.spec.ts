@@ -53,6 +53,8 @@ describe('OpenAI-compatible parallel tool request parameters', () => {
                 }
             }
         })
+        // This request-shape test must not download tokenizer data after streaming.
+        jest.spyOn(model, 'getNumTokens').mockResolvedValue(1)
         const tools = [
             tool(async () => 'done', {
                 name: 'delegate_chapter',

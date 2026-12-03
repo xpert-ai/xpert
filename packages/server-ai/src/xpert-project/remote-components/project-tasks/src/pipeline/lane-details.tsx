@@ -1,3 +1,4 @@
+import { ParticipantConfiguration, laneParticipants, BusinessResult } from './participants'
 import { pipelineExecutions } from './executions'
 import { ExecutionIndicators } from '../execution-indicators'
 import { useState } from 'react'
@@ -26,7 +27,8 @@ export function LaneDetails({
     t,
     close,
     select,
-    onError
+    onError,
+    reload
 }: {
     graph: PipelineGraph
     laneKey: string
@@ -35,6 +37,7 @@ export function LaneDetails({
     close: () => void
     select: (node: PipelineNode) => void
     onError: (message: string) => void
+    reload: () => Promise<void>
 }) {
     const lane = graph.definition.lanes.find((item) => item.key === laneKey)
     const nodes = graph.nodes.filter((node) => node.projection.laneKey === laneKey)
@@ -63,21 +66,37 @@ export function LaneDetails({
                 <p className="text-xs text-muted-foreground">
                     {graph.permissions.canEdit ? t.projectEditable : t.projectReadOnly}
                 </p>
-                <p className="text-sm">{t.assignedAssistants}</p>
-                {owners.length ? (
-                    owners.map((task) => (
-                        <Assignee
-                            key={task.id}
-                            task={task}
-                            attempts={[]}
-                            t={texts(locale)}
-                            locale={locale}
-                            onError={onError}
-                        />
-                    ))
+                {laneParticipants(graph, laneKey).length ? (
+                    <ParticipantConfiguration
+                        graph={graph}
+                        items={laneParticipants(graph, laneKey)}
+                        locale={locale}
+                        reload={reload}
+                    />
                 ) : (
-                    <p className="text-sm text-muted-foreground">{t.executorUnknown}</p>
+                    <>
+                        <p className="text-sm">{t.assignedAssistants}</p>
+                        {owners.length ? (
+                            owners.map((task) => (
+                                <Assignee
+                                    key={task.id}
+                                    task={task}
+                                    attempts={[]}
+                                    t={texts(locale)}
+                                    locale={locale}
+                                    onError={onError}
+                                />
+                            ))
+                        ) : (
+                            <p className="text-sm text-muted-foreground">{t.executorUnknown}</p>
+                        )}
+                    </>
                 )}
+                {graph.responsibilities?.results
+                    .filter((result) => nodes.some((node) => node.projection.nodeKey === result.nodeKey))
+                    .map((result) => (
+                        <BusinessResult key={result.nodeKey} result={result} locale={locale} />
+                    ))}
                 <ExecutionIndicators
                     title={lane?.label ?? laneKey}
                     attempts={pipelineExecutions(graph, nodes)}

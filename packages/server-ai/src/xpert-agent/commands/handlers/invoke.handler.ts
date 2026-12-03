@@ -1,10 +1,10 @@
+import { prepareAgentWorkspace } from '../../prepare-agent-workspace'
 import { taskControlledStream } from '@xpert-ai/server-core'
 import { resolveAgentExecutionScope } from '../../../shared/agent/middleware-runtime/execution-scope'
 import { executionToolReceipts } from '../../../execution-control/adapters/execution-tool-receipts'
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { AssertAssistantTemplateDependenciesCommand } from '../../../plugin-resource/template-installation/template-readiness.command'
 import { dependencyUpdateEvent } from '../../../plugin-resource/template-installation/dependency-update-event'
-import { InitializeAssistantTemplateFilesCommand } from '../../../xpert/assistant-files/commands/index'
 import { isAIMessage, isBaseMessage, ToolMessage } from '@langchain/core/messages'
 import { Command, CompiledStateGraph, GraphRecursionError, NodeInterrupt } from '@langchain/langgraph'
 import {
@@ -31,7 +31,6 @@ import {
     STATE_VARIABLE_SYS,
     TInterruptCommand,
     TMessageContentComplex,
-    TSandboxConfigurable,
     TXpertAgentConfig,
     XpertAgentExecutionStatusEnum,
     figureOutXpert,
@@ -67,8 +66,6 @@ import { assertPlanModeAvailable } from '../../../shared/agent/plan-mode-admissi
 import { ExecutionCancelService } from '../../../execution-control/execution-cancel.service'
 import { KnowledgebaseTaskService, KnowledgeTaskServiceQuery } from '../../../knowledgebase'
 import { validateXpertParameterValues } from '../../../shared/agent/parameter'
-import { SandboxAcquireBackendCommand } from '../../../sandbox/commands'
-import { resolveSandboxWorkFor } from '../../../sandbox/sandbox-work-for'
 import { applicationTracing } from '../../../tracing'
 import { resolveEffectiveCopilotModel } from '../../effective-copilot-model'
 import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
@@ -153,20 +150,9 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
         const threadId = options.thread_id
         const latestXpert = figureOutXpert(xpert as IXpert, options?.isDraft)
         const workspaceXpertId = resolveWorkspaceXpertId(latestXpert, xpert)
-        const sandboxFeature = latestXpert.features?.sandbox
-        const sandboxEnvironmentId = options?.sandboxEnvironmentId
-        const sandboxWorkFor = resolveSandboxWorkFor({
-            environmentId: sandboxEnvironmentId,
-            projectId: options.projectId,
-            userId
-        })
-        const hasSandboxWorkForId = Boolean(sandboxWorkFor.id)
-        const hasExplicitSandboxEnvironment = sandboxWorkFor.type === 'environment' && hasSandboxWorkForId
         const templateOptions = latestXpert.options
         const dependencyLocks =
             templateOptions?.templateDependencyLocks ?? templateOptions?.templateSource?.dependencyLocks
-        const initialFiles =
-            templateOptions?.templateDefinition?.manifest?.files ?? templateOptions?.templateSource?.manifest?.files
         if (dependencyLocks?.length) {
             const dependencies = await this.commandBus.execute(
                 new AssertAssistantTemplateDependenciesCommand(
@@ -184,53 +170,11 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
                 } as MessageEvent)
             }
         }
-        if (initialFiles && !options.projectId && !sandboxEnvironmentId)
-            await this.commandBus.execute(
-                new InitializeAssistantTemplateFilesCommand(workspaceXpertId, options.isDraft ? 'authoring' : 'runtime')
-            )
-        const workAreaInput = {
-            tenantId,
-            userId,
-            provider: sandboxFeature?.provider,
-            xpertId: workspaceXpertId,
-            workspaceDataScope: latestXpert.workspaceDataScope,
-            projectId: options.projectId,
-            conversationId: options.conversationId,
-            environmentId: sandboxEnvironmentId
-        }
-        let workArea = await this.workAreaResolver.resolve(workAreaInput)
-        const volumeScope = workArea.volumeScope
-        const initialWorkspaceBinding =
-            hasSandboxWorkForId && sandboxFeature?.provider ? workArea.workspaceBinding : null
-        let sandboxContext: TSandboxConfigurable | null = null
-
-        if (hasSandboxWorkForId && (sandboxFeature?.enabled || hasExplicitSandboxEnvironment)) {
-            try {
-                sandboxContext = await this.commandBus.execute(
-                    new SandboxAcquireBackendCommand({
-                        provider: sandboxFeature?.provider,
-                        workingDirectory: initialWorkspaceBinding?.workspacePath,
-                        workspaceBinding: initialWorkspaceBinding ?? undefined,
-                        volumeScope,
-                        conversationId: options.conversationId,
-                        tenantId,
-                        workFor: sandboxWorkFor
-                    })
-                )
-            } catch (err) {
-                this.#logger.warn(`Sandbox backend acquire failed: ${getErrorMessage(err)}`)
-                throw err
-            }
-        }
-        // Acquisition may select a configured/default provider. Use its mapper for
-        // plugin file capabilities too, instead of mixing a host root with a container cwd.
-        if (sandboxContext?.provider && sandboxContext.provider !== workAreaInput.provider) {
-            workArea = await this.workAreaResolver.resolve({ ...workAreaInput, provider: sandboxContext.provider })
-        }
-        const volumePath = workArea.volumePath
-        const workspacePath =
-            sandboxContext?.workingDirectory ?? initialWorkspaceBinding?.workspacePath ?? workArea.workingDirectory
-        const workspaceUrl = workArea.workspaceUrl
+        const { workArea, sandboxContext, workspacePath } = await prepareAgentWorkspace(
+            { tenantId, userId, xpertId: workspaceXpertId, xpert: latestXpert, options },
+            { commandBus: this.commandBus, workAreaResolver: this.workAreaResolver }
+        )
+        const { volumePath, workspaceUrl } = workArea
 
         // Env
         options.context = this.withOutboundOidcTokenEnv(options.context, {

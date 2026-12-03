@@ -54,11 +54,11 @@ Agent 没有正式发布工具。发布确认期间草稿若变化，操作失�
 
 Artifact、不可变 ArtifactVersion 和 ArtifactLink 分别管理身份、正式定义和访问入口。链接受众、版本、有效期、数据执行身份及允许操作是不同的权限维度。Live Dashboard 分享只开放正式版本，不发布草稿，也不授予项目编辑权。
 
-| 分享方式 | 身份与版本 | 数据执行权限 |
-| --- | --- | --- |
-| 组织成员 `organization_all` | 同租户内当前有效组织成员；固定或最新正式版本 | 查看者自己的来源权限 |
-| 指定账号 `custom_principals` | 已选中的有效组织成员；固定或最新正式版本 | 查看者自己的来源权限 |
-| 长期 Token `token_link` | 持有可撤销凭据，无需登录；固定正式版本 | 单独批准的绑定与操作，每次重验授权人的当前权限 |
+| 分享方式                     | 身份与版本                                   | 数据执行权限                                   |
+| ---------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| 组织成员 `organization_all`  | 同租户内当前有效组织成员；固定或最新正式版本 | 查看者自己的来源权限                           |
+| 指定账号 `custom_principals` | 已选中的有效组织成员；固定或最新正式版本     | 查看者自己的来源权限                           |
+| 长期 Token `token_link`      | 持有可撤销凭据，无需登录；固定正式版本       | 单独批准的绑定与操作，每次重验授权人的当前权限 |
 
 `public_link` 表示无需独立凭据，`signed_preview` 表示临时预览；两者都不能代替长期数据委托。`ArtifactAccessMode` 的概念定义位于 `packages/contracts/src/artifacts/artifact.model.ts`，声明模式不等于所有 Artifact 类型均支持它。
 
@@ -88,11 +88,11 @@ Artifact、不可变 ArtifactVersion 和 ArtifactLink 分别管理身份、正�
 
 ### 来源授权与配置修订
 
-| 来源 | Token 分享前提 |
-| --- | --- |
-| Analytics Files / `file.table` | 来源项目管理权，不以群聊可见权代替 |
-| PostgreSQL、MySQL、Doris、HANA | 精确组织数据源的查看和编辑权限 |
-| 其他 Provider | 自身显式实现 Token 授权合同；不能推断普通只读查询即支持委托 |
+| 来源                           | Token 分享前提                                              |
+| ------------------------------ | ----------------------------------------------------------- |
+| Analytics Files / `file.table` | 来源项目管理权，不以群聊可见权代替                          |
+| PostgreSQL、MySQL、Doris、HANA | 精确组织数据源的查看和编辑权限                              |
+| 其他 Provider                  | 自身显式实现 Token 授权合同；不能推断普通只读查询即支持委托 |
 
 SQL Provider 先校验自己的 Binding，再调用 SDK `authorizeDataSourceTokenSharing(runtime, context)`。它要求可信 `actor` 和 `source`，调用 `DataSourceRuntimeApi.assertManage`，验证租户、组织和精确连接 ID，返回 `sourceVersion`。授权共用函数位于 `packages/plugin-sdk/src/lib/data/analytics/analytics-token-sharing.ts`；方言校验留在 Provider，MySQL/Doris 继续共用协议父类。
 

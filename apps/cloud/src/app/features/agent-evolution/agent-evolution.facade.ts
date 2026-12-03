@@ -19,7 +19,7 @@ import { firstValueFrom } from 'rxjs'
 import { AgentEvolutionApiService } from './agent-evolution-api.service'
 import { EMPTY_EVOLUTION_DASHBOARD, sameEvolutionScope, type AgentEvolutionDashboard } from './agent-evolution.types'
 import type { ReleaseCommand } from './release/release-presentation'
-import { selectedReplayEvaluation } from './shared/evolution-change-presentation'
+import { combinesApprovalAndPublication, selectedReplayEvaluation } from './shared/evolution-change-presentation'
 import { loadAllEvolutionPages } from './shared/evolution-pagination'
 
 const EMPTY_PAGE = { items: [], total: 0, page: 1, pageSize: 20 }
@@ -397,7 +397,7 @@ export class AgentEvolutionFacade {
   }
 
   approveAndPublishChange(change: EvolutionChange, reason: string) {
-    if (change.strategy.definition.publication.mode !== 'version_write') return null
+    if (!combinesApprovalAndPublication(change)) return null
     return this.decideChange(change, 'approved', reason)
   }
 
@@ -429,14 +429,14 @@ export class AgentEvolutionFacade {
         if (approval.status !== 'approved') {
           if (approval.status === 'pending_approval')
             this.#toastr.info({
-              code: 'XP.AgentEvolution.ApprovalRecordedPending',
+              code: combinesApprovalAndPublication(change)
+                ? 'XP.AgentEvolution.ApprovalRecordedPending'
+                : 'XP.AgentEvolution.Approval.Waiting',
               default: 'Approval recorded; waiting for the remaining required approvals.'
             })
           return approval
         }
-        return change.strategy.definition.publication.mode === 'version_write'
-          ? await this.publishVersionChange(change.changeId)
-          : approval
+        return combinesApprovalAndPublication(change) ? await this.publishVersionChange(change.changeId) : approval
       } finally {
         if (scopeRevision === this.#scopeRevision) await this.load({ silent: true })
       }

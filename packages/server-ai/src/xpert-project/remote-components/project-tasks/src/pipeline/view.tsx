@@ -1,3 +1,5 @@
+import { participantBlocked, participantNeedsAttention } from './participants'
+import { participantTexts } from './participant-i18n'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useViewVisible } from '../view-visibility'
 import { PipelineNodeDialog } from './node-dialog'
@@ -113,7 +115,7 @@ export function PipelineView({
         loading = useRef<number | null>(null)
     const load = useCallback(
         async (includeCatalog = false) => {
-            if (loading.current === generation.current) return
+            if (loading.current === generation.current) return false
             const revision = generation.current
             loading.current = revision
             setBusy(true)
@@ -160,8 +162,10 @@ export function PipelineView({
                     setGraph((previous) => (previous?.cursor === data.cursor ? previous : data))
                 }
                 setError(null)
+                return true
             } catch (error) {
                 if (revision === generation.current) setError(error instanceof Error ? error.message : String(error))
+                return false
             } finally {
                 if (loading.current === revision) loading.current = null
                 if (revision === generation.current) setBusy(false)
@@ -182,6 +186,9 @@ export function PipelineView({
             window.clearInterval(tick)
         }
     }, [load, visible])
+    const reloadResponsibilities = async () => {
+        if ((await load(true)) !== true) throw new Error(t.actionFailed)
+    }
     const more = async () => {
         if (!next) return
         const revision = generation.current
@@ -203,6 +210,16 @@ export function PipelineView({
     const compact = mode === 'stage' && !onlyBlocked && !showApprovalSteps
     const displayed = compact ? stageMap?.graph : graph
     const visibleLane = displayed?.definition.lanes.some((l) => l.key === lane) ? lane : ''
+    const responsibilityIssues =
+        graph?.responsibilities?.participants.filter((item) => participantNeedsAttention(graph, item)) ?? []
+    const openResponsibilities = () => {
+        const role =
+            responsibilityIssues[0]?.roleKey ??
+            graph?.responsibilities?.participants.find((item) => item.kind === 'human')?.roleKey
+        setDetailLane(
+            graph?.definition.lanes.find((lane) => lane.roleKey === role)?.key ?? graph?.definition.lanes[0]?.key ?? ''
+        )
+    }
     const node = graph?.nodes.find((node) => node.id === selected)
     usePipelineContext(graph, node)
     const refresh = async () => {
@@ -417,15 +434,46 @@ export function PipelineView({
                             initialOpen={initialConfigure}
                         />
                     ) : (
-                        <PipelineConfiguration locale={locale} projectId={projectId} initialOpen={initialConfigure} />
+                        <PipelineConfiguration
+                            locale={locale}
+                            projectId={projectId}
+                            initialOpen={initialConfigure}
+                            onResponsibilities={graph?.responsibilities ? openResponsibilities : undefined}
+                        />
                     )
                 ) : (
                     !instanceId &&
                     loaded && (
-                        <PipelineConfiguration locale={locale} projectId={projectId} initialOpen={initialConfigure} />
+                        <PipelineConfiguration
+                            locale={locale}
+                            projectId={projectId}
+                            initialOpen={initialConfigure}
+                            onResponsibilities={graph?.responsibilities ? openResponsibilities : undefined}
+                        />
                     )
                 )}
-                {graph && <PipelineLifecycle graph={graph} t={t} reload={load} />}
+                {graph?.responsibilities && (
+                    <Button variant="outline" size="sm" onClick={openResponsibilities}>
+                        {participantTexts(locale).title}
+                    </Button>
+                )}
+                {!!responsibilityIssues.length && graph && (
+                    <p className="basis-full text-sm text-warning" role="status">
+                        {participantTexts(locale).warning} · {responsibilityIssues.length} ·{' '}
+                        {responsibilityIssues.some((item) => participantBlocked(graph, item))
+                            ? participantTexts(locale).blocked
+                            : participantTexts(locale).later}
+                    </p>
+                )}
+                {graph && (
+                    <PipelineLifecycle
+                        graph={graph}
+                        t={t}
+                        reload={async () => {
+                            await load()
+                        }}
+                    />
+                )}
                 {graph?.instance.authority === 'platform' && graph.round.state === 'awaiting_new_subject' && (
                     <Button
                         variant="outline"
@@ -564,6 +612,7 @@ export function PipelineView({
                 <LaneDetails
                     graph={graph}
                     laneKey={detailLane}
+                    reload={reloadResponsibilities}
                     locale={locale}
                     t={t}
                     close={() => setDetailLane('')}
@@ -586,7 +635,10 @@ export function PipelineView({
                     projectId={projectId}
                     t={t}
                     now={now}
-                    reload={load}
+                    reload={async () => {
+                        await load()
+                    }}
+                    reloadResponsibilities={reloadResponsibilities}
                     close={() => setSelected(null)}
                     onTask={onTask}
                 />

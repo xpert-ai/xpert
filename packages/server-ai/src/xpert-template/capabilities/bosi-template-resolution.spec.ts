@@ -1,3 +1,4 @@
+jest.mock('../lifecycle/template-publication.store', () => ({ TemplatePublicationStore: class {} }))
 jest.mock('../../skill-repository/skill-repository.service', () => ({
     SkillRepositoryService: class {}
 }))
@@ -21,6 +22,7 @@ import { Repository } from 'typeorm'
 import { XpertTemplate } from '../xpert-template.entity'
 import { XpertTemplateService } from '../xpert-template.service'
 import { AssistantCapabilityService } from './assistant-capability.service'
+import { RealtimeModelCatalog } from './realtime-voice.capability'
 import { BOSI_BASE_TEMPLATE_ID, BOSI_TEMPLATE_ID, BOSI_WELCOME_PROMPT } from './bosi-template'
 import { primaryAgent } from './capability-state'
 import { capabilityTemplateId } from './template-capability-reference'
@@ -37,13 +39,15 @@ describe('Bosi template resolution', () => {
 
     beforeEach(() => {
         providers.splice(0)
+        const queries = {} as QueryBus
         service = new XpertTemplateService({} as Repository<XpertTemplate>)
         Object.defineProperties(service, {
             configService: { value: { assetOptions: { serverRoot: join(__dirname, '../../../../..') } } },
             capabilities: {
                 value: new AssistantCapabilityService(
                     { list: () => providers } as unknown as AssistantCapabilityProviderRegistry,
-                    {} as QueryBus
+                    queries,
+                    new RealtimeModelCatalog(queries)
                 )
             }
         })

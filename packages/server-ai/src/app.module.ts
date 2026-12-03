@@ -1,3 +1,4 @@
+import { SkillGovernanceModule } from './skill-package/governance/skill-governance.module'
 import { AgentEventModule } from './agent-event/agent-event.module'
 import { UserNotificationModule } from './user-notification/notification.module'
 import { ConversationArtifactPluginModule } from './ai/conversation-sharing/conversation-artifact-plugin.module'
@@ -131,6 +132,7 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
         SkillRepositoryModule,
         SkillRepositoryIndexModule,
         SkillPackageModule,
+        SkillGovernanceModule,
         PluginResourceModule,
         AgentPluginModule,
         PromptWorkflowModule,

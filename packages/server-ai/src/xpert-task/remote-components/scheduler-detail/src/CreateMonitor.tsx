@@ -106,9 +106,20 @@ export function CreateMonitor({ threadId, title, locale }: { threadId: string; t
                         setFirstRun(defaultFirstRun(timeZone, minutes))
                 }}
             />
-            <MonitorStartFields locale={locale} firstRun={firstRun} timeZone={timeZone} disabled={busy || !!created}
-                onChange={(start) => { setCustomStart(true); setFirstRun(start) }}
-                onZone={(zone) => { setCustomStart(true); setTimeZone(zone) }} />
+            <MonitorStartFields
+                locale={locale}
+                firstRun={firstRun}
+                timeZone={timeZone}
+                disabled={busy || !!created}
+                onChange={(start) => {
+                    setCustomStart(true)
+                    setFirstRun(start)
+                }}
+                onZone={(zone) => {
+                    setCustomStart(true)
+                    setTimeZone(zone)
+                }}
+            />
             {error && (
                 <p role="alert" className="text-destructive">
                     {error}

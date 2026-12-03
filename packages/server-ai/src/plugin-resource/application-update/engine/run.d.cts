@@ -18,7 +18,7 @@ export interface SuiteProfile {
 export interface SuiteInstallation {
     scope: { tenantId: string | null; organizationId: string; workspaceId: string }
     plugin: { name: string }
-    roles: Array<{ key: string; templateKey: string; id: string }>
+    roles: Array<{ key: string; templateKey: string; id: string; workspaceId?: string }>
     orchestrator: { key: string; templateKey: string; id: string }
 }
 export interface SuitePorts {

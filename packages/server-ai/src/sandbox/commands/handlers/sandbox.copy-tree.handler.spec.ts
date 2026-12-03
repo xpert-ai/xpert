@@ -107,6 +107,31 @@ describe('SandboxCopyTreeHandler', () => {
         expect(backend.uploadFiles).toHaveBeenCalledTimes(2)
     })
 
+    it('uses an already mounted Project skill in place without deleting or duplicating it', async () => {
+        const source = join(tempDir, 'skills/example')
+        await mkdir(source, { recursive: true })
+        await writeFile(join(source, 'SKILL.md'), 'current adopted skill')
+        const handler = new SandboxCopyTreeHandler(cacheManager as never)
+        await handler.execute(
+            new SandboxCopyTreeCommand(
+                {
+                    backend,
+                    workspaceBinding: { volumeRoot: tempDir, workspaceRoot: '/workspace', workspacePath: '/workspace' }
+                } as never,
+                {
+                    version: 'release-1',
+                    localPath: source,
+                    containerPath: '/workspace/skills/example',
+                    overwrite: true
+                }
+            )
+        )
+        expect(await readFile(join(source, 'SKILL.md'), 'utf8')).toBe('current adopted skill')
+        expect(backend.uploadFiles).not.toHaveBeenCalled()
+        expect(backend.execute).not.toHaveBeenCalled()
+        await expect(stat(join(tempDir, '.xpert'))).rejects.toMatchObject({ code: 'ENOENT' })
+    })
+
     it('copies a local directory tree directly when the sandbox workspace is locally mapped', async () => {
         await mkdir(join(tempDir, 'scripts'), { recursive: true })
         await writeFile(join(tempDir, 'SKILL.md'), 'alpha')

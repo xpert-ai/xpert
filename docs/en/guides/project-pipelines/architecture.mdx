@@ -1,9 +1,9 @@
 ---
 title: 'Pipeline architecture and plugin integration'
-description: 'Shared models, atomic Task projection, coordination and extension boundaries for BOM and Code Review.'
+description: 'Shared models, atomic Task projection, coordination, ProjectDelivery domain boundaries and plugin integration.'
 ---
 
-Contracts owns shared protocols and validation. The SDK registers catalogs, Providers and runtime adapters. Server AI persists and coordinates work. Shared remote components render graphs and interactions. Plugins own domain conditions, object resolution and business workbench destinations.
+Contracts owns shared protocols and validation. The SDK registers catalogs, Providers and runtime adapters. Server AI persists and coordinates work. Shared remote components render graphs and interactions. Business domains and their plugins own domain conditions, object resolution and business workbench destinations.
 
 ## Data flow and components
 
@@ -44,6 +44,34 @@ The coordinator persists the operation and dispatch intent before calling an exe
 The host pins actual identity, published Assistant version, workspace and stable execution IDs for native Assistant and Runtime work. Plugin `prepare()` methods supply bounded domain input; `collect()` reads typed evidence after real execution success. Plugins cannot override the actor, Project, model authorization or target. Completion Evaluators or Providers still determine business completion.
 
 Resource claims coordinate canonical resource occupancy; they are not an operating-system sandbox. Executors must enforce filesystem, process and identity isolation. The mechanism does not promise exactly-once external effects or automatic recovery from every unknown result.
+
+## ProjectDelivery domain integration
+
+ProjectDelivery connects business operations to Project pipelines through platform-internal Command/Query entry points. It reuses `ProjectPipelineCommandsService` and the existing persistence model for applicable binding selection, delivery start and recovery, and task authorization before domain writes.
+
+The business domain owns the delivery subject, business input versions, rework eligibility and completion evidence. For example, the skill domain retains feedback classification, candidate authoring, independent evaluation, publication, adoption and verification rules. Project pipelines manage execution dependencies, task ownership, cancellation and round history. The shared interface does not absorb those skill-specific rules.
+
+Reusable platform entry points live in `packages/server-ai/src/xpert-project/commands` and `queries`:
+
+| Entry point                            | Responsibility and boundary                                                                                                                                                                                                                  |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ListProjectDeliveryBindingsQuery`     | Check Project edit access and return applicable binding IDs and titles without full configuration                                                                                                                                            |
+| `ResolveProjectDeliveryBindingQuery`   | Select bindings by domain Subject Resolver, Project applicability and platform execution authority; require an explicit choice for distinct configurations, and acquire the Project lock when given a transaction                            |
+| `EnsureProjectDeliveryCommand`         | Create or recover a pipeline for an authorized business object; compare the current Subject digest and reconcile changed inputs into the next round through existing pipeline commands; return the current instance, run, round and revision |
+| `ResolveProjectDeliveryAssistantQuery` | Resolve a host-bound Assistant conversation to active delivery work; return null for ordinary conversations and reject cancelled, superseded or mismatched tasks                                                                             |
+| `ResolveProjectDeliveryWorkQuery`      | Recheck the actor, Project access and persisted work context before a platform task writes domain data; caller-supplied Subjects cannot replace the task's stored authority                                                                  |
+
+Binding discovery and resolution share the same applicability filter. When no `bindingId` is supplied, the resolver can first narrow results to an available `preferredTemplateRef`. Equivalent configurations can be reused; remaining configurations with different digests require an explicit choice. An applicable binding still needs its executor configuration and runtime dependencies checked before execution.
+
+Domain callers enforce write authorization and business state rules before calling `EnsureProjectDeliveryCommand`. The command reconciles input versions; it does not decide whether business rework is appropriate. For example, `StartSkillDeliveryCommand` creates or reuses a preparation attempt under Project and feedback locks, then starts orchestration after the transaction commits. A failed start can recover that attempt. Explicit rework preserves history, and an obsolete attempt request cannot start a newer current round on its behalf.
+
+A Subject Resolver turns the business object into versioned input with a digest. For skill feedback, the stable object key is `skillId/improvementRequestId`, and each Assistant preparation attempt has a separate `PREP-<attemptId>` version. This serves a different purpose from a published skill version. The domain first authorizes a new attempt; the pipeline then establishes its round from the new Subject digest.
+
+Task write validation acquires the Project cancellation lock before domain locks and retains it within the caller's transaction. The host supplies the actual invocation scope, while the domain checks the allowed stage and business object. This rejects writes from inactive tasks and leaves ordinary authorized conversations subject to their existing domain policy. Start and recovery receipts do not replace evaluation, approval or publication evidence.
+
+These CQRS entry points are for the platform service container only. External plugins use host-provided Runtime Capabilities identified by stable string IDs. Skill tools call domain operations through the existing `SkillEngineeringApi`; plugins do not import host Command/Query classes or dispatch across containers using their own CQRS bus.
+
+See [Skill engineering configuration and extension](/en/guides/skill-engineering/configuration-and-extension) for Git source providers, package identity and publication checks. Those rules remain in the skill domain and its source adapters.
 
 ## Extension interfaces
 

@@ -122,6 +122,8 @@ export interface EvolutionChangePresentation {
   business?: EvolutionChangeBusinessDetails
   metrics?: EvolutionPresentationMetric[]
   effect?: { status: 'pending' | 'partial' | 'active' | 'unknown'; label: I18nText; description?: I18nText }
+  /** UI action sequencing only; server authorization and publication checks still apply. Absent policy keeps legacy version-write behavior when presentation is available. */
+  publication?: { approvalAction: 'separate' | 'combined'; guidance?: I18nText }
   workbench?: EvolutionWorkbenchLink
   historyWorkbench?: EvolutionWorkbenchLink
 }
@@ -201,6 +203,8 @@ export interface EvolutionChangeProvider {
   evaluate(operation: EvolutionChangeOperation): Promise<EvolutionChangeEvaluation>
   /** Reports whether the change's reviewed inputs are still current for the target. */
   validateCurrent(operation: EvolutionChangeOperation): Promise<{ valid: boolean; reasons: string[] }>
+  /** Enforces review-stage authority when it differs from publication; absent implementations retain publication policy. */
+  authorizeReview?(operation: EvolutionChangeOperation): Promise<void>
   /** Enforces target-specific authority to publish; approval alone does not grant that authority. */
   authorizePublication(operation: EvolutionChangeOperation): Promise<void>
   /** Publishes the approved resource version and returns evidence identifying what was written. */

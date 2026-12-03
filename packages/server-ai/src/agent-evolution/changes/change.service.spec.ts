@@ -18,6 +18,7 @@ import type {
 import type { EvolutionTargetProviderRegistry, ManagedQueueService } from '@xpert-ai/plugin-sdk'
 import type { AgentEvolutionStore } from '../application/agent-evolution.store'
 jest.mock('@xpert-ai/plugin-sdk', () => ({
+    RequestContext: jest.requireMock('@xpert-ai/server-core').RequestContext,
     hashEvolutionValue: jest.requireActual('@xpert-ai/plugin-sdk').hashEvolutionValue,
     EvolutionChangeRuntimeCapability: 'changes',
     EvolutionTargetProviderRegistry: class {},
@@ -291,7 +292,7 @@ async function harness(seed: EvolutionChange | null = initial) {
         evaluations,
         { package: jest.fn() } as never,
         quality,
-        { enqueue: jest.fn() } as never,
+        queue,
         conversations as unknown as EvolutionExecutionConversationService
     )
     const review = (decision: 'approved' | 'rejected' = 'approved') =>
@@ -304,6 +305,7 @@ async function harness(seed: EvolutionChange | null = initial) {
         })
     return {
         db,
+        queue,
         conversations,
         service,
         records,
@@ -771,4 +773,64 @@ it.each(['completed', 'cancelled', 'failed'] as const)('preserves an already %s 
     await h.service.process(identity)
     expect(h.store.updateJobStatus).not.toHaveBeenCalled()
     expect(h.conversations.start).not.toHaveBeenCalled()
+})
+
+it('defers queue dispatch until caller-owned preparation commits and recovers dispatch retries', async () => {
+    const h = await harness(null)
+    const input: SubmitEvolutionChange = {
+        tenantId: 'tenant',
+        organizationId: 'org',
+        targetId: 'test.template',
+        strategyId: definition.id,
+        sourceKind: 'business_evidence',
+        requestId: 'atomic-request',
+        scope: initial.scope,
+        baseline: initial.baseline,
+        evidence: initial.evidence
+    }
+    await expect(h.service.prepare(input, { manager: h.db.manager })).rejects.toMatchObject({ status: 400 })
+    const record = await h.db.transaction((manager) => h.service.prepare(input, { manager, defer: true }))
+    expect(h.queue.enqueue).not.toHaveBeenCalled()
+    expect(h.store.saveJob).toHaveBeenCalledWith(input, expect.objectContaining({ status: 'queued' }), h.db.manager)
+    await h.service.dispatchPrepared({ ...identity, changeId: record.changeId })
+    await h.service.dispatchPrepared({ ...identity, changeId: record.changeId })
+    expect(h.queue.enqueue).toHaveBeenCalledTimes(2)
+    expect(jest.mocked(h.queue.enqueue).mock.calls[0][0].jobId).toBe(
+        jest.mocked(h.queue.enqueue).mock.calls[1][0].jobId
+    )
+})
+
+it('rolls back preparation with the caller transaction without enqueuing unlinked work', async () => {
+    const h = await harness(null)
+    const input: SubmitEvolutionChange = {
+        tenantId: 'tenant',
+        organizationId: 'org',
+        targetId: 'test.template',
+        strategyId: definition.id,
+        sourceKind: 'business_evidence',
+        requestId: 'rolled-back',
+        scope: initial.scope,
+        baseline: initial.baseline,
+        evidence: initial.evidence
+    }
+    await expect(
+        h.db.transaction(async (manager) => {
+            await h.service.prepare(input, { manager, defer: true })
+            throw new Error('domain link failed')
+        })
+    ).rejects.toThrow('domain link failed')
+    expect(await h.records.list(input)).toEqual([])
+    expect(h.queue.enqueue).not.toHaveBeenCalled()
+})
+
+it('uses a distinct review authority when supplied and still enforces publication authority', async () => {
+    const h = await harness()
+    const authorizeReview = jest.fn(async () => undefined)
+    Object.assign(h.provider, { authorizeReview })
+    h.provider.authorizePublication.mockRejectedValue(new Error('different publisher required'))
+    await h.review('approved')
+    expect(authorizeReview).toHaveBeenCalledTimes(1)
+    expect(h.provider.authorizePublication).not.toHaveBeenCalled()
+    await expect(h.service.publish(identity)).rejects.toThrow('different publisher required')
+    expect(h.provider.publish).not.toHaveBeenCalled()
 })

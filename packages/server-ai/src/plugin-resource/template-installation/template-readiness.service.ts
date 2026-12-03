@@ -1,4 +1,7 @@
 // Readiness is recomputed before writes. Loaded packages never imply that all their resources are selected.
+import { restoreTemplateMiddleware } from '../../xpert-template/lifecycle/portable-middleware'
+import { templateBaseline } from '../../xpert-template/lifecycle/template-baseline'
+import { stringify } from 'yaml'
 import {
     IXpert,
     TemplateDependencyLock,
@@ -53,6 +56,8 @@ export class TemplateReadinessService {
         private readonly commands: CommandBus
     ) {}
 
+    private readonly resolveMiddleware = (provider: string) => this.middleware.findDefinition(provider)
+
     async inspect(template: TXpertTemplate, workspaceId?: string, installedAssistant?: IXpert) {
         if (workspaceId) await this.workspaces.assertCanAuthor(workspaceId)
         if (installedAssistant && installedAssistant.workspaceId !== workspaceId) {
@@ -101,6 +106,21 @@ export class TemplateReadinessService {
         const result = inspectTemplateManifest(template)
         const { readiness, manifest, normalized } = result
         const components: RuntimeComponent[] = []
+        if (template.source === 'shared' && normalized) {
+            try {
+                const restored = restoreTemplateMiddleware(normalized.definition, this.resolveMiddleware)
+                normalized.definition.nodes = restored.nodes
+                normalized.exportData = stringify(normalized.definition)
+            } catch (error) {
+                readiness.checks.push({
+                    ...requirementCheck('resource', 'template-middleware', 'unsupported'),
+                    message:
+                        error instanceof Error ? error.message : t('server-ai:Error.TemplatePublicationUnsupported')
+                })
+                readiness.canInstall = false
+                return { ...result, components }
+            }
+        }
         const dependencies = normalized?.dependencies ?? template.dependencies
         const parsedVersions = templateDependencyVersionsSchema.safeParse(dependencies?.versions ?? [])
         if (!parsedVersions.success) {
@@ -358,7 +378,10 @@ export class TemplateReadinessService {
         if (expected && installationHash(expected) !== installationHash(result.readiness.dependencies))
             throw new InstallationSourceChangedError()
         if (!result.readiness.canInstall) throw new BadRequestException(t('server-ai:Error.TemplateRequirementsUnmet'))
-        return result
+        return {
+            ...result,
+            baseline: templateBaseline(result.normalized?.exportData ?? template.export_data, this.resolveMiddleware)
+        }
     }
 
     private pluginVersion(pluginName: string) {

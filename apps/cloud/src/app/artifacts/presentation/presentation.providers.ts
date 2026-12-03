@@ -16,6 +16,8 @@ export function provideArtifactPresentationCommands() {
       inject(ViewExtensionApiService)
     )
     inject(DestroyRef).onDestroy(unregisterGrants)
-    inject(DestroyRef).onDestroy(registerArtifactTokenShareCommand(inject(ViewClientCommandRegistry), inject(HttpClient)))
+    inject(DestroyRef).onDestroy(
+      registerArtifactTokenShareCommand(inject(ViewClientCommandRegistry), inject(HttpClient))
+    )
   })
 }

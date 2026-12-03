@@ -58,3 +58,5 @@ export * from './content-resource/documents/entities'
 export * from './analytics/analytics-definition.module'
 
 export * from './user-notification/notification.module'
+
+export * from './skill-package/governance/skill-governance.module'

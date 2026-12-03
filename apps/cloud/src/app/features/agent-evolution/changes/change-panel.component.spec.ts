@@ -257,9 +257,10 @@ it.each([true, false])(
   }
 )
 
-it('keeps staged rollout review and publication separate', async () => {
+it.each(['staged', 'separate'] as const)('keeps %s review and publication separate', async (mode) => {
   const decideChange = jest.fn()
   const packageRelease = jest.fn()
+  const publishApprovedChange = jest.fn()
   const approveAndPublishChange = jest.fn()
   await TestBed.configureTestingModule({
     imports: [EvolutionChangePanelComponent, TranslateModule.forRoot()],
@@ -273,14 +274,24 @@ it('keeps staged rollout review and publication separate', async () => {
           visibleTargets: () => [],
           decideChange,
           packageRelease,
+          publishApprovedChange,
           approveAndPublishChange
         }
       }
     ]
   }).compileComponents()
+  const translate = TestBed.inject(TranslateService)
+  translate.setTranslation('en', english)
+  translate.use('en')
   const fixture = TestBed.createComponent(EvolutionChangePanelComponent)
   const item = change('staged', '')
-  item.strategy = { ...item.strategy, definition: FEEDBACK_LEARNING_STRATEGY }
+  if (mode === 'staged') item.strategy = { ...item.strategy, definition: FEEDBACK_LEARNING_STRATEGY }
+  else
+    item.presentation = {
+      title: 'Governed change',
+      resourceLabel: 'Package',
+      publication: { approvalAction: 'separate' }
+    }
   item.status = 'pending_approval'
   item.approval = undefined
   item.evaluation = {
@@ -297,6 +308,8 @@ it('keeps staged rollout review and publication separate', async () => {
   }
   fixture.componentRef.setInput('change', item)
   fixture.detectChanges()
+  expect(fixture.nativeElement.textContent).not.toContain('Approve and publish')
+  expect(fixture.nativeElement.textContent).toContain('Confirm approval')
   fixture.componentInstance.reason.set('Reviewed')
   fixture.componentInstance.review('approved')
   expect(decideChange).toHaveBeenCalledWith(item, 'approved', 'Reviewed')
@@ -304,6 +317,18 @@ it('keeps staged rollout review and publication separate', async () => {
   fixture.componentRef.setInput('change', { ...item, status: 'approved' })
   fixture.detectChanges()
   fixture.componentInstance.publish()
-  expect(packageRelease).toHaveBeenCalledWith(expect.objectContaining({ changeId: 'staged', status: 'approved' }))
+  expect(fixture.nativeElement.textContent).toContain('Confirm publication')
+  expect(mode === 'staged' ? packageRelease : publishApprovedChange).toHaveBeenCalledWith(
+    expect.objectContaining({ changeId: 'staged', status: 'approved' })
+  )
+  expect(mode === 'staged' ? publishApprovedChange : packageRelease).not.toHaveBeenCalled()
+  if (mode === 'separate') {
+    fixture.componentRef.setInput('change', { ...item, status: 'publishing' })
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain('Continue publication')
+    fixture.componentInstance.publish()
+    expect(publishApprovedChange).toHaveBeenCalledTimes(2)
+    expect(decideChange).toHaveBeenCalledTimes(1)
+  }
   fixture.destroy()
 })

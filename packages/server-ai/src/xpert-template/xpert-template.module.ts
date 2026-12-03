@@ -31,7 +31,8 @@ import { CommandHandlers } from './commands/handlers'
         TenantModule,
         UserModule,
         CqrsModule,
-        SkillRepositoryModule,
+        // Skill repositories load this module through SkillPackageModule as well.
+        forwardRef(() => SkillRepositoryModule),
         SkillRepositoryIndexModule,
         forwardRef(() => SkillPackageModule),
         DiscoveryModule

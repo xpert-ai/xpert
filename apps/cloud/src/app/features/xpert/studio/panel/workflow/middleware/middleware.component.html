@@ -114,7 +114,7 @@
             </button>
 
             <span class="px-2 truncate" [title]="item.description || item.name">
-              {{ item.name }}
+              {{ (item.title | i18n) || item.name }}
             </span>
             <div
               class="border-[0.5px] border-divider-deep border-solid rounded-md px-2 text-xs font-mono truncate text-text-secondary bg-background-default-subtle"

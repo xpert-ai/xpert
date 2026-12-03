@@ -105,6 +105,7 @@ export * from './knowledge-identity.model'
 export * from './knowledge-wiki-identity.model'
 export * from './knowledge-graph.model'
 export * from './skill.model'
+export * from './skill-governance.model'
 export * from './skill-install-command.model'
 export * from './prompt-workflow.model'
 export * from './middleware.model'
@@ -178,3 +179,5 @@ export * from './default-model-role'
 export * from './project-task-view.model'
 
 export { isLegacySkillUsageComponent } from './skill-usage-compatibility'
+
+export * from './skill-pipeline.model'

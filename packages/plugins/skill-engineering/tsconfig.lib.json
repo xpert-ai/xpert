@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../../dist/out-tsc",
+    "declaration": true,
+    "types": ["node"],
+    "baseUrl": "../../..",
+    "resolveJsonModule": true,
+    "paths": {
+      "@xpert-ai/contracts": ["packages/contracts/dist/index.d.ts"],
+      "@xpert-ai/plugin-sdk": ["packages/plugin-sdk/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts", "src/**/*.fixture.ts"]
+}

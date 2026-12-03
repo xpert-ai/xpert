@@ -166,7 +166,8 @@ export class ArtifactsService implements ArtifactsApi {
             deleteArtifact: (idOrSlug) => this.persistence.deleteArtifactWithDefaults(idOrSlug, defaults),
             createArtifactLink: (input) => this.createArtifactLinkWithDefaults(input, defaults),
             getArtifactShare: (input) => this.getArtifactShareWithDefaults(input, defaults),
-            listArtifactShareRecipients: (input) => listArtifactShareRecipients(this.persistence, this.userOrganizationService, input, defaults),
+            listArtifactShareRecipients: (input) =>
+                listArtifactShareRecipients(this.persistence, this.userOrganizationService, input, defaults),
             ensureArtifactShare: (input) => this.ensureArtifactShareWithDefaults(input, defaults),
             revokeArtifactShare: (input) => this.revokeArtifactShareWithDefaults(input, defaults),
             createSignedPreviewLink: (input) => this.createSignedPreviewLinkWithDefaults(input, defaults),
@@ -875,8 +876,10 @@ export class ArtifactsService implements ArtifactsApi {
             case 'workspace_all':
                 return this.hasWorkspaceAccess(link, principal, authenticatedUser)
             case 'custom_principals':
-                return await hasArtifactOrganizationAccess(this.userOrganizationService, link, principal) &&
+                return (
+                    (await hasArtifactOrganizationAccess(this.userOrganizationService, link, principal)) &&
                     matchesCustomPrincipal(link, { ...principal, organizationId: link.organizationId })
+                )
             default:
                 return false
         }

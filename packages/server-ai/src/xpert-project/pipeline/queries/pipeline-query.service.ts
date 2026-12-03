@@ -1,3 +1,4 @@
+import { readPipelineResponsibilities } from './pipeline-participants'
 import { approvalRecipients } from '../runtime/approval-recipients'
 import { XpertProject } from '../../entities/project.entity'
 import { pipelineModelBudgetDenials } from '../budget/pipeline-model-budget-denial'
@@ -15,7 +16,9 @@ import { ILike, MoreThan, Repository } from 'typeorm'
 import { z } from 'zod/v3'
 import { t } from 'i18next'
 import {
+    projectPipelineBindingSchema,
     projectPipelineDefinitionSchema,
+    projectPipelineSubjectVersionSchema,
     projectPipelineProjectionEdgeSchema,
     projectPipelineProjectionNodeSchema,
     projectPipelineStatistics,
@@ -28,6 +31,7 @@ import {
     ProjectPipelineContributionRegistry,
     ProjectPipelineRuntimeAdapterRegistry,
     ProjectPipelinesRuntimeCapability,
+    type ProjectPipelineResponsibilityContext,
     type ProjectPipelineContext,
     type ProjectPipelinesApi
 } from '@xpert-ai/plugin-sdk'
@@ -291,6 +295,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                 instance,
                 historical,
                 runId: run.id,
+                binding: run.bindingSnapshot ? projectPipelineBindingSchema.parse(run.bindingSnapshot) : null,
                 definition: projectPipelineDefinitionSchema.parse(definition.definition),
                 round,
                 runState: budgetDenials.length && run.state === 'active' ? 'waiting' : run.state,
@@ -361,11 +366,32 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                   )
                 : undefined
         const nodeWorkbench = workspace ? { routeToExecutor: workspace.routeToExecutor } : undefined
+        const responsibilityContext: ProjectPipelineResponsibilityContext = {
+            instanceId,
+            roundId: saved.round.id,
+            subjects: z.array(projectPipelineSubjectVersionSchema).min(1).max(100).parse(saved.round.subjectVersionSet),
+            definition,
+            binding: saved.binding,
+            historical: saved.historical,
+            closed: !['active', 'pending', 'waiting'].includes(saved.runState) || saved.round.state !== 'active',
+            canManage:
+                pipelineCommandCapability('configure').allowed &&
+                !saved.historical &&
+                !access.archived &&
+                access.canManage
+        }
+        const responsibilities = await readPipelineResponsibilities(
+            this.instances.manager,
+            context,
+            responsibilityContext,
+            adapter?.kind === 'subject' ? adapter : undefined
+        )
         return {
             projectId: context.projectId,
             instance: summary(saved.instance),
+            responsibilities,
             nodeWorkbench,
-            cursor: `${saved.round.id}:${saved.instance.revision}:${graph.cursor}:${saved.refresh?.updatedAt ?? ''}:${pipelineDigest({ nodeWorkbench, attribution: saved.nodes.map((node) => [node.id, node.executionIds]), executionAttribution: saved.executionAttribution, dispatchEnabled, canEdit, canManage: access.canManage, actions: saved.actions, modelUsage: saved.modelUsage, nativeModelBudget: saved.nativeModelBudget, attentions: saved.attentions.map((attention) => ({ ...attention })) })}`,
+            cursor: `${saved.round.id}:${saved.instance.revision}:${graph.cursor}:${saved.refresh?.updatedAt ?? ''}:${pipelineDigest({ nodeWorkbench, responsibilities, attribution: saved.nodes.map((node) => [node.id, node.executionIds]), executionAttribution: saved.executionAttribution, dispatchEnabled, canEdit, canManage: access.canManage, actions: saved.actions, modelUsage: saved.modelUsage, nativeModelBudget: saved.nativeModelBudget, attentions: saved.attentions.map((attention) => ({ ...attention })) })}`,
             definition: saved.definition,
             runId: saved.runId,
             historical: saved.historical,

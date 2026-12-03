@@ -2,7 +2,11 @@
 // and local overrides are preserved; removed upstream assets are never deleted.
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { readBuiltinTemplateCatalog, upgradeBuiltinTemplateCatalog } from '../template-catalog-upgrade'
+import {
+    readBuiltinTemplateCatalog,
+    retireBuiltinTemplateRecommendations,
+    upgradeBuiltinTemplateCatalog
+} from '../template-catalog-upgrade'
 import { templateDirectories, templateFiles } from '../template.constants'
 import { syncTemplateCatalog } from './template-catalog-sync'
 import {
@@ -68,6 +72,7 @@ export async function syncBuiltinTemplates(builtinRoot: string, externalRoot: st
             await upgradeBuiltinTemplateCatalog(builtinRoot, root)
         }
         await syncTemplateCatalog(root, builtinCatalog, manifest, result, !manifest.catalogInitialized)
+        await retireBuiltinTemplateRecommendations(builtinRoot, root)
         manifest.catalogInitialized = true
         await saveSyncManifest(root, manifest)
         return result

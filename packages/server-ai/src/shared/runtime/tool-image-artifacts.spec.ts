@@ -11,14 +11,14 @@ import type {
 import { END, MemorySaver, MessagesAnnotation, START, StateGraph } from '@langchain/langgraph'
 import sharp from 'sharp'
 import i18next from 'i18next'
-import { ToolImageArtifacts } from './tool-image-artifacts'
+import { ToolImageArtifacts, type ToolImageArtifactsOptions } from './tool-image-artifacts'
 import type { ToolImageTextResultPolicy } from './tool-image-messages'
 
 const scope = { tenantId: 'tenant', organizationId: 'org', userId: 'user', conversationId: 'conversation' }
 const source = { pluginName: 'test.images', resourceType: 'image', presentationSource: 'sandbox' as const }
 const toolName = 'test_screenshot'
 
-function fixture(textResultPolicy?: ToolImageTextResultPolicy) {
+function fixture(textResultPolicy?: ToolImageTextResultPolicy, options?: ToolImageArtifactsOptions) {
     let artifact: ArtifactRecord
     let version: ArtifactVersionRecord
     let buffer: Buffer
@@ -64,7 +64,7 @@ function fixture(textResultPolicy?: ToolImageTextResultPolicy) {
         getArtifact: jest.fn(async () => artifact),
         listArtifactVersions: jest.fn(async () => [version])
     }
-    const images = new ToolImageArtifacts(artifacts, files, scope, source, textResultPolicy)
+    const images = new ToolImageArtifacts(artifacts, files, scope, source, textResultPolicy, options)
     const save = async (background = '#336699') => {
         const png = await sharp({ create: { width: 8, height: 6, channels: 3, background } })
             .png()
@@ -97,78 +97,138 @@ describe('Tool image artifacts', () => {
     beforeAll(async () => {
         await i18next.init({ lng: 'en', resources: {} })
     })
-    it('sends both sequential comparison images, rechecks historical access, and leaves checkpoints unchanged', async () => {
-        const first = fixture(),
-            second = fixture()
-        const a = await first.save(),
-            b = await second.save('#ff3300')
-        const firstArtifact = await first.artifacts.getArtifact()
-        const otherArtifact = { ...(await second.artifacts.getArtifact()), id: 'other' }
-        const [v] = await second.artifacts.listArtifactVersions()
-        const otherVersion = {
-            ...v,
-            id: 'other-version',
-            artifactId: 'other',
-            workspaceFileRef: { ...v.workspaceFileRef!, filePath: 'other.png' }
-        }
-        const api = new ToolImageArtifacts(
-            {
-                ...first.artifacts,
-                getArtifact: async (id) => (id === 'other' ? otherArtifact : firstArtifact),
-                listArtifactVersions: async (input) =>
-                    input.artifactId === 'other' ? [otherVersion] : first.artifacts.listArtifactVersions()
-            },
-            {
-                ...first.files,
-                readRuntimeBuffer: async (reference) => ({
-                    ...(await first.files.readRuntimeBuffer()),
-                    buffer: typeof reference !== 'string' && reference.filePath === 'other.png' ? b.png : a.png
+    it.each(['text', 'blocks'] as const)(
+        'supplies only current pixels and removes historical %s coordinates',
+        async (format) => {
+            const f = fixture(undefined, { includeRecentImages: false })
+            const previous = await f.save('#112233')
+            const current = await f.save('#ff3300')
+            const oldFrame = 'Historical frame: left=257, top=0, width=485, height=1000'
+            const messages = [
+                previous.messages[0],
+                new ToolMessage({
+                    name: toolName,
+                    tool_call_id: 'call',
+                    content: format === 'text' ? oldFrame : [{ type: 'text', text: oldFrame }],
+                    artifact: previous.presentation
+                }),
+                new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'crop', args: {} }] }),
+                new ToolMessage({
+                    name: toolName,
+                    tool_call_id: 'crop',
+                    content: 'Current magnified observation',
+                    artifact: current.presentation
                 })
-            },
-            scope,
-            source
-        )
+            ]
+            const original = JSON.stringify(messages)
+            const input = await f.images.prepareModelInput(messages, [toolName])
+            expect(input.messages[1].content).toContain('Historical image output is not current visual input')
+            expect((input.messages[1] as ToolMessage).artifact).toBeUndefined()
+            expect(JSON.stringify(input.messages)).not.toContain(oldFrame)
+            const inspection = JSON.stringify(input.messages.at(-1)?.content)
+            expect(inspection.match(/data:image\/png;base64/g)).toHaveLength(1)
+            expect(inspection).toContain(current.png.toString('base64'))
+            expect(inspection).not.toContain(previous.png.toString('base64'))
+            expect(inspection).toContain('Current magnified observation')
+            expect(f.files.readRuntimeBuffer).toHaveBeenCalledTimes(1)
+            expect(JSON.stringify(messages)).toBe(original)
+        }
+    )
+    it('does not revive older images when the current image round fails in current-only mode', async () => {
+        const f = fixture(undefined, { includeRecentImages: false })
+        const previous = await f.save()
         const messages = [
-            ...a.messages,
-            new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'other-call', args: {} }] }),
-            new ToolMessage({
-                name: toolName,
-                tool_call_id: 'other-call',
-                content: 'Other document',
-                artifact: {
-                    ...b.presentation,
-                    attachments: b.presentation.attachments.map((image) => ({
-                        ...image,
-                        artifactId: 'other',
-                        artifactVersionId: 'other-version'
-                    }))
-                }
-            })
+            ...previous.messages,
+            new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'failed', args: {} }] }),
+            new ToolMessage({ name: toolName, tool_call_id: 'failed', status: 'error', content: 'Capture failed' })
         ]
         const original = JSON.stringify(messages)
-        const result = await api.prepareModelInput(messages, [toolName])
-        expect(JSON.stringify(result.messages.at(-1)?.content).match(/data:image\/png;base64/g)).toHaveLength(2)
+        const input = await f.images.prepareModelInput(messages, [toolName])
+        expect(input.requirements).toBeUndefined()
+        expect(input.messages).toHaveLength(messages.length)
+        expect(input.messages[1].content).toContain('Historical image output is not current visual input')
+        expect((input.messages[1] as ToolMessage).artifact).toBeUndefined()
+        expect(input.messages.at(-1)?.content).toBe('Capture failed')
+        expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
         expect(JSON.stringify(messages)).toBe(original)
-        const calls = ['b1', 'b2', 'b3'].map((id) => ({ id, name: toolName, args: {} }))
-        const current = messages.at(-1) as ToolMessage
-        const fullRound = [
-            ...a.messages,
-            new AIMessage({ content: '', tool_calls: calls }),
-            ...calls.map(
-                (call) =>
-                    new ToolMessage({
-                        name: toolName,
-                        tool_call_id: call.id,
-                        content: current.content,
-                        artifact: current.artifact
-                    })
-            )
-        ]
-        const bounded = await api.prepareModelInput(fullRound, [toolName])
-        expect(JSON.stringify(bounded.messages.at(-1)?.content).match(/data:image\/png;base64/g)).toHaveLength(3)
-        firstArtifact.status = 'archived'
-        await expect(api.prepareModelInput(messages, [toolName])).rejects.toThrow()
     })
+    it.each([undefined, {}, { includeRecentImages: undefined }, { includeRecentImages: true }])(
+        'includes recent comparison images with options %j, rechecks access, and leaves checkpoints unchanged',
+        async (options) => {
+            const first = fixture(),
+                second = fixture()
+            const a = await first.save(),
+                b = await second.save('#ff3300')
+            const firstArtifact = await first.artifacts.getArtifact()
+            const otherArtifact = { ...(await second.artifacts.getArtifact()), id: 'other' }
+            const [v] = await second.artifacts.listArtifactVersions()
+            const otherVersion = {
+                ...v,
+                id: 'other-version',
+                artifactId: 'other',
+                workspaceFileRef: { ...v.workspaceFileRef!, filePath: 'other.png' }
+            }
+            const api = new ToolImageArtifacts(
+                {
+                    ...first.artifacts,
+                    getArtifact: async (id) => (id === 'other' ? otherArtifact : firstArtifact),
+                    listArtifactVersions: async (input) =>
+                        input.artifactId === 'other' ? [otherVersion] : first.artifacts.listArtifactVersions()
+                },
+                {
+                    ...first.files,
+                    readRuntimeBuffer: async (reference) => ({
+                        ...(await first.files.readRuntimeBuffer()),
+                        buffer: typeof reference !== 'string' && reference.filePath === 'other.png' ? b.png : a.png
+                    })
+                },
+                scope,
+                source,
+                undefined,
+                options
+            )
+            const messages = [
+                ...a.messages,
+                new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'other-call', args: {} }] }),
+                new ToolMessage({
+                    name: toolName,
+                    tool_call_id: 'other-call',
+                    content: 'Other document',
+                    artifact: {
+                        ...b.presentation,
+                        attachments: b.presentation.attachments.map((image) => ({
+                            ...image,
+                            artifactId: 'other',
+                            artifactVersionId: 'other-version'
+                        }))
+                    }
+                })
+            ]
+            const original = JSON.stringify(messages)
+            const result = await api.prepareModelInput(messages, [toolName])
+            expect(JSON.stringify(result.messages.at(-1)?.content).match(/data:image\/png;base64/g)).toHaveLength(2)
+            expect(JSON.stringify(messages)).toBe(original)
+            const calls = ['b1', 'b2', 'b3'].map((id) => ({ id, name: toolName, args: {} }))
+            const current = messages.at(-1) as ToolMessage
+            const fullRound = [
+                ...a.messages,
+                new AIMessage({ content: '', tool_calls: calls }),
+                ...calls.map(
+                    (call) =>
+                        new ToolMessage({
+                            name: toolName,
+                            tool_call_id: call.id,
+                            content: current.content,
+                            artifact: current.artifact
+                        })
+                )
+            ]
+            const bounded = await api.prepareModelInput(fullRound, [toolName])
+            expect(JSON.stringify(bounded.messages.at(-1)?.content).match(/data:image\/png;base64/g)).toHaveLength(3)
+            firstArtifact.status = 'archived'
+            await expect(api.prepareModelInput(messages, [toolName])).rejects.toThrow()
+        }
+    )
     it('hydrates images from multiple action tools while allowing non-image results in the same family', async () => {
         const f = fixture()
         const { presentation } = await f.save()

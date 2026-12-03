@@ -11,6 +11,7 @@ import {
   type XpertTemplatePluginDependencies
 } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
+import { getErrorMessage } from '../../../@core/types'
 import {
   AiModelTypeEnum,
   AssistantBindingScope,
@@ -65,7 +66,8 @@ export class ClawXpertBootstrapService {
   }
 
   async createClawXpert(selectedCopilotModel: ICopilotModel, options?: CreateXpertOptions): Promise<IXpert> {
-    await this.prepareTemplatePlugins(CLAWXPERT_TEMPLATE_ID, options)
+    const template = await firstValueFrom(this.#xpertTemplateService.getTemplate(CLAWXPERT_TEMPLATE_ID))
+    await this.ensureTemplatePlugins(template.dependencies)
     const workspace = await this.ensureDefaultWorkspace()
     const installName = createClawXpertInstallName()
     const installed = await firstValueFrom(
@@ -246,7 +248,11 @@ export class ClawXpertBootstrapService {
     )
 
     for (const pluginName of missingPluginNames) {
-      await firstValueFrom(this.#pluginAPI.install({ pluginName }))
+      try {
+        await firstValueFrom(this.#pluginAPI.install({ pluginName }))
+      } catch (error) {
+        throw new Error(`${pluginName}: ${getErrorMessage(error)}`)
+      }
       installedPluginNames.add(normalizePluginInstallName(pluginName))
     }
     this.#xpertAgentService.refresh()

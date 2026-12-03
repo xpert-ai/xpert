@@ -11,8 +11,8 @@ import { AssistantCapabilityService } from './assistant-capability.service'
 describe('Template capability API', () => {
     const template = { id: 'sample' }
     const templates = { getTemplateDetail: jest.fn(async () => template) }
-    const commands = { execute: jest.fn() }
-    const capabilities = { setup: jest.fn() }
+    const commands = { execute: jest.fn(async () => ({ canInstall: true, checks: [] })) }
+    const capabilities = { setup: jest.fn(async () => ({ canInstall: true })) }
     const controller = new XpertTemplateController(
         templates as unknown as XpertTemplateService,
         {} as TemplateSkillSyncService,
@@ -22,11 +22,16 @@ describe('Template capability API', () => {
     beforeEach(() => jest.clearAllMocks())
 
     it('passes arbitrary stable capability keys to the shared setup service', async () => {
-        await controller.templateSetup(LanguagesEnum.English, 'sample', 'document-analysis,automation')
-        expect(capabilities.setup).toHaveBeenCalledWith(template, expect.any(String), [
-            'automation',
-            'document-analysis'
-        ])
+        const result = await controller.templateSetup(LanguagesEnum.English, 'sample', 'document-analysis,automation')
+        expect(result.canInstall).toBe(true)
+        expect(capabilities.setup).toHaveBeenCalledWith(
+            template,
+            expect.any(String),
+            ['automation', 'document-analysis'],
+            undefined,
+            undefined,
+            undefined
+        )
     })
 
     it('normalizes selections without hardcoding distribution capabilities', async () => {

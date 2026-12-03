@@ -49,7 +49,9 @@ const envelope = z.object({
   result: z.unknown().optional(),
   message: z.string().optional(),
   locale: z.string().optional(),
+  manifest: z.object({ key: z.string() }).optional(),
   initialQuery: initialQuerySchema.optional(),
+  debug: z.object({ enabled: z.boolean(), production: z.boolean().optional() }).optional(),
   theme: z
     .object({
       mode: z.string().optional(),
@@ -63,8 +65,12 @@ const envelope = z.object({
 export interface RemoteComponentInit {
   /** Language tag governing user-facing localization. */
   locale: string
+  /** Canonical host View key used when navigating back to this view. */
+  viewKey?: string
   /** Query defaults for a new view context; appearance changes must preserve view-owned query state. */
   initialQuery?: XpertViewQuery
+  /** Host-provided diagnostic settings; these do not grant additional capabilities. */
+  debug?: { enabled: boolean; production?: boolean }
   /** Presentation preferences independent of query state and access authority. */
   theme?: {
     /** Theme mode identifier interpreted by the presentation layer. */
@@ -121,7 +127,9 @@ export function connect(init: (context: RemoteComponentInit, changed: boolean) =
         {
           locale: message.locale ?? 'en-US',
           theme: message.theme,
-          ...(changed && message.initialQuery ? { initialQuery: message.initialQuery } : {})
+          ...(message.manifest ? { viewKey: message.manifest.key } : {}),
+          ...(changed && message.initialQuery ? { initialQuery: message.initialQuery } : {}),
+          ...(message.debug ? { debug: { enabled: message.debug.enabled, production: message.debug.production } } : {})
         },
         changed
       )
@@ -134,6 +142,8 @@ export function connect(init: (context: RemoteComponentInit, changed: boolean) =
         invalidate('View context changed')
         scope = { instanceId: scope.instanceId, revision: context.data.data.revision }
         contextChanged()
+        // The host retains this document and waits for ready before sending the new init.
+        window.parent.postMessage({ channel, protocolVersion: 1, type: 'ready' }, '*')
       }
       return
     }

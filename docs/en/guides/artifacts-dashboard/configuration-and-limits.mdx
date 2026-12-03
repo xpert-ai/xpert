@@ -19,16 +19,16 @@ Data-xpert sources also need the correct service URL, audience, Assistant/Worksp
 
 ## Current limits
 
-| Scope                                 | Limit                                                                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| One platform Analytics query          | 30 seconds, 1,000 rows; up to 2 MB of UTF-8 JSON for normalized `rows`                                                          |
-| Token access (process-local) | 120 reads/queries per grant per minute, eight concurrent per grant, 64 process-wide; does not provide a shared multi-replica quota |
-| Dashboard definition                  | 8 Bindings, 24 controls; standard mode allows 20 charts and 20 tables                                                           |
-| HTML and dependencies                 | 300 KB HTML; up to 8 platform dependencies, 4 MB each and 8 MB total; 9 MB dashboard package                                    |
-| Document query bridge                 | 8 concurrent requests, 60 requests per minute; this does not grant source capacity                                              |
-| Declarative file input (`file.table`) | The file plugin limits input to 8 MB and 50,000 rows; oversized inputs fail, while output still follows platform Dataset limits |
-| Workspace script                      | One 64 KB file, standard libraries, UTF-8 inputs; 8 file aliases and 4 source aliases                                           |
-| Script execution                      | 1 MB per input file, 16 calls, 8 MB cumulative invocation data, 4,000 source input rows; bounded by the parent deadline         |
+| Scope                                 | Limit                                                                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| One platform Analytics query          | 30 seconds, 1,000 rows; up to 2 MB of UTF-8 JSON for normalized `rows`                                                             |
+| Token access (process-local)          | 120 reads/queries per grant per minute, eight concurrent per grant, 64 process-wide; does not provide a shared multi-replica quota |
+| Dashboard definition                  | 8 Bindings, 24 controls; standard mode allows 20 charts and 20 tables                                                              |
+| HTML and dependencies                 | 300 KB HTML; up to 8 platform dependencies, 4 MB each and 8 MB total; 9 MB dashboard package                                       |
+| Document query bridge                 | 8 concurrent requests, 60 requests per minute; this does not grant source capacity                                                 |
+| Declarative file input (`file.table`) | The file plugin limits input to 8 MB and 50,000 rows; oversized inputs fail, while output still follows platform Dataset limits    |
+| Workspace script                      | One 64 KB file, standard libraries, UTF-8 inputs; 8 file aliases and 4 source aliases                                              |
+| Script execution                      | 1 MB per input file, 16 calls, 8 MB cumulative invocation data, 4,000 source input rows; bounded by the parent deadline            |
 
 KB and MB above use decimal byte units. The dashboard plugin currently offers only ECharts and Three.js; an Agent can select either or both. The platform limit does not mean the plugin offers eight libraries.
 
