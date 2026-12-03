@@ -256,7 +256,7 @@ export function Swimlane({
                                                     item={item}
                                                     locale={locale}
                                                     compact={scale < 0.75}
-                                                    showMetadata
+                                                    showMetadata={false}
                                                 />
                                             </div>
                                         ))}
