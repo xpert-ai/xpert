@@ -626,7 +626,8 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
     private async getPluginTemplates(
         language: LanguagesEnum,
         query?: TXpertTemplateQuery,
-        keysByPlugin?: ReadonlyMap<string, Set<string>>
+        keysByPlugin?: ReadonlyMap<string, Set<string>>,
+        includeApplication = true
     ): Promise<TXpertTemplateDescriptor[]> {
         const plugins = this.getEffectivePluginRecords()
         const templates = await Promise.all(
@@ -638,7 +639,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
                         )
                     )
                     if (keysByPlugin && !keys) return []
-                    return await this.readPluginTemplates(plugin, language, query, keys)
+                    return await this.readPluginTemplates(plugin, language, query, keys, includeApplication)
                 } catch (error) {
                     this.#logger.warn(
                         `Skipping xpert templates from plugin '${plugin.name}': ${getErrorMessage(error)}`
@@ -692,7 +693,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         }
 
         if (!keysByPlugin.size) return []
-        const templates = await this.getPluginTemplates(language, undefined, keysByPlugin)
+        const templates = await this.getPluginTemplates(language, undefined, keysByPlugin, false)
         const entries = new Map(templates.map((template) => [template.id, template]))
         return orderedIds.flatMap((id) => entries.get(id) ?? [])
     }
@@ -732,7 +733,8 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         plugin: LoadedPluginRecord,
         language: LanguagesEnum,
         query?: TXpertTemplateQuery,
-        remainingKeys?: Set<string>
+        remainingKeys?: Set<string>,
+        includeApplication = true
     ): Promise<TXpertTemplateDescriptor[]> {
         const source = plugin.instance?.templates
         if (!source) {
@@ -752,7 +754,13 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
             try {
                 key = (contribution.key ?? contribution.id)?.trim() ?? ''
                 if (remainingKeys && !remainingKeys.has(key)) continue
-                const template = this.toPluginTemplateDescriptor(plugin, contribution, language, summaryOnly)
+                const template = this.toPluginTemplateDescriptor(
+                    plugin,
+                    contribution,
+                    language,
+                    summaryOnly,
+                    includeApplication
+                )
                 if (!matchesTemplateQuery(template, query)) continue
                 templates.push(template)
                 remainingKeys?.delete(key)
@@ -768,14 +776,17 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         plugin: LoadedPluginRecord,
         contribution: XpertTemplateContribution,
         language: LanguagesEnum,
-        summaryOnly = false
+        summaryOnly = false,
+        includeApplication = true
     ): TXpertTemplateDescriptor {
         return describePluginTemplate(
             plugin,
             contribution,
             language,
             summaryOnly,
-            resolveTemplateApplication(plugin, contribution.key?.trim() || contribution.id?.trim())
+            includeApplication
+                ? resolveTemplateApplication(plugin, contribution.key?.trim() || contribution.id?.trim())
+                : undefined
         )
     }
 

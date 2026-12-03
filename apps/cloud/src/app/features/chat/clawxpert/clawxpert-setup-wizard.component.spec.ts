@@ -737,6 +737,89 @@ describe('ClawXpertSetupWizardComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.LoadingRecommendedTemplates')
   })
 
+  it.each(['error', 'empty'] as const)('distinguishes a recommendation %s response after loading', async (result) => {
+    const facade = createFacadeMock()
+    const dialog = {
+      open: jest.fn(() => ({
+        closed: of(undefined)
+      }))
+    }
+    const templateCatalog$ = new Subject<PluginTemplateSummary[]>()
+    const templateService = {
+      ...createXpertTemplateServiceMock(),
+      getPluginSummaries: jest.fn(() => templateCatalog$)
+    }
+
+    await TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot(), ClawXpertSetupWizardComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ClawXpertFacade,
+          useValue: facade
+        },
+        {
+          provide: Dialog,
+          useValue: dialog
+        },
+        {
+          provide: Store,
+          useValue: createStoreMock()
+        },
+        {
+          provide: CopilotServerService,
+          useValue: createCopilotServerMock()
+        },
+        {
+          provide: ToastrService,
+          useValue: createToastrMock()
+        },
+        {
+          provide: XpertAPIService,
+          useValue: createXpertAPIMock()
+        },
+        {
+          provide: XpertTemplateService,
+          useValue: templateService
+        },
+        {
+          provide: EnvironmentService,
+          useValue: createEnvironmentMock()
+        },
+        {
+          provide: XpertWorkspaceService,
+          useValue: createWorkspaceServiceMock()
+        }
+      ]
+    }).compileComponents()
+
+    const fixture = TestBed.createComponent(ClawXpertSetupWizardComponent)
+    fixture.detectChanges()
+
+    expect(fixture.componentInstance.recommendedTemplateItems()).toBeNull()
+    expect(fixture.nativeElement.querySelector('[data-onboarding-step="default-clawxpert"]')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('[data-clawxpert-default-install]')).not.toBeNull()
+    expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.LoadingRecommendedTemplates')
+    if (result === 'error') {
+      templateCatalog$.error(new Error('catalog failed'))
+    } else {
+      templateCatalog$.next([])
+    }
+    fixture.detectChanges()
+    const content = fixture.nativeElement.textContent
+    expect(content).not.toContain('XP.Chat.ClawXpert.LoadingRecommendedTemplates')
+    expect(content).toContain(
+      result === 'error'
+        ? 'XP.Chat.ClawXpert.RecommendedTemplatesLoadFailed'
+        : 'XP.Chat.ClawXpert.NoRecommendedTemplates'
+    )
+    expect(content).not.toContain(
+      result === 'error'
+        ? 'XP.Chat.ClawXpert.NoRecommendedTemplates'
+        : 'XP.Chat.ClawXpert.RecommendedTemplatesLoadFailed'
+    )
+  })
+
   it('waits for the model provider lookup before preparing the primary copilot', async () => {
     const facade = createFacadeMock()
     const dialog = {

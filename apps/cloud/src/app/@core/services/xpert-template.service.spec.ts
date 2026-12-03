@@ -30,11 +30,12 @@ describe('Xpert template catalog requests', () => {
   })
 
   it('sends all configured plugin ids in one summary request', () => {
-    const ids = ['@tools/first:assistant', '@tools/second:assistant']
+    const ids = Array.from({ length: 21 }, (_, index) => '@tools/plugin:assistant-' + index)
     service.getPluginSummaries(ids).subscribe()
     const request = http.expectOne((item) => item.url.endsWith('/xpert-template/plugin-summaries'))
-    expect(request.request.method).toBe('GET')
-    expect(request.request.params.getAll('id')).toEqual(ids)
+    expect(request.request.method).toBe('POST')
+    expect(request.request.body).toEqual({ ids })
+    expect(request.request.params.has('id')).toBe(false)
     request.flush([])
   })
 

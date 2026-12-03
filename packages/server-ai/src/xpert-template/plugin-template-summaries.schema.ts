@@ -1,11 +1,11 @@
 import { z } from 'zod'
 
-const pluginTemplateId = z.string().regex(/^[^:]+:.+$/)
+const pluginTemplateId = z.string().regex(/^[^\s:]+:[^\s]+$/)
 
-export const pluginTemplateSummariesQuery = z
+export const pluginTemplateSummariesRequest = z
     .object({
-        id: z.union([pluginTemplateId.transform((id) => [id]), z.array(pluginTemplateId)]).default([])
+        ids: z.array(pluginTemplateId)
     })
     .strict()
 
-export type PluginTemplateSummariesQuery = z.output<typeof pluginTemplateSummariesQuery>
+export type PluginTemplateSummariesRequest = z.output<typeof pluginTemplateSummariesRequest>

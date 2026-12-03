@@ -31,9 +31,7 @@ export class XpertTemplateService {
   }
 
   getPluginSummaries(ids: string[]) {
-    return this.#httpClient.get<PluginTemplateSummary[]>(API_PREFIX + '/xpert-template/plugin-summaries', {
-      params: { id: ids }
-    })
+    return this.#httpClient.post<PluginTemplateSummary[]>(API_PREFIX + '/xpert-template/plugin-summaries', { ids })
   }
 
   getCatalog(query: TXpertTemplateCatalogQuery = {}) {

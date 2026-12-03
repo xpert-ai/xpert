@@ -6293,6 +6293,7 @@
         "RecommendedTemplatesDesc": "勾選要一起初始化的已安裝插件模板。這裡展示的都是助手模板，不是插件卡片。",
         "SelectRecommendedTemplate": "勾選",
         "LoadingRecommendedTemplates": "正在載入推薦數字專家…",
+        "RecommendedTemplatesLoadFailed": "推薦範本載入失敗，請重新整理頁面再試。",
         "NoRecommendedTemplates": "暫無匹配的已安裝插件模板。",
         "EntryGuideScopeTitle": "組織 / 租戶切換",
         "EntryGuideScopeDesc": "這裡切換組織和租戶。當前在租戶時，請先選擇一個組織，切換後會自動進入下一步。",

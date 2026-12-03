@@ -13,7 +13,18 @@ import {
     XpertTemplateCapability
 } from '@xpert-ai/contracts'
 import { PaginationParams, ParseJsonPipe, TransformInterceptor, ZodValidationPipe } from '@xpert-ai/server-core'
-import { BadRequestException, Body, Controller, Get, Logger, Param, Post, Query, UseInterceptors } from '@nestjs/common'
+import {
+    BadRequestException,
+    Body,
+    Controller,
+    Get,
+    HttpCode,
+    Logger,
+    Param,
+    Post,
+    Query,
+    UseInterceptors
+} from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
 import { t } from 'i18next'
@@ -21,7 +32,7 @@ import { I18nLang } from 'nestjs-i18n'
 import { TemplateSkillSyncService } from './template-skill-sync.service'
 import { XpertTemplateService } from './xpert-template.service'
 import { XpertTemplate } from './xpert-template.entity'
-import { pluginTemplateSummariesQuery, PluginTemplateSummariesQuery } from './plugin-template-summaries.schema'
+import { pluginTemplateSummariesRequest, PluginTemplateSummariesRequest } from './plugin-template-summaries.schema'
 import { parseRealtimeVoiceSelection } from './capabilities/realtime-voice.schema'
 import { AssistantCapabilityService } from './capabilities/assistant-capability.service'
 import { parseTemplateCapabilities } from './capabilities/template-capability-reference'
@@ -74,18 +85,19 @@ export class XpertTemplateController {
         })
     }
 
-    @Get('plugin-summaries')
+    @Post('plugin-summaries')
+    @HttpCode(200)
     async getPluginSummaries(
         @I18nLang() language: LanguagesEnum,
-        @Query(
+        @Body(
             new ZodValidationPipe(
-                pluginTemplateSummariesQuery,
+                pluginTemplateSummariesRequest,
                 () => new BadRequestException(t('server-ai:Error.PluginTemplateQueryInvalid'))
             )
         )
-        query: PluginTemplateSummariesQuery
+        body: PluginTemplateSummariesRequest
     ) {
-        return this.service.getPluginSummaries(query.id, LanguagesMap[language] ?? language)
+        return this.service.getPluginSummaries(body.ids, LanguagesMap[language] ?? language)
     }
 
     @Get('catalog-avatar/:id')

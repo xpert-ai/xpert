@@ -4829,6 +4829,7 @@
         "RecommendedTemplatesDesc": "Select installed plugin templates to initialize together with ClawXpert. These are assistant templates, not plugin listings.",
         "SelectRecommendedTemplate": "Select",
         "LoadingRecommendedTemplates": "Loading recommended digital experts...",
+        "RecommendedTemplatesLoadFailed": "Could not load recommended templates. Reload this page to try again.",
         "NoRecommendedTemplates": "No matching installed plugin templates are available yet.",
         "EntryGuideScopeTitle": "Organization / tenant switcher",
         "EntryGuideScopeDesc": "Switch organizations and tenants here. When you are in the tenant scope, select an organization first and the guide will continue automatically.",

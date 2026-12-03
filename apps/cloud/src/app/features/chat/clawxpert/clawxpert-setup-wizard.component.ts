@@ -197,7 +197,11 @@ type RecommendedTemplateToolsetDependency = {
               </div>
             </div>
 
-            @if (recommendedTemplateItems(); as items) {
+            @if (recommendedTemplatesLoadFailed()) {
+              <div role="alert" class="mt-3 text-sm text-text-destructive">
+                {{ 'XP.Chat.ClawXpert.RecommendedTemplatesLoadFailed' | translate }}
+              </div>
+            } @else if (recommendedTemplateItems(); as items) {
               @if (items.length) {
                 <div class="mt-3 grid gap-3 lg:grid-cols-2">
                   @for (item of items; track item.template.id) {
@@ -368,10 +372,14 @@ export class ClawXpertSetupWizardComponent {
   readonly initializationStatus = signal<InitializationStatus | null>(null)
   readonly initializationError = signal<string | null>(null)
 
+  readonly recommendedTemplatesLoadFailed = signal(false)
   readonly recommendedTemplateItems = toSignal(
     this.#templateService.getPluginSummaries(CLAWXPERT_RECOMMENDED_TEMPLATE_IDS).pipe(
       switchMap((templates) => this.buildRecommendedTemplateItems(templates)),
-      catchError(() => of([] as RecommendedTemplateItem[]))
+      catchError(() => {
+        this.recommendedTemplatesLoadFailed.set(true)
+        return of([] as RecommendedTemplateItem[])
+      })
     ),
     {
       initialValue: null as RecommendedTemplateItem[] | null
