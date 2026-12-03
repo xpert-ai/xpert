@@ -42,12 +42,15 @@ it('derives the Desktop identity without losing the ClawXpert graph or changing 
     expect(result.dependencies).toEqual(base.dependencies)
     expect(result.dependencies?.plugins).toEqual(
         expect.arrayContaining([
-            '@xpert-ai/plugin-view-image',
             '@xpert-ai/plugin-web-tools',
             '@xpert-ai/plugin-model-retry',
             '@xpert-ai/plugin-dangling-tool-call',
             '@xpert-ai/plugin-loop-guard'
         ])
+    )
+    expect(result.dependencies?.plugins).not.toContain('@xpert-ai/plugin-view-image')
+    expect(draft.nodes).not.toContainEqual(
+        expect.objectContaining({ entity: expect.objectContaining({ provider: 'ViewImageMiddleware' }) })
     )
     expect(result.dependencies?.plugins).not.toContain('@xpert-ai/plugin-file-memory')
     expect(draft.nodes).toContainEqual(

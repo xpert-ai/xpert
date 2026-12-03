@@ -94,10 +94,6 @@ team:
                 position:
                     x: 108
                     y: 1192
-            Middleware_jNrKMo464z:
-                position:
-                    x: 108
-                    y: 1312
             Middleware_W2UbxcpcDy:
                 position:
                     x: 108
@@ -287,18 +283,6 @@ nodes:
           provider: LoopGuardMiddleware
           required: true
     - type: workflow
-      key: Middleware_jNrKMo464z
-      position:
-          x: 882
-          y: 372
-      entity:
-          id: Middleware_jNrKMo464z
-          type: middleware
-          key: Middleware_jNrKMo464z
-          title: ViewImageMiddleware
-          provider: ViewImageMiddleware
-          required: true
-    - type: workflow
       key: Middleware_W2UbxcpcDy
       position:
           x: 302
@@ -359,10 +343,6 @@ connections:
       key: Agent_xtcQNJthR8/Middleware_h23z8r4aNO
       from: Agent_xtcQNJthR8
       to: Middleware_h23z8r4aNO
-    - type: workflow
-      key: Agent_xtcQNJthR8/Middleware_jNrKMo464z
-      from: Agent_xtcQNJthR8
-      to: Middleware_jNrKMo464z
     - type: workflow
       key: Agent_xtcQNJthR8/Middleware_W2UbxcpcDy
       from: Agent_xtcQNJthR8
