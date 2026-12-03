@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common'
 import { CdkTrapFocus } from '@angular/cdk/a11y'
-import { BreakpointObserver } from '@angular/cdk/layout'
-import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core'
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { DestroyRef } from '@angular/core'
 import { ActivatedRoute, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router'
@@ -10,7 +9,6 @@ import {
   ZardAvatarComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
-  ZardCardImports,
   ZardIconComponent,
   ZardPopoverComponent,
   ZardPopoverDirective
@@ -19,7 +17,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { map, distinctUntilChanged, filter, startWith } from 'rxjs'
 import { XpertProjectFacade } from './project.facade'
 import { XpertProjectChatPanelComponent } from './project-chat-panel.component'
-import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { ASSISTANT_CHAT_SEND_MESSAGE_COMMAND } from '@xpert-ai/contracts'
 import { ViewClientCommandRegistry } from '@cloud/app/@shared/view-extension/view-client-command-registry.service'
 import { toSendUserMessageParams } from '../assistant/assistant-chat-client-command'
@@ -39,9 +36,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
     ZardBadgeComponent,
     ZardIconComponent,
     ZardButtonComponent,
-    EmojiAvatarComponent,
-    XpertProjectChatPanelComponent,
-    ...ZardCardImports
+    XpertProjectChatPanelComponent
   ],
   template: `
     <div
@@ -108,14 +103,17 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
                 <z-icon zType="chevron-down" class="hidden @min-[40rem]/project:block" aria-hidden="true" />
               </button>
               <button
+                #chatPanelTrigger
                 z-button
                 zType="outline"
                 type="button"
                 class="shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 [class]="chatPanelOpen() ? 'bg-muted' : ''"
                 [attr.aria-expanded]="chatPanelOpen()"
+                [attr.aria-controls]="chatPanelOpen() ? 'project-experts-panel' : null"
                 [attr.aria-label]="'XP.XProject.ProjectExperts' | translate"
                 [title]="'XP.XProject.ProjectExperts' | translate"
+                aria-haspopup="dialog"
                 (click)="toggleChatPanel()"
               >
                 <z-icon zType="users" aria-hidden="true" />
@@ -227,202 +225,14 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
         </header>
         <div class="flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch">
           <main class="h-full min-h-0 min-w-0 flex-1 overflow-y-auto"><router-outlet /></main>
-          @if (!chatPanelOpen()) {
-            <aside
-              class="sticky top-0 hidden h-full min-h-0 w-[21rem] shrink-0 self-stretch border-l border-divider-subtle bg-background-body xl:block"
-            >
-              <div class="flex h-full min-h-0 flex-col overflow-y-auto px-4 py-5">
-                <header class="px-1">
-                  <div class="min-w-0">
-                    <p class="text-xs font-medium uppercase tracking-[0.12em] text-text-tertiary">
-                      {{ 'XP.XProject.Governance' | translate }}
-                    </p>
-                    <h2 class="mt-1 truncate text-lg font-semibold text-text-primary">
-                      {{ 'XP.XProject.ProjectConfiguration' | translate }}
-                    </h2>
-                  </div>
-                </header>
-
-                <div class="mt-5 space-y-3">
-                  <section
-                    class="rounded-2xl border border-divider-regular bg-components-card-bg p-4"
-                    aria-labelledby="project-command-card"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <h3 id="project-command-card" class="text-base font-semibold text-text-primary">
-                        {{ 'XP.XProject.Instruction' | translate }}
-                      </h3>
-                      @if (canEditProjectContent()) {
-                        <a
-                          z-button
-                          zType="ghost"
-                          zSize="sm"
-                          [routerLink]="['/project', id(), 'config']"
-                          [attr.aria-label]="'XP.XProject.Edit' | translate"
-                          [title]="'XP.XProject.Edit' | translate"
-                        >
-                          <i class="ri-add-line"></i>
-                        </a>
-                      }
-                    </div>
-                    @if (facade.projectInstruction().trim(); as instruction) {
-                      <p class="mt-3 line-clamp-3 whitespace-pre-line text-sm leading-6 text-text-secondary">
-                        {{ instruction }}
-                      </p>
-                    } @else {
-                      <p class="mt-3 text-sm leading-6 text-text-tertiary">
-                        {{ 'XP.XProject.ProjectInstructionPanelEmpty' | translate }}
-                      </p>
-                    }
-                  </section>
-
-                  <section
-                    class="rounded-2xl border border-divider-regular bg-components-card-bg p-4"
-                    aria-labelledby="project-connectors-card"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <h3 id="project-connectors-card" class="text-base font-semibold text-text-primary">
-                          {{ 'XP.XProject.Connectors' | translate }}
-                        </h3>
-                      </div>
-                      <a
-                        z-button
-                        zType="ghost"
-                        zSize="sm"
-                        [routerLink]="['/project', id(), 'config']"
-                        [attr.aria-label]="'XP.XProject.ManageProjectConnectors' | translate"
-                        [title]="'XP.XProject.ManageProjectConnectors' | translate"
-                      >
-                        <i class="ri-add-line"></i>
-                      </a>
-                    </div>
-                    <p class="mt-4 text-sm text-text-tertiary">
-                      {{ 'XP.XProject.ProjectConnectorsPanelHint' | translate }}
-                    </p>
-                  </section>
-
-                  <section
-                    class="rounded-2xl border border-divider-regular bg-components-card-bg p-4"
-                    aria-labelledby="project-experts-card"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <h3 id="project-experts-card" class="text-base font-semibold text-text-primary">
-                          {{ 'XP.XProject.ProjectExperts' | translate }}
-                        </h3>
-                        <span class="text-sm text-text-tertiary">{{ projectExperts().length }}</span>
-                      </div>
-                      @if (canManageProject()) {
-                        <a
-                          z-button
-                          zType="ghost"
-                          zSize="sm"
-                          [routerLink]="['/project', id(), 'config']"
-                          [attr.aria-label]="'XP.XProject.ManageExperts' | translate"
-                          [title]="'XP.XProject.ManageExperts' | translate"
-                        >
-                          <i class="ri-add-line"></i>
-                        </a>
-                      }
-                    </div>
-                    @if (projectExperts().length) {
-                      <div class="mt-4 flex flex-wrap gap-2">
-                        @for (expert of projectExperts().slice(0, 5); track expert.id) {
-                          <emoji-avatar
-                            [avatar]="expert.avatar"
-                            [fallbackLabel]="expert.title || expert.name"
-                            small
-                            class="size-10 overflow-hidden rounded-xl border border-divider-subtle"
-                            [title]="expert.title || expert.name"
-                          />
-                        }
-                      </div>
-                    } @else {
-                      <p class="mt-4 text-sm text-text-tertiary">{{ 'XP.XProject.NoProjectExperts' | translate }}</p>
-                    }
-                  </section>
-
-                  <section
-                    class="rounded-2xl border border-divider-regular bg-components-card-bg p-4"
-                    aria-labelledby="project-skills-card"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <h3 id="project-skills-card" class="text-base font-semibold text-text-primary">
-                          {{ 'XP.XProject.Skills' | translate }}
-                        </h3>
-                      </div>
-                      @if (canEditProjectContent()) {
-                        <a
-                          z-button
-                          zType="ghost"
-                          zSize="sm"
-                          [routerLink]="['/project', id(), 'config']"
-                          [attr.aria-label]="'XP.XProject.ManageProjectSkills' | translate"
-                          [title]="'XP.XProject.ManageProjectSkills' | translate"
-                        >
-                          <i class="ri-add-line"></i>
-                        </a>
-                      }
-                    </div>
-                    <p class="mt-4 text-sm text-text-tertiary">
-                      {{ 'XP.XProject.ProjectSkillsPanelHint' | translate }}
-                    </p>
-                  </section>
-
-                  <section
-                    class="rounded-2xl border border-divider-regular bg-components-card-bg p-4"
-                    aria-labelledby="project-automation-card"
-                  >
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <h3 id="project-automation-card" class="text-base font-semibold text-text-primary">
-                          {{ 'XP.XProject.Automations' | translate }}
-                        </h3>
-                        <span class="text-sm text-text-tertiary">{{ facade.scheduledTasks().length }}</span>
-                      </div>
-                      @if (canManageProject()) {
-                        <a
-                          z-button
-                          zType="ghost"
-                          zSize="sm"
-                          [routerLink]="['/project', id(), 'config']"
-                          [attr.aria-label]="'XP.XProject.AddAutomation' | translate"
-                          [title]="'XP.XProject.AddAutomation' | translate"
-                        >
-                          <i class="ri-add-line"></i>
-                        </a>
-                      }
-                    </div>
-                    <p class="mt-4 text-sm text-text-tertiary">{{ 'XP.XProject.AutomationPanelHint' | translate }}</p>
-                  </section>
-
-                  <div class="grid grid-cols-3 gap-2 border-t border-divider-subtle px-1 pt-4 text-center">
-                    <div>
-                      <p class="text-lg font-semibold text-text-primary">{{ facade.tasks().length }}</p>
-                      <p class="text-xs text-text-tertiary">{{ 'XP.XProject.TasksLabel' | translate }}</p>
-                    </div>
-                    <div>
-                      <p class="text-lg font-semibold text-text-primary">{{ facade.assetCount() }}</p>
-                      <p class="text-xs text-text-tertiary">{{ 'XP.XProject.AssetsLabel' | translate }}</p>
-                    </div>
-                    <div>
-                      <p class="text-lg font-semibold text-text-primary">
-                        {{ facade.project()?.members?.length || 0 }}
-                      </p>
-                      <p class="text-xs text-text-tertiary">{{ 'XP.XProject.MembersLabel' | translate }}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </aside>
-          }
         </div>
       </div>
       @if (chatPanelOpen()) {
         <aside
-          class="fixed bottom-3 right-3 z-50 h-[min(78vh,44rem)] max-w-[calc(100vw-1.5rem)] shrink-0 border-divider-subtle lg:sticky lg:top-0 lg:h-full lg:max-h-none lg:max-w-none lg:border-l lg:shadow-sm"
+          id="project-experts-panel"
+          role="dialog"
+          [attr.aria-label]="'XP.XProject.ProjectExperts' | translate"
+          class="fixed bottom-3 right-3 z-50 h-[min(78dvh,44rem)] max-w-[calc(100vw-1.5rem)]"
           [style.width.px]="chatPanelWidth()"
         >
           <xp-project-chat-panel
@@ -431,7 +241,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
             [assistantKey]="chatAssistantKey()"
             [eligibleAssistantIds]="chatEligibleAssistantIds()"
             [initialThreadId]="chatThreadId()"
-            [floating]="isNarrow()"
+            [floating]="true"
             [resizeMinWidth]="chatPanelMinWidth"
             [resizeMaxWidth]="chatPanelMaxWidth"
             [resizeWidth]="chatPanelWidth()"
@@ -475,14 +285,10 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
   readonly #route = inject(ActivatedRoute)
   readonly #router = inject(Router)
   readonly #destroyRef = inject(DestroyRef)
-  readonly #breakpointObserver = inject(BreakpointObserver)
   readonly #clientCommands = inject(ViewClientCommandRegistry)
   readonly chatPanel = viewChild(XpertProjectChatPanelComponent)
+  readonly chatPanelTrigger = viewChild('chatPanelTrigger', { read: ElementRef<HTMLButtonElement> })
   readonly id = signal(this.#route.snapshot.paramMap.get('id') ?? '')
-  readonly isNarrow = toSignal(
-    this.#breakpointObserver.observe(['(max-width: 1023px)']).pipe(map((state) => state.matches)),
-    { initialValue: false }
-  )
   readonly projectDetailsOpen = signal(false)
   readonly chatPanelOpen = signal(false)
   readonly chatPanelWidth = signal(512)
@@ -492,7 +298,6 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
   readonly chatThreadId = signal<string | null>(null)
   readonly chatAssistantKey = signal<string | null>(null)
   readonly chatEligibleAssistantIds = signal<readonly string[] | null>(null)
-  readonly projectExperts = computed(() => this.facade.project()?.xperts ?? [])
   readonly ownerName = computed(() => {
     const owner = this.facade.project()?.owner
     return (
@@ -507,8 +312,6 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
     () => this.facade.tasks().filter((task) => ['done', 'completed'].includes(task.status)).length
   )
 
-  readonly canEditProjectContent = computed(() => this.facade.projectAccess()?.capabilities.canEdit ?? false)
-  readonly canManageProject = computed(() => this.facade.projectAccess()?.capabilities.canManage ?? false)
   #resizeStartX = 0
   #resizeStartWidth = 0
   #resizePointerId: number | null = null
@@ -703,6 +506,8 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
 
   closeChatPanel() {
     if (!this.chatPanelOpen()) return
+    this.stopChatPanelResize()
+    this.chatPanelTrigger()?.nativeElement.focus({ preventScroll: true })
     this.#pendingExpertSelection?.(null)
     this.#pendingExpertSelection = null
     this.chatEligibleAssistantIds.set(null)
