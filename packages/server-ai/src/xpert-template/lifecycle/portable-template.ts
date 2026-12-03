@@ -1,10 +1,12 @@
-// Publication is an allowlisted projection, never an instance export. Unsupported runtime
-// providers are blocked until they have a portable adapter; bindings are never copied.
+// Publication uses registered provider policies, never copies an instance wholesale.
+// Persisted data remains readable without plugins; publication and installation validate provider support.
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { middlewareTemplateOptionsSchema } from '@xpert-ai/plugin-sdk'
+import { legacyPortableMiddlewareSchema } from './legacy-portable-middleware'
+import { MiddlewareTemplateResolver, projectMiddlewareOptions } from './portable-middleware'
 import {
     assistantOperationPolicySchema,
-    SKILLS_MIDDLEWARE_NAME,
     IWFNMiddleware,
     isMiddlewareToolEnabled,
     TXpertTeamDraft,
@@ -20,11 +22,17 @@ import {
 const text = z.string().max(32000)
 const key = z.string().min(1).max(160)
 const agentSchema = z.object({ key, name: text, title: text, description: text, prompt: text }).strict()
-const middlewareSchema = z.discriminatedUnion('provider', [
-    z.object({ key, provider: z.literal('SandboxFile'), required: z.boolean(), tools: z.record(z.boolean()) }).strict(),
+const middlewareSchema = z.union([
     z
-        .object({ key, provider: z.literal('ConnectorMiddleware'), required: z.boolean(), connectorProvider: key })
-        .strict()
+        .object({
+            key,
+            provider: key,
+            required: z.boolean(),
+            tools: z.record(z.boolean()),
+            options: middlewareTemplateOptionsSchema
+        })
+        .strict(),
+    legacyPortableMiddlewareSchema
 ])
 const edge = z.object({ from: key, to: key, type: z.enum(['agent', 'workflow']), required: z.boolean() }).strict()
 export const portableTemplateSchema = z
@@ -52,7 +60,7 @@ export const fingerprint = (value: object | string) =>
         .update(typeof value === 'string' ? value : JSON.stringify(value))
         .digest('hex')
 
-export function portableTemplate(draft: TXpertTeamDraft) {
+export function portableTemplate(draft: TXpertTeamDraft, resolve: MiddlewareTemplateResolver) {
     const blocked: string[] = []
     const middleware: PortableTemplate['runtime']['middleware'] = []
     const agents: PortableTemplate['instructions']['agents'] = []
@@ -71,28 +79,23 @@ export function portableTemplate(draft: TXpertTeamDraft) {
                 blocked.push(`${node.key}: agent parameters / output variables / prompt templates`)
         } else if (node.type === 'workflow' && node.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE) {
             const config = node.entity as IWFNMiddleware
-            if (config.provider === 'SandboxFile') {
-                if (Object.keys(config.options ?? {}).length) blocked.push(`${node.key}: SandboxFile options`)
-                middleware.push({
-                    key: node.key,
-                    provider: 'SandboxFile',
-                    required: config.required === true,
-                    tools: Object.fromEntries(
-                        Object.entries(config.tools ?? {}).map(([name, value]) => [
-                            name,
-                            isMiddlewareToolEnabled(value)
-                        ])
-                    )
-                })
-            } else if (config.provider === 'ConnectorMiddleware' && typeof config.options?.provider === 'string') {
-                middleware.push({
-                    key: node.key,
-                    provider: 'ConnectorMiddleware',
-                    required: config.required === true,
-                    connectorProvider: config.options.provider
-                })
-            } else if (config.provider !== SKILLS_MIDDLEWARE_NAME || !metadata?.dependencies?.skills?.length) {
-                blocked.push(`${node.key}: ${config.provider}`)
+            try {
+                const options = projectMiddlewareOptions(config, metadata?.dependencies, resolve)
+                if (options !== null)
+                    middleware.push({
+                        key: node.key,
+                        provider: config.provider,
+                        required: config.required === true,
+                        tools: Object.fromEntries(
+                            Object.entries(config.tools ?? {}).map(([name, value]) => [
+                                name,
+                                isMiddlewareToolEnabled(value)
+                            ])
+                        ),
+                        options
+                    })
+            } catch (error) {
+                blocked.push(`${node.key}: ${error instanceof Error ? error.message : config.provider}`)
             }
         } else blocked.push(`${node.key}: ${node.type}`)
     }
@@ -138,7 +141,7 @@ export function portableTemplate(draft: TXpertTeamDraft) {
     }
 }
 
-/** Builds portable DSL. The installer supplies organization, model, skill and connector bindings. */
+/** Reconstructs data for display/catalog reads. Installation must validate registered middleware policies. */
 export function portableDraft(content: PortableTemplate): TXpertTeamDraft {
     const nodes: TXpertTeamNode[] = content.instructions.agents.map((agent, index) => ({
         key: agent.key,
@@ -159,8 +162,8 @@ export function portableDraft(content: PortableTemplate): TXpertTeamDraft {
             type: WorkflowNodeTypeEnum.MIDDLEWARE,
             provider: node.provider,
             required: node.required,
-            options: node.provider === 'ConnectorMiddleware' ? { provider: node.connectorProvider } : {},
-            ...(node.provider === 'SandboxFile' ? { tools: node.tools } : {})
+            options: node.options,
+            tools: node.tools
         }
         nodes.push({ key: node.key, type: 'workflow', position: { x: 320, y: index * 160 }, entity })
     })

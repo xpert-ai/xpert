@@ -1,3 +1,4 @@
+import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
 import { Injectable, ConflictException, BadRequestException } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { TemplatePublicationInput, TemplatePublicationPreview } from '@xpert-ai/contracts'
@@ -11,11 +12,14 @@ import { fingerprint, portableTemplate, portableDraft } from '../../xpert-templa
 export class TemplatePublicationService {
     constructor(
         private readonly authoring: TemplateAuthoring,
+        private readonly middleware: AgentMiddlewareRegistry,
         private readonly database: DataSource
     ) {}
+
+    private readonly resolveMiddleware = (provider: string) => this.middleware.findDefinition(provider)
     async preview(id: string): Promise<TemplatePublicationPreview> {
         const { xpert, draft, revision } = await this.authoring.load(id)
-        const { content, omitted, blocked } = portableTemplate(draft)
+        const { content, omitted, blocked } = portableTemplate(draft, this.resolveMiddleware)
         const row = await this.database.getRepository(TemplatePublicationEntity).findOne({
             where: {
                 tenantId: xpert.tenantId,
@@ -38,7 +42,7 @@ export class TemplatePublicationService {
         return this.database.transaction(async (manager) => {
             await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`template-publication:${id}`])
             const { xpert, draft, revision } = await this.authoring.load(id)
-            const { content, blocked } = portableTemplate(draft)
+            const { content, blocked } = portableTemplate(draft, this.resolveMiddleware)
             if (input.revision !== revision || input.contentHash !== fingerprint(content))
                 throw new ConflictException(t('server-ai:Error.TemplateLifecycleStale'))
             if (blocked.length) throw new BadRequestException(t('server-ai:Error.TemplatePublicationUnsupported'))

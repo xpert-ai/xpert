@@ -43,6 +43,9 @@ it('loads a standalone plugin module and discovers both tool roles and delivery 
     const middleware = module.get(AgentMiddlewareRegistry)
     expect(middleware.findByName(PROVIDER)?.getToolNames?.({})).toHaveLength(8)
     expect(middleware.findByName(FEEDBACK_PROVIDER)?.getToolNames?.({})).toHaveLength(3)
+    for (const provider of [PROVIDER, FEEDBACK_PROVIDER]) {
+      expect(middleware.findDefinition(provider)).toEqual({ provider })
+    }
     expect(
       module
         .get(ProjectPipelineContributionRegistry)

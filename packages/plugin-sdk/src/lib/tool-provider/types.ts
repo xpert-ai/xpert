@@ -20,11 +20,11 @@ import type { XpertToolAppBinding, XpertToolVisibility } from '../toolset/define
 import type { XpertToolResult } from '../toolset/tool-result'
 import type { XpertPreparedToolResult } from './prepared-result'
 import type { PromiseOrValue } from '../types'
+import type { AgentMiddlewareDefinition } from '../agent/middleware/definition'
 
 export type XpertBusinessToolSurface = 'middleware' | 'mcp'
 
-export interface XpertToolProviderMiddlewareDefinition {
-  provider: string
+export interface XpertToolProviderMiddlewareDefinition extends AgentMiddlewareDefinition {
   meta: TAgentMiddlewareMeta
 }
 

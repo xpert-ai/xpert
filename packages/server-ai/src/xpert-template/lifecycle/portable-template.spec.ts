@@ -1,7 +1,35 @@
-import { IWFNMiddleware, WorkflowNodeTypeEnum, TXpertTeamDraft } from '@xpert-ai/contracts'
-import { portableDraft, portableTemplate, portableTemplateSchema } from './portable-template'
-import { templateBaseline } from './template-baseline'
-import { mergeTemplateUpgrade } from '../../xpert/template-lifecycle/template-upgrade-merge'
+import {
+    IWFNMiddleware,
+    WorkflowNodeTypeEnum,
+    TXpertTeamDraft,
+    TemplateUpgradeInput,
+    SKILL_ENGINEERING_MIDDLEWARE_NAME,
+    SKILL_FEEDBACK_MIDDLEWARE_NAME
+} from '@xpert-ai/contracts'
+import {
+    PortableTemplate,
+    portableDraft,
+    portableTemplate as project,
+    portableTemplateSchema
+} from './portable-template'
+import { connectorTemplatePolicy } from '../../xpert-middleware/connector-template-policy'
+import { skillsTemplatePolicy } from '../../skill-package/plugins/skills-middleware/template-policy'
+import { MiddlewareTemplateResolver } from './portable-middleware'
+import { templateBaseline as baseline } from './template-baseline'
+import { mergeTemplateUpgrade as merge } from '../../xpert/template-lifecycle/template-upgrade-merge'
+
+const resolve: MiddlewareTemplateResolver = (provider) =>
+    ({
+        SandboxFile: { provider: 'SandboxFile' },
+        SkillEngineering: { provider: 'SkillEngineering' },
+        SkillFeedback: { provider: 'SkillFeedback' },
+        ConnectorMiddleware: { provider: 'ConnectorMiddleware', template: connectorTemplatePolicy },
+        skillsMiddleware: { provider: 'skillsMiddleware', template: skillsTemplatePolicy }
+    })[provider]
+const portableTemplate = (draft: TXpertTeamDraft) => project(draft, resolve)
+const templateBaseline = (dsl: string) => baseline(dsl, resolve)
+const mergeTemplateUpgrade = (draft: TXpertTeamDraft, incoming: PortableTemplate, input: TemplateUpgradeInput) =>
+    merge(draft, incoming, input, resolve)
 
 const content = () =>
     portableTemplateSchema.parse({
@@ -28,6 +56,80 @@ const content = () =>
 describe('portable template projection and merge', () => {
     it('keeps declared instructions, runtime, dependencies and policy round-trip', () => {
         expect(portableTemplate(portableDraft(content())).content).toEqual(content())
+    })
+    describe.each([
+        { provider: SKILL_ENGINEERING_MIDDLEWARE_NAME, tool: 'skill_engineering_author' },
+        { provider: SKILL_FEEDBACK_MIDDLEWARE_NAME, tool: 'skill_feedback_submit' }
+    ] as const)('$provider portable capability', ({ provider, tool }) => {
+        const skillContent = () => {
+            const value = content()
+            value.runtime.middleware.push({
+                key: 'skill',
+                provider,
+                required: true,
+                tools: { [tool]: false },
+                options: {}
+            })
+            value.runtime.connections.push({ from: 'primary', to: 'skill', type: 'workflow', required: true })
+            return value
+        }
+        const skillNode = (draft: TXpertTeamDraft): IWFNMiddleware => {
+            const node = draft.nodes.find((item) => item.key === 'skill')
+            if (node?.type !== 'workflow' || node.entity.type !== WorkflowNodeTypeEnum.MIDDLEWARE)
+                throw new Error('Skill middleware required')
+            return node.entity as IWFNMiddleware
+        }
+        it('round-trips required nodes, connections and disabled tools through the publication schema', () => {
+            const value = skillContent()
+            const published = portableTemplateSchema.parse(JSON.parse(JSON.stringify(value)))
+            const draft = portableDraft(published)
+            expect(skillNode(draft).tools).toEqual({ [tool]: false })
+            expect(portableTemplate(draft)).toMatchObject({ content: value, blocked: [] })
+            expect(templateBaseline(JSON.stringify(draft))).toEqual(
+                expect.objectContaining({ runtime: expect.stringMatching(/^[a-f0-9]{64}$/) })
+            )
+        })
+        it('normalizes structured tool switches without enabling disabled tools', () => {
+            const draft = portableDraft(skillContent())
+            skillNode(draft).tools = { [tool]: { enabled: false }, enabledTool: { enabled: true }, defaultTool: {} }
+            expect(portableTemplate(draft).content.runtime.middleware.find((node) => node.key === 'skill')).toEqual({
+                key: 'skill',
+                provider,
+                required: true,
+                tools: { [tool]: false, enabledTool: true, defaultTool: true },
+                options: {}
+            })
+        })
+        it('blocks extra options and excludes them from the projected template', () => {
+            const draft = portableDraft(skillContent())
+            skillNode(draft).options = { token: 'PRIVATE_TOKEN', projectId: 'PRIVATE_PROJECT' }
+            const projected = portableTemplate(draft)
+            expect(projected.blocked).toEqual([expect.stringContaining('skill:')])
+            expect(JSON.stringify(projected.content)).not.toContain('PRIVATE_')
+            expect(templateBaseline(JSON.stringify(draft))).toBeUndefined()
+        })
+        it('installs skill runtime on upgrade only when runtime replacement is selected', () => {
+            const current = portableDraft(content())
+            current.team.id = 'local-assistant'
+            current.team.organizationId = 'local-organization'
+            const incoming = skillContent()
+            const keep = mergeTemplateUpgrade(current, incoming, {
+                revision: 'r',
+                sourceHash: 's',
+                choices: { runtime: 'keep' }
+            })
+            expect(keep.nodes).toEqual(current.nodes)
+            const replace = mergeTemplateUpgrade(current, incoming, {
+                revision: 'r',
+                sourceHash: 's',
+                choices: { runtime: 'replace' }
+            })
+            expect(skillNode(replace).tools).toEqual({ [tool]: false })
+            expect(portableTemplate(replace)).toMatchObject({ content: incoming, blocked: [] })
+            expect(replace.team.id).toBe('local-assistant')
+            expect(replace.team.organizationId).toBe('local-organization')
+            expect(current.nodes.some((node) => node.key === 'skill')).toBe(false)
+        })
     })
     it('excludes local model, identities, connector accounts and generated skill IDs', () => {
         const draft = portableDraft(content())
@@ -64,7 +166,7 @@ describe('portable template projection and merge', () => {
         expect(JSON.stringify(result.content)).not.toContain('PRIVATE_')
         expect(result.content.definition.policy.default).toBe('approve')
     })
-    it('blocks providers without portable adapters instead of sharing arbitrary config', () => {
+    it('blocks unregistered providers instead of sharing arbitrary config', () => {
         const draft = portableDraft(content())
         draft.nodes.push({
             key: 'private',
@@ -78,7 +180,7 @@ describe('portable template projection and merge', () => {
                 options: { password: 'secret' }
             } as IWFNMiddleware
         })
-        expect(portableTemplate(draft).blocked).toEqual(['private: CustomProvider'])
+        expect(portableTemplate(draft).blocked).toEqual([expect.stringContaining('private:')])
         expect(JSON.stringify(portableTemplate(draft).content)).not.toContain('secret')
         expect(templateBaseline(JSON.stringify(draft))).toBeUndefined()
     })

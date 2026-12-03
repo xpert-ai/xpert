@@ -34,6 +34,7 @@ import {
 } from '../../../xpert-project/commands/project-skills.command'
 import { SkillMetadataLoader } from './skill-metadata'
 import { skillsMiddlewareMeta } from './skill-meta'
+import { skillsTemplatePolicy } from './template-policy'
 import { readSkillFileDisplayMetadata } from './skill-tool-display'
 import {
     ISkillsMiddlewareOptions,
@@ -48,7 +49,7 @@ import {
 export type { ISkillsMiddlewareOptions } from './skill-types'
 
 @Injectable()
-@AgentMiddlewareStrategy(SKILLS_MIDDLEWARE_NAME)
+@AgentMiddlewareStrategy(SKILLS_MIDDLEWARE_NAME, { template: skillsTemplatePolicy })
 export class SkillsMiddleware
     extends SkillMetadataLoader
     implements IAgentMiddlewareStrategy<ISkillsMiddlewareOptions>

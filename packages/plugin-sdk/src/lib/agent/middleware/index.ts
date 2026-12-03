@@ -1,5 +1,7 @@
 export * from './strategy.decorator'
 export * from './strategy.interface'
+export * from './definition'
+export * from './template'
 export * from './strategy.registry'
 export * from './types'
 export * from './runtime'
