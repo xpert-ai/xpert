@@ -195,3 +195,96 @@ it('uses publication summaries for paginated catalogs while retaining the full l
             .export_data
     ).toBe('full DSL')
 })
+
+it('reads each requested visible plugin once and returns only ordered card and toolset metadata', async () => {
+    const toolsets = [{ provider: 'drawing', templateNodeKey: 'tools' }]
+    const selected = jest.fn().mockResolvedValue([
+        { ...legacy, dependencies: { toolsets, plugins: ['@xpert/dep'] } },
+        { ...legacy, key: 'new-entry' }
+    ])
+    const unrelated = jest.fn()
+    const hidden = jest.fn()
+    const { service, commands } = fixture([
+        plugin('@xpert/selected', selected),
+        plugin('@xpert/unrelated', unrelated),
+        plugin('@xpert/hidden', hidden, 'another-org')
+    ])
+    const publications = { list: jest.fn(), listSummaries: jest.fn() }
+    Object.defineProperty(service, 'publications', { value: publications })
+    const builtin = jest.spyOn(service, 'readTemplatesFile')
+    const ids = ['@xpert/selected:new-entry', '@xpert/hidden:desk', '@xpert/selected:desk', '@xpert/selected:desk']
+    const cards = await service.getPluginSummaries(ids, LanguagesEnum.English)
+    expect(cards.map((card) => card.id)).toEqual([ids[0], ids[2]])
+    expect(cards[1].dependencies).toEqual({ toolsets })
+    for (const card of cards) {
+        expect(card).not.toHaveProperty('avatar')
+        expect(card).not.toHaveProperty('export_data')
+        expect(card).not.toHaveProperty('dslContent')
+    }
+    expect(selected).toHaveBeenCalledTimes(1)
+    expect(unrelated).not.toHaveBeenCalled()
+    expect(hidden).not.toHaveBeenCalled()
+    expect(builtin).not.toHaveBeenCalled()
+    expect(commands.execute).not.toHaveBeenCalled()
+    expect(publications.list).not.toHaveBeenCalled()
+    expect(publications.listSummaries).not.toHaveBeenCalled()
+})
+
+it.each([true, false])(
+    'keeps healthy recommendations when a sibling is malformed (bad first: %s)',
+    async (badFirst) => {
+        const broken = { key: 'broken', type: XpertTypeEnum.Agent }
+        const list = jest.fn().mockResolvedValue(badFirst ? [broken, legacy] : [legacy, broken])
+        const { service } = fixture([
+            plugin('@xpert/mixed', list),
+            plugin('@xpert/offline', jest.fn().mockRejectedValue(new Error('catalog unavailable'))),
+            plugin('@xpert/other', jest.fn().mockResolvedValue([legacy]))
+        ])
+        const ids = ['@xpert/mixed:broken', '@xpert/offline:desk', '@xpert/mixed:desk', '@xpert/other:desk']
+        const cards = await service.getPluginSummaries(ids, LanguagesEnum.English)
+        expect(cards.map((card) => card.id)).toEqual(ids.slice(2))
+        expect(list).toHaveBeenCalledTimes(1)
+        await expect(service.getTemplateDetail('@xpert/mixed:desk', LanguagesEnum.English)).resolves.toMatchObject({
+            export_data: legacy.dslContent.trim(),
+            avatar: { url: avatar }
+        })
+    }
+)
+
+it('uses the first valid contribution for a requested key', async () => {
+    const list = jest.fn().mockResolvedValue([
+        { key: legacy.key, type: legacy.type },
+        { ...legacy, title: 'First valid' },
+        { ...legacy, title: 'Later duplicate' }
+    ])
+    const { service } = fixture([plugin('@xpert/selected', list)])
+    const cards = await service.getPluginSummaries(['@xpert/selected:desk'], LanguagesEnum.English)
+    expect(cards.map((card) => card.title)).toEqual(['First valid'])
+})
+
+it('keeps inline avatar bytes out of recommendation responses', async () => {
+    const largeAvatar = 'data:image/png;base64,' + 'a'.repeat(256 * 1024)
+    const list = jest.fn().mockResolvedValue([{ ...legacy, avatar: { url: largeAvatar } }])
+    const { service } = fixture([plugin('@xpert/selected', list)])
+    const id = '@xpert/selected:desk'
+    const [card] = await service.getPluginSummaries([id], LanguagesEnum.English)
+    expect(card.id).toBe(id)
+    expect(Object.keys(card)).not.toContain('avatar')
+    expect(JSON.stringify(card).includes(largeAvatar)).toBe(false)
+    expect((await service.getCatalogAvatar(id, LanguagesEnum.English))?.url === largeAvatar).toBe(true)
+})
+
+it('includes a newly requested tenth template without reading unrequested plugin catalogs', async () => {
+    const plugins = Array.from({ length: 11 }, (_, index) =>
+        plugin(`@xpert/plugin-${index}`, jest.fn().mockResolvedValue([legacy]))
+    )
+    const { service } = fixture(plugins)
+    const ids = plugins.map((record) => record.name + ':desk')
+    for (const count of [9, 10]) {
+        const requested = ids.slice(0, count)
+        const cards = await service.getPluginSummaries(requested, LanguagesEnum.English)
+        expect(cards.map((card) => card.id)).toEqual(requested)
+    }
+    expect(plugins[9].instance.templates.listTemplates).toHaveBeenCalledTimes(1)
+    expect(plugins[10].instance.templates.listTemplates).not.toHaveBeenCalled()
+})
