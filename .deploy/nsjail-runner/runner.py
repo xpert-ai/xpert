@@ -33,6 +33,7 @@ import termios
 import threading
 import time
 import uuid
+from atomic_upload import atomic_upload
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -120,7 +121,8 @@ def health_response() -> dict[str, Any]:
     return {
         "status": "ok",
         "protocolVersion": RUNNER_PROTOCOL_VERSION,
-        "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True},
+        "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True,
+                         "atomicWorkspaceFiles": True},
     }
 
 
@@ -826,7 +828,7 @@ def upload_file(runtime: Runtime, path_value: Any, content_value: Any, workspace
     return upload_workspace_file(workspace_path or runtime.workspace_path, runtime.protect_project_content, path_value, content_value)
 
 
-def upload_workspace_file(workspace: pathlib.Path, protected: bool, path_value: Any, content_value: Any) -> dict[str, Any]:
+def upload_workspace_file(workspace: pathlib.Path, protected: bool, path_value: Any, content_value: Any, *, atomic: bool = False) -> dict[str, Any]:
     original_path = str(path_value)
     try:
         parts = workspace_parts(path_value)
@@ -839,39 +841,42 @@ def upload_workspace_file(workspace: pathlib.Path, protected: bool, path_value: 
             raise RunnerError("File exceeds the Runner file size limit")
         parent_fd, filename = open_parent_dir(workspace, parts, create=True)
         try:
-            created = False
-            try:
-                file_fd = os.open(
-                    filename,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                    0o644,
-                    dir_fd=parent_fd,
-                )
-                created = True
-            except FileExistsError:
-                file_fd = os.open(filename, os.O_WRONLY | os.O_NOFOLLOW, dir_fd=parent_fd)
-            try:
-                file_stat = os.fstat(file_fd)
-                if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_nlink != 1:
-                    raise OSError(errno.EPERM, "Refusing to write through a non-regular or linked file")
-                if created:
-                    try:
-                        os.fchown(file_fd, JAIL_UID, JAIL_GID)
-                        os.fchmod(file_fd, 0o644)
-                    except Exception:
-                        os.close(file_fd)
-                        file_fd = -1
+            if atomic:
+                atomic_upload(parent_fd, filename, content, JAIL_UID, JAIL_GID)
+            else:
+                created = False
+                try:
+                    file_fd = os.open(
+                        filename,
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                        0o644,
+                        dir_fd=parent_fd,
+                    )
+                    created = True
+                except FileExistsError:
+                    file_fd = os.open(filename, os.O_WRONLY | os.O_NOFOLLOW, dir_fd=parent_fd)
+                try:
+                    file_stat = os.fstat(file_fd)
+                    if not stat.S_ISREG(file_stat.st_mode) or file_stat.st_nlink != 1:
+                        raise OSError(errno.EPERM, "Refusing to write through a non-regular or linked file")
+                    if created:
                         try:
-                            os.unlink(filename, dir_fd=parent_fd)
-                        except OSError:
-                            pass
-                        raise
-                os.ftruncate(file_fd, 0)
-                with os.fdopen(file_fd, "wb", closefd=False) as target:
-                    target.write(content)
-            finally:
-                if file_fd >= 0:
-                    os.close(file_fd)
+                            os.fchown(file_fd, JAIL_UID, JAIL_GID)
+                            os.fchmod(file_fd, 0o644)
+                        except Exception:
+                            os.close(file_fd)
+                            file_fd = -1
+                            try:
+                                os.unlink(filename, dir_fd=parent_fd)
+                            except OSError:
+                                pass
+                            raise
+                    os.ftruncate(file_fd, 0)
+                    with os.fdopen(file_fd, "wb", closefd=False) as target:
+                        target.write(content)
+                finally:
+                    if file_fd >= 0:
+                        os.close(file_fd)
         finally:
             os.close(parent_fd)
         return {"error": None, "path": original_path}
@@ -881,8 +886,8 @@ def upload_workspace_file(workspace: pathlib.Path, protected: bool, path_value: 
         return {"error": file_error(error) if isinstance(error, OSError) else "invalid_path", "path": original_path}
 
 
-def upload_workspace_files(workspace: pathlib.Path, protected: bool, files: list) -> list[dict[str, Any]]:
-    return [upload_workspace_file(workspace, protected, entry.get('path'), entry.get('contentBase64'))
+def upload_workspace_files(workspace: pathlib.Path, protected: bool, files: list, *, atomic: bool = False) -> list[dict[str, Any]]:
+    return [upload_workspace_file(workspace, protected, entry.get('path'), entry.get('contentBase64'), atomic=atomic)
             if isinstance(entry, dict) else {'error': 'invalid_path', 'path': ''} for entry in files]
 
 
@@ -1700,6 +1705,10 @@ class RunnerHandler(BaseHTTPRequestHandler):
                 with execution_slot(runtime):
                     results = run_bounded(runtime.workspace_path, STATE_ROOT, budget, upload, lambda _result: True,
                                           identity=(JAIL_UID, JAIL_GID))
+            elif payload.get('atomic') is True:
+                with execution_slot(runtime):
+                    results = upload_as_workspace_user(runtime.workspace_path, runtime.protect_project_content,
+                                                       payload['files'], JAIL_UID, JAIL_GID, MAX_FILE_BYTES, atomic=True)
             else:
                 results = upload_workspace_files(runtime.workspace_path, runtime.protect_project_content, payload['files'])
             self._write_json(results)

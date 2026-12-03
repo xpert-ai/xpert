@@ -34,6 +34,8 @@ import { NsjailRuntimeCreateRequest, NsjailServiceStartRequest, NsjailServiceSta
 import type { SandboxStorageAllowance } from '@xpert-ai/server-core'
 import { NsjailStorageBudget } from './nsjail-storage-budget'
 import { platformFailure } from '../../plugin-resource/app-platform/platform-error'
+import { NsjailWorkspaceFiles } from './nsjail-workspace-files'
+import { enforcesStorageQuota } from '../../shared/volume/storage-quota-policy'
 
 const TERMINAL_POLL_RETRY_MS = 100
 const TERMINAL_POLL_MAX_RETRY_MS = 5_000
@@ -382,6 +384,7 @@ class NsjailTerminalSession implements SandboxTerminalSession {
 }
 
 export type NsjailSandboxOptions = {
+    atomicWorkspaceFiles?: boolean
     client: NsjailRunnerClient
     environmentId?: string | null
     protectProjectContent?: true
@@ -398,6 +401,7 @@ export class NsjailSandbox
     readonly environmentId?: string | null
     private runtimeGeneration = 0
     private storageBudget?: NsjailStorageBudget
+    private workspaceFiles?: NsjailWorkspaceFiles
     private runtimeRecreation: { generation: number; promise: Promise<void> } | null = null
 
     constructor(private readonly options: NsjailSandboxOptions) {
@@ -408,8 +412,13 @@ export class NsjailSandbox
     }
 
     async execute(command: string, options?: SandboxExecutionOptions): Promise<ExecuteResponse> {
-        return this.withStorageBudget((budget) => this.withRuntimeRecovery(() =>
-            this.options.client.execute(this.options.runtimeId, command, options, budget)))
+        const execute = () =>
+            this.withStorageBudget((budget) =>
+                this.withRuntimeRecovery(() =>
+                    this.options.client.execute(this.options.runtimeId, command, options, budget)
+                )
+            )
+        return this.workspaceFiles ? this.workspaceFiles.exclusive(execute) : execute()
     }
 
     override async streamExecute(
@@ -417,18 +426,31 @@ export class NsjailSandbox
         onLine: (line: string) => void,
         options?: SandboxExecutionOptions
     ): Promise<ExecuteResponse> {
-        return this.withStorageBudget((budget) => this.withRuntimeRecovery(() =>
-            this.options.client.streamExecute(this.options.runtimeId, command, onLine, options, budget)))
+        const execute = () =>
+            this.withStorageBudget((budget) =>
+                this.withRuntimeRecovery(() =>
+                    this.options.client.streamExecute(this.options.runtimeId, command, onLine, options, budget)
+                )
+            )
+        return this.workspaceFiles ? this.workspaceFiles.exclusive(execute) : execute()
     }
 
     async uploadFiles(files: Array<[string, Uint8Array]>): Promise<FileUploadResponse[]> {
-        return this.withStorageBudget((budget) => this.withRuntimeRecovery(() =>
-            this.options.client.uploadFiles(
-                this.options.runtimeId,
-                files.map(([path, content]) => ({ contentBase64: Buffer.from(content).toString('base64'), path })),
-                budget
+        const upload = () =>
+            this.withStorageBudget((budget) =>
+                this.withRuntimeRecovery(() =>
+                    this.options.client.uploadFiles(
+                        this.options.runtimeId,
+                        files.map(([path, content]) => ({
+                            contentBase64: Buffer.from(content).toString('base64'),
+                            path
+                        })),
+                        this.independentFileOperations ? undefined : budget,
+                        this.independentFileOperations
+                    )
+                )
             )
-        ))
+        return this.workspaceFiles ? this.workspaceFiles.exclusive(upload) : upload()
     }
 
     bindStorageBudget(budget: NsjailStorageBudget) {
@@ -436,14 +458,69 @@ export class NsjailSandbox
         this.storageBudget = budget
     }
 
+    bindWorkspaceFiles(files: NsjailWorkspaceFiles) {
+        if (this.workspaceFiles) throw platformFailure('application_storage_scope_invalid', 403)
+        this.workspaceFiles = files
+    }
+
+    override write(filePath: string, content: string) {
+        return super.write(this.workspaceFiles?.path(filePath) ?? filePath, content)
+    }
+
+    override append(filePath: string, content: string) {
+        return super.append(this.workspaceFiles?.path(filePath) ?? filePath, content)
+    }
+
+    override edit(filePath: string, oldString: string, newString: string, replaceAll = false) {
+        return super.edit(this.workspaceFiles?.path(filePath) ?? filePath, oldString, newString, replaceAll)
+    }
+
+    protected override executeOperation(command: string, options?: SandboxExecutionOptions) {
+        if (!this.workspaceFiles) return super.executeOperation(command, options)
+        // Only SDK-generated file helpers use this hook. User shell commands retain their bounded transaction.
+        return this.workspaceFiles.exclusive(() =>
+            this.withStorageBudget((budget) =>
+                this.withRuntimeRecovery(() =>
+                    this.options.client.execute(
+                        this.options.runtimeId,
+                        command,
+                        options,
+                        this.independentFileOperations ? undefined : budget
+                    )
+                )
+            )
+        )
+    }
+
+    protected override executeReadOperation(command: string, options?: SandboxExecutionOptions) {
+        if (!this.independentFileOperations) return this.executeOperation(command, options)
+        return this.withStorageBudget(() =>
+            this.withRuntimeRecovery(() => this.options.client.execute(this.options.runtimeId, command, options))
+        )
+    }
+
+    private get independentFileOperations() {
+        return Boolean(this.workspaceFiles && this.options.atomicWorkspaceFiles && !enforcesStorageQuota())
+    }
+
+    protected override get atomicFileWrites() {
+        return this.independentFileOperations
+    }
+
     private withStorageBudget<T>(operation: (budget?: SandboxStorageAllowance) => Promise<T>): Promise<T> {
         if (!this.storageBudget) return operation()
         return this.storageBudget(async (budget) => {
             if (budget && !(await this.options.client.getHealth()).capabilities.storageBudget)
                 throw platformFailure('application_storage_scope_invalid', 503)
-            try { return await operation(budget ?? undefined) }
-            catch (error) {
-                if (budget && error instanceof NsjailRunnerRequestError && error.status === 507)
+            try {
+                return await operation(budget ?? undefined)
+            } catch (error) {
+                if (
+                    budget &&
+                    enforcesStorageQuota() &&
+                    error instanceof NsjailRunnerRequestError &&
+                    error.status === 507
+                )
                     throw platformFailure('application_storage_limit', 413)
                 throw error
             }

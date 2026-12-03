@@ -17,6 +17,7 @@ export type NsjailRunnerHealth = {
         projectContentReadOnly: boolean
         appDataProtection: boolean
         storageBudget?: boolean
+        atomicWorkspaceFiles?: boolean
     }
 }
 

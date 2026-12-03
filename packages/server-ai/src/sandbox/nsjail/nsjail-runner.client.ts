@@ -289,7 +289,9 @@ function parseHealthResult(value: unknown): NsjailRunnerHealth {
             projectContentReadOnly,
             appDataProtection:
                 isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'appDataProtection') === true,
-            storageBudget: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'storageBudget') === true
+            storageBudget: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'storageBudget') === true,
+            atomicWorkspaceFiles:
+                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'atomicWorkspaceFiles') === true
         },
         protocolVersion
     }
@@ -481,10 +483,11 @@ export class NsjailRunnerClient {
     async uploadFiles(
         runtimeId: string,
         files: NsjailFileUpload[],
-        storageBudget?: SandboxStorageAllowance
+        storageBudget?: SandboxStorageAllowance,
+        atomic = false
     ): Promise<NsjailFileUploadResult[]> {
         const value = await this.requestJson(`/v1/runtimes/${encodeURIComponent(runtimeId)}/files/upload`, {
-            body: { files, ...(storageBudget ? { storageBudget } : {}) },
+            body: { files, ...(storageBudget ? { storageBudget } : {}), ...(atomic ? { atomic: true } : {}) },
             method: 'POST',
             // Uploads under a storage budget snapshot and commit the entire workspace.
             timeoutMs: storageBudget ? 120_000 : DEFAULT_REQUEST_TIMEOUT_MS

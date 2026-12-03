@@ -56,7 +56,12 @@ describe('NsjailRunnerClient', () => {
 
         await expect(client.getHealth()).resolves.toEqual({
             available: true,
-            capabilities: { projectContentReadOnly: false, appDataProtection: false, storageBudget: false },
+            capabilities: {
+                projectContentReadOnly: false,
+                appDataProtection: false,
+                storageBudget: false,
+                atomicWorkspaceFiles: false
+            },
             protocolVersion: null
         })
     })
@@ -65,7 +70,12 @@ describe('NsjailRunnerClient', () => {
         fetchSpy.mockResolvedValue(
             new Response(
                 JSON.stringify({
-                    capabilities: { projectContentReadOnly: true, appDataProtection: true, storageBudget: true },
+                    capabilities: {
+                        projectContentReadOnly: true,
+                        appDataProtection: true,
+                        storageBudget: true,
+                        atomicWorkspaceFiles: true
+                    },
                     protocolVersion: 4,
                     status: 'ok'
                 }),
@@ -78,7 +88,12 @@ describe('NsjailRunnerClient', () => {
 
         await expect(client.getHealth()).resolves.toEqual({
             available: true,
-            capabilities: { projectContentReadOnly: true, appDataProtection: true, storageBudget: true },
+            capabilities: {
+                projectContentReadOnly: true,
+                appDataProtection: true,
+                storageBudget: true,
+                atomicWorkspaceFiles: true
+            },
             protocolVersion: 4
         })
     })
