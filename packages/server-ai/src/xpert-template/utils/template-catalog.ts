@@ -3,6 +3,7 @@ import {
     LanguagesEnum,
     PluginMarketplaceContribution,
     PluginTemplateApplicationSummary,
+    PluginTemplateSummary,
     TXpertTemplate,
     XpertTemplatePluginDependencies,
     XpertTypeEnum
@@ -219,6 +220,21 @@ export function toXpertTemplate(template: TXpertTemplateDescriptor): TXpertTempl
         export_data: template.export_data ?? '',
         avatar: template.avatar ?? {},
         type: template.type ?? XpertTypeEnum.Agent
+    }
+}
+
+export function toPluginTemplateSummary(descriptor: TXpertTemplateDescriptor): PluginTemplateSummary {
+    const { id, name, title, description, category, pluginName, pluginDisplayName, dependencies } =
+        toXpertTemplate(descriptor)
+    return {
+        id,
+        name,
+        title,
+        description,
+        category,
+        pluginName,
+        pluginDisplayName,
+        ...(dependencies?.toolsets?.length ? { dependencies: { toolsets: dependencies.toolsets } } : {})
     }
 }
 
