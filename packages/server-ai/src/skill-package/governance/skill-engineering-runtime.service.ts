@@ -31,7 +31,7 @@ import { SkillRequestService } from './skill-request.service'
 import { managedSkillIdSchema, skillReadFileSchema } from './skill-governance.schema'
 import { skillGovernanceError } from './skill-governance.errors'
 
-const validate = <T>(schema: z.ZodType<T>, input: unknown): T => {
+const validate = <Output, Input>(schema: z.ZodType<Output, z.ZodTypeDef, Input>, input: unknown): Output => {
     const parsed = schema.safeParse(input)
     if (!parsed.success) throw skillGovernanceError('skill_request_invalid')
     return parsed.data
