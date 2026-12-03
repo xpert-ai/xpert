@@ -2,6 +2,7 @@ import { get_lc_unique_name, Serializable } from '@langchain/core/load/serializa
 import { DynamicStructuredTool } from '@langchain/core/tools'
 import {
     agentUniqueName,
+    isManagedInterrupt,
     IXpertAgent,
     IXpertToolset,
     STATE_VARIABLE_INPUT,
@@ -33,6 +34,10 @@ export class CompleteToolCallsHandler implements IQueryHandler<CompleteToolCalls
         const _tasks = await Promise.all(
             tasks.map(async (task) => {
                 if (!xpertId) return task
+                // The producer owns this interaction and validates its resume receipt.
+                // Mixed or unmarked interrupts retain normal tool-approval resolution.
+                if (task.interrupts?.length && task.interrupts.every((item) => isManagedInterrupt(item.value)))
+                    return task
                 const origin = findToolCallOrigin(values, task, checkpoint)
                 if (!origin) {
                     return task
