@@ -1,8 +1,15 @@
-import { AiModelTypeEnum, ModelFeature, PluginApplicationModelOption } from '@xpert-ai/contracts'
+import {
+    AiModelTypeEnum,
+    DefaultModelRole,
+    ICopilot,
+    ModelFeature,
+    PluginApplicationModelOption,
+    TCopilotModel
+} from '@xpert-ai/contracts'
 import { QueryBus } from '@nestjs/cqrs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { CopilotWithProviderDto } from '../../copilot/dto'
-import { FindCopilotModelsQuery, CopilotModelCatalogMode } from '../../copilot/queries'
+import { FindCopilotModelsQuery, CopilotModelCatalogMode, ResolveDefaultModelQuery } from '../../copilot/queries'
 import { currentServiceOperation } from '../../shared/service-operation'
 import { modelSelectionMetadata } from '../../copilot-model/model-selection-metadata'
 
@@ -30,4 +37,33 @@ export async function applicationModelOptions(
                 ...modelSelectionMetadata(copilot, model, RequestContext.getLanguageCode())
             }))
     )
+}
+
+/** Resolves the governed role default only when it remains an authorized application option. */
+export async function applicationDefaultModel(
+    queries: QueryBus,
+    role: DefaultModelRole,
+    options: PluginApplicationModelOption[]
+): Promise<{ option: PluginApplicationModelOption; config: TCopilotModel } | null> {
+    const tenantId = RequestContext.currentTenantId()
+    const organizationId = RequestContext.getOrganizationId()
+    if (!tenantId || !organizationId || !options.length) return null
+    const copilot = await queries.execute<ResolveDefaultModelQuery, ICopilot | null>(
+        new ResolveDefaultModelQuery(tenantId, organizationId, role)
+    )
+    const copilotId = copilot?.id?.trim()
+    const model = copilot?.copilotModel?.model?.trim()
+    if (!copilotId || !model) return null
+    const option = options.find((item) => item.id === `${copilotId}/${encodeURIComponent(model)}`)
+    return option
+        ? {
+              option,
+              config: {
+                  copilotId,
+                  model,
+                  modelType: option.modelType,
+                  ...(copilot.copilotModel.options ? { options: structuredClone(copilot.copilotModel.options) } : {})
+              }
+          }
+        : null
 }

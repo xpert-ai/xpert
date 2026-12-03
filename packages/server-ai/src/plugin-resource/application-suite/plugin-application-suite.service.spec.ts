@@ -4,6 +4,7 @@ import type {
     PluginTemplateApplicationSummary,
     TXpertTeamDraft
 } from '@xpert-ai/contracts'
+import { AiModelTypeEnum } from '@xpert-ai/contracts'
 import { NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
@@ -16,7 +17,9 @@ import type { PluginTemplateInstallCommand } from '../commands/install-template.
 
 jest.mock('@xpert-ai/plugin-sdk', () => ({ RequestContext: { getLanguageCode: () => 'en-US' } }))
 jest.mock('../../xpert/xpert.service', () => ({ XpertService: class XpertService {} }))
-jest.mock('../../xpert-template/xpert-template.service', () => ({ XpertTemplateService: class XpertTemplateService {} }))
+jest.mock('../../xpert-template/xpert-template.service', () => ({
+    XpertTemplateService: class XpertTemplateService {}
+}))
 jest.mock('../plugin-application-installation.entity', () => ({
     PluginApplicationInstallation: class PluginApplicationInstallation {}
 }))
@@ -66,6 +69,7 @@ async function harness(definitionSuite = suite) {
                 id,
                 name: command.basic.name,
                 title: command.basic.title,
+                copilotModel: command.basic.copilotModel,
                 tenantId: installation.tenantId,
                 organizationId: installation.organizationId,
                 workspaceId: command.workspaceId,
@@ -118,6 +122,44 @@ async function harness(definitionSuite = suite) {
 }
 
 describe('application suite standalone Assistant provisioning', () => {
+    it('plans only missing Assistants, including a legacy coordinator reference, without writing ownership', async () => {
+        const h = await harness()
+        await expect(h.service.pendingTemplates(application, null)).resolves.toEqual([
+            'quality',
+            'master-data',
+            'coordinator'
+        ])
+        await h.service.ensure(application, h.installation, h.installation.workspaceId)
+        delete h.installation.resourceRefs.assistant
+        const refs = { ...h.installation.resourceRefs }
+        h.repo.save.mockClear()
+        await expect(h.service.pendingTemplates(application, h.installation)).resolves.toEqual([])
+        h.teams.delete(h.installation.resourceRefs['role:master_data'])
+        await expect(h.service.pendingTemplates(application, h.installation)).resolves.toEqual(['master-data'])
+        expect(h.installation.resourceRefs).toEqual(refs)
+        expect(h.repo.save).not.toHaveBeenCalled()
+        h.teams.get(h.installation.resourceRefs['role:quality']).organizationId = 'foreign'
+        await expect(h.service.pendingTemplates(application, h.installation)).rejects.toThrow(
+            'application_suite_scope_mismatch'
+        )
+    })
+
+    it('passes the chosen model to every new Assistant and preserves bindings on retry', async () => {
+        const h = await harness()
+        const primaryModel = { copilotId: 'connection', model: 'selected', modelType: AiModelTypeEnum.LLM }
+        await h.service.ensure(application, h.installation, h.installation.workspaceId, { primaryModel })
+        expect(h.bus.execute).toHaveBeenCalledTimes(3)
+        for (const [command] of h.bus.execute.mock.calls) expect(command.basic.copilotModel).toEqual(primaryModel)
+        h.bus.execute.mockClear()
+        h.xperts.saveDraft.mockClear()
+        await h.service.ensure(application, h.installation, h.installation.workspaceId, {
+            primaryModel: { ...primaryModel, model: 'other' }
+        })
+        expect(h.bus.execute).not.toHaveBeenCalled()
+        for (const [, draft] of h.xperts.saveDraft.mock.calls) expect(draft.team.copilotModel).toEqual(primaryModel)
+        for (const assistant of h.teams.values()) expect(assistant.copilotModel).toEqual(primaryModel)
+    })
+
     it('keeps all suite roles and retry receipts inside each personal installation', async () => {
         const h = await harness()
         const app: PluginTemplateApplicationSummary = {

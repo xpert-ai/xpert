@@ -381,6 +381,8 @@
   "Invalid catalog pagination.": "Invalid catalog pagination.",
   "Invalid installation check response.": "Invalid installation check response.",
   "This app cannot be installed. Check the platform settings.": "This app cannot be installed. Check the platform settings.",
+  "Primary model": "Primary model",
+  "This model applies to this application. The organization default stays unchanged.": "This model applies to this application. The organization default stays unchanged.",
   "Embedding model": "Embedding model",
   "Vision model": "Vision model",
   "The app is installing. Refresh shortly.": "The app is installing. Refresh shortly.",

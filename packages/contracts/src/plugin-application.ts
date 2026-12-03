@@ -329,14 +329,18 @@ export interface PluginApplicationPreflight {
     | 'speech_to_text_model_required'
     | 'toolset_provider_required'
     | 'toolset_configuration_required'
+  primaryModels: PluginApplicationModelOption[]
   embeddingModels: PluginApplicationModelOption[]
   visionModels: PluginApplicationModelOption[]
   speechToTextModels?: PluginApplicationModelOption[]
+  /** Governed Primary-role default when it is present in primaryModels. */
+  defaultPrimaryModelId?: string | null
   /** Organization Embedding-role default when it is present in embeddingModels. */
   defaultEmbeddingModelId?: string | null
   /** Organization Primary-role default when it is vision-capable and present in visionModels. */
   defaultVisionModelId?: string | null
   primaryModelAvailable: boolean
+  /** Requirements for the remaining initialization work. */
   modelRequirements: PluginMarketplaceAppModelRequirements
   toolsetRequirements?: PluginApplicationToolsetRequirement[]
 }
@@ -368,6 +372,7 @@ export interface PluginApplicationInitializeInput {
   installationScope?: PluginApplicationScope
   pluginName: string
   appName: string
+  primaryModelId?: string
   embeddingModelId?: string
   visionModelId?: string
   speechToTextModelId?: string

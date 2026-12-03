@@ -4181,6 +4181,8 @@
         "DataScope": "Data scope",
         "McpProviders": "MCP Providers",
         "McpProvidersDescription": "Connect external MCP clients to the servers provided by this application plugin.",
+        "PrimaryModel": "Primary model",
+        "PrimaryModelDescription": "This model applies to this application. The organization default stays unchanged.",
         "DeveloperLabel": "Developer: {{developer}}",
         "ScreenshotAlt": "Screenshot of {{app}}",
         "EnableApp": "Enable {{app}}",

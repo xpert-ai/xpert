@@ -1553,6 +1553,8 @@
         },
         "McpProviders": "MCP 服务提供方",
         "McpProvidersDescription": "将外部 MCP 客户端连接到此应用插件提供的服务。",
+        "PrimaryModel": "主模型",
+        "PrimaryModelDescription": "此模型仅用于当前应用，不会更改组织默认模型。",
         "Status": {
           "Configuring": "待配置"
         },

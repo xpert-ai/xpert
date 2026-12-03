@@ -86,6 +86,8 @@ describe('ApplicationDetail model selection', () => {
       const messages = JSON.parse(readFileSync(join(__dirname, '../../../../assets/i18n', `${locale}.json`), 'utf8'))
       expect(messages.XP?.Explore?.Application?.McpProviders).toEqual(expect.any(String))
       expect(messages.XP?.Explore?.Application?.McpProvidersDescription).toEqual(expect.any(String))
+      expect(messages.XP?.Explore?.Application?.PrimaryModel).toEqual(expect.any(String))
+      expect(messages.XP?.Explore?.Application?.PrimaryModelDescription).toEqual(expect.any(String))
     }
 
     const simplifiedChinese = JSON.parse(readFileSync(join(__dirname, '../../../../assets/i18n/zh-Hans.json'), 'utf8'))
