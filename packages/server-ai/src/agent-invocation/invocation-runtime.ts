@@ -398,7 +398,7 @@ export class AgentInvocationRuntime {
     }
 
     /**
-     * Inspect, cancel or answer an existing invocation through its pinned strategy and execution target.
+     * Read an authorized settled receipt or operate an existing invocation through its pinned strategy.
      * Persist stop/response intent before delivery; observation alone never authorizes a replacement launch.
      */
     private async control(
@@ -423,7 +423,9 @@ export class AgentInvocationRuntime {
         // This path cannot start, approve, resume, or read another invocation.
         if (!stopOnly) await authorizeAgentInvocation(() => access.authorize(record.invocation.request.target))
         if (invocationCanRelease(record.invocation)) {
-            this.pinned(record)
+            // Reading an authorized, settled receipt does not call an adapter. A plugin
+            // upgrade must not hide historical results; executor operations stay pinned.
+            if (operation !== 'inspect') this.pinned(record)
             return record.invocation
         }
         // The original supervisor owns this durable stop; ordinary reads still require authorization above.

@@ -451,6 +451,7 @@ describe('AgentInvocationRuntime', () => {
 
     it('pins strategy provenance without silently falling back', async () => {
         const f = fixture()
+        f.start.mockResolvedValue({ status: 'running', handle: { sessionId: 's', runId: 'r' } })
         f.registry.register('test', f.strategy, {
             kind: 'plugin',
             pluginName: 'driver',
@@ -461,6 +462,31 @@ describe('AgentInvocationRuntime', () => {
         f.registry.unregister('test', { kind: 'plugin', pluginName: 'driver', pluginVersion: '1', scopeKey: 'org' })
         await expect(f.api.inspect(run.id)).rejects.toThrow()
     })
+
+    it.each(['removed', 'upgraded'] as const)(
+        'reads settled receipts after the provider is %s without relaxing authorization or control pinning',
+        async (change) => {
+            const f = fixture()
+            const source = { kind: 'plugin' as const, pluginName: 'driver', pluginVersion: '1', scopeKey: 'org' }
+            f.registry.register('test', f.strategy, source)
+            const run = await f.api.start(f.request)
+            f.registry.unregister('test', source)
+            if (change === 'upgraded') f.registry.register('test', f.strategy, { ...source, pluginVersion: '2' })
+            const result = await f.api.inspect(run.id)
+            expect(result.status).toBe('succeeded')
+            expect(result.result.text).toBe('done')
+            expect(f.strategy.inspect).not.toHaveBeenCalled()
+            await expect(f.api.cancel(run.id)).rejects.toMatchObject({ code: 'ProviderChanged' })
+            await expect(f.api.respond(run.id, 'historical', true)).rejects.toMatchObject({
+                code: 'ProviderChanged'
+            })
+            expect(f.strategy.cancel).not.toHaveBeenCalled()
+            expect(f.strategy.respond).not.toHaveBeenCalled()
+            expect(f.start).toHaveBeenCalledTimes(1)
+            f.access.authorize.mockRejectedValueOnce(new Error('Forbidden'))
+            await expect(f.api.inspect(run.id)).rejects.toThrow('Forbidden')
+        }
+    )
 
     it('claims an interaction once and rejects stale answers', async () => {
         const f = fixture()
