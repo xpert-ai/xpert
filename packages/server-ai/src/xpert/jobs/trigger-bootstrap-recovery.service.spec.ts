@@ -36,11 +36,20 @@ describe('XpertTriggerBootstrapRecoveryService', () => {
         lockId?: string | null
         commandError?: Error | null
     }) {
+        const currentRepository = {
+            findOne: jest.fn(async () => params?.xperts?.[0] ?? null)
+        }
+        const manager = { query: jest.fn(), getRepository: () => currentRepository }
         const repository = {
             find: jest
                 .fn()
                 .mockResolvedValueOnce(params?.xperts ?? [])
-                .mockResolvedValueOnce([])
+                .mockResolvedValueOnce([]),
+            manager: {
+                transaction: jest.fn(async (_isolation: string, work: (transaction: typeof manager) => Promise<void>) =>
+                    work(manager)
+                )
+            }
         }
         const commandBus = {
             execute: params?.commandError
@@ -65,11 +74,50 @@ describe('XpertTriggerBootstrapRecoveryService', () => {
         return {
             service,
             repository,
+            currentRepository,
+            manager,
             commandBus,
             triggerRegistry,
             redisLockService
         }
     }
+
+    it('uses the current graph instead of the graph captured by the startup scan', async () => {
+        const snapshot = { id: 'assistant', active: true, graph: { nodes: [] } }
+        const current = {
+            ...snapshot,
+            graph: {
+                nodes: [{ type: 'workflow', entity: { type: 'trigger', from: 'schedule', config: { enabled: true } } }]
+            }
+        }
+        const f = createService({ xperts: [snapshot], getProvider: () => ({ bootstrap: { mode: 'replay_publish' } }) })
+        f.currentRepository.findOne.mockResolvedValue(current)
+        await f.service.onApplicationBootstrap()
+        expect(f.commandBus.execute).toHaveBeenCalledWith(expect.objectContaining({ xpert: current }))
+        expect(f.currentRepository.findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ id: snapshot.id, latest: true }),
+                loadEagerRelations: false
+            })
+        )
+    })
+
+    it('skips a candidate that is no longer published in the scanned family', async () => {
+        const f = createService({ xperts: [{ id: 'removed', active: true }] })
+        f.currentRepository.findOne.mockResolvedValue(null)
+        await f.service.onApplicationBootstrap()
+        expect(f.commandBus.execute).not.toHaveBeenCalled()
+        expect(f.redisLockService.acquireLock).not.toHaveBeenCalled()
+    })
+
+    it('records transaction failures without replaying the scanned snapshot', async () => {
+        const f = createService({ xperts: [{ id: 'assistant', active: true }] })
+        f.manager.query.mockRejectedValueOnce(new Error('database unavailable'))
+        await expect(f.service.onApplicationBootstrap()).resolves.toBeUndefined()
+        expect(f.currentRepository.findOne).not.toHaveBeenCalled()
+        expect(f.commandBus.execute).not.toHaveBeenCalled()
+        expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('database unavailable'))
+    })
 
     it('replays only providers marked as replay_publish', async () => {
         const owner = {
