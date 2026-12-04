@@ -222,6 +222,80 @@ describe('App update uses the shared suite release engine', () => {
         expect(events).toHaveLength(4)
     })
 
+    const standaloneApp = (): PluginTemplateApplicationSummary => ({
+        ...application,
+        config: {
+            ...application.config,
+            assistantSuite: {
+                version: 'v2',
+                coordinatorAgentKey: 'Main',
+                roles: [],
+                coordinatorRoleKeys: [],
+                standaloneAssistants: application.config.assistantSuite.roles
+            }
+        }
+    })
+
+    it('explicitly associates an existing standalone Assistant without moving or recreating it', async () => {
+        delete installation.resourceRefs['role:child']
+        teams.get('child').workspaceId = 'daily-workspace'
+        const result = await service.update(standaloneApp(), installation, '2', {
+            ...input,
+            standaloneBindings: [{ key: 'child', xpertId: 'child' }]
+        })
+        expect(result.completed).toBe(2)
+        expect(installation.resourceRefs).toMatchObject({
+            'role:child': 'child',
+            'workspace:role:child': 'daily-workspace'
+        })
+        expect(teams.get('child')).toMatchObject({ id: 'child', workspaceId: 'daily-workspace', slug: 'child' })
+        expect(teams.get('main').graph.connections).toEqual([])
+        events = []
+        await service.update(standaloneApp(), installation, '2', { ...input, operationId: 'next' })
+        expect(events).toEqual(['sync:child', 'sync:main', 'publish:child', 'publish:main'])
+    })
+
+    it.each(['permission', 'organization', 'provenance', 'draft', 'delegated'])(
+        'rejects invalid standalone binding: %s',
+        async (failure) => {
+            delete installation.resourceRefs['role:child']
+            if (failure === 'permission') xperts.assertCanAuthorById.mockRejectedValue(new ForbiddenException())
+            if (failure === 'organization') teams.get('child').organizationId = 'foreign'
+            if (failure === 'provenance') teams.get('child').options.templateSource.templateKey = 'unrelated'
+            if (failure === 'draft') {
+                const team = teams.get('child')
+                team.draft = { team, ...team.graph }
+            }
+            await expect(
+                service.update(failure === 'delegated' ? application : standaloneApp(), installation, '2', {
+                    ...input,
+                    standaloneBindings: [{ key: 'child', xpertId: 'child' }]
+                })
+            ).rejects.toThrow()
+            expect(events).toEqual([])
+            expect(repository.update).not.toHaveBeenCalled()
+        }
+    )
+
+    it('resumes a failed associated update using persisted membership and rechecks its workspace', async () => {
+        delete installation.resourceRefs['role:child']
+        teams.get('child').workspaceId = 'daily-workspace'
+        failPublish = true
+        await expect(
+            service.update(standaloneApp(), installation, '2', {
+                ...input,
+                standaloneBindings: [{ key: 'child', xpertId: 'child' }]
+            })
+        ).rejects.toThrow()
+        failPublish = false
+        await service.update(standaloneApp(), installation, '2', { ...input, resume: true })
+        expect(events.filter((event) => event === 'publish:child')).toHaveLength(1)
+        teams.get('child').workspaceId = 'moved'
+        await expect(
+            service.update(standaloneApp(), installation, '2', { ...input, operationId: 'next' })
+        ).rejects.toThrow()
+    })
+
     it('persists failure and resumes without synchronizing or publishing successful children twice', async () => {
         failPublish = true
         await expect(service.update(application, installation, '2', input)).rejects.toThrow()

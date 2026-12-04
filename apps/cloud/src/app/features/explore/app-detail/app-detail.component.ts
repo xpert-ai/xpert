@@ -34,7 +34,11 @@ import {
   runtimeMcpProviderName,
   runtimeMcpProviderToolCount
 } from '../../setting/plugins/marketplace/runtime-mcp-provider.util'
-import { pluginApplicationDefaultCopilotModel, pluginApplicationModelId } from './app-detail-model.util'
+import {
+  pluginApplicationCopilotModel,
+  pluginApplicationDefaultCopilotModel,
+  pluginApplicationModelId
+} from './app-detail-model.util'
 import type { OrganizationApplicationSettings } from '@xpert-ai/contracts'
 import { AppOrganizationSettingsComponent } from './app-organization-settings.component'
 import { ApplicationToolsetsComponent } from './app-toolsets.component'
@@ -93,6 +97,7 @@ export class ApplicationDetailComponent {
   readonly detail = signal<PluginApplicationDetail | null>(null)
   readonly mcpProviders = signal<IPluginComponentDefinition[]>([])
   readonly setupOpen = signal(this.#route.snapshot.queryParamMap.get('setup') === '1')
+  readonly primaryModel = model<Partial<ICopilotModel> | null>(null)
   readonly embeddingModel = model<Partial<ICopilotModel> | null>(null)
   readonly visionModel = model<Partial<ICopilotModel> | null>(null)
   readonly speechToTextModel = model<Partial<ICopilotModel> | null>(null)
@@ -109,6 +114,8 @@ export class ApplicationDetailComponent {
   readonly status = computed(() => this.detail()?.status.status ?? 'not_installed')
   readonly isReady = computed(() => this.status() === 'ready')
   readonly modelRequirements = computed(() => this.detail()?.preflight.modelRequirements ?? {})
+  readonly primaryModels = computed(() => this.detail()?.preflight.primaryModels ?? [])
+  readonly primaryModelId = computed(() => pluginApplicationModelId(this.primaryModel()))
   readonly embeddingModelId = computed(() => pluginApplicationModelId(this.embeddingModel()))
   readonly visionModelId = computed(() => pluginApplicationModelId(this.visionModel()))
   readonly speechToTextModelId = computed(() => pluginApplicationModelId(this.speechToTextModel()))
@@ -119,6 +126,8 @@ export class ApplicationDetailComponent {
     () =>
       (!this.needsSettings() || !!this.organizationSettings()) &&
       !!this.detail()?.preflight.canInitialize &&
+      (!this.modelRequirements().primary ||
+        this.primaryModels().some((option) => option.id === this.primaryModelId())) &&
       (!this.modelRequirements().embedding || !!this.embeddingModelId()) &&
       (!this.modelRequirements().vision || !!this.visionModelId()) &&
       (!this.modelRequirements().speechToText || !!this.speechToTextModelId()) &&
@@ -126,6 +135,7 @@ export class ApplicationDetailComponent {
       !this.refreshingToolsets() &&
       !this.configuringToolsets() &&
       !this.discarding() &&
+      !this.loading() &&
       this.status() !== 'initializing' &&
       !this.initializing()
   )
@@ -141,6 +151,7 @@ export class ApplicationDetailComponent {
         this.detail.set(null)
         this.mcpProviders.set([])
         this.toolsetSelections.set([])
+        this.primaryModel.set(null)
         this.embeddingModel.set(null)
         this.visionModel.set(null)
         this.speechToTextModel.set(null)
@@ -153,7 +164,7 @@ export class ApplicationDetailComponent {
   }
 
   /** Loads trusted App metadata and seeds each required selector from server-authorized options. */
-  async load() {
+  async load(options: { preserveSetup?: boolean } = {}) {
     const version = ++this.#loadVersion
     const pluginName = this.#route.snapshot.queryParamMap.get('plugin')?.trim()
     const appName = this.#route.snapshot.paramMap.get('appName')?.trim()
@@ -185,26 +196,43 @@ export class ApplicationDetailComponent {
       )
       await this.loadMcpProviders(pluginName, version)
       if (version !== this.#loadVersion) return
-      this.embeddingModel.set(
-        pluginApplicationDefaultCopilotModel(
-          detail.preflight.embeddingModels,
-          detail.preflight.defaultEmbeddingModelId,
-          AiModelTypeEnum.TEXT_EMBEDDING
-        )
+      this.primaryModel.update((current) =>
+        options.preserveSetup && this.primaryModels().some((option) => option.id === pluginApplicationModelId(current))
+          ? current
+          : pluginApplicationCopilotModel(
+              this.primaryModels().find((option) => option.id === detail.preflight.defaultPrimaryModelId),
+              AiModelTypeEnum.LLM
+            )
       )
-      this.visionModel.set(
-        pluginApplicationDefaultCopilotModel(
-          detail.preflight.visionModels,
-          detail.preflight.defaultVisionModelId,
-          AiModelTypeEnum.LLM
-        )
+      this.embeddingModel.update((current) =>
+        options.preserveSetup &&
+        detail.preflight.embeddingModels.some((option) => option.id === pluginApplicationModelId(current))
+          ? current
+          : pluginApplicationDefaultCopilotModel(
+              detail.preflight.embeddingModels,
+              detail.preflight.defaultEmbeddingModelId,
+              AiModelTypeEnum.TEXT_EMBEDDING
+            )
       )
-      this.speechToTextModel.set(
-        pluginApplicationDefaultCopilotModel(
-          detail.preflight.speechToTextModels ?? [],
-          null,
-          AiModelTypeEnum.SPEECH2TEXT
-        )
+      this.visionModel.update((current) =>
+        options.preserveSetup &&
+        detail.preflight.visionModels.some((option) => option.id === pluginApplicationModelId(current))
+          ? current
+          : pluginApplicationDefaultCopilotModel(
+              detail.preflight.visionModels,
+              detail.preflight.defaultVisionModelId,
+              AiModelTypeEnum.LLM
+            )
+      )
+      this.speechToTextModel.update((current) =>
+        options.preserveSetup &&
+        detail.preflight.speechToTextModels?.some((option) => option.id === pluginApplicationModelId(current))
+          ? current
+          : pluginApplicationDefaultCopilotModel(
+              detail.preflight.speechToTextModels ?? [],
+              null,
+              AiModelTypeEnum.SPEECH2TEXT
+            )
       )
       if (this.#resumeSetupFromScope !== null && this.#resumeSetupFromScope !== this.#scope.key()) {
         this.#resumeSetupFromScope = null
@@ -213,6 +241,7 @@ export class ApplicationDetailComponent {
       if (this.setupOpen() && this.isReady() && !this.needsSettings()) this.openApplication(detail.status)
     } catch (error) {
       if (version !== this.#loadVersion) return
+      if (options.preserveSetup) return
       this.#resumeSetupFromScope = null
       this.detail.set(null)
       this.mcpProviders.set([])
@@ -407,6 +436,7 @@ export class ApplicationDetailComponent {
           pluginName: app.pluginName,
           appName: app.appName,
           installationScope: app.scope,
+          primaryModelId: this.primaryModelId() ?? undefined,
           embeddingModelId: this.embeddingModelId() ?? undefined,
           visionModelId: this.visionModelId() ?? undefined,
           speechToTextModelId: this.speechToTextModelId() ?? undefined,
@@ -430,7 +460,8 @@ export class ApplicationDetailComponent {
     } catch (error) {
       if (version !== this.#loadVersion) return
       this.#toastr.error(getErrorMessage(error))
-      await this.load()
+      this.initializing.set(false)
+      await this.load({ preserveSetup: true })
     } finally {
       if (version === this.#loadVersion) this.initializing.set(false)
     }

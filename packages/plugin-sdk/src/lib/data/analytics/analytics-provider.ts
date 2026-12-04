@@ -175,7 +175,10 @@ export interface AnalyticsQueryProvider {
    * never implies this permission; omission rejects token query shares.
    * Return a non-secret sourceVersion when connection/configuration changes must
    * invalidate earlier consent. Data row changes need not change this revision. */
-  authorizeTokenSharing?(binding: AnalyticsBinding, context: AnalyticsProviderContext): Promise<void | { sourceVersion: string }>
+  authorizeTokenSharing?(
+    binding: AnalyticsBinding,
+    context: AnalyticsProviderContext
+  ): Promise<void | { sourceVersion: string }>
   /** Validate and normalize immutable configuration at publication. */
   validateConfiguration?(
     options: Record<string, JSONValue>,

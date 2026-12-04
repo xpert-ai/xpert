@@ -111,13 +111,19 @@ export class AssistantCapabilityService {
             .setup
     }
 
+    /** Resolves model choices before the destination workspace and capability resources exist. */
+    async modelSetup(template: TXpertTemplate, language: LanguagesEnum) {
+        return (await this.resolveSetup(template, language, [], undefined, undefined, undefined, 'models')).setup
+    }
+
     private async resolveSetup(
         template: TXpertTemplate,
         language: LanguagesEnum,
         selected: string[],
         sandboxProviders?: { type: string }[],
         installationDraft?: TXpertTeamDraft,
-        workspaceId?: string
+        workspaceId?: string,
+        checks: 'installation' | 'models' = 'installation'
     ): Promise<{ setup: XpertTemplateSetup; copilots: CopilotWithProviderDto[] }> {
         const { active, options } = this.resolve(template, selected)
         let manifestValue = template.manifest
@@ -139,11 +145,13 @@ export class AssistantCapabilityService {
             canInstall: true
         }
         const draft = installationDraft ?? parseCapabilityTemplateDraft(template.export_data)
-        try {
-            await this.resolveToolsets(active, workspaceId ?? draft.team.workspaceId)
-        } catch (error) {
-            if (!(error instanceof BadRequestException)) throw error
-            return { setup: { ...result, canInstall: false, reason: error.message }, copilots: [] }
+        if (checks === 'installation') {
+            try {
+                await this.resolveToolsets(active, workspaceId ?? draft.team.workspaceId)
+            } catch (error) {
+                if (!(error instanceof BadRequestException)) throw error
+                return { setup: { ...result, canInstall: false, reason: error.message }, copilots: [] }
+            }
         }
         // Model requirements constrain the catalog; omitting them must not hide model selection for Assistants.
         result.requiresModel =
@@ -157,7 +165,7 @@ export class AssistantCapabilityService {
         if (!RequestContext.currentTenantId() || (!RequestContext.getOrganizationId() && !tenantAdministrator)) {
             throw new BadRequestException(t('server-ai:Error.TemplateCapabilityOrganizationRequired'))
         }
-        for (const provider of active) {
+        for (const provider of checks === 'installation' ? active : []) {
             const availability = await provider.check({ template, draft, language, sandboxProviders })
             if (!availability.available)
                 return {
@@ -171,7 +179,7 @@ export class AssistantCapabilityService {
                     copilots: []
                 }
         }
-        if (active.some((provider) => provider.key === 'realtime-voice'))
+        if (checks === 'installation' && active.some((provider) => provider.key === 'realtime-voice'))
             result.realtimeModels = await this.realtimeCatalog.list()
         if (!result.requiresModel) return { setup: result, copilots: [] }
         const copilots = await this.queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(

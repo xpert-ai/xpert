@@ -1,0 +1,65 @@
+---
+title: 'Codex browser and executor proxy troubleshooting'
+description: 'Diagnose local browser-control failures during Xpert acceptance and verify proxy configuration on each development machine.'
+---
+
+Use this guide when testing Xpert through Codex or ChatGPT desktop. A reachable Xpert page and a working browser-control connection are separate checks. The proxy setting below belongs to the development client, not the Xpert server.
+
+## Identify the failing layer
+
+| Observed symptom                                                                        | Next check                                                                                                     |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Kernel state was reset after inactivity`                                               | Reinitialize the browser runtime as instructed by the tool, then retry the read.                               |
+| `Local browser access is unavailable for this chat`                                     | Check browser access for the current chat. A visible browser panel alone does not establish automation access. |
+| `Noise executor failed to connect to rendezvous`, with `websocket_error` or `timed_out` | Inspect the local executor's network connection and proxy path before retrying navigation.                     |
+| The browser is controllable, but Xpert fails to load or an API request fails            | Check the application service, address and authentication.                                                     |
+
+These failures can coexist. Repeated navigation attempts cannot distinguish them; record the earliest failing operation and its error first.
+
+## What the local investigation established
+
+The investigation recorded on December 2, 2026 found an active system proxy, a disabled `respect_system_proxy` feature and repeated executor connection timeouts. A credential-free connection comparison timed out when direct, while the explicit proxy path reached the remote servers and returned HTTP 401/404.
+
+This supports testing the executor through the existing proxy. HTTP 401/404 shows reachability, not successful authentication, WebSocket establishment or permission to control the browser. The original record confirmed a configuration change; it did not establish that browser access recovered after restarting the client.
+
+## Configure each machine
+
+1. Verify the machine's proxy address and listening port. A port used on another developer's computer is only an example.
+2. Locate the CLI bundled with the desktop client and check its version and available features. A separately installed CLI can differ. Use the executable actually shipped with the client; installation paths vary. See the [official version and troubleshooting guidance](https://learn.chatgpt.com/docs/reference/troubleshooting#feature-is-working-in-the-codex-cli-but-not-in-the-chatgpt-desktop-app).
+
+```sh
+# Run with the verified client-bundled executable.
+codex --version
+codex features list
+```
+
+3. If that runtime supports `respect_system_proxy`, back up the user configuration it reads, commonly `~/.codex/config.toml`. Account for a custom `CODEX_HOME`. Add or update the key inside the existing `[features]` table, without duplicating the table or replacing unrelated settings:
+
+```toml
+[features]
+respect_system_proxy = true
+```
+
+4. Save ongoing work, quit the desktop client completely and reopen it. Preserve bypass rules for localhost and required internal addresses in the proxy configuration.
+
+This is an experimental opt-in for Codex-owned native network clients; it cannot be enabled by project-local configuration. Native system proxy discovery supports macOS and Windows; other platforms fall back to environment proxies or direct access. It does not configure every browser, plugin or shell process. Follow the [official scope and limitations](https://learn.chatgpt.com/docs/enterprise/managed-configuration#use-the-system-proxy-for-native-client-requests).
+
+Do not change Xpert's `.env` for this client-side issue. Exporting a proxy variable in a terminal does not demonstrate that an already-running desktop executor received it.
+
+## Verify three results separately
+
+| Check                 | Evidence to record                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Configuration         | The verified CLI reports `respect_system_proxy` as `true`.                                                                         |
+| Executor connectivity | The new process establishes its relay connection instead of repeatedly timing out; inspect the actual connection path when needed. |
+| Browser control       | The current chat's supported browser tool reads the intended tab and returns page state or a screenshot.                           |
+
+Until all three pass, record the remaining failed layer. Configuration alone is not a browser acceptance result. If browser access is still denied after connectivity succeeds, investigate chat/browser access rather than repeatedly restarting Xpert or broadening global permissions.
+
+For logs, use the client's [official troubleshooting instructions](https://learn.chatgpt.com/docs/reference/troubleshooting#feedback-and-logs). Share the client/runtime versions, operating system, error category and connection outcome; remove credentials and private session content.
+
+## Roll back and share
+
+Set the key to `false` in the configuration source that enabled it, then restart the client. This reverses the opt-in; it does not guarantee direct-only traffic, because supported builds have a separate proxy fallback. See the [official fallback behavior](https://learn.chatgpt.com/docs/enterprise/managed-configuration#sign-in-and-cloud-defaults).
+
+Edit only this key if other settings have changed since the backup. Personal configuration is not distributed with this repository: each machine must configure and verify its own client. Keep local acceptance records separate from this reusable guide.

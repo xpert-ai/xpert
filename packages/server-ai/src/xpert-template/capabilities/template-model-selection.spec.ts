@@ -1,6 +1,7 @@
 jest.mock('@xpert-ai/plugin-sdk', () => ({
     ...jest.requireActual('@xpert-ai/plugin-sdk'),
     RequestContext: {
+        isTenantScope: () => false,
         currentTenantId: () => 'tenant',
         getOrganizationId: () => 'organization',
         getLanguageCode: () => 'en-US'

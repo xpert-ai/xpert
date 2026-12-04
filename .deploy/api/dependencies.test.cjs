@@ -205,3 +205,23 @@ test('runtime assembly carries Coding Project entry points and plugin resources 
     }
   }
 })
+
+test('runtime assembly carries Skill Engineering views and isolated evaluators in both lookup layouts', (t) => {
+  const { root, destination, write } = fixture(t)
+  const dir = 'packages/plugins/skill-engineering'
+  const assets = {
+    '.xpertai-plugin/plugin.json': '{"name":"skill-engineering"}',
+    'remote-components/workbench/app.js': '// compiled Workbench',
+    'remote-components/workbench/app.css': '/* compiled theme */',
+    'sandbox-actions/evaluate/action.json': '{"id":"skill-engineering.evaluate"}',
+    'sandbox-actions/evaluate/bundle/runner.mjs': '// isolated evaluator'
+  }
+  for (const [file, content] of Object.entries(assets)) write(`dist/${dir}/${file}`, content)
+  prepareRuntime(destination, root)
+  for (const layout of [dir, `dist/${dir}`]) {
+    assert.equal(fs.readFileSync(path.join(destination, layout, 'index.js'), 'utf8'), '// compiled')
+    for (const [file, content] of Object.entries(assets)) {
+      assert.equal(fs.readFileSync(path.join(destination, layout, file), 'utf8'), content)
+    }
+  }
+})

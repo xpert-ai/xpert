@@ -50,7 +50,10 @@ import { ArtifactPresentationRegistry } from '@xpert-ai/plugin-sdk'
 import { ArtifactPresentationService } from './presentation/artifact-presentation.service'
 import { ArtifactPresentationController } from './presentation/artifact-presentation.controller'
 import { ArtifactTokenSharesService } from './token-shares/artifact-token-shares.service'
-import { ArtifactTokenSharesController, ArtifactTokenViewController } from './token-shares/artifact-token-shares.controller'
+import {
+    ArtifactTokenSharesController,
+    ArtifactTokenViewController
+} from './token-shares/artifact-token-shares.controller'
 
 @Module({
     imports: [

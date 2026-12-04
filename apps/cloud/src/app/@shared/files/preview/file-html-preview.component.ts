@@ -266,8 +266,6 @@ function normalizeReferencePath(value?: string | null) {
   return (value ?? '').trim().replace(/\\/g, '/') || null
 }
 
-
-
 function buildHtmlInspectorPreviewContent(content: string, token: string) {
   const script = createHtmlInspectorScript(token)
   const scriptTag = `<script>${script}</script>`

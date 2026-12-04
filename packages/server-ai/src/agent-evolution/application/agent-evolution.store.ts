@@ -436,10 +436,11 @@ export class AgentEvolutionStore {
         return new EvolutionRuntimeStore(this.dataSource).saveRuntimeObservation(...args)
     }
 
-    async saveJob(tenant: EvolutionTenantScope, job: EvolutionJob) {
-        const existing = await this.jobRepository.findOne({ where: { ...tenantWhere(tenant), jobId: job.jobId } })
-        const saved = await this.jobRepository.save(
-            this.jobRepository.create({
+    async saveJob(tenant: EvolutionTenantScope, job: EvolutionJob, manager?: EntityManager) {
+        const repository = manager ? manager.getRepository(EvolutionJobEntity) : this.jobRepository
+        const existing = await repository.findOne({ where: { ...tenantWhere(tenant), jobId: job.jobId } })
+        const saved = await repository.save(
+            repository.create({
                 ...existing,
                 ...tenantValues(tenant),
                 jobId: job.jobId,

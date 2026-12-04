@@ -95,9 +95,11 @@ export class ArtifactTokenSharesService {
             operations,
             analytics,
             // Preserve existing grants for providers without a configuration revision.
-            bindingsHash: digestString(JSON.stringify(sourceVersions.length
-                ? { entries: analytics.entries, sourceVersions }
-                : analytics.entries))
+            bindingsHash: digestString(
+                JSON.stringify(
+                    sourceVersions.length ? { entries: analytics.entries, sourceVersions } : analytics.entries
+                )
+            )
         }
     }
 

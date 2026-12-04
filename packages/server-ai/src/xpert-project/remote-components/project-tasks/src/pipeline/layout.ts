@@ -31,6 +31,7 @@ export const isControlNode = (kind: PipelineNode['projection']['kind']) =>
     kind === 'fork' || kind === 'join' || kind === 'router' || kind === 'terminal'
 
 type LayoutGraph = {
+    responsibilities?: PipelineGraph['responsibilities']
     definition: Pick<PipelineGraph['definition'], 'lanes' | 'stages'>
     nodes: Array<{ projection: Pick<PipelineNode['projection'], 'key' | 'title' | 'kind' | 'laneKey' | 'stageKey'> }>
     edges: Array<Pick<PipelineGraph['edges'][number], 'from' | 'to' | 'label'>>
@@ -77,13 +78,40 @@ function presentationLanes(graph: LayoutGraph, lanes: LayoutGraph['definition'][
     )
 }
 
+/** Keep identity text readable while fitting the actual scaled lane geometry. */
+export function readablePipelineLayout(graph: LayoutGraph, laneFilter: string, scale: number) {
+    const identityScale = Math.min(1, scale)
+    return pipelineLayout(graph, laneFilter, laneWidth / identityScale, (scale < 0.75 ? 152 : 220) / identityScale)
+}
+
+export function fitReadablePipeline(graph: LayoutGraph, laneFilter: string, width: number, height: number) {
+    let low = 0.1,
+        high = 1
+    // Row identity heights have a readability floor. If the viewport is smaller,
+    // retain the minimum zoom and let the viewport scroll instead of shrinking text.
+    for (let step = 0; step < 12; step++) {
+        const scale = (low + high) / 2
+        const layout = readablePipelineLayout(graph, laneFilter, scale)
+        if (layout.width * scale <= width && layout.height * scale <= height) low = scale
+        else high = scale
+    }
+    return low
+}
+
 /** Business stages group columns; dependencies, not names, order sequential steps within each stage. */
-export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
+export function pipelineLayout(
+    graph: LayoutGraph,
+    laneFilter: string,
+    identityWidth = laneWidth,
+    minimumRowHeight = 0
+) {
     const lanes = [...graph.definition.lanes].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
     // Resolve against the full graph before filtering, so controls never jump to another role.
     // In the overview, human gates sit beside the work they review. Role filtering
     // still uses declared ownership, so the human lane remains independently inspectable.
-    const displayLanes = presentationLanes(graph, lanes, !laneFilter)
+    // Typed responsibilities retain their declared lane, including human-only lanes.
+    // Legacy graphs keep the compact overview with inline human gates.
+    const displayLanes = presentationLanes(graph, lanes, !laneFilter && !graph.responsibilities)
     const relocatedHumanRows = new Set(
         lanes
             .filter((lane) => {
@@ -96,7 +124,7 @@ export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
             })
             .map((lane) => lane.key)
     )
-    let x = laneWidth
+    let x = identityWidth
     const stages = [...graph.definition.stages]
         .sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
         .map((stage) => {
@@ -195,7 +223,7 @@ export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
                 })
             })
         }
-        const height = count * (nodeHeight + nodeGap) + topPadding
+        const height = Math.max(minimumRowHeight, count * (nodeHeight + nodeGap) + topPadding)
         rows.push({ key: lane.key, label: lane.label, y, height })
         y += height
     }
@@ -225,7 +253,7 @@ export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
         // Raised labels may span the cards below: their reserved row band has no card obstacles.
         const width = Math.max(
             24,
-            Math.min(240, (route.labelX - laneWidth - 8) * 2, (layout.width - route.labelX - 8) * 2)
+            Math.min(240, (route.labelX - identityWidth - 8) * 2, (layout.width - route.labelX - 8) * 2)
         )
         tracks.push({ edge, row, width, height: edgeLabelLines(edge.label, width).length * 12 + 12 })
     }

@@ -1,0 +1,8 @@
+{
+  "name": "@xpert-ai/plugin-skill-engineering",
+  "version": "0.1.0",
+  "artifactNamespace": "skill_engineering",
+  "sandboxActions": ["./sandbox-actions/evaluate/action.json"],
+  "level": "system",
+  "assets": { "screenshots": ["./assets/skill-engineering-cover.svg"] }
+}

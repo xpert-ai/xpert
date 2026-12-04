@@ -123,7 +123,11 @@ export class AnalyticsRuntimeService implements AnalyticsRuntimeApi {
 			if (!provider.authorizeTokenSharing) throw analyticsError('ANALYTICS_CAPABILITY_UNAVAILABLE')
 			const authorization = await provider.authorizeTokenSharing(parsed.data.binding, context)
 			if (!authorization) return
-			if (typeof authorization.sourceVersion !== 'string' || !authorization.sourceVersion || authorization.sourceVersion.length > 1024)
+			if (
+				typeof authorization.sourceVersion !== 'string' ||
+				!authorization.sourceVersion ||
+				authorization.sourceVersion.length > 1024
+			)
 				throw analyticsError('ANALYTICS_INVALID_REQUEST')
 			return { sourceVersion: authorization.sourceVersion }
 		})

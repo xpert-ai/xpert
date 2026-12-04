@@ -448,6 +448,68 @@ test('disconnects retired suite roles while retaining their historical Assistant
   )
 })
 
+test('installs a standalone Assistant and rejects dangling or malformed role declarations', async (t) => {
+  const f = await fixture(t, { existing: false })
+  f.profile.roles = []
+  f.profile.orchestrator.externalRoleKeys = []
+  fs.writeFileSync(f.profilePath, JSON.stringify(f.profile))
+  const result = await run(f.args)
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(f.published, ['main'])
+  assert.equal(f.teams.size, 1)
+  const receipt = JSON.parse(fs.readFileSync(f.manifest, 'utf8'))
+  assert.equal(receipt.readyForTesting, true)
+  assert.deepEqual(receipt.roles, [])
+  assert.equal(receipt.orchestrator.requiredExternalConnections, 0)
+  for (const [roles, externalRoleKeys, error] of [
+    [[], ['writer'], /unknown role key/],
+    [null, [], /profile.roles must be an array/],
+    [[], null, /externalRoleKeys must be an array/]
+  ]) {
+    f.profile.roles = roles
+    f.profile.orchestrator.externalRoleKeys = externalRoleKeys
+    fs.writeFileSync(f.profilePath, JSON.stringify(f.profile))
+    const invalid = await run([...f.args, '--dry-run'])
+    assert.notEqual(invalid.code, 0)
+    assert.match(invalid.output, error)
+  }
+})
+
+test('merges a suite into its existing main Assistant and preserves retired history on resume', async (t) => {
+  const f = await fixture(t)
+  assert.equal((await run([...f.args, '--refresh'])).code, 0)
+  const previousMain = structuredClone(f.teams.get('main'))
+  const historicalRoles = [...f.teams.values()]
+    .filter((team) => team.id !== 'main')
+    .map((team) => structuredClone(team))
+  f.profile.roles = []
+  f.profile.orchestrator.externalRoleKeys = []
+  fs.writeFileSync(f.profilePath, JSON.stringify(f.profile))
+  const manifest = f.manifest + '.single'
+  const result = await run([...f.args, '--refresh', '--installation-file', f.manifest, '--manifest-file', manifest])
+  assert.equal(result.code, 0, result.output)
+  const main = f.teams.get('main')
+  assert.equal(main.id, previousMain.id)
+  assert.equal(main.environmentId, previousMain.environmentId)
+  assert.deepEqual(main.copilotModel, previousMain.copilotModel)
+  assert.equal(
+    main.graph.nodes.some((node) => node.type === 'xpert'),
+    false
+  )
+  assert.equal(main.graph.connections.length, 0)
+  assert.deepEqual(
+    [...f.teams.values()].filter((team) => team.id !== 'main'),
+    historicalRoles
+  )
+  const receipt = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  assert.deepEqual(receipt.retiredIds.sort(), ['commercial', 'figures', 'writer'])
+  assert.equal(receipt.readyForTesting, true)
+  const published = [...f.published]
+  const resumed = await run([...f.args, '--resume', '--manifest-file', manifest])
+  assert.equal(resumed.code, 0, resumed.output)
+  assert.deepEqual(f.published, published)
+})
+
 test('rejects a recovery scope mismatch without rewriting its receipt', async (t) => {
   const f = await fixture(t)
   f.fail((item) => item.path === '/api/xpert/figures/publish')

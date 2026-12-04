@@ -71,6 +71,7 @@ import {
     mergeTemplateDescriptorDependencies,
     resolveRecommendedTemplates,
     resolveTemplateApplication,
+    toPluginTemplateSummary,
     toXpertTemplate
 } from './utils/template-catalog'
 import {
@@ -219,7 +220,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         if (id.startsWith('agent-plugin/')) {
             ;[template] = await this.commands.execute(new AgentPluginTemplatesCommand(id, language, true))
         } else {
-            template = await this.getPluginCatalogEntry(id, language)
+            ;[template] = await this.getPluginCatalogEntries([id], language)
             if (!template) {
                 const data = await this.readTemplatesFile()
                 template = findTemplateDescriptorById(data, id, language) ?? undefined
@@ -624,13 +625,21 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
 
     private async getPluginTemplates(
         language: LanguagesEnum,
-        query?: TXpertTemplateQuery
+        query?: TXpertTemplateQuery,
+        keysByPlugin?: ReadonlyMap<string, Set<string>>,
+        includeApplication = true
     ): Promise<TXpertTemplateDescriptor[]> {
         const plugins = this.getEffectivePluginRecords()
         const templates = await Promise.all(
             plugins.map(async (plugin) => {
                 try {
-                    return await this.readPluginTemplates(plugin, language, query)
+                    const keys = keysByPlugin?.get(
+                        normalizePluginPackageName(
+                            plugin.packageName ?? plugin.name ?? plugin.instance?.meta?.name ?? ''
+                        )
+                    )
+                    if (keysByPlugin && !keys) return []
+                    return await this.readPluginTemplates(plugin, language, query, keys, includeApplication)
                 } catch (error) {
                     this.#logger.warn(
                         `Skipping xpert templates from plugin '${plugin.name}': ${getErrorMessage(error)}`
@@ -666,26 +675,27 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         return this.toPluginTemplateDescriptor(plugin, contribution, language)
     }
 
-    private async getPluginCatalogEntry(id: string, language: LanguagesEnum) {
-        const separator = id.indexOf(':')
-        if (separator < 0) return null
-        const pluginName = id.slice(0, separator)
-        const key = id.slice(separator + 1)
-        const plugin = this.getEffectivePluginRecords().find(
-            (record) => normalizePluginPackageName(record.packageName ?? record.name) === pluginName
-        )
-        const source = plugin?.instance?.templates
-        if (!source) return null
-        try {
-            const contributions = Array.isArray(source) ? source : await source.listTemplates(plugin.ctx)
-            const contribution = contributions?.find((item) => (item.key ?? item.id)?.trim() === key)
-            return contribution
-                ? this.toPluginTemplateDescriptor(plugin, contribution, language, isTemplateCatalogProvider(source))
-                : null
-        } catch (error) {
-            this.#logger.warn(`Skipping xpert templates from plugin '${plugin.name}': ${getErrorMessage(error)}`)
-            return null
+    async getPluginSummaries(ids: string[], language: LanguagesEnum) {
+        const entries = await this.getPluginCatalogEntries(ids, language)
+        return entries.map(toPluginTemplateSummary)
+    }
+
+    private async getPluginCatalogEntries(ids: string[], language: LanguagesEnum) {
+        const orderedIds = [...new Set(ids)]
+        const keysByPlugin = new Map<string, Set<string>>()
+        for (const id of orderedIds) {
+            const separator = id.indexOf(':')
+            if (separator < 1) continue
+            const name = id.slice(0, separator)
+            const keys = keysByPlugin.get(name) ?? new Set<string>()
+            keys.add(id.slice(separator + 1))
+            keysByPlugin.set(name, keys)
         }
+
+        if (!keysByPlugin.size) return []
+        const templates = await this.getPluginTemplates(language, undefined, keysByPlugin, false)
+        const entries = new Map(templates.map((template) => [template.id, template]))
+        return orderedIds.flatMap((id) => entries.get(id) ?? [])
     }
 
     /** Selects the newest plugin record visible in the current request scope. */
@@ -722,7 +732,9 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
     private async readPluginTemplates(
         plugin: LoadedPluginRecord,
         language: LanguagesEnum,
-        query?: TXpertTemplateQuery
+        query?: TXpertTemplateQuery,
+        remainingKeys?: Set<string>,
+        includeApplication = true
     ): Promise<TXpertTemplateDescriptor[]> {
         const source = plugin.instance?.templates
         if (!source) {
@@ -735,26 +747,46 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
               ? await source.listTemplates(plugin.ctx)
               : []
 
-        return (contributions ?? [])
-            .map((contribution) =>
-                this.toPluginTemplateDescriptor(plugin, contribution, language, isTemplateCatalogProvider(source))
-            )
-            .filter((template): template is TXpertTemplateDescriptor => !!template)
-            .filter((template) => matchesTemplateQuery(template, query))
+        const summaryOnly = isTemplateCatalogProvider(source)
+        const templates: TXpertTemplateDescriptor[] = []
+        for (const contribution of contributions ?? []) {
+            let key = ''
+            try {
+                key = (contribution.key ?? contribution.id)?.trim() ?? ''
+                if (remainingKeys && !remainingKeys.has(key)) continue
+                const template = this.toPluginTemplateDescriptor(
+                    plugin,
+                    contribution,
+                    language,
+                    summaryOnly,
+                    includeApplication
+                )
+                if (!matchesTemplateQuery(template, query)) continue
+                templates.push(template)
+                remainingKeys?.delete(key)
+                if (remainingKeys?.size === 0) break
+            } catch (error) {
+                this.#logger.warn(`Skipping template '${key}' from plugin '${plugin.name}': ${getErrorMessage(error)}`)
+            }
+        }
+        return templates
     }
 
     private toPluginTemplateDescriptor(
         plugin: LoadedPluginRecord,
         contribution: XpertTemplateContribution,
         language: LanguagesEnum,
-        summaryOnly = false
+        summaryOnly = false,
+        includeApplication = true
     ): TXpertTemplateDescriptor {
         return describePluginTemplate(
             plugin,
             contribution,
             language,
             summaryOnly,
-            resolveTemplateApplication(plugin, contribution.key?.trim() || contribution.id?.trim())
+            includeApplication
+                ? resolveTemplateApplication(plugin, contribution.key?.trim() || contribution.id?.trim())
+                : undefined
         )
     }
 

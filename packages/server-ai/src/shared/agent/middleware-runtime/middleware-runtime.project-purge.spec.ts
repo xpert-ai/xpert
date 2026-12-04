@@ -18,7 +18,8 @@ it('inherits project provisioning registered after the Agent facade is construct
         { createScopedApi: () => ({}) },
         platform,
         { createScopedApi: () => ({}) },
-        { forView: () => undefined }
+        { forView: () => undefined },
+        { forTurn: () => undefined }
     ]) as AgentMiddlewareRuntimeService
     platform.register(ConnectorRuntimeFactoryCapability, {
         createScopedApi: () => ({ getConnector: jest.fn() }),

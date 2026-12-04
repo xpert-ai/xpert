@@ -6,6 +6,14 @@ import type {
   EvolutionTargetDescriptor
 } from '@xpert-ai/contracts'
 
+export function combinesApprovalAndPublication(change: EvolutionChange | undefined) {
+  return (
+    change?.strategy.definition.publication.mode === 'version_write' &&
+    !change.presentationUnavailable &&
+    change.presentation?.publication?.approvalAction !== 'separate'
+  )
+}
+
 export function selectedReplayEvaluation(
   runs: EvaluationRun[],
   assessment: EvolutionChangeEvaluation | undefined,

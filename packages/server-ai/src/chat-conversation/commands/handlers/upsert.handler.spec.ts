@@ -4,6 +4,8 @@ import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/server-core'
 import { ConversationInitializerRegistry } from '../../conversation-initializer.registry'
 
+jest.mock('../../conversation.service', () => ({ ChatConversationService: class {} }))
+
 describe('ChatConversationUpsertHandler', () => {
     let tenantIdSpy: jest.SpyInstance
     let organizationIdSpy: jest.SpyInstance

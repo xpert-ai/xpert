@@ -238,6 +238,12 @@ export class SandboxCopyTreeHandler implements ICommandHandler<SandboxCopyTreeCo
     }
 
     private async copyTreeToLocalPath(localPath: string, targetPath: string, overwrite: boolean): Promise<void> {
+        // Project skills may already be mounted at their final path; never delete the source itself.
+        const existingTarget = await fs.promises.realpath(targetPath).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== 'ENOENT') throw error
+            return null
+        })
+        if (existingTarget && existingTarget === (await fs.promises.realpath(localPath))) return
         await fs.promises.mkdir(path.dirname(targetPath), { recursive: true })
         if (overwrite) {
             await fs.promises.rm(targetPath, { recursive: true, force: true })

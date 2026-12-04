@@ -14,10 +14,15 @@ import { XpertSyncTemplateCommand } from '../../xpert/commands/sync-template.com
 import { XpertPublishCommand } from '../../xpert/commands/publish.command'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { TemplateInstallationLocks } from '../template-installation/template-installation-locks'
-import { applicationSuiteAssistants, validateApplicationSuite } from '../application-suite/plugin-application-suite'
+import {
+    applicationSuiteAssistants,
+    assertApplicationAssistantIdentity,
+    validateApplicationSuite
+} from '../application-suite/plugin-application-suite'
 import { ApplicationUpdateInput, ApplicationRelease } from './application-update.schema'
 import { executeSuite, SuiteProfile, SuiteInstallation } from './engine/run.cjs'
 import { ApplicationInstallOptions } from '../application/application-install-options'
+import { applicationAssistantWorkspace } from '../application/application-assistant-workspace'
 
 @Injectable()
 export class ApplicationUpdateService {
@@ -83,6 +88,48 @@ export class ApplicationUpdateService {
 
             const suite = application.config.assistantSuite
             if (suite) validateApplicationSuite(suite, application.assistantTemplateKey)
+            // The caller explicitly selects existing standalone instances. Capture their
+            // actual workspace after authorization; never move them or infer ownership by name.
+            for (const binding of input.standaloneBindings ?? []) {
+                if (input.resume) this.conflict('ApplicationUpdateStale')
+                const definition = suite?.standaloneAssistants?.find(({ key }) => key === binding.key)
+                if (!definition) this.conflict('ApplicationUpdateUnavailable')
+                const key = `role:${definition.key}`
+                if (row.resourceRefs?.[key] && row.resourceRefs[key] !== binding.xpertId)
+                    this.conflict('ApplicationUpdateStale')
+                if (
+                    binding.xpertId === row.xpertId ||
+                    Object.entries(row.resourceRefs ?? {}).some(
+                        ([ref, id]) => ref.startsWith('role:') && ref !== key && id === binding.xpertId
+                    )
+                )
+                    this.conflict('ApplicationUpdateStale')
+                await this.xperts.assertCanAuthorById(binding.xpertId)
+                const assistant = await this.xperts.getTeam(binding.xpertId, {
+                    relations: ['agent'],
+                    order: {},
+                    where: {},
+                    withDeleted: false
+                })
+                if (
+                    assistant.tenantId !== row.tenantId ||
+                    assistant.organizationId !== row.organizationId ||
+                    !assistant.workspaceId ||
+                    assistant.latest === false
+                )
+                    this.conflict('ApplicationUpdateStale')
+                assertApplicationAssistantIdentity(
+                    assistant,
+                    application.pluginName,
+                    definition.templateKey,
+                    definition.primaryAgentKey
+                )
+                row.resourceRefs = {
+                    ...row.resourceRefs,
+                    [key]: assistant.id,
+                    [`workspace:${key}`]: assistant.workspaceId
+                }
+            }
             const profile: SuiteProfile = {
                 schemaVersion: 'xpert-assistant-suite@1',
                 key: suite?.version ?? application.id,
@@ -109,7 +156,18 @@ export class ApplicationUpdateService {
                 roles: profile.roles.map((role) => {
                     const id = row.resourceRefs?.[`role:${role.key}`]
                     if (!id) this.conflict('ApplicationUpdateUnavailable')
-                    return { key: role.key, templateKey: role.templateKey, id }
+                    const workspaceId = applicationAssistantWorkspace(row, id)
+                    if (
+                        workspaceId !== row.workspaceId &&
+                        !suite?.standaloneAssistants?.some(({ key }) => key === role.key)
+                    )
+                        this.conflict('ApplicationUpdateStale')
+                    return {
+                        key: role.key,
+                        templateKey: role.templateKey,
+                        id,
+                        workspaceId
+                    }
                 }),
                 orchestrator: { key: '@main', templateKey: application.assistantTemplateKey, id: row.xpertId }
             }
@@ -119,7 +177,12 @@ export class ApplicationUpdateService {
                 const retired = await this.load(id, row)
                 const source = retired.options?.templateSource
                 if (source?.pluginName !== application.pluginName) this.conflict('ApplicationUpdateStale')
-                targets.roles.push({ key, id, templateKey: source.templateKey })
+                targets.roles.push({
+                    key,
+                    id,
+                    templateKey: source.templateKey,
+                    workspaceId: applicationAssistantWorkspace(row, id)
+                })
             }
             if (!input.resume || !previous?.receipt) {
                 for (const target of [
@@ -152,7 +215,7 @@ export class ApplicationUpdateService {
                     organizationId: row.organizationId,
                     status: Not('initializing')
                 },
-                { updateRelease: release }
+                { updateRelease: release, resourceRefs: row.resourceRefs }
             )
             if (claimed.affected !== 1) this.conflict('ApplicationUpdateBusy')
             const language = RequestContext.getLanguageCode()?.startsWith('zh')
@@ -258,7 +321,7 @@ export class ApplicationUpdateService {
             withDeleted: false
         })
         if (
-            team.workspaceId !== installation.workspaceId ||
+            team.workspaceId !== applicationAssistantWorkspace(installation, id) ||
             team.tenantId !== installation.tenantId ||
             team.organizationId !== installation.organizationId ||
             team.latest === false

@@ -235,6 +235,47 @@ describe('XpertWorkspaceAccessService', () => {
         })
     })
 
+    it('allows an organization viewer to read a shared default workspace without explicit membership', async () => {
+        jest.spyOn(RequestContext, 'hasPermission').mockImplementation(
+            (permission) => permission === AIPermissionsEnum.XPERT_VIEW || permission === AIPermissionsEnum.CHAT_VIEW
+        )
+        const workspace = Object.assign(new XpertWorkspace(), {
+            id: 'workspace-default',
+            tenantId: 'tenant-1',
+            organizationId: 'org-1',
+            ownerId: 'owner-1',
+            settings: { access: { visibility: 'organization-shared' }, system: { kind: 'org-default' } },
+            members: []
+        })
+
+        await expect(service.getCapabilities(workspace)).resolves.toEqual({
+            canRead: true,
+            canRun: true,
+            canWrite: false,
+            canManage: false
+        })
+    })
+
+    it.each([
+        { tenantId: 'tenant-1', organizationId: 'other-org' },
+        { tenantId: 'other-tenant', organizationId: 'org-1' }
+    ])('denies shared default workspace access outside scope %j', async (scope) => {
+        const workspace = Object.assign(new XpertWorkspace(), {
+            id: 'workspace-default',
+            ...scope,
+            ownerId: 'owner-1',
+            settings: { access: { visibility: 'organization-shared' }, system: { kind: 'org-default' } },
+            members: []
+        })
+
+        await expect(service.getCapabilities(workspace)).resolves.toEqual({
+            canRead: false,
+            canRun: false,
+            canWrite: false,
+            canManage: false
+        })
+    })
+
     it('allows workspace managers to manage organization-shared App workspaces', async () => {
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
         ;(RequestContext.currentUser as jest.Mock).mockReturnValue({

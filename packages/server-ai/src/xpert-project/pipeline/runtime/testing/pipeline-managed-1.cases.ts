@@ -395,7 +395,7 @@ export function registerManagedCases1(fixture: ReturnType<typeof managedPipeline
         expect(fixture.nativeStart).not.toHaveBeenCalled()
         expect(
             await fixture.db.getRepository(ProjectPipelineOperationEntity).findOneByOrFail({ id: operation.id })
-        ).toMatchObject({ state: 'unknown' })
+        ).toMatchObject({ state: 'failed', dispatchStartedAt: null })
     })
     it('resolves a lost dispatch response by inspection with no replay and resolves its attention', async () => {
         await fixture.launch()

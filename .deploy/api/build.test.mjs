@@ -31,8 +31,13 @@ test('build runner preserves compiler failures and writes a fresh failure report
   mkdirSync(join(root, '.nx/api-build'), { recursive: true })
   writeFileSync(join(root, '.nx/api-build/tasks.json'), JSON.stringify([{ ph: 'X', args: { target: {} } }]))
   writeFileSync(join(root, '.nx/api-build/webpack.json'), '{}')
-  writeFileSync(join(root, 'node_modules/nx/bin/nx.js'), 'process.exit(7)')
+  writeFileSync(
+    join(root, 'node_modules/nx/bin/nx.js'),
+    "require('node:fs').writeFileSync('build-args.json', JSON.stringify(process.argv.slice(2))); process.exit(7)"
+  )
   assert.equal(await build(root), 7)
+  const args = JSON.parse(readFileSync(join(root, 'build-args.json')))
+  assert.ok(args[args.indexOf('-p') + 1].split(',').includes('skill-engineering'))
   const summary = JSON.parse(readFileSync(join(root, '.nx/api-build/summary.json')))
   assert.equal(summary.exitCode, 7)
   assert.deepEqual(summary.tasks, [])

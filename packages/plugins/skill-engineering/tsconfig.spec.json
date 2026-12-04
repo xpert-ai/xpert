@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "types": ["node", "jest"],
+    "baseUrl": "../../..",
+    "paths": {
+      "@xpert-ai/contracts": ["packages/contracts/dist/index.d.ts"],
+      "@xpert-ai/plugin-sdk": ["packages/plugin-sdk/dist/index.d.ts"]
+    },
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*.ts"]
+}

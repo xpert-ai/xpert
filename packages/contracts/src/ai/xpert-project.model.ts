@@ -1,4 +1,5 @@
 import type { AgentInvocationStatus } from './agent-runtime.model'
+import type { SkillVersionBinding } from './skill-governance.model'
 import type {
   ProjectTaskDecision,
   ProjectTaskReviewSubject,
@@ -60,7 +61,7 @@ export type TXpertProjectMemberSummary = {
   joinedAt?: Date
 }
 export type TXpertProjectInstructions = { content: string }
-export type TXpertProjectSkillSource = 'repository' | 'upload' | 'legacy'
+export type TXpertProjectSkillSource = 'repository' | 'upload' | 'legacy' | 'managed'
 export type TXpertProjectSkillSummary = {
   id: string
   name: string
@@ -70,6 +71,7 @@ export type TXpertProjectSkillSummary = {
   skillIndexId?: string
   description?: string
   version?: string
+  managedVersion?: SkillVersionBinding
 }
 export type TXpertProjectSkills = { items: TXpertProjectSkillSummary[]; total: number }
 export type TXpertProjectSkillFile = { path: string; content: string }

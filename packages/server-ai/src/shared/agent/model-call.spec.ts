@@ -60,6 +60,112 @@ describe('prepareModelCall', () => {
     beforeAll(async () => {
         await i18next.init({ lng: 'en', resources: {} })
     })
+    it('rejects missing required calls even when a static default response is configured', async () => {
+        const fixture = createModel()
+        const prepared = await prepareModelCall(
+            { model: fixture.model, tools: [second], messages, toolChoice: 'required' },
+            {
+                registeredTools,
+                agent: {
+                    options: { errorHandling: { type: 'defaultValue', defaultValue: { content: 'fake success' } } }
+                }
+            }
+        )
+        await expect(prepared.model.invoke(messages)).rejects.toThrow('required tool call')
+    })
+    it('accepts a real required tool call but rejects a different named call', async () => {
+        const fixture = createModel()
+        fixture.invoke.mockResolvedValue(
+            new AIMessage({ content: '', tool_calls: [{ id: 'id', name: 'second', args: {} }] })
+        )
+        const prepared = await prepareModelCall(
+            { model: fixture.model, tools: [first, second], messages, toolChoice: 'required' },
+            { registeredTools, agent: {} }
+        )
+        expect((await prepared.model.invoke(messages)).tool_calls).toHaveLength(1)
+        const named = await prepareModelCall(
+            {
+                model: fixture.model,
+                tools: [first, second],
+                messages,
+                toolChoice: { type: 'function', function: { name: 'first' } }
+            },
+            { registeredTools, agent: {} }
+        )
+        await expect(named.model.invoke(messages)).rejects.toThrow('required tool call')
+    })
+    it.each(['required', 'named'] as const)('accepts native function definitions for %s tool calls', async (choice) => {
+        const fixture = createModel()
+        const nativeTool = {
+            type: 'function',
+            function: {
+                name: 'native_tool',
+                description: 'Native function tool',
+                parameters: { type: 'object', properties: {} }
+            }
+        } as const
+        const response = new AIMessage({
+            content: '',
+            tool_calls: [{ id: 'native-call', name: nativeTool.function.name, args: {} }]
+        })
+        fixture.invoke.mockResolvedValue(response)
+        const prepared = await prepareModelCall(
+            {
+                model: fixture.model,
+                tools: [nativeTool],
+                messages,
+                toolChoice:
+                    choice === 'required'
+                        ? 'required'
+                        : { type: 'function', function: { name: nativeTool.function.name } }
+            },
+            { registeredTools: [nativeTool], agent: {} }
+        )
+        await expect(prepared.model.invoke(messages)).resolves.toEqual(response)
+    })
+    it.each([undefined, false, true])(
+        'preserves caller visibility metadata internal=%s for required calls',
+        async (internal) => {
+            const fixture = createModel()
+            fixture.invoke.mockResolvedValue(
+                new AIMessage({ content: 'Checking now', tool_calls: [{ id: 'call', name: 'second', args: {} }] })
+            )
+            const prepared = await prepareModelCall(
+                { model: fixture.model, tools: [second], messages, toolChoice: 'required' },
+                { registeredTools, agent: {} }
+            )
+            const metadata = { source: 'caller', ...(internal === undefined ? {} : { internal }) }
+            const result = await prepared.model.invoke(messages, { metadata })
+            expect(result.content).toBe('Checking now')
+            expect(fixture.invoke.mock.calls[0][1].metadata).toMatchObject(metadata)
+            if (internal === undefined) expect(fixture.invoke.mock.calls[0][1].metadata).not.toHaveProperty('internal')
+            expect(metadata).toEqual({ source: 'caller', ...(internal === undefined ? {} : { internal }) })
+        }
+    )
+    it.each(['unselected', 'malformed', 'mixed'] as const)(
+        'rejects a required response with %s tool calls',
+        async (scenario) => {
+            const fixture = createModel()
+            fixture.invoke.mockResolvedValue(
+                new AIMessage({
+                    content: '',
+                    tool_calls:
+                        scenario === 'malformed'
+                            ? []
+                            : [{ id: 'call', name: scenario === 'unselected' ? 'first' : 'second', args: {} }],
+                    invalid_tool_calls:
+                        scenario === 'unselected'
+                            ? []
+                            : [{ id: 'invalid', name: 'second', args: '{', error: 'Invalid JSON' }]
+                })
+            )
+            const prepared = await prepareModelCall(
+                { model: fixture.model, tools: [second], messages, toolChoice: 'required' },
+                { registeredTools, agent: {} }
+            )
+            await expect(prepared.model.invoke(messages)).rejects.toThrow('required tool call')
+        }
+    )
     it('binds the final selection once and passes invocation config to the selected model', async () => {
         const fixture = createModel()
         const prepared = await prepareModelCall(
@@ -210,6 +316,9 @@ describe('prepareModelCall', () => {
         const primary = createModel(false)
         const fallback = createModel(true)
         primary.invoke.mockRejectedValue(new Error('primary unavailable'))
+        fallback.invoke.mockResolvedValue(
+            new AIMessage({ content: '', tool_calls: [{ id: 'call', name: 'second', args: {} }] })
+        )
         const input = [
             new HumanMessage({ content: [{ type: 'image_url', image_url: 'https://example.com/image.png' }] })
         ]

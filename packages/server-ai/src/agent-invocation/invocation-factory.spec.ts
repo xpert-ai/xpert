@@ -25,7 +25,7 @@ import {
 import { Repository } from 'typeorm'
 import { AgentInvocationFactoryService } from './invocation-factory.service'
 import { AgentInvocationEntity, AgentRuntimeBindingEntity } from './invocation.entity'
-import { AgentInvocationRuntime } from './invocation-runtime'
+import { AgentInvocationRuntime, invocationError } from './invocation-runtime'
 import { MemoryInvocationStore } from './invocation-test-store'
 import { AgentInvocationsController } from './invocations.controller'
 import { AgentRuntimeBindingsController } from './runtime-bindings.controller'
@@ -229,6 +229,43 @@ describe('Agent invocation factory and controller boundaries', () => {
         expect(describe).toHaveBeenCalledWith(f.binding.target)
         expect(f.managed.resolve).toHaveBeenCalledWith(scope, { provider: 'remote', reference: 'profile' })
         expect(f.projects.assertEdit).toHaveBeenCalled()
+        expect(f.provider.start).not.toHaveBeenCalled()
+    })
+
+    it('lists current runtimes when a retained binding references an unavailable deployment', async () => {
+        const f = fixture()
+        const scope: AgentInvocationScope = {
+            tenantId: 'tenant',
+            organizationId: 'org',
+            userId: 'user',
+            workspaceId: 'workspace',
+            projectId: 'project',
+            conversationId: 'conversation',
+            callerXpertId: 'assistant',
+            parentExecutionId: 'parent',
+            callerAgentKey: 'leader'
+        }
+        const retiredId = '00000000-0000-4000-8000-000000000011'
+        const retired = { ...f.binding, target: { ...f.binding.target, bindingId: retiredId, revision: 'retired' } }
+        f.managed.list.mockResolvedValue([])
+        f.repository.find.mockResolvedValue([
+            { ...retired, id: retiredId, title: 'Retired runtime' },
+            { ...f.binding, id: bindingId, title: 'Remote runtime' }
+        ])
+        f.repository.findOneBy.mockImplementation(async ({ id } = { id: bindingId }) =>
+            id === retiredId ? retired : f.binding
+        )
+        f.managed.assertEnabled.mockImplementation(async (_scope, binding) => {
+            if (binding.target.revision === 'retired') throw invocationError('ProviderUnavailable')
+        })
+        await expect(f.factory.listProjectBindings(scope)).resolves.toEqual([
+            { bindingId, title: 'Remote runtime', provider: 'remote', revision: '1' }
+        ])
+        await expect(f.factory.createCapturedApi(scope).resolve(retiredId)).rejects.toMatchObject({
+            code: 'ProviderUnavailable'
+        })
+        f.managed.assertEnabled.mockRejectedValue(new Error('unexpected authorization failure'))
+        await expect(f.factory.listProjectBindings(scope)).rejects.toThrow('unexpected authorization failure')
         expect(f.provider.start).not.toHaveBeenCalled()
     })
 

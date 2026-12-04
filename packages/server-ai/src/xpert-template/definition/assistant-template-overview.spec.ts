@@ -86,13 +86,12 @@ const template: TXpertTemplate = {
 }
 
 describe('Assistant template overview', () => {
-    it('projects all four sections from the Assistant definition without runtime or raw configuration data', () => {
+    it('projects portable sections without memory seeds, runtime or raw configuration data', () => {
         const result = describeAssistantTemplate(template)
         expect(result).toMatchObject({
             title: 'Office',
             publisher: 'Author',
             instructions: 'Prepare a draft.',
-            memories: [{ title: 'Default output?', content: 'Draft' }, { title: 'Structured knowledge' }],
             skills: [{ pluginName: '@test/office', componentKey: 'setup' }],
             files: { scope: 'user', paths: ['office.md'] },
             onboarding: { preferences: ['timezone'] },
@@ -101,8 +100,9 @@ describe('Assistant template overview', () => {
             operationPolicy: { default: 'approve', rules: [{ decision: 'deny' }] }
         })
         expect(JSON.stringify(result)).not.toMatch(
-            /never-expose|private-file-body|internal-secondary-instructions|export_data/
+            /never-expose|private-file-body|internal-secondary-instructions|export_data|Default output\?|Structured knowledge/
         )
+        expect(result).not.toHaveProperty('memories')
         expect(template.export_data).toBe(stringify(graph))
     })
     it('supports legacy templates with no manifest and empty capability sections', () => {
@@ -115,11 +115,11 @@ describe('Assistant template overview', () => {
         expect(result).toMatchObject({
             publisher: 'Office publisher',
             instructions: '',
-            memories: [],
             skills: [],
             routines: [],
             integrations: []
         })
+        expect(result).not.toHaveProperty('memories')
     })
     it('preserves conflicting metadata validation instead of describing a different definition from installation', () => {
         expect(() =>

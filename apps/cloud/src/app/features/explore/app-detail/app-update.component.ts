@@ -8,56 +8,84 @@ import {
   PluginMarketplaceAppAssistantSuite
 } from '@xpert-ai/contracts'
 import { PluginApplicationService, getErrorMessage } from '@cloud/app/@core'
-import { ZardButtonComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardButtonComponent, ZardIconComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 
 /** The server owns execution and receipts; leaving this page does not cancel a release. */
 @Component({
   selector: 'xp-application-update',
   standalone: true,
-  imports: [TranslateModule, ZardButtonComponent, XpI18nPipe],
+  imports: [TranslateModule, ZardButtonComponent, ZardIconComponent, XpI18nPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block min-w-0' },
   template: `
-    <div class="mt-5 space-y-3">
-      <button z-button zType="outline" type="button" [zDisabled]="busy() || loading()" (click)="update()">
-        {{
-          (progress() && progress().status !== 'completed'
-            ? 'XP.Explore.Application.Update.Resume'
-            : 'XP.Explore.Application.Update.Action'
-          ) | translate
-        }}
-      </button>
-      <p class="max-w-2xl text-sm text-muted-foreground">
-        {{ 'XP.Explore.Application.Update.Description' | translate }}
-      </p>
+    <div class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+        <button
+          z-button
+          zType="outline"
+          zSize="lg"
+          type="button"
+          [zDisabled]="busy() || loading()"
+          [title]="'XP.Explore.Application.Update.Description' | translate"
+          (click)="update()"
+        >
+          {{
+            (progress() && progress().status !== 'completed'
+              ? 'XP.Explore.Application.Update.Resume'
+              : 'XP.Explore.Application.Update.Action'
+            ) | translate
+          }}
+        </button>
+        <ng-content />
+      </div>
       @if (progress(); as release) {
-        <div class="max-w-2xl space-y-2" aria-live="polite" role="status">
-          <p class="text-sm">
-            {{ 'XP.Explore.Application.Update.' + release.status | translate }} · {{ release.completed }} /
-            {{ release.total }}
-          </p>
-          @if (release.errorCode) {
-            <p class="text-sm text-destructive">{{ 'XP.Explore.Application.Update.FailureHint' | translate }}</p>
-          }
-          <progress
-            class="h-2 w-full accent-primary"
-            [value]="release.completed"
-            [max]="release.total || 1"
-            [attr.aria-label]="'XP.Explore.Application.Update.Progress' | translate"
-          ></progress>
-          <ul class="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
-            @for (entry of release.entries; track entry.key) {
-              <li>
-                {{
-                  entry.key === '@main'
-                    ? ('XP.Explore.Application.Update.Main' | translate)
-                    : (roleTitle(entry.key) | i18n)
-                }}
-                ·
-                {{ 'XP.Explore.Application.Update.' + entry.stage | translate }}
-              </li>
+        <details class="group text-sm" [open]="release.status !== 'completed' || busy()">
+          <summary
+            class="flex min-h-9 w-fit cursor-pointer list-none items-center gap-2 rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:ml-auto [&::-webkit-details-marker]:hidden"
+          >
+            @if (release.status === 'completed' && !busy()) {
+              <z-icon zType="check" zSize="sm" class="text-primary" aria-hidden="true" />
             }
-          </ul>
-        </div>
+            <span aria-live="polite" role="status">
+              {{ 'XP.Explore.Application.Update.' + (busy() ? 'running' : release.status) | translate }} ·
+              {{ release.completed }} / {{ release.total }}
+            </span>
+            <z-icon
+              zType="chevron-down"
+              zSize="sm"
+              class="transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+          <div class="space-y-2 pt-2">
+            <p class="text-muted-foreground">{{ 'XP.Explore.Application.Update.Description' | translate }}</p>
+            @if (busy() || release.status === 'running') {
+              <progress
+                class="h-2 w-full accent-primary"
+                [value]="release.completed"
+                [max]="release.total || 1"
+                [attr.aria-label]="'XP.Explore.Application.Update.Progress' | translate"
+              ></progress>
+            }
+            <ul class="grid gap-1 text-muted-foreground sm:grid-cols-2">
+              @for (entry of release.entries; track entry.key) {
+                <li>
+                  {{
+                    entry.key === '@main'
+                      ? ('XP.Explore.Application.Update.Main' | translate)
+                      : (roleTitle(entry.key) | i18n)
+                  }}
+                  · {{ 'XP.Explore.Application.Update.' + entry.stage | translate }}
+                </li>
+              }
+            </ul>
+          </div>
+        </details>
+        @if (release.errorCode) {
+          <p role="alert" class="text-sm text-destructive">
+            {{ 'XP.Explore.Application.Update.FailureHint' | translate }}
+          </p>
+        }
       }
       @if (error()) {
         <p role="alert" class="text-sm text-destructive">{{ error() }}</p>

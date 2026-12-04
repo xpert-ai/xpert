@@ -248,7 +248,13 @@ export type UpdateArtifactLinkAccessInput = {
 }
 
 /** Bounded recipient discovery for Artifact sharing within its organization. */
-export type ArtifactShareRecipientsInput = { artifactId: string; search?: string; userIds?: string[]; offset?: number; limit?: number }
+export type ArtifactShareRecipientsInput = {
+  artifactId: string
+  search?: string
+  userIds?: string[]
+  offset?: number
+  limit?: number
+}
 export type ArtifactShareRecipient = { userId: string; name: string; email: string }
 export type ArtifactShareRecipientsResult = { items: ArtifactShareRecipient[]; nextOffset: number | null }
 

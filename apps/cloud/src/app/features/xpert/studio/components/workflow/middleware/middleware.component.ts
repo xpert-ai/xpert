@@ -8,7 +8,12 @@ import { IconComponent } from '@cloud/app/@shared/avatar'
 import { isEqual } from 'lodash-es'
 import { NgxJsonViewerModule } from 'ngx-json-viewer'
 import { NgxFloatUiModule, NgxFloatUiTriggers } from 'ngx-float-ui'
-import { injectXpertAgentAPI, IWFNMiddleware, XpertAgentExecutionStatusEnum } from 'apps/cloud/src/app/@core'
+import {
+  injectXpertAgentAPI,
+  IWFNMiddleware,
+  TAgentMiddlewareTool,
+  XpertAgentExecutionStatusEnum
+} from 'apps/cloud/src/app/@core'
 import { WorkflowBaseNodeComponent } from '../workflow-base.component'
 import { XpertExecutionService } from '../../../services/execution.service'
 import { map } from 'rxjs/operators'
@@ -93,7 +98,7 @@ export class XpertWorkflowNodeMiddlewareComponent extends WorkflowBaseNodeCompon
       this.toolMessages()
         ?.map((_) => _.data)
         .filter((e) => e.toolset === provider) ?? []
-    const toolMap = new Map<string, { name: string; description?: string; schema?: unknown; executions: any[] }>()
+    const toolMap = new Map<string, TAgentMiddlewareTool & { executions: any[] }>()
 
     tools.forEach((tool) => {
       toolMap.set(tool.name, {

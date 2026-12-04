@@ -73,6 +73,8 @@ export type SkillPromptMetadata = {
     packagePath?: string
     /** Namespaced relative path used inside the shared runtime skills directory. */
     runtimePath?: string
+    /** Current adopted files already live under the Project workarea at this relative path. */
+    projectPath?: string
     runtimeSource?: TRuntimeSkillSource['type']
     repositoryId?: string
     workspaceId: string

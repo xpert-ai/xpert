@@ -20,8 +20,8 @@ jest.mock('@xpert-ai/server-core', () => jest.requireActual('../../../../server/
 jest.mock('@xpert-ai/plugin-sdk', () => ({
     ...jest.requireActual('@xpert-ai/plugin-sdk'),
     RequestContext: {
-        currentTenantId: () => 'tenant',
         isTenantScope: () => false,
+        currentTenantId: () => 'tenant',
         hasRole: () => false,
         getOrganizationId: () => 'organization',
         getLanguageCode: () => 'en-US'
@@ -816,6 +816,7 @@ function createHandler(options?: {
         capabilities as unknown as AssistantCapabilityService,
         {
             prepare: jest.fn(async (template) => ({
+                baseline: undefined,
                 manifest: template.manifest,
                 normalized: template.manifest ? normalizeAssistantTemplate(template) : undefined,
                 readiness: { legacy: true, canInstall: true, checks: [], dependencies: [] },

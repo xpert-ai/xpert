@@ -44,8 +44,8 @@ export function readSuiteProfile(file) {
   }
   assertText(profile.key, 'profile.key')
   assertText(profile.plugin?.name, 'profile.plugin.name')
-  if (!Array.isArray(profile.roles) || !profile.roles.length) {
-    throw new LocalPluginCliError('profile.roles must contain at least one role Assistant.')
+  if (!Array.isArray(profile.roles)) {
+    throw new LocalPluginCliError('profile.roles must be an array; use [] for a standalone Assistant.')
   }
   const roleKeys = new Set()
   for (const role of profile.roles) {
@@ -56,8 +56,8 @@ export function readSuiteProfile(file) {
   validateAssistantDefinition(profile.orchestrator, 'orchestrator')
   if (roleKeys.has(profile.orchestrator.key))
     throw new LocalPluginCliError('The orchestrator key must differ from every role key.')
-  if (!Array.isArray(profile.orchestrator.externalRoleKeys) || !profile.orchestrator.externalRoleKeys.length) {
-    throw new LocalPluginCliError('orchestrator.externalRoleKeys must contain at least one role key.')
+  if (!Array.isArray(profile.orchestrator.externalRoleKeys)) {
+    throw new LocalPluginCliError('orchestrator.externalRoleKeys must be an array; use [] when no roles are connected.')
   }
   for (const definition of [...profile.roles, profile.orchestrator]) {
     if (definition.externalRoleKeys !== undefined && !Array.isArray(definition.externalRoleKeys))

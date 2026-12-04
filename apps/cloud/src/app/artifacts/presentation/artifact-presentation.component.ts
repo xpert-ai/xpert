@@ -162,8 +162,8 @@ export class ArtifactPresentationComponent {
         : this.tokenAccess()
           ? this.api.readToken(slug, this.accessToken())
           : this.snapshot()
-          ? this.api.readSnapshot(slug)
-          : this.api.read(slug)
+            ? this.api.readSnapshot(slug)
+            : this.api.read(slug)
       const presentation = await firstValueFrom(request.pipe(takeUntil(this.cancelled)))
       if (sequence !== this.sequence) return
       this.presentation = presentation
@@ -209,7 +209,9 @@ export class ArtifactPresentationComponent {
         const current = await firstValueFrom(
           (this.library()
             ? this.api.readLibraryPresentation(this.activeSlug)
-            : this.tokenAccess() ? this.api.readToken(this.activeSlug, this.accessToken()) : this.api.readSnapshot(this.activeSlug)
+            : this.tokenAccess()
+              ? this.api.readToken(this.activeSlug, this.accessToken())
+              : this.api.readSnapshot(this.activeSlug)
           ).pipe(takeUntil(this.cancelled))
         )
         if (sequence !== this.sequence) return
@@ -266,8 +268,12 @@ export class ArtifactPresentationComponent {
     try {
       const input = { target: presentation.target, operation: message.actionKey, input: message.input }
       const data = await firstValueFrom(
-        (this.tokenAccess() ? this.api.queryToken(this.activeSlug, this.accessToken(), input)
-          : (this.library() ? this.api.queryLibrary.bind(this.api) : this.api.query.bind(this.api))(this.activeSlug, input)
+        (this.tokenAccess()
+          ? this.api.queryToken(this.activeSlug, this.accessToken(), input)
+          : (this.library() ? this.api.queryLibrary.bind(this.api) : this.api.query.bind(this.api))(
+              this.activeSlug,
+              input
+            )
         ).pipe(takeUntil(this.cancelled))
       )
       send({ type: 'actionResult', requestId: message.requestId, result: { success: true, data } })
@@ -279,7 +285,9 @@ export class ArtifactPresentationComponent {
         const current = await firstValueFrom(
           (this.library()
             ? this.api.readLibraryPresentation(this.activeSlug)
-            : this.tokenAccess() ? this.api.readToken(this.activeSlug, this.accessToken()) : this.api.read(this.activeSlug)
+            : this.tokenAccess()
+              ? this.api.readToken(this.activeSlug, this.accessToken())
+              : this.api.read(this.activeSlug)
           ).pipe(takeUntil(this.cancelled))
         )
         if (instanceId !== this.instanceId) return
@@ -287,7 +295,8 @@ export class ArtifactPresentationComponent {
           current.target.artifactId !== presentation.target.artifactId ||
           current.target.versionId !== presentation.target.versionId ||
           !current.operations.includes(message.actionKey)
-        ) throw new Error('Artifact presentation changed')
+        )
+          throw new Error('Artifact presentation changed')
         send({ type: 'error', requestId: message.requestId, message: 'ARTIFACT_READ_OPERATION_FAILED' })
       } catch {
         if (instanceId === this.instanceId) {

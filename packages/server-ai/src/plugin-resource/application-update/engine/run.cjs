@@ -19,7 +19,9 @@ async function executeSuite(context) {
     const save = () => context.save(receipt)
     const load = async (id, definition) => {
         const result = await ports.load(id)
-        if (result.id !== id || result.workspaceId !== workspaceId || result.latest === false)
+        const target = context.installation?.roles?.find((role) => role.id === id)
+        const expectedWorkspace = target?.workspaceId ?? workspaceId
+        if (result.id !== id || result.workspaceId !== expectedWorkspace || result.latest === false)
             throw new SuiteReleaseError('Assistant identity/workspace does not match the release target.')
         assertAssistantIdentity(result, profile, definition)
         return result

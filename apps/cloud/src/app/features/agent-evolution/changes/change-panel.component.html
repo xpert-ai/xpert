@@ -55,6 +55,11 @@
     } @else if (change().presentationUnavailable || detail().failed) {
       <p class="text-xs text-text-secondary">{{ 'XP.AgentEvolution.WorkbenchUnavailable' | translate }}</p>
     }
+    @if (change().presentation?.publication?.guidance; as guidance) {
+      <p class="text-sm text-text-secondary">{{ text(guidance) }}</p>
+    } @else if (directPublication() && !combinedPublication()) {
+      <p class="text-sm text-text-secondary">{{ 'XP.AgentEvolution.Approval.SeparateHint' | translate }}</p>
+    }
     @if (canReview()) {
       @if (combinedPublication()) {
         <p class="text-sm text-text-secondary">{{ 'XP.AgentEvolution.ApproveAndPublishHint' | translate }}</p>
@@ -81,13 +86,15 @@
       </div>
     }
     @if (canPublish()) {
-      @if (combinedPublication()) {
+      @if (directPublication()) {
         <p class="text-sm text-text-secondary">{{ 'XP.AgentEvolution.ContinuePublicationHint' | translate }}</p>
       }
       <button z-button [zLoading]="busy()" [zDisabled]="busy()" (click)="publish()">
         {{
-          (combinedPublication() ? 'XP.AgentEvolution.ContinuePublication' : 'XP.AgentEvolution.ConfirmPublication')
-            | translate
+          (directPublication() && (combinedPublication() || change().status === 'publishing')
+            ? 'XP.AgentEvolution.ContinuePublication'
+            : 'XP.AgentEvolution.ConfirmPublication'
+          ) | translate
         }}
       </button>
     }

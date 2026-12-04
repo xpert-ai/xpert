@@ -192,7 +192,15 @@ async function mountCatalog(t, handler, onUse = async () => {}) {
             items.map((item) => e('option', { key: item.id, value: item.id }, item.name))
           )
       },
-      './catalog/ModelCascader': { ModelCascader: () => null },
+      './catalog/ModelCascader': {
+        ModelCascader: ({ id, label, models, value, onChange, disabled }) =>
+          e(
+            'select',
+            { id, 'aria-label': label, value, disabled, onChange: (event) => onChange(event.target.value) },
+            e('option', { value: '' }, 'Select a model'),
+            models.map((model) => e('option', { key: model.id, value: model.id }, model.label))
+          )
+      },
       './catalog/TemplateRequirements': { TemplateRequirements: () => null },
       './PluginInstallDialog': { PluginInstallDialog: () => null }
     }
@@ -477,6 +485,56 @@ test('app tool selection blocks installation, survives refresh and submits only 
     JSON.parse(JSON.stringify(view.calls.find((call) => call.method === 'initializeApplication').input.toolsets)),
     [{ key: 'images', toolsetId: 'chosen' }]
   )
+})
+
+test('App primary model requires a choice, prefills the default, and preserves selection after initialization failure', async (t) => {
+  let defaultPrimaryModelId = ''
+  const view = await mountCatalog(t, (method, input) => {
+    if (method === 'applicationSetup')
+      return {
+        application: app,
+        canInitialize: true,
+        reason: '',
+        requirePrimary: true,
+        primaryModels: [
+          { id: 'provider/first', label: 'First' },
+          { id: 'provider/default', label: 'Default' },
+          { id: 'provider/selected', label: 'Selected' }
+        ],
+        defaultPrimaryModelId,
+        defaultEmbeddingModelId: '',
+        defaultVisionModelId: '',
+        embeddingModels: [],
+        visionModels: [],
+        requireEmbedding: false,
+        requireVision: false,
+        toolsetRequirements: []
+      }
+    if (method === 'initializeApplication') throw new Error('The selected primary model is no longer available.')
+    return defaultResult(method, input)
+  })
+  await view.click('Apps')
+  await view.click('Meetings')
+  const submit = () => document.querySelector('button[type="submit"]')
+  const selector = () => document.getElementById('primary-model')
+  assert.equal(selector().value, '')
+  assert.equal(submit().disabled, true)
+  defaultPrimaryModelId = 'provider/default'
+  await view.click('Refresh settings')
+  assert.equal(selector().value, 'provider/default')
+  assert.equal(submit().disabled, false)
+  await React.act(async () => {
+    selector().value = 'provider/selected'
+    selector().dispatchEvent(new view.dom.window.Event('change', { bubbles: true }))
+  })
+  await view.click('Install & use')
+  assert.equal(
+    view.calls.find((call) => call.method === 'initializeApplication').input.primaryModelId,
+    'provider/selected'
+  )
+  assert.ok(document.querySelector('form').textContent.includes('The selected primary model is no longer available.'))
+  assert.equal(selector().value, 'provider/selected')
+  assert.equal(submit().disabled, false)
 })
 
 test('native tool configuration requires an enabled tool and refreshes the saved app binding', async (t) => {

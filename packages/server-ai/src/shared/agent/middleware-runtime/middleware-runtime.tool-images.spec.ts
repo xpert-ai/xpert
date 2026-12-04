@@ -33,7 +33,8 @@ function fixture() {
         { createScopedApi: () => ({}) },
         platform,
         { createScopedApi: () => ({}) },
-        { forView: () => undefined }
+        { forView: () => undefined },
+        { forTurn: () => undefined }
     ]) as AgentMiddlewareRuntimeService
     return { runtime, files, artifacts }
 }

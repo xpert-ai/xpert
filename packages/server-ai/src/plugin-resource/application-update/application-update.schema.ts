@@ -4,9 +4,27 @@ import { applicationDetailQuerySchema } from '../application/application-scope.s
 export const applicationUpdateSchema = applicationDetailQuerySchema
     .extend({
         operationId: z.string().uuid(),
-        resume: z.boolean().default(false)
+        resume: z.boolean().default(false),
+        standaloneBindings: z
+            .array(
+                z
+                    .object({
+                        key: z.string().regex(/^[a-z][a-z0-9_-]*$/),
+                        xpertId: z.string().uuid()
+                    })
+                    .strict()
+            )
+            .max(20)
+            .optional()
     })
     .strict()
+    .refine(
+        (input) =>
+            !input.standaloneBindings ||
+            (!input.resume &&
+                new Set(input.standaloneBindings.map(({ key }) => key)).size === input.standaloneBindings.length),
+        'Bindings must be unique and supplied only when starting an update'
+    )
 export type ApplicationUpdateInput = z.output<typeof applicationUpdateSchema>
 
 const target = z.object({

@@ -1,3 +1,5 @@
+import { SkillSnapshotStoreModule } from '../skill-package/governance/snapshot-store.module'
+import { ProjectManagedSkillStore } from './services/project-managed-skill.store'
 import { ProjectConfigurationProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { ProjectMoveAdmissionHandler } from './services/project-move-admission'
 import { ProjectMoveActions } from './conversation-project-widget-actions'
@@ -82,6 +84,7 @@ import { XpertProjectSprint } from './entities/project-sprint.entity'
 import { XpertProjectSwimlane } from './entities/project-swimlane.entity'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { CommandHandlers } from './commands/handlers'
+import { QueryHandlers } from './queries/handlers'
 import {
     XpertProjectActivityService,
     XpertProjectAssetService,
@@ -187,6 +190,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
 
 @Module({
     imports: [
+        SkillSnapshotStoreModule,
         ActionNotificationModule,
         ProjectReviewModule,
         ArtifactsModule,
@@ -259,6 +263,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         ProjectTaskGraphController
     ],
     providers: [
+        ProjectManagedSkillStore,
         ProjectConfigurationService,
         ProjectConfigurationProviderRegistry,
         ProjectPipelineModelBudgetManagementService,
@@ -373,6 +378,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         XpertProjectFeatureGuard,
         XpertProjectOwnerGuard,
         XpertProjectPermissionGuard,
+        ...QueryHandlers,
         ...CommandHandlers
     ],
     exports: [

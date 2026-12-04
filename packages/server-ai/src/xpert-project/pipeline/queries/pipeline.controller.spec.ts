@@ -1,3 +1,4 @@
+import { ConfigureProjectPipelineParticipantCommand } from '../../commands/index'
 import { Test } from '@nestjs/testing'
 import { ForbiddenException, type INestApplication } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
@@ -8,7 +9,7 @@ import { XpertProjectAccessService } from '../../services/project-access.service
 import { ProjectPipelineController } from './pipeline.controller'
 import { ProjectPipelineQueryService } from './pipeline-query.service'
 import { ProjectPipelineWorkspaceService } from './pipeline-workspace.service'
-import { QueryBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ProjectPipelineWorkbenchQuery } from './pipeline-workbench-navigation.query'
 
 describe('pipeline history HTTP boundary', () => {
@@ -20,6 +21,7 @@ describe('pipeline history HTTP boundary', () => {
     const query = { graph: jest.fn(), rounds: jest.fn() }
     const workspaces = { entry: jest.fn() }
     const queries = { execute: jest.fn() }
+    const commands = { execute: jest.fn() }
     let app: INestApplication, url: string
     beforeAll(async () => {
         const module = await Test.createTestingModule({
@@ -28,6 +30,7 @@ describe('pipeline history HTTP boundary', () => {
                 { provide: ProjectPipelineQueryService, useValue: query },
                 { provide: ProjectPipelineWorkspaceService, useValue: workspaces },
                 { provide: QueryBus, useValue: queries },
+                { provide: CommandBus, useValue: commands },
                 { provide: XpertProjectAccessService, useValue: access }
             ]
         }).compile()
@@ -56,6 +59,44 @@ describe('pipeline history HTTP boundary', () => {
     afterAll(async () => app?.close())
     const get = (suffix: string) => fetch(`${url}/project/pipelines/${instanceId}/${suffix}`)
     const nodeFocus = `node-workbench?roundId=${roundId}&pipelineNodeId=${nodeId}`
+    const responsibility = () => ({
+        instanceId,
+        roundId,
+        key: 'review',
+        expectedRevision: 'revision',
+        requestId: randomUUID(),
+        mode: 'inherit' as const,
+        userIds: [],
+        reason: 'Restore inherited reviewers'
+    })
+    const configure = (input: object) =>
+        fetch(`${url}/project/pipelines/participants`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(input)
+        })
+    it('validates responsibility updates and binds the authenticated actor and Project', async () => {
+        commands.execute.mockResolvedValue({ accepted: true })
+        const input = responsibility()
+        expect((await configure(input)).status).toBe(200)
+        expect(commands.execute).toHaveBeenCalledWith(
+            new ConfigureProjectPipelineParticipantCommand({ projectId: 'project', actor }, input)
+        )
+    })
+    it.each([
+        { userIds: ['invalid'] },
+        { reason: '' },
+        { mode: 'inherit', userIds: [randomUUID()] },
+        { actorId: 'injected' },
+        { scope: 'another-project' }
+    ])('rejects malformed or injected responsibility fields: %s', async (fields) => {
+        expect((await configure({ ...responsibility(), ...fields })).status).toBe(400)
+        expect(commands.execute).not.toHaveBeenCalled()
+    })
+    it('preserves an authorization failure from the responsibility service', async () => {
+        commands.execute.mockRejectedValueOnce(new ForbiddenException())
+        expect((await configure(responsibility())).status).toBe(403)
+    })
     it('resolves Workbench navigation through a typed query with authenticated scope', async () => {
         queries.execute.mockResolvedValue({ assistant: { id: 'bound' } })
         const response = await fetch(

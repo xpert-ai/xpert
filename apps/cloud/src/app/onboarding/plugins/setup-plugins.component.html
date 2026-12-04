@@ -39,15 +39,22 @@
     </div>
   } @else if (progress(); as state) {
     <div aria-live="polite" class="flex flex-col gap-3">
-      <p>{{ 'XP.Onboarding.PluginPhase_' + state.phase | translate }} · {{ processed() }} / {{ state.items.length }}</p>
-      <z-progress-bar
-        [progress]="progressPercent()"
-        role="progressbar"
-        [attr.aria-label]="'XP.Onboarding.PluginPhase_' + state.phase | translate"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        [attr.aria-valuenow]="progressPercent()"
-      />
+      <p>
+        {{ 'XP.Onboarding.PluginPhase_' + state.phase | translate }}
+        @if (state.items.length) {
+          · {{ processed() }} / {{ state.items.length }}
+        }
+      </p>
+      @if (state.items.length) {
+        <z-progress-bar
+          [progress]="progressPercent()"
+          role="progressbar"
+          [attr.aria-label]="'XP.Onboarding.PluginPhase_' + state.phase | translate"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="progressPercent()"
+        />
+      }
       @if (state.defaultAgentPlugins; as defaults) {
         <p>{{ 'XP.AgentPlugins.DefaultImportPhase_' + defaults.status | translate }}</p>
         @if (defaults.error) {

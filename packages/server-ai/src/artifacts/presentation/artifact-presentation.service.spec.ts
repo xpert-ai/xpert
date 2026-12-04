@@ -180,9 +180,14 @@ describe('Authenticated Artifact presentations', () => {
         f.link.accessMode = 'custom_principals'
         expect((await f.run(() => f.service.read('selected-people'))).readOnly).toBe(true)
         await f.run(() => f.service.query('selected-people', { target: f.target, operation: 'dataset', input: {} }))
-        expect(f.seen.every(context => context.actor.userId === 'viewer')).toBe(true)
-        f.query.mockImplementationOnce(async () => { f.deny(); return { result: 42 } })
-        await expect(f.run(() => f.service.query('selected-people', { target: f.target, operation: 'dataset', input: {} }))).rejects.toBeInstanceOf(ForbiddenException)
+        expect(f.seen.every((context) => context.actor.userId === 'viewer')).toBe(true)
+        f.query.mockImplementationOnce(async () => {
+            f.deny()
+            return { result: 42 }
+        })
+        await expect(
+            f.run(() => f.service.query('selected-people', { target: f.target, operation: 'dataset', input: {} }))
+        ).rejects.toBeInstanceOf(ForbiddenException)
     })
     it.each(['save', 'publish', 'revoke-share', 'arbitrary-sql'])(
         'rejects undeclared operation %s',

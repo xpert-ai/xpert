@@ -149,13 +149,17 @@ describe('workspace assistant availability', () => {
         }
     )
 
-    it('allows members to read availability while binding management retains its edit requirement', () => {
+    it('allows personal binding access while system management retains its edit requirement', () => {
         const reflector = new Reflector()
         const required = (handler: Function) =>
             reflector.getAllAndOverride<string[]>(PERMISSIONS_METADATA, [handler, AssistantBindingController])
         expect(required(AssistantBindingController.prototype.getWorkspaceAvailability)).toContain(
             AIPermissionsEnum.CHAT_VIEW
         )
-        expect(required(AssistantBindingController.prototype.upsertBinding)).toEqual([AIPermissionsEnum.XPERT_EDIT])
+        expect(required(AssistantBindingController.prototype.upsertBinding)).toContain(AIPermissionsEnum.CHAT_VIEW)
+        expect(required(AssistantBindingController.prototype.getScopedBindings)).toEqual([AIPermissionsEnum.XPERT_EDIT])
+        expect(required(AssistantBindingController.prototype.getEffectiveBinding)).toEqual([
+            AIPermissionsEnum.XPERT_EDIT
+        ])
     })
 })
