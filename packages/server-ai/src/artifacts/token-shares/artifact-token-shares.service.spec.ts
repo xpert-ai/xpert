@@ -21,7 +21,7 @@ import { digestString, normalizeAccessInput } from '../artifact-utils'
 
 jest.mock('i18next', () => ({ t: (key: string) => key }))
 
-async function fixture() {
+async function fixture(allowDownloads?: boolean) {
     const actor = { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() }
     const artifact = Object.assign(new Artifact(), {
         id: randomUUID(),
@@ -87,7 +87,10 @@ async function fixture() {
         }
     })
     const source = {
-        definition: { presentation: { mode: 'authenticated' }, tokenSharing: { queryOperations: ['query'] } },
+        definition: {
+            presentation: { mode: 'authenticated', allowDownloads },
+            tokenSharing: { queryOperations: ['query'] }
+        },
         analytics: { resolveBindings: async () => [{ binding }] }
     }
     const restore = jest.fn(async (command: ResolveExecutionIdentityCommand) => {
@@ -177,6 +180,35 @@ async function fixture() {
 }
 
 describe('Durable Artifact token query boundaries', () => {
+    it.each([true, false, undefined])(
+        'applies the registered download policy %s to token presentations',
+        async (policy) => {
+            const f = await fixture(policy)
+            f.provider.read.mockImplementation(async () => ({ title: 'Sales', allowDownloads: true }))
+
+            const result = await f.service.read(f.link.slug, f.token)
+
+            expect(result.allowDownloads).toBe(policy === true)
+            expect(result.data).toEqual({ title: 'Sales', allowDownloads: true })
+            expect(f.link.allowDownload).toBe(false)
+            expect(result.operations).toEqual(['query'])
+        }
+    )
+    it('rechecks the download policy when an existing token is used again', async () => {
+        const f = await fixture(true)
+        await expect(f.service.read(f.link.slug, f.token)).resolves.toMatchObject({ allowDownloads: true })
+
+        f.source.definition.presentation.allowDownloads = false
+
+        await expect(f.service.read(f.link.slug, f.token)).resolves.toMatchObject({ allowDownloads: false })
+    })
+    it('does not grant raw artifact downloads when generated downloads are enabled', async () => {
+        const f = await fixture(true)
+        f.link.allowDownload = true
+
+        await expect(f.service.read(f.link.slug, f.token)).rejects.toThrow()
+        expect(f.provider.read).not.toHaveBeenCalled()
+    })
     it.each(['before', 'during'])('rejects a connection configuration change %s query execution', async (when) => {
         const f = await fixture()
         f.sourceAuthorization.mockResolvedValue({ sourceVersion: 'connection-v1' })

@@ -73,7 +73,7 @@ export class ArtifactTokenSharesService {
             version: resolved.version,
             content: resolved.buffer
         }
-        const { provider } = resolveArtifactPresentation(this.presentations, this.types, context)
+        const { provider, presentation } = resolveArtifactPresentation(this.presentations, this.types, context)
         const operations = definition.tokenSharing.queryOperations.filter((operation) =>
             provider.operations.includes(operation)
         )
@@ -92,6 +92,7 @@ export class ArtifactTokenSharesService {
             resolved,
             context,
             provider,
+            presentation,
             operations,
             analytics,
             // Preserve existing grants for providers without a configuration revision.
@@ -336,6 +337,7 @@ export class ArtifactTokenSharesService {
             title: allowed.resolved.version.title ?? allowed.resolved.artifact.title ?? '',
             versionNumber: allowed.resolved.version.versionNumber,
             readOnly: true,
+            allowDownloads: allowed.presentation.allowDownloads === true,
             entry: await allowed.provider.getEntry(),
             data: await allowed.provider.read(allowed.context),
             operations: allowed.operations,
