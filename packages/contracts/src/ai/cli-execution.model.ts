@@ -10,6 +10,37 @@ export type ComputerCliConnection = { mode: 'platform'; revision: number } | { m
 /** Persistent preference; auto is resolved once for each new execution, never mid-run. */
 export type ComputerCliConnectionPreference = { mode: 'auto' | 'platform' | 'native'; revision: number }
 export type ComputerCliAuthentication = 'authenticated' | 'configured' | 'authentication_required' | 'unknown'
+
+/** A bounded user action requested by a CLI; excludes credentials and raw process output. */
+export type CliUserInteraction =
+  /** A one-time code must be confirmed at the provider's verification address. */
+  | { kind: 'device_code'; code: string; verificationUrl: string }
+  /** Authorization must be completed at the provider's supplied address. */
+  | { kind: 'authorization_url'; url: string }
+
+/** Owner-visible result of a single interactive login, independent of the account's current authentication. */
+export type ComputerCliLogin =
+  /** No terminal outcome is available yet. */
+  | { id: string; state: 'running'; interaction?: CliUserInteraction; expiresAt?: string }
+  /** The login command exited successfully. */
+  | { id: string; state: 'completed' }
+  /** The terminal ended without a command result. */
+  | { id: string; state: 'closed' }
+  /** Only the normalized cause and process exit code may be exposed outside the Computer. */
+  | { id: string; state: 'failed'; exitCode: number; reason: ComputerCliLoginFailure }
+
+export type ComputerCliLoginFailure =
+  /** Unclassified command failure. */
+  | 'cli'
+  /** The provider explicitly reported an unsupported region. */
+  | 'region'
+  /** The authorization request received an explicit forbidden response. */
+  | 'forbidden'
+  /** The login command reached its execution deadline. */
+  | 'timeout'
+  /** The command could not be launched. */
+  | 'launch'
+
 /** Process ownership is independent of the model payer and provider. */
 export type CliExecutionSourceContext = ExecutionSourceContext
 
@@ -37,6 +68,7 @@ export interface ComputerCliToolsView {
     nativeSupported?: boolean
     nativeAllowed?: boolean
     authentication?: ComputerCliAuthentication
+    login?: ComputerCliLogin
   }>
   /** Current launch defaults; existing sessions retain their own issuance snapshot. */
   launch?: {
