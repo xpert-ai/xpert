@@ -121,6 +121,24 @@ describe('Artifact presentation page boundary', () => {
     }
   )
 
+  it.each([true, false, undefined])(
+    'applies token presentation download policy %s to the frame',
+    async (allowDownloads) => {
+      readToken.mockReturnValueOnce(of({ ...presentation(), allowDownloads, data: { allowDownloads: true } }))
+      const fixture = TestBed.createComponent(ArtifactPresentationComponent)
+      fixture.componentRef.setInput('slug', 'token-dashboard')
+      fixture.componentRef.setInput('tokenAccess', true)
+      fixture.componentRef.setInput('accessToken', 'host-only-secret')
+
+      await settle(fixture)
+
+      expect(readToken).toHaveBeenCalledWith('token-dashboard', 'host-only-secret')
+      expect(fixture.nativeElement.querySelector('iframe').getAttribute('sandbox')).toBe(
+        allowDownloads === true ? 'allow-scripts allow-downloads' : 'allow-scripts'
+      )
+    }
+  )
+
   it('loads and queries an embedded artifact without the secure-context UUID API', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
     Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
