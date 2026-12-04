@@ -117,7 +117,8 @@ function batchEnd(path: string, edits: EditOperation[], start: number) {
 export async function groupedFileEdits(
   path: string,
   edits: EditOperation[],
-  execute: (command: string) => MaybePromise<ExecuteResponse>
+  execute: (command: string) => MaybePromise<ExecuteResponse>,
+  atomic = false
 ): Promise<MultiEditResult> {
   const results: EditResult[] = []
   while (results.length < (edits?.length ?? 0)) {
@@ -131,7 +132,7 @@ export async function groupedFileEdits(
       progress: { mode: 'sequential', appliedEdits: start, unconfirmedEdits: { from: start + 1, to: end } }
     })
 
-    const command = buildBatchEditCommand(path, edits.slice(start, end))
+    const command = buildBatchEditCommand(path, edits.slice(start, end), atomic)
     let response: ExecuteResponse
     try {
       response = await execute(command)

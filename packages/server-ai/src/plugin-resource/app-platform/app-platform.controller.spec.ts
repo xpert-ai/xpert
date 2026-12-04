@@ -45,7 +45,7 @@ describe('App platform HTTP boundary', () => {
     let origin: string
     let grants: AIPermissionsEnum[]
     const platform = { presentation: jest.fn(), ensureForCurrentUser: jest.fn(), storageForCurrentUser: jest.fn() }
-    const updates = { list: jest.fn(), adopt: jest.fn() }
+    const updates = { list: jest.fn(), adopt: jest.fn(), migrateEmbedding: jest.fn() }
     const getAuthenticatedUser = jest.fn()
     const token = sign({ id: userId }, secret, { expiresIn: '1h' })
 
@@ -150,6 +150,21 @@ describe('App platform HTTP boundary', () => {
         grants = [install]
         expect((await request(path, { body: path === 'retry' ? {} : undefined })).status).toBe(403)
         expect(platform.ensureForCurrentUser).not.toHaveBeenCalled()
+    })
+
+    it.each([{}, { deliveryId, expectedDigest, model: 'untrusted' }, { deliveryId: 'invalid', expectedDigest }])(
+        'validates migration input %j',
+        async (body) => {
+            grants = [install]
+            expect((await request('migrate-embedding', { body })).status).toBe(400)
+            expect(updates.migrateEmbedding).not.toHaveBeenCalled()
+        }
+    )
+    it('requires management permission for migration and passes only identifiers', async () => {
+        expect((await request('migrate-embedding', { body: { deliveryId, expectedDigest } })).status).toBe(403)
+        grants = [install]
+        expect((await request('migrate-embedding', { body: { deliveryId, expectedDigest } })).status).toBe(201)
+        expect(updates.migrateEmbedding).toHaveBeenCalledWith(deliveryId, expectedDigest)
     })
 
     it('denies management endpoints to application-only grants', async () => {

@@ -56,7 +56,12 @@ describe('NsjailRunnerClient', () => {
 
         await expect(client.getHealth()).resolves.toEqual({
             available: true,
-            capabilities: { projectContentReadOnly: false, appDataProtection: false, storageBudget: false },
+            capabilities: {
+                projectContentReadOnly: false,
+                appDataProtection: false,
+                storageBudget: false,
+                atomicWorkspaceFiles: false
+            },
             protocolVersion: null
         })
     })
@@ -65,7 +70,12 @@ describe('NsjailRunnerClient', () => {
         fetchSpy.mockResolvedValue(
             new Response(
                 JSON.stringify({
-                    capabilities: { projectContentReadOnly: true, appDataProtection: true, storageBudget: true },
+                    capabilities: {
+                        projectContentReadOnly: true,
+                        appDataProtection: true,
+                        storageBudget: true,
+                        atomicWorkspaceFiles: true
+                    },
                     protocolVersion: 4,
                     status: 'ok'
                 }),
@@ -78,9 +88,32 @@ describe('NsjailRunnerClient', () => {
 
         await expect(client.getHealth()).resolves.toEqual({
             available: true,
-            capabilities: { projectContentReadOnly: true, appDataProtection: true, storageBudget: true },
+            capabilities: {
+                projectContentReadOnly: true,
+                appDataProtection: true,
+                storageBudget: true,
+                atomicWorkspaceFiles: true
+            },
             protocolVersion: 4
         })
+    })
+
+    it.each(['json', 'stream'])('preserves the snapshot conflict code in a %s response', async (transport) => {
+        const failure = { error: 'Inspection interrupted', code: 'workspace_snapshot_unstable' }
+        const stream = transport === 'stream'
+        fetchSpy.mockResolvedValue(
+            new Response(
+                stream ? JSON.stringify({ ...failure, type: 'error', status: 409 }) + '\n' : JSON.stringify(failure),
+                {
+                    status: stream ? 200 : 409,
+                    headers: { 'content-type': stream ? 'application/x-ndjson' : 'application/json' }
+                }
+            )
+        )
+        const runtime = 'a'.repeat(32)
+        const execution = stream ? client.streamExecute(runtime, 'pwd', jest.fn()) : client.execute(runtime, 'pwd')
+        await expect(execution).rejects.toMatchObject({ status: 409, runnerMessage: failure.error, code: failure.code })
+        expect(fetchSpy).toHaveBeenCalledTimes(1)
     })
 
     it('maps execute options and validates the Runner result', async () => {

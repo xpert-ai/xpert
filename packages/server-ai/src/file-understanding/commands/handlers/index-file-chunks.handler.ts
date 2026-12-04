@@ -4,8 +4,12 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import { FileArtifactKind } from '../../domain/types'
 import { FileArtifact, FileAsset, FileChunk, FileCitationAnchor, FileEmbedding } from '../../entities'
-import { FileUnderstandingVectorService } from '../../file-understanding-vector.service'
+import {
+    FileUnderstandingVectorIndexError,
+    FileUnderstandingVectorService
+} from '../../file-understanding-vector.service'
 import { estimateTokenCount } from '../../parsers'
+import { FileAssetMutationLocks, type FileAssetMutationLease } from '../../file-asset-mutation-locks'
 import { IndexFileChunksCommand } from '../index-file-chunks.command'
 
 const DEFAULT_CHUNK_SIZE = 3600
@@ -36,13 +40,31 @@ export class IndexFileChunksHandler implements ICommandHandler<IndexFileChunksCo
         private readonly fileCitationAnchorRepository: Repository<FileCitationAnchor>,
         @InjectRepository(FileEmbedding)
         private readonly fileEmbeddingRepository: Repository<FileEmbedding>,
-        private readonly fileVectorService: FileUnderstandingVectorService
+        private readonly fileVectorService: FileUnderstandingVectorService,
+        private readonly mutations: FileAssetMutationLocks
     ) {}
 
     async execute(command: IndexFileChunksCommand) {
+        return this.mutations.run(command.fileAssetId, (lease) => this.index(command, lease), command.mutationLease)
+    }
+
+    private async index(command: IndexFileChunksCommand, lease: FileAssetMutationLease) {
         this.#logger.debug(`[FILE_VECTOR_DEBUG][index-handler:called] fileAssetId=${command.fileAssetId}`)
         const asset = await this.fileAssetRepository.findOneByOrFail({ id: command.fileAssetId })
+        if (command.mode === 'vectors-only') {
+            // Model migration preserves existing source and citation identities.
+            const chunks = await this.fileChunkRepository.find({
+                where: { fileAssetId: asset.id },
+                order: { orderNo: 'ASC' }
+            })
+            const indexed = await this.fileVectorService.indexChunks(asset, chunks, lease)
+            if (indexed.length !== chunks.length)
+                throw new FileUnderstandingVectorIndexError('Semantic index rebuild did not index every existing chunk')
+            return chunks
+        }
+        await lease.assertActive()
         await this.fileVectorService.deleteFileVectors(command.fileAssetId, asset)
+        await lease.assertActive()
         await this.fileCitationAnchorRepository.delete({ fileAssetId: command.fileAssetId })
         await this.fileEmbeddingRepository.delete({ fileAssetId: command.fileAssetId })
         await this.fileChunkRepository.delete({ fileAssetId: command.fileAssetId })
@@ -82,7 +104,7 @@ export class IndexFileChunksHandler implements ICommandHandler<IndexFileChunksCo
         this.#logger.debug(
             `[FILE_VECTOR_DEBUG][index-handler:chunks] fileAssetId=${command.fileAssetId} artifacts=${artifacts.length} chunks=${savedChunks.length}`
         )
-        await this.fileVectorService.indexChunks(asset, savedChunks)
+        await this.fileVectorService.indexChunks(asset, savedChunks, lease)
         return savedChunks
     }
 

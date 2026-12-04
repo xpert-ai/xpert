@@ -37,7 +37,9 @@ Workspace capabilities combine feature permission and resource ACL. Published As
 
 Initialization uses the plugin's `appConfig.assistantTemplateKey` and `assistantSuite`. Coordinators, External Assistants, and standalone Assistants are installed and published separately, then recorded in the same App's resource references. The business directory exposes these published entries rather than maintaining a second Assistant list. Bid currently has eight independent Assistants. Entry access does not grant authoring, draft, prompt, or model-configuration access.
 
-Account suspension, permission revocation, and expired trial access are rechecked for existing JWTs, ChatKit credentials, and subsequent execution. Expiry or exhausted credits stops new consumption while retaining authorized reads of existing outputs. Suspended accounts cannot continue authenticated access.
+Account suspension, permission revocation, and expired trial access are rechecked for existing JWTs, ChatKit credentials, and subsequent execution. Expiry or exhausted trial credits stops trial-funded consumption while retaining authorized reads of existing outputs. Suspended accounts cannot continue authenticated access.
+
+An account without an active tenant membership can still provision its managed Apps when the membership access service grants personal-points access. The beneficiary's current permissions and configured model allowlist are checked before each App is initialized or updated. Authorized adoption of the same tenant default plan's model policy accepts a positive personal balance without renewing membership, granting another trial allowance, or rewriting expired membership and period history.
 
 Provisioning and publication use a separate service account of type `COMMUNICATION`, which cannot log in manually. Its default `APPLICATION_PROVISIONER` role has four permissions: installation, workspace reading, authoring, and knowledge-base editing. It still requires active organization membership and resource ACLs. Revoked permissions remain revoked.
 
@@ -108,7 +110,9 @@ entitlements:
 | `bindings`                    | Explicit sharing, currently `knowledgebase`; the source must export the resource                                                           |
 | `entitlements.defaultPlanRef` | Trial-plan configuration for platform accounts                                                                                             |
 
-Environment `configurations` support `primary`, `embedding`, `vision`, `speechToText`, `auxiliaryModels`, and `tools`. Models reference provider and model names; auxiliary models also specify `modelType`. Tools reference provider and source-configuration names. Definitions contain no database primary keys, organization IDs, or secrets.
+Environment `configurations` support `primary`, `embedding`, `vision`, `agentVision`, `speechToText`, `auxiliaryModels`, and `tools`. Models reference provider and model names; auxiliary models also specify `modelType`. Tools reference provider and source-configuration names. Definitions contain no database primary keys, organization IDs, or secrets. Environment files may use `copilotId` to select an existing tenant or organization model connection; they do not contain credentials.
+
+`agentVision` selects the fallback for Agent turns that explicitly require image understanding. Text-only turns keep the primary model; image turns use the configured visual model when the primary model lacks vision. It is separate from `vision`, which binds knowledge-resource parsing. Adopting `agentVision` updates and publishes the existing Assistant suite without replacing knowledge resources. Connection access, capability checks, and usage accounting still apply. Use an explicit `copilotId` when selecting one provider connection; do not combine it with a legacy `role` selector. Template refresh preserves an installed fallback selection, including its disabled state, unless the operator explicitly adopts a platform model change.
 
 `plans` specify `trialDays`, `creditLimit`, `maxProjects`, `maxUploadBytes`, `maxStorageBytes`, `maxTemporaryBytes`, and `maxConcurrentRuns`. Credits are shared per account. Per-App monetary ceilings were removed; obsolete `appCreditLimits` causes configuration validation to fail.
 
@@ -181,16 +185,16 @@ Verify authentication, organization/workspace access, plugin registration, actua
 
 Use `requireAuthentication` and `createRequestHeaders` from `tools/scripts/local-plugin-cli.mjs`. Keep the verified organization context for business access: `organization-id`, `tenant-id`, and `x-scope-level: organization`. System plugins install in the Default tenant's tenant scope, independently of their business organization's scope.
 
-| Symptom                               | Investigation                                                                                          |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Required App cannot become ready      | Status, loaded plugin, primary/embedding/vision models, tools, and bindings                            |
-| Optional App fails                    | Repair its dependency and retry without rebuilding successful installations                            |
-| Workspace HTTP 403                    | Check authenticated identity and authorized organization headers before concluding a permission denial |
-| `application_storage_limit`           | Remove retained files/business data; archived records still consume capacity                           |
-| `application_temporary_storage_limit` | Check sandbox profile and temporary-space settings without removing isolation                          |
-| `application_trial_unavailable`       | Check membership dates/suspension while preserving existing outputs                                    |
-| Credit exhaustion/overspend           | Check actual usage, settlement, and `excessPoints`; missing usage/rates are not free                   |
-| Internal runtime failure              | Show a bounded business message; investigate protected logs without exposing secrets, SQL, or graphs   |
+| Symptom                               | Investigation                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Required App cannot become ready      | Status, loaded plugin, primary/embedding/vision models, tools, and bindings                             |
+| Optional App fails                    | Repair its dependency and retry without rebuilding successful installations                             |
+| Workspace HTTP 403                    | Check authenticated identity and authorized organization headers before concluding a permission denial  |
+| `application_storage_limit`           | Remove retained files/business data; archived records still consume capacity                            |
+| `application_temporary_storage_limit` | Check sandbox profile and temporary-space settings without removing isolation                           |
+| `application_trial_unavailable`       | Check active membership or personal-points eligibility, including permissions, default plan and balance |
+| Credit exhaustion/overspend           | Check actual usage, settlement, and `excessPoints`; missing usage/rates are not free                    |
+| Internal runtime failure              | Show a bounded business message; investigate protected logs without exposing secrets, SQL, or graphs    |
 
 ## Complete local environments
 
@@ -316,3 +320,15 @@ The October 31 review separated delivery services, explicit upgrades, HTTP, prov
 - Frontend tests covered login/registration, email feedback, polling, business deep-link recovery, optional retry, account-change cleanup, and rejection of old responses. Angular types/templates compiled.
 
 These checks do not replace deployment of the current code followed by PostgreSQL migration, Redis consumption, browser integration, and real-model business acceptance. Record actual host, ChatKit, loaded-plugin versions, and business outputs for every deployment; an old environment's success does not establish a new revision's acceptance.
+
+## Changing retrieval models for managed libraries
+
+Changing the tenant default retrieval model does not replace a knowledgebase's explicit model binding. An operator must allow the target model in the account's plan and explicitly migrate the managed libraries. The migration reads its target from the deployed server configuration; clients supply only the delivery ID and current configuration digest.
+
+Use `POST /api/app-platform/migrate-embedding` to start or inspect the rebuild. It resolves knowledgebases from the delivery's application installations and uses the beneficiary's current resource access, without granting authoring workspace access. The old index remains available during rebuilding. All target libraries must finish promotion before `adopt-definition` can adopt the new configuration. Failed rebuilds of the same target can resume; running jobs are not queued again. Other resource changes still require a separate migration.
+
+Migration selects the explicitly resolved `embeddingModelId`, independently of auxiliary models in the billing list. Shared libraries follow the declared and persisted resource binding to their owning installation, using the owner's embedding configuration. Tenant, organization, installation, and workspace checks remain in place. The complete resource plan is validated before starting, and each library is processed once, regardless of application ordering.
+
+Disabled applications and never-attempted first installations do not block migration. A first installation uses the new configuration. Incomplete installation attempts still require recovery because they may have persisted resources. A disabled application retains its data; re-enabling it checks the actual existing index even if its saved embedding configuration already matches the new definition.
+
+File-understanding vectors can be rebuilt with `POST /api/ai/files/:fileId/vectors/reindex`. This preserves source chunks and citation IDs while using collection-scoped physical vector IDs, preventing collisions with the old model's index. It does not mark unrelated parsing failures as successful.

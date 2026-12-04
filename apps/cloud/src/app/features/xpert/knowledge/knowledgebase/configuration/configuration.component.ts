@@ -40,6 +40,7 @@ import {
 } from '../../../../../@core'
 import { EmojiAvatarComponent } from '../../../../../@shared/avatar/'
 import { KnowledgebaseComponent } from '../knowledgebase.component'
+import { getKnowledgebaseEmbeddingModelName, requiresKnowledgebaseEmbeddingMigration } from '@xpert-ai/contracts'
 
 function hasRebuildingStatus(value: unknown): value is { status: KnowledgebaseStatusEnum.REBUILDING } {
   return (
@@ -127,6 +128,15 @@ export class KnowledgeConfigurationComponent {
     }
   })
   readonly embeddingModelDraftChanged = computed(() => this.embeddingModelChanged())
+  readonly embeddingMigrationRequired = computed(
+    () =>
+      this.embeddingModelDraftChanged() &&
+      requiresKnowledgebaseEmbeddingMigration(this.knowledgebase()?.copilotModel, this.copilotModel())
+  )
+  readonly embeddingMigrationModels = computed(() => ({
+    from: getKnowledgebaseEmbeddingModelName(this.knowledgebase()?.copilotModel),
+    to: getKnowledgebaseEmbeddingModelName(this.copilotModel())
+  }))
   readonly permission = attrModel(this.knowledgebaseModel, 'permission')
   readonly incrementalSyncEnabled = attrModel(this.knowledgebaseModel, 'incrementalSyncEnabled')
   readonly parserConfig = attrModel(this.knowledgebaseModel, 'parserConfig')
@@ -229,16 +239,33 @@ export class KnowledgeConfigurationComponent {
       return
     }
     const confirmModelCharges = this.requiresPaidWikiRebuild()
-    if (confirmModelCharges) {
+    const embeddingMigration = this.embeddingMigrationRequired()
+    if (embeddingMigration || confirmModelCharges) {
       const knowledgebaseId = this.knowledgebase().id
       this.loading.set(true)
       try {
         const confirmed = await firstValueFrom(
           this.#confirm<boolean>({
-            title: this.#translate.instant('XP.Knowledgebase.Wiki.Rebuild'),
-            information: this.#translate.instant('XP.Knowledgebase.Wiki.RebuildConfirm', {
-              Default: 'This Wiki change rebuilds existing content and may incur model charges. Continue?'
-            })
+            title: this.#translate.instant(
+              embeddingMigration ? 'XP.Knowledgebase.EmbeddingMigration.Title' : 'XP.Knowledgebase.Wiki.Rebuild'
+            ),
+            information: [
+              ...(embeddingMigration
+                ? [
+                    this.#translate.instant(
+                      'XP.Knowledgebase.EmbeddingMigration.Confirm',
+                      this.embeddingMigrationModels()
+                    )
+                  ]
+                : []),
+              ...(confirmModelCharges
+                ? [
+                    this.#translate.instant('XP.Knowledgebase.Wiki.RebuildConfirm', {
+                      Default: 'This Wiki change rebuilds existing content and may incur model charges. Continue?'
+                    })
+                  ]
+                : [])
+            ].join('\n\n')
           }),
           { defaultValue: false }
         )

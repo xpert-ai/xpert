@@ -587,6 +587,86 @@ describe('Tool image artifacts', () => {
         expect(JSON.stringify(messages)).not.toContain('base64')
     })
 
+    it.each([{ counts: [4] }, { counts: [2, 2] }])(
+        'reports excessive images across tool batches $counts before loading artifacts',
+        async ({ counts }) => {
+            const f = fixture(),
+                { presentation } = await f.save()
+            const calls = counts.map((_, index) => ({ name: toolName, id: `batch-${index}`, args: {} }))
+            const messages = [
+                new AIMessage({ content: '', tool_calls: calls }),
+                ...calls.map(
+                    (call, index) =>
+                        new ToolMessage({
+                            name: toolName,
+                            tool_call_id: call.id,
+                            content: 'Captured pages',
+                            artifact: {
+                                ...presentation,
+                                attachments: Array.from({ length: counts[index] }, () => presentation.attachments[0])
+                            }
+                        })
+                )
+            ]
+            const original = JSON.stringify(messages)
+            await expect(f.images.prepareModelInput(messages, [toolName])).rejects.toMatchObject({
+                status: 400,
+                message: 'At most three tool images can be inspected in one model step.'
+            })
+            expect(f.artifacts.getArtifact).not.toHaveBeenCalled()
+            expect(f.artifacts.listArtifactVersions).not.toHaveBeenCalled()
+            expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
+            expect(JSON.stringify(messages)).toBe(original)
+        }
+    )
+
+    it('accepts three images from one tool without truncating or changing the checkpoint', async () => {
+        const f = fixture(),
+            { presentation } = await f.save()
+        const messages = [
+            new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'batch', args: {} }] }),
+            new ToolMessage({
+                name: toolName,
+                tool_call_id: 'batch',
+                content: 'Three pages',
+                artifact: { ...presentation, attachments: Array.from({ length: 3 }, () => presentation.attachments[0]) }
+            })
+        ]
+        const original = JSON.stringify(messages)
+        const input = await f.images.prepareModelInput(messages, [toolName])
+        expect(input.requirements).toEqual({ features: [ModelFeature.VISION] })
+        expect(JSON.stringify(input.messages.at(-1)?.content).match(/data:image\/png;base64,/g)).toHaveLength(3)
+        expect(f.files.readRuntimeBuffer).toHaveBeenCalledTimes(3)
+        expect(JSON.stringify(messages)).toBe(original)
+    })
+
+    it('still rejects malformed image references in oversized batches without echoing them', async () => {
+        const f = fixture(),
+            { presentation } = await f.save()
+        const messages = [
+            new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'batch', args: {} }] }),
+            new ToolMessage({
+                name: toolName,
+                tool_call_id: 'batch',
+                content: 'Captured pages',
+                artifact: {
+                    ...presentation,
+                    attachments: [
+                        ...Array.from({ length: 3 }, () => presentation.attachments[0]),
+                        { data: 'SECRET_IMAGE_BYTES' }
+                    ]
+                }
+            })
+        ]
+        await expect(f.images.prepareModelInput(messages, [toolName])).rejects.toMatchObject({
+            status: 400,
+            message:
+                'The tool image is unavailable in this conversation or its content has changed. Call the image tool again.'
+        })
+        expect(f.artifacts.getArtifact).not.toHaveBeenCalled()
+        expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
+    })
+
     it.each([
         'missing artifact',
         'legacy structured bytes',

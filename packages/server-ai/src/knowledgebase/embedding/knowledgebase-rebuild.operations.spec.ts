@@ -150,14 +150,14 @@ describe('Embedding rebuild lifecycle with actual workspace authorization', () =
             const f = fixture()
             Object.assign(f.state, {
                 status: Status.READY,
-                copilotModel: { id: 'old-model', model: 'same-name', copilotId: previousConnection },
+                copilotModel: { id: 'old-model', model: 'old-name', copilotId: previousConnection },
                 pendingCopilotModel: null,
                 pendingCopilotModelId: null,
                 parserConfig: { embeddingBatchSize: 16 }
             })
             const target = {
                 id: 'new-model',
-                model: 'same-name',
+                model: 'new-name',
                 copilotId: 'saved-connection',
                 modelType: AiModelTypeEnum.TEXT_EMBEDDING
             }
@@ -246,7 +246,7 @@ describe('Embedding rebuild lifecycle with actual workspace authorization', () =
             expect(instanceToPlain(detail)).toMatchObject({
                 status: Status.REBUILD_FAILED,
                 copilotModel: { copilotId: previousConnection },
-                pendingCopilotModel: { model: 'same-name', copilotId: 'saved-connection' }
+                pendingCopilotModel: { model: 'new-name', copilotId: 'saved-connection' }
             })
             expect(f.repository.findOne).toHaveBeenCalledWith(
                 expect.objectContaining({

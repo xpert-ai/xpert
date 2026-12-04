@@ -32,7 +32,8 @@ class RunnerHealthContractTest(unittest.TestCase):
             {
                 "status": "ok",
                 "protocolVersion": 4,
-                "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True},
+                "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True,
+                                 "atomicWorkspaceFiles": True},
             },
         )
 
@@ -230,6 +231,20 @@ class RunnerFileBoundaryTest(unittest.TestCase):
         with uploaded.open("ab") as target:
             target.write(b"-editable")
         self.assertEqual(uploaded.read_bytes(), b"sandbox-file-editable")
+
+    def test_atomic_upload_uses_workspace_identity_without_a_workspace_snapshot(self) -> None:
+        files = [{'path': '/workspace/good', 'contentBase64': 'b2s='},
+                 {'path': '/workspace/.apps/private', 'contentBase64': 'bm8='}]
+        results = [{'path': '/workspace/good', 'error': None},
+                   {'path': '/workspace/.apps/private', 'error': 'permission_denied'}]
+        handler = object.__new__(runner.RunnerHandler)
+        handler._write_json = mock.Mock()
+        with (mock.patch.object(runner, 'upload_as_workspace_user', return_value=results) as upload,
+              mock.patch.object(runner, 'run_bounded') as bounded):
+            handler._handle_runtime('POST', self.runtime, ['files', 'upload'], '', {'files': files, 'atomic': True})
+            upload.assert_called_once_with(self.workspace, False, files, runner.JAIL_UID, runner.JAIL_GID, runner.MAX_FILE_BYTES, atomic=True)
+            bounded.assert_not_called()
+            handler._write_json.assert_called_once_with(results)
 
     def test_download_rejects_too_many_paths(self) -> None:
         with mock.patch.object(runner, "MAX_DOWNLOAD_FILES", 1):

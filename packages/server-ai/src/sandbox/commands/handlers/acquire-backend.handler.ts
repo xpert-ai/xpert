@@ -5,6 +5,8 @@ import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { RequestContext, SandboxProviderCreateOptions, SandboxProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { CheckStorageQuotaCommand, SandboxStorageAllowance } from '@xpert-ai/server-core'
 import { volumeBudgetResource } from '../../../shared/volume/volume-write-budget'
+import { createRuntimeVolumeClient } from '../../../shared/volume/volume'
+import { NsjailWorkspaceFiles } from '../../nsjail/nsjail-workspace-files'
 import { NsjailSandbox } from '../../nsjail/nsjail-sandbox'
 import { NSJAIL_SANDBOX_PROVIDER } from '../../nsjail/nsjail-sandbox.provider'
 import { NsjailStorageBudget } from '../../nsjail/nsjail-storage-budget'
@@ -27,7 +29,10 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
 > {
     private readonly instances = new Map<string, Map<string, SandboxInstance>>()
 
-    constructor(private readonly registry: SandboxProviderRegistry, private readonly commands: CommandBus) {}
+    constructor(
+        private readonly registry: SandboxProviderRegistry,
+        private readonly commands: CommandBus
+    ) {}
 
     find(params: SandboxAcquireBackendCommand['params']): TSandboxConfigurable | null {
         const { workFor, provider, workingDirectory, workspaceBinding, volumeScope, conversationId } = params
@@ -115,20 +120,35 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
         //             }) || fallbackMessage
         //     })
         // }
-        const resource = volumeScope ? volumeBudgetResource(volumeScope) : {
-            kind: 'user' as const, tenantId: tenantId ?? RequestContext.currentTenantId(),
-            organizationId: command.params.organizationId ?? RequestContext.getOrganizationId(), userId: RequestContext.currentUserId()
-        }
+        const resource = volumeScope
+            ? volumeBudgetResource(volumeScope)
+            : {
+                  kind: 'user' as const,
+                  tenantId: tenantId ?? RequestContext.currentTenantId(),
+                  organizationId: command.params.organizationId ?? RequestContext.getOrganizationId(),
+                  userId: RequestContext.currentUserId()
+              }
         if (!resource?.tenantId && !RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT))
             throw platformFailure('application_storage_scope_invalid', 403)
-        const budget: NsjailStorageBudget | null = resource?.tenantId ? async (operation) => {
-            const allowance = await this.commands.execute<CheckStorageQuotaCommand, SandboxStorageAllowance | null>(
-                new CheckStorageQuotaCommand({ kind: 'sandbox', scope: resource, root: workspaceBinding?.volumeRoot ?? '' }))
-            return operation(allowance)
-        } : null
-        if (budget && provider !== NSJAIL_SANDBOX_PROVIDER) await budget(async (allowance) => {
-            if (allowance) throw platformFailure('application_storage_scope_invalid', 503)
-        })
+        const budget: NsjailStorageBudget | null = resource?.tenantId
+            ? async (operation) => {
+                  const allowance = await this.commands.execute<
+                      CheckStorageQuotaCommand,
+                      SandboxStorageAllowance | null
+                  >(
+                      new CheckStorageQuotaCommand({
+                          kind: 'sandbox',
+                          scope: resource,
+                          root: workspaceBinding?.volumeRoot ?? ''
+                      })
+                  )
+                  return operation(allowance)
+              }
+            : null
+        if (budget && provider !== NSJAIL_SANDBOX_PROVIDER)
+            await budget(async (allowance) => {
+                if (allowance) throw platformFailure('application_storage_scope_invalid', 503)
+            })
         const backend = await providerInstance.create({
             environmentId,
             tenantId,
@@ -139,9 +159,14 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
         })
         if (budget) {
             if (backend instanceof NsjailSandbox) backend.bindStorageBudget(budget)
-            else await budget(async (allowance) => {
-                if (allowance) throw platformFailure('application_storage_scope_invalid', 503)
-            })
+            else
+                await budget(async (allowance) => {
+                    if (allowance) throw platformFailure('application_storage_scope_invalid', 503)
+                })
+        }
+        if (backend instanceof NsjailSandbox && volumeScope && workspaceBinding) {
+            const volume = createRuntimeVolumeClient().resolve(volumeScope)
+            backend.bindWorkspaceFiles(new NsjailWorkspaceFiles(volume, workspaceBinding, backend.workingDirectory))
         }
         const configurable: SandboxRuntimeConfigurable = {
             environmentId: environmentId ?? null,

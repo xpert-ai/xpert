@@ -174,7 +174,12 @@ export class PluginApplicationSuiteService {
                     `${application.pluginName}:${templateKey}`,
                     workspaceId,
                     this.language(),
-                    { name, title, ...(options.primaryModel ? { copilotModel: options.primaryModel } : {}) },
+                    {
+                        name,
+                        title,
+                        ...(options.visionModel ? { visionModel: options.visionModel } : {}),
+                        ...(options.primaryModel ? { copilotModel: options.primaryModel } : {})
+                    },
                     false
                 )
             )

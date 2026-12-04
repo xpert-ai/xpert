@@ -16,6 +16,7 @@ import { readAppPlatformConfig } from './app-platform-config'
 import { readBillingConfig } from './billing-config'
 import { readClientBaseUrl } from './client-base-url-config'
 import { readProjectExecutionConfig } from './project-execution-config'
+import { readStorageQuotaConfig } from './storage-quota-config'
 
 process.cwd()
 
@@ -59,6 +60,7 @@ console.log(chalk.blueBright('Default Config -> assetPublicPath: ' + assetPublic
  * The default configurations.
  */
 export const defaultConfiguration: IPluginConfig = {
+  storageQuotaOptions: readStorageQuotaConfig(process.env),
   appPlatform: readAppPlatformConfig(process.env),
   billing: readBillingConfig(process.env),
   projectExecutionOptions: readProjectExecutionConfig(process.env),

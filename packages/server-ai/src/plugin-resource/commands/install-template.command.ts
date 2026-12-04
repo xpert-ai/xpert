@@ -18,6 +18,8 @@ export type PluginTemplateInstallBasic = {
     avatar?: TAvatar
     copilotModel?: TCopilotModel
     speechToTextModel?: TCopilotModel
+    /** Trusted App provisioning binding; not a portable template credential. */
+    visionModel?: TCopilotModel
     workspaceDataScope?: XpertWorkspaceDataScope
 }
 

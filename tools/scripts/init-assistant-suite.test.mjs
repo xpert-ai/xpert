@@ -58,6 +58,7 @@ async function fixture(t, { existing = true } = {}) {
     published = []
   let fail,
     afterPublish,
+    afterDraft,
     templateRevision = 'new'
   const create = (definition) => ({
     id: definition.key,
@@ -148,6 +149,10 @@ async function fixture(t, { existing = true } = {}) {
     }
     if (action === 'draft') {
       team.draft = body
+      if (afterDraft?.(item)) {
+        request.socket.destroy()
+        return
+      }
       return send(body)
     }
     if (action === 'publish') {
@@ -155,6 +160,7 @@ async function fixture(t, { existing = true } = {}) {
       team.graph = { nodes: team.draft.nodes, connections: team.draft.connections }
       for (const node of team.graph.nodes.filter((node) => node.type === 'agent')) {
         node.entity = { avatar: null, promptTemplates: null, outputVariables: null, ...node.entity }
+        if (node.entity.copilotModel) node.entity.copilotModel = { referencedId: null, ...node.entity.copilotModel }
       }
       team.options = team.draft.team.options
       team.copilotModel = { referencedId: null, ...team.draft.team.copilotModel }
@@ -208,6 +214,9 @@ async function fixture(t, { existing = true } = {}) {
     afterPublish: (value) => {
       afterPublish = value
     },
+    afterDraft: (value) => {
+      afterDraft = value
+    },
     reviseTemplate: () => {
       templateRevision = 'later'
     }
@@ -240,6 +249,97 @@ test('installs all Assistants as drafts and publishes each exactly once', async 
   assert.equal(result.code, 0, result.output)
   assert.equal(f.requests.filter((item) => item.path.endsWith('/install') && item.body.publish === false).length, 4)
   assert.deepEqual(f.published, ['figures', 'writer', 'commercial', 'main'])
+})
+
+function configureAgentModels(f, mixed = false) {
+  for (const team of f.teams.values()) {
+    team.graph.nodes[0].entity.copilotModel = { copilotId: 'named-connection', model: 'selected', modelType: 'llm' }
+    if (mixed)
+      team.graph.nodes.push({
+        key: 'Existing',
+        type: 'agent',
+        entity: {
+          key: 'Existing',
+          leaderKey: team.graph.nodes[0].key,
+          copilotModel: { copilotId: 'existing', model: 'existing', referencedId: null }
+        }
+      })
+  }
+}
+
+function removePublicationHashes(manifest) {
+  const receipt = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  for (const entry of Object.values(receipt.entries)) delete entry.publishedGraphHash
+  fs.writeFileSync(manifest, JSON.stringify(receipt))
+}
+
+test('publishes mixed new and existing Agent models despite persistence materializing nullable references', async (t) => {
+  const f = await fixture(t)
+  configureAgentModels(f, true)
+  const result = await run([...f.args, '--refresh'])
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(f.published, ['figures', 'writer', 'commercial', 'main'])
+})
+
+test('resumes mixed Agent models without republishing after a committed publication response is lost', async (t) => {
+  const f = await fixture(t)
+  configureAgentModels(f, true)
+  f.afterPublish((item) => item.path === '/api/xpert/figures/publish')
+  assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+  f.afterPublish(null)
+  const resumed = await run([...f.args, '--resume'])
+  assert.equal(resumed.code, 0, resumed.output)
+  assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+  assert.ok(f.requests.some((item) => item.path === '/api/xpert/figures/publication/resume'))
+})
+
+test('upgrades legacy publication checkpoints only from a matching unpublished draft', async (t) => {
+  for (const stage of ['binding', 'publishing']) {
+    const f = await fixture(t)
+    configureAgentModels(f, true)
+    if (stage === 'binding') f.afterDraft((item) => item.path === '/api/xpert/figures/draft')
+    else f.fail((item) => item.path === '/api/xpert/figures/publish')
+    assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+    assert.equal(JSON.parse(fs.readFileSync(f.manifest, 'utf8')).entries.figures.stage, stage)
+    removePublicationHashes(f.manifest)
+    f.afterDraft(null)
+    f.fail(null)
+    const resumed = await run([...f.args, '--resume'])
+    assert.equal(resumed.code, 0, resumed.output)
+    assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+    assert.match(JSON.parse(fs.readFileSync(f.manifest, 'utf8')).entries.figures.publishedGraphHash, /^[a-f0-9]{64}$/)
+  }
+})
+
+test('recovers legacy uniform nullable models after a publication response is lost', async (t) => {
+  const f = await fixture(t)
+  configureAgentModels(f)
+  f.afterPublish((item) => item.path === '/api/xpert/figures/publish')
+  assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+  removePublicationHashes(f.manifest)
+  f.afterPublish(null)
+  const resumed = await run([...f.args, '--resume'])
+  assert.equal(resumed.code, 0, resumed.output)
+  assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+})
+
+test('does not adopt an unverifiable legacy mixed graph or a changed published graph', async (t) => {
+  for (const legacy of [true, false]) {
+    const f = await fixture(t)
+    configureAgentModels(f, true)
+    f.afterPublish((item) => item.path === '/api/xpert/figures/publish')
+    assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+    if (legacy) removePublicationHashes(f.manifest)
+    else f.teams.get('figures').graph.nodes[0].entity.copilotModel.model = 'external-edit'
+    f.afterPublish(null)
+    const offset = f.requests.length
+    assert.notEqual((await run([...f.args, '--resume'])).code, 0)
+    assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+    assert.equal(
+      f.requests.slice(offset).filter((item) => item.method === 'POST' && item.path !== '/api/plugin/by-names').length,
+      0
+    )
+  }
 })
 
 test('resumes a failed publication without re-syncing or publishing successful roles again', async (t) => {
@@ -346,6 +446,68 @@ test('disconnects retired suite roles while retaining their historical Assistant
     f.teams.get('writer').graph.nodes.some((node) => node.key === 'figures'),
     false
   )
+})
+
+test('installs a standalone Assistant and rejects dangling or malformed role declarations', async (t) => {
+  const f = await fixture(t, { existing: false })
+  f.profile.roles = []
+  f.profile.orchestrator.externalRoleKeys = []
+  fs.writeFileSync(f.profilePath, JSON.stringify(f.profile))
+  const result = await run(f.args)
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(f.published, ['main'])
+  assert.equal(f.teams.size, 1)
+  const receipt = JSON.parse(fs.readFileSync(f.manifest, 'utf8'))
+  assert.equal(receipt.readyForTesting, true)
+  assert.deepEqual(receipt.roles, [])
+  assert.equal(receipt.orchestrator.requiredExternalConnections, 0)
+  for (const [roles, externalRoleKeys, error] of [
+    [[], ['writer'], /unknown role key/],
+    [null, [], /profile.roles must be an array/],
+    [[], null, /externalRoleKeys must be an array/]
+  ]) {
+    f.profile.roles = roles
+    f.profile.orchestrator.externalRoleKeys = externalRoleKeys
+    fs.writeFileSync(f.profilePath, JSON.stringify(f.profile))
+    const invalid = await run([...f.args, '--dry-run'])
+    assert.notEqual(invalid.code, 0)
+    assert.match(invalid.output, error)
+  }
+})
+
+test('merges a suite into its existing main Assistant and preserves retired history on resume', async (t) => {
+  const f = await fixture(t)
+  assert.equal((await run([...f.args, '--refresh'])).code, 0)
+  const previousMain = structuredClone(f.teams.get('main'))
+  const historicalRoles = [...f.teams.values()]
+    .filter((team) => team.id !== 'main')
+    .map((team) => structuredClone(team))
+  f.profile.roles = []
+  f.profile.orchestrator.externalRoleKeys = []
+  fs.writeFileSync(f.profilePath, JSON.stringify(f.profile))
+  const manifest = f.manifest + '.single'
+  const result = await run([...f.args, '--refresh', '--installation-file', f.manifest, '--manifest-file', manifest])
+  assert.equal(result.code, 0, result.output)
+  const main = f.teams.get('main')
+  assert.equal(main.id, previousMain.id)
+  assert.equal(main.environmentId, previousMain.environmentId)
+  assert.deepEqual(main.copilotModel, previousMain.copilotModel)
+  assert.equal(
+    main.graph.nodes.some((node) => node.type === 'xpert'),
+    false
+  )
+  assert.equal(main.graph.connections.length, 0)
+  assert.deepEqual(
+    [...f.teams.values()].filter((team) => team.id !== 'main'),
+    historicalRoles
+  )
+  const receipt = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  assert.deepEqual(receipt.retiredIds.sort(), ['commercial', 'figures', 'writer'])
+  assert.equal(receipt.readyForTesting, true)
+  const published = [...f.published]
+  const resumed = await run([...f.args, '--resume', '--manifest-file', manifest])
+  assert.equal(resumed.code, 0, resumed.output)
+  assert.deepEqual(f.published, published)
 })
 
 test('rejects a recovery scope mismatch without rewriting its receipt', async (t) => {

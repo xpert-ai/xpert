@@ -46,6 +46,10 @@ const entry = z.object({
     preparingHash: z.string().nullable().optional(),
     bindingHash: z.string().optional(),
     graphHash: z.string().optional(),
+    publishedGraphHash: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
     modelHash: z.string().optional(),
     version: z.string().optional()
 })

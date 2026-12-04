@@ -49,48 +49,79 @@ describe('legacy knowledgebase configuration', () => {
         expect(f.workspaceAccess).toHaveBeenCalled()
     })
 
-    it('saves an explicitly selected embedding connection without rebuilding an unchanged index', async () => {
-        const f = fixture(null)
-        const modelProvider = { id: 'provider-1', providerName: 'test-provider' }
-        f.queryBus.execute.mockResolvedValue({ id: 'selected-embedding', modelProvider })
-        const copilotModel = {
-            copilotId: 'selected-embedding',
-            model: 'embedding-model',
-            modelType: AiModelTypeEnum.TEXT_EMBEDDING,
-            options: { dimensions: 1024 }
-        }
-        Object.assign(f.knowledgebase, {
-            copilotModelId: 'old-binding',
-            embeddingCollectionName: 'existing-index',
-            embeddingRevision: 2,
-            embeddingDimensions: 1024,
-            embeddingModelFingerprint: createEmbeddingFingerprint({
-                provider: modelProvider.providerName,
-                model: copilotModel.model,
-                dimensions: 1024,
-                options: copilotModel.options,
-                providerConfig: {
-                    providerId: modelProvider.id,
-                    providerName: modelProvider.providerName,
-                    providerType: null,
-                    options: null
-                }
+    it.each(['provider-1', 'different-provider'])(
+        'saves connection to %s without rebuilding a same-name model index',
+        async (providerId) => {
+            const f = fixture(null)
+            const modelProvider = { id: 'provider-1', providerName: 'test-provider' }
+            f.queryBus.execute.mockResolvedValue({
+                id: 'selected-embedding',
+                modelProvider: { ...modelProvider, id: providerId }
             })
-        })
+            const copilotModel = {
+                copilotId: 'selected-embedding',
+                model: 'embedding-model',
+                modelType: AiModelTypeEnum.TEXT_EMBEDDING,
+                options: { dimensions: 1024 }
+            }
+            Object.assign(f.knowledgebase, {
+                copilotModelId: 'old-binding',
+                embeddingCollectionName: 'existing-index',
+                embeddingRevision: 2,
+                embeddingDimensions: 1024,
+                embeddingModelFingerprint: createEmbeddingFingerprint({
+                    provider: modelProvider.providerName,
+                    model: copilotModel.model,
+                    dimensions: 1024,
+                    options: copilotModel.options,
+                    providerConfig: {
+                        providerId: modelProvider.id,
+                        providerName: modelProvider.providerName,
+                        providerType: null,
+                        options: null
+                    }
+                })
+            })
+            const rebuild = jest.spyOn(f.service, 'startEmbeddingRebuild')
+            const originalFingerprint = f.knowledgebase.embeddingModelFingerprint
+            const saved = await runInRequestContext(() =>
+                f.service.updateWikiConfiguration('kb-legacy', {
+                    wikiConfig: { enabled: false, extractionGranularity: 'standard' },
+                    settings: { copilotModel }
+                })
+            )
+            expect(f.save).toHaveBeenCalledWith(
+                expect.objectContaining({ copilotModel: expect.objectContaining(copilotModel) })
+            )
+            expect(saved.copilotModel).toMatchObject(copilotModel)
+            expect(saved.copilotModelId).not.toBe('old-binding')
+            expect(saved.embeddingCollectionName).toBe('existing-index')
+            expect(saved.embeddingRevision).toBe(2)
+            expect(saved.embeddingModelFingerprint).toBe(originalFingerprint)
+            expect(rebuild).not.toHaveBeenCalled()
+        }
+    )
+
+    it('keeps a legacy library ID collection when rebinding the same model before metadata initialization', async () => {
+        const f = fixture(null)
+        f.queryBus.execute.mockResolvedValue({ id: 'new-connection', modelProvider: { id: 'new-provider' } })
         const rebuild = jest.spyOn(f.service, 'startEmbeddingRebuild')
         const saved = await runInRequestContext(() =>
             f.service.updateWikiConfiguration('kb-legacy', {
                 wikiConfig: { enabled: false, extractionGranularity: 'standard' },
-                settings: { copilotModel }
+                settings: {
+                    copilotModel: {
+                        model: 'embedding-model',
+                        copilotId: 'new-connection',
+                        modelType: AiModelTypeEnum.TEXT_EMBEDDING,
+                        options: { dimensions: 1024 }
+                    }
+                }
             })
         )
-        expect(f.save).toHaveBeenCalledWith(
-            expect.objectContaining({ copilotModel: expect.objectContaining(copilotModel) })
-        )
-        expect(saved.copilotModel).toMatchObject(copilotModel)
-        expect(saved.copilotModelId).not.toBe('old-binding')
-        expect(saved.embeddingCollectionName).toBe('existing-index')
-        expect(saved.embeddingRevision).toBe(2)
+        expect(saved.embeddingCollectionName).toBe('kb-legacy')
+        expect(saved.copilotModel.copilotId).toBe('new-connection')
+        expect(saved.pendingCopilotModel).toBeNull()
         expect(rebuild).not.toHaveBeenCalled()
     })
 

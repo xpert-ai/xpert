@@ -30,7 +30,7 @@ class ClientError extends MessageError {
   }
 }
 
-function webUrl(value) {
+function validatedUrl(value) {
   if (typeof value !== 'string') throw new ClientError('Enter a valid service URL.')
   let url
   try {
@@ -50,7 +50,11 @@ function webUrl(value) {
       'Service URLs require HTTPS; localhost may use HTTP. URLs cannot include credentials or query parameters.'
     )
   }
-  return url.href.replace(/\/$/, '')
+  return url.href
+}
+
+function webUrl(value) {
+  return validatedUrl(value).replace(/\/$/, '')
 }
 
 function parseConfig(value, connectionDefaults) {
@@ -58,7 +62,8 @@ function parseConfig(value, connectionDefaults) {
   if (connectionDefaults) value = { ...value, ...resolveConnectionUrls(value, connectionDefaults) }
   const apiUrl = webUrl(value.apiUrl)
   const web = webUrl(value.webUrl)
-  const frame = webUrl(value.frameUrl || chatkitUrl(web))
+  // The iframe URL addresses a document; removing its slash can change the route.
+  const frame = validatedUrl(value.frameUrl || chatkitUrl(web))
   if (value.allowUntrustedCertificates !== undefined && typeof value.allowUntrustedCertificates !== 'boolean')
     throw new ClientError('Invalid certificate settings.')
   if (!['light', 'dark', 'system'].includes(value.theme)) throw new ClientError('Invalid theme settings.')

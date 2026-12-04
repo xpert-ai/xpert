@@ -46,7 +46,9 @@ const presentationSchema = z
     .object({
         type: z.literal('xpert.tool-output'),
         version: z.literal(1),
-        attachments: z.array(attachmentSchema).min(1).max(MAX_IMAGES_PER_STEP)
+        // Validate identity separately from the per-request image budget so an
+        // oversized batch reports its real cause instead of a missing image.
+        attachments: z.array(attachmentSchema).min(1)
     })
     .strict()
 

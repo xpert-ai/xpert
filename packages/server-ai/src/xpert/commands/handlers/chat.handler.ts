@@ -238,6 +238,13 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
             if (!conversation) {
                 throw new BadRequestException(`Conversation "${request.conversationId}" not found`)
             }
+            const followUpXpert = xpertId
+                ? await this.xpertService
+                      .findOneForRuntime(xpertId, { relations: ['agent', 'agent.copilotModel', 'copilotModel'] })
+                      .catch(() => null)
+                : null
+            if (!options?.isDraft && followUpXpert?.active === false)
+                throw new ForbiddenException(t('server-ai:Error.AssistantInactive'))
             const activeThreadId = options?.threadId?.trim() || conversation.threadId
             await this.conversationThreadService?.hydrateConversationMessages(conversation, activeThreadId)
             if (conversation.status === 'pausing' || conversation.status === 'paused') {
@@ -272,11 +279,6 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
             }
 
             let followUpInput = request.message.input
-            const followUpXpert = xpertId
-                ? await this.xpertService
-                      .findOneForRuntime(xpertId, { relations: ['agent', 'agent.copilotModel', 'copilotModel'] })
-                      .catch(() => null)
-                : null
             if (
                 request.mode === 'queue' &&
                 !options?.isDraft &&
@@ -417,6 +419,8 @@ export class XpertChatHandler implements ICommandHandler<XpertChatCommand> {
         const xpert = await this.xpertService.findOneForRuntime(xpertId, {
             relations: ['agent', 'agent.copilotModel', 'copilotModel', 'knowledgebase']
         })
+        if (!options?.isDraft && xpert.active === false)
+            throw new ForbiddenException(t('server-ai:Error.AssistantInactive'))
         const [userPreference, clawXpertBinding] = await Promise.all([
             this.assistantBindingService.getUserPreferenceByAssistantId(xpertId),
             this.assistantBindingService.getBinding(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)

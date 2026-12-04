@@ -10819,6 +10819,12 @@
       "NewFiles": "新增文件",
       "NewDocuments": "新增文档",
       "EmbeddingModel": "嵌入模型",
+      "EmbeddingMigration": {
+        "Title": "EmbeddingMigration（向量索引迁移）",
+        "Notice": "嵌入模型名称将从 {{from}} 更改为 {{to}}，需要保存并迁移向量索引。仅更换供应商或连接，无需迁移。",
+        "Confirm": "将嵌入模型从 {{from}} 更改为 {{to}} 并开始 EmbeddingMigration？系统会重新计算已有内容的向量，可能产生模型调用费用。新索引就绪后才会替换当前索引。",
+        "Save": "保存并迁移索引"
+      },
       "ChangeEmbeddingModelDraftNotice": "换模型要重建，保存后会创建待重建模型。",
       "ModelConfigurationManagedInSettings": "对话模型、嵌入模型、视觉模型和重排模型请在知识库配置页统一设置。",
       "OpenConfiguration": "打开配置页",
