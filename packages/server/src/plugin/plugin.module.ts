@@ -1,8 +1,3 @@
-import {
-	MARKETPLACE_CONTROLLERS,
-	MARKETPLACE_ENTITIES,
-	MARKETPLACE_PROVIDERS
-} from './marketplace/plugin-marketplace.registration'
 import { PluginPublicationRecovery } from './installation/plugin-publication-recovery.service'
 import { runPluginStartupStep } from './plugin-startup-step'
 import { SetupPluginsCatalog } from './setup/setup-plugins.catalog'
@@ -37,7 +32,13 @@ import { QueryHandlers } from './queries/handlers'
 import { LOADED_PLUGINS } from './types'
 import { PluginInstance } from './plugin-instance.entity'
 import { PluginInstanceService } from './plugin-instance.service'
+import { PluginMarketplaceRegistryItem } from './marketplace/plugin-marketplace-registry-item.entity'
+import { PluginMarketplaceSource } from './marketplace/plugin-marketplace-source.entity'
+import { PluginMarketplaceService } from './marketplace/plugin-marketplace.service'
 import { RedisModule } from '../core/redis/redis.module'
+import { PluginMarketplaceSharedCache } from './marketplace/plugin-marketplace-shared-cache'
+import { PluginMarketplaceController } from './marketplace/plugin-marketplace.controller'
+import { PluginMarketplacePublicController } from './marketplace/plugin-marketplace-public.controller'
 import {
 	PluginAccountBindingPermissionService,
 	PluginBoundIdentityLoginPermissionService,
@@ -60,10 +61,15 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		RedisModule,
 		DiscoveryModule,
 		RuntimeControlModule,
-		TypeOrmModule.forFeature([PluginInstance, ...MARKETPLACE_ENTITIES, Integration]),
+		TypeOrmModule.forFeature([PluginInstance, PluginMarketplaceSource, PluginMarketplaceRegistryItem, Integration]),
 		CqrsModule
 	],
-	controllers: [PluginController, ...MARKETPLACE_CONTROLLERS, SetupPluginsController],
+	controllers: [
+		PluginController,
+		PluginMarketplacePublicController,
+		PluginMarketplaceController,
+		SetupPluginsController
+	],
 	exports: [
 		StrategyBus,
 		XpertToolProviderRegistry,
@@ -109,7 +115,8 @@ import { PluginConfigurationReader } from './configuration/plugin-configuration-
 		PluginConfigResolver,
 		PluginInstanceService,
 		PluginConfigurationReader,
-		...MARKETPLACE_PROVIDERS,
+		PluginMarketplaceService,
+		PluginMarketplaceSharedCache,
 		PluginManagementService,
 		PluginBoundIdentityLoginPermissionService,
 		PluginSsoBindingPermissionService,

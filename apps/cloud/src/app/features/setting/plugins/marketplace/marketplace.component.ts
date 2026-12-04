@@ -1,17 +1,6 @@
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { CdkMenuModule } from '@angular/cdk/menu'
-import {
-  Component,
-  computed,
-  DestroyRef,
-  effect,
-  inject,
-  input,
-  model,
-  signal,
-  TemplateRef,
-  viewChild
-} from '@angular/core'
+import { Component, computed, effect, inject, input, model, signal, TemplateRef, viewChild } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { getErrorMessage, injectToastr, routeAnimations } from '@cloud/app/@core'
 import {
@@ -65,7 +54,6 @@ import {
   PLUGIN_MARKETPLACE_TARGET_APP
 } from './plugin-marketplace-categories'
 import { normalizeMarketplacePlugin } from './plugin-marketplace-normalize'
-import { PublicMarketplaceRetry } from './public-marketplace-retry'
 
 type MarketplaceSourceType = 'url' | 'github' | 'git'
 const DEFAULT_REGISTRY_TARGET_APP_META = `{
@@ -108,7 +96,6 @@ const DEFAULT_REGISTRY_TARGET_APP_META = `{
   animations: [routeAnimations, ...OverlayAnimations]
 })
 export class PluginsMarketplaceComponent {
-  readonly #publicRetry = new PublicMarketplaceRetry()
   readonly pluginAPI = inject(PluginAPIService)
   readonly #activeScope = injectActiveScope()
   readonly #dialog = inject(Dialog)
@@ -286,16 +273,6 @@ export class PluginsMarketplaceComponent {
   )
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.#publicRetry.destroy())
-    effect(() => {
-      this.#publicRetry.update(
-        this.catalogScope(),
-        this.publicCatalog(),
-        !!this.manifest(),
-        this.#marketplace.rawError(),
-        () => this.#marketplace.reload()
-      )
-    })
     effect(
       () => {
         const sources = this.sources()
@@ -317,7 +294,6 @@ export class PluginsMarketplaceComponent {
   }
 
   reload() {
-    this.#publicRetry.reset()
     this.#marketplace.reload()
   }
 

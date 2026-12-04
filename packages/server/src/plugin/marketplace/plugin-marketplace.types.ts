@@ -20,6 +20,18 @@ export const BUILTIN_SOURCE_CACHE_NAME = '__xpert_builtin_plugin_marketplace_sou
 export const PLATFORM_REGISTRY_SOURCE_ID = 'platform-registry'
 export const PLATFORM_REGISTRY_SOURCE_NAME = 'XpertAI Platform Registry'
 export const PLATFORM_REGISTRY_SOURCE_URL = 'xpert-platform://plugins'
+export const BUILTIN_MARKETPLACE_URL =
+	process.env.XPERT_PLUGIN_MARKETPLACE_URL ?? 'https://xpert-ai.github.io/xpert-plugin-registry/plugins/index.json'
+export const MARKETPLACE_CACHE_TTL_MS = parsePositiveInteger(
+	process.env.XPERT_PLUGIN_MARKETPLACE_CACHE_TTL_MS,
+	10 * 60 * 1000
+)
+export const MARKETPLACE_REQUEST_TIMEOUT_MS = parsePositiveInteger(
+	process.env.XPERT_PLUGIN_MARKETPLACE_REQUEST_TIMEOUT_MS,
+	10_000
+)
+export const NPM_DOWNLOADS_CONCURRENCY = parsePositiveInteger(process.env.XPERT_PLUGIN_NPM_DOWNLOADS_CONCURRENCY, 6)
+
 export type JsonRecord = Record<string, any>
 
 export interface MarketplaceSourceRecord {
@@ -100,4 +112,9 @@ export function readRecord(value: unknown): JsonRecord | null {
 
 export function isArtifactNamespace(value: string) {
 	return /^[a-z0-9_]+$/.test(value)
+}
+
+export function parsePositiveInteger(value: unknown, fallback: number) {
+	const parsed = Number(value)
+	return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
 }

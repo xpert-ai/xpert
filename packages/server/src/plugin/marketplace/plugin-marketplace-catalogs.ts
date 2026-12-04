@@ -1,9 +1,9 @@
-import { marketplaceConfig } from './plugin-marketplace-config'
 // Invariants: a Redis lease coordinates upstream work; PostgreSQL xmin fences persisted writes.
 // Refreshes update only cache columns and never recreate deleted sources or overwrite source settings.
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { IsNull, Repository } from 'typeorm'
 import { createHash } from 'node:crypto'
+import { v5 as uuid } from 'uuid'
 import { MarketplaceCache } from './plugin-marketplace-cache'
 import { PluginMarketplaceMetadata } from './plugin-marketplace-metadata'
 import { PluginMarketplaceSource } from './plugin-marketplace-source.entity'
@@ -13,12 +13,19 @@ import {
 	MarketplaceValueCache,
 	PluginMarketplaceSharedCache
 } from './plugin-marketplace-shared-cache'
-import { MarketplaceSourceRecord, NormalizedMarketplaceCatalog } from './plugin-marketplace.types'
+import {
+	BUILTIN_MARKETPLACE_URL,
+	BUILTIN_SOURCE_CACHE_NAME,
+	MARKETPLACE_CACHE_TTL_MS,
+	MarketplaceSourceRecord,
+	NormalizedMarketplaceCatalog
+} from './plugin-marketplace.types'
 
 type Catalog = NormalizedMarketplaceCatalog | null
 export class PluginMarketplaceCatalogs {
 	private readonly raw: MarketplaceValueCache<Catalog>
 	private readonly enriched: MarketplaceValueCache<Catalog>
+	private readonly publicCache: MarketplaceValueCache<Catalog>
 	constructor(
 		private readonly repository: Repository<PluginMarketplaceSource>,
 		private readonly metadata: PluginMarketplaceMetadata,
@@ -31,11 +38,53 @@ export class PluginMarketplaceCatalogs {
 		const decode = (value: unknown) => (value === null ? null : (metadata.readCachedCatalog(value) ?? undefined))
 		const make = (name: string) =>
 			shared?.cache(name, decode, {
-				ttl: marketplaceConfig().refreshIntervalMs,
-				retention: marketplaceConfig().refreshIntervalMs * 2
-			}) ?? new MarketplaceCache<Catalog>(marketplaceConfig().refreshIntervalMs)
+				ttl: MARKETPLACE_CACHE_TTL_MS,
+				retainStale: name === 'public-catalog',
+				retention: name === 'public-catalog' ? 86_400_000 : MARKETPLACE_CACHE_TTL_MS * 2
+			}) ?? new MarketplaceCache<Catalog>(MARKETPLACE_CACHE_TTL_MS)
 		this.raw = make('source-raw')
 		this.enriched = make('source-enriched')
+		this.publicCache = make('public-catalog')
+	}
+
+	async builtin(existing: PluginMarketplaceSource[] = []) {
+		const tenantId = RequestContext.currentTenantId()
+		const where = {
+			tenantId: tenantId ?? IsNull(),
+			organizationId: IsNull(),
+			name: BUILTIN_SOURCE_CACHE_NAME,
+			type: 'url' as const,
+			url: BUILTIN_MARKETPLACE_URL
+		}
+		const found =
+			existing.find(
+				(entry) => entry.name === BUILTIN_SOURCE_CACHE_NAME && entry.url === BUILTIN_MARKETPLACE_URL
+			) ?? (await this.repository.findOne({ where, order: { createdAt: 'ASC', id: 'ASC' } }))
+		if (found) return found
+		// Deterministic primary keys make first creation atomic without a nullable unique-index migration.
+		const id = uuid(
+			JSON.stringify(['xpert-marketplace-source', tenantId ?? null, BUILTIN_MARKETPLACE_URL]),
+			uuid.URL
+		)
+		await this.repository
+			.createQueryBuilder()
+			.insert()
+			.values({
+				id,
+				tenantId,
+				organizationId: null,
+				name: BUILTIN_SOURCE_CACHE_NAME,
+				type: 'url',
+				url: BUILTIN_MARKETPLACE_URL,
+				enabled: true,
+				priority: 0,
+				lastIndexStatus: 'idle'
+			})
+			.orIgnore()
+			.execute()
+		const result = await this.repository.findOne({ where: { ...where, id } })
+		if (!result) throw marketplaceCacheUnavailable()
+		return result
 	}
 
 	private config(source: MarketplaceSourceRecord) {
@@ -57,7 +106,7 @@ export class PluginMarketplaceCatalogs {
 			.digest('hex')
 	}
 	private fresh(source: MarketplaceSourceRecord) {
-		return this.metadata.toTimestamp(source.lastIndexedAt) > Date.now() - marketplaceConfig().refreshIntervalMs
+		return this.metadata.toTimestamp(source.lastIndexedAt) > Date.now() - MARKETPLACE_CACHE_TTL_MS
 	}
 	private warn = (error: unknown) =>
 		this.metadata.logger.warn(`Marketplace refresh failed: ${this.metadata.toErrorMessage(error)}`)
@@ -87,6 +136,16 @@ export class PluginMarketplaceCatalogs {
 		const catalog = await this.enriched.load(this.key(source), (lease) => this.refresh(source, true, lease), true)
 		if (!catalog) throw marketplaceCacheUnavailable()
 		return catalog
+	}
+
+	async public(source: MarketplaceSourceRecord) {
+		const load = () => this.fetchCatalog(source, false)
+		const cached = await this.publicCache.read(source.url, null, load, this.warn)
+		try {
+			return cached ?? (await this.publicCache.load(source.url, load))
+		} catch {
+			throw marketplaceCacheUnavailable()
+		}
 	}
 
 	private async refresh(source: MarketplaceSourceRecord, enrich: boolean, lease: MarketplaceLease) {

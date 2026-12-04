@@ -1,6 +1,3 @@
-import { OfficialPluginCatalogService } from './official-plugin-catalog.service'
-import { MarketplaceCache } from './plugin-marketplace-cache'
-import { createHash } from 'node:crypto'
 import { pluginInstallationInfo } from '../plugin-installation-info'
 import { getCodeRuntimeName } from '../source-config'
 import type { PluginInstallationSummary } from '@xpert-ai/contracts'
@@ -45,6 +42,7 @@ import {
 	BUILTIN_SOURCE_CACHE_NAME,
 	PLATFORM_REGISTRY_SOURCE_ID,
 	PLATFORM_REGISTRY_SOURCE_NAME,
+	BUILTIN_MARKETPLACE_URL,
 	MarketplaceSourceRecord,
 	MarketplaceRegistryPlugin,
 	NormalizedMarketplaceCatalog,
@@ -69,7 +67,7 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 	readonly registry: PluginMarketplaceRegistry
 	private readonly catalogs: PluginMarketplaceCatalogs
 	private readonly assets: PluginMarketplaceAssets
-	private readonly officialEnrichment = new MarketplaceCache<NormalizedMarketplaceCatalog>()
+	private readonly publicBuiltinSource: MarketplaceSourceRecord
 	constructor(
 		@InjectRepository(PluginMarketplaceSource)
 		protected readonly sourceRepository: Repository<PluginMarketplaceSource>,
@@ -78,13 +76,13 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 		@Inject(LOADED_PLUGINS)
 		protected readonly loadedPlugins: Array<LoadedPluginRecord>,
 		protected readonly pluginInstanceService: PluginInstanceService,
-		private readonly officialCatalog: OfficialPluginCatalogService,
 		shared?: PluginMarketplaceSharedCache
 	) {
 		this.metadata = new PluginMarketplaceMetadata(loadedPlugins)
 		this.assets = new PluginMarketplaceAssets(shared)
 		this.packages = new PluginMarketplacePackages(this.metadata, shared)
 		this.registry = new PluginMarketplaceRegistry(registryRepository, this.metadata, this.packages, shared)
+		this.publicBuiltinSource = this.createBuiltinSourceRecord()
 		this.catalogs = new PluginMarketplaceCatalogs(
 			sourceRepository,
 			this.metadata,
@@ -492,14 +490,13 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 		}
 		const source =
 			id === BUILTIN_SOURCE_ID
-				? await this.officialCatalog.source()
+				? this.createBuiltinSourceRecord(await this.getOrCreateBuiltinSourceEntity())
 				: this.toSourceRecord(await this.findSourceEntity(id))
 		const catalog = await this.refreshSourceCache(source)
-		const refreshedSource = source.builtin ? await this.officialCatalog.source() : source
 
 		return {
-			...this.toSourceResponse(refreshedSource),
-			lastIndexedAt: refreshedSource.lastIndexedAt ?? new Date().toISOString(),
+			...this.toSourceResponse(source),
+			lastIndexedAt: source.lastIndexedAt ?? new Date().toISOString(),
 			total: catalog.total
 		}
 	}
@@ -524,10 +521,9 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 			sources.map(async (source) => {
 				try {
 					const catalog = await this.refreshSourceCache(source)
-					const refreshedSource = source.builtin ? await this.officialCatalog.source() : source
 					return {
-						...this.toSourceResponse(refreshedSource),
-						lastIndexedAt: refreshedSource.lastIndexedAt ?? new Date().toISOString(),
+						...this.toSourceResponse(source),
+						lastIndexedAt: source.lastIndexedAt ?? new Date().toISOString(),
 						total: catalog.total
 					}
 				} catch (error) {
@@ -561,7 +557,7 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 	private async getSourceRecords(sourceId?: string): Promise<MarketplaceSourceRecord[]> {
 		if (sourceId === PLATFORM_REGISTRY_SOURCE_ID) return []
 		if (sourceId === BUILTIN_SOURCE_ID) {
-			return [await this.officialCatalog.source()]
+			return [this.createBuiltinSourceRecord(await this.getOrCreateBuiltinSourceEntity())]
 		}
 		if (sourceId?.trim()) {
 			const entity = await this.sourceRepository.findOne({ where: this.getVisibleSourceWhere(sourceId) })
@@ -574,10 +570,13 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 				createdAt: 'ASC'
 			}
 		})
-		const builtinSource = await this.officialCatalog.source()
+		const builtinEntity = await this.getOrCreateBuiltinSourceEntity(entities)
 		const customEntities = entities.filter((entity) => !this.isBuiltinCacheEntity(entity))
 
-		return [builtinSource, ...customEntities.map((entity) => this.toSourceRecord(entity))]
+		return [
+			this.createBuiltinSourceRecord(builtinEntity),
+			...customEntities.map((entity) => this.toSourceRecord(entity))
+		]
 	}
 
 	private filterSources(sources: MarketplaceSourceRecord[], sourceId?: string) {
@@ -585,6 +584,27 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 			return sources
 		}
 		return sources.filter((source) => source.id === sourceId)
+	}
+
+	private createBuiltinSourceRecord(entity?: PluginMarketplaceSource | null): MarketplaceSourceRecord {
+		return {
+			id: BUILTIN_SOURCE_ID,
+			name: 'Xpert Plugin Registry',
+			type: 'url',
+			url: BUILTIN_MARKETPLACE_URL,
+			enabled: true,
+			priority: 0,
+			lastIndexStatus: entity?.lastIndexStatus ?? 'idle',
+			lastIndexedAt: entity?.lastIndexedAt,
+			lastIndexError: entity?.lastIndexError,
+			lastCatalog: this.metadata.readCachedCatalog(entity?.lastCatalog),
+			builtin: true,
+			entity: entity ?? undefined
+		}
+	}
+
+	private getOrCreateBuiltinSourceEntity(existingEntities: PluginMarketplaceSource[] = []) {
+		return this.catalogs.builtin(existingEntities)
 	}
 
 	private isBuiltinCacheEntity(entity: PluginMarketplaceSource) {
@@ -661,39 +681,14 @@ export class PluginMarketplaceService implements OnModuleDestroy {
 		}
 	}
 
-	private async loadCatalog(source: MarketplaceSourceRecord) {
-		if (source.builtin) {
-			const raw = await this.officialCatalog.read()
-			const key = createHash('sha256').update(JSON.stringify(raw)).digest('hex')
-			return this.officialEnrichment.read(
-				key,
-				raw,
-				async () => {
-					const enriched = await this.packages.enrichCatalogWithNpmPackageData(
-						await this.packages.enrichCatalogWithNpmDownloads(raw)
-					)
-					const byName = new Map(enriched.plugins.map((plugin) => [plugin.name, plugin]))
-					return {
-						...raw,
-						plugins: raw.plugins.map((plugin) => {
-							const extra = byName.get(plugin.name)
-							return { ...extra, ...plugin }
-						})
-					}
-				},
-				(error) =>
-					this.metadata.logger.warn(
-						`Official catalog enrichment failed: ${this.metadata.toErrorMessage(error)}`
-					)
-			)
-		}
+	private loadCatalog(source: MarketplaceSourceRecord) {
 		return this.catalogs.load(source)
 	}
 	private loadPublicBuiltinCatalog() {
-		return this.officialCatalog.read()
+		return this.catalogs.public(this.publicBuiltinSource)
 	}
 	private refreshSourceCache(source: MarketplaceSourceRecord) {
-		return source.builtin ? this.officialCatalog.refresh() : this.catalogs.force(source)
+		return this.catalogs.force(source)
 	}
 
 	private async fetchSourceCatalog(

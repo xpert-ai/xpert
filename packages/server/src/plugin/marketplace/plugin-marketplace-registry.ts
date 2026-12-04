@@ -1,4 +1,3 @@
-import { marketplaceConfig } from './plugin-marketplace-config'
 import { BadRequestException, NotFoundException } from '@nestjs/common'
 
 import {
@@ -30,6 +29,7 @@ import {
 	PLATFORM_REGISTRY_SOURCE_ID,
 	PLATFORM_REGISTRY_SOURCE_NAME,
 	PLATFORM_REGISTRY_SOURCE_URL,
+	MARKETPLACE_CACHE_TTL_MS,
 	MarketplaceRegistryPlugin,
 	NormalizedMarketplaceCatalog,
 	readRecord,
@@ -48,7 +48,7 @@ export class PluginMarketplaceRegistry {
 	) {
 		this.platformCatalogCache =
 			shared?.cache('platform-catalog', (value) => metadata.readCachedCatalog(value) ?? undefined, {
-				retention: marketplaceConfig().refreshIntervalMs * 2
+				retention: MARKETPLACE_CACHE_TTL_MS * 2
 			}) ?? new MarketplaceCache<NormalizedMarketplaceCatalog>()
 		this.downloadJobs =
 			shared?.cache('registry-downloads', (value) => (typeof value === 'boolean' ? value : undefined)) ??
@@ -313,7 +313,7 @@ export class PluginMarketplaceRegistry {
 		if (!timestamp) {
 			return true
 		}
-		return Date.now() - timestamp >= marketplaceConfig().refreshIntervalMs
+		return Date.now() - timestamp >= MARKETPLACE_CACHE_TTL_MS
 	}
 
 	private getLatestRegistryItemDate(items: PluginMarketplaceRegistryItem[]) {

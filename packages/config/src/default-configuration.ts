@@ -12,7 +12,6 @@ import path from 'path'
 import { dbConnectionConfig } from './database'
 import { readManagedQueueConfig } from './managed-queue-config'
 import { readPluginInstallationConfig } from './plugin-installation-config'
-import { readPluginMarketplaceConfig } from './plugin-marketplace-config'
 import { readAppPlatformConfig } from './app-platform-config'
 import { readBillingConfig } from './billing-config'
 import { readClientBaseUrl } from './client-base-url-config'
@@ -66,7 +65,6 @@ export const defaultConfiguration: IPluginConfig = {
   clientBaseUrl: readClientBaseUrl(process.env),
   managedQueueOptions: readManagedQueueConfig(process.env),
   pluginInstallationOptions: readPluginInstallationConfig(process.env),
-  pluginMarketplaceOptions: readPluginMarketplaceConfig(process.env),
   apiConfigOptions: {
     host: process.env.HOST || DEFAULT_API_HOST,
     port: process.env.PORT || DEFAULT_API_PORT,

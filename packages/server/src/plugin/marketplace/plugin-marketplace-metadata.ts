@@ -77,13 +77,11 @@ export class PluginMarketplaceMetadata {
 		)
 	}
 
-	normalizeCatalog(raw: unknown, source: MarketplaceSourceRecord, strict = false): NormalizedMarketplaceCatalog {
+	normalizeCatalog(raw: unknown, source: MarketplaceSourceRecord): NormalizedMarketplaceCatalog {
 		const record = readRecord(raw)
-		const entries = this.extractRegistryItems(raw, strict)
-		const plugins = entries
-			.map((item, index) => this.normalizeRegistryPlugin(item, source, index, strict))
+		const plugins = this.extractRegistryItems(raw)
+			.map((item, index) => this.normalizeRegistryPlugin(item, source, index))
 			.filter((item): item is MarketplaceRegistryPlugin => !!item)
-		if (strict && plugins.length !== entries.length) throw new Error('Invalid marketplace catalog entries')
 		const updatedAt = this.normalizeOptionalString(record?.updatedAt) ?? new Date().toISOString()
 
 		return {
@@ -115,33 +113,28 @@ export class PluginMarketplaceMetadata {
 		return null
 	}
 
-	private extractRegistryItems(raw: unknown, strict = false): JsonRecord[] {
-		const entries = (values: unknown[]) => {
-			if (strict && !values.every(isRecord)) throw new Error('Invalid marketplace catalog entries')
-			return values.filter(isRecord)
-		}
+	private extractRegistryItems(raw: unknown): JsonRecord[] {
 		if (Array.isArray(raw)) {
-			return entries(raw)
+			return raw.filter(isRecord)
 		}
 		const record = readRecord(raw)
 		if (!record) {
-			if (strict) throw new Error('Invalid marketplace catalog')
 			return []
 		}
 
 		for (const key of ['plugins', 'items']) {
 			if (Array.isArray(record[key])) {
-				return entries(record[key])
+				return record[key].filter(isRecord)
 			}
 		}
 
 		const xpertPlugin = readRecord(record.xpertPlugin) ?? readRecord(record.xpertAiPlugin)
 		const marketplace = readRecord(record.marketplace) ?? readRecord(xpertPlugin?.marketplace)
 		if (Array.isArray(marketplace?.plugins)) {
-			return entries(marketplace.plugins)
+			return marketplace.plugins.filter(isRecord)
 		}
 		if (marketplace && this.looksLikePlugin(marketplace)) {
-			return [this.mergePackageJsonPlugin(record, marketplace, strict)]
+			return [this.mergePackageJsonPlugin(record, marketplace)]
 		}
 
 		const meta =
@@ -150,56 +143,17 @@ export class PluginMarketplaceMetadata {
 			readRecord(xpertPlugin?.meta) ??
 			(xpertPlugin && this.looksLikePlugin(xpertPlugin) ? xpertPlugin : null)
 		if (meta && this.looksLikePlugin(meta)) {
-			return [this.mergePackageJsonPlugin(record, meta, strict)]
+			return [this.mergePackageJsonPlugin(record, meta)]
 		}
 
 		if (this.looksLikePlugin(record)) {
 			return [record]
 		}
 
-		if (strict) throw new Error('Invalid marketplace catalog')
 		return []
 	}
 
-	private mergePackageJsonPlugin(packageJson: JsonRecord, plugin: JsonRecord, preserveMissing = false): JsonRecord {
-		if (preserveMissing) {
-			const merged = { ...plugin }
-			const suppliedInterface = readRecord('interface' in plugin ? plugin.interface : packageJson.interface) ?? {}
-			for (const field of [
-				'name',
-				'version',
-				'displayName',
-				'description',
-				'author',
-				'homepage',
-				'repository',
-				'interface'
-			]) {
-				if (field === 'displayName' && ('title' in plugin || 'displayName' in suppliedInterface)) continue
-				if (!(field in plugin) && field in packageJson) merged[field] = packageJson[field]
-			}
-			const pluginXpert = readRecord(readRecord(plugin.xpert)?.plugin) ?? {}
-			const packageXpert = readRecord(readRecord(packageJson.xpert)?.plugin) ?? {}
-			const inherited = new Map<string, JsonRecord[]>([
-				['artifactNamespace', [pluginXpert, plugin, packageXpert, packageJson]],
-				[
-					'level',
-					[
-						plugin,
-						readRecord(plugin.meta) ?? {},
-						pluginXpert,
-						packageJson,
-						readRecord(packageJson.meta) ?? {},
-						packageXpert
-					]
-				]
-			])
-			for (const [field, candidates] of inherited) {
-				const supplied = candidates.find((candidate) => field in candidate)
-				if (supplied) merged[field] = supplied[field]
-			}
-			return merged
-		}
+	private mergePackageJsonPlugin(packageJson: JsonRecord, plugin: JsonRecord): JsonRecord {
 		const pluginInterface = readRecord(plugin.interface) ?? readRecord(packageJson.interface) ?? {}
 		return {
 			name: plugin.name ?? packageJson.name,
@@ -230,8 +184,7 @@ export class PluginMarketplaceMetadata {
 	normalizeRegistryPlugin(
 		input: JsonRecord,
 		source: MarketplaceSourceRecord,
-		index: number,
-		preserveMissing = false
+		index: number
 	): MarketplaceRegistryPlugin | null {
 		const name = this.normalizeOptionalString(input.name ?? input.pluginName ?? input.packageName)
 		if (!name) {
@@ -263,47 +216,6 @@ export class PluginMarketplaceMetadata {
 			interface: Object.keys(pluginInterface).length ? pluginInterface : undefined,
 			defaultPrompt: this.readStringArray(pluginInterface.defaultPrompt),
 			_marketplaceIndex: index
-		}
-		if (preserveMissing) {
-			const xpertPlugin = readRecord(readRecord(input.xpert)?.plugin) ?? {}
-			const provided = {
-				version: 'version' in input,
-				artifactNamespace: 'artifactNamespace' in input || 'artifactNamespace' in xpertPlugin,
-				displayName: 'displayName' in input || 'title' in input || 'displayName' in pluginInterface,
-				description:
-					'description' in input ||
-					'shortDescription' in pluginInterface ||
-					'longDescription' in pluginInterface,
-				level: 'level' in input || 'level' in (readRecord(input.meta) ?? {}) || 'level' in xpertPlugin,
-				category: 'category' in input || 'category' in pluginInterface,
-				keywords: 'keywords' in input,
-				screenshots: 'screenshots' in input || 'screenshots' in pluginInterface,
-				targetApps: 'targetApps' in input,
-				targetAppMeta: 'targetAppMeta' in input,
-				policy: 'policy' in input,
-				interface: 'interface' in input,
-				defaultPrompt: 'defaultPrompt' in input || 'defaultPrompt' in pluginInterface
-			}
-			const aliases = new Map<string, unknown>([
-				['displayName', 'title' in input ? input.title : pluginInterface.displayName],
-				[
-					'description',
-					'shortDescription' in pluginInterface
-						? pluginInterface.shortDescription
-						: pluginInterface.longDescription
-				],
-				['artifactNamespace', xpertPlugin.artifactNamespace],
-				['level', 'level' in (readRecord(input.meta) ?? {}) ? input.meta.level : xpertPlugin.level],
-				['category', pluginInterface.category],
-				['screenshots', pluginInterface.screenshots],
-				['defaultPrompt', pluginInterface.defaultPrompt]
-			])
-			for (const [field, present] of Object.entries(provided)) {
-				if (!present) delete item[field]
-				else if ((field in input ? input[field] : aliases.get(field)) === null) item[field] = null
-			}
-			if ('defaultPrompt' in input) item.defaultPrompt = input.defaultPrompt
-			if (isRecord(input.interface)) item.interface = input.interface
 		}
 
 		return item
@@ -534,15 +446,6 @@ export class PluginMarketplaceMetadata {
 		const trialShortcuts = this.getMarketplaceTrialShortcuts(plugin, targetApp)
 
 		return {
-			displayName: plugin.name,
-			description: '',
-			version: null,
-			category: 'integration',
-			keywords: [],
-			screenshots: [],
-			targetApps: [],
-			targetAppMeta: {},
-			defaultPrompt: [],
 			...plugin,
 			artifactNamespace: this.resolveMarketplaceArtifactNamespace(plugin),
 			sourceId: plugin.sourceId,

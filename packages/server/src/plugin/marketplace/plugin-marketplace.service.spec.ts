@@ -1,9 +1,3 @@
-import { getConfig, DEFAULT_PLUGIN_MARKETPLACE_OPTIONS } from '@xpert-ai/server-config'
-jest.mock('@xpert-ai/server-config', () => ({
-	...jest.requireActual('../../../../config/src/plugin-marketplace-config'),
-	getConfig: jest.fn(() => ({}))
-}))
-import { mockOfficialCatalog } from './official-plugin-catalog.test-fixture'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -158,13 +152,7 @@ function createMarketplaceServiceWithPlatformItems(items: Array<Record<string, u
 	const registryRepository = {
 		find: jest.fn().mockResolvedValue(items)
 	}
-	const service = new PluginMarketplaceService(
-		{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-		registryRepository as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
-		[] as unknown as ConstructorParameters<typeof PluginMarketplaceService>[2],
-		{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-		mockOfficialCatalog()
-	)
+	const service = new PluginMarketplaceService({} as any, registryRepository as any, [] as any, {} as any)
 	jest.spyOn(service as any, 'getSourceRecords').mockResolvedValue([])
 	jest.spyOn(service as any, 'buildInstalledContext').mockResolvedValue({
 		installedNames: new Set<string>(),
@@ -181,13 +169,7 @@ describe('PluginMarketplaceService localized registry metadata', () => {
 			create: jest.fn((value) => ({ id: 'registry-bom', ...value })),
 			save: jest.fn((value) => Promise.resolve(value))
 		}
-		const service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			registryRepository as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
-			[],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
-		)
+		const service = new PluginMarketplaceService({} as any, registryRepository as any, [], {} as any)
 
 		const item = await service['registry'].createRegistryItem({
 			packageName: '@xpert-ai/plugin-bom',
@@ -232,13 +214,10 @@ describe('PluginMarketplaceService localized registry metadata', () => {
 	it('rejects localized metadata without the required English fallback', async () => {
 		jest.mocked(RequestContext.hasRole).mockReturnValueOnce(true)
 		const service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			{ findOne: jest.fn().mockResolvedValue(null) } as unknown as ConstructorParameters<
-				typeof PluginMarketplaceService
-			>[1],
+			{} as any,
+			{ findOne: jest.fn().mockResolvedValue(null) } as any,
 			[],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
+			{} as any
 		)
 
 		await expect(
@@ -278,8 +257,8 @@ describe('PluginMarketplaceService README detail', () => {
 		writeFileSync(join(tempRoot, 'README_zh-hans.md'), '# Canvas\n\n简体中文 README')
 
 		service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
+			{} as any,
+			{} as any,
 			[
 				{
 					organizationId: 'org-1',
@@ -301,7 +280,7 @@ describe('PluginMarketplaceService README detail', () => {
 					},
 					ctx: {}
 				}
-			] as unknown as ConstructorParameters<typeof PluginMarketplaceService>[2],
+			] as any,
 			{
 				findVisibleInOrganization: async () =>
 					persistedInstallation
@@ -321,8 +300,7 @@ describe('PluginMarketplaceService README detail', () => {
 								}
 							]
 						: []
-			} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
+			} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3]
 		)
 		jest.spyOn(service as any, 'findMarketplacePlugin').mockResolvedValue({
 			sourceUnavailable: false,
@@ -430,13 +408,7 @@ describe('PluginMarketplaceService marketplace trial shortcuts', () => {
 	}
 
 	beforeEach(() => {
-		service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
-			[] as unknown as ConstructorParameters<typeof PluginMarketplaceService>[2],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
-		)
+		service = new PluginMarketplaceService({} as any, {} as any, [] as any, {} as any)
 	})
 
 	afterEach(() => {
@@ -585,25 +557,20 @@ describe('PluginMarketplaceService marketplace trial shortcuts', () => {
 })
 
 describe('PluginMarketplaceService dedicated proxy', () => {
+	const originalProxyUrl = process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL
+
 	afterEach(() => {
-		jest.mocked(getConfig).mockReturnValue({} as ReturnType<typeof getConfig>)
+		if (originalProxyUrl === undefined) {
+			delete process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL
+		} else {
+			process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL = originalProxyUrl
+		}
 		jest.restoreAllMocks()
 	})
 
 	it('routes marketplace HTTP requests through the configured proxy', async () => {
-		jest.mocked(getConfig).mockReturnValue({
-			pluginMarketplaceOptions: {
-				...DEFAULT_PLUGIN_MARKETPLACE_OPTIONS,
-				proxyUrl: 'http://127.0.0.1:7890'
-			}
-		} as ReturnType<typeof getConfig>)
-		const service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
-			[],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
-		)
+		process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL = 'http://127.0.0.1:7890'
+		const service = new PluginMarketplaceService({} as any, {} as any, [], {} as any)
 		const fetchMarketplaceJson = service['packages'] as unknown as {
 			fetchJson(url: string): Promise<unknown>
 		}
@@ -622,14 +589,8 @@ describe('PluginMarketplaceService dedicated proxy', () => {
 	})
 
 	it('preserves direct marketplace requests when the proxy is not configured', async () => {
-		jest.mocked(getConfig).mockReturnValue({} as ReturnType<typeof getConfig>)
-		const service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
-			[],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
-		)
+		delete process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL
+		const service = new PluginMarketplaceService({} as any, {} as any, [], {} as any)
 		const fetchMarketplaceJson = service['packages'] as unknown as {
 			fetchJson(url: string): Promise<unknown>
 		}
@@ -648,19 +609,8 @@ describe('PluginMarketplaceService dedicated proxy', () => {
 	})
 
 	it('rejects invalid proxy protocols without exposing the configured URL', async () => {
-		jest.mocked(getConfig).mockReturnValue({
-			pluginMarketplaceOptions: {
-				...DEFAULT_PLUGIN_MARKETPLACE_OPTIONS,
-				proxyUrl: 'ftp://proxy-user:proxy-secret@127.0.0.1:7890'
-			}
-		} as ReturnType<typeof getConfig>)
-		const service = new PluginMarketplaceService(
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[0],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[1],
-			[],
-			{} as unknown as ConstructorParameters<typeof PluginMarketplaceService>[3],
-			mockOfficialCatalog()
-		)
+		process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL = 'ftp://proxy-user:proxy-secret@127.0.0.1:7890'
+		const service = new PluginMarketplaceService({} as any, {} as any, [], {} as any)
 		const fetchMarketplaceJson = service['packages'] as unknown as {
 			fetchJson(url: string): Promise<unknown>
 		}
@@ -670,6 +620,120 @@ describe('PluginMarketplaceService dedicated proxy', () => {
 			fetchMarketplaceJson.fetchJson('https://xpert-ai.github.io/xpert-plugin-registry/plugins/index.json')
 		).rejects.toThrow('XPERT_PLUGIN_MARKETPLACE_PROXY_URL must be a valid HTTP or HTTPS URL')
 		expect(fetchRegistry).not.toHaveBeenCalled()
+	})
+})
+
+describe('PluginMarketplaceService public marketplace', () => {
+	afterEach(() => {
+		jest.restoreAllMocks()
+	})
+
+	it('returns only the builtin registry catalog without tenant or source state', async () => {
+		const sourceRepository = {
+			find: jest.fn(),
+			findOne: jest.fn(),
+			create: jest.fn(),
+			save: jest.fn()
+		}
+		const registryRepository = {
+			find: jest.fn()
+		}
+		const pluginInstanceService = {
+			findVisibleInOrganization: jest.fn()
+		}
+		type ServiceDependencies = ConstructorParameters<typeof PluginMarketplaceService>
+		const service = new PluginMarketplaceService(
+			sourceRepository as unknown as ServiceDependencies[0],
+			registryRepository as unknown as ServiceDependencies[1],
+			[],
+			pluginInstanceService as unknown as ServiceDependencies[3]
+		)
+		const fetchRegistry = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+			ok: true,
+			json: async () => ({
+				updatedAt: '2026-07-30T00:00:00.000Z',
+				plugins: [
+					{
+						name: '@xpert-ai/plugin-public',
+						packageName: '@xpert-ai/plugin-public',
+						displayName: 'Public Plugin',
+						description: 'Visible in the public marketplace',
+						targetApps: ['xpert'],
+						sourceId: 'builtin-default',
+						sourceName: 'Xpert Plugin Registry',
+						source: {
+							type: 'marketplace',
+							url: 'https://registry.example.test/plugins/index.json'
+						}
+					},
+					{
+						name: '@xpert-ai/plugin-other-app',
+						packageName: '@xpert-ai/plugin-other-app',
+						targetApps: ['data-xpert']
+					}
+				],
+				official: ['@xpert-ai/plugin-public'],
+				partner: [],
+				community: []
+			})
+		} as unknown as Response)
+		const publicService = service as unknown as {
+			listPublicMarketplace(query?: { targetApp?: string }): Promise<{
+				total: number
+				items: Array<Record<string, unknown>>
+				sources: unknown[]
+				errors?: unknown[]
+			}>
+		}
+		const tenantPaths = service as unknown as {
+			getSourceRecords(): Promise<unknown[]>
+			loadPlatformRegistryCatalog(): Promise<unknown>
+			buildInstalledContext(): Promise<unknown>
+		}
+		const listMarketplace = jest.spyOn(service, 'listMarketplace')
+		const getSourceRecords = jest.spyOn(tenantPaths, 'getSourceRecords')
+		const loadPlatformRegistryCatalog = jest.spyOn(service.registry, 'loadPlatformRegistryCatalog')
+		const buildInstalledContext = jest.spyOn(tenantPaths, 'buildInstalledContext')
+
+		const response = await publicService.listPublicMarketplace({
+			targetApp: 'xpert'
+		})
+		await publicService.listPublicMarketplace({
+			targetApp: 'xpert'
+		})
+
+		expect(fetchRegistry).toHaveBeenCalledTimes(1)
+		expect(fetchRegistry).toHaveBeenCalledWith(
+			expect.stringContaining('xpert-plugin-registry/plugins/index.json'),
+			expect.objectContaining({ signal: expect.any(AbortSignal) })
+		)
+		expect(response).toEqual(
+			expect.objectContaining({
+				total: 1,
+				sources: [],
+				errors: [],
+				items: [
+					expect.objectContaining({
+						name: '@xpert-ai/plugin-public',
+						installed: false
+					})
+				]
+			})
+		)
+		expect(response.items[0]).not.toHaveProperty('source')
+		expect(response.items[0]).not.toHaveProperty('sourceId')
+		expect(response.items[0]).not.toHaveProperty('sourceName')
+		expect(response.items[0]).not.toHaveProperty('marketplacePlugin')
+		expect(sourceRepository.find).not.toHaveBeenCalled()
+		expect(sourceRepository.findOne).not.toHaveBeenCalled()
+		expect(sourceRepository.create).not.toHaveBeenCalled()
+		expect(sourceRepository.save).not.toHaveBeenCalled()
+		expect(registryRepository.find).not.toHaveBeenCalled()
+		expect(pluginInstanceService.findVisibleInOrganization).not.toHaveBeenCalled()
+		expect(listMarketplace).not.toHaveBeenCalled()
+		expect(getSourceRecords).not.toHaveBeenCalled()
+		expect(loadPlatformRegistryCatalog).not.toHaveBeenCalled()
+		expect(buildInstalledContext).not.toHaveBeenCalled()
 	})
 })
 
