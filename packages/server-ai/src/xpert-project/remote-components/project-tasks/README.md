@@ -174,3 +174,8 @@ Use `TASKS_PREVIEW_SCENARIO=pipeline-layout` with the preview command above for 
 eight-assistant lane and long configured conditions; select the Pipeline tab.
 Assistant lists scroll inside their role region. Long/bypass conditions reserve
 separate tracks above cards; unrelated rows retain their compact height.
+
+Pipeline zoom scales lane headings, participant avatars, row spacing, nodes and
+edges together. Sticky headings remain aligned with their lanes while panning.
+Fit to view uses the same unscaled canvas dimensions, including responsibility
+lanes; participant text does not impose a separate minimum screen size.

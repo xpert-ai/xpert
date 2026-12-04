@@ -4,7 +4,7 @@ import { type PipelineFocus } from '../bridge'
 import { pipelineStageIcons } from './stage-icons'
 import { isCurrentNode } from './selection'
 import { primaryNodeState } from './node-state-label'
-import { useEffect, useId, useState, useRef, useMemo, useCallback, type ReactNode } from 'react'
+import { useEffect, useId, useState, useRef, useMemo, type ReactNode } from 'react'
 import {
     compactLaneParticipants,
     laneParticipants,
@@ -25,8 +25,6 @@ import type { PipelineGraph, PipelineNode } from './bridge'
 import type { PipelineTexts } from './i18n'
 import {
     pipelineLayout,
-    readablePipelineLayout,
-    fitReadablePipeline,
     pipelineEdgePath,
     edgeLabelLines,
     isControlNode,
@@ -99,15 +97,7 @@ export function Swimlane({
         [graph]
     )
     const [scale, setScale] = useState(initialScroll?.pipelineScale ?? 1)
-    const identityScale = graph.responsibilities ? Math.min(1, scale) : 1
-    const identityWidth = laneWidth / identityScale
-    const layout = graph.responsibilities
-        ? readablePipelineLayout(displayGraph, lane, scale)
-        : pipelineLayout(displayGraph, lane)
-    const fit = useCallback(
-        (width: number, height: number) => fitReadablePipeline(displayGraph, lane, width, height),
-        [displayGraph, lane]
-    )
+    const layout = pipelineLayout(displayGraph, lane)
     const nodeKinds = new Map(graph.nodes.map((node) => [node.projection.key, node.projection.kind]))
     return (
         <PipelineViewport
@@ -119,13 +109,12 @@ export function Swimlane({
             initialScroll={initialScroll}
             focusNode={focusNode}
             onScale={setScale}
-            getFitScale={graph.responsibilities ? fit : undefined}
         >
             <div className="relative isolate" style={{ width: layout.width, height: layout.height }}>
                 <div className="sticky top-0 z-30 flex border-b bg-background" style={{ height: headerHeight }}>
                     <div
                         className="sticky left-0 z-40 shrink-0 border-r bg-background px-3 py-2 text-xs text-muted-foreground"
-                        style={{ width: identityWidth }}
+                        style={{ width: laneWidth }}
                     >
                         <p
                             className="truncate text-sm font-semibold leading-tight text-foreground"
@@ -220,14 +209,13 @@ export function Swimlane({
                                 'sticky left-0 z-20 flex min-h-0 shrink-0 flex-col justify-center overflow-hidden border-r bg-background px-3 pt-4 pb-9 before:absolute before:inset-y-0 before:left-0 before:w-1',
                                 selectedLane === row.key ? 'bg-accent before:bg-primary' : 'before:bg-border'
                             )}
-                            style={{ width: identityWidth }}
+                            style={{ width: laneWidth }}
                         >
                             <div
                                 data-scroll-pan-ignore
                                 className="min-h-0 overflow-y-auto overscroll-contain"
                                 tabIndex={0}
                                 aria-label={row.label}
-                                style={{ zoom: 1 / identityScale }}
                             >
                                 {laneParticipants(graph, row.key).some((item) => item.nodeKeys.length) ? (
                                     <div className="space-y-3">

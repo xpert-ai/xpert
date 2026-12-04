@@ -14,7 +14,7 @@ import {
     compactLaneParticipants
 } from './participants'
 import { pipelineGraphSchema } from './bridge'
-import { pipelineLayout, readablePipelineLayout, fitReadablePipeline } from './layout'
+import { pipelineLayout } from './layout'
 import { request } from '../bridge'
 jest.mock('../bridge', () => ({ request: jest.fn(), graphSchema: jest.requireActual('../bridge').graphSchema }))
 jest.mock('../assignee', () => ({ avatarEmoji: () => null }))
@@ -202,15 +202,6 @@ it('validates the reason, sends a revision and stable retry key, and never sends
     expect(reload).toHaveBeenCalledTimes(1)
     expect(container.textContent).toContain('未执行审批或发布')
 })
-it('keeps configured identities wide enough while the workflow is zoomed out', () => {
-    const target = graph(),
-        normal = pipelineLayout(target, ''),
-        scale = 0.37
-    const readable = pipelineLayout(target, '', 180 / scale, 152 / scale)
-    expect(readable.headers[0].x * scale).toBeCloseTo(180)
-    expect(readable.rows.every((row) => row.height * scale >= 152)).toBe(true)
-    expect(readable.positions.size).toBe(normal.positions.size)
-})
 it('combines identical reviewers on a lane while preserving separate responsibilities in its editor', () => {
     const target = graph()
     target.definition.lanes[0].roleKey = 'reviewer'
@@ -332,15 +323,4 @@ it('keeps human responsibility lanes visible instead of folding their gates into
     const position = layout.positions.get(approval.projection.key)!
     expect(position.y).toBeGreaterThanOrEqual(row.y)
     expect(position.y).toBeLessThan(row.y + row.height)
-})
-
-it('fits readable identities without a zoom feedback loop or hidden human lanes', () => {
-    const target = graph()
-    target.responsibilities = { participants: [item()], results: [] }
-    const scale = fitReadablePipeline(target, '', 1000, 400)
-    const layout = readablePipelineLayout(target, '', scale)
-    expect(layout.height * scale).toBeLessThanOrEqual(400)
-    expect(layout.width * scale).toBeLessThanOrEqual(1000)
-    expect(layout.rows.every((row) => row.height * scale >= 152)).toBe(true)
-    expect(fitReadablePipeline(target, '', 1000, 400)).toBe(scale)
 })
