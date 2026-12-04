@@ -1,5 +1,28 @@
+<div class="flex flex-wrap items-center justify-between gap-3 px-12 pt-3 pb-2">
+  <z-segmented
+    [zAriaLabel]="'XP.Xpert.ArchiveManagement.StatusFilter' | translate"
+    [zOptions]="[
+      { value: 'available', label: ('XP.Xpert.ArchiveManagement.Available' | translate) },
+      { value: 'archived', label: ('XP.Xpert.ArchiveManagement.Archived' | translate) + ' (' + archivedCount() + ')' }
+    ]"
+    [ngModel]="showArchived() ? 'archived' : 'available'"
+    (ngModelChange)="showArchived.set($event === 'archived')"
+  />
+  <button z-button zType="outline" zSize="sm" type="button" [disabled]="loading()" (click)="refresh()">
+    {{ 'XP.Xpert.ArchiveManagement.Refresh' | translate }}
+  </button>
+</div>
+@if (showArchived()) {
+  <p class="px-12 pb-3 text-sm text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.Help' | translate }}</p>
+  @if (!canWriteWorkspace()) {
+    <p class="px-12 pb-3 text-sm text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.ReadOnly' | translate }}</p>
+  }
+}
+@if (loadError()) {
+  <p role="alert" class="px-12 pb-3 text-sm text-destructive">{{ loadError() }}</p>
+}
 <div class="xpert-card-container" xpDynamicGrid colWidth="280" box="content-box">
-  @if (canWriteWorkspace()) {
+  @if (canWriteWorkspace() && !showArchived()) {
     <a
       class="xp-card-shadow relative col-span-1 flex flex-col justify-between min-h-[160px] bg-[var(--sys-surface-subtle)] rounded-xl border-[0.5px] border-components-panel-border"
     >
@@ -63,18 +86,53 @@
     </a>
   }
 
-  @for (xpert of xperts(); track xpert.name) {
-    <xpert-card
-      class="xp-card-shadow group relative col-span-1 border-2 border-solid border-transparent rounded-xl min-h-[160px] flex flex-col cursor-pointer bg-[var(--sys-surface-subtle)]"
-      [highlight]="searchText()"
-      [xpert]="xpert"
-      (delete)="deleteXpert(xpert)"
-      [routerLink]="
-        xpert.type === eXpertTypeEnum.Knowledge
-          ? ['/xpert/knowledges', xpert.knowledgebase?.id, 'xpert', xpert.id]
-          : ['/xpert/x/', xpert.id, xpert.type === eXpertTypeEnum.Copilot ? 'copilot' : 'agents']
-      "
-    />
+  @for (xpert of xperts(); track xpert.id) {
+    @if (showArchived()) {
+      <div
+        class="flex min-h-40 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
+        data-testid="archived-assistant"
+      >
+        <xpert-card class="group relative flex grow flex-col" [highlight]="searchText()" [xpert]="xpert" />
+        <div class="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5">
+          <span class="text-xs text-muted-foreground">{{ 'XP.Xpert.ArchiveManagement.Archived' | translate }}</span>
+          @if (canWriteWorkspace()) {
+            <button
+              z-button
+              zType="outline"
+              zSize="sm"
+              type="button"
+              [disabled]="!!restoringId()"
+              (click)="restoreXpert(xpert)"
+              [attr.aria-label]="('XP.Xpert.ArchiveManagement.Restore' | translate) + ' ' + (xpert.title || xpert.name)"
+            >
+              {{
+                (restoringId() === xpert.id
+                  ? 'XP.Xpert.ArchiveManagement.Restoring'
+                  : 'XP.Xpert.ArchiveManagement.Restore'
+                ) | translate
+              }}
+            </button>
+          }
+        </div>
+      </div>
+    } @else {
+      <xpert-card
+        class="xp-card-shadow group relative col-span-1 border-2 border-solid border-transparent rounded-xl min-h-[160px] flex flex-col cursor-pointer bg-[var(--sys-surface-subtle)]"
+        [highlight]="searchText()"
+        [xpert]="xpert"
+        (delete)="deleteXpert(xpert)"
+        [routerLink]="
+          xpert.type === eXpertTypeEnum.Knowledge
+            ? ['/xpert/knowledges', xpert.knowledgebase?.id, 'xpert', xpert.id]
+            : ['/xpert/x/', xpert.id, xpert.type === eXpertTypeEnum.Copilot ? 'copilot' : 'agents']
+        "
+      />
+    }
+  }
+  @if (showArchived() && !loading() && !loadError() && !xperts()?.length) {
+    <p role="status" class="col-span-full py-10 text-center text-sm text-muted-foreground">
+      {{ 'XP.Xpert.ArchiveManagement.Empty' | translate }}
+    </p>
   }
 </div>
 

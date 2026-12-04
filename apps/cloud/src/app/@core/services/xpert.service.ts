@@ -148,6 +148,12 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
     return this.httpClient.delete(this.apiBaseUrl + `/${id}`).pipe(tap(() => this.refresh()))
   }
 
+  restoreArchived(id: string) {
+    return this.httpClient
+      .post<{ restored: true }>(`${this.apiBaseUrl}/${encodeURIComponent(id)}/restore-archived`, {})
+      .pipe(tap(() => this.refresh()))
+  }
+
   override getMyAll(options?: PaginationParams<IXpert>, requestOptions?: TXpertGetMyAllRequestOptions) {
     let params = toHttpParams(options)
     if (requestOptions?.includeOrganizationWorkspacesInTenantScope) {

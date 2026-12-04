@@ -12250,7 +12250,20 @@
       "RefreshConnectorsTooltip": "刷新连接器列表和连接状态",
       "ConnectorUnavailable": "当前工作空间中的连接器不可用。",
       "ConnectorManageWorkspace": "管理工作空间连接",
-      "ConnectorWorkspaceMigration": "不再支持个人连接。请由空间管理员删除旧连接，再创建工作空间连接。"
+      "ConnectorWorkspaceMigration": "不再支持个人连接。请由空间管理员删除旧连接，再创建工作空间连接。",
+      "ArchiveManagement": {
+        "StatusFilter": "专家状态",
+        "Available": "当前专家",
+        "Archived": "已归档",
+        "Refresh": "刷新",
+        "Help": "已归档专家对所有使用者停用。在此恢复原有配置，无需重新发布；已发布专家会恢复触发器，草稿仍保持未发布。",
+        "ReadOnly": "恢复专家需要工作空间编辑权限。",
+        "Restore": "恢复",
+        "Restoring": "正在恢复…",
+        "Restored": "专家已恢复",
+        "ConfirmRestore": "确认对所有使用者恢复「{{name}}」？原已发布版本和触发器将重新启用，未发布的草稿修改不会被发布。",
+        "Empty": "当前筛选条件下没有已归档专家。"
+      }
     },
     "UserGroup": {
       "Title": "用户组",

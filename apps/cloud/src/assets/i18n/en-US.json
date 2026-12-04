@@ -5409,6 +5409,19 @@
         "Title": "Assistant capabilities",
         "Unavailable": "A selected capability is no longer available. Reload and choose again.",
         "ModelRequired": "Choose an authorized model that supports the selected capabilities."
+      },
+      "ArchiveManagement": {
+        "StatusFilter": "Assistant status",
+        "Available": "Current assistants",
+        "Archived": "Archived",
+        "Refresh": "Refresh",
+        "Help": "Archived assistants are disabled for everyone. Restore the original configuration here without republishing. Published assistants resume their triggers; drafts remain unpublished.",
+        "ReadOnly": "Restoring an assistant requires workspace edit access.",
+        "Restore": "Restore",
+        "Restoring": "Restoring…",
+        "Restored": "Assistant restored",
+        "ConfirmRestore": "Restore “{{name}}” for all users? Its published version and triggers will be enabled again. Unpublished draft changes will not be published.",
+        "Empty": "No archived assistants match the current filters."
       }
     },
     "ORGANIZATIONS_PAGE": {

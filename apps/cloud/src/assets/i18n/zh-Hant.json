@@ -8992,6 +8992,19 @@
         "Title": "Assistant 能力",
         "Unavailable": "所選能力已無法使用，請重新載入後選擇。",
         "ModelRequired": "請選擇有權使用且支援所選能力的模型。"
+      },
+      "ArchiveManagement": {
+        "StatusFilter": "專家狀態",
+        "Available": "目前專家",
+        "Archived": "已歸檔",
+        "Refresh": "重新整理",
+        "Help": "已歸檔專家對所有使用者停用。在此恢復原有設定，無需重新發布；已發布專家會恢復觸發器，草稿仍保持未發布。",
+        "ReadOnly": "恢復專家需要工作空間編輯權限。",
+        "Restore": "恢復",
+        "Restoring": "正在恢復…",
+        "Restored": "專家已恢復",
+        "ConfirmRestore": "確認對所有使用者恢復「{{name}}」？原已發布版本和觸發器將重新啟用，未發布的草稿修改不會被發布。",
+        "Empty": "目前篩選條件下沒有已歸檔專家。"
       }
     },
     "UserGroup": {
