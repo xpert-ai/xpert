@@ -132,7 +132,7 @@ export class ExecutionView {
         text(this.toast, '')
         this.items.clear()
         this.outputs.clear()
-        this.rows.forEach((row) => row.element.remove())
+        this.rows.forEach((row) => row.dispose())
         this.rows.clear()
         this.artifacts.forEach((node) => node.remove())
         this.artifacts.clear()
@@ -142,6 +142,7 @@ export class ExecutionView {
         text(this.empty, this.i18n.t('empty.loading'))
         this.empty.hidden = false
         this.result.hidden = this.error.hidden = this.gaps.hidden = true
+        this.resultReply.dispose()
         this.showError(false)
         this.info.open = false
         this.hasNew = false
@@ -152,7 +153,7 @@ export class ExecutionView {
         const expired = data.activity?.state === 'expired'
         if (expired) {
             this.items.clear()
-            this.rows.forEach((row) => row.element.remove())
+            this.rows.forEach((row) => row.dispose())
             this.rows.clear()
             this.outputs.clear()
         }

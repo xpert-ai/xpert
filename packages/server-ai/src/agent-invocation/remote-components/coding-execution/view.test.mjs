@@ -86,6 +86,65 @@ function harness() {
     return { w, dom, $, reply, poll, init, receive, requests, timers }
 }
 
+test('public messages and final reports render Markdown without activating untrusted markup or URLs', async () => {
+    const h = harness()
+    try {
+        const markdown = [
+            '# 验收报告',
+            '**通过**，文件为 `result.json`。',
+            '| 文件 | 字节数 |\n| --- | ---: |\n| result.json | 3269 |',
+            '- 检查文件\n- 检查结果',
+            '```bash\nprintf "<script>literal</script>"\n```',
+            '[文档](https://example.com/report) [本地报告](/workspace/report.md)',
+            '[危险](javascript:alert%281%29) [数据](data:text/html,test)',
+            '![图片描述](https://example.com/tracker.png)',
+            '<script>window.markdownExecuted = true</script>\n<iframe src="https://example.com"></iframe>'
+        ].join('\n\n')
+        await h.reply(snapshot([message('report', 1, markdown)], 'succeeded', 'closed', { text: '**最终结论**' }))
+        const body = h.$('[data-record-id="report"] .public-message')
+        assert.equal(body.querySelector('h1').textContent, '验收报告')
+        assert.equal(body.querySelector('strong').textContent, '通过')
+        assert.equal(body.querySelector('p code').textContent, 'result.json')
+        assert.equal(body.querySelector('tbody td:last-child').textContent, '3269')
+        assert.equal(body.querySelectorAll('li').length, 2)
+        assert.equal(body.querySelector('pre code').textContent, 'printf "<script>literal</script>"\n')
+        assert.equal(body.querySelectorAll('a').length, 1)
+        assert.equal(body.querySelector('a').href, 'https://example.com/report')
+        assert.equal(body.querySelector('a').rel, 'noopener noreferrer')
+        assert.equal(body.querySelector('script, iframe, img'), null)
+        assert.equal(h.w.markdownExecuted, undefined)
+        assert.ok(body.textContent.includes('本地报告'))
+        assert.equal(h.$('.final-summary strong').textContent, '最终结论')
+    } finally {
+        h.dom.window.close()
+    }
+})
+
+test('Markdown preserves selected text and reuses unchanged nodes across updates and locale changes', async () => {
+    const h = harness()
+    try {
+        await h.reply(snapshot([message('report', 1, '**原始内容**')]))
+        const strong = h.$('[data-record-id="report"] strong')
+        const range = h.w.document.createRange()
+        range.selectNodeContents(strong)
+        h.w.getSelection().addRange(range)
+        await h.poll()
+        await h.reply(snapshot([message('report', 2, '**原始内容新增**')]))
+        assert.equal(h.w.getSelection().toString(), '原始内容')
+        assert.equal(strong.textContent, '原始内容')
+        h.w.getSelection().removeAllRanges()
+        h.w.document.dispatchEvent(new h.w.Event('selectionchange'))
+        assert.equal(h.$('[data-record-id="report"] strong'), strong)
+        assert.equal(strong.textContent, '原始内容新增')
+        h.init({ locale: 'en-US' })
+        assert.equal(h.$('[data-record-id="report"] strong'), strong)
+        h.init({ initialQuery: { selectionId: 'different-run' } })
+        assert.equal(h.$('[data-record-id="report"]'), null)
+    } finally {
+        h.dom.window.close()
+    }
+})
+
 test('upserts keep row/text nodes, disclosure, focus, paused scrolling and prevent stale revisions', async () => {
     const h = harness()
     try {

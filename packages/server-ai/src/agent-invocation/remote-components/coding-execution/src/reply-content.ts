@@ -2,11 +2,18 @@ import type { ExecutionI18n } from './i18n/core'
 import { button, el, hasSelection, text } from './dom'
 import { publicReply } from './model'
 import { JsonTree } from './json-tree'
+import { createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { MarkdownContent } from './markdown-content'
 
 /** Keep disclosures and text nodes mounted across Activity updates. */
 export class ReplyContent {
     readonly element = el('div', '', 'reply-content')
-    private message = el('p', '', 'public-message searchable')
+    private message = el('div', '', 'public-message searchable')
+    private markdown?: Root
+    private renderedText?: string
+    private renderedMarkdown?: boolean
     private raw = el('section', '', 'raw-result')
     private title = el('span', '', 'raw-result-title')
     private tree: JsonTree
@@ -28,7 +35,17 @@ export class ReplyContent {
         const reply = structured ? publicReply(value) : { text: value }
         this.original = reply.raw ?? value
         this.message.hidden = !reply.text
-        text(this.message, reply.text)
+        if (this.renderedText !== reply.text || this.renderedMarkdown !== structured) {
+            if (structured) {
+                const root = (this.markdown ??= createRoot(this.message))
+                flushSync(() => root.render(createElement(MarkdownContent, { value: reply.text })))
+            } else {
+                this.dispose()
+                text(this.message, reply.text)
+            }
+            this.renderedText = reply.text
+            this.renderedMarkdown = structured
+        }
         this.raw.hidden = !reply.raw
         if (reply.data !== undefined) this.tree.update(reply.data, !reply.text)
         const title = reply.text ? this.i18n.t('json.rawResult') : this.i18n.t('json.result')
@@ -37,5 +54,11 @@ export class ReplyContent {
         text(this.copy, copyLabel)
         this.copy.title = copyLabel
         this.copy.setAttribute('aria-label', copyLabel)
+    }
+    dispose() {
+        this.markdown?.unmount()
+        this.markdown = undefined
+        this.renderedText = undefined
+        this.renderedMarkdown = undefined
     }
 }

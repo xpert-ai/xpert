@@ -5,9 +5,9 @@ The independent execution viewer uses native browser DOM and the base stylesheet
 ## Presentation
 
 - Compact header: executor, execution status, search, follow, copy and palette selector. Controls use the shared shadcn Button, Badge and Select; the palette menu supports keyboard navigation without a native select popup.
-- Continuous monospace transcript: public replies, tools, commands and explicit file changes. Tools use native disclosures; commands initially show captured output and an exit code when supplied by the protocol.
+- Continuous monospace transcript: public replies, tools, commands and explicit file changes. All tools start collapsed with a single-line, ellipsized summary. Expanding shows full command/file details, available input, captured output and an exit code when supplied by the protocol.
 - Large output initially shows up to 12 lines / 2,400 characters. Expand for loaded text; load further captured output through the existing output reference. Search and copy cover loaded records, not unrequested archive pages.
-- Final CLI reports are ordinary Markdown preserved verbatim. The viewer does not unwrap or validate model-generated JSON envelopes; transport metadata and acceptance decisions remain separate.
+- Public messages and final CLI reports render GitHub-flavored Markdown, including tables, emphasis, lists and code blocks. Copy retains the original Markdown. Raw HTML is disabled; images render their alt text, and only HTTP(S)/mailto links navigate. Workspace paths remain available through authorized file cards. Standalone JSON retains its tree presentation without interpreting business envelope fields.
 - Files retain the existing versioned authorization and Web/Desktop download path. Technical metadata is collapsed in the footer.
 - `detail.type` drives command/file rendering. Display names and prose never determine a tool type. Diffs only show captured patches, not inferred changes in the shared workspace.
 
@@ -17,7 +17,7 @@ The selector offers **Host theme, Paper, Charcoal and Midnight** (跟随宿主�
 
 Root size follows the shared shadcn density bridge and the host `--xui-density-root-font-size` token. The WebTUI surface uses Tailwind `text-sm` (`--text-sm`, default `0.875rem`): a 14px root produces 12.25px transcript text, and a 15px root produces 13.125px. Auxiliary labels scale relative to that text size. The header uses the host `--xui-font-family`; the transcript uses `--xui-font-family-mono` with system monospace and Chinese fallbacks. Labels follow the normalized host locale. Shared shadcn styles and only WebTUI base CSS are imported; no OpenTUI, xterm.js or PTY is added.
 
-`header.tsx` mounts one React root, updating props without remounting the Select or its open popup. The self-contained module bundle resolves React and React DOM to the same workspace versions, avoiding duplicate peer runtimes. The transcript stays outside this root so its incremental DOM updates remain independent.
+`header.tsx` mounts one React root, updating props without remounting the Select or its open popup. Message bodies use separate React Markdown roots, updated only when content changes and released when their records are removed. The self-contained module bundle resolves React and React DOM to the same workspace versions, avoiding duplicate peer runtimes. Tool records retain their independent incremental DOM updates.
 
 ## Stable updates
 

@@ -118,13 +118,9 @@ body {
 }
 .tool-heading {
     line-height: 1.65;
-    overflow-wrap: anywhere;
 }
-.tool-heading::marker {
-    font-size: 0.8em;
-}
-.tool-title {
-    white-space: pre-wrap;
+.tool-heading::-webkit-details-marker {
+    display: none;
 }
 .tool-state {
     font-size: 0.85em;
@@ -158,9 +154,6 @@ body {
     color: var(--viewer-muted);
     font-size: 0.9em;
     margin-bottom: 0.6rem;
-}
-.input-details summary {
-    width: fit-content;
 }
 .output-actions {
     display: flex;

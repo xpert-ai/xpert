@@ -5,12 +5,13 @@ import { ReplyContent } from './reply-content'
 
 export class ActivityRow {
     readonly element = el('article', '', 'activity-record')
-    readonly details = el('details', '', 'tool-record')
+    readonly details = el('details', '', 'tool-record group/tool')
     private reply: ReplyContent
-    private summary = el('summary', '', 'tool-heading')
-    private title = el('span', '', 'tool-title searchable')
-    private status = el('span', '', 'tool-state')
+    private summary = el('summary', '', 'tool-heading flex min-w-0 list-none items-baseline')
+    private title = el('span', '', 'tool-title searchable min-w-0 flex-1 truncate')
+    private status = el('span', '', 'tool-state shrink-0')
     private body = el('div', '', 'tool-body')
+    private description = el('pre', '', 'tool-description searchable')
     private input = el('pre', '', 'tool-input searchable')
     private patch = el('pre', '', 'file-patch searchable')
     private output = el('pre', '', 'command-output searchable')
@@ -27,8 +28,8 @@ export class ActivityRow {
         this.onCopy(this.captured?.text ?? (this.item.content.kind === 'tool' ? (this.item.content.output ?? '') : ''))
     )
     private notice = el('span', '', 'output-notice')
-    private inputLabel = el('summary')
-    private inputDetails = el('details', '', 'input-details')
+    private inputLabel = el('div')
+    private inputDetails = el('div', '', 'input-details')
     private item: Activity
     private captured?: Output
     private full = false
@@ -47,13 +48,14 @@ export class ActivityRow {
         this.reply = new ReplyContent(i18n, onCopy)
         this.element.dataset.recordId = item.id
         this.element.tabIndex = 0
-        this.summary.append(this.title, this.status)
+        const marker = el('span', '▸', 'shrink-0 text-[0.8em] group-open/tool:rotate-90')
+        marker.setAttribute('aria-hidden', 'true')
+        this.summary.append(marker, this.title, this.status)
         this.inputDetails.append(this.inputLabel, this.input)
         this.actions.append(this.exit, this.copy, this.expand, this.more, this.notice)
-        this.body.append(this.inputDetails, this.patch, this.output, this.actions)
+        this.body.append(this.description, this.inputDetails, this.patch, this.output, this.actions)
         this.details.append(this.summary, this.body)
         this.element.append(this.reply.element, this.details)
-        this.details.open = item.content.kind === 'tool' && item.content.detail?.type === 'command'
         this.update(item)
     }
     update(item: Activity, captured?: Output) {
@@ -87,6 +89,9 @@ export class ActivityRow {
                   ? detail.files.map((f) => this.i18n.t(changes[f.change], { path: f.path })).join('\n')
                   : (c.name ?? this.i18n.t('activity.tool'))
         )
+        this.title.title = this.title.textContent ?? ''
+        this.description.hidden = !detail
+        text(this.description, detail ? (this.title.textContent ?? '') : '')
         this.status.dataset.status = c.status
         this.status.hidden = c.status === 'succeeded'
         text(this.status, stateLabel(c.status, this.i18n))
@@ -97,7 +102,7 @@ export class ActivityRow {
                 status: stateLabel(c.status, this.i18n)
             })
         )
-        this.inputDetails.hidden = !c.input || detail?.type === 'command'
+        this.inputDetails.hidden = !c.input
         text(this.inputLabel, this.i18n.t('activity.input'))
         text(this.input, c.input ?? '')
         const patch =
@@ -148,6 +153,10 @@ export class ActivityRow {
     }
     needsUpdate(item: Activity, output?: Output) {
         return item.seq !== this.appliedSeq || output !== this.appliedOutput || this.locale !== this.i18n.locale
+    }
+    dispose() {
+        this.reply.dispose()
+        this.element.remove()
     }
     reveal() {
         this.full = true
