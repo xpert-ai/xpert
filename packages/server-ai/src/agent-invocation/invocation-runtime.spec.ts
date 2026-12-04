@@ -507,6 +507,46 @@ describe('AgentInvocationRuntime', () => {
         const run = await f.api.start(f.request)
         expect((await f.api.cancel(run.id)).status).toBe('cancelling')
     })
+
+    it('preserves an unavailable runner observation and stop intent without relaunching it', async () => {
+        const f = fixture()
+        f.start.mockResolvedValue({ status: 'running', handle: { sessionId: 's', runId: 'r' } })
+        f.strategy.cancel = jest.fn().mockResolvedValue({
+            status: 'unknown',
+            error: 'Runner is unavailable; do not replay this operation'
+        })
+        f.strategy.inspect = jest.fn().mockResolvedValue({ status: 'unknown' })
+        const run = await f.api.start(f.request)
+        const cancelled = await f.api.cancel(run.id)
+        expect(cancelled).toMatchObject({
+            status: 'unknown',
+            error: 'Runner is unavailable; do not replay this operation',
+            control: { intent: 'terminated' }
+        })
+        expect(cancelled.completedAt).toBeUndefined()
+        expect((await f.api.inspect(run.id)).status).toBe('unknown')
+        expect((await f.api.start(f.request)).id).toBe(run.id)
+        expect(f.start).toHaveBeenCalledTimes(1)
+        expect(f.strategy.cancel).toHaveBeenCalledTimes(1)
+    })
+
+    it('retains a checkpointed launch diagnostic instead of replacing it with a generic error', async () => {
+        const f = fixture()
+        f.start.mockImplementation(async (_request, context) => {
+            await context.checkpoint({
+                status: 'unknown',
+                handle: { sessionId: 'session', runId: 'run' },
+                error: 'Agent transport disconnected; outcome is unconfirmed'
+            })
+            throw new Error('Private transport exception')
+        })
+        await expect(f.api.start(f.request)).rejects.toThrow('Private transport exception')
+        expect([...f.store.rows.values()][0].invocation).toMatchObject({
+            status: 'unknown',
+            error: 'Agent transport disconnected; outcome is unconfirmed'
+        })
+        expect(f.start).toHaveBeenCalledTimes(1)
+    })
     it('does not let a start receipt overwrite a newer approval checkpoint', async () => {
         const f = fixture()
         f.start.mockImplementation(async (_, context) => {

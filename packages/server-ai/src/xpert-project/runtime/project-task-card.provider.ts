@@ -33,7 +33,7 @@ type ProjectTaskCardInput = {
           toolId?: string
           provider?: string
           reviewReportAvailable?: boolean
-          codingInvocationId?: string
+          invocationId?: string
       }
 )
 
@@ -76,11 +76,11 @@ export class ProjectTaskCardProvider implements IResourceCardProvider {
                 : { type: 'emoji', value: input.type === 'execution' && input.purpose === 'review' ? '🔎' : '📋' },
             // Keep task-level cards on the timeline; execution cards open their own viewer.
             open:
-                input.type === 'execution' && input.codingInvocationId
+                input.type === 'execution' && input.invocationId
                     ? {
                           target: 'workbench.view',
                           viewKey: codingExecutionViewKey,
-                          selectionId: input.codingInvocationId
+                          selectionId: input.invocationId
                       }
                     : { target: 'workbench.view', viewKey: 'platform.project-tasks__timeline' }
         }
@@ -209,7 +209,7 @@ export class ProjectTaskCardProvider implements IResourceCardProvider {
                     purpose: attempt.purpose?.type,
                     provider: invocation.request.target.provider,
                     toolId: invocation.handle?.runner?.tool.id,
-                    codingInvocationId: invocation.activity?.presentation === 'coding' ? invocation.id : undefined,
+                    invocationId: invocation.id,
                     status: invocation.status,
                     reviewReportAvailable:
                         invocation.status === 'succeeded' &&

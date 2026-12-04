@@ -531,7 +531,7 @@ export class ProjectTaskDispatchService {
                 attempt: execution.attempt,
                 purpose: execution.purpose?.type,
                 provider: invocation.request.target.provider,
-                codingInvocationId: invocation.activity?.presentation === 'coding' ? invocation.id : undefined
+                invocationId: invocation.id
             })
         }
     }

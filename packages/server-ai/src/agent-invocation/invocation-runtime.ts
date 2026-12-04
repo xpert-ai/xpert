@@ -383,7 +383,10 @@ export class AgentInvocationRuntime {
                 access,
                 {
                     status: suspended ? 'waiting' : 'unknown',
-                    ...(suspended ? {} : { error: invocationError('DispatchUnknown').message })
+                    // Prefer the adapter's persisted public diagnostic over a generic transport failure.
+                    ...(suspended
+                        ? {}
+                        : { error: latest?.invocation.error ?? invocationError('DispatchUnknown').message })
                 },
                 record.invocation,
                 true
@@ -464,7 +467,8 @@ export class AgentInvocationRuntime {
                 return (await this.store.read(id, access.scope)).invocation
             }
             // The original host scans the same persisted intent. Never call a different host's adapter.
-            return record.invocation.control || Date.now() - Date.parse(record.invocation.updatedAt) < 15_000
+            // A stale owner is unknown even with a stop pending; absence of an acknowledgement is not progress.
+            return Date.now() - Date.parse(record.invocation.updatedAt) < 15_000
                 ? record.invocation
                 : { ...record.invocation, status: 'unknown' }
         }
@@ -710,14 +714,17 @@ export class AgentInvocationRuntime {
                 !isAgentInvocationTerminal(checked.status)
             )
                 return latest
-            // A late progress event cannot undo an accepted cancellation request.
+            // A late progress event cannot undo an accepted cancellation request. An unknown observation
+            // must remain visible so callers can report uncertainty without clearing the durable stop intent.
             const next: AgentRuntimeObservation & Pick<Partial<AgentInvocation>, 'control'> = staleOutcome
                 ? {
                       status: checked.status,
                       controlEvidence: checked.controlEvidence,
                       result: latest.invocation.result
                   }
-                : latest.invocation.control && !isAgentInvocationTerminal(checked.status)
+                : latest.invocation.control &&
+                    checked.status !== 'unknown' &&
+                    !isAgentInvocationTerminal(checked.status)
                   ? { ...observation, ...checked, status: 'cancelling' }
                   : { ...observation, ...checked }
             if (latest.invocation.reportedOutcome && !latest.invocation.control && !staleOutcome) {

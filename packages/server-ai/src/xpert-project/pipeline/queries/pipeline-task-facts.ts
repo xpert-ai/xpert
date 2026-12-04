@@ -1,9 +1,11 @@
 import { In, type EntityManager } from 'typeorm'
 import { z } from 'zod/v3'
+import { t } from 'i18next'
 import {
     projectPipelineConfigurationSchema,
     projectPipelineOperationReceiptSchema,
-    type IXpertProjectTaskExecution
+    type IXpertProjectTaskExecution,
+    type ProjectTaskGraph
 } from '@xpert-ai/contracts'
 import type { ProjectTaskContext } from '@xpert-ai/plugin-sdk'
 import type { XpertProjectTask } from '../../entities/project-task.entity'
@@ -21,6 +23,7 @@ export async function pipelineTaskFacts(
     ownership?: PipelineTaskOwnership
 ) {
     const assignees = new Map<string, string>()
+    const diagnostics: ProjectTaskGraph['diagnostics'] = []
     const kinds = new Map<string, 'initial' | 'technical_retry'>()
     const services = new Map<
         string,
@@ -33,11 +36,11 @@ export async function pipelineTaskFacts(
         }
     >()
     const managed = tasks.filter((task) => task.controlKind === 'pipeline' && task.pipelineInstanceId)
-    if (!managed.length) return { assignees, services, kinds }
+    if (!managed.length) return { assignees, services, kinds, diagnostics }
     const scope = projectionScope(context)
     const { links, nodes, rounds, runs, definitions } =
         ownership ?? (await readPipelineTaskOwnership(manager, context, managed))
-    if (!links.length) return { assignees, services, kinds }
+    if (!links.length) return { assignees, services, kinds, diagnostics }
     const nodesById = new Map(nodes.map((node) => [node.id, node]))
     const primaryNode = new Map<string, string>()
     for (const link of links) {
@@ -47,18 +50,25 @@ export async function pipelineTaskFacts(
     const runByRound = new Map(rounds.map((round) => [round.id, runsById.get(round.runId)]))
     const definitionsById = new Map(definitions.map((row) => [row.id, row.definition]))
     const managedInstances = new Set(managed.map((task) => task.pipelineInstanceId))
-    const configs = new Map(
-        runs
-            .filter((run) => managedInstances.has(run.instanceId))
-            .map((run) => [
-                run.id,
-                projectPipelineConfigurationSchema.parse({
-                    schemaVersion: 1,
-                    template: definitionsById.get(run.definitionId),
-                    binding: run.bindingSnapshot
-                })
-            ])
-    )
+    const configs = new Map<string, z.output<typeof projectPipelineConfigurationSchema>>()
+    for (const run of runs.filter((run) => managedInstances.has(run.instanceId))) {
+        const parsed = projectPipelineConfigurationSchema.safeParse({
+            schemaVersion: 1,
+            template: definitionsById.get(run.definitionId),
+            binding: run.bindingSnapshot
+        })
+        if (parsed.success) {
+            configs.set(run.id, parsed.data)
+            continue
+        }
+        // Invalid snapshots supply no executor facts. Do not normalize them or reuse a different run's binding.
+        diagnostics.push({
+            providerKey:
+                managed.find((task) => task.pipelineInstanceId === run.instanceId)?.providerKey ??
+                'platform.project-pipeline',
+            message: t('server-ai:Error.ProjectPipelineSnapshotInvalid', { runId: run.id })
+        })
+    }
     const serviceNodes = new Map<string, string>()
     const managedNodes = new Map<string, string>()
     for (const task of managed) {
@@ -74,7 +84,7 @@ export async function pipelineTaskFacts(
         if (executor?.kind === 'service') serviceNodes.set(task.id, node.id)
     }
     const managedAttempts = attempts.filter((attempt) => managedNodes.has(attempt.taskId) && attempt.sourceKey)
-    if (!managedAttempts.length) return { assignees, services, kinds }
+    if (!managedAttempts.length) return { assignees, services, kinds, diagnostics }
     const operations = await manager.find(ProjectPipelineOperationEntity, {
         where: { ...scope, id: In(managedAttempts.map((attempt) => attempt.sourceKey)) }
     })
@@ -101,5 +111,5 @@ export async function pipelineTaskFacts(
             runtimeCompletedAt: terminal ? (operation.terminalObservedAt?.toISOString() ?? null) : null
         })
     }
-    return { assignees, services, kinds }
+    return { assignees, services, kinds, diagnostics }
 }

@@ -173,6 +173,7 @@ export class ProjectTaskGraphService {
         })
         const ownership = await readPipelineTaskOwnership(manager, context, rows)
         const pipelineFacts = await pipelineTaskFacts(manager, context, rows, storedExecutions, ownership)
+        diagnostics = [...diagnostics, ...pipelineFacts.diagnostics]
         const { instancesById, dispositions, placement } = await readTaskPipelineInfo(manager, context, rows, ownership)
         for (const row of rows) row.assigneeXpertId ??= pipelineFacts.assignees.get(row.id)
         const executions = await observeProjectTaskInvocations(
