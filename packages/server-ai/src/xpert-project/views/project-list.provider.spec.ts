@@ -52,7 +52,7 @@ describe('Project list View discovery and authorization', () => {
             {
                 key: 'list',
                 activation: { requiredFeatures: ['project.tasks'] },
-                dataSource: { querySchema: { supportsPagination: true } }
+                dataSource: { querySchema: { supportsPagination: true, supportsCursor: true } }
             }
         ])
         list.mockResolvedValue({ items: [], total: 0, types: [], assistantName: 'Delivery' })
@@ -84,6 +84,45 @@ describe('Project list View discovery and authorization', () => {
         feature.mockRejectedValueOnce(new ForbiddenException())
         await expect(view.getViewData(host, 'list', {})).rejects.toThrow(ForbiddenException)
         expect(list).not.toHaveBeenCalled()
+    })
+    it('validates lazy tree scope and bounded parent pagination at the provider boundary', async () => {
+        const projectId = 'cc0b0566-a783-4bac-9a32-cdff2b452c3d'
+        const conversationId = 'be395f2d-0d7c-4b75-b247-2526175944c9'
+        execute.mockResolvedValue({ items: [], nextCursor: null })
+        await view.getViewData(host, 'list', {
+            pageSize: 20,
+            parameters: { operation: 'conversation-tree', projectId, conversationId, section: 'tasks' }
+        })
+        expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                assistantId: host.hostId,
+                limit: 20,
+                input: expect.objectContaining({ projectId, conversationId })
+            })
+        )
+        for (const patch of [
+            { section: 'children' },
+            { section: 'tasks', parentId: projectId },
+            { section: 'logs' },
+            { userId: 'forged' }
+        ])
+            await expect(
+                view.getViewData(host, 'list', {
+                    parameters: {
+                        operation: 'conversation-tree',
+                        projectId,
+                        conversationId,
+                        section: 'tasks',
+                        ...patch
+                    }
+                })
+            ).rejects.toThrow(BadRequestException)
+        await expect(
+            view.getViewData(host, 'list', {
+                pageSize: 100,
+                parameters: { operation: 'conversation-tree', projectId, conversationId, section: 'tasks' }
+            })
+        ).rejects.toThrow(BadRequestException)
     })
     it('excludes non-interactive Assistant secrets', () => {
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({

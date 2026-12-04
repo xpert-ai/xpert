@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { Exclude, Expose, plainToInstance } from 'class-transformer'
+import { Exclude, Expose, Type, plainToInstance } from 'class-transformer'
 import type { ProjectTaskGraph, ProjectTaskNode } from '@xpert-ai/contracts'
 type Execution = ProjectTaskGraph['executions'][number]
 
@@ -61,6 +61,24 @@ export class ProjectTaskExecutionSummaryDto {
     @Expose() isRework: boolean
     @Expose() businessResult?: 'rejected'
     @Expose() error?: string
+    @Expose() @Type(() => ProjectTaskDelegatedExecutionDto) delegations?: ProjectTaskDelegatedExecutionDto[]
+}
+
+@Exclude()
+export class ProjectTaskDelegatedExecutionDto {
+    @Expose() id: string
+    @Expose() taskId: string
+    @Expose() taskTitle: string
+    @Expose() attempt: number
+    @Expose() createdAt: Execution['createdAt']
+    @Expose() status: Execution['status']
+    @Expose() invocationId: Execution['invocationId']
+    @Expose() invocationStatus: Execution['invocationStatus']
+    @Expose() runtimeProvider: Execution['runtimeProvider']
+    @Expose() runtimeToolId: Execution['runtimeToolId']
+    @Expose() runtimeStartedAt: Execution['runtimeStartedAt']
+    @Expose() runtimeCompletedAt: Execution['runtimeCompletedAt']
+    @Expose() error?: string
 }
 
 export function executionSummaryDto(attempt: Execution) {
@@ -71,7 +89,8 @@ export function executionSummaryDto(attempt: Execution) {
             purposeType: attempt.purpose?.type,
             isRework: attempt.purpose?.type === 'implementation' && Boolean(attempt.purpose.rework),
             businessResult: attempt.outputSummary === 'rejected' ? 'rejected' : undefined,
-            error: attempt.error?.slice(0, 300)
+            error: attempt.error?.slice(0, 300),
+            delegations: attempt.delegations?.map((child) => ({ ...child, error: child.error?.slice(0, 300) }))
         },
         { excludeExtraneousValues: true }
     )

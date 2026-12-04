@@ -1,5 +1,6 @@
 import { z } from 'zod'
 export const taskViewStateSchema = z.object({
+    taskId: z.string().uuid().optional(),
     initialTab: z.enum(['all', 'tree', 'gantt', 'board', 'pipeline']).optional(),
     pipelineInstanceId: z.string().uuid().optional(),
     pipelineRoundId: z.string().uuid().optional(),
@@ -20,6 +21,7 @@ export type TaskViewState = z.infer<typeof taskViewStateSchema>
 export function restoreTaskView(
     saved: unknown,
     parameters?: {
+        taskId?: string
         initialTab?: string
         pipelineInstanceId?: string
         pipelineRoundId?: string
@@ -42,6 +44,7 @@ export function restoreTaskView(
     return {
         ...(!explicit || samePipeline ? restored : {}),
         ...taskViewStateSchema.parse({
+            ...(parameters?.taskId ? { taskId: parameters.taskId } : {}),
             ...(parameters?.initialTab && ['all', 'tree', 'gantt', 'board', 'pipeline'].includes(parameters.initialTab)
                 ? { initialTab: parameters.initialTab }
                 : {}),

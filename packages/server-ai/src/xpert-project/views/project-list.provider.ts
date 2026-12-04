@@ -1,6 +1,8 @@
+import { ReadConversationAttemptTargetQuery } from '../queries/index'
+import { treeParameters } from '../../chat-conversation/project-tree/schema'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
-import { ReadProjectConversationsQuery } from '../../chat-conversation/queries/index'
+import { ReadProjectConversationsQuery, ReadConversationTreeQuery } from '../../chat-conversation/queries/index'
 import { creatorSummary } from '../../shared/creator-summary'
 import {
     AGENT_WORKBENCH_SLOT,
@@ -21,6 +23,7 @@ import { projectRemoteEntry } from './project-remote-entry'
 const provider = 'platform.project-list'
 const parameters = z
     .object({
+        treeState: z.string().max(24000).optional(),
         manageableOnly: z.boolean().optional(),
         applicationKey: z.string().min(1).optional(),
         projectTypeKey: z.string().min(1).optional(),
@@ -93,6 +96,7 @@ export class ProjectListViewProvider implements IXpertViewExtensionProvider {
                     cache: { enabled: false },
                     querySchema: {
                         supportsPagination: true,
+                        supportsCursor: true,
                         supportsSearch: true,
                         supportsParameters: true,
                         defaultPageSize: 25
@@ -116,6 +120,34 @@ export class ProjectListViewProvider implements IXpertViewExtensionProvider {
         if (!pagination.success) throw new BadRequestException(t('server:ViewExtension.Errors.QueryParameters'))
         const take = pagination.data.pageSize
         const skip = (pagination.data.page - 1) * take
+        if (query.parameters?.operation === 'attempt-target') {
+            const input = z
+                .object({
+                    operation: z.literal('attempt-target'),
+                    projectId: z.string().uuid(),
+                    conversationId: z.string().uuid(),
+                    attemptId: z.string().uuid()
+                })
+                .strict()
+                .safeParse(query.parameters)
+            if (!input.success) throw new BadRequestException(t('server:ViewExtension.Errors.QueryParameters'))
+            return {
+                item: await this.queries.execute(
+                    new ReadConversationAttemptTargetQuery(
+                        input.data.projectId,
+                        input.data.conversationId,
+                        context.hostId,
+                        input.data.attemptId
+                    )
+                )
+            }
+        }
+        if (query.parameters?.operation === 'conversation-tree') {
+            const parsed = treeParameters.safeParse(query.parameters)
+            if (!parsed.success || take > 50 || !z.string().max(256).optional().safeParse(query.cursor).success)
+                throw new BadRequestException(t('server:ViewExtension.Errors.QueryParameters'))
+            return this.queries.execute(new ReadConversationTreeQuery(context.hostId, parsed.data, query.cursor, take))
+        }
         if (query.parameters?.operation === 'conversations') {
             const children = conversationParameters.safeParse(query.parameters)
             if (!children.success) throw new BadRequestException(t('server:ViewExtension.Errors.QueryParameters'))
@@ -126,7 +158,7 @@ export class ProjectListViewProvider implements IXpertViewExtensionProvider {
         }
         const parsed = parameters.safeParse(query.parameters ?? {})
         if (!parsed.success) throw new BadRequestException(t('server:ViewExtension.Errors.QueryParameters'))
-        const { manageableOnly, expandedProjectIds, directoryPage, directorySearch, ...filter } = parsed.data
+        const { manageableOnly, expandedProjectIds, directoryPage, directorySearch, treeState, ...filter } = parsed.data
         const { items, types, total, assistantName } = await this.projects.listAssistantProjects({
             xpertId: context.hostId,
             status: 'all',

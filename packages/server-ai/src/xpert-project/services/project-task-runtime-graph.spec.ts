@@ -3,6 +3,8 @@ import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { ProjectTaskGraphService } from './project-task-graph.service'
+import { readProjectTaskDelegations } from './project-task-delegations'
+jest.mock('./project-task-delegations', () => ({ readProjectTaskDelegations: jest.fn(async () => new Map()) }))
 
 describe('task timeline execution timestamps', () => {
     it('refreshes actual completion from runtime instead of the earlier business receipt or elapsed time', async () => {
@@ -56,5 +58,28 @@ describe('task timeline execution timestamps', () => {
         runtime.status = Status.RUNNING
         runtime.completedAt = null
         expect((await service.graph(context)).tasks[0].actualEndAt).toBeNull()
+        jest.mocked(readProjectTaskDelegations).mockResolvedValue(
+            new Map([
+                [
+                    'attempt',
+                    [
+                        {
+                            id: 'child',
+                            taskId: 'child-task',
+                            taskTitle: 'Implement',
+                            attempt: 1,
+                            invocationId: 'child-invocation',
+                            status: 'failed',
+                            invocationStatus: 'failed'
+                        }
+                    ]
+                ]
+            ])
+        )
+        const delegated = await service.graph(context)
+        expect(delegated.executions[0].delegations?.[0].invocationStatus).toBe('failed')
+        expect(delegated.executions[0].runtimeStatus).toBe('running')
+        expect(delegated.tasks[0].status).toBe('in_progress')
+        expect(delegated.cursor).not.toBe(running.cursor)
     })
 })

@@ -1,3 +1,7 @@
+import { Fragment } from 'react'
+import { ConversationTree, conversationKey, type TreeOpen } from './conversation-tree'
+import { useTreeContext } from './use-tree'
+import { treeLabels } from './tree-labels'
 import {
     ArrowUpRight,
     ChevronDown,
@@ -71,7 +75,8 @@ export function ProjectRows({
     load,
     openProject,
     openConversation,
-    updatedAt
+    updatedAt,
+    openTree
 }: {
     project: Project
     locale: string
@@ -82,9 +87,12 @@ export function ProjectRows({
     load: (page: number, retry?: boolean) => void
     openProject: (viewKey: string) => void
     openConversation: (row: Conversation) => void
+    openTree: TreeOpen
     updatedAt: (iso: string) => string
 }) {
-    const t = labels(locale)
+    const t = labels(locale),
+        tt = treeLabels(locale),
+        tree = useTreeContext()
     return (
         <>
             <tr className="border-b align-top">
@@ -169,59 +177,95 @@ export function ProjectRows({
             {expanded && (
                 <>
                     {children?.items.map((row) => (
-                        <tr key={row.id} className="border-b bg-muted/20 align-top">
-                            <th scope="row" className="py-3 pl-11 pr-3 text-left font-normal sm:pl-14">
-                                <div className="flex min-w-0 items-start gap-2">
-                                    <MessageSquare
-                                        aria-hidden="true"
-                                        className="mt-1 size-4 shrink-0 text-muted-foreground"
-                                    />
-                                    <div className="min-w-0 break-words">
-                                        <span className="line-clamp-2 font-medium">{row.title || t.untitled}</span>
-                                        <p className="mt-1 text-xs text-muted-foreground">
-                                            {row.assistantName || t.unknownAssistant}
-                                        </p>
-                                        <div className="mt-1">
-                                            <ConversationStatus status={row.status} locale={locale} />
-                                        </div>
-                                        <div className="mt-1 sm:hidden">
-                                            <Attribution creator={row.creator} locale={locale} />
-                                        </div>
-                                        <time
-                                            className="mt-1 block text-xs text-muted-foreground xl:hidden"
-                                            dateTime={row.updatedAt}
+                        <Fragment key={row.id}>
+                            <tr data-conversation-id={row.id} className="border-b bg-muted/20 align-top">
+                                <th scope="row" className="py-3 pl-11 pr-3 text-left font-normal sm:pl-14">
+                                    <div className="flex min-w-0 items-start gap-2">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-7 shrink-0"
+                                            aria-expanded={tree.state.expanded.includes(conversationKey(row.id))}
+                                            aria-label={`${tree.state.expanded.includes(conversationKey(row.id)) ? tt.collapse : tt.expand} · ${row.title || t.untitled}`}
+                                            onClick={() =>
+                                                tree.toggle(
+                                                    conversationKey(row.id),
+                                                    !tree.state.expanded.includes(conversationKey(row.id))
+                                                )
+                                            }
+                                            onKeyDown={(event) => {
+                                                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                                                    event.preventDefault()
+                                                    tree.toggle(conversationKey(row.id), event.key === 'ArrowRight')
+                                                }
+                                            }}
                                         >
-                                            {updatedAt(row.updatedAt)}
-                                        </time>
+                                            {tree.state.expanded.includes(conversationKey(row.id)) ? (
+                                                <ChevronDown />
+                                            ) : (
+                                                <ChevronRight />
+                                            )}
+                                        </Button>
+                                        <MessageSquare
+                                            aria-hidden="true"
+                                            className="mt-1 size-4 shrink-0 text-muted-foreground"
+                                        />
+                                        <div className="min-w-0 break-words">
+                                            <span className="line-clamp-2 font-medium">{row.title || t.untitled}</span>
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                {row.assistantName || t.unknownAssistant}
+                                            </p>
+                                            <div className="mt-1">
+                                                <ConversationStatus status={row.status} locale={locale} />
+                                            </div>
+                                            <div className="mt-1 sm:hidden">
+                                                <Attribution creator={row.creator} locale={locale} />
+                                            </div>
+                                            <time
+                                                className="mt-1 block text-xs text-muted-foreground xl:hidden"
+                                                dateTime={row.updatedAt}
+                                            >
+                                                {updatedAt(row.updatedAt)}
+                                            </time>
+                                        </div>
                                     </div>
-                                </div>
-                            </th>
-                            <td className="hidden px-3 py-3 text-xs text-muted-foreground md:table-cell">
-                                {t.conversations}
-                            </td>
-                            <td className="hidden px-3 py-3 sm:table-cell">
-                                <Attribution creator={row.creator} locale={locale} />
-                            </td>
-                            <td className="hidden lg:table-cell" />
-                            <td className="hidden whitespace-nowrap px-3 py-3 text-muted-foreground xl:table-cell">
-                                <time dateTime={row.updatedAt}>{updatedAt(row.updatedAt)}</time>
-                            </td>
-                            <td className="px-3 py-3 text-right">
-                                {row.threadId ? (
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        disabled={busy}
-                                        onClick={() => openConversation(row)}
-                                    >
-                                        {t.openConversation}
-                                        <ArrowUpRight aria-hidden="true" />
-                                    </Button>
-                                ) : (
-                                    <span className="text-xs text-muted-foreground">{t.unavailable}</span>
-                                )}
-                            </td>
-                        </tr>
+                                </th>
+                                <td className="hidden px-3 py-3 text-xs text-muted-foreground md:table-cell">
+                                    {t.conversations}
+                                </td>
+                                <td className="hidden px-3 py-3 sm:table-cell">
+                                    <Attribution creator={row.creator} locale={locale} />
+                                </td>
+                                <td className="hidden lg:table-cell" />
+                                <td className="hidden whitespace-nowrap px-3 py-3 text-muted-foreground xl:table-cell">
+                                    <time dateTime={row.updatedAt}>{updatedAt(row.updatedAt)}</time>
+                                </td>
+                                <td className="px-3 py-3 text-right">
+                                    {row.threadId ? (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            disabled={busy}
+                                            onClick={() => openConversation(row)}
+                                        >
+                                            {t.openConversation}
+                                            <ArrowUpRight aria-hidden="true" />
+                                        </Button>
+                                    ) : (
+                                        <span className="text-xs text-muted-foreground">{t.unavailable}</span>
+                                    )}
+                                </td>
+                            </tr>
+                            {tree.state.expanded.includes(conversationKey(row.id)) && (
+                                <ConversationTree
+                                    conversationId={row.id}
+                                    projectId={project.id}
+                                    locale={locale}
+                                    open={openTree}
+                                    busy={busy}
+                                />
+                            )}
+                        </Fragment>
                     ))}
                     <tr className="border-b bg-muted/20">
                         <td colSpan={6} className="py-2 pl-11 pr-3 sm:pl-14">

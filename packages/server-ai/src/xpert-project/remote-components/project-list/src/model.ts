@@ -28,6 +28,7 @@ export const conversations = z.object({
 })
 export type Conversation = z.infer<typeof conversations>['items'][number]
 export const directoryState = z.object({
+    treeState: z.string().max(24000).optional(),
     manageableOnly: z.boolean().default(false),
     applicationKey: z.string().optional(),
     projectTypeKey: z.string().optional(),

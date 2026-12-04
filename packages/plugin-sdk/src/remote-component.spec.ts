@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { connect, request, scopedRequest, type RemoteComponentInit } from './remote-component'
+import { connect, request, scopedRequest, saveViewState, type RemoteComponentInit } from './remote-component'
 import type { XpertViewQuery } from '@xpert-ai/contracts'
 
 const channel = 'xpertai.remote_component'
@@ -22,6 +22,28 @@ describe('remote component browser transport', () => {
     close()
     jest.useRealTimers()
     jest.restoreAllMocks()
+  })
+
+  it('restores host state and forwards a changed query without invalidating the business scope', () => {
+    const init = jest.fn()
+    close = connect(init, jest.fn())
+    message('init', { scopeRevision: 1, viewState: { expanded: ['branch'] }, initialQuery: { selectionId: 'a' } })
+    expect(init).toHaveBeenLastCalledWith(expect.objectContaining({ viewState: { expanded: ['branch'] } }), true)
+    saveViewState({ expanded: ['branch', 'child'] })
+    expect(window.parent.postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'saveViewState',
+        instanceId: 'view',
+        scopeRevision: 1,
+        state: { expanded: ['branch', 'child'] }
+      }),
+      '*'
+    )
+    message('init', { scopeRevision: 1, initialQuery: { selectionId: 'b' } })
+    expect(init).toHaveBeenLastCalledWith(expect.objectContaining({ initialQuery: { selectionId: 'b' } }), false)
+    message('init', { scopeRevision: 1, locale: 'zh-Hans' })
+    message('init', { scopeRevision: 1, initialQuery: { selectionId: 'b' }, locale: 'zh-Hans' })
+    expect(init).toHaveBeenLastCalledWith({ locale: 'zh-Hans' }, false)
   })
 
   it('passes host appearance to the UI and correlates replies to the active invocation', async () => {

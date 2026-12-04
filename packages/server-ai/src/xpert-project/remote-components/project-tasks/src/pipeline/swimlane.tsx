@@ -400,6 +400,7 @@ export function Swimlane({
                     if (!position) return null
                     const projection = node.projection,
                         state = projection.state
+                    const nodeAttempts = pipelineExecutions(graph, [node])
                     const stageIcon = graph.definition.stages.find((stage) => stage.key === projection.stageKey)?.icon
                     const Icon =
                         projection.kind === 'work' && stageIcon ? pipelineStageIcons[stageIcon] : icons[projection.kind]
@@ -559,7 +560,10 @@ export function Swimlane({
                                         pt[participant.state]
                                     ) : (
                                         <>
-                                            {t[projection.kind]} ·{' '}
+                                            {nodeAttempts.some((attempt) => attempt.delegations?.length)
+                                                ? 'Assistant'
+                                                : t[projection.kind]}{' '}
+                                            ·{' '}
                                             {followUp?.length
                                                 ? t.approvalSteps + ' ' + followUp.length
                                                 : t[state.runtime]}
@@ -577,12 +581,12 @@ export function Swimlane({
                             <ExecutionIndicators
                                 title={projection.title}
                                 returnPosition={(attempt) => pipelineReturnPosition(graph, attempt.id, node.id)}
-                                attempts={pipelineExecutions(graph, [node])}
+                                attempts={nodeAttempts}
                                 t={texts(locale)}
                                 locale={locale}
                                 onError={onError}
                                 taskTitles={new Map(graph.tasks.tasks.map((task) => [task.id, task.title]))}
-                                className="absolute bottom-1 left-2.5 right-2.5 h-3 justify-end"
+                                className="absolute bottom-0.5 left-2.5 right-2.5 h-6 justify-end"
                             />
                         </div>
                     )

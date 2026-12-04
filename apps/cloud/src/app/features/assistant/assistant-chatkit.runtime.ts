@@ -319,6 +319,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
     const delegatedConversation = input.delegatedConversation?.() ?? null
     const group = input.group?.() ?? undefined
     const composer = input.composer?.() ?? null
+    const workbench = readReactiveChatKitOption(input.workbench)
     const user = currentUser()
     const canConfigureResources =
       user?.role?.rolePermissions?.some((item) => item.enabled && item.permission === AIPermissionsEnum.XPERT_EDIT) ??
@@ -396,7 +397,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
       messagePresentation: group
         ? { ...input.messagePresentation, mode: 'bubbles' as const }
         : input.messagePresentation,
-      workbench: readReactiveChatKitOption(input.workbench),
+      workbench: workbench ? { ...workbench, ...(user?.id ? { preferencesKey: user.id } : {}) } : workbench,
       ...(mcpApps ? { mcpApps } : {}),
       toolOutputAttachments: {
         onRequestPreview: async ({ attachment }) => {

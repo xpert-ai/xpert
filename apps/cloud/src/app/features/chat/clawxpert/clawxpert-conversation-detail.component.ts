@@ -493,7 +493,7 @@ export class ClawXpertConversationDetailComponent implements OnDestroy {
 
     this.#unregisterNavigationOpenCommand = registerWorkbenchNavigationOpenCommand(this.#clientCommands, {
       navigate: (commands, options) => this.#router.navigate(commands, options),
-      openAssistantConversation: (request) => this.openWorkbenchAssistantConversation(request),
+      openAssistantConversation: (request, view) => this.openWorkbenchAssistantConversation(request, view),
       openAssistantProject: (request) => this.#chatkitNavigation.openProject(request),
       openWorkbenchView: (request) => this.openWorkbenchView(request)
     })
@@ -692,7 +692,10 @@ export class ClawXpertConversationDetailComponent implements OnDestroy {
     })
   }
 
-  async openWorkbenchAssistantConversation(request: WorkbenchAssistantConversationOpenRequest) {
+  async openWorkbenchAssistantConversation(
+    request: WorkbenchAssistantConversationOpenRequest,
+    view?: WorkbenchExtensionViewOpenRequest
+  ) {
     const requesterXpertId = this.facade.assistantId()?.trim() || this.facade.xpertId()?.trim()
     if (!requesterXpertId) {
       throw new Error('The current Workbench Assistant is not available.')
@@ -707,6 +710,10 @@ export class ClawXpertConversationDetailComponent implements OnDestroy {
     assertWorkbenchConversationHint('conversation', request.conversationId, resolution.conversationId)
     assertWorkbenchConversationHint('thread', request.threadId, resolution.threadId)
     assertWorkbenchConversationHint('Project', request.projectId, resolution.projectId)
+    // Validate and persist the originating View query before the runtime scope changes.
+    if (view && !(await this.openWorkbenchView(view))) {
+      throw new Error('The originating Workbench view could not be preserved.')
+    }
 
     const currentAssistantId = this.facade.assistantId()?.trim() || null
     const requiresScopedRuntime =

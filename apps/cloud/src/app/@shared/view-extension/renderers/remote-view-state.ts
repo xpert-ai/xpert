@@ -11,13 +11,13 @@ export function parseRemoteViewState(value: unknown): RemoteViewState | null {
     if (
       item === null ||
       typeof item === 'boolean' ||
-      (typeof item === 'string' && item.length <= 200) ||
+      (typeof item === 'string' && item.length <= 24000) ||
       (typeof item === 'number' && Number.isFinite(item))
     )
       result[key] = item
     else return null
   }
-  return result
+  return JSON.stringify(result).length <= 32768 ? result : null
 }
 export function remoteViewState(identity: unknown[], state?: unknown): RemoteViewState | null {
   try {

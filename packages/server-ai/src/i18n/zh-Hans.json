@@ -1902,5 +1902,13 @@
         "NoBaseline": "无基线（首次发布）",
         "Passed": "通过",
         "Failed": "失败"
+    },
+    "ProjectTree": {
+        "Execution": "执行记录",
+        "Attempt": "第 {{attempt}} 次尝试",
+        "Pending": "待处理",
+        "tasks": "关联任务",
+        "executions": "执行记录",
+        "outputs": "产物"
     }
 }

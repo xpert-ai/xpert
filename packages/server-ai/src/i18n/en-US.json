@@ -1902,5 +1902,13 @@
         "NoBaseline": "not available (first publication)",
         "Passed": "pass",
         "Failed": "fail"
+    },
+    "ProjectTree": {
+        "Execution": "Execution",
+        "Attempt": "Attempt {{attempt}}",
+        "Pending": "Needs attention",
+        "tasks": "Related tasks",
+        "executions": "Execution records",
+        "outputs": "Outputs"
     }
 }

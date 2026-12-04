@@ -196,3 +196,29 @@ Pipeline zoom scales lane headings, participant avatars, row spacing, nodes and
 edges together. Sticky headings remain aligned with their lanes while panning.
 Fit to view uses the same unscaled canvas dimensions, including responsibility
 lanes; participant text does not impose a separate minimum screen size.
+
+### Delegated Coding Agent history
+
+Task cards and pipeline nodes show Assistant execution separately from delegated
+CLI attempts. The CLI summary opens every recorded attempt, including retries and
+provider changes; **Open coding execution** reuses the existing authorized execution
+viewer. Node details and task history expose the same records.
+
+The host joins persisted Invocation parent execution IDs and Task Control continuation
+receipts. Pipeline attribution first selects the exact node and round; child attempts
+remain nested evidence and do not alter business state, Assistant status or pipeline
+execution statistics. Missing ownership is not inferred from titles or timestamps.
+Manual follow-up turns can use a different Assistant execution ID. For an already
+delegated task, their CLI attempts are also included when the host's native grant
+or dispatched Assistant operation reserves that conversation for exactly one node
+and round. The check reads all rounds, including ones outside the current page;
+shared or ambiguous conversations retain only their direct execution links. This
+history projection does not grant execution authority or establish model-budget ancestry.
+Reads preserve Project scope and private Invocation ownership, and opening details
+reauthorizes the selected task execution. No new Agent tools or execution side effects
+are introduced. Old records with the persisted links work without a data migration.
+
+Run `node --test tools/testing/project-task-delegations.e2e.mjs` after building the
+assets for desktop/narrow preview acceptance. The PostgreSQL regression is
+`services/project-task-delegations.postgres.spec.ts`, enabled with
+`XPERT_PIPELINE_TEST_DATABASE_URL` pointing to an isolated test database.
