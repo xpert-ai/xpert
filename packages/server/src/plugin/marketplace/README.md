@@ -16,7 +16,7 @@ API replicas must run the same cache protocol version and connect to the same Po
 | --------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------- |
 | Persisted source catalog                | `XPERT_PLUGIN_MARKETPLACE_CACHE_TTL_MS`, default 10 minutes | PostgreSQL retains the last successful snapshot                      |
 | Shared source indexing result           | Same as source catalog                                      | Twice its fresh lifetime                                             |
-| Public catalog                          | Same as source catalog                                      | 24 hours, serving stale while refreshing                             |
+| Public catalog                          | Same as source catalog                                      | Successful values have no age expiry; null results last 60 seconds   |
 | npm metadata, bundle, README, downloads | 10 minutes                                                  | Successful values retained for 24 hours; null results for 60 seconds |
 | Platform catalog                        | 10 minutes                                                  | 20 minutes; database records remain the fallback                     |
 | Icons                                   | Immutable by content hash                                   | 24 hours after last publication                                      |
