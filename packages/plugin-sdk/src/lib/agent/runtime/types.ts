@@ -60,7 +60,7 @@ export interface AgentRuntimeCapabilities {
   /** Explicit adapter compatibility; does not install tools or grant model/environment access. */
   executionTools?: Array<{
     id: string
-    /** Exact SemVer versions or ranges with both bounds; every alternative must be bounded. Prereleases require explicit admission. */
+    /** Supported SemVer versions or ranges; prereleases require explicit admission. */
     versions: string[]
     environments: ModelExecutionEnvironment['type'][]
   }>

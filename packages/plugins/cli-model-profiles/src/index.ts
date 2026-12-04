@@ -384,9 +384,9 @@ function configureBuiltinCli(
 const definitions = [
   {
     id: 'codex',
-    revision: '12',
+    revision: '13',
     native: {
-      versions: ['0.159.2', '>=0.174.0 <0.175.0'],
+      versions: ['>=0.159.2'],
       homeDirectory: '.codex',
       statusArguments: ['login', 'status'],
       loginArguments: ['login', '--device-auth'],
@@ -406,14 +406,14 @@ const definitions = [
     },
     permissionModes: ['allow', 'restricted'],
     background: {
-      versions: ['0.159.2', '>=0.174.0 <0.175.0'],
+      versions: ['>=0.159.2'],
       transport: 'jsonl',
       args: ['exec', '--json', '--skip-git-repo-check', '-']
     },
     protocol: 'openai_responses',
     requiredCapabilities: [],
     chatBridge: {
-      versions: ['0.159.2', '>=0.174.0 <0.175.0'],
+      versions: ['>=0.159.2'],
       requiredCapabilities: [ModelFeature.STREAM_TOOL_CALL, ModelFeature.MULTI_TOOL_CALL]
     },
     versionOutputs: (v: string) => [v, `codex-cli ${v}`]

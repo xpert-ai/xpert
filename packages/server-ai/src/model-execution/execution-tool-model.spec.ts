@@ -90,10 +90,10 @@ it('does not advertise an unqualified CLI version or a Codex model without paral
     expect(
         executionToolModels(
             [model],
-            { ...codex, version: '0.159.3' },
+            { ...codex, version: '0.159.1' },
             {
                 ...configured,
-                tools: [{ id: 'codex', executable: '/codex', version: '0.159.3' }]
+                tools: [{ id: 'codex', executable: '/codex', version: '0.159.1' }]
             }
         )
     ).toEqual([])
@@ -102,20 +102,20 @@ it('does not advertise an unqualified CLI version or a Codex model without paral
     ).toEqual([])
 })
 
-it('does not qualify a new CLI version using another version in the same policy', () => {
+it('does not qualify an unsupported CLI version using another version in the same policy', () => {
     const configured = {
         ...policy,
         chatBridgeProtocols: ['openai_responses'] as const,
         tools: [
-            { id: 'codex' as const, executable: '/codex-new', version: '0.159.3' },
+            { id: 'codex' as const, executable: '/codex-older', version: '0.159.1' },
             { id: 'codex' as const, executable: '/codex-qualified', version: '0.159.2' }
         ]
     }
-    // Both versions are permitted to launch, but only 0.159.2 has bridge acceptance.
+    // The policy lists both versions; the bridge declaration still excludes versions below its minimum.
     expect(
         executionToolModels(
             [model],
-            { ...codex, version: '0.159.3' },
+            { ...codex, version: '0.159.1' },
             {
                 ...configured,
                 chatBridgeProtocols: [...configured.chatBridgeProtocols]
@@ -190,7 +190,9 @@ it('qualifies a registered new CLI by declared protocol and capabilities, withou
 it.each([
     ['0.174.0', true],
     ['0.174.9', true],
-    ['0.175.0', false],
+    ['0.175.0', true],
+    ['1.0.0', true],
+    ['0.159.1', false],
     ['0.174.1-beta.1', false]
 ] as const)('intersects bridge compatibility with the exact policy pin: %s', (version, supported) => {
     const tool = { id: 'codex', version }

@@ -10,15 +10,11 @@ const capabilities = (versions: string[]): AgentRuntimeCapabilities => ({
 })
 
 describe('Runtime CLI compatibility', () => {
-    it.each(['0.159.2', '0.174.0', '0.174.9'])('accepts stable %s within the declared bounds', (version) => {
-        expect(supportsRuntimeTool(capabilities(['>=0.159.2 <0.175.0']), { id: 'codex', version }, 'computer')).toBe(
-            true
-        )
+    it.each(['0.159.2', '0.174.0', '0.175.0', '1.0.0'])('accepts stable %s above the declared minimum', (version) => {
+        expect(supportsRuntimeTool(capabilities(['>=0.159.2']), { id: 'codex', version }, 'computer')).toBe(true)
     })
-    it.each(['0.159.1', '0.175.0', '0.174.0-beta.1', 'not-a-version'])('rejects incompatible %s', (version) => {
-        expect(supportsRuntimeTool(capabilities(['>=0.159.2 <0.175.0']), { id: 'codex', version }, 'computer')).toBe(
-            false
-        )
+    it.each(['0.159.1', '0.174.0-beta.1', 'not-a-version'])('rejects incompatible %s', (version) => {
+        expect(supportsRuntimeTool(capabilities(['>=0.159.2']), { id: 'codex', version }, 'computer')).toBe(false)
     })
     it('preserves exact, bounded and explicitly admitted prerelease semantics', () => {
         const tool = { id: 'codex', version: '0.174.0' }
@@ -33,7 +29,7 @@ describe('Runtime CLI compatibility', () => {
             )
         ).toBe(true)
     })
-    it.each([[], [''], ['  '], ['invalid'], ['>=0.159.2'], ['*']].map((versions) => [versions]))(
+    it.each([[], [''], ['  '], ['invalid']].map((versions) => [versions]))(
         'does not treat missing or malformed declarations as permission: %j',
         (versions) => {
             expect(supportsRuntimeTool(capabilities(versions), { id: 'codex', version: '0.174.0' }, 'computer')).toBe(

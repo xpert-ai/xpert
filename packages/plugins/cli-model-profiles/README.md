@@ -87,10 +87,10 @@ Unknown output maxima are omitted so CLI/provider defaults apply. Qwen and CodeB
 profiles no longer add a fixed 30-turn cap.
 Regenerate CLI configuration by starting a new execution after upgrading the host and profiles.
 
-## Bounded CLI compatibility
+## CLI version compatibility
 
-Profile native, background and chat-bridge `versions`, and Runtime `executionTools.versions`, use the same host matcher. Each entry is an exact SemVer version or a range with lower and upper bounds; every `||` alternative must also be bounded. Empty, malformed or unbounded declarations (including `*` and lower-bound-only ranges) are rejected. Prereleases need an explicit prerelease comparator for the same version tuple.
+Profile native, background and chat-bridge `versions`, and Runtime `executionTools.versions`, use the same standard SemVer matcher. Declarations may use exact versions, minimum-only ranges, explicit upper bounds, wildcards or alternatives. Missing, empty and malformed declarations are rejected. Prereleases use SemVer's default explicit-admission semantics.
 
-Codex retains exact 0.159.2 compatibility and qualifies the 0.174 patch line with `>=0.174.0 <0.175.0`. This does not admit intervening minor lines or 0.175.0. Widen a boundary only after validating the affected protocol. Profile revisions track compatibility changes; existing execution snapshots retain their original grants and pins.
+Codex declares `>=0.159.2` across native authentication, background execution and chat bridging. The host adds no upper version bound. Profile revisions track compatibility changes; existing execution snapshots retain their original grants and pins.
 
-Installation remains separate: `src/toolchain.json` selects exactly 0.174.0. A matching range never installs, upgrades or chooses another executable, and a policy-pinned version still has to match the actual binary. Compatibility support for future patches is a declaration, not evidence that every future binary has already passed testing.
+Installation remains separate: `src/toolchain.json` selects exactly 0.174.0. A matching range never installs, upgrades or chooses another executable, and a policy-pinned version still has to match the actual binary. Compatibility declarations do not establish that every future binary has already passed testing.

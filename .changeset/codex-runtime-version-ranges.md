@@ -6,4 +6,4 @@
 '@xpert-ai/xpert-ui': patch
 ---
 
-Use one bounded SemVer matcher for Runtime and CLI profile compatibility, preserving exact installation and policy pins. Reject unbounded or invalid alternatives and retain explicit prerelease admission. Qualify the Codex 0.174 patch line alongside exact 0.159.2 compatibility.
+Use one standard SemVer matcher for Runtime and CLI profile compatibility, preserving exact installation and policy pins. Accept minimum-only and wildcard ranges, reject malformed declarations, and retain explicit prerelease admission. Codex declares >=0.159.2 for Runtime execution, native authentication, background transport and chat bridging without an implicit upper bound.
