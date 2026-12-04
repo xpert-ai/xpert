@@ -1,4 +1,5 @@
-import type { TreeRepository } from 'typeorm'
+import { In, IsNull, type Repository } from 'typeorm'
+import { readMessageAncestry } from '../../chat-message/message-ancestry'
 import type { ChatMessage } from '../../chat-message/chat-message.entity'
 import { chatMessagePresentation, IChatMessage, ConversationShareSnapshot } from '@xpert-ai/contracts'
 import { chatMessageText } from '../../shared/chat-message-text'
@@ -27,14 +28,16 @@ export function shareSnapshot(title: string, messages: IChatMessage[]): Conversa
     return snapshot
 }
 
-/** TreeRepository reserves :id for the head message; keep conversation scope in a distinct parameter. */
-export function shareMessageQuery(
-    messages: TreeRepository<ChatMessage>,
-    conversationId: string,
+/** Load only the share projection from the authorized parent path, bounded before fetching content. */
+export async function shareMessageQuery(
+    messages: Repository<ChatMessage>,
+    scope: Pick<ChatMessage, 'tenantId' | 'organizationId' | 'conversationId'>,
     headMessageId: string
 ) {
+    const ancestry = await readMessageAncestry(messages, scope, headMessageId)
+    if (ancestry.length > 1000) throw invalidShare()
     return messages
-        .createAncestorsQueryBuilder('message', 'closure', messages.create({ id: headMessageId }))
+        .createQueryBuilder('message')
         .select([
             'message.id',
             'message.parentId',
@@ -44,6 +47,11 @@ export function shareMessageQuery(
             'message.followUpStatus',
             'message.messageEnvelope'
         ])
-        .andWhere('message.conversationId = :shareConversationId', { shareConversationId: conversationId })
+        .where({
+            tenantId: scope.tenantId,
+            organizationId: scope.organizationId ?? IsNull(),
+            conversationId: scope.conversationId,
+            id: In(ancestry.map((message) => message.id))
+        })
         .take(1001)
 }

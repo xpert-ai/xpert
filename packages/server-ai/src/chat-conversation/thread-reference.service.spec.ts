@@ -41,6 +41,7 @@ function setup() {
         status: 'idle'
     }))
     const query = {
+        where: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
@@ -50,11 +51,19 @@ function setup() {
     }
     const repository = {
         create: jest.fn((value) => value),
-        manager: { getTreeRepository: () => ({ createAncestorsQueryBuilder: jest.fn(() => query) }) },
-        query: jest.fn().mockResolvedValue([
-            { id: a, parentId: b },
-            { id: b, parentId: c }
-        ]),
+        createQueryBuilder: jest.fn(() => query),
+        query: jest.fn(async (sql: string, _parameters: unknown[]) =>
+            sql.includes('WITH RECURSIVE ancestry')
+                ? [
+                      { id: a, parentId: b },
+                      { id: b, parentId: c },
+                      { id: c, parentId: null }
+                  ]
+                : [
+                      { id: a, parentId: b },
+                      { id: b, parentId: c }
+                  ]
+        ),
         find: jest.fn().mockResolvedValue([
             { id: b, role: 'human', content: 'Question' },
             { id: a, role: 'ai', status: 'success', content: 'Answer' }
@@ -119,8 +128,16 @@ describe('ThreadReferenceService', () => {
         const cursor = await cursors.issue(scope, reference, { head: a, next: c })
         await reader.read(scope, human, readThreadSchema.parse({ threadId: 'referenced', cursor }))
         expect(repository.query).toHaveBeenLastCalledWith(expect.any(String), [c, 'source', 500, 1])
-        expect(query.withDeleted).toHaveBeenCalledTimes(1)
-        query.getExists.mockResolvedValue(false)
+        expect(repository.query).toHaveBeenCalledWith(expect.stringContaining('WITH RECURSIVE ancestry'), [
+            'tenant',
+            'org',
+            'source',
+            a,
+            true
+        ])
+        repository.query.mockImplementation(async (sql, parameters) =>
+            sql.includes('WITH RECURSIVE ancestry') && parameters[2] === 'source' ? [] : [{ id: a, parentId: null }]
+        )
         await expect(
             reader.read(scope, human, readThreadSchema.parse({ threadId: 'referenced', cursor }))
         ).rejects.toThrow()
@@ -150,7 +167,10 @@ describe('ThreadReferenceService', () => {
         await expect(reader.read(scope, human, readThreadSchema.parse({ threadId: 'referenced' }))).rejects.toThrow(
             'Access revoked'
         )
-        expect(repository.query).not.toHaveBeenCalled()
+        expect(repository.query).not.toHaveBeenCalledWith(
+            expect.stringContaining('WITH RECURSIVE path'),
+            expect.anything()
+        )
     })
 
     it('rechecks revoked source access before resolving an existing handle', async () => {
@@ -170,7 +190,10 @@ describe('ThreadReferenceService', () => {
             reader.read(scope, human, readThreadSchema.parse({ threadId: 'referenced', cursor }))
         ).rejects.toThrow('Access revoked')
         expect(redis.get).not.toHaveBeenCalled()
-        expect(repository.query).not.toHaveBeenCalled()
+        expect(repository.query).not.toHaveBeenCalledWith(
+            expect.stringContaining('WITH RECURSIVE path'),
+            expect.anything()
+        )
     })
 
     it('checks tenant, organization, Assistant family and destination audience independently', async () => {
@@ -185,7 +208,10 @@ describe('ThreadReferenceService', () => {
         await expect(reader.read(scope, human, readThreadSchema.parse({ threadId: 'referenced' }))).rejects.toThrow(
             'Assistant family denied'
         )
-        expect(repository.query).not.toHaveBeenCalled()
+        expect(repository.query).not.toHaveBeenCalledWith(
+            expect.stringContaining('WITH RECURSIVE path'),
+            expect.anything()
+        )
     })
 
     it('bounds the protocol and rejects ambiguous locator pairs', async () => {

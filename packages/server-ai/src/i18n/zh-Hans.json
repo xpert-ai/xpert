@@ -468,6 +468,7 @@
         "ProjectTaskNotFound": "找不到项目任务。",
         "ProjectTaskRevisionConflict": "任务已变化，请重新加载后编辑。",
         "ProjectTaskProviderCommandRequired": "此任务由业务插件管理，请通过对应 Assistant 或业务工具修改。",
+        "ChatMessageParentInvalid": "父消息必须属于当前会话，且不能形成循环关系。",
         "ProjectTaskParentInvalid": "parentTaskId 必须指向本项目中尚未完成或取消的普通汇总任务。请先创建汇总任务，再使用返回的 ID 创建子任务；流水线阶段任务不能作为父任务。",
         "ProjectTaskExecutionUnavailable": "对应执行对话不可用，或不属于当前项目。",
         "ProjectTaskRemovedFromPlan": "此任务已从当前业务计划中移除。",

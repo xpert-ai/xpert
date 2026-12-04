@@ -2,14 +2,15 @@
 // Recheck access and destination audience on every page; cursors carry position only.
 // Follow the selected branch's ancestors and never expand references found in source messages.
 import { ChatKitThreadReference } from '@xpert-ai/chatkit-types'
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
-import { In, Repository } from 'typeorm'
+import { In, IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
 import { assertPublicXpertSessionConversationAccess } from '../ai/public-xpert-principal'
 import { ChatMessage } from '../chat-message/chat-message.entity'
+import { readMessageAncestry } from '../chat-message/message-ancestry'
 import { ChatConversationService } from './conversation.service'
 import { ChatConversationThreadService } from './conversation-thread.service'
 import { ChatConversation } from './conversation.entity'
@@ -50,10 +51,22 @@ export class ThreadReferenceService {
         }
         if (thread.conversationId !== scope.conversationId) throw threadReferenceDenied()
         if (thread.headMessageId) {
-            const head = this.messages.create({ id: thread.headMessageId })
-            const history = await this.messages.manager
-                .getTreeRepository(ChatMessage)
-                .createAncestorsQueryBuilder('message', 'closure', head)
+            const ancestry = await readMessageAncestry(
+                this.messages,
+                {
+                    tenantId: scope.tenantId,
+                    organizationId: scope.organizationId,
+                    conversationId: scope.conversationId
+                },
+                thread.headMessageId
+            )
+            const history = await this.messages
+                .createQueryBuilder('message')
+                .where({
+                    tenantId: scope.tenantId,
+                    organizationId: scope.organizationId ?? IsNull(),
+                    id: In(ancestry.map((message) => message.id))
+                })
                 .select(['message.id', 'message.references'])
                 .andWhere('message.conversationId = :conversationId', { conversationId: scope.conversationId })
                 .andWhere("message.role = 'human'")
@@ -100,8 +113,8 @@ export class ThreadReferenceService {
         if (
             cursor &&
             (!thread.headMessageId ||
-                !(await this.isAncestor(source.id, cursor.head, thread.headMessageId)) ||
-                !(await this.isAncestor(source.id, cursor.next, cursor.head, true)))
+                !(await this.isAncestor(source, cursor.head, thread.headMessageId)) ||
+                !(await this.isAncestor(source, cursor.next, cursor.head, true)))
         ) {
             throw new BadRequestException(t('server-ai:Error.ThreadReferenceCursorInvalid'))
         }
@@ -187,22 +200,27 @@ export class ThreadReferenceService {
     }
 
     private async isAncestor(
-        conversationId: string,
+        source: ChatConversation,
         ancestorId: string,
         descendantId: string,
         includeDeleted = false
     ): Promise<boolean> {
-        const head = this.messages.create({ id: descendantId })
-        const query = this.messages.manager
-            .getTreeRepository(ChatMessage)
-            .createAncestorsQueryBuilder('message', 'closure', head)
-            // TreeRepository already binds :id to the descendant. Keep this parameter distinct.
-            .andWhere('message.id = :ancestorId AND message.conversationId = :conversationId', {
-                ancestorId,
-                conversationId
-            })
-        // A deleted intermediate parent may be traversed for pagination, but its content is never returned.
-        if (includeDeleted) query.withDeleted()
-        return query.getExists()
+        try {
+            const path = await readMessageAncestry(
+                this.messages,
+                {
+                    tenantId: source.tenantId,
+                    organizationId: source.organizationId,
+                    conversationId: source.id
+                },
+                descendantId,
+                true
+            )
+            // Deleted intermediate rows remain traversable; only a deleted boundary is rejected.
+            return path.some((message) => message.id === ancestorId && (includeDeleted || !message.deletedAt))
+        } catch (error) {
+            if (error instanceof ConflictException) return false
+            throw error
+        }
     }
 }

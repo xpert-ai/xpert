@@ -13,7 +13,7 @@ import { CopilotCheckpointSaver } from '../copilot-checkpoint/checkpoint-saver'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../xpert/queries/get-xpert-workflow.query'
 import { branchConflict, copyBranchCheckpoints } from './conversation-branch/branch-checkpoints'
 import { ChatConversationThread } from './conversation-thread.entity'
-import { messageAncestorPath } from './message-path'
+import { readMessagePath } from '../chat-message/message-ancestry'
 import { threadGraphRevision } from './thread-run-control.service'
 import type { CopyConversationThreadInput } from './thread-copy.schema'
 
@@ -136,8 +136,7 @@ export class SideChatForkService {
             ? await messages.findOne({ where: { id: source.headMessageId, conversationId: source.conversationId } })
             : null
         if (!head) throw this.noSealedReply()
-        const ancestors = await manager.getTreeRepository(ChatMessage).findAncestors(head)
-        const path = messageAncestorPath(ancestors, head.id, selectedId ?? head.id)
+        const path = await readMessagePath(messages, source, head.id, { selectedId })
         // Provisional graph checkpoints are not sealed replies. Never select a sibling by timestamp.
         const selected = selectedId
             ? path[path.length - 1]

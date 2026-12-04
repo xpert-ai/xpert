@@ -5,7 +5,7 @@
 import { Injectable, Logger, ForbiddenException, BadRequestException, HttpException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { DataSource, EntityManager, In, IsNull } from 'typeorm'
+import { DataSource, EntityManager, IsNull } from 'typeorm'
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { t } from 'i18next'
@@ -32,7 +32,7 @@ import {
     rebindOutputCheckpoint
 } from './branch-checkpoints'
 import { threadGraphRevision } from '../thread-run-control.service'
-import { messageAncestorPath } from '../message-path'
+import { readMessagePath } from '../../chat-message/message-ancestry'
 import { applicationMetrics } from '../../metrics'
 import { rebindTaskSummary } from './branch-message-references'
 import { allocateBranchTitle } from './branch-title'
@@ -99,7 +99,7 @@ export class ConversationBranchService {
 
                     const { path, selected, anchor } = await this.loadBranchPath(
                         manager,
-                        source.id,
+                        source,
                         locked.headMessageId,
                         input
                     )
@@ -278,26 +278,24 @@ export class ConversationBranchService {
     /** Load the complete tree prefix server-side and verify its contents still match the sealed boundary. */
     private async loadBranchPath(
         manager: EntityManager,
-        conversationId: string,
+        source: ChatConversation,
         headMessageId: string | null | undefined,
         input: TConversationBranchRequest
     ) {
         if (!headMessageId) throw branchConflict('message_not_in_thread')
         const messages = manager.getRepository(ChatMessage)
-        const head = await messages.findOne({ where: { id: headMessageId, conversationId } })
+        const head = await messages.findOne({ where: { id: headMessageId, conversationId: source.id } })
         if (!head) throw branchConflict('message_not_in_thread')
-        const ancestors = await manager.getTreeRepository(ChatMessage).findAncestors(head)
-        const pathIds = messageAncestorPath(ancestors, head.id, input.afterMessageId).map((message) => message.id)
-        const loaded = await messages.find({
-            where: { id: In(pathIds), conversationId },
-            relations: ['attachments', 'fileAssets']
-        })
-        const loadedById = new Map(loaded.map((message) => [message.id, message]))
-        const path = pathIds.map((id) => {
-            const message = loadedById.get(id)
-            if (!message) throw branchConflict('checkpoint_unavailable')
-            return message
-        })
+        const path = await readMessagePath(
+            messages,
+            {
+                tenantId: source.tenantId,
+                organizationId: source.organizationId,
+                conversationId: source.id
+            },
+            head.id,
+            { selectedId: input.afterMessageId, relations: ['attachments', 'fileAssets'] }
+        )
         const selected = path[path.length - 1]
         const capability = messageBranching(selected)
         if (!capability?.available) throw branchConflict(capability?.reason ?? 'message_not_complete')
@@ -318,7 +316,7 @@ export class ConversationBranchService {
     ) {
         const { path, anchor } = await this.loadBranchPath(
             this.dataSource.manager,
-            source.id,
+            source,
             sourceThread.headMessageId,
             input
         )

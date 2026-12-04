@@ -468,6 +468,7 @@
         "ProjectTaskNotFound": "Project task not found.",
         "ProjectTaskRevisionConflict": "The task changed. Reload the latest task before editing.",
         "ProjectTaskProviderCommandRequired": "This task is managed by its business provider. Use the owning Assistant or business tools to change it.",
+        "ChatMessageParentInvalid": "The parent message must belong to this conversation and must not create a cycle.",
         "ProjectTaskParentInvalid": "parentTaskId must identify an existing ordinary summary task in this Project that is not completed or cancelled. Create the summary first and use its returned ID; a Pipeline stage cannot be the parent.",
         "ProjectTaskExecutionUnavailable": "The exact execution conversation is unavailable or does not belong to this project.",
         "ProjectTaskRemovedFromPlan": "Removed from the current business plan.",
