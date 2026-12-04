@@ -60,6 +60,23 @@ Board cards reuse the table/Gantt Assistant avatar, name and chronological execu
 dots. Each dot opens its exact authorized execution; the card title opens task details.
 These are separate buttons so opening an execution does not also select the card.
 
+Status changes move visible board cards between lanes over 320ms. A React commit
+snapshot captures the old geometry before cross-lane nodes are replaced; inert
+copies animate above the lane scrollers while real cards retain the authoritative
+layout. Neighboring cards also move smoothly when a lane becomes empty or expands.
+An interrupted transition starts at the current visual position. Scroll, pointer
+interaction, resize, hidden views and reduced-motion preferences cancel motion
+and restore the real cards. Initial loads, filter/sort changes and offscreen
+destinations do not produce cross-lane flights or force scrolling.
+
+Board visibility observation follows DOM replacements, including moves where
+the task IDs stay unchanged, so execution history continues loading in the new
+lane. Copies have no task observation IDs and are inert.
+
+`node --test tools/testing/project-task-board-motion.e2e.mjs` verifies real browser
+interpolation, empty-lane expansion, concurrent updates, visibility observation,
+focus, cleanup and reduced motion using in-memory preview data.
+
 The view polls every five seconds while visible. Cursor comparison avoids replacing
 unchanged data. Large tables and Gantt rows are virtualized. The shared Dialog
 preserves the plan draft across viewport changes.

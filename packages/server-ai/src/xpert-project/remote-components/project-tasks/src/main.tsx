@@ -414,6 +414,7 @@ function App() {
                                 <TaskBoard
                                     graph={graph}
                                     tasks={matches}
+                                    presentationKey={JSON.stringify([filters, sort])}
                                     selected={selected}
                                     select={select}
                                     t={t}
