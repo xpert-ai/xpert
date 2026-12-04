@@ -300,6 +300,12 @@ else {
       decryptString: (value) => safeStorage.decryptString(value)
     }
     service = new DesktopService({
+      ssoLogin: require('./auth-window.cjs').createSsoLogin({
+        BrowserWindow,
+        session,
+        getParent: () => window,
+        ClientError: require('./service.cjs').ClientError
+      }),
       storage: createStorage(app.getPath('userData'), encryption),
       localLogin,
       certificateProbe: (origin) => probeCertificate(session, origin),
@@ -447,8 +453,8 @@ else {
           message: translate(service.config.locale, 'Request origin is not allowed.'),
           status: 403
         }
-      if (['login', 'logout', 'loginLocal', 'selectOrganization'].includes(method)) windowControl.stop()
-      if (['login', 'loginLocal', 'logout', 'selectOrganization'].includes(method)) agentDock?.invalidate()
+      if (['login', 'loginSso', 'logout', 'loginLocal', 'selectOrganization'].includes(method)) windowControl.stop()
+      if (['login', 'loginSso', 'loginLocal', 'logout', 'selectOrganization'].includes(method)) agentDock?.invalidate()
       const previousPolicy = connectionPolicyKey(service.config)
       const previousGeneration = service.generation
       const previousLocale = service.config.locale
@@ -466,6 +472,7 @@ else {
           'updateSidebar',
           'login',
           'loginLocal',
+          'loginSso',
           'logout',
           'selectOrganization'
         ].includes(method)
@@ -539,6 +546,7 @@ else {
 
 let shellShutdownComplete = false
 app.on('before-quit', (event) => {
+  service?.cancelSso()
   if (!service?.shell || shellShutdownComplete) return
   event.preventDefault()
   void Promise.all([service.shell.disable(), service.audioCapture?.shutdown('quit')]).finally(() => {

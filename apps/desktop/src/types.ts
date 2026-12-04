@@ -369,6 +369,12 @@ export interface HostMethods {
   configure: { input: ConnectionConfig; output: AppState }
   login: { input: { email: string; password: string }; output: AppState }
   loginLocal: { input: undefined; output: AppState }
+  authOptions: { input: void; output: import('./auth-types').AuthOptions }
+  signup: { input: import('./auth-types').SignupInput; output: void }
+  requestPassword: { input: { email: string }; output: void }
+  resetPassword: { input: { link: string; password: string; confirmPassword: string }; output: void }
+  loginSso: { input: { provider: string }; output: AppState }
+  cancelSso: { input: void; output: void }
   selectOrganization: { input: string; output: AppState }
   listGroups: { input: undefined; output: import('./groups/types').GroupSummary[] }
   groupCandidates: { input: undefined; output: import('./groups/types').GroupCandidate[] }
