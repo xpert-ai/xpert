@@ -819,6 +819,8 @@
   "Already configured": "設定済み",
   "This provider supports one trigger per assistant. Edit the existing trigger to change its settings.": "このプロバイダーはアシスタントごとに1つのトリガーに対応しています。既存の設定を編集してください。",
   "Refresh": "Refresh",
+  "Refresh configuration": "設定を再読み込み",
+  "Quit and reopen Bosi to load assistant management. Refreshing this page will not update the running app.": "現在の Bosi ではエキスパート管理機能が読み込まれていません。Bosi を完全に終了して再起動してください。このページの再読み込みでは反映されません。",
   "Delete": "削除",
   "Enabled": "Enabled",
   "Done": "完了",

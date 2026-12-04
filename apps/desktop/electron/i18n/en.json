@@ -830,6 +830,8 @@
   "Already configured": "Already configured",
   "This provider supports one trigger per assistant. Edit the existing trigger to change its settings.": "This provider supports one trigger per assistant. Edit the existing trigger to change its settings.",
   "Refresh": "Refresh",
+  "Refresh configuration": "Refresh configuration",
+  "Quit and reopen Bosi to load assistant management. Refreshing this page will not update the running app.": "Quit and reopen Bosi to load assistant management. Refreshing this page will not update the running app.",
   "Delete": "Delete",
   "Enabled": "Enabled",
   "Done": "Done",

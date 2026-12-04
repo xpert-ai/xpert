@@ -68,11 +68,29 @@ test('permanent deletion requires the current shared name and never retries an u
     throw new ClientError('result unknown', 503)
   })
   await assert.rejects(
-    service.deleteAssistant({ botId: 'copy', confirmation: 'local copy' }),
+    service.deleteAssistant({ botId: 'copy', confirmation: 'assistant-internal-key' }),
     /Enter the assistant name/
   )
   assert.equal(writes, 0)
   await assert.rejects(service.deleteAssistant({ botId: 'copy', confirmation: access.name }), /result unknown/)
+  assert.equal(writes, 1)
+})
+test('an expert renamed after opening confirmation cannot be deleted with its previous display name', async () => {
+  let name = access.name
+  let writes = 0
+  const service = fixture(async (path) => {
+    if (path.endsWith('/management')) return { ...access, name }
+    writes++
+    return {}
+  })
+  const opened = await service.assistantManagement({ botId: 'copy' })
+  name = 'Renamed shared expert'
+  await assert.rejects(
+    service.deleteAssistant({ botId: 'copy', confirmation: opened.name }),
+    /Enter the assistant name/
+  )
+  assert.equal(writes, 0)
+  await service.deleteAssistant({ botId: 'copy', confirmation: name })
   assert.equal(writes, 1)
 })
 test('switching organization during confirmation cannot delete in the new session', async () => {

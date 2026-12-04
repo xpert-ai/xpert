@@ -10,7 +10,7 @@ import {
   Label
 } from '@xpert-ai/shadcn-ui'
 import { Archive, LoaderCircle, Trash2 } from 'lucide-react'
-import { invoke } from '../host'
+import { HostError, invoke } from '../host'
 import { t } from '../i18n'
 import type { HostMethods } from '../types'
 
@@ -28,7 +28,7 @@ export function AssistantManagementActions({
   const [access, setAccess] = useState<HostMethods['assistantManagement']['output']>()
   const [request, setRequest] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const [loadError, setLoadError] = useState<Error | null>(null)
   const [action, setAction] = useState<'archive' | 'delete' | null>(null)
   const [confirmation, setConfirmation] = useState('')
   const [error, setError] = useState('')
@@ -39,13 +39,13 @@ export function AssistantManagementActions({
   useEffect(() => {
     let active = true
     setLoading(true)
-    setLoadError('')
+    setLoadError(null)
     invoke('assistantManagement', { botId })
       .then((result) => {
         if (active) setAccess(result)
       })
       .catch((error) => {
-        if (active) setLoadError(error instanceof Error ? error.message : t('The operation failed. Please retry.'))
+        if (active) setLoadError(error instanceof Error ? error : new Error(t('The operation failed. Please retry.')))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -54,6 +54,7 @@ export function AssistantManagementActions({
       active = false
     }
   }, [botId, request])
+  const requiresRestart = loadError instanceof HostError && loadError.key === 'Unsupported operation.'
   const allowed = !loading && !loadError && access?.canManage === true
   const name = access?.canManage ? access.name : ''
   const ready =
@@ -101,55 +102,71 @@ export function AssistantManagementActions({
       )}
       {loadError && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
-          <p>{loadError}</p>
+          <p>
+            {requiresRestart
+              ? t(
+                  'Quit and reopen Bosi to load assistant management. Refreshing this page will not update the running app.'
+                )
+              : loadError.message}
+          </p>
+          {!requiresRestart && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || disabled}
+              onClick={() => setRequest((value) => value + 1)}
+            >
+              {t('Retry')}
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="divide-y divide-border border-y border-border">
+        <div className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <h4 className="text-sm font-medium">{t('Archive assistant')}</h4>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {t(
+                'Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.'
+              )}
+            </p>
+          </div>
           <Button
             type="button"
             variant="outline"
-            disabled={loading || disabled}
-            onClick={() => setRequest((value) => value + 1)}
+            className="shrink-0 self-start sm:self-center"
+            disabled={!allowed || disabled || busy || (access?.canManage && access.archived)}
+            onClick={() => {
+              setError('')
+              setAction('archive')
+            }}
           >
-            {t('Refresh')}
+            <Archive className="size-4" />
+            {t('Archive assistant')}
           </Button>
         </div>
-      )}
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.'
-          )}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="shrink-0"
-          disabled={!allowed || disabled || busy || (access?.canManage && access.archived)}
-          onClick={() => {
-            setError('')
-            setAction('archive')
-          }}
-        >
-          <Archive className="size-4" />
-          {t('Archive assistant')}
-        </Button>
-      </div>
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
-          {t('Permanently deleting this shared assistant cannot be undone.')}
-        </p>
-        <Button
-          type="button"
-          variant="destructive"
-          className="shrink-0"
-          disabled={!allowed || disabled || busy}
-          onClick={() => {
-            setError('')
-            setConfirmation('')
-            setAction('delete')
-          }}
-        >
-          <Trash2 className="size-4" />
-          {t('Permanently delete')}
-        </Button>
+        <div className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <h4 className="text-sm font-medium">{t('Permanently delete')}</h4>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {t('Permanently deleting this shared assistant cannot be undone.')}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="destructive"
+            className="shrink-0 self-start sm:self-center"
+            disabled={!allowed || disabled || busy}
+            onClick={() => {
+              setError('')
+              setConfirmation('')
+              setAction('delete')
+            }}
+          >
+            <Trash2 className="size-4" />
+            {t('Permanently delete')}
+          </Button>
+        </div>
       </div>
       <Dialog
         open={action !== null}
@@ -198,6 +215,7 @@ export function AssistantManagementActions({
                 <Input
                   id="delete-assistant-confirmation"
                   value={confirmation}
+                  placeholder={name}
                   disabled={busy}
                   autoComplete="off"
                   onChange={(event) => setConfirmation(event.target.value)}

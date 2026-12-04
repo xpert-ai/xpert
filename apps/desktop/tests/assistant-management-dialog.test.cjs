@@ -8,6 +8,7 @@ const esbuild = createRequire(require.resolve('vite/package.json'))('esbuild')
 const renderer = esbuild.buildSync({
   stdin: {
     contents: `export { AssistantManagementActions } from './src/assistant-settings/AssistantManagementActions'
+    export { TemplateSetupPanel } from './src/assistant-settings/TemplateSetupPanel'
     export { createElement } from 'react'
     export { createRoot } from 'react-dom/client'
     export { flushSync } from 'react-dom'`,
@@ -25,7 +26,7 @@ const renderer = esbuild.buildSync({
   },
   define: { 'process.env.NODE_ENV': '"development"' }
 }).outputFiles[0].text
-function mount(t, host) {
+function mount(t, host, component = 'AssistantManagementActions') {
   const dom = new JSDOM('<div id="root"></div>', {
     url: 'http://localhost',
     runScripts: 'outside-only',
@@ -43,12 +44,12 @@ function mount(t, host) {
       try {
         return { ok: true, value: await host(method, input) }
       } catch (error) {
-        return { ok: false, message: error.message, status: 400 }
+        return { ok: false, message: error.message, status: error.status ?? 400, key: error.key }
       }
     }
   }
   window.eval(renderer)
-  const { createRoot, createElement, flushSync, AssistantManagementActions } = window.managementTest
+  const { createRoot, createElement, flushSync } = window.managementTest
   const root = createRoot(document.getElementById('root'))
   t.after(() => {
     root.unmount()
@@ -56,8 +57,9 @@ function mount(t, host) {
   })
   flushSync(() =>
     root.render(
-      createElement(AssistantManagementActions, {
+      createElement(window.managementTest[component], {
         botId: 'copy',
+        webUrl: 'http://localhost',
         disabled: false,
         onBusy: (value) => busy.push(value),
         onRemoved: async () => {
@@ -93,14 +95,75 @@ test('management never offers enabled destructive actions to a read-only member'
   assert.ok(ui.button('Permanently delete').disabled)
   assert.equal(ui.calls.length, 1)
 })
+test('an outdated host asks for an app restart without offering a futile refresh', async (t) => {
+  const ui = mount(t, async () => {
+    throw Object.assign(new Error('Unsupported operation.'), { status: 403, key: 'Unsupported operation.' })
+  })
+  await t.waitFor(() => assert.match(ui.document.querySelector('[role="alert"]').textContent, /Quit and reopen Bosi/))
+  assert.match(ui.document.body.textContent, /Refreshing this page will not update/)
+  assert.equal(ui.button('Retry'), undefined)
+  assert.equal(ui.button('Refresh'), undefined)
+  assert.ok(ui.button('Archive assistant').disabled)
+  assert.ok(ui.button('Permanently delete').disabled)
+  assert.equal(ui.calls.length, 1)
+})
+test('ordinary management load errors preserve their cause and can be retried', async (t) => {
+  let attempts = 0
+  const ui = mount(t, async () => {
+    if (++attempts === 1) throw new Error('Service temporarily unavailable')
+    return access
+  })
+  await t.waitFor(() => assert.ok(ui.button('Retry')))
+  assert.match(ui.document.querySelector('[role="alert"]').textContent, /Service temporarily unavailable/)
+  ui.click(ui.button('Retry'))
+  await t.waitFor(() => assert.equal(ui.button('Archive assistant').disabled, false))
+  assert.equal(ui.document.querySelector('[role="alert"]'), null)
+  assert.equal(attempts, 2)
+})
+test('an assistant with no template settings has no orphan configuration refresh', async (t) => {
+  const ui = mount(
+    t,
+    async (method) =>
+      method === 'templateActivity'
+        ? { items: [], unread: 0 }
+        : { state: { revision: 1 }, connectors: [], routines: [] },
+    'TemplateSetupPanel'
+  )
+  await t.waitFor(() => assert.doesNotMatch(ui.document.body.textContent, /Loading…/))
+  assert.equal(ui.button('Refresh configuration'), undefined)
+  assert.equal(ui.button('Refresh'), undefined)
+  assert.ok(ui.button('Select template source'))
+  assert.ok(ui.button('Preview publication'))
+  assert.ok(ui.button('Check for template updates'))
+})
+test('configuration refresh reloads setup, and a failed initial load still offers retry', async (t) => {
+  let attempts = 0
+  const ui = mount(
+    t,
+    async (method) => {
+      if (method === 'templateActivity') return { items: [], unread: 0 }
+      assert.equal(method, 'assistantTemplateSetup')
+      if (++attempts === 1) throw new Error('Setup unavailable')
+      return { state: { revision: 1 }, onboarding: { completionCriteria: 'Ready' }, connectors: [], routines: [] }
+    },
+    'TemplateSetupPanel'
+  )
+  await t.waitFor(() => assert.ok(ui.button('Retry')))
+  ui.click(ui.button('Retry'))
+  await t.waitFor(() => assert.ok(ui.button('Refresh configuration')))
+  ui.click(ui.button('Refresh configuration'))
+  await t.waitFor(() => assert.equal(attempts, 3))
+  assert.equal(ui.document.querySelector('[role="alert"]'), null)
+})
 test('permanent deletion needs the shared name, blocks duplicate clicks, and refreshes only after success', async (t) => {
   const pending = Promise.withResolvers()
   const ui = mount(t, async (method) => (method === 'assistantManagement' ? access : pending.promise))
   await t.waitFor(() => assert.equal(ui.button('Permanently delete').disabled, false))
   ui.click(ui.button('Permanently delete'))
   assert.match(ui.document.querySelector('[role="dialog"]').textContent, /Shared expert.*all users/)
+  assert.equal(ui.document.getElementById('delete-assistant-confirmation').placeholder, access.name)
   assert.ok(ui.button('Permanently delete', true).disabled)
-  ui.type('Local copy')
+  ui.type('assistant-internal-key')
   assert.ok(ui.button('Permanently delete', true).disabled)
   ui.type(access.name)
   ui.click(ui.button('Permanently delete', true))
@@ -125,6 +188,7 @@ test('archive explains its shared scope, supports cancellation, and reports inco
   assert.equal(ui.calls.length, 1)
   ui.click(ui.button('Archive assistant'))
   assert.match(ui.document.querySelector('[role="dialog"]').textContent, /Existing executions are not cancelled/)
+  assert.match(ui.document.querySelector('[role="dialog"]').textContent, /Shared expert.*all users/)
   ui.click(ui.button('Archive assistant', true))
   await t.waitFor(() => assert.match(ui.document.body.textContent, /some triggers could not be stopped/))
   assert.match(ui.document.body.textContent, /Assistant archived for all users/)

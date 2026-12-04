@@ -830,6 +830,8 @@
   "Already configured": "已配置",
   "This provider supports one trigger per assistant. Edit the existing trigger to change its settings.": "当前 Provider 每个 Assistant 仅支持一个触发器，请编辑已有配置。",
   "Refresh": "刷新",
+  "Refresh configuration": "刷新配置",
+  "Quit and reopen Bosi to load assistant management. Refreshing this page will not update the running app.": "当前 Bosi 进程尚未加载专家管理功能。请完全退出并重新打开 Bosi；刷新此页面不会生效。",
   "Delete": "删除",
   "Enabled": "已启用",
   "Done": "完成",

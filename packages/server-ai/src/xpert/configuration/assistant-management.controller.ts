@@ -19,7 +19,7 @@ export class AssistantManagementController {
     async get(@Param('id', UUIDValidationPipe) id: string) {
         await this.service.assertCanAuthorById(id)
         const assistant = await this.service.findOne(id)
-        return { canManage: true, archived: assistant.active === false, name: assistant.name }
+        return { canManage: true, archived: assistant.active === false, name: assistant.title || assistant.name }
     }
 
     @Post(':id/archive')
