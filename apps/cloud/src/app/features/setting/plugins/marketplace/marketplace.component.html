@@ -224,6 +224,11 @@
       <div class="max-w-2xl break-words text-sm text-text-tertiary max-h-16 overflow-auto">
         {{ error() }}
       </div>
+      @if (publicCatalog()) {
+        <button z-button zType="outline" [disabled]="manifestLoading()" (click)="reload()">
+          {{ 'XP.Common.ErrorState.Retry' | translate }}
+        </button>
+      }
     </div>
   } @else if (!hasVisiblePlugins()) {
     <div

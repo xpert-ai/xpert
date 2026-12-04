@@ -76,6 +76,16 @@ export interface IPluginConfig {
 
   pluginInstallationOptions?: { timeoutMs: number; lockWaitMs: number }
 
+  pluginMarketplaceOptions?: {
+    url: string
+    enabled: boolean
+    refreshIntervalMs: number
+    requestTimeoutMs: number
+    failureBackoffMs: number
+    proxyUrl?: string
+    npmDownloadsConcurrency: number
+  }
+
   logger?: ILogger
 
   authOptions?: IAuthOptions

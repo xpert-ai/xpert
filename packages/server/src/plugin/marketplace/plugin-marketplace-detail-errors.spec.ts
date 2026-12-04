@@ -1,3 +1,8 @@
+jest.mock('@xpert-ai/server-config', () => ({
+	...jest.requireActual('../../../../config/src/plugin-marketplace-config'),
+	getConfig: jest.fn(() => ({}))
+}))
+import { mockOfficialCatalog } from './official-plugin-catalog.test-fixture'
 import { BadRequestException, HttpException } from '@nestjs/common'
 import { PluginMarketplaceDetailErrorCode } from '@xpert-ai/contracts'
 import i18next from 'i18next'
@@ -72,7 +77,7 @@ function createService(plugins: MarketplaceRegistryPlugin[] = [], loaded: Loaded
 	jest.spyOn(sources, 'findOne').mockResolvedValue(source)
 	jest.spyOn(registry, 'find').mockResolvedValue([])
 	const instances = { findVisibleInOrganization: jest.fn().mockResolvedValue([]) } as unknown as PluginInstanceService
-	const service = new PluginMarketplaceService(sources, registry, loaded, instances)
+	const service = new PluginMarketplaceService(sources, registry, loaded, instances, mockOfficialCatalog())
 	jest.spyOn(service['metadata'].logger, 'warn').mockImplementation(() => undefined)
 	return { service, source, sources }
 }
@@ -218,9 +223,8 @@ describe('marketplace detail lookup failures', () => {
 			url: 'https://xpert-ai.github.io/xpert-plugin-registry/plugins/index.json'
 		})
 		jest.spyOn(sources, 'find').mockResolvedValue([builtin, source])
-		jest.spyOn(service['catalogs'], 'load')
-			.mockRejectedValueOnce(new Error('timeout'))
-			.mockResolvedValueOnce(source.lastCatalog)
+		jest.mocked(service['officialCatalog'].read).mockRejectedValueOnce(new Error('timeout'))
+		jest.spyOn(service['catalogs'], 'load').mockResolvedValueOnce(source.lastCatalog)
 		jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 404 }))
 		const detail = await service.getMarketplacePluginDetail(packageName, { targetApp: 'xpert' })
 		expect(detail.readme.content).toBe('Available from another source')

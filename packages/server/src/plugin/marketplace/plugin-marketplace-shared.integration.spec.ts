@@ -1,4 +1,10 @@
-import { randomUUID } from 'node:crypto'
+import { OfficialPluginCatalogService } from './official-plugin-catalog.service'
+import { PluginMarketplaceSnapshot } from './plugin-marketplace-snapshot.entity'
+import { getConfig } from '@xpert-ai/server-config'
+import { DEFAULT_PLUGIN_MARKETPLACE_OPTIONS } from '../../../../config/src/plugin-marketplace-config'
+import { PluginMarketplaceService } from './plugin-marketplace.service'
+import { RequestScopeLevel } from '@xpert-ai/contracts'
+import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from 'redis'
 import { DataSource, EntitySchema, Repository } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -11,6 +17,10 @@ import { PluginMarketplaceAssets } from './plugin-marketplace-assets'
 import { PluginMarketplacePackages } from './plugin-marketplace-packages'
 import { MarketplaceSourceRecord, NormalizedMarketplaceCatalog } from './plugin-marketplace.types'
 
+jest.mock('@xpert-ai/server-config', () => ({
+	...jest.requireActual('../../../../config/src/plugin-marketplace-config'),
+	getConfig: jest.fn()
+}))
 jest.mock('@xpert-ai/plugin-sdk', () => ({
 	RequestContext: {
 		currentTenantId: jest.fn(() => 'tenant-a'),
@@ -24,6 +34,8 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 	derivePluginArtifactNamespace: (name: string) => name
 }))
 jest.mock('./plugin-marketplace-source.entity', () => ({ PluginMarketplaceSource: class {} }))
+jest.mock('./plugin-marketplace-registry-item.entity', () => ({ PluginMarketplaceRegistryItem: class {} }))
+jest.mock('../plugin-instance.service', () => ({ PluginInstanceService: class {} }))
 
 const integration =
 	process.env.MARKETPLACE_TEST_REDIS_URL && process.env.MARKETPLACE_TEST_POSTGRES_URL ? describe : describe.skip
@@ -95,7 +107,8 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		const options = {
 			type: 'postgres' as const,
 			url: process.env.MARKETPLACE_TEST_POSTGRES_URL,
-			entities: [sourceSchema],
+			entities: [sourceSchema, PluginMarketplaceSnapshot],
+			schema,
 			synchronize: false
 		}
 		dbA = await new DataSource(options).initialize()
@@ -105,9 +118,23 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		repoA = dbA.getRepository(sourceSchema)
 		repoB = dbB.getRepository(sourceSchema)
 	}, 30_000)
+	beforeEach(() => {
+		jest.mocked(getConfig).mockReturnValue({
+			pluginMarketplaceOptions: {
+				...DEFAULT_PLUGIN_MARKETPLACE_OPTIONS,
+				url: `https://example.test/${randomUUID()}`
+			}
+		} as ReturnType<typeof getConfig>)
+	})
 	afterEach(() => {
 		jest.restoreAllMocks()
 		jest.mocked(RequestContext.getOrganizationId).mockReturnValue('org-a')
+		jest.mocked(RequestContext.currentTenantId).mockReturnValue('tenant-a')
+		jest.mocked(RequestContext.getScope).mockReturnValue({
+			tenantId: 'tenant-a',
+			organizationId: 'org-a',
+			level: RequestScopeLevel.ORGANIZATION
+		})
 	})
 	afterAll(async () => {
 		await dbB?.destroy()
@@ -142,6 +169,83 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		expect(loader).toHaveBeenCalledTimes(1)
 	})
 
+	it('shares one official fetch between public and management while keeping tenant overlays private', async () => {
+		const tenantId = randomUUID()
+		jest.mocked(RequestContext.currentTenantId).mockReturnValue(tenantId)
+		jest.mocked(RequestContext.getScope).mockReturnValue({
+			tenantId,
+			organizationId: 'org-a',
+			level: RequestScopeLevel.ORGANIZATION
+		})
+		await repoA.save(
+			repoA.create({
+				name: 'private',
+				type: 'url',
+				url: 'https://private.test/catalog',
+				tenantId,
+				organizationId: 'org-a',
+				enabled: true,
+				lastIndexedAt: new Date(),
+				lastCatalog: { updatedAt: null, total: 1, plugins: [{ name: 'private-plugin', targetApps: ['xpert'] }] }
+			})
+		)
+		const fetch = jest
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(Response.json({ plugins: [{ name: 'official-plugin', targetApps: ['xpert'] }] }))
+		type Dependencies = ConstructorParameters<typeof PluginMarketplaceService>
+		const registry = { find: jest.fn(async () => []) } as unknown as Dependencies[1]
+		const instances = { findVisibleInOrganization: jest.fn(async () => [{ pluginName: 'official-plugin' }]) }
+		const loaded = [
+			{
+				name: 'official-plugin',
+				tenantId,
+				organizationId: 'org-a',
+				ctx: {},
+				instance: {
+					meta: {
+						name: 'official-plugin',
+						targetApps: ['xpert'],
+						targetAppMeta: {
+							xpert: { runtime: { tenantSecret: 'private-value' } }
+						}
+					}
+				}
+			}
+		]
+		const publicServer = new PluginMarketplaceService(
+			repoA,
+			registry,
+			loaded,
+			instances as unknown as Dependencies[3],
+			new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		)
+		const management = new PluginMarketplaceService(
+			repoB,
+			registry,
+			loaded,
+			instances as unknown as Dependencies[3],
+			new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		)
+		jest.spyOn(management['packages'], 'enrichCatalogWithNpmDownloads').mockImplementation(async (value) => value)
+		jest.spyOn(management['packages'], 'enrichCatalogWithNpmPackageData').mockImplementation(async (value) => value)
+		const publicResult = await publicServer.listPublicMarketplace({ targetApp: 'xpert' })
+		const privateResult = await management.listMarketplace({ targetApp: 'xpert' })
+		expect(fetch).toHaveBeenCalledTimes(1)
+		expect(publicResult.items.map((item) => item.name)).toEqual(['official-plugin'])
+		expect(publicResult.items[0]).toMatchObject({ installed: false, targetAppMeta: {} })
+		expect(publicResult.items[0]).not.toHaveProperty('marketplacePlugin')
+		expect(privateResult.items.find((item) => item.name === 'official-plugin')).toMatchObject({
+			installed: true,
+			targetAppMeta: { xpert: { runtime: { tenantSecret: 'private-value' } } }
+		})
+		expect(privateResult.items.some((item) => item.name === 'private-plugin')).toBe(true)
+		jest.mocked(RequestContext.getOrganizationId).mockReturnValue('org-b')
+		const other = await management.listMarketplace({ targetApp: 'xpert' })
+		expect(other.items.some((item) => item.name === 'private-plugin')).toBe(false)
+		expect(other.items[0].targetAppMeta).not.toHaveProperty('xpert.runtime.tenantSecret')
+		expect(await publicServer.listPublicMarketplace({ targetApp: 'xpert' })).toEqual(publicResult)
+	})
+
 	it('shares null results and failed refresh backoff while serving stale data', async () => {
 		const namespace = randomUUID()
 		const a = sharedA.cache(namespace, decode, { ttl: 5 })
@@ -174,11 +278,13 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 	})
 
 	it('keeps stale reads fast while a remote owner refreshes', async () => {
+		let now = Date.now()
+		jest.spyOn(Date, 'now').mockImplementation(() => now)
 		const namespace = randomUUID()
 		const a = sharedA.cache(namespace, decode, { ttl: 5 })
 		const b = sharedB.cache(namespace, decode, { ttl: 5 })
 		await a.load('one', async () => 'old')
-		await new Promise((resolve) => setTimeout(resolve, 10))
+		now += 10
 		const gate = deferred<string>()
 		const started = deferred<void>()
 		const refreshing = a.load('one', () => {
@@ -311,14 +417,6 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		)
 	}
 
-	it('creates one builtin cache row when two replicas initialize concurrently', async () => {
-		const a = new PluginMarketplaceCatalogs(repoA, metadata, async () => catalog('unused'), sharedA)
-		const b = new PluginMarketplaceCatalogs(repoB, metadata, async () => catalog('unused'), sharedB)
-		const [one, two] = await Promise.all([a.builtin(), b.builtin()])
-		expect(one.id).toBe(two.id)
-		expect(await repoA.countBy({ name: one.name })).toBe(1)
-	})
-
 	it('shares a source refresh across replicas and persists its result once', async () => {
 		const entity = await source()
 		const gate = deferred<NormalizedMarketplaceCatalog>()
@@ -427,18 +525,327 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		expect(await repoB.findOneBy({ id: entity.id })).toBeNull()
 	})
 
-	it('shares the public catalog without reading tenant sources', async () => {
-		const fetch = jest.fn(async () => catalog('public'))
-		const a = new PluginMarketplaceCatalogs(repoA, metadata, fetch, sharedA)
-		const b = new PluginMarketplaceCatalogs(repoB, metadata, fetch, sharedB)
-		const publicSource: MarketplaceSourceRecord = {
-			id: 'builtin-default',
-			name: 'public',
-			type: 'url',
-			url: `https://example.test/${randomUUID()}`
-		}
-		const [one, two] = await Promise.all([a.public(publicSource), b.public(publicSource)])
+	it('shares the official catalog across replicas without reading tenant sources', async () => {
+		const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(catalog('public')))
+		const a = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		const b = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		const [one, two] = await Promise.all([a.read(), b.read()])
 		expect(one).toEqual(two)
 		expect(fetch).toHaveBeenCalledTimes(1)
+		expect(await dbA.getRepository(PluginMarketplaceSnapshot).count()).toBeGreaterThan(0)
 	})
+
+	it('keeps the last successful public catalog after Redis data loss and an upstream timeout', async () => {
+		const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+			Response.json({
+				...catalog('last-successful'),
+				plugins: [{ name: 'last-successful', interface: {} }]
+			})
+		)
+		const first = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		const firstCatalog = await first.read()
+		expect(firstCatalog.plugins[0].name).toBe('last-successful')
+		await dbA
+			.getRepository(PluginMarketplaceSnapshot)
+			.update(
+				{ sourceUrl: getConfig().pluginMarketplaceOptions.url },
+				{ syncedAt: new Date(Date.now() - 172_800_000) }
+			)
+		await redisA.flushDb()
+		fetch.mockRejectedValue(new Error('The operation was aborted due to timeout'))
+		const restarted = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		expect(await restarted.read()).toEqual(firstCatalog)
+		await expect(restarted.refresh()).rejects.toThrow()
+		expect(await restarted.read()).toEqual(firstCatalog)
+	})
+
+	it('rejects a claim based on a snapshot read before the previous owner completed publication', async () => {
+		const oldRepo = dbB.getRepository(PluginMarketplaceSnapshot)
+		const nextRepo = dbA.getRepository(PluginMarketplaceSnapshot)
+		const publishing = deferred<void>()
+		const publish = deferred<void>()
+		const read = deferred<void>()
+		const claim = deferred<void>()
+		const update = oldRepo.update.bind(oldRepo)
+		jest.spyOn(oldRepo, 'update').mockImplementation(async (criteria, patch) => {
+			if ('catalog' in patch) {
+				publishing.resolve()
+				await publish.promise
+			}
+			return update(criteria, patch)
+		})
+		let reads = 0
+		const find = nextRepo.findOneBy.bind(nextRepo)
+		jest.spyOn(nextRepo, 'findOneBy').mockImplementation(async (where) => {
+			const row = await find(where)
+			if (++reads === 2) {
+				read.resolve()
+				await claim.promise
+			}
+			return row
+		})
+		const fetch = jest
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(Response.json(catalog('nonempty')))
+			.mockResolvedValueOnce(Response.json({ plugins: [] }))
+		const old = new OfficialPluginCatalogService(oldRepo, sharedB).refresh()
+		await publishing.promise
+		const key = createHash('sha256').update(getConfig().pluginMarketplaceOptions.url).digest('hex')
+		await redisA.del(`${sharedA.key('official-catalog', key)}:lock`)
+		const nextService = new OfficialPluginCatalogService(nextRepo, sharedA)
+		const next = nextService.refresh()
+		const rejected = expect(next).rejects.toThrow()
+		await read.promise
+		publish.resolve()
+		await old
+		claim.resolve()
+		await rejected
+		expect((await nextService.read()).plugins[0].name).toBe('nonempty')
+		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it.each([null, {}, { plugins: null }, { plugins: [null] }, { plugins: [{}] }])(
+		'rejects malformed official payload %j on a cold start',
+		async (raw) => {
+			const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(raw))
+			const service = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+			await expect(service.read()).rejects.toThrow()
+			await expect(service.read()).rejects.toThrow()
+			expect(fetch).toHaveBeenCalledTimes(1)
+			const stored = await dbA.getRepository(PluginMarketplaceSnapshot).findOneByOrFail({
+				sourceUrl: getConfig().pluginMarketplaceOptions.url
+			})
+			expect(stored).toMatchObject({ catalog: null, status: 'failed', errorCode: 'invalid_catalog' })
+		}
+	)
+
+	it.each([[], { plugins: [] }, { items: [] }, { marketplace: { plugins: [] } }])(
+		'accepts valid empty catalogs %j only without a previous nonempty snapshot',
+		async (raw) => {
+			const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(raw))
+			const repo = dbA.getRepository(PluginMarketplaceSnapshot)
+			const service = new OfficialPluginCatalogService(repo, sharedA)
+			expect((await service.read()).plugins).toEqual([])
+			fetch.mockResolvedValueOnce(Response.json(catalog('keep-me')))
+			const previous = await service.refresh()
+			fetch.mockResolvedValueOnce(Response.json(raw))
+			await expect(service.refresh()).rejects.toThrow()
+			expect(await service.read()).toEqual(previous)
+			expect(await repo.findOneBy({ sourceUrl: getConfig().pluginMarketplaceOptions.url })).toMatchObject({
+				status: 'failed',
+				errorCode: 'empty_catalog'
+			})
+		}
+	)
+
+	it('shares cooldown with manual refresh while scheduled failures wait for the next normal cycle', async () => {
+		let now = Date.now()
+		jest.spyOn(Date, 'now').mockImplementation(() => now)
+		const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(catalog('initial')))
+		const a = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		const b = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		const initial = await a.read()
+		await b.refresh('scheduled')
+		expect(fetch).toHaveBeenCalledTimes(1)
+		now += 600_000
+		fetch.mockRejectedValue(new Error('timeout'))
+		await expect(a.refresh('scheduled')).rejects.toThrow()
+		await expect(b.refresh()).rejects.toThrow()
+		expect(fetch).toHaveBeenCalledTimes(2)
+		now += 60_000
+		expect(await b.refresh('scheduled')).toEqual(initial)
+		expect(fetch).toHaveBeenCalledTimes(2)
+		fetch.mockResolvedValueOnce(Response.json(catalog('recovered')))
+		expect((await b.refresh()).plugins[0].name).toBe('recovered')
+		expect((await a.read()).plugins[0].name).toBe('recovered')
+	})
+
+	it('uses durable official data during Redis failure and refuses uncoordinated cold fetches', async () => {
+		const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(catalog('durable')))
+		const service = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		await service.read()
+		jest.spyOn(sharedB, 'acquire').mockRejectedValue(new Error('Redis offline'))
+		const restarted = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		expect((await restarted.read()).plugins[0].name).toBe('durable')
+		jest.mocked(getConfig).mockReturnValue({
+			pluginMarketplaceOptions: {
+				...DEFAULT_PLUGIN_MARKETPLACE_OPTIONS,
+				url: 'https://different.example.test/index.json'
+			}
+		} as ReturnType<typeof getConfig>)
+		await expect(restarted.read()).rejects.toThrow()
+		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it('does not let a delayed old claim invalidate the new lease owner', async () => {
+		const repoA = dbA.getRepository(PluginMarketplaceSnapshot)
+		const repoB = dbB.getRepository(PluginMarketplaceSnapshot)
+		const delayed = deferred<void>()
+		const resume = deferred<void>()
+		const newFetch = deferred<Response>()
+		const fetching = deferred<void>()
+		const originalFind = repoA.findOneBy.bind(repoA)
+		let reads = 0
+		jest.spyOn(repoA, 'findOneBy').mockImplementation(async (where) => {
+			const row = await originalFind(where)
+			if (++reads === 2) {
+				delayed.resolve()
+				await resume.promise
+			}
+			return row
+		})
+		const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(() => {
+			fetching.resolve()
+			return newFetch.promise
+		})
+		const a = new OfficialPluginCatalogService(repoA, sharedA)
+		const b = new OfficialPluginCatalogService(repoB, sharedB)
+		const old = a.refresh()
+		const rejected = expect(old).rejects.toThrow()
+		await delayed.promise
+		const key = createHash('sha256').update(getConfig().pluginMarketplaceOptions.url).digest('hex')
+		await redisA.del(`${sharedA.key('official-catalog', key)}:lock`)
+		const winner = b.refresh()
+		await fetching.promise
+		const claimed = await repoB.findOneByOrFail({ sourceKey: key })
+		resume.resolve()
+		await rejected
+		expect((await repoB.findOneByOrFail({ sourceKey: key })).refreshToken).toBe(claimed.refreshToken)
+		newFetch.resolve(Response.json(catalog('winner')))
+		expect((await winner).plugins[0].name).toBe('winner')
+		expect(fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it('rejects late official publication after another owner has published', async () => {
+		const oldFetch = deferred<Response>()
+		const started = deferred<void>()
+		jest.spyOn(globalThis, 'fetch')
+			.mockImplementationOnce(() => {
+				started.resolve()
+				return oldFetch.promise
+			})
+			.mockResolvedValueOnce(Response.json(catalog('winner')))
+		const a = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		const b = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		const old = a.refresh()
+		const rejected = expect(old).rejects.toThrow()
+		await started.promise
+		const key = createHash('sha256').update(getConfig().pluginMarketplaceOptions.url).digest('hex')
+		await redisA.del(`${sharedA.key('official-catalog', key)}:lock`)
+		await b.refresh()
+		oldFetch.resolve(Response.json(catalog('obsolete')))
+		await rejected
+		expect((await a.read()).plugins[0].name).toBe('winner')
+	})
+
+	it('invalidates official reads when the configured source changes or is disabled', async () => {
+		const fetch = jest
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(Response.json(catalog('original')))
+			.mockResolvedValueOnce(Response.json(catalog('replacement')))
+		const service = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		await service.read()
+		jest.mocked(getConfig).mockReturnValue({
+			pluginMarketplaceOptions: {
+				...DEFAULT_PLUGIN_MARKETPLACE_OPTIONS,
+				url: `https://example.test/${randomUUID()}`
+			}
+		} as ReturnType<typeof getConfig>)
+		expect((await service.read()).plugins[0].name).toBe('replacement')
+		jest.mocked(getConfig).mockReturnValue({
+			pluginMarketplaceOptions: {
+				...DEFAULT_PLUGIN_MARKETPLACE_OPTIONS,
+				enabled: false
+			}
+		} as ReturnType<typeof getConfig>)
+		await expect(service.read()).rejects.toThrow()
+		expect(fetch).toHaveBeenCalledTimes(2)
+	})
+
+	it('retries a manual refresh after an already-published owner releases its lease', async () => {
+		const releasing = deferred<void>()
+		const resumeRelease = deferred<void>()
+		const followerWaiting = deferred<void>()
+		const releaseLock = RedisLockService.prototype.releaseLock
+		jest.spyOn(RedisLockService.prototype, 'releaseLock').mockImplementationOnce(async function (...args) {
+			releasing.resolve()
+			await resumeRelease.promise
+			return releaseLock.apply(this, args)
+		})
+		const acquire = sharedB.acquire.bind(sharedB)
+		jest.spyOn(sharedB, 'acquire').mockImplementation(async (...args) => {
+			const token = await acquire(...args)
+			if (!token) followerWaiting.resolve()
+			return token
+		})
+		const fetch = jest
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValueOnce(Response.json(catalog('published')))
+			.mockResolvedValueOnce(Response.json(catalog('manual-refresh')))
+		const a = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+		const b = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+		const owner = a.refresh()
+		await releasing.promise
+		expect((await b.read()).plugins[0].name).toBe('published')
+		const follower = b.refresh()
+		const result = expect(follower).resolves.toMatchObject({ plugins: [{ name: 'manual-refresh' }] })
+		try {
+			await followerWaiting.promise
+		} finally {
+			resumeRelease.resolve()
+		}
+		await owner
+		await result
+		expect(fetch).toHaveBeenCalledTimes(2)
+		expect((await a.read()).plugins[0].name).toBe('manual-refresh')
+	}, 45_000)
+
+	it.each(['success', 'failure'] as const)(
+		'makes a concurrent manual refresh await the owner %s',
+		async (outcome) => {
+			const gate = deferred<Response>()
+			const fetching = deferred<void>()
+			const fetch = jest
+				.spyOn(globalThis, 'fetch')
+				.mockResolvedValueOnce(Response.json(catalog('old')))
+				.mockImplementationOnce(() => {
+					fetching.resolve()
+					return gate.promise
+				})
+			const a = new OfficialPluginCatalogService(dbA.getRepository(PluginMarketplaceSnapshot), sharedA)
+			const b = new OfficialPluginCatalogService(dbB.getRepository(PluginMarketplaceSnapshot), sharedB)
+			await a.read()
+			const owner = a.refresh()
+			const ownerResult = owner.then(
+				(value) => value,
+				() => null
+			)
+			await fetching.promise
+			let settled = false
+			const follower = b.refresh().then(
+				(value) => {
+					settled = true
+					return value
+				},
+				() => {
+					settled = true
+					return null
+				}
+			)
+			await new Promise((resolve) => setTimeout(resolve, 150))
+			expect(settled).toBe(false)
+			if (outcome === 'success') gate.resolve(Response.json(catalog('new')))
+			else gate.reject(new Error('timeout'))
+			const [one, two] = await Promise.all([ownerResult, follower])
+			if (outcome === 'success') {
+				expect(one?.plugins[0].name).toBe('new')
+				expect(two).toEqual(one)
+			} else {
+				expect(one).toBeNull()
+				expect(two).toBeNull()
+				expect((await b.read()).plugins[0].name).toBe('old')
+			}
+			expect(fetch).toHaveBeenCalledTimes(2)
+		}
+	)
 })

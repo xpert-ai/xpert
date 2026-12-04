@@ -1,3 +1,4 @@
+import { marketplaceConfig } from './plugin-marketplace-config'
 import { BadRequestException } from '@nestjs/common'
 
 import {
@@ -26,8 +27,6 @@ import {
 
 import {
 	execFile,
-	MARKETPLACE_REQUEST_TIMEOUT_MS,
-	NPM_DOWNLOADS_CONCURRENCY,
 	MarketplaceRegistryPlugin,
 	NormalizedMarketplaceCatalog,
 	NpmPackageArchive,
@@ -53,7 +52,6 @@ export class PluginMarketplacePackages {
 			) ?? new MarketplaceCache<XpertPluginBundleManifest | null>()
 		this.npmDownloadsCache =
 			shared?.cache('npm-downloads', decodeDownloadCount) ?? new MarketplaceCache<number | null>()
-		this.configureMarketplaceProxy()
 	}
 
 	async close() {
@@ -64,6 +62,7 @@ export class PluginMarketplacePackages {
 	private readonly npmReadmeCache: MarketplaceValueCache<PluginMarketplaceReadme | null>
 	private readonly npmBundleManifestCache: MarketplaceValueCache<XpertPluginBundleManifest | null>
 	private readonly npmDownloadsCache: MarketplaceValueCache<number | null>
+	private configuredProxyUrl: string | undefined
 	private marketplaceProxyAgent: ProxyAgent | null = null
 	private marketplaceProxyConfigurationError: Error | null = null
 
@@ -357,8 +356,8 @@ export class PluginMarketplacePackages {
 
 		const plugins: MarketplaceRegistryPlugin[] = []
 		let changed = false
-		for (let index = 0; index < catalog.plugins.length; index += NPM_DOWNLOADS_CONCURRENCY) {
-			const batch = catalog.plugins.slice(index, index + NPM_DOWNLOADS_CONCURRENCY)
+		for (let index = 0; index < catalog.plugins.length; index += marketplaceConfig().npmDownloadsConcurrency) {
+			const batch = catalog.plugins.slice(index, index + marketplaceConfig().npmDownloadsConcurrency)
 			const hydrated = await Promise.all(batch.map((plugin) => this.hydratePluginWithNpmBundleManifest(plugin)))
 			for (let itemIndex = 0; itemIndex < hydrated.length; itemIndex += 1) {
 				if (hydrated[itemIndex] !== batch[itemIndex]) {
@@ -512,8 +511,8 @@ export class PluginMarketplacePackages {
 	private async fetchNpmPluginMetadata(packageNames: string[]) {
 		const result = new Map<string, { level?: PluginLevel }>()
 
-		for (let index = 0; index < packageNames.length; index += NPM_DOWNLOADS_CONCURRENCY) {
-			const batch = packageNames.slice(index, index + NPM_DOWNLOADS_CONCURRENCY)
+		for (let index = 0; index < packageNames.length; index += marketplaceConfig().npmDownloadsConcurrency) {
+			const batch = packageNames.slice(index, index + marketplaceConfig().npmDownloadsConcurrency)
 			const entries = await Promise.all(
 				batch.map(
 					async (packageName): Promise<[string, { level?: PluginLevel } | null]> => [
@@ -565,8 +564,8 @@ export class PluginMarketplacePackages {
 	async fetchNpmDownloadCounts(packageNames: string[]) {
 		const result = new Map<string, number>()
 
-		for (let index = 0; index < packageNames.length; index += NPM_DOWNLOADS_CONCURRENCY) {
-			const batch = packageNames.slice(index, index + NPM_DOWNLOADS_CONCURRENCY)
+		for (let index = 0; index < packageNames.length; index += marketplaceConfig().npmDownloadsConcurrency) {
+			const batch = packageNames.slice(index, index + marketplaceConfig().npmDownloadsConcurrency)
 			const entries = await Promise.all(
 				batch.map(
 					async (packageName): Promise<[string, number | null]> => [
@@ -668,10 +667,15 @@ export class PluginMarketplacePackages {
 	}
 
 	private configureMarketplaceProxy() {
-		const configuredUrl = process.env.XPERT_PLUGIN_MARKETPLACE_PROXY_URL?.trim()
-		if (!configuredUrl) {
-			return
-		}
+		const configuredUrl = marketplaceConfig().proxyUrl
+		if (configuredUrl === this.configuredProxyUrl) return
+		this.configuredProxyUrl = configuredUrl
+		void this.marketplaceProxyAgent
+			?.close()
+			.catch(() => this.metadata.logger.warn('Marketplace proxy cleanup failed'))
+		this.marketplaceProxyAgent = null
+		this.marketplaceProxyConfigurationError = null
+		if (!configuredUrl) return
 
 		try {
 			const proxyUrl = new URL(configuredUrl)
@@ -687,10 +691,11 @@ export class PluginMarketplacePackages {
 	}
 
 	private fetchMarketplaceRequest(input: string | URL | Request, init?: RequestInit) {
+		this.configureMarketplaceProxy()
 		if (this.marketplaceProxyConfigurationError) {
 			throw this.marketplaceProxyConfigurationError
 		}
-		const timeout = AbortSignal.timeout(MARKETPLACE_REQUEST_TIMEOUT_MS)
+		const timeout = AbortSignal.timeout(marketplaceConfig().requestTimeoutMs)
 		const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout
 		if (!this.marketplaceProxyAgent) {
 			return fetch(input, { ...init, signal })

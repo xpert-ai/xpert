@@ -1,3 +1,8 @@
+jest.mock('@xpert-ai/server-config', () => ({
+	...jest.requireActual('../../../../config/src/plugin-marketplace-config'),
+	getConfig: jest.fn(() => ({}))
+}))
+import { mockOfficialCatalog } from './official-plugin-catalog.test-fixture'
 import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm'
 import { PluginMarketplaceService } from './plugin-marketplace.service'
 import { PluginMarketplaceSource } from './plugin-marketplace-source.entity'
@@ -54,8 +59,8 @@ function createService(registryItems: PluginMarketplaceRegistryItem[] = []) {
 	const sources = new Repository(PluginMarketplaceSource, {} as EntityManager)
 	const registry = new Repository(PluginMarketplaceRegistryItem, {} as EntityManager)
 	const source = Object.assign(new PluginMarketplaceSource(), {
-		id: 'cache-1',
-		name: '__xpert_builtin_plugin_marketplace_source__',
+		id: 'custom-source',
+		name: 'Private source',
 		type: 'url',
 		url: 'https://xpert-ai.github.io/xpert-plugin-registry/plugins/index.json',
 		lastIndexedAt: new Date(),
@@ -101,7 +106,7 @@ function createService(registryItems: PluginMarketplaceRegistryItem[] = []) {
 	jest.spyOn(registry, 'find').mockResolvedValue(registryItems)
 	const instances = { findVisibleInOrganization: jest.fn().mockResolvedValue([]) } as unknown as PluginInstanceService
 	return {
-		service: new PluginMarketplaceService(sources, registry, [], instances),
+		service: new PluginMarketplaceService(sources, registry, [], instances, mockOfficialCatalog()),
 		source,
 		sources,
 		registry,
@@ -122,7 +127,7 @@ describe('marketplace request isolation', () => {
 		const list = jest.spyOn(service, 'listMarketplace')
 		const result = await service.getMarketplacePluginIcon('@example/cached', {
 			targetApp: 'xpert',
-			sourceId: 'builtin-default'
+			sourceId: 'custom-source'
 		})
 		expect(result.icon).toEqual(icon)
 		expect(list).not.toHaveBeenCalled()
@@ -131,7 +136,10 @@ describe('marketplace request isolation', () => {
 		expect(registry.find).not.toHaveBeenCalled()
 		expect(sources.findOne).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: expect.objectContaining({ tenantId: 'tenant-1' })
+				where: [
+					expect.objectContaining({ tenantId: 'tenant-1', organizationId: 'org-1' }),
+					expect.objectContaining({ tenantId: 'tenant-1' })
+				]
 			})
 		)
 	})
@@ -166,7 +174,7 @@ describe('marketplace request isolation', () => {
 			.spyOn(service['packages'], 'hydratePluginWithNpmBundleManifest')
 			.mockImplementation(async (plugin) => plugin)
 		const list = jest.spyOn(service, 'listMarketplace')
-		const result = await service.getMarketplacePluginContent('@example/cached', { sourceId: 'builtin-default' })
+		const result = await service.getMarketplacePluginContent('@example/cached', { sourceId: 'custom-source' })
 		expect(instances.findVisibleInOrganization).toHaveBeenCalledTimes(1)
 		expect(hydrate).toHaveBeenCalledTimes(1)
 		expect(list).not.toHaveBeenCalled()
@@ -178,16 +186,16 @@ describe('marketplace request isolation', () => {
 		const { service, source } = createService()
 		source.lastIndexedAt = new Date(0)
 		const fetch = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
-		expect((await service.listMarketplace({ sourceId: 'builtin-default' })).total).toBe(1)
+		expect((await service.listMarketplace({ sourceId: 'custom-source' })).total).toBe(1)
 		await expect(
 			service['catalogs']['enriched'].load(
-				service['catalogs']['key'](service['createBuiltinSourceRecord'](source)),
+				service['catalogs']['key'](service['toSourceRecord'](source)),
 				async () => {
 					throw new Error('unexpected retry')
 				}
 			)
 		).rejects.toThrow('offline')
-		expect((await service.listMarketplace({ sourceId: 'builtin-default' })).total).toBe(1)
+		expect((await service.listMarketplace({ sourceId: 'custom-source' })).total).toBe(1)
 		expect(fetch).toHaveBeenCalledTimes(1)
 		expect(source.lastIndexStatus).toBe('failed')
 	})
