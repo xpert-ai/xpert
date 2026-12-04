@@ -382,6 +382,8 @@
         "ProjectTaskRuntimeReviewReport": "所选验收报告缺失、格式错误，或与固定的实现证据不匹配。请根据诊断代码和字段路径修正报告交付格式，保留实际发现以及准确的验收对象和证据引用。仅有格式错误无需重复业务测试。",
         "ProjectTaskRuntimeReviewerRequired": "此任务已安排独立验收。重试时请保留验收分配，确认完成前先取得验收报告。",
         "ProjectTaskRuntimeReviewFeedback": "purpose.rework 必须引用最近返工决定所关联的独立评审，且候选与已记录的评审报告一致。请读取 project_get_task 核对该决定；不要将协调 Assistant 的执行 ID 填为 reviewExecutionId。若该决定没有独立评审，请省略 purpose.rework，以 purpose.type=implementation 派发原任务，并在顶层 instructions 中填写具体恢复要求。",
+        "ProjectTaskRuntimeReviewEvidenceTooLarge": "证据超过仅文本评审的 128 KiB 上限，尚未启动执行器。请使用已授权、可读取项目证据文件的执行评审，并按需更新评审者配置。不要把完整报告粘贴进 instructions，也不要提高运行时限制。",
+        "ProjectTaskRuntimeReportFileChanged": "已固定版本的项目证据文件或源结果发生变化，尚未启动执行器。请读取当前任务结果，核对报告版本与 SHA-256 后再重试，不要覆盖证据文件。",
         "ProjectTaskRuntimeReviewCandidateChanged": "被验收的候选已变化。请提交新实现或重新验收当前候选，再确认完成。",
         "ProjectTaskRuntimeEvidence": "证据或验收结论不可用、已过期，或此执行器不支持仅证据验收",
         "ProjectTaskRuntimeDecisionRequired": "运行任务通过 project_decide_task 正式完成，请从 project_get_task 取得 decisionRef；普通状态或步骤更新不能代替验收。若任务已经接受，完成状态已记录，不要为了补勾步骤重复提交决定或完成更新。",

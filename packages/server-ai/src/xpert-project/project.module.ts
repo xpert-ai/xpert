@@ -34,6 +34,7 @@ import { ProjectTaskCardProvider } from './runtime/project-task-card.provider'
 import { AgentInvocationModule } from '../agent-invocation/agent-invocation.module'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
 import { ProjectTaskRuntimeContextService } from './runtime/project-task-runtime-context.service'
+import { ProjectTaskReportFilesService } from './runtime/project-task-report-files.service'
 import { ProjectTaskDispatchService } from './runtime/project-task-dispatch.service'
 import { ProjectTaskRuntimeReadService } from './runtime/project-task-runtime-read.service'
 import { ProjectTaskRuntimeHandlers } from './runtime/project-task-runtime.handlers'
@@ -335,6 +336,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         ProjectCapabilityProvider,
         ProjectTasksCapabilityProvider,
         ProjectTaskRuntimeContextService,
+        ProjectTaskReportFilesService,
         ProjectTaskDispatchService,
         ProjectTaskRuntimeReadService,
         ...ProjectTaskRuntimeHandlers,

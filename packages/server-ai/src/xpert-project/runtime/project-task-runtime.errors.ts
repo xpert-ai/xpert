@@ -35,12 +35,18 @@ export type ProjectTaskRuntimeErrorCode =
     | 'ReviewReport'
     | 'ReviewerRequired'
     | 'ReviewFeedback'
+    | 'ReviewEvidenceTooLarge'
+    | 'ReportFileChanged'
 export function projectTaskRuntimeError(
     code: ProjectTaskRuntimeErrorCode,
     diagnostic?: ProjectTaskReviewReportDiagnostic | null
 ) {
     const status = code === 'Scope' ? 403 : code === 'NotFound' ? 404 : code === 'Invalid' ? 400 : 409
     const fallback: Partial<Record<ProjectTaskRuntimeErrorCode, string>> = {
+        ReviewEvidenceTooLarge:
+            'The evidence exceeds the 128 KiB inline review limit. No executor was started. Use an authorized execution reviewer that can read Project evidence files, and update the reviewer assignment when required. Do not paste the report into instructions or raise runtime limits.',
+        ReportFileChanged:
+            'The pinned Project evidence file or source result has changed. No executor was started. Read the current task result and reconcile the exact report revision and SHA-256 before retrying. Do not overwrite the evidence file.',
         UnchangedImplementation:
             'The same implementation already returned successfully. Read its result and continue with material recovery, review or a decision. To retry incomplete work, identify what changed or record rework against this result.',
         ResultUnavailable:

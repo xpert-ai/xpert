@@ -1,3 +1,4 @@
+import { ProjectTaskReportFilesService } from './project-task-report-files.service'
 import { ProjectReviewEnvironment } from '../review/project-review.environment'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { Test } from '@nestjs/testing'
@@ -158,6 +159,7 @@ async function fixture() {
         providers: [
             ProjectTaskDispatchService,
             ProjectTaskCardProvider,
+            { provide: ProjectTaskReportFilesService, useValue: { prepare: jest.fn(async () => undefined) } },
             { provide: DataSource, useValue: {} },
             { provide: XpertProjectAccessService, useValue: {} },
             { provide: getRepositoryToken(XpertProjectTaskExecution), useValue: { ...executionRepo, manager } },

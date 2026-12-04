@@ -1,3 +1,4 @@
+import { ProjectTaskReportFilesService } from './project-task-report-files.service'
 import { ProjectReviewEnvironment } from '../review/project-review.environment'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
@@ -106,15 +107,17 @@ async function fixture() {
         resolveBackgroundTarget: jest.fn(async () => target),
         createCapturedApi: jest.fn(() => ({ inspect, start })) }
     const reviews = { assertSupported: jest.fn(), executionInstructions: jest.fn(() => 'Independent execution-review fixture instructions') }
+    const reportFiles = { prepare: jest.fn(async () => { expect(transactionOpen).toBe(false) }) }
     const context = { resolve: jest.fn(async () => scope), assertResponsibleAssistant: jest.fn() }
     const module = await Test.createTestingModule({ providers: [ProjectTaskDispatchService, ProjectTaskCardProvider,
+        { provide: ProjectTaskReportFilesService, useValue: reportFiles },
         { provide: DataSource, useValue: {} }, { provide: XpertProjectAccessService, useValue: {} },
         { provide: getRepositoryToken(XpertProjectTaskExecution), useValue: { ...executions, manager: { ...manager, transaction } } },
         { provide: ProjectTaskRuntimeContextService, useValue: context }, { provide: AgentInvocationFactoryService, useValue: factory },
         { provide: ProjectReviewEnvironment, useValue: reviews },
         { provide: XpertProjectXpertBindingService, useValue: { resolveCurrentById: jest.fn() } }
     ] }).compile()
-    return { reviews, module, service: module.get(ProjectTaskDispatchService), scope, caller, task, input, invocation,
+    return { reportFiles, reviews, module, service: module.get(ProjectTaskDispatchService), scope, caller, task, input, invocation,
         implementation, attempts, records, executions, transaction, inspect, start, factory, context,
         beforeTransaction: (work: () => void) => { beforeTransaction = work } }
 }
@@ -134,6 +137,47 @@ describe('Project review dispatch inspection boundaries', () => {
         expect(f.reviews.assertSupported).toHaveBeenCalledWith(admitted, 'evidence_only')
         expect(f.factory.resolveBackgroundTarget.mock.invocationCallOrder[0]).toBeLessThan(f.reviews.assertSupported.mock.invocationCallOrder[0])
         expect(f.start.mock.calls[0][0].target).toEqual(admitted)
+    })
+
+    it('pins a large implementation result as a file before starting an execution review', async () => {
+        if (f.input.purpose?.type !== 'review') throw new Error('Expected review fixture')
+        f.input.purpose = { ...f.input.purpose, mode: 'execution', candidatePaths: ['plugin'] }
+        f.invocation.result.text = '![image](data:image/png;base64,' + 'a'.repeat(3 * 1024 * 1024) + ')'
+        await dispatch()
+        const intent = f.attempts.at(-1).dispatchIntent
+        expect(intent.reportFiles).toHaveLength(1)
+        expect(intent.reportFiles[0]).toMatchObject({ source: 'implementation_result', invocationId: f.invocation.id,
+            revision: f.invocation.revision, bytes: expect.any(Number) })
+        expect(intent.reportFiles[0].bytes).toBeGreaterThan(3 * 1024 * 1024)
+        expect(Buffer.byteLength(JSON.stringify(intent))).toBeLessThan(16 * 1024)
+        expect(f.start.mock.calls[0][0].input.prompt).toContain('.xpert/task-reports/')
+        expect(f.start.mock.calls[0][0].input.prompt).not.toContain('data:image')
+        expect(f.reportFiles.prepare).toHaveBeenCalledWith(f.scope, intent.reportFiles)
+        expect(f.reportFiles.prepare.mock.invocationCallOrder[0]).toBeLessThan(f.start.mock.invocationCallOrder[0])
+    })
+
+    it('rejects oversized tool-free review evidence before reserving or starting work', async () => {
+        f.invocation.result.text = '中'.repeat(128 * 1024)
+        await expect(dispatch()).rejects.toThrow()
+        expect(f.executions.save).not.toHaveBeenCalled()
+        expect(f.start).not.toHaveBeenCalled()
+        expect(f.reportFiles.prepare).not.toHaveBeenCalled()
+    })
+
+    it('does not start or manufacture an unknown invocation when file preparation fails; replay reuses the intent', async () => {
+        if (f.input.purpose?.type !== 'review') throw new Error('Expected review fixture')
+        f.input.purpose = { ...f.input.purpose, mode: 'execution', candidatePaths: ['plugin'] }
+        f.reportFiles.prepare.mockRejectedValueOnce(new Error('Evidence storage unavailable'))
+        await expect(dispatch()).rejects.toThrow('Evidence storage unavailable')
+        expect(f.start).not.toHaveBeenCalled()
+        const pending = f.attempts.at(-1)
+        expect(pending.dispatchState).toBe('pending')
+        expect(f.records.has(pending.invocationId)).toBe(false)
+        const intent = structuredClone(pending.dispatchIntent)
+        const receipt = await dispatch()
+        expect(receipt.taskExecutionId).toBe(pending.id)
+        expect(f.attempts.at(-1).dispatchIntent).toEqual(intent)
+        expect(f.start).toHaveBeenCalledTimes(1)
     })
 
     it('uses the shared review protocol with environment instructions and preserves file delivery and the pinned candidate', async () => {

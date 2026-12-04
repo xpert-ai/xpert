@@ -845,7 +845,7 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
         )
         it('does not project an old attempt after a newer attempt is dispatched', async () => {
             const first = await result()
-            await service.dispatch(scope.projectId, { ...input, requestId: randomUUID() }, caller)
+            await service.dispatch(scope.projectId, { ...input, requestId: randomUUID(), instructions: 'Verify the updated candidate' }, caller)
             await new ProjectRuntimeObservationHandler(database).execute(
                 new ProjectRuntimeObservationCommand(first.invocationId)
             )
