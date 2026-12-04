@@ -16,6 +16,7 @@ export class ExecutionView {
     private surface = el('div', '', 'execution-surface text-sm')
     private palette: Palette = 'host'
     private banner = el('p', '', 'connection-notice')
+    private progressNotice = el('p', '', 'capture-notice')
     private empty = el('p', '', 'empty-state')
     private gaps = el('p', '', 'capture-notice')
     private result = el('div', '', 'final-summary')
@@ -81,9 +82,17 @@ export class ExecutionView {
             size: 'sm',
             className: 'absolute bottom-16 right-8'
         })
-        this.surface.append(this.search.element, this.banner, this.scroll, this.latest, this.footer)
+        this.surface.append(
+            this.search.element,
+            this.banner,
+            this.progressNotice,
+            this.scroll,
+            this.latest,
+            this.footer
+        )
         this.element.append(this.header.element, this.surface)
         this.banner.hidden = this.latest.hidden = this.gaps.hidden = this.error.hidden = this.result.hidden = true
+        this.progressNotice.hidden = true
         this.toast.setAttribute('role', 'status')
         this.scroll.tabIndex = 0
         this.scroll.addEventListener(
@@ -219,6 +228,20 @@ export class ExecutionView {
             recording: this.i18n.t('empty.recording')
         }
         text(this.empty, messages[activity?.state ?? 'not_recorded'])
+        const diagnostic =
+            execution.status === 'running' && execution.progress?.phase === 'cli_error'
+                ? execution.progress.summary
+                : undefined
+        this.progressNotice.hidden = !diagnostic
+        text(
+            this.progressNotice,
+            diagnostic
+                ? this.i18n.t('view.cliDiagnostic', {
+                      message: diagnostic,
+                      time: this.i18n.formatDate(execution.progress!.observedAt)
+                  })
+                : ''
+        )
         this.gaps.hidden = !activity?.gaps.length
         text(this.gaps, this.i18n.t('view.gaps'))
         if (!hasSelection(this.error)) {
@@ -319,6 +342,7 @@ export class ExecutionView {
             toolId: execution?.tool?.id,
             provider: execution?.provider,
             status: execution?.status,
+            phase: execution?.progress?.phase,
             following: this.follow,
             palette: this.palette,
             i18n: this.i18n

@@ -1,3 +1,4 @@
+import { ControlProjectTaskExecutionCommand } from '../../../commands/control-project-task-execution.command'
 import { AgentInvocationError, AgentInvocationAuthorizationError } from '../../../../agent-invocation/invocation-errors'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 jest.mock('@langchain/core/callbacks/dispatch', () => ({ dispatchCustomEvent: jest.fn() }))
@@ -286,4 +287,92 @@ describe('Recoverable runtime selection', () => {
     ])('preserves non-selection failures', async (error) => {
         await expect(fixture(error).invoke()).rejects.toBe(error)
     })
+})
+
+describe('Project task execution control', () => {
+    it('uses edit authorization and pins cancellation to an observed execution without dispatching', async () => {
+        const execute = jest.fn().mockResolvedValue({ status: 'cancelling', invocationId: randomUUID() })
+        const commands = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })
+        const permission = jest.fn()
+        const projectId = randomUUID()
+        const control = runtimeTools({ projectId }, commands, permission).find(
+            (tool) => tool.name === 'project_control_task_execution'
+        )!
+        const taskId = randomUUID(),
+            executionId = randomUUID()
+        expect(
+            await control.invoke({
+                taskId,
+                executionId,
+                action: 'cancel',
+                reason: 'Repeated transport errors; no work has started.'
+            })
+        ).toMatchObject({ status: 'cancelling' })
+        expect(permission).toHaveBeenCalledWith('edit')
+        expect(execute).toHaveBeenCalledWith(
+            new ControlProjectTaskExecutionCommand(projectId, taskId, executionId, 'cancel')
+        )
+        await expect(
+            control.invoke({ taskId, executionId, action: 'cancel', reason: 'Stop', projectId: randomUUID() })
+        ).rejects.toThrow()
+        permission.mockRejectedValueOnce(new Error('Forbidden'))
+        await expect(control.invoke({ taskId, executionId, action: 'cancel', reason: 'Stop' })).rejects.toThrow(
+            'Forbidden'
+        )
+        expect(execute).toHaveBeenCalledTimes(1)
+    })
+})
+
+it('returns original control failures as an uncertain outcome without blocking the Assistant explanation', async () => {
+    const execute = jest.fn().mockRejectedValue(new AgentInvocationError('ProviderChanged'))
+    const commands = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })
+    const control = runtimeTools({ projectId: randomUUID() }, commands, jest.fn()).find(
+        (tool) => tool.name === 'project_control_task_execution'
+    )!
+    const input = {
+        taskId: randomUUID(),
+        executionId: randomUUID(),
+        action: 'cancel',
+        reason: 'Transport is unavailable'
+    }
+    expect(await control.invoke(input)).toMatchObject({
+        error: 'ProviderChanged',
+        outcome: 'unknown',
+        action: 'cancel',
+        executionId: input.executionId,
+        message: expect.any(String)
+    })
+    execute.mockRejectedValueOnce(new AgentInvocationAuthorizationError(new Error('Forbidden')))
+    await expect(control.invoke(input)).rejects.toBeInstanceOf(AgentInvocationAuthorizationError)
+})
+
+it('requests notification delivery retry without implying a fresh execution or file recovery', async () => {
+    const execute = jest.fn().mockResolvedValue({ action: 'retry-result-delivery', outcome: 'retry-requested' })
+    const commands = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })
+    const projectId = randomUUID(),
+        taskId = randomUUID(),
+        executionId = randomUUID()
+    const control = runtimeTools({ projectId }, commands, jest.fn()).find(
+        (tool) => tool.name === 'project_control_task_execution'
+    )!
+    await expect(
+        control.invoke({
+            taskId,
+            executionId,
+            action: 'retry-result-delivery',
+            reason: 'The result notification failed.',
+            changeSummary: '重试结果通知'
+        })
+    ).resolves.toMatchObject({
+        outcome: 'retry-requested'
+    })
+    expect(execute).toHaveBeenCalledWith(
+        new ControlProjectTaskExecutionCommand(projectId, taskId, executionId, 'retry-result-delivery')
+    )
+    await expect(control.invoke({ taskId, executionId, action: 'request-check', reason: 'Check' })).rejects.toThrow()
+    expect(execute).toHaveBeenCalledTimes(1)
+    execute.mockRejectedValueOnce(new AgentInvocationError('ConcurrentUpdate'))
+    expect(
+        await control.invoke({ taskId, executionId, action: 'retry-result-delivery', reason: 'Retry' })
+    ).toMatchObject({ outcome: 'unknown', recovery: expect.stringContaining('Result delivery retry is unverified') })
 })

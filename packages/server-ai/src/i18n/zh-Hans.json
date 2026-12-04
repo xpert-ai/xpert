@@ -70,7 +70,8 @@
     },
     "RuntimeReply": {
         "Completed": "受托运行时已结束。进程结束不代表业务验收通过；请读取执行报告和成果导出诊断，再决定继续实现、独立验收或收尾。仅在成果文件已存在时重新收集；文件缺失时应继续原任务完成工作。Invocation：{{invocationId}}。",
-        "ProjectTask": " 项目任务：{{taskId}}。执行尝试：{{attemptId}}。"
+        "ProjectTask": " 项目任务：{{taskId}}。执行尝试：{{attemptId}}。",
+        "Attention": "委派执行报告了待判断的异常，当前仍在运行：{{invocationId}}。请通过已授权的任务工具读取最新进度、原始错误和已有成果，再判断等待、排障、请求协助或停止此执行。本通知不表示任务失败，也不授权重做。同一段异常的重复观察不会再次唤醒；最终结果将另行回传。若决定停止，请说明原因并核实控制证据后再确认已终止。"
     },
     "BosiStartConversation": "你好，Bosi！",
     "ToolImage": {
@@ -1848,7 +1849,8 @@
     "GroupTaskResult": {
         "succeeded": "任务「{{title}}」执行成功，等待验收。",
         "failed": "任务「{{title}}」执行失败。",
-        "cancelled": "任务「{{title}}」已取消。"
+        "cancelled": "任务「{{title}}」已取消。",
+        "attention": "任务「{{title}}」报告执行异常，需要核实后决定如何处理。"
     },
     "TemplateRequirement": {
         "ready": "已就绪",

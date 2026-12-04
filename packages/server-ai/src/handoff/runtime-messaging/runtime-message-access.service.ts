@@ -16,6 +16,7 @@ import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { runtimeMessageError } from './runtime-message.errors'
+import { AuthorizeGroupTaskCallerCommand } from '../../chat-group/group-project/group-task.commands'
 
 const scopeSchema = z
     .object({
@@ -157,8 +158,8 @@ export class RuntimeMessageAccessService {
                 // Group runtime conversations retain their first initiator as creator. Authorize the current
                 // caller's actual membership and published Assistants rather than equating creator with owner.
                 const group = assistantTaskGroupContext(invocation.request.target)
-                if (!group) throw runtimeMessageError('Access')
-                await this.factory.resolveGroupTarget(scope, group.participantId)
+                await this.commands.execute(new AuthorizeGroupTaskCallerCommand(scope))
+                if (group) await this.factory.resolveGroupTarget(scope, group.participantId)
             }
             if (recipient.type === 'project_agent' && conversation.threadId !== recipient.threadId)
                 throw runtimeMessageError('Blocked')

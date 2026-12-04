@@ -84,7 +84,12 @@ export class RuntimeMessageInboxService {
         const scope = reply.invocation.scope
         const key = agentRuntimeResultConsumptionKey(event.invocationId, reply.dispatch.replyTo)
         // Input requests have independent receipts and never compete with the final-result claim.
-        const consumptionKey = event.kind === 'input_request' ? `${key}:input:${event.interactionId}` : key
+        const consumptionKey =
+            event.kind === 'input_request'
+                ? `${key}:input:${event.interactionId}`
+                : event.kind === 'attention'
+                  ? `${key}:attention:${event.attention.id}`
+                  : key
         const where = {
             tenantId: scope.tenantId,
             organizationId: scope.organizationId,
@@ -104,7 +109,12 @@ export class RuntimeMessageInboxService {
                 invocationId: event.invocationId,
                 messageId: agentRuntimeEventMessageId(event),
                 event: () => ':event::jsonb',
-                state: event.kind === 'result' ? 'pending' : supersededInput ? 'processed' : 'blocked',
+                state:
+                    event.kind === 'result' || event.kind === 'attention'
+                        ? 'pending'
+                        : supersededInput
+                          ? 'processed'
+                          : 'blocked',
                 lastError: supersededInput ? 'superseded' : event.kind === 'input_request' ? 'awaiting_input' : null
             })
             .setParameters({ event: JSON.stringify(event) })

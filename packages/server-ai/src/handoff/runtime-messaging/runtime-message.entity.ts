@@ -4,7 +4,7 @@ import type {
     AgentRuntimeConsumptionState,
     AgentRuntimeDeliveryState,
     AgentRuntimeEvent,
-    AgentRuntimeResultClaim
+    AgentRuntimeContinuationClaim
 } from '@xpert-ai/plugin-sdk'
 
 /** Transport receipts reference Invocation facts; they never own an executor's status or result. */
@@ -40,7 +40,7 @@ export class AgentRuntimeInbox extends TenantOrganizationBaseEntity {
     @Column({ type: 'varchar' }) ownerId: string
     @Column({ type: 'jsonb' }) event: AgentRuntimeEvent
     @Column({ type: 'varchar', default: 'pending' }) state: AgentRuntimeConsumptionState
-    @Column({ type: 'jsonb', nullable: true }) claim: AgentRuntimeResultClaim | null
+    @Column({ type: 'jsonb', nullable: true }) claim: AgentRuntimeContinuationClaim | null
     @Column({ type: 'varchar', nullable: true }) phase: 'reserved' | 'started' | null
     @Column({ type: 'timestamptz', default: () => 'now()' }) nextAttemptAt: Date
     @Column({ type: 'uuid', nullable: true }) leaseToken: string | null

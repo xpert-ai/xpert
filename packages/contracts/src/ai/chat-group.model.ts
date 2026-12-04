@@ -129,6 +129,22 @@ export interface ChatGroupResourceOpenRequest extends ChatGroupResourceLink {
   /** Initiating message's client correlation ID, or its message ID fallback; used to match the current sender. */
   clientMessageId: string
 }
+/** An inbox-owned continuation reference; it conveys no execution or resource authority. */
+export type ChatGroupRuntimeEvent = {
+  inboxId: string
+  invocationId: string
+  consumerExecutionId: string
+  revision: number
+  projectId: string
+  projectTaskId: string
+  taskExecutionId: string
+} &
+  /** An unresolved diagnostic episode requiring the original caller's judgment. */
+  (| { kind: 'attention'; attentionId: string }
+    /** A terminal observation, independent of business acceptance. */
+    | { kind: 'result' }
+  )
+
 /** Server-authored routing and causality metadata; public senders cannot supply or override identity. */
 export interface ChatGroupCommunication {
   /** Inert resource entries for message rendering, including history; these alone never trigger navigation. */
@@ -150,6 +166,8 @@ export interface ChatGroupCommunication {
 
   /** Host-only task routing metadata; never accepted by group send APIs or model tools. */
   projectTask?: { invocationId: string; projectId: string; projectTaskId: string; taskExecutionId: string }
+  /** Host-only continuation identity, independently reauthorized before admission. */
+  runtimeEvent?: ChatGroupRuntimeEvent
   /** Durable Invocation result notification, delivered through the group queue. */
   runtimeResult?: {
     invocationId: string

@@ -1,8 +1,9 @@
+import { runtimeClaimMatchesEvent } from './runtime-attention'
 // A continuation is a new root turn, not a child graph execution. Only its durable inbox claim
 // and original invocation establish lineage; message correlation and thread equality are insufficient.
 import { z } from 'zod/v3'
 import { IsNull, type EntityManager } from 'typeorm'
-import { agentInvocationDispatchContextSchema, agentRuntimeResultClaimSchema } from '@xpert-ai/plugin-sdk'
+import { agentInvocationDispatchContextSchema, agentRuntimeContinuationClaimSchema } from '@xpert-ai/plugin-sdk'
 import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { AgentRuntimeInbox } from './runtime-message.entity'
@@ -34,7 +35,7 @@ export async function runtimeExecutionOrigin(manager: EntityManager, execution: 
         if (!origin.success) throw runtimeMessageError('Invalid')
         inbox = await manager.findOneBy(AgentRuntimeInbox, { ...scope, id: origin.data.inboxId })
     }
-    const claim = agentRuntimeResultClaimSchema.safeParse(inbox?.claim)
+    const claim = agentRuntimeContinuationClaimSchema.safeParse(inbox?.claim)
     if (
         !inbox ||
         !claim.success ||
@@ -55,9 +56,8 @@ export async function runtimeExecutionOrigin(manager: EntityManager, execution: 
     if (!dispatch.success) throw runtimeMessageError('Invalid')
     const recipient = dispatch.data.replyTo
     if (
-        inbox.event.kind !== 'result' ||
+        !runtimeClaimMatchesEvent(claim.data, inbox.event) ||
         inbox.event.invocationId !== invocation.id ||
-        inbox.event.revision !== claim.data.resultRevision ||
         invocation.scope.tenantId !== actor.tenantId ||
         (invocation.scope.organizationId ?? null) !== (actor.organizationId ?? null) ||
         invocation.scope.userId !== actor.userId ||

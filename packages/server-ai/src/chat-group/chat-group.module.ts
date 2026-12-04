@@ -1,3 +1,4 @@
+import { TaskControlModule } from '@xpert-ai/server-core'
 import { ProjectGroupDisplayHandler } from './commands/handlers/project-group-display.handler'
 import { ReadGroupMapHandler } from './commands/handlers/read-group-map.handler'
 import { ResolveConversationResourceScopeHandler } from './commands/handlers/conversation-resource-scope.handler'
@@ -43,11 +44,12 @@ import {
     ResolveGroupTaskTargetHandler
 } from './group-project/group-task-target.service'
 import { ExecuteGroupTaskHandler } from './group-project/group-task-execution.handler'
-import { DeliverGroupTaskResultHandler } from './group-project/group-task-result.handler'
+import { DeliverGroupRuntimeEventHandler } from './group-project/group-task-result.handler'
 
 /** Owns group policy, delivery and runtime handlers; AIModule hosts only the authenticated HTTP adapters. */
 @Module({
     imports: [
+        TaskControlModule,
         ExecutionControlModule,
         CqrsModule,
         AgentPluginModule,
@@ -72,7 +74,7 @@ import { DeliverGroupTaskResultHandler } from './group-project/group-task-result
         ListGroupTaskTargetsHandler,
         ResolveGroupTaskTargetHandler,
         ExecuteGroupTaskHandler,
-        DeliverGroupTaskResultHandler,
+        DeliverGroupRuntimeEventHandler,
         GroupProjectService,
         GroupAccessService,
         GetGroupConversationEntryHandler,

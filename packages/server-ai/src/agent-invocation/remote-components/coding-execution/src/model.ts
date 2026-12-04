@@ -1,6 +1,6 @@
 import type { ExecutionI18n, MessageKey } from './i18n/core'
 import { z } from 'zod/v3'
-import { executionActivityItemSchema } from '@xpert-ai/contracts'
+import { agentRuntimeProgressSchema, executionActivityItemSchema } from '@xpert-ai/contracts'
 import { isJsonValue, type JsonValue } from './json-tree'
 
 export const response = z.object({
@@ -9,6 +9,7 @@ export const response = z.object({
             id: z.string(),
             provider: z.string(),
             status: z.string(),
+            progress: agentRuntimeProgressSchema.optional(),
             createdAt: z.string(),
             updatedAt: z.string(),
             workingDirectory: z.string().optional(),

@@ -1,5 +1,6 @@
 import {
   agentInvocationTerminalStatusSchema,
+  agentRuntimeAttentionSchema,
   agentRuntimeProgressSchema,
   projectTaskExecutionReferenceSchema
 } from '@xpert-ai/contracts'
@@ -19,8 +20,13 @@ const reference = {
 
 /** Host-produced references. Consumers reload and authorize the invocation and its pinned observation. */
 export const agentRuntimeEventSchema = z.discriminatedUnion('kind', [
+  /** Unresolved diagnostic evidence; it does not imply completion or authorize control. */
+  z.object({ ...reference, kind: z.literal('attention'), attention: agentRuntimeAttentionSchema }).strict(),
+  /** Observed activity, independent of terminal outcome and business acceptance. */
   z.object({ ...reference, kind: z.literal('progress'), progress: agentRuntimeProgressSchema }).strict(),
+  /** Confirmed terminal observation; consumer acceptance remains separate. */
   z.object({ ...reference, kind: z.literal('result'), status: agentInvocationTerminalStatusSchema }).strict(),
+  /** An outstanding executor interaction, scoped to its interaction identity. */
   z
     .object({
       ...reference,
@@ -32,9 +38,8 @@ export const agentRuntimeEventSchema = z.discriminatedUnion('kind', [
 export type AgentRuntimeEvent = z.output<typeof agentRuntimeEventSchema>
 
 /** Same observation always has the same HandoffMessage.id across retries and process restarts. */
-export function agentRuntimeEventMessageId(
-  event: Pick<AgentRuntimeEvent, 'invocationId' | 'revision' | 'kind'>
-): string {
+export function agentRuntimeEventMessageId(event: AgentRuntimeEvent): string {
+  if (event.kind === 'attention') return `runtime-${event.invocationId}-attention-${event.attention.id}`
   return `runtime-${event.invocationId}-${event.kind}-${event.revision}`
 }
 
@@ -63,6 +68,22 @@ export const agentRuntimeResultClaimSchema = z
   })
   .strict()
 export type AgentRuntimeResultClaim = z.output<typeof agentRuntimeResultClaimSchema>
+
+/** An attention claim consumes one diagnostic episode, independently of the final result. */
+export const agentRuntimeAttentionClaimSchema = agentRuntimeResultClaimSchema
+  .omit({ resultRevision: true, consumer: true })
+  .extend({
+    attentionId: z.string().trim().min(1).max(128),
+    observationRevision: z.number().int().nonnegative(),
+    /** A separately owned continuation; attention cannot consume a synchronous result wait. */
+    consumer: z.object({ type: z.literal('follow_up'), executionId: z.string().uuid() }).strict()
+  })
+  .strict()
+export const agentRuntimeContinuationClaimSchema = z.union([
+  agentRuntimeResultClaimSchema,
+  agentRuntimeAttentionClaimSchema
+])
+export type AgentRuntimeContinuationClaim = z.output<typeof agentRuntimeContinuationClaimSchema>
 
 /**
  * Wait and asynchronous reply compete for this same key, regardless of delivery revision.

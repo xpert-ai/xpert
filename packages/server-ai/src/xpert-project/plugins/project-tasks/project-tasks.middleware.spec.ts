@@ -438,6 +438,12 @@ describe('built-in Project Tasks Plugin', () => {
         const middleware = strategy.createMiddleware({}, { ...context, projectId: undefined })
         const inputs = {
             [ProjectToolEnum.ListTasks]: {},
+            [ProjectToolEnum.ControlExecution]: {
+                taskId: randomUUID(),
+                executionId: randomUUID(),
+                action: 'cancel',
+                reason: 'No useful progress'
+            },
             [ProjectToolEnum.RecoverDelivery]: { taskId: randomUUID(), executionId: randomUUID(), expectedRevision: 1 },
             [ProjectToolEnum.CreateTasks]: createInput(),
             [ProjectToolEnum.UpdateTasks]: { tasks: [{ id: randomUUID(), steps: [] }] },

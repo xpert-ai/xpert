@@ -12,6 +12,7 @@ type HeaderState = {
     toolId?: string
     provider?: string
     status?: string
+    phase?: string
     following: boolean
     palette: Palette
     i18n: ExecutionI18n
@@ -23,6 +24,7 @@ function Header({
     toolId,
     provider,
     status,
+    phase,
     following,
     palette,
     i18n,
@@ -47,7 +49,13 @@ function Header({
             <div className="header-actions flex flex-wrap items-center gap-1.5 max-[720px]:w-full">
                 <Badge variant="outline" role="status" className="execution-status" data-status={status}>
                     {status && <StatusIcon aria-hidden className="size-3.5" />}
-                    {status ? stateLabel(status, i18n) : null}
+                    {running && phase === 'cli_error'
+                        ? i18n.t('status.cliError')
+                        : running && phase === 'awaiting_activity'
+                          ? i18n.t('status.awaitingActivity')
+                          : status
+                            ? stateLabel(status, i18n)
+                            : null}
                 </Badge>
                 <Button
                     variant="ghost"

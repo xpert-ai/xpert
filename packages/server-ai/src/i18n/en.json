@@ -70,7 +70,8 @@
     },
     "RuntimeReply": {
         "Completed": "A delegated runtime has finished. Process completion does not establish business acceptance. Read its authorized result and report/artifact delivery diagnostics, then decide the next step. Recover collection only for files that exist; missing implementation requires a scoped continuation, not repeated collection. Invocation: {{invocationId}}.",
-        "ProjectTask": " Project task: {{taskId}}. Attempt: {{attemptId}}."
+        "ProjectTask": " Project task: {{taskId}}. Attempt: {{attemptId}}.",
+        "Attention": "A delegated execution reported an unresolved diagnostic and is still active: {{invocationId}}. Read its current progress, original error and existing work through the authorized task tools. Decide whether to wait, investigate, request assistance or stop this execution. This notification is not a failure or permission to replay work. Repeated observations of the same diagnostic do not trigger another turn; a final result is delivered separately. If you choose to stop, explain why and verify control evidence before claiming termination."
     },
     "BosiStartConversation": "Hello, Bosi!",
     "ToolImage": {
@@ -1848,7 +1849,8 @@
     "GroupTaskResult": {
         "succeeded": "Task “{{title}}” succeeded and is awaiting acceptance.",
         "failed": "Task “{{title}}” failed.",
-        "cancelled": "Task “{{title}}” was cancelled."
+        "cancelled": "Task “{{title}}” was cancelled.",
+        "attention": "Task “{{title}}” reported an execution diagnostic that needs assessment."
     },
     "TemplateRequirement": {
         "ready": "Ready",
