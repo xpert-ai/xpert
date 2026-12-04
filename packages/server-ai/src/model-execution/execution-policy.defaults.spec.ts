@@ -1,10 +1,11 @@
+import { builtinCliTools } from '@xpert-ai/cli-model-profiles'
 import { defaultExecutionGatewayUrl } from './execution-policy.defaults'
 import { executionToolModels } from './execution-tool-model'
 import { parseExecutionPolicy } from './execution-policy'
 import { AiModelTypeEnum, ModelFeature, ModelExecutionModel } from '@xpert-ai/contracts'
 
 describe('zero-configuration CLI access', () => {
-    const codex = { id: 'codex', version: '0.159.2' }
+    const codex = builtinCliTools.find((tool) => tool.id === 'codex')!
     const responsesModel: ModelExecutionModel = {
         id: 'model',
         copilotId: 'copilot',
