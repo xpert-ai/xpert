@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
 import { ArrowDown, ArrowUpRight, Folder, RefreshCw, Search, UserRound } from 'lucide-react'
 import {
     applyRemoteComponentTheme,
-    Badge,
     Button,
     Input,
     Select,
@@ -18,21 +17,56 @@ import {
     TabsList,
     TabsTrigger
 } from '@xpert-ai/shadcn-ui'
-import { PROJECT_CONFIGURATION_VIEW, WORKBENCH_ASSISTANT_PROJECT_TARGET } from '@xpert-ai/contracts'
-import { connect, request } from '@xpert-ai/plugin-sdk/remote-component'
-import { directory, labels, typeKey, typeLabel, type Project, type ProjectType } from './model'
+import {
+    WORKBENCH_ASSISTANT_PROJECT_TARGET,
+    WORKBENCH_ASSISTANT_CONVERSATION_TARGET,
+    WORKBENCH_NAVIGATION_OPEN_COMMAND,
+    type WorkbenchNavigationOpenPayload,
+    type XpertViewQuery
+} from '@xpert-ai/contracts'
+import { connect, request, scopedRequest } from '@xpert-ai/plugin-sdk/remote-component'
+import {
+    directory,
+    directoryState,
+    labels,
+    typeKey,
+    typeLabel,
+    type Conversation,
+    type Project,
+    type ProjectType
+} from './model'
+import { ProjectRows } from './project-rows'
+import { useConversations } from './use-conversations'
 
 const pageSize = 25
-const tasksView = 'platform.project-tasks__timeline'
 const commandResult = z.object({ success: z.boolean(), message: z.string().optional() })
 
-function Directory({ locale }: { locale: string }) {
+function Directory({
+    locale,
+    initialQuery,
+    viewKey
+}: {
+    locale: string
+    initialQuery?: XpertViewQuery
+    viewKey?: string
+}) {
+    const initial = useRef(
+        directoryState.parse(
+            directoryState.partial().safeParse(initialQuery?.parameters).success ? initialQuery?.parameters : {}
+        )
+    ).current
     const t = labels(locale)
-    const [tab, setTab] = useState('all')
-    const [search, setSearch] = useState('')
-    const [query, setQuery] = useState('')
-    const [type, setType] = useState<ProjectType | null>(null)
-    const [page, setPage] = useState(1)
+    const [tab, setTab] = useState(initial.manageableOnly ? 'manageable' : 'all')
+    const [search, setSearch] = useState(initial.directorySearch)
+    const [query, setQuery] = useState(initial.directorySearch)
+    const [type, setType] = useState<ProjectType | null>(
+        initial.applicationKey && initial.projectTypeKey
+            ? { applicationKey: initial.applicationKey, projectTypeKey: initial.projectTypeKey }
+            : initial.unclassified
+              ? {}
+              : null
+    )
+    const [page, setPage] = useState(initial.directoryPage)
     const [revision, setRevision] = useState(0)
     const [data, setData] = useState<z.infer<typeof directory>>()
     const [loading, setLoading] = useState(true)
@@ -40,13 +74,18 @@ function Directory({ locale }: { locale: string }) {
     const [opening, setOpening] = useState<string>()
     const [navigationError, setNavigationError] = useState('')
 
+    const [expanded, setExpanded] = useState<string[]>(initial.expandedProjectIds)
+    const { entries, load, invalidate } = useConversations(t.conversationsFailed)
+    const openingRef = useRef(false)
+
     useEffect(() => {
+        if (search.trim() === query) return
         const timer = window.setTimeout(() => {
             setQuery(search.trim())
             setPage(1)
         }, 200)
         return () => window.clearTimeout(timer)
-    }, [search])
+    }, [search, query])
 
     useEffect(() => {
         let current = true
@@ -79,26 +118,95 @@ function Directory({ locale }: { locale: string }) {
         }
     }, [query, type, tab, page, revision, t])
 
-    async function open(project: Project, viewKey: string) {
-        if (opening) return
-        setOpening(project.id)
+    useEffect(() => {
+        if (!loading && !error) for (const row of data?.items ?? []) if (expanded.includes(row.id)) void load(row.id)
+    }, [data, expanded, loading, error, load, revision])
+
+    const filter = {
+        manageableOnly: tab === 'manageable',
+        ...(type &&
+            (type.applicationKey && type.projectTypeKey
+                ? { applicationKey: type.applicationKey, projectTypeKey: type.projectTypeKey }
+                : { unclassified: true }))
+    }
+    async function navigate(
+        id: string,
+        payload: WorkbenchNavigationOpenPayload,
+        fallback: string,
+        send = scopedRequest()
+    ) {
+        if (openingRef.current) return false
+        openingRef.current = true
+        setOpening(id)
         setNavigationError('')
         try {
             const response = commandResult.parse(
-                await request('invokeClientCommand', {
-                    commandKey: 'workbench.navigation.open',
-                    payload: { target: WORKBENCH_ASSISTANT_PROJECT_TARGET, projectId: project.id, viewKey }
+                await send('invokeClientCommand', {
+                    commandKey: WORKBENCH_NAVIGATION_OPEN_COMMAND,
+                    payload
                 })
             )
-            if (!response.success) throw Error(response.message || t.openFailed)
+            if (!response.success) throw Error(response.message || fallback)
+            return true
         } catch (reason) {
-            setNavigationError(reason instanceof Error ? reason.message : t.openFailed)
+            setNavigationError(reason instanceof Error ? reason.message : fallback)
+            return false
         } finally {
+            openingRef.current = false
             setOpening(undefined)
         }
     }
+    function open(project: Project, viewKey: string) {
+        return navigate(
+            project.id,
+            { target: WORKBENCH_ASSISTANT_PROJECT_TARGET, projectId: project.id, viewKey },
+            t.openFailed
+        )
+    }
+    const savedParameters = {
+        ...filter,
+        directoryPage: page,
+        directorySearch: query,
+        expandedProjectIds: expanded.slice(-25).join(',')
+    }
+    useEffect(() => {
+        if (!initialQuery?.parameters) return
+        const parsed = directoryState.safeParse(initialQuery.parameters)
+        if (!parsed.success) return
+        const next = parsed.data
+        setExpanded(next.expandedProjectIds)
+        setPage(next.directoryPage)
+        setSearch(next.directorySearch)
+        setQuery(next.directorySearch)
+        setTab(next.manageableOnly ? 'manageable' : 'all')
+        setType((previous) => {
+            const value = next.unclassified
+                ? {}
+                : next.applicationKey && next.projectTypeKey
+                  ? { applicationKey: next.applicationKey, projectTypeKey: next.projectTypeKey }
+                  : null
+            return JSON.stringify(previous) === JSON.stringify(value) ? previous : value
+        })
+    }, [initialQuery])
+    function openConversation(row: Conversation) {
+        return navigate(
+            row.id,
+            {
+                target: WORKBENCH_ASSISTANT_CONVERSATION_TARGET,
+                conversationId: row.id,
+                threadId: row.threadId ?? undefined,
+                preserveView: true,
+                viewKey: viewKey ?? 'platform.project-list__list',
+                parameters: savedParameters
+            },
+            t.conversationOpenFailed
+        )
+    }
+    const refresh = () => {
+        invalidate()
+        setRevision((value) => value + 1)
+    }
 
-    const refresh = () => setRevision((value) => value + 1)
     const types = data?.summary.types ?? []
     const today = new Date(),
         yesterday = new Date(today)
@@ -219,8 +327,9 @@ function Directory({ locale }: { locale: string }) {
                                         <tr>
                                             <th className={column}>{t.name}</th>
                                             <th className={column + ' hidden md:table-cell'}>{t.type}</th>
-                                            <th className={column}>{t.role}</th>
-                                            <th aria-sort="descending" className={column + ' hidden lg:table-cell'}>
+                                            <th className={column + ' hidden sm:table-cell'}>{t.creator}</th>
+                                            <th className={column + ' hidden lg:table-cell'}>{t.role}</th>
+                                            <th aria-sort="descending" className={column + ' hidden xl:table-cell'}>
                                                 {t.updated} <ArrowDown className="inline size-3" />
                                             </th>
                                             <th className={column + ' text-right'}>{t.actions}</th>
@@ -228,67 +337,25 @@ function Directory({ locale }: { locale: string }) {
                                     </thead>
                                     <tbody>
                                         {data.items.map((row) => (
-                                            <tr key={row.id} className="border-b">
-                                                <th scope="row" className="px-3 py-4 text-left font-normal">
-                                                    <div className="flex items-start gap-3">
-                                                        <Folder
-                                                            aria-hidden="true"
-                                                            className="mt-0.5 hidden size-4 shrink-0 sm:block"
-                                                        />
-                                                        <div className="min-w-0 break-words">
-                                                            <span className="font-semibold">{row.name}</span>
-                                                            {row.description && (
-                                                                <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                                                                    {row.description}
-                                                                </p>
-                                                            )}
-                                                            <span className="text-xs text-muted-foreground md:hidden">
-                                                                {typeLabel(row, row.typeTitle, locale)}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </th>
-                                                <td className="hidden px-3 md:table-cell">
-                                                    {typeLabel(row, row.typeTitle, locale)}
-                                                </td>
-                                                <td className="px-3">
-                                                    <Badge variant="secondary" className="whitespace-nowrap">
-                                                        {t[row.myRole]}
-                                                    </Badge>
-                                                </td>
-                                                <td className="hidden whitespace-nowrap px-3 text-muted-foreground lg:table-cell">
-                                                    <time dateTime={row.updatedAt}>{updatedAt(row.updatedAt)}</time>
-                                                </td>
-                                                <td className="px-3">
-                                                    <div className="flex flex-wrap justify-end gap-1.5">
-                                                        {row.canEdit && (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                disabled={!!opening}
-                                                                onClick={() => open(row, PROJECT_CONFIGURATION_VIEW)}
-                                                            >
-                                                                {t.configure}
-                                                            </Button>
-                                                        )}
-                                                        {row.archived ? (
-                                                            <span className="text-xs text-muted-foreground">
-                                                                {t.archived}
-                                                            </span>
-                                                        ) : (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="outline"
-                                                                disabled={!!opening}
-                                                                onClick={() => open(row, tasksView)}
-                                                            >
-                                                                {t.open}
-                                                                <ArrowUpRight aria-hidden="true" />
-                                                            </Button>
-                                                        )}
-                                                    </div>
-                                                </td>
-                                            </tr>
+                                            <ProjectRows
+                                                key={row.id}
+                                                project={row}
+                                                locale={locale}
+                                                expanded={expanded.includes(row.id)}
+                                                children={entries[row.id]}
+                                                busy={!!opening}
+                                                toggle={(next) =>
+                                                    setExpanded((ids) =>
+                                                        next
+                                                            ? [...new Set([...ids, row.id])]
+                                                            : ids.filter((id) => id !== row.id)
+                                                    )
+                                                }
+                                                load={(page, retry) => void load(row.id, page, retry)}
+                                                openProject={(view) => void open(row, view)}
+                                                openConversation={(conversation) => void openConversation(conversation)}
+                                                updatedAt={updatedAt}
+                                            />
                                         ))}
                                     </tbody>
                                 </table>
@@ -327,15 +394,25 @@ function Directory({ locale }: { locale: string }) {
 function App() {
     const [scope, setScope] = useState(0)
     const [locale, setLocale] = useState('en-US')
+    const [initialQuery, setInitialQuery] = useState<XpertViewQuery>()
+    const [viewKey, setViewKey] = useState<string>()
+    const [ready, setReady] = useState(false)
     useEffect(() => {
-        const changeScope = () => setScope((value) => value + 1)
-        return connect(({ locale, theme }, changed) => {
-            applyRemoteComponentTheme(locale, theme)
-            setLocale(locale)
-            if (changed) changeScope()
-        }, changeScope)
+        return connect(
+            ({ locale, theme, initialQuery, viewKey }, changed) => {
+                applyRemoteComponentTheme(locale, theme)
+                setLocale(locale)
+                setViewKey(viewKey)
+                setInitialQuery(initialQuery)
+                if (changed) {
+                    setScope((value) => value + 1)
+                }
+                setReady(true)
+            },
+            () => setReady(false)
+        )
     }, [])
-    return scope ? <Directory key={scope} locale={locale} /> : null
+    return ready ? <Directory key={scope} locale={locale} initialQuery={initialQuery} viewKey={viewKey} /> : null
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
