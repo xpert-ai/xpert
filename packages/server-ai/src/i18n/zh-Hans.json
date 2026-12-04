@@ -19,7 +19,9 @@
         "SkillReviewers": "技能审核人",
         "InheritReviewers": "继承技能审核人",
         "ReviewerScope": "修改技能审核人名单，影响该技能所有尚未处理的相关请求。",
-        "ReviewerRequired": "指定账号已不在技能审核人名单中。"
+        "ReviewerRequired": "指定账号已不在技能审核人名单中。",
+        "ApprovalUnavailable": "账号当前不符合此节点的审批候选规则。",
+        "ApproversUnavailable": "当前审批规则下没有可用的人工候选人。"
     },
     "Widgets": {
         "DuplicateTool": "小部件工具名称不能重复。",

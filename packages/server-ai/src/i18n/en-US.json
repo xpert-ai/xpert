@@ -19,7 +19,9 @@
         "SkillReviewers": "Skill reviewers",
         "InheritReviewers": "Inherit skill reviewers",
         "ReviewerScope": "Changes the authoritative reviewer list for all pending requests for this skill.",
-        "ReviewerRequired": "The assigned account is no longer a skill reviewer."
+        "ReviewerRequired": "The assigned account is no longer a skill reviewer.",
+        "ApprovalUnavailable": "This account is not currently eligible under this node's approval rules.",
+        "ApproversUnavailable": "No eligible human candidates are available under the current approval rules."
     },
     "Widgets": {
         "DuplicateTool": "Widget tool names must be unique.",
