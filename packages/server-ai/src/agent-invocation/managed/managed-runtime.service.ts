@@ -24,6 +24,7 @@ import { ResolveManagedRuntimeActorCommand } from './resolve-managed-runtime-act
 import { RuntimeDeploymentsService } from './runtime-deployments.service'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
+import { supportsRuntimeTool } from '../../shared/runtime-tool-compatibility'
 
 const selectionSchema = z
     .object({ provider: z.string().min(1).max(100), reference: z.string().min(1).max(200) })
@@ -88,11 +89,7 @@ export class ManagedRuntimeService {
     private computerCandidates(scope: AgentInvocationScope, tools: ManagedRuntimeTools['tools']): Candidate[] {
         return this.registry.listRegistrations(scope.organizationId).flatMap(({ type: provider, strategy }) => {
             if (!strategy.capabilities.background) return []
-            const compatible = strategy.capabilities.executionTools?.some(
-                (supported) =>
-                    supported.environments.includes('computer') &&
-                    tools.some((tool) => tool.id === supported.id && supported.versions.includes(tool.version))
-            )
+            const compatible = tools.some((tool) => supportsRuntimeTool(strategy.capabilities, tool, 'computer'))
             return compatible
                 ? (strategy.managedProfiles ?? [])
                       .filter((profile) => profile.environment === 'computer')

@@ -125,6 +125,13 @@ function fixture(commandBus?: CommandBus) {
 }
 
 describe('inherited managed Agent runtime admission', () => {
+    it('discovers a managed Computer runtime when the configured tool satisfies its version range', async () => {
+        const f = fixture()
+        f.provider.capabilities.executionTools![0].versions = ['>=0.9.0 <2']
+        expect(await f.service.list(f.scope)).toContainEqual(expect.objectContaining(f.selection))
+        f.provider.capabilities.executionTools![0].versions = ['>=2 <3']
+        expect(await f.service.list(f.scope)).toEqual([])
+    })
     afterEach(() => {
         jest.restoreAllMocks()
     })

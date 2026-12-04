@@ -186,3 +186,20 @@ it('qualifies a registered new CLI by declared protocol and capabilities, withou
     expect(executionToolModels([model], tool, configured)).toEqual([])
     expect(executionToolModels([{ ...model, capabilities: [] }], tool, configured, profiles)).toEqual([])
 })
+
+it.each([
+    ['0.174.0', true],
+    ['0.174.9', true],
+    ['0.175.0', false],
+    ['0.174.1-beta.1', false]
+] as const)('intersects bridge compatibility with the exact policy pin: %s', (version, supported) => {
+    const tool = { id: 'codex', version }
+    const configured = {
+        ...policy,
+        chatBridgeProtocols: ['openai_responses' as const],
+        tools: [{ ...tool, executable: '/codex' }]
+    }
+    const chat = { ...model, protocols: ['openai_chat' as const] }
+    expect(executionToolModels([chat], tool, configured)).toHaveLength(supported ? 1 : 0)
+    expect(executionToolModels([chat], { ...tool, version: '0.174.8' }, configured)).toEqual([])
+})

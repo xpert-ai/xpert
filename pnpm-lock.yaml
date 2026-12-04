@@ -1873,6 +1873,9 @@ importers:
       rxjs:
         specifier: ~7.8.0
         version: 7.8.2
+      semver:
+        specifier: ^7.7.4
+        version: 7.8.5
       seroval:
         specifier: 1.7.10
         version: 1.7.10

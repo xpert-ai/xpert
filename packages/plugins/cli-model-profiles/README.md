@@ -86,3 +86,11 @@ legacy `limits.maxOutputTokens` is accepted only for source compatibility and ig
 Unknown output maxima are omitted so CLI/provider defaults apply. Qwen and CodeBuddy background
 profiles no longer add a fixed 30-turn cap.
 Regenerate CLI configuration by starting a new execution after upgrading the host and profiles.
+
+## Bounded CLI compatibility
+
+Profile native, background and chat-bridge `versions`, and Runtime `executionTools.versions`, use the same host matcher. Each entry is an exact SemVer version or a range with lower and upper bounds; every `||` alternative must also be bounded. Empty, malformed or unbounded declarations (including `*` and lower-bound-only ranges) are rejected. Prereleases need an explicit prerelease comparator for the same version tuple.
+
+Codex retains exact 0.159.2 compatibility and qualifies the 0.174 patch line with `>=0.174.0 <0.175.0`. This does not admit intervening minor lines or 0.175.0. Widen a boundary only after validating the affected protocol. Profile revisions track compatibility changes; existing execution snapshots retain their original grants and pins.
+
+Installation remains separate: `src/toolchain.json` selects exactly 0.174.0. A matching range never installs, upgrades or chooses another executable, and a policy-pinned version still has to match the actual binary. Compatibility support for future patches is a declaration, not evidence that every future binary has already passed testing.

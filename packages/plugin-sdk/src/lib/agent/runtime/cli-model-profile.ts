@@ -42,6 +42,7 @@ export interface CliModelProfile {
   permissionModes?: readonly CliPermissionMode[]
   /** Native authentication stays in the owner Computer; the host never receives credentials. */
   native?: {
+    /** Exact SemVer versions or ranges with both bounds; prereleases require explicit admission. */
     versions: readonly string[]
     homeDirectory: string
     statusArguments: readonly string[]
@@ -52,9 +53,14 @@ export interface CliModelProfile {
     testArguments: readonly string[]
     configure(input: { home: string; permissionMode: CliPermissionMode }): CliModelConfiguration
   }
-  chatBridge?: { versions: readonly string[]; requiredCapabilities: ModelFeature[] }
+  chatBridge?: {
+    /** Exact SemVer versions or ranges with both bounds; prereleases require explicit admission. */
+    versions: readonly string[]
+    requiredCapabilities: ModelFeature[]
+  }
   /** Optional host-managed background transport. Arguments are trusted profile code, never model input. */
   background?: {
+    /** Exact SemVer versions or ranges with both bounds; prereleases require explicit admission. */
     versions: readonly string[]
   } & (
     | { transport: 'opencode' }

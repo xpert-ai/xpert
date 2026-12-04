@@ -96,6 +96,7 @@
         "reflect-metadata": "^0.2.2",
         "remark-gfm": "4.0.1",
         "rxjs": "~7.8.0",
+        "semver": "^7.7.4",
         "seroval": "1.7.10",
         "sharp": "^0.33.5",
         "tar": "^7.5.13",
