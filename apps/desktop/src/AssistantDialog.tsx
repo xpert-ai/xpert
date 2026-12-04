@@ -36,7 +36,7 @@ function PersonalAssistantDialog({
   const [description, setDescription] = useState(bot.description)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const title = t(mode === 'section' ? 'New section' : mode === 'edit' ? 'Edit profile' : 'Duplicate assistant')
+  const title = t(mode === 'section' ? 'New section' : mode === 'edit' ? 'Assistant settings' : 'Duplicate assistant')
   return (
     <Dialog
       open
@@ -140,6 +140,7 @@ export function AssistantDialog(
     webUrl: string
     onOpenConversation?: (id: string, threadId: string) => void
     onDescriptionSaved: (id: string, description: string) => void
+    onRemoved: () => Promise<void>
   }
 ) {
   return props.mode === 'edit' ? (

@@ -687,6 +687,10 @@ Object.assign(
   DesktopService.prototype,
   require('./application-toolsets.cjs').createApplicationToolsetMethods(ClientError)
 )
+Object.assign(
+  DesktopService.prototype,
+  require('./assistant-management.cjs').createAssistantManagementMethods(ClientError)
+)
 Object.assign(DesktopService.prototype, require('./assistant-list.cjs').createAssistantListMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./assistant-profile.cjs').createAssistantProfileMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./workbench-entry.cjs').createWorkbenchEntryMethods(ClientError))

@@ -149,8 +149,8 @@ export function ProfilePanel({
               size="icon"
               className="absolute -right-1 -bottom-1 size-7 rounded-full bg-popover text-muted-foreground shadow-sm"
               disabled={busy}
-              aria-label={t('Edit profile')}
-              title={t('Edit profile')}
+              aria-label={t('Assistant settings')}
+              title={t('Assistant settings')}
               onClick={onEdit}
             >
               <Pencil className="size-3.5" />

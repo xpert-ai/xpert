@@ -1614,5 +1614,22 @@
   "Or continue with SSO": "Or continue with SSO",
   "Continue with {{provider}}": "Continue with {{provider}}",
   "Cancel sign-in": "Cancel sign-in",
-  "Loading sign-in options…": "Loading sign-in options…"
+  "Loading sign-in options…": "Loading sign-in options…",
+  "Assistant settings": "Assistant settings",
+  "Management": "Management",
+  "Assistant lifecycle": "Assistant lifecycle",
+  "Managing this assistant requires workspace edit access.": "Managing this assistant requires workspace edit access.",
+  "These actions affect the shared assistant and all its users.": "These actions affect the shared assistant and all its users.",
+  "Archive assistant": "Archive assistant",
+  "Permanently delete": "Permanently delete",
+  "Permanently deleting this shared assistant cannot be undone.": "Permanently deleting this shared assistant cannot be undone.",
+  "Enter the assistant name to confirm permanent deletion.": "Enter the assistant name to confirm permanent deletion.",
+  "Permanently delete “{{name}}” for all users? This cannot be undone.": "Permanently delete “{{name}}” for all users? This cannot be undone.",
+  "Archive “{{name}}” for all users? Existing executions are not cancelled.": "Archive “{{name}}” for all users? Existing executions are not cancelled.",
+  "Assistant permanently deleted.": "Assistant permanently deleted.",
+  "Assistant archived for all users.": "Assistant archived for all users.",
+  "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.": "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.",
+  "The operation result is not confirmed. Refresh before retrying.": "The operation result is not confirmed. Refresh before retrying.",
+  "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.": "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.",
+  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace."
 }

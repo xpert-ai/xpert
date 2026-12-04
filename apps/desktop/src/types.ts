@@ -320,6 +320,15 @@ export interface HostMethods {
   }
   markBotRead: { input: { botId: string; threadId: string }; output: { read: boolean } }
   markAllBotRead: { input: string; output: SidebarState }
+  assistantManagement: {
+    input: { botId: string }
+    output: { canManage: false } | { canManage: true; name: string; archived: boolean }
+  }
+  archiveAssistant: {
+    input: { botId: string }
+    output: { archived: true; triggerCleanupComplete: boolean }
+  }
+  deleteAssistant: { input: { botId: string; confirmation: string }; output: { deleted: true } }
   assistantConfiguration: {
     input: { botId: string; capabilities?: string[] }
     output: import('./assistant-settings/types').AssistantSettings
