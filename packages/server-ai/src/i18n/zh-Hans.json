@@ -141,6 +141,11 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "AssistantArchiveInvalid": "专家归档请求无效。",
+        "AssistantRestoreLatestOnly": "请恢复专家的最新定义，不能直接恢复历史版本。",
+        "AssistantRestoreInvalid": "专家恢复请求无效。",
+        "AssistantRestoreFailed": "专家仍保持归档。恢复失败：{{reason}}",
+        "AssistantArchived": "此专家已归档，不能发起新的执行。",
         "SkillViewScope": "当前技能视图不支持此操作。",
         "SkillViewActionUnsupported": "不支持此技能操作。",
         "SkillEngineeringRuntimeUnavailable": "技能工程运行时能力不可用，请检查平台与插件配置。",

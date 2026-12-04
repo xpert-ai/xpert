@@ -32,7 +32,7 @@ export class XpertPublicationPersistence {
                     tenantId: snapshot.tenantId,
                     organizationId: snapshot.organizationId ?? IsNull()
                 },
-                select: ['id', 'version', 'draft', 'environmentId', 'copilotModelId'],
+                select: ['id', 'version', 'draft', 'environmentId', 'copilotModelId', 'active'],
                 // Eager tag joins include nullable rows; PostgreSQL must lock only the Assistant.
                 loadEagerRelations: false,
                 lock: { mode: 'pessimistic_write' }
@@ -40,6 +40,7 @@ export class XpertPublicationPersistence {
             if (
                 !row ||
                 row.version !== snapshot.version ||
+                (row.active ?? null) !== (snapshot.active ?? null) ||
                 (row.environmentId ?? null) !== (snapshot.environmentId ?? null) ||
                 (row.copilotModelId ?? null) !== (snapshot.copilotModelId ?? null) ||
                 JSON.stringify(row.draft) !== JSON.stringify(snapshot.draft)

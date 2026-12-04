@@ -752,4 +752,24 @@ describe('XpertPublishHandler', () => {
         expect(commandBus.execute).not.toHaveBeenCalled()
         expect(persistence.run).not.toHaveBeenCalled()
     })
+
+    it('does not reactivate an archived Assistant through an old activation retry', async () => {
+        const { handler, commandBus } = createHandler({ version: '2', publishAt: new Date(), active: false })
+        await expect(
+            handler.execute(new XpertPublishCommand('xpert-1', false, undefined, '', undefined, undefined, true, '2'))
+        ).rejects.toBeInstanceOf(ConflictException)
+        expect(commandBus.execute).not.toHaveBeenCalled()
+    })
+
+    it('republishing an archived Assistant enables it and republishes all triggers', async () => {
+        const { handler, commandBus } = createHandler({ active: false, graph: { nodes: [], connections: [] } })
+        const result = await handler.execute(new XpertPublishCommand('xpert-1', false, undefined, 'Restore'))
+        expect(result.active).toBe(true)
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                options: { strict: true, previousGraph: undefined }
+            })
+        )
+        expect(result.options.pendingPublication.previousGraph).toBeUndefined()
+    })
 })

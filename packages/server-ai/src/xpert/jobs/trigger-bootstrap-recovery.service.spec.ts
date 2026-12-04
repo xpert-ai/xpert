@@ -7,6 +7,15 @@ jest.mock('../xpert.entity', () => ({
 }))
 
 describe('XpertTriggerBootstrapRecoveryService', () => {
+    it('does not restore triggers of an archived Assistant when the service restarts', async () => {
+        const { service, commandBus, redisLockService, triggerRegistry } = createService({
+            xperts: [{ id: 'archived', active: false }]
+        })
+        await service.onApplicationBootstrap()
+        expect(commandBus.execute).not.toHaveBeenCalled()
+        expect(redisLockService.acquireLock).not.toHaveBeenCalled()
+        expect(triggerRegistry.get).not.toHaveBeenCalled()
+    })
     let logSpy: jest.SpyInstance
     let warnSpy: jest.SpyInstance
     let errorSpy: jest.SpyInstance

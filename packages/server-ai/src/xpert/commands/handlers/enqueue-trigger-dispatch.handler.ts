@@ -1,7 +1,8 @@
 import { STATE_VARIABLE_HUMAN, type IWFNTrigger } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/server-common'
 import { UserService } from '@xpert-ai/server-core'
-import { Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { t } from 'i18next'
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import {
     AGENT_CHAT_DISPATCH_MESSAGE_TYPE,
@@ -33,6 +34,9 @@ export class XpertEnqueueTriggerDispatchHandler implements ICommandHandler<Xpert
         const xpert = await this.xpertService.findOne(xpertId)
         if (!xpert) {
             throw new NotFoundException(`Xpert "${xpertId}" not found`)
+        }
+        if (xpert.active === false) {
+            throw new ForbiddenException(t('server-ai:Error.AssistantArchived'))
         }
         if (!xpert.tenantId) {
             throw new Error(`Missing tenantId for xpert "${xpertId}"`)

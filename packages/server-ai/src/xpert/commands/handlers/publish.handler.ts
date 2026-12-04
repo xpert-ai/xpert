@@ -78,6 +78,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
         if (command.resumePublished) {
             if (
                 !xpert.publishAt ||
+                xpert.active === false ||
                 (command.expectedPublishedVersion !== undefined && xpert.version !== command.expectedPublishedVersion)
             ) {
                 throw new ConflictException(t('server-ai:Error.XpertPublicationStale'))
@@ -173,7 +174,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
 
         // Principal provisioning writes through its own service before the publication row is locked.
         await this.ensurePrincipalUser(xpert)
-        const previousGraph = xpert.graph
+        const previousGraph = xpert.active === false ? undefined : xpert.graph
         const published = await this.publicationPersistence.run(xpert, async (store) => {
             const next = { ...xpert }
             if (newVersion && currentVersion) await this.saveTeamVersion(next, version, store)
@@ -253,7 +254,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
         if (!store) {
             await this.xpertService.assertCanAuthorById(xpert.id)
             await this.ensurePrincipalUser(xpert)
-            const previousGraph = xpert.graph
+            const previousGraph = xpert.active === false ? undefined : xpert.graph
             const result = await this.publicationPersistence.run(xpert, (transaction) =>
                 this.publish(xpert, version, draft, marketplace, transaction)
             )
@@ -265,7 +266,7 @@ export class XpertPublishHandler implements ICommandHandler<XpertPublishCommand>
 
         const xpertOptions = {
             ...(draft.team?.options ?? xpert.options ?? {}),
-            pendingPublication: { version, previousGraph: xpert.graph }
+            pendingPublication: { version, previousGraph: xpert.active === false ? undefined : xpert.graph }
         }
         if (xpertOptions.modelSelection) {
             const primaryModel = resolveDraftPrimaryCopilotModel(xpert, draft)

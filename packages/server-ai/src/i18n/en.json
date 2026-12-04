@@ -141,6 +141,11 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "AssistantArchiveInvalid": "Invalid assistant archive request.",
+        "AssistantRestoreLatestOnly": "Restore the latest Assistant definition, not a historical version.",
+        "AssistantRestoreInvalid": "Invalid assistant restore request.",
+        "AssistantRestoreFailed": "The assistant remains archived. Restoration failed: {{reason}}",
+        "AssistantArchived": "This assistant is archived and cannot start new executions.",
         "SkillViewScope": "This operation is unavailable in this skill view.",
         "SkillViewActionUnsupported": "This skill action is not supported.",
         "SkillEngineeringRuntimeUnavailable": "Skill engineering is unavailable in this runtime. Check the platform and plugin configuration.",

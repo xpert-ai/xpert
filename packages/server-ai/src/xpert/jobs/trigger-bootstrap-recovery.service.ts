@@ -93,6 +93,7 @@ export class XpertTriggerBootstrapRecoveryService implements OnApplicationBootst
     }
 
     private async recoverXpert(xpert: Xpert, counters: TRecoveryCounters) {
+        if (xpert.active === false) return
         const providers = this.listTriggerProviders(xpert)
         if (!providers.length) {
             return
