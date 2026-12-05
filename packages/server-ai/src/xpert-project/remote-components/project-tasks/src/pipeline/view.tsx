@@ -42,6 +42,7 @@ import { Swimlane } from './swimlane'
 import { ExecutionTimeline } from './timeline'
 import { PipelineLifecycle } from './lifecycle'
 import { PipelineConfiguration } from './configuration'
+import { PipelineEmpty } from './empty'
 import { ProviderTemplateDialog } from './provider-template'
 import type { NodeDetailTab } from './approval-result'
 import { openProjectWorkspace } from './navigation'
@@ -80,6 +81,7 @@ export function PipelineView({
         [loaded, setLoaded] = useState(false),
         [now, setNow] = useState(Date.now())
     const [actionBusy, setActionBusy] = useState(false)
+    const [configurationRevision, setConfigurationRevision] = useState(0)
     const [selectedLane, setSelectedLane] = useState(initialFocus.selectedLane ?? '')
     const [expandApprovalSteps, setExpandApprovalSteps] = useState(initialFocus.showApprovalSteps)
     const [onlyBlocked, setOnlyBlocked] = useState(initialFocus.onlyBlocked ?? false),
@@ -223,7 +225,10 @@ export function PipelineView({
     const node = graph?.nodes.find((node) => node.id === selected)
     usePipelineContext(graph, node)
     const refresh = async () => {
-        if (!instanceId) return load()
+        if (!instanceId) {
+            setConfigurationRevision((value) => value + 1)
+            return load()
+        }
         setBusy(true)
         try {
             await refreshPipeline(instanceId)
@@ -438,6 +443,7 @@ export function PipelineView({
                             locale={locale}
                             projectId={projectId}
                             initialOpen={initialConfigure}
+                            onConfigured={() => setConfigurationRevision((value) => value + 1)}
                             onResponsibilities={graph?.responsibilities ? openResponsibilities : undefined}
                         />
                     )
@@ -448,6 +454,7 @@ export function PipelineView({
                             locale={locale}
                             projectId={projectId}
                             initialOpen={initialConfigure}
+                            onConfigured={() => setConfigurationRevision((value) => value + 1)}
                             onResponsibilities={graph?.responsibilities ? openResponsibilities : undefined}
                         />
                     )
@@ -572,7 +579,9 @@ export function PipelineView({
             )}
             <TabsContent value={mode} className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {mode !== 'stage' && status && <div className="flex shrink-0 border-b px-3 py-2">{status}</div>}
-                {!graph ? (
+                {!graph && loaded && !instanceId ? (
+                    <PipelineEmpty locale={locale} revision={configurationRevision} />
+                ) : !graph ? (
                     <div className="grid flex-1 place-content-center gap-2 p-8 text-center text-sm text-muted-foreground">
                         <p>{!loaded || instanceId ? t.loading : t.empty}</p>
                         {loaded && !instanceId && <p>{t.emptyHint}</p>}

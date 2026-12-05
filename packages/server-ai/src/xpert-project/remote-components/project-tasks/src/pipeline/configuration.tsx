@@ -52,11 +52,13 @@ export function PipelineConfiguration({
     locale,
     projectId,
     initialOpen = false,
+    onConfigured,
     onResponsibilities
 }: {
     locale: string
     projectId?: string
     initialOpen?: boolean
+    onConfigured?: () => void
     onResponsibilities?: () => void
 }) {
     const t = pipelineConfigurationTexts(locale)
@@ -209,6 +211,7 @@ export function PipelineConfiguration({
                 })
             )
             setSaved(true)
+            onConfigured?.()
         } catch {
             setError(t.failed)
             // A session may change after discovery. Recheck the same server policy without discarding form input.
