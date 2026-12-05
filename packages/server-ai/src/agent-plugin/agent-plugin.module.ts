@@ -38,6 +38,10 @@ import { CommandHandlers as ProjectAppCommandHandlers } from './projects/command
 import { AgentProjectRuntime } from './projects/project-runtime.service'
 import { AgentProjectSubject } from './projects/project-subject'
 import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
+import { ArtifactsModule } from '../artifacts/artifacts.module'
+import { AgentProjectEvidence } from './projects/project-evidence.service'
+import { agentProjectStageAdapters } from './projects/project-stage.adapters'
+import { AgentProjectPipelineContribution } from './projects/project-pipeline.contribution'
 
 @Global()
 @Module({
@@ -45,6 +49,7 @@ import { XpertProjectAccessModule } from '../xpert-project/project-access.module
         CqrsModule,
         TypeOrmModule.forFeature([AgentPluginPackage, AgentResourceBinding]),
         XpertProjectAccessModule,
+        ArtifactsModule,
         ConnectorModule,
         PluginResourceModule
     ],
@@ -54,6 +59,9 @@ import { XpertProjectAccessModule } from '../xpert-project/project-access.module
         ...ProjectAppCommandHandlers,
         AgentProjectRuntime,
         AgentProjectSubject,
+        AgentProjectEvidence,
+        AgentProjectPipelineContribution,
+        ...agentProjectStageAdapters,
         RuntimeResourceCatalogCache,
         RuntimeCatalogSubscriber,
         RuntimeResourceCommandsService,
