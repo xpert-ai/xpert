@@ -283,7 +283,7 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
                 callerXpertId: bound.xpertId
             }
         }
-        const resolve = async (bindingId: string): Promise<AgentTarget> => {
+        const resolve = async (bindingId: string, control?: 'inspect' | 'cancel'): Promise<AgentTarget> => {
             if (!z.string().uuid().safeParse(bindingId).success) throw invocationError('InvalidRequest')
             const scope = currentScope()
             if (
@@ -332,7 +332,7 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
                 enabled: true
             })
             if (!binding || !binding.workspaceIds.includes(scope.workspaceId)) throw invocationError('NotFound')
-            await this.managed.assertEnabled(scope, binding)
+            await this.managed.assertEnabled(scope, binding, control)
             if (scope.callerType === 'project_pipeline') {
                 this.assertPipelineTarget(binding.target, scope.organizationId)
             }
@@ -355,11 +355,11 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
                         ? 'detached'
                         : 'attached',
                 capabilities: scoped,
-                authorize: async (target) => {
+                authorize: async (target, control) => {
                     const group = assistantTaskGroupContext(target)
                     const allowed = group
                         ? await this.resolveGroupTarget(scope, target.bindingId)
-                        : await resolve(target.bindingId)
+                        : await resolve(target.bindingId, control)
                     if (
                         allowed.revision !== target.revision ||
                         allowed.provider !== target.provider ||

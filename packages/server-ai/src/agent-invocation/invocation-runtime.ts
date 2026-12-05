@@ -53,7 +53,7 @@ export interface AgentInvocationAccess {
     scope: AgentInvocationScope
     capabilities: RuntimeCapabilityRegistry
     signal?: AbortSignal
-    authorize(target: Readonly<AgentTarget>): Promise<void>
+    authorize(target: Readonly<AgentTarget>, control?: 'inspect' | 'cancel'): Promise<void>
     /** Only the host-native adapter can recognize/rethrow graph checkpoint interrupts. */
     isSuspension?(error: unknown): boolean
 }
@@ -424,7 +424,10 @@ export class AgentInvocationRuntime {
             executionRuntimeTargetsEqual(registered.target, record.invocation.executionTarget)
         // A trusted original host may finish an already-authorized termination after membership revocation.
         // This path cannot start, approve, resume, or read another invocation.
-        if (!stopOnly) await authorizeAgentInvocation(() => access.authorize(record.invocation.request.target))
+        if (!stopOnly)
+            await authorizeAgentInvocation(() =>
+                access.authorize(record.invocation.request.target, operation === 'respond' ? undefined : operation)
+            )
         if (invocationCanRelease(record.invocation)) {
             // Reading an authorized, settled receipt does not call an adapter. A plugin
             // upgrade must not hide historical results; executor operations stay pinned.
@@ -451,7 +454,6 @@ export class AgentInvocationRuntime {
             record = claimed
             if (invocationCanRelease(record.invocation)) return record.invocation
         }
-        const strategy = this.pinned(record)
         const target = record.invocation.executionTarget
         if (target?.kind === 'host' && target.hostId !== this.hostId) {
             if (operation === 'respond' && !record.invocation.control && input) {
@@ -473,6 +475,8 @@ export class AgentInvocationRuntime {
                 : { ...record.invocation, status: 'unknown' }
         }
         if (target?.kind === 'host' && !this.owned.has(id)) return { ...record.invocation, status: 'unknown' }
+        // Only the owning host invokes the pinned adapter; another replica may retain stop intent across upgrades.
+        const strategy = this.pinned(record)
         if (
             operation === 'inspect' &&
             record.invocation.status === 'running' &&

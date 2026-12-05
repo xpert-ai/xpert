@@ -305,6 +305,19 @@ describe('inherited managed Agent runtime admission', () => {
         const next = await f.service.resolve(f.scope, choice)
         expect(next.bindingId).not.toBe(target.bindingId)
         await expect(f.service.deployment(f.scope, target)).rejects.toMatchObject({ code: 'ProviderUnavailable' })
+        const original = f.rows.find((row) => row.id === target.bindingId)!
+        await expect(f.service.assertEnabled(f.scope, original)).rejects.toMatchObject({ code: 'ProviderUnavailable' })
+        await expect(f.service.assertEnabled(f.scope, original, 'inspect')).resolves.toBeUndefined()
+        await expect(f.service.assertEnabled(f.scope, original, 'cancel')).resolves.toBeUndefined()
+        original.enabled = false
+        await expect(f.service.assertEnabled(f.scope, original, 'cancel')).rejects.toMatchObject({
+            code: 'InvalidScope'
+        })
+        original.enabled = true
+        f.commands.execute.mockRejectedValueOnce(new Error('Actor authorization revoked'))
+        await expect(f.service.assertEnabled(f.scope, original, 'inspect')).rejects.toThrow(
+            'Actor authorization revoked'
+        )
         f.registry.unregister('custom-agent', source, strategy)
         f.registry.register('custom-agent', strategy, { ...source, scopeKey: randomUUID() })
         expect(await f.service.list(f.scope)).not.toContainEqual(expect.objectContaining(choice))

@@ -144,16 +144,30 @@ export class ManagedRuntimeService {
             throw invocationError('ProviderUnavailable')
         return { ...registration, profile }
     }
-    async assertEnabled(scope: AgentInvocationScope, binding: AgentRuntimeBindingEntity) {
+    async assertEnabled(
+        scope: AgentInvocationScope,
+        binding: AgentRuntimeBindingEntity,
+        control?: 'inspect' | 'cancel'
+    ) {
         if (!managedAgentRuntimeSchema.safeParse(binding.target.configuration.managedRuntime).success) return
         const { profile, strategy, source } = this.registration(scope, binding.target)
         if (!this.permitted(await this.rows(scope), scope, { provider: binding.target.provider, profile }))
             throw invocationError('InvalidScope')
         if (profile.environment !== 'computer') {
             await this.commands.execute(new ResolveManagedRuntimeActorCommand(scope))
-            const deployment = await this.deployments.resolve(binding.target.provider, profile, strategy, source, scope)
-            if (!deployment || deployment.revision !== binding.target.configuration.deploymentRevision)
-                throw invocationError('ProviderUnavailable')
+            // Existing calls retain their pinned adapter and execution identity. A newer launch
+            // deployment must not prevent observing or stopping the authorized original call.
+            if (!control) {
+                const deployment = await this.deployments.resolve(
+                    binding.target.provider,
+                    profile,
+                    strategy,
+                    source,
+                    scope
+                )
+                if (!deployment || deployment.revision !== binding.target.configuration.deploymentRevision)
+                    throw invocationError('ProviderUnavailable')
+            }
         }
     }
 
