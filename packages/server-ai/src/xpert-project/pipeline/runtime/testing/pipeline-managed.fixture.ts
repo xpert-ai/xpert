@@ -1,5 +1,5 @@
 import { z } from 'zod/v3'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { createExecutionIdentity } from '../../../../../../server/src/user/execution-identity/execution-identity'
 import { ResolveAssistantPrincipalCommand } from '../../../../xpert/assistant-principal/resolve-assistant-principal.command'
 import { UserType } from '@xpert-ai/contracts'
@@ -325,6 +325,7 @@ export function managedPipelineFixture() {
                 ...ProjectPipelineBuiltinAdapters,
                 ProjectPipelineAssistantBridgeService,
                 { provide: CommandBus, useValue: commands },
+                { provide: QueryBus, useValue: { execute: async () => [] } },
                 ProjectPipelineOperationStore,
                 {
                     provide: getRepositoryToken(ProjectPipelineOperationEntity),

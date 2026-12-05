@@ -1,4 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../../agent-plugin/projects/queries/index'
+import { RetainAgentProjectAppCommand } from '../../../agent-plugin/projects/commands/index'
+import { projectAppContribution } from '../../../agent-plugin/projects/project-app-contribution'
 import { t } from 'i18next'
 import {
     configureProjectPipelineFromForm,
@@ -36,8 +40,23 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         private readonly launch: ProjectPipelineManagedStartService,
         private readonly assistants: ProjectPipelineAssistantBridgeService,
         private readonly saved: ProjectPipelineBindingsService,
-        private readonly runtimes: ProjectPipelineRuntimeBridgeService
+        private readonly runtimes: ProjectPipelineRuntimeBridgeService,
+        private readonly queryBus: QueryBus,
+        private readonly commandBus: CommandBus
     ) {}
+
+    private async catalog(context: ProjectPipelineContext) {
+        const apps = await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
+            new ListAgentProjectAppsQuery()
+        )
+        return [
+            ...this.contributions.listForActor(context.actor).map((contribution) => ({
+                contribution,
+                appReference: undefined
+            })),
+            ...apps.map((app) => ({ contribution: projectAppContribution(app), appReference: app.reference }))
+        ]
+    }
 
     bindings(
         context: ProjectPipelineContext,
@@ -79,7 +98,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
             assistants,
             runtimeBindings,
             ...(input.protocol !== undefined ? { hostCapabilities: pipelineHostCapabilities() } : {}),
-            items: this.contributions.listForActor(context.actor).flatMap((contribution) =>
+            items: (await this.catalog(context)).flatMap(({ contribution }) =>
                 contribution.configurations
                     .filter((configuration) => isProjectPipelineApplicable(configuration.template, access))
                     .map((configuration) => ({
@@ -98,9 +117,10 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         const input = projectPipelineCatalogConfigureSchema.parse(request)
         const access = await this.access.assertManage(context)
         if (access.role === 'assistant') throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
-        const contribution = this.contributions
-            .listForActor(context.actor)
-            .find((item) => item.key === input.contributionKey)
+        const selected = (await this.catalog(context)).find(
+            ({ contribution }) => contribution.key === input.contributionKey
+        )
+        const contribution = selected?.contribution
         const source = contribution?.configurations.find((item) => item.binding.templateRef === input.templateRef)
         const form = contribution?.forms?.find((item) => item.templateRef === input.templateRef)
         if (!source || !form) throw new BadRequestException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
@@ -116,6 +136,8 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         for (const id of new Set(Object.values(input.assistants))) await this.assistants.resolve(context, id)
         for (const selection of Object.values(input.runtimes ?? {}))
             await this.runtimes.resolve(context, selection.bindingId, selection.workspaceId)
+        if (selected.appReference)
+            await this.commandBus.execute(new RetainAgentProjectAppCommand(selected.appReference))
         return this.launch.configure(context, { requestId: input.requestId, configuration })
     }
 }

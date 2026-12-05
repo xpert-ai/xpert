@@ -1,11 +1,14 @@
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { readFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import * as serverConfig from '@xpert-ai/server-config'
 import type { Request, Response, NextFunction } from 'express'
 import { ForbiddenException, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { z } from 'zod/v3'
 import { RequestContext, ProjectPipelineContributionRegistry } from '@xpert-ai/plugin-sdk'
 import {
@@ -22,9 +25,16 @@ import { ProjectPipelineManagedStartService } from '../runtime/pipeline-managed-
 import { ProjectPipelineAssistantBridgeService } from '../runtime/pipeline-assistant-bridge.service'
 import { ProjectPipelineBindingsService } from './pipeline-bindings.service'
 import { ProjectPipelineRuntimeBridgeService } from '../runtime/pipeline-runtime-bridge.service'
+import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../../agent-plugin/projects/queries/index'
+import { RetainAgentProjectAppCommand } from '../../../agent-plugin/projects/commands/index'
+import { parseProjectApp } from '../../../agent-plugin/projects/project-app-parser'
+import { writeProjectAppFixture } from '../../../agent-plugin/projects/project-app-fixture'
 
 describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     let app: INestApplication, base: string
+    let installed: InstalledProjectApp
+    const queries = { execute: jest.fn() },
+        commands = { execute: jest.fn() }
     const guards = { assertCanRead: jest.fn(), assertCanManage: jest.fn() }
     const access = { assertManage: jest.fn(), listReadable: jest.fn() },
         contributions = { listForActor: jest.fn() }
@@ -77,10 +87,23 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
             body: JSON.stringify(body)
         })
     beforeAll(async () => {
+        const root = await mkdtemp(resolve(tmpdir(), 'pipeline-catalog-'))
+        try {
+            await writeProjectAppFixture(root)
+            installed = {
+                packageName: 'example',
+                reference: { bindingId: randomUUID(), version: '1', digest: 'a'.repeat(64), key: 'production' },
+                app: await parseProjectApp(root, 'app/project.json')
+            }
+        } finally {
+            await rm(root, { recursive: true, force: true })
+        }
         const module = await Test.createTestingModule({
             controllers: [ProjectPipelineCatalogController],
             providers: [
                 ProjectPipelineCatalogService,
+                { provide: QueryBus, useValue: queries },
+                { provide: CommandBus, useValue: commands },
                 { provide: XpertProjectAccessService, useValue: guards },
                 { provide: ProjectAccessRuntimeService, useValue: access },
                 { provide: ProjectPipelineContributionRegistry, useValue: contributions },
@@ -100,6 +123,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     })
     beforeEach(() => {
         jest.resetAllMocks()
+        queries.execute.mockResolvedValue([])
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'user', tenantId: 'tenant' } as IUser)
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
@@ -155,8 +179,93 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         access.listReadable.mockResolvedValueOnce([{ canManage: false }])
         expect(await (await fetch(base)).json()).toEqual({ canManage: false, items: [], assistants: [] })
         expect(contributions.listForActor).not.toHaveBeenCalled()
+        expect(queries.execute).not.toHaveBeenCalled()
         assistants.candidate.mockRejectedValueOnce(new ForbiddenException())
         expect(await (await fetch(base)).json()).toMatchObject({ assistants: [] })
+    })
+    const selectInstalledApp = () => {
+        queries.execute.mockResolvedValue([installed])
+        const project = {
+            ...installed.app.configuration.template.projectTypes[0],
+            canManage: true,
+            assistantIds: [assistantId]
+        }
+        access.listReadable.mockResolvedValue([project])
+        access.assertManage.mockResolvedValue(project)
+        return {
+            requestId: randomUUID(),
+            contributionKey: `agent-app:${installed.reference.bindingId}:${installed.reference.key}`,
+            templateRef: installed.app.configuration.binding.templateRef,
+            assistants: { assistant: assistantId },
+            parameters: {}
+        }
+    }
+    it('lists installed file applications through the existing project type filter', async () => {
+        const body = selectInstalledApp()
+        expect(await (await fetch(`${base}?protocol=3`)).json()).toMatchObject({
+            items: [
+                {
+                    contributionKey: body.contributionKey,
+                    configuration: {
+                        binding: { parameters: { agentProjectApp: installed.reference } }
+                    }
+                }
+            ]
+        })
+        expect(queries.execute).toHaveBeenCalledWith(new ListAgentProjectAppsQuery())
+        expect(commands.execute).not.toHaveBeenCalled()
+        access.listReadable.mockResolvedValue([
+            { applicationKey: 'other', projectTypeKey: 'production', canManage: true, assistantIds: [] }
+        ])
+        expect(await (await fetch(`${base}?protocol=3`)).json()).toMatchObject({ items: [] })
+    })
+    it('retains the selected package before saving without changing its imported configuration', async () => {
+        const body = selectInstalledApp()
+        commands.execute.mockImplementation(async () => {
+            expect(launch.configure).not.toHaveBeenCalled()
+        })
+        expect((await post(body)).status).toBe(200)
+        expect(commands.execute).toHaveBeenCalledWith(new RetainAgentProjectAppCommand(installed.reference))
+        expect(launch.configure.mock.calls[0][1].configuration.binding).toMatchObject({
+            parameters: { agentProjectApp: installed.reference },
+            executorBindings: { assistant: { selectionKey: assistantId } }
+        })
+        expect(installed.app.configuration.binding.parameters).not.toHaveProperty('agentProjectApp')
+    })
+    it('rechecks package availability on save and does not save when version retention fails', async () => {
+        const body = selectInstalledApp()
+        await fetch(`${base}?protocol=3`)
+        commands.execute.mockRejectedValueOnce(new ForbiddenException())
+        expect((await post(body)).status).toBe(403)
+        expect(launch.configure).not.toHaveBeenCalled()
+        queries.execute.mockResolvedValue([])
+        commands.execute.mockClear()
+        expect((await post(body)).status).toBe(400)
+        expect(commands.execute).not.toHaveBeenCalled()
+    })
+    it('rejects client injection of the package reference', async () => {
+        const body = selectInstalledApp()
+        expect((await post({ ...body, parameters: { agentProjectApp: installed.reference } })).status).toBe(400)
+        expect(commands.execute).not.toHaveBeenCalled()
+        expect(launch.configure).not.toHaveBeenCalled()
+    })
+    it('does not interpret a native contribution parameter as an Agent Plugin origin', async () => {
+        contributions.listForActor.mockReturnValue([
+            {
+                ...contribution,
+                configurations: [
+                    {
+                        ...configuration,
+                        binding: {
+                            ...configuration.binding,
+                            parameters: { ...configuration.binding.parameters, agentProjectApp: 'native-owned-value' }
+                        }
+                    }
+                ]
+            }
+        ])
+        expect((await post(input())).status).toBe(200)
+        expect(commands.execute).not.toHaveBeenCalled()
     })
     it('negotiates metadata explicitly and preserves the previous strict catalog response', async () => {
         const legacy = await (await fetch(base)).json()
