@@ -7,7 +7,7 @@ export function projectAppConflict(code: string) {
         message: t('server-ai:Error.AgentProjectContractConflict', {
             code,
             defaultValue:
-                'Project application validation failed ({{code}}). Inspect the current requirements and stage evidence before retrying.'
+                'Project application cannot continue ({{code}}). Check plugin availability, pipeline configuration and execution state.'
         })
     })
 }

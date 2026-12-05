@@ -610,6 +610,7 @@
         "SideChatCheckpointUnavailable": "暂时没有可用于旁路对话的已完成回复，请等待一次回复完整结束后重试。",
         "ProjectTypeInvalid": "项目类型定义或标识无效。",
         "ProjectTypeDuplicate": "项目类型重复声明。",
+        "AgentProjectContractConflict": "项目应用无法继续运行（{{code}}）。请检查插件可用性、流水线配置和执行状态。",
         "ProjectTypeUnavailable": "项目所属应用或类型当前不可用。",
         "ProjectTypeConflict": "项目所属应用或类型不匹配，不能自动改写。",
         "ProjectApplicationWorkflowRequired": "请通过所属应用的业务流程创建或管理此项目。",
