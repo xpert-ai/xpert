@@ -18,7 +18,8 @@ import type {
   ProjectPipelineResourceClaim,
   ProjectPipelineResourceReservation,
   ProjectPipelineRuntimeInput,
-  XpertProjectViewSelection
+  XpertProjectViewSelection,
+  ConversationResourceCard
 } from '@xpert-ai/contracts'
 import type { ProjectPipelineContext } from './capability'
 import type { AgentInvocationResult } from '../agent/runtime/types'
@@ -123,9 +124,14 @@ export interface ProjectPipelineAssistantContext extends ProjectPipelineOperatio
 export interface ProjectPipelineAssistantOperation {
   /** Bounded domain prompt/context only; no actor, Project, model or executor overrides. */
   prepare(context: ProjectPipelineAssistantContext): Promise<ProjectPipelineAssistantInput>
-  /** Called after native execution and delegated result delivery settle. Return null only when the
-   * assigned assistant definitively ended without the required outputs. Throw on an uncertain read. */
+  /** Read accepted domain outputs without starting or replaying work. Must be idempotent.
+   * Null means required acceptance is absent; uncertain reads must throw. */
   collect(context: ProjectPipelineAssistantContext): Promise<Record<string, ProjectPipelineEvidenceRef> | null>
+  /** Presentation of collected evidence; failure must not invalidate accepted work. */
+  resourceCards?(
+    context: ProjectPipelineAssistantContext,
+    outputs: Record<string, ProjectPipelineEvidenceRef>
+  ): Promise<ConversationResourceCard[]>
   /** Reconcile completed domain evidence for authorized recovery, without new execution or business approvals. */
   reconcile?(context: ProjectPipelineAssistantContext): Promise<Record<string, ProjectPipelineEvidenceRef> | null>
 }
