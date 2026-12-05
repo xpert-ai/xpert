@@ -136,7 +136,7 @@ export class ChatConversationController {
         @Query('organizationId') organizationId?: string
     ) {
         return this.organizationScopeService.run(organizationId, async () => {
-            const snapshot = unreadSnapshot(await this.service.getUnreadByXperts(body.xpertIds), [
+            const snapshot = unreadSnapshot(await this.service.getUnreadByXperts(body.xpertIds, false, true), [
                 RequestContext.currentTenantId(),
                 RequestContext.getOrganizationId(),
                 RequestContext.currentUserId()

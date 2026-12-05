@@ -19,6 +19,7 @@ import {
   XpertAPIService
 } from '../../@core'
 import { CloudSidebarAssistantsComponent, formatConversationUpdatedAt } from './cloud-sidebar-assistants.component'
+import type { IChatConversationUnreadXpertSummary } from '@xpert-ai/contracts'
 import {
   type AssistantXpertLike,
   filterAssistantXperts,
@@ -328,6 +329,59 @@ describe('CloudSidebarAssistantsComponent', () => {
     normalAssistantButton.click()
 
     expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'other-assistant', 'c'])
+  })
+
+  it('updates assistant and conversation spinners together for concurrent runs without unread messages', async () => {
+    const summaries = new BehaviorSubject<IChatConversationUnreadXpertSummary[]>([])
+    conversationService.watchUnreadByXperts.mockReturnValue(summaries)
+    conversationService.getSidebarConversations.mockReturnValue(
+      of({
+        items: ['first', 'second', 'idle'].map((id) => ({
+          id,
+          threadId: id,
+          xpertId: 'other-xpert',
+          title: id,
+          status: 'busy',
+          updatedAt: new Date()
+        })),
+        total: 3
+      })
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.componentRef.setInput('xpSidebarHoverPanel', true)
+    fixture.componentRef.setInput('embedded', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    fixture.nativeElement.querySelector('.cloud-sidebar-assistants__item').click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const summary: IChatConversationUnreadXpertSummary = {
+      xpertId: 'other-xpert',
+      unreadMessages: 0,
+      unreadConversations: 0,
+      hasActiveRuns: true,
+      latestConversationStatus: 'idle',
+      runningThreads: [
+        { threadId: 'first', title: null },
+        { threadId: 'second', title: null }
+      ]
+    }
+    summaries.next([summary])
+    fixture.detectChanges()
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement()
+    const assistant = fixture.nativeElement.querySelector('.cloud-sidebar-assistants__item')
+    expect(assistant.querySelector('[role="status"]')).not.toBeNull()
+    expect(overlay.querySelectorAll('[data-conversation-id] [role="status"]')).toHaveLength(2)
+    expect(overlay.querySelector('[data-conversation-id="idle"] [role="status"]')).toBeNull()
+    summaries.next([{ ...summary, runningThreads: [{ threadId: 'second', title: null }] }])
+    fixture.detectChanges()
+    expect(assistant.querySelector('[role="status"]')).not.toBeNull()
+    expect(overlay.querySelector('[data-conversation-id="first"] [role="status"]')).toBeNull()
+    summaries.next([{ ...summary, hasActiveRuns: false, runningThreads: [] }])
+    fixture.detectChanges()
+    expect(assistant.querySelector('[role="status"]')).toBeNull()
+    expect(overlay.querySelectorAll('[data-conversation-id] [role="status"]')).toHaveLength(0)
   })
 
   it('opens the latest unread history thread when an assistant has unread messages', async () => {

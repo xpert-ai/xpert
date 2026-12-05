@@ -66,6 +66,25 @@ describe('unread conditional synchronization HTTP', () => {
             unreadSnapshot(items, ['tenant', 'other', 'a']).version
         )
     })
+    it('includes running threads in the sidebar snapshot and changes revision when a run ends', async () => {
+        const running = {
+            xpertId: id,
+            unreadMessages: 0,
+            unreadConversations: 0,
+            hasActiveRuns: true,
+            runningThreads: [{ threadId: 'running-thread', title: 'Task' }]
+        }
+        service.getUnreadByXperts.mockResolvedValue([running])
+        const first = await post({ xpertIds: [id] })
+        expect(first.status).toBe(200)
+        expect(service.getUnreadByXperts).toHaveBeenLastCalledWith([id], false, true)
+        const snapshot = await first.json()
+        expect(snapshot.items).toEqual([running])
+        service.getUnreadByXperts.mockResolvedValue([{ ...running, hasActiveRuns: false, runningThreads: [] }])
+        const stopped = await post({ xpertIds: [id], version: snapshot.version })
+        expect(stopped.status).toBe(200)
+        expect((await stopped.json()).items[0].runningThreads).toEqual([])
+    })
     it.each([
         { xpertIds: ['invalid'] },
         { xpertIds: [id], version: 'invalid' },

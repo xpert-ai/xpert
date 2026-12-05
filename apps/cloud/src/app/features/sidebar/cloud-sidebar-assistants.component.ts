@@ -399,7 +399,7 @@ export class CloudSidebarAssistantsComponent {
           return of([])
         }
 
-        return this.#conversationService.watchUnreadByXperts(xpertIds)
+        return this.#conversationService.watchUnreadByXperts(xpertIds).pipe(startWith([]))
       })
     ),
     { initialValue: [] }
@@ -706,6 +706,23 @@ export class CloudSidebarAssistantsComponent {
 
   assistantLabel(xpert: IXpert) {
     return getAssistantLabel(xpert)
+  }
+
+  hasAssistantRunning(xpert: IXpert) {
+    const summary = this.conversationSummaryByXpertId().get(xpert.id)
+    return summary?.hasActiveRuns ?? ['busy', 'pausing'].includes(summary?.latestConversationStatus)
+  }
+
+  isAssistantConversationRunning(xpert: IXpert, conversation: IChatConversation) {
+    const summary = this.conversationSummaryByXpertId().get(xpert.id)
+    if (summary?.runningThreads) {
+      return summary.runningThreads.some((thread) => thread.threadId === conversation.threadId)
+    }
+    const status =
+      summary?.latestConversationThreadId === conversation.threadId
+        ? summary.latestConversationStatus
+        : conversation.status
+    return ['busy', 'pausing'].includes(status)
   }
 
   assistantName(xpert: IXpert) {

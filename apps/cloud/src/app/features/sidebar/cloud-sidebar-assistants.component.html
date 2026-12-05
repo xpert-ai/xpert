@@ -346,6 +346,21 @@
                       </span>
                       <span class="cloud-sidebar-assistants__description">{{ assistantDescription(xpert) }}</span>
                     </span>
+                    @if (hasAssistantRunning(xpert)) {
+                      <span
+                        class="mx-1 inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground"
+                        [class]="!embedded() && canEditAssistant(xpert) ? 'mr-8!' : ''"
+                        role="status"
+                        [attr.aria-label]="'XP.XProject.ConversationStatus.busy' | translate"
+                        [title]="'XP.XProject.ConversationStatus.busy' | translate"
+                      >
+                        <z-icon
+                          zType="loader-circle"
+                          class="animate-spin motion-reduce:animate-none"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    }
                   }
                 </div>
 
@@ -461,6 +476,16 @@
         aria-hidden="true"
       />
       <span class="min-w-0 flex-1 truncate" [title]="assistantLabel(xpert)">{{ assistantLabel(xpert) }}</span>
+      @if (hasAssistantRunning(xpert)) {
+        <span
+          role="status"
+          class="inline-flex shrink-0 text-muted-foreground"
+          [attr.aria-label]="'XP.XProject.ConversationStatus.busy' | translate"
+          [title]="'XP.XProject.ConversationStatus.busy' | translate"
+        >
+          <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        </span>
+      }
       @if (canFilterByAssistantBusinessArea(xpert)) {
         <button
           type="button"
@@ -591,6 +616,7 @@
                   [conversation]="conversation"
                   [route]="assistantConversationRoute(xpert, conversation)"
                   [active]="isAssistantConversationActive(xpert, conversation)"
+                  [running]="isAssistantConversationRunning(xpert, conversation)"
                   [compact]="true"
                   [preserveQueryParams]="true"
                 />
