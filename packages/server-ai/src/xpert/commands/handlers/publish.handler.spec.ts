@@ -11,6 +11,7 @@ import { I18nService } from 'nestjs-i18n'
 jest.mock('@xpert-ai/server-core', () => ({
     BusinessArea: class BusinessArea {},
     ...jest.requireActual('../../../../../server/src/business-area/access/assert-business-area-access.command'),
+    normalizePluginName: (value: string) => value,
     RequestContext: {
         currentUserId: jest.fn(),
         getLanguageCode: jest.fn().mockReturnValue('en')
@@ -54,6 +55,8 @@ import { XpertPublishHandler } from './publish.handler'
 import { assistantModelCandidates } from '../../assistant-model-selection.util'
 import { resolveEffectiveCopilotModel } from '../../../xpert-agent/effective-copilot-model'
 import { threadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
+import { XpertImportHandler } from './import.handler'
+import { XpertImportCommand } from '../import.command'
 
 describe('XpertPublishHandler', () => {
     it('wires the transactional publication provider through Nest', async () => {
@@ -340,6 +343,80 @@ describe('XpertPublishHandler', () => {
             )
             return createHandler({ agent, agents: [child], copilotModel: previousModel, draft })
         }
+
+        it('inherits later Assistant selections after import, publication and reopening', async () => {
+            const { handler, xpert, storedAgents } = createHandler()
+            const importService = {
+                validateName: jest.fn().mockResolvedValue(true),
+                create: jest.fn(async (entity: Partial<Xpert>) => {
+                    Object.assign(xpert, entity, { agent: { ...entity.agent, id: 'agent-1', updatedAt } })
+                    storedAgents.set(xpert.agent.id, { ...xpert.agent })
+                    return xpert
+                }),
+                saveDraft: jest.fn(async (_id: string, draft: TXpertTeamDraft) => {
+                    xpert.draft = draft
+                    return draft
+                })
+            }
+            const importer = new XpertImportHandler(
+                importService as never,
+                { t: jest.fn() } as never,
+                {
+                    execute: jest.fn().mockResolvedValue([
+                        {
+                            id: 'provider',
+                            providerWithModels: {
+                                models: [previousModel, assistantModel].map(({ model }) => ({
+                                    model,
+                                    model_type: AiModelTypeEnum.LLM,
+                                    features: []
+                                }))
+                            }
+                        }
+                    ])
+                } as never,
+                { getMiddlewareStrategies: jest.fn().mockReturnValue([]) } as never,
+                { execute: jest.fn() }
+            )
+            await importer.execute(
+                new XpertImportCommand({
+                    team: {
+                        name: 'Imported Assistant',
+                        type: XpertTypeEnum.Agent,
+                        agent: { key: 'Agent_primary' },
+                        copilotModel: previousModel
+                    },
+                    nodes: [
+                        {
+                            type: 'agent',
+                            key: 'Agent_primary',
+                            position: { x: 0, y: 0 },
+                            entity: { key: 'Agent_primary', copilotModel: null }
+                        }
+                    ],
+                    connections: []
+                })
+            )
+
+            expect(xpert.agent.copilotModel).toBeNull()
+            expect(resolveEffectiveCopilotModel(xpert, xpert.agent, {})).toEqual(previousModel)
+            xpert.draft.team.copilotModel = assistantModel
+            await handler.publish(xpert, '1', xpert.draft)
+
+            expect(storedAgents.get('agent-1')).toMatchObject({ copilotModel: null, copilotModelId: null })
+            expect(resolveEffectiveCopilotModel(xpert, storedAgents.get('agent-1'), {})).toEqual(assistantModel)
+
+            xpert.agent = storedAgents.get('agent-1')
+            const reopened: TXpertTeamDraft = JSON.parse(
+                JSON.stringify({
+                    ...xpert.graph,
+                    team: { ...xpert, copilotModel: previousModel }
+                })
+            )
+            await handler.publish(xpert, '1', reopened)
+            expect(resolveEffectiveCopilotModel(xpert, storedAgents.get('agent-1'), {})).toEqual(previousModel)
+            expect(storedAgents.get('agent-1')).toMatchObject({ copilotModel: null, copilotModelId: null })
+        })
 
         it.each([undefined, null])(
             'clears inherited primary and child bindings after JSON serialization (%s)',
