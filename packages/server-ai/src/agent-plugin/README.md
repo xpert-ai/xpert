@@ -18,6 +18,7 @@ and their tests in the feature that owns them:
 | `templates/`     | Assistant template discovery, installation and execution authorization                        |
 | `defaults/`      | Default package import jobs and progress                                                      |
 | `maintenance/`   | Updates, repair, reference tracking and conservative cleanup                                  |
+| `projects/`      | Declarative Project applications, runtime binding and stage evidence                          |
 | `migrations/`    | Database upgrades                                                                             |
 
 These are feature boundaries within the existing `AgentPluginModule`, not new
@@ -25,6 +26,13 @@ processes or independent Nest containers. Provider identity, registrations and
 exports remain in the owning module; directory moves do not require circular
 module imports. Connector query consumers use `connectors/queries/index`, and
 the module registers its `QueryHandlers` array exactly once.
+
+`projects/` uses the existing Pipeline runtime and registration contracts.
+`AgentProjectPipelineContribution` declares the shared adapter metadata; its
+empty `configurations` list supplies no application-specific Pipeline. Installed
+package files supply those configurations. Stage adapters execute against current
+Project files and reuse Run, Operation and task acceptance records. Packages
+share this host support without registering their own NestJS providers.
 
 ## Installation scope
 

@@ -8,6 +8,12 @@ Agent Plugins can also distribute Assistant Templates through `extensions.xperta
 
 Non-assistant-role packages can also expose templates as [task sub-agents](./TEMPLATE-SUBAGENTS.md), selected as a package and launched only when the parent Agent delegates work.
 
+## Project applications
+
+Agent Plugins can declare Project Types and file-based Pipeline applications through `extensions.xpertai`. The host provides shared stage execution support; importing a package does not load its own NestJS module. Install the Assistant, configure the Project Pipeline and pass business input through `context`. Agents use current Project files, and `present_files` can display available outputs before review.
+
+See [Exchange requirements and deliverables through files](../en/guides/agent-plugin-project-inputs.mdx) ([中文](../zh-Hans/guides/agent-plugin-project-inputs.mdx)) for startup, requirement changes and delivery.
+
 ## Administrator workflow
 
 1. Open **Plugins → Agent Plugins** as an administrator in the installation’s tenant or organization.
@@ -129,9 +135,9 @@ Specification: [Agent Plugins 1.0.0](https://github.com/agentplugins/agent-plugi
 
 ## Agent Plugin and Connector authorization
 
-The host uses `extensions.xpertai` as its current short namespace. Importing older
-packages with `extensions["cn.xpertai"]` remains supported. When both keys exist,
-`xpertai` takes precedence and must pass validation; their contents are not merged.
+The host reads only `extensions.xpertai`. Other extension namespaces remain opaque
+and do not register Xpert capabilities. Update package manifests before importing
+them into the upgraded host.
 
 Standard packages declare dependencies by MCP server key through `extensions["xpertai"].connectors`:
 

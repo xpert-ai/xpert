@@ -5,6 +5,8 @@ description: 'Pass a requirements file path and let the Agent read, revise and d
 
 A file-based Project application uses ordinary Markdown or text for requirements. Describe the goal, audience, references, constraints and expected deliverables. Put material file paths and reference URLs in the document. No input JSON Schema, mandatory field table, hash or separate material registration is required.
 
+The Agent Plugin package declares its Project Type, Pipeline, Assistant template and Skills through files. A host with Agent Plugin Project support supplies the shared execution capabilities. Each application can then be imported without adding a Native Module to the server; its Assistant and execution runtime still need configuration before use.
+
 ## Start from a Project file
 
 Install the application's Assistant and configure its Pipeline first. Ask the Assistant to use an existing file, or describe the request and let it save one with the normal Project file tools. Missing user decisions are collected through the Assistant's question capability. `present_files` displays the saved requirements card.
@@ -33,10 +35,12 @@ This flow does not guarantee one frozen requirement version across all stages. A
 
 ## Deliver and review ordinary files
 
-A stage declares output filenames, such as `research.md`, `storyboard.md` or `video.mp4`. The executor receives their paths through `context.outputFiles` and exports them through normal Project task delivery. Technical tools may emit JSON reports, but the platform does not interpret their business content.
+A stage declares output filenames, such as `research.md`, `storyboard.md` or `video.mp4`. The stage task includes the business context, instructions and Project-relative file paths. Stages share the current files under `.agent-project/runs/<runId>/`, with an output directory for each stage; retries reuse those paths. The Agent reads and writes through existing file tools and exports outputs through normal Project task delivery. Instructions and references in the Skill directory use the existing Skill sync. No per-stage Skill copies, upstream Artifact copies or `context.json` are created. Technical tools may emit JSON reports, but the platform does not interpret their business content.
 
-Independent review compares the actual candidate with the current requirements and records readable findings. The Assistant uses the existing task decision to accept, reject or request rework. A report describing a failed candidate does not establish stage success.
+Independent execution review is optional and defaults to off (`requireExecutionReview: false`). A stage can explicitly require it. When enabled, review compares the actual candidate with the current requirements and records readable findings. The Assistant uses the existing task decision to accept, reject or request rework. A report describing a failed candidate does not establish stage success.
 
 The platform associates formally accepted Artifact versions with the stage and checks scope, task identity, active execution, required files and delivery integrity. These checks protect accepted results; they do not lock editable requirements or working files. No extra business payload, verdict field or executor-authored result manifest is required.
 
-The delivery declaration selects `primaryFile`, optional `posterFile` and `downloadFiles`. Resource cards open/download the accepted versions. Presentation retries reuse acceptance evidence without repeating production. Host deployment, plugin installation and real video acceptance are separate verification steps.
+The Pipeline run stores the shared input context. Existing operation records identify stage executions and retain result references; task acceptance records and Artifact versions supply the evidence. No separate Agent Plugin stage table is needed.
+
+Once the requested files are available, the Assistant calls the existing `present_files` tool with their Project-relative paths. These file cards can be opened and downloaded before review or acceptance. The Assistant describes any pending review in its reply; file presentation does not change the task decision or advance the Pipeline. No dedicated delivery declaration, service or View is needed. Presentation retries reuse the existing files without repeating production. Host deployment, plugin installation and real video acceptance are separate verification steps.

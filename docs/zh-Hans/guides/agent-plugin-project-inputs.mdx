@@ -5,6 +5,8 @@ description: '传入需求文件路径，由 Agent 读取、处理变化，并�
 
 文件式 Project 应用使用普通 Markdown 或文本记录需求，包括目标、受众、参考资料、约束和交付物。素材路径和参考链接写在正文中即可，无需输入 JSON Schema、固定字段表、哈希或单独登记素材。
 
+Agent Plugin 包通过文件声明 Project Type、Pipeline、Assistant 模板和 Skills。支持 Agent Plugin Project 的宿主提供公共执行能力；各应用导入时无需向服务端增加 Native Module，使用前仍需配置 Assistant 和执行运行时。
+
 ## 从项目文件启动
 
 先安装应用的 Assistant，并在项目中配置 Pipeline。可以让 Assistant 使用已有文件，也可以在对话中描述需求，由它通过常规项目文件工具保存。缺少用户决策时，使用 Assistant 的“向用户提问”能力。`present_files` 用于展示保存后的需求文件卡片。
@@ -33,10 +35,12 @@ Assistant 通过通用业务 `context` 启动：
 
 ## 交付与评审普通文件
 
-阶段声明输出文件名，例如 `research.md`、`storyboard.md` 或 `video.mp4`。执行者通过 `context.outputFiles` 获取路径，使用常规项目任务交付导出文件。技术工具可以生成 JSON 报告，平台不解析其中的业务内容。
+阶段声明输出文件名，例如 `research.md`、`storyboard.md` 或 `video.mp4`。阶段任务直接提供业务 context、说明和项目相对路径。各阶段共享 `.agent-project/runs/<runId>/` 下的当前文件，各有输出目录，重试复用原路径。Agent 使用已有文件工具读写，并通过常规项目任务交付导出文件。Skill 目录中的阶段说明和参考资料复用已有技能同步，不再逐阶段复制 Skill、上游 Artifact 或生成 `context.json`。技术工具可以生成 JSON 报告，平台不解析其中的业务内容。
 
-独立评审对照当前需求检查实际候选成果，记录可阅读的结论。Assistant 使用已有任务决策执行接受、拒绝或返工。写出一份描述失败的报告，不代表阶段验收成功。
+独立执行评审是可选项，默认关闭（`requireExecutionReview: false`），阶段可以显式要求。启用后，评审对照当前需求检查实际候选成果，记录可阅读的结论。Assistant 使用已有任务决策执行接受、拒绝或返工。写出一份描述失败的报告，不代表阶段验收成功。
 
 平台将正式验收的 Artifact 版本关联到阶段，检查作用域、任务身份、当前执行、交付文件和产物完整性。这些检查保护已验收成果，不锁定需求文档和工作文件。无需额外的业务 payload、verdict 字段或由执行者编写的结果清单协议。
 
-交付声明选择 `primaryFile`、可选的 `posterFile` 和 `downloadFiles`，资源卡片打开或下载正式验收的版本。展示失败后可复用验收记录重试，不必重新制作。宿主部署、插件安装和真实视频验收需分别验证。
+运行上下文保存在 Pipeline Run 中；各阶段复用已有 Operation 执行记录及结果引用，证据从任务验收记录和 Artifact 版本读取，无需单独的 Agent Plugin 阶段表。
+
+文件生成后，Assistant 使用已有 `present_files`，传入项目相对路径即可展示可打开、下载的文件卡片，不必等待评审或验收。尚未评审时在回复中说明；展示文件不改变任务决策，也不推进流水线。无需独立的交付声明、服务或 View。展示失败后可复用现有文件重试，不必重新制作。宿主部署、插件安装和真实视频验收需分别验证。
