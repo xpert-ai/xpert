@@ -1,3 +1,4 @@
+export * from './ensure-project-pipeline-task.command'
 export * from './export.command'
 export * from './ensure-project.command'
 export * from './ensure-project-member.command'
