@@ -505,12 +505,18 @@ export class ClientToolMiddleware implements IAgentMiddlewareStrategy {
                 }
 
                 const runtimeConfig = readRuntimeTracing(request.runtime)
+                // Client tools bypass tool.invoke(); preserve its tool-owned tracing metadata explicitly.
+                const metadata = {
+                    ...runtimeConfig.metadata,
+                    ...readMetadata(Reflect.get(request.tool, 'metadata')),
+                    tool_call_id: request.toolCall.id
+                }
                 const callbackManager = CallbackManager.configure(
                     runtimeConfig.callbacks,
                     undefined,
                     runtimeConfig.tags,
                     undefined,
-                    runtimeConfig.metadata,
+                    metadata,
                     undefined
                 )
                 const serializedTool = serializeToolForCallbacks(request.tool, request.toolCall.name)
@@ -526,7 +532,7 @@ export class ClientToolMiddleware implements IAgentMiddlewareStrategy {
                 if (shouldEmitToolMessages) {
                     await dispatchClientToolStepEvent({
                         toolCall: request.toolCall,
-                        runtimeMetadata: runtimeConfig.metadata,
+                        runtimeMetadata: metadata,
                         displayConfig,
                         status: 'running',
                         createdAt
@@ -558,11 +564,12 @@ export class ClientToolMiddleware implements IAgentMiddlewareStrategy {
                     // reuses an unsettled tool-call ID and is rejected as duplicate work.
                     runManager = await callbackManager?.handleToolStart(
                         serializedTool,
-                        JSON.stringify(request.toolCall),
+                        JSON.stringify(request.toolCall.args),
                         request.toolCall.id,
                         undefined,
                         runtimeConfig.tags,
-                        runtimeConfig.metadata
+                        metadata,
+                        request.toolCall.name
                     )
                     const toolMessage = toToolMessage(message, request.toolCall)
                     const preparedToolMessage = options.transformToolMessage
@@ -572,7 +579,7 @@ export class ClientToolMiddleware implements IAgentMiddlewareStrategy {
                     if (shouldEmitToolMessages) {
                         await dispatchClientToolStepEvent({
                             toolCall: request.toolCall,
-                            runtimeMetadata: runtimeConfig.metadata,
+                            runtimeMetadata: metadata,
                             displayConfig,
                             status: mapClientToolStatus(message.status ?? preparedToolMessage.status),
                             createdAt,
@@ -591,7 +598,7 @@ export class ClientToolMiddleware implements IAgentMiddlewareStrategy {
                     if (shouldEmitToolMessages) {
                         await dispatchClientToolStepEvent({
                             toolCall: request.toolCall,
-                            runtimeMetadata: runtimeConfig.metadata,
+                            runtimeMetadata: metadata,
                             displayConfig,
                             status: 'fail',
                             createdAt,

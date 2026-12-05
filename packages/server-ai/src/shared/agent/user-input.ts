@@ -10,6 +10,7 @@ import {
     type RequestUserInputResult
 } from '@xpert-ai/chatkit-types'
 import type { AgentMiddleware, IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
+import type { ToolDisplayDeclaration } from '@xpert-ai/contracts'
 import type {
     ClientToolMiddleware,
     ClientToolMessageResolver,
@@ -90,6 +91,16 @@ export async function createUserInputMiddleware(
         resolveClientToolMessage: resolveUserInputMessage
     }
     const middleware = await clientTools.createMiddleware(config, context)
+    const title = { en_US: 'Ask for user input', zh_Hans: '向用户提问' }
+    const display: ToolDisplayDeclaration = {
+        tool: REQUEST_USER_INPUT_TOOL_NAME,
+        title: (input) => (isRequestUserInputForm(input) ? input.title : title)
+    }
+    for (const tool of middleware.tools ?? []) {
+        if (tool.name === REQUEST_USER_INPUT_TOOL_NAME) {
+            tool.metadata = { ...tool.metadata, toolName: title, toolDisplay: display }
+        }
+    }
     const wrapToolCall = middleware.wrapToolCall
     return {
         ...middleware,

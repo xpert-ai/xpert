@@ -25,7 +25,7 @@ export class RequestUserInputMiddleware implements IAgentMiddlewareStrategy {
         builtin: true,
         icon: {
             type: 'svg',
-            value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></svg>'
+            value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/><path d="M10 8a2 2 0 0 1 4 0c0 1.5-2 1.5-2 3m0 3h.01"/></svg>'
         },
         configSchema: { type: 'object', properties: {}, additionalProperties: false }
     }
