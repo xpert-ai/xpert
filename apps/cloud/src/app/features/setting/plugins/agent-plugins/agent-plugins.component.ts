@@ -15,13 +15,21 @@ import {
   type DefaultAgentPluginsImportResult,
   type DefaultAgentPluginsImportProgress
 } from '@xpert-ai/contracts'
-import { A11yModule } from '@angular/cdk/a11y'
-import { BreakpointObserver } from '@angular/cdk/layout'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { CommonModule } from '@angular/common'
 import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
 import { CdkMenuModule } from '@angular/cdk/menu'
-import { Component, computed, DestroyRef, effect, inject, signal, TemplateRef, untracked } from '@angular/core'
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  TemplateRef,
+  untracked,
+  viewChild
+} from '@angular/core'
 import { HttpClient, HttpErrorResponse } from '@angular/common/http'
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
@@ -57,7 +65,6 @@ interface ResourceOptions {
   imports: [
     CommonModule,
     RouterLink,
-    A11yModule,
     DialogModule,
     CdkMenuModule,
     ReactiveFormsModule,
@@ -88,17 +95,13 @@ export class AgentPluginsComponent {
   private readonly dialog = inject(Dialog)
   private readonly endpoint = `${API_PREFIX}/agent-plugins`
   private importDialog?: DialogRef
+  private detailsDialog?: DialogRef
+  private readonly detailsTemplate = viewChild.required<TemplateRef<unknown>>('detailsTemplate')
   private generation = 0
   private refreshSequence = 0
   private defaultSequence = 0
   private defaultPollTimer?: ReturnType<typeof setTimeout>
   private wakeDefaultPoll?: () => void
-  readonly compact = toSignal(
-    inject(BreakpointObserver)
-      .observe('(max-width: 1023.98px)')
-      .pipe(map((state) => state.matches)),
-    { initialValue: false }
-  )
   private updateSequence = 0
   private updateTimer?: ReturnType<typeof setTimeout>
   private wakeUpdate?: () => void
@@ -193,10 +196,17 @@ export class AgentPluginsComponent {
 
   constructor() {
     effect(() => this.search.set(this.routeSearch() || ''))
+    effect(() => {
+      const disableClose = this.busy() || this.updating()
+      if (this.detailsDialog) this.detailsDialog.disableClose = disableClose
+    })
 
     inject(DestroyRef).onDestroy(() => {
+      this.generation++
       this.stopDefaultPolling()
       this.stopUpdatePolling()
+      this.importDialog?.close()
+      this.closeDetails()
     })
     effect(() => {
       this.scope()
@@ -424,6 +434,7 @@ export class AgentPluginsComponent {
     this.status.set('all')
     this.page.set(0)
     this.importDialog?.close()
+    this.showDetails()
     this.git.reset({ url: '', ref: '', subdirectory: '.' })
   }
 
@@ -564,8 +575,33 @@ export class AgentPluginsComponent {
     this.detailTab.set(tab)
     this.cleanupPreview.set(null)
     this.loadBinding(group.currentBindings.find((item) => item.enabled) ?? group.currentBindings[0])
+    this.showDetails()
+  }
+  private showDetails() {
+    if (this.detailsDialog) return
+    const ref = this.dialog.open(this.detailsTemplate(), {
+      ariaLabelledBy: 'agent-plugin-details-title',
+      maxWidth: 'calc(100vw - 32px)',
+      backdropClass: 'backdrop-blur-xs-black',
+      panelClass: 'xp-overlay-pane-dialog',
+      disableClose: this.busy() || this.updating(),
+      autoFocus: 'dialog'
+    })
+    this.detailsDialog = ref
+    ref.closed.subscribe(() => {
+      if (this.detailsDialog === ref) {
+        this.detailsDialog = undefined
+        this.resetDetails()
+      }
+    })
   }
   closeDetails() {
+    const ref = this.detailsDialog
+    this.detailsDialog = undefined
+    ref?.close()
+    this.resetDetails()
+  }
+  private resetDetails() {
     this.selectedName.set('')
     this.cleanupPreview.set(null)
     this.selectedPackageId.set('')

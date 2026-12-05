@@ -1,4 +1,6 @@
 import { of } from 'rxjs'
+import { Dialog } from '@angular/cdk/dialog'
+import { OverlayContainer } from '@angular/cdk/overlay'
 import { signal } from '@angular/core'
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { provideHttpClient } from '@angular/common/http'
@@ -56,6 +58,7 @@ describe('AgentPluginsComponent installation configuration', () => {
   let fixture: ComponentFixture<AgentPluginsComponent>
   let component: AgentPluginsComponent
   let http: HttpTestingController
+  const dialogElement = () => TestBed.inject(OverlayContainer).getContainerElement()
   const options = {
     workspaces: [
       { id: 'workspace', name: 'Workspace' },
@@ -125,6 +128,9 @@ describe('AgentPluginsComponent installation configuration', () => {
   })
 
   it('opens an imported plugin while the import request is still busy', async () => {
+    fixture.nativeElement.querySelector('header button').click()
+    fixture.detectChanges()
+    expect(dialogElement().querySelector('#agent-plugin-import-title')).not.toBeNull()
     component.git.setValue({ url: 'https://github.com/team/plugin', ref: 'v2.0.0', subdirectory: '.' })
     const pending = component.importGit()
     http.expectOne((request) => request.url.endsWith('/agent-plugins/git')).flush(newPackage)
@@ -135,8 +141,37 @@ describe('AgentPluginsComponent installation configuration', () => {
     expect(component.selectedPackageId()).toBe('new')
     expect(component.detailTab()).toBe('overview')
     expect(component.replacesBindingId()).toBe('binding')
+    fixture.detectChanges()
+    expect(dialogElement().querySelector('[role="dialog"]')).not.toBeNull()
+    expect(dialogElement().querySelector('#agent-plugin-import-title')).toBeNull()
+    expect(TestBed.inject(Dialog).openDialogs).toHaveLength(1)
+    expect(TestBed.inject(Dialog).openDialogs[0].disableClose).toBe(true)
     flushCatalog()
     await pending
+    fixture.detectChanges()
+    expect(TestBed.inject(Dialog).openDialogs[0].disableClose).toBe(false)
+  })
+
+  it('opens the imported ZIP in the details dialog without publishing it', async () => {
+    fixture.nativeElement.querySelector('header button').click()
+    fixture.detectChanges()
+    const input = dialogElement().querySelector('input[type="file"]')
+    if (!(input instanceof HTMLInputElement)) throw new Error('ZIP input not rendered')
+    const file = new File(['archive'], 'plugin.zip', { type: 'application/zip' })
+    Object.defineProperty(input, 'files', { value: [file] })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    const request = http.expectOne((request) => request.url.endsWith('/agent-plugins/zip'))
+    expect(request.request.body.get('file')).toBe(file)
+    request.flush(newPackage)
+    await settle()
+    flushCatalog()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(TestBed.inject(Dialog).openDialogs).toHaveLength(1)
+    expect(dialogElement().querySelector('#agent-plugin-details-title')).not.toBeNull()
+    expect(dialogElement().querySelector('#agent-plugin-import-title')).toBeNull()
+    expect(component.selectedPackageId()).toBe('new')
+    http.expectNone((request) => request.url.endsWith('/bindings') && request.method === 'POST')
   })
 
   it('starts an independent configuration only when explicitly requested', () => {
@@ -145,19 +180,92 @@ describe('AgentPluginsComponent installation configuration', () => {
     expect(component.replacesBindingId()).toBe('')
     expect(component.selectedPackageId()).toBe('new')
   })
+  it('opens one modal and clears selection when it is dismissed', () => {
+    component.openGroup(component.groups()[0])
+    component.openGroup(component.groups()[0], 'history')
+    fixture.detectChanges()
+    const dialogs = TestBed.inject(Dialog).openDialogs
+    expect(dialogs).toHaveLength(1)
+    expect(dialogElement().querySelector('[aria-labelledby="agent-plugin-details-title"]')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('aside')).toBeNull()
+    dialogs[0].close()
+    expect(component.selectedName()).toBe('')
+    expect(component.selectedPackageId()).toBe('')
+    component.openGroup(component.groups()[0])
+    expect(TestBed.inject(Dialog).openDialogs).toHaveLength(1)
+  })
+  it.each(['escape', 'backdrop', 'close button'])('dismisses details with %s', (action) => {
+    component.openGroup(component.groups()[0])
+    fixture.detectChanges()
+    if (action === 'escape') {
+      dialogElement()
+        .querySelector('[role="dialog"]')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }))
+    } else {
+      dialogElement()
+        .querySelector(action === 'backdrop' ? '.cdk-overlay-backdrop' : '[xpDialogCloseButton]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    }
+    expect(TestBed.inject(Dialog).openDialogs).toHaveLength(0)
+    expect(component.selectedName()).toBe('')
+    expect(component.selectedPackageId()).toBe('')
+  })
+  it('keeps details open while saving and shows save errors inside the dialog', async () => {
+    component.openGroup(component.groups()[0])
+    const pending = component.saveConfiguration()
+    fixture.detectChanges()
+    const dialogs = TestBed.inject(Dialog).openDialogs
+    expect(dialogs[0].disableClose).toBe(true)
+    expect(dialogElement().querySelector('[xpDialogCloseButton]')?.hasAttribute('disabled')).toBe(true)
+    dialogElement()
+      .querySelector('.cdk-overlay-backdrop')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    dialogElement()
+      .querySelector('[role="dialog"]')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }))
+    expect(dialogs).toHaveLength(1)
+    http
+      .expectOne((request) => request.url.endsWith('/bindings'))
+      .flush('Unavailable', { status: 503, statusText: 'Service Unavailable' })
+    await pending
+    fixture.detectChanges()
+    expect(dialogs[0].disableClose).toBe(false)
+    expect(dialogElement().querySelector('[role="alert"]')?.textContent).toContain(component.error())
+    dialogElement()
+      .querySelector('[xpDialogCloseButton]')
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(dialogs).toHaveLength(0)
+  })
+  it('closes details on destruction and ignores a later import response', async () => {
+    component.openGroup(component.groups()[0])
+    component.git.setValue({ url: 'https://github.com/team/plugin', ref: 'v2.0.0', subdirectory: '.' })
+    const pending = component.importGit()
+    const request = http.expectOne((request) => request.url.endsWith('/agent-plugins/git'))
+    const dialogs = TestBed.inject(Dialog).openDialogs
+    fixture.destroy()
+    expect(dialogs).toHaveLength(0)
+    request.flush(newPackage)
+    await pending
+    expect(dialogs).toHaveLength(0)
+    expect(component.selectedName()).toBe('')
+    http.expectNone((request) => request.url.endsWith('/agent-plugins'))
+  })
   it('does not render workspace publication or addition controls', () => {
     component.openGroup(component.groups()[0])
     fixture.detectChanges()
-    expect(fixture.nativeElement.querySelector('input[type="checkbox"]')).toBeNull()
-    expect(fixture.nativeElement.textContent).not.toContain('XP.AgentPlugins.SelectWorkspaces')
-    expect(fixture.nativeElement.textContent).toContain('XP.AgentPlugins.SaveConfiguration')
+    expect(dialogElement().querySelector('input[type="checkbox"]')).toBeNull()
+    expect(dialogElement().textContent).not.toContain('XP.AgentPlugins.SelectWorkspaces')
+    expect(dialogElement().textContent).toContain('XP.AgentPlugins.SaveConfiguration')
   })
   it('ignores an earlier scope response when the active organization changes', async () => {
+    component.openGroup(component.groups()[0])
+    expect(TestBed.inject(Dialog).openDialogs).toHaveLength(1)
     const pending = component.refresh()
     const staleData = http.expectOne((request) => request.url.endsWith('/agent-plugins'))
     const staleOptions = http.expectOne((request) => request.url.endsWith('/agent-plugins/options'))
     mockScope.set({ level: 'organization', organizationId: 'organization-two' })
     fixture.detectChanges()
+    expect(TestBed.inject(Dialog).openDialogs).toHaveLength(0)
     http.expectOne((request) => request.url.endsWith('/agent-plugins')).flush({ packages: [], bindings: [] })
     http.expectOne((request) => request.url.endsWith('/agent-plugins/options')).flush({ workspaces: [], experts: [] })
     http
@@ -341,7 +449,7 @@ describe('AgentPluginsComponent installation configuration', () => {
     await preview
     http.expectNone((request) => request.method === 'POST')
     fixture.detectChanges()
-    expect(fixture.nativeElement.textContent).toContain('XP.AgentPlugins.Cleanup_configured')
+    expect(dialogElement().textContent).toContain('XP.AgentPlugins.Cleanup_configured')
     const pending = component.cleanupOldVersions()
     const request = http.expectOne((request) => request.url.endsWith('/packages/new/cleanup'))
     expect(request.request.body).toEqual({ packageIds: ['unused'] })
@@ -408,7 +516,7 @@ describe('AgentPluginsComponent installation configuration', () => {
     component.packages.set([{ ...oldPackage, source: { kind: 'zip' } }])
     component.openGroup(component.groups()[0])
     fixture.detectChanges()
-    expect(fixture.nativeElement.textContent).toContain('XP.AgentPlugins.ZipUpdateHint')
-    expect(fixture.nativeElement.textContent).not.toContain('XP.AgentPlugins.UpdateLatest')
+    expect(dialogElement().textContent).toContain('XP.AgentPlugins.ZipUpdateHint')
+    expect(dialogElement().textContent).not.toContain('XP.AgentPlugins.UpdateLatest')
   })
 })
