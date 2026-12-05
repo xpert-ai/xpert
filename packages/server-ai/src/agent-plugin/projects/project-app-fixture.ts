@@ -80,8 +80,7 @@ export async function writeProjectAppFixture(root: string) {
                 instructions: 'skills/example/review.md',
                 files: ['review.md']
             }
-        },
-        delivery: { title: 'Delivery', candidateStage: 'produce', reviewStage: 'review', primaryFile: 'video.mp4' }
+        }
     }
     await put('app/project.json', app)
     await put('app/pipeline.json', pipeline)

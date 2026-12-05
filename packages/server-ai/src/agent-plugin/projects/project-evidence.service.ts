@@ -3,11 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { CommandBus } from '@nestjs/cqrs'
 import { ArtifactsService } from '../../artifacts/artifacts.service'
 import { ReadProjectTaskAcceptanceCommand } from '../../xpert-project/commands/index'
-import {
-    type ProjectTaskAcceptanceReceipt,
-    type ProjectPipelineContext,
-    type ProjectPipelineOperationContext
-} from '@xpert-ai/plugin-sdk'
+import { type ProjectTaskAcceptanceReceipt, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import { AGENT_PROJECT_ADAPTERS as refs, type ProjectPipelineEvidenceRef } from '@xpert-ai/contracts'
 import { AgentProjectRuntime, projectAppConflict } from './project-runtime.service'
 import { projectStageEvidenceSchema, type ProjectStageEvidence } from './project-evidence.schema'
@@ -42,28 +38,12 @@ export class AgentProjectEvidence {
             throw projectAppConflict('EVIDENCE_IDENTITY_MISMATCH')
         return evidence
     }
-    async previous(c: ProjectPipelineOperationContext, mode: 'read' | 'edit' = 'edit') {
-        const input = c.inputs.previous
-        if (input?.kind !== 'evidence') throw projectAppConflict('PREVIOUS_EVIDENCE_REQUIRED')
-        const value = await this.read(c, input.value, mode)
-        if (
-            value.work.roundId !== c.work.roundId ||
-            value.work.generation !== c.work.generation ||
-            value.work.inputDigest !== c.work.inputDigest
-        )
-            throw projectAppConflict('EVIDENCE_STALE')
-        return value
-    }
-    async load(
-        c: ProjectPipelineContext,
-        ref: { artifactId: string; versionId: string },
-        purpose: 'view' | 'copy' = 'copy'
-    ) {
+    private async load(c: ProjectPipelineContext, ref: { artifactId: string; versionId: string }) {
         const result = await this.artifacts.readArtifactVersion(
             {
                 artifactId: ref.artifactId,
                 artifactVersionId: ref.versionId,
-                purpose
+                purpose: 'copy'
             },
             { tenantId: c.actor.tenantId, organizationId: c.actor.organizationId, userId: c.actor.userId }
         )

@@ -47,12 +47,22 @@ describe('file-only Project application import', () => {
         await put('app/project.json', app)
         await expect(parseProjectApp(root, 'app/project.json')).rejects.toThrow('escapes plugin root')
     })
-    it('rejects missing or ambiguous delivery filenames', async () => {
-        const { put, app } = await writeProjectAppFixture(root)
-        await put('app/project.json', { ...app, delivery: { ...app.delivery, primaryFile: 'missing.mp4' } })
-        await expect(parseProjectApp(root, 'app/project.json')).rejects.toThrow('PROJECT_APP_DELIVERY_FILE_UNDECLARED')
-        await put('app/project.json', { ...app, delivery: { ...app.delivery, downloadFiles: ['absent.md'] } })
-        await expect(parseProjectApp(root, 'app/project.json')).rejects.toThrow('PROJECT_APP_DELIVERY_FILE_AMBIGUOUS')
+    it('accepts a single work stage without a dedicated review stage or delivery declaration', async () => {
+        const { put, app, pipeline } = await writeProjectAppFixture(root)
+        await put('app/project.json', { ...app, stages: { produce: app.stages.produce } })
+        await put('app/pipeline.json', {
+            ...pipeline,
+            template: {
+                ...pipeline.template,
+                stages: pipeline.template.stages.filter((stage) => stage.key === 'produce'),
+                nodes: [pipeline.template.nodes[0], { ...pipeline.template.nodes[2], stageKey: 'produce' }],
+                edges: [{ from: 'produce', to: 'accepted' }]
+            }
+        })
+        const parsed = await parseProjectApp(root, 'app/project.json')
+        expect(Object.keys(parsed.declaration.stages)).toEqual(['produce'])
+        expect(parsed.declaration.stages.produce.requireExecutionReview).toBe(false)
+        expect(parsed.declaration).not.toHaveProperty('delivery')
     })
     it.each([{ files: ['../escape.mp4'] }, { files: ['nested/file.mp4'] }, { files: ['video.mp4', 'video.mp4'] }])(
         'rejects unsafe or duplicate output names %p',

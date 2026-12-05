@@ -69,11 +69,8 @@ export async function parseProjectApp(root: string, path: string): Promise<Agent
         if (!node || visited.has(node.key)) throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
         visited.add(node.key)
         if (node.kind === 'terminal') {
-            if (
-                previousKey !== declaration.delivery.reviewStage ||
-                template.edges.some((edge) => edge.from === node.key)
-            )
-                throw new Error('PROJECT_APP_DELIVERY_TERMINAL_REQUIRED')
+            if (template.edges.some((edge) => edge.from === node.key))
+                throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
             break
         }
         if (node.kind !== 'work' || node.inputBindings?.requirement?.from !== 'subject')
@@ -91,20 +88,6 @@ export async function parseProjectApp(root: string, path: string): Promise<Agent
         currentKey = edges[0].to
     }
     if (visited.size !== template.nodes.length) throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
-    const reviewNode = nodes.find((node) => node.key === declaration.delivery.reviewStage)
-    const candidate = reviewNode?.inputBindings?.previous
-    if (candidate?.from !== 'node_output' || candidate.nodeKey !== declaration.delivery.candidateStage)
-        throw new Error('PROJECT_APP_DELIVERY_PREDECESSOR_REQUIRED')
-    const delivery = declaration.delivery
-    const produced = declaration.stages[delivery.candidateStage].files
-    const reviewed = declaration.stages[delivery.reviewStage].files
-    if (!produced.includes(delivery.primaryFile) || (delivery.posterFile && !produced.includes(delivery.posterFile)))
-        throw new Error('PROJECT_APP_DELIVERY_FILE_UNDECLARED')
-    if (
-        new Set(delivery.downloadFiles).size !== delivery.downloadFiles.length ||
-        delivery.downloadFiles.some((name) => [...produced, ...reviewed].filter((file) => file === name).length !== 1)
-    )
-        throw new Error('PROJECT_APP_DELIVERY_FILE_AMBIGUOUS')
     const document = agentProjectDocumentSchema.parse(await read(declaration.document))
     if (document.template) await readProjectPackageFile(root, document.template)
     for (const stage of Object.values(declaration.stages)) await readProjectPackageFile(root, stage.instructions)

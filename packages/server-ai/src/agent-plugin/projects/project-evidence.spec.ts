@@ -63,14 +63,7 @@ async function fixture() {
     const stage = { files: ['source.txt'], requireExecutionReview: false }
     const app = {
         declaration: {
-            stages: { produce: stage, review: { files: ['review.md'], requireExecutionReview: false } },
-            delivery: {
-                title: 'Delivery',
-                candidateStage: 'produce',
-                reviewStage: 'review',
-                primaryFile: 'source.txt',
-                downloadFiles: ['review.md']
-            }
+            stages: { produce: stage, review: { files: ['review.md'], requireExecutionReview: false } }
         }
     }
     let result: ProjectPipelineEvidenceRef | null = null

@@ -61,17 +61,7 @@ export const agentProjectAppSchema = z
     form: agentPluginFilePathSchema,
     document: agentPluginFilePathSchema,
     skillKey: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-    stages: z.record(key, agentProjectStageSchema),
-    delivery: z
-      .object({
-        title: text,
-        candidateStage: key,
-        reviewStage: key,
-        primaryFile: agentProjectFileNameSchema,
-        posterFile: agentProjectFileNameSchema.optional(),
-        downloadFiles: z.array(agentProjectFileNameSchema).max(20).default([])
-      })
-      .strict()
+    stages: z.record(key, agentProjectStageSchema)
   })
   .strict()
 

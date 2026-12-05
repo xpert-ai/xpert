@@ -392,6 +392,35 @@ describe('explicit file presentation and independent change observation', () => 
             })
         )
     })
+    it('presents a video through ordinary file cards without Pipeline or acceptance context', async () => {
+        const path = 'outputs/preview.mp4'
+        const content = Buffer.from('000000186674797069736F6D0000020069736F6D69736F32', 'hex')
+        const sha256 = createHash('sha256').update(content).digest('hex')
+        jest.mocked(snapshotWorkspace).mockResolvedValue({
+            files: [{ path, sha256, size: content.length }],
+            complete: true,
+            skipped: 0
+        })
+        jest.mocked(backend.downloadFiles).mockResolvedValue([{ path: `/workspace/${path}`, content, error: null }])
+        const result = await presentFiles(storage, context, backend, 'video-preview', [path])
+        expect(result).toMatchObject({ status: 'success', files: [{ path, name: 'preview.mp4', sha256 }] })
+        expect(dispatchCustomEvent).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({
+                data: expect.objectContaining({
+                    outputs: [
+                        expect.objectContaining({
+                            title: 'preview.mp4',
+                            mimeType: 'video/mp4',
+                            workspacePath: path,
+                            resource: { type: 'artifact', artifactId: 'artifact', artifactVersionId: 'version-1' }
+                        })
+                    ]
+                })
+            })
+        )
+        expect(artifactApi.createArtifactLink).not.toHaveBeenCalled()
+    })
     it('presents arbitrary existing files outside outputs without modifying them', async () => {
         jest.mocked(snapshotWorkspace).mockResolvedValue({
             ...snapshot('print(1)'),
