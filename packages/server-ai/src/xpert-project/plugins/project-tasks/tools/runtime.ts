@@ -1,3 +1,5 @@
+import { presentPipelineTaskResult } from './pipeline-result'
+import type { ProjectTaskRuntimeReadService } from '../../../runtime/project-task-runtime-read.service'
 import { projectTaskModelView } from '../task-result-context'
 import { taskResultReadSchema } from '../../../runtime/project-task-result-page'
 import { projectTaskPlanSchema } from '../../../project-task-plan.schema'
@@ -10,6 +12,7 @@ import { RunnableConfig } from '@langchain/core/runnables'
 import { tool } from '@langchain/core/tools'
 import { CommandBus } from '@nestjs/cqrs'
 import {
+    type ProjectTaskDecision,
     getToolCallFromConfig,
     projectTaskDispatchToolInputSchema,
     projectTaskDecisionToolInputSchema,
@@ -136,7 +139,7 @@ export function createProjectRuntimeTools(
             async (input, config) => {
                 await assertPermission('edit')
                 const actor = caller(config)
-                return commandBus.execute(
+                const decision: ProjectTaskDecision = await commandBus.execute(
                     new DecideProjectTaskReferenceCommand(
                         context.projectId,
                         {
@@ -146,12 +149,23 @@ export function createProjectRuntimeTools(
                         actor
                     )
                 )
+                const pipeline =
+                    decision.outcome === 'accept'
+                        ? await presentPipelineTaskResult(
+                              commandBus,
+                              context.projectId,
+                              context.conversationId,
+                              decision.taskId,
+                              config
+                          )
+                        : undefined
+                return { ...decision, ...(pipeline ? { pipeline } : {}) }
             },
             {
                 name: ProjectToolEnum.DecideTask,
                 schema: projectTaskDecisionToolInputSchema,
                 description:
-                    'After reading the candidate evidence and independent review Markdown, decide accept or rework. Copy decisionRef unchanged from project_get_task.decisionOptions, supply outcome and a concise rationale; checks are optional. Acceptance records task completion; no follow-up status or checklist completion update is needed. For grouped delivery read the summary task and use its reference to finish the summary and selected implementation together. Do not assemble IDs, versions, digests or evidence arrays. A stale reference requires rereading and reassessment, not guessing fields or restarting coding. The host validates identity, permissions and concurrency; you judge business quality. If a call outcome is uncertain, inspect the recorded decision before making a new call.'
+                    'After reading the candidate evidence and independent review Markdown, decide accept or rework. Copy decisionRef unchanged from project_get_task.decisionOptions, supply outcome and a concise rationale; checks are optional. Acceptance records task completion and presents accepted outputs for an assigned Pipeline summary; no follow-up status or checklist completion update is needed. For grouped delivery read the summary task and use its reference to finish the summary and selected implementation together. Do not assemble IDs, versions, digests or evidence arrays. A stale reference requires rereading and reassessment, not guessing fields or restarting coding. The host validates identity, permissions and concurrency; you judge business quality. If a call outcome is uncertain, inspect the recorded decision before making a new call.'
             }
         ),
         tool(
@@ -201,17 +215,29 @@ export function createProjectRuntimeTools(
             }
         ),
         tool(
-            async (input) => {
+            async (input, config) => {
                 await assertPermission('view')
-                return projectTaskModelView(
-                    await commandBus.execute(new GetProjectRuntimeTaskCommand(context.projectId, input.taskId))
-                )
+                const task = await commandBus.execute<
+                    GetProjectRuntimeTaskCommand,
+                    Awaited<ReturnType<ProjectTaskRuntimeReadService['get']>>
+                >(new GetProjectRuntimeTaskCommand(context.projectId, input.taskId))
+                const pipeline =
+                    task.status === 'done'
+                        ? await presentPipelineTaskResult(
+                              commandBus,
+                              context.projectId,
+                              context.conversationId,
+                              input.taskId,
+                              config
+                          )
+                        : undefined
+                return projectTaskModelView({ ...task, ...(pipeline ? { pipeline } : {}) })
             },
             {
                 name: ProjectToolEnum.GetTask,
                 schema: z.object({ taskId: z.string().uuid() }).strict(),
                 description:
-                    'Read requirements, children, attempts and authorized result excerpts. Long reports have explicit paging references for project_read_task_result; excerpts alone do not establish acceptance. decisionOptions supplies fixed decisionRef values for current candidates or specific blocking diagnostics. Read the referenced review task and its Markdown before deciding. A summary reference decides overall delivery; an implementation reference decides only that child. Review tasks are findings, not decision targets: read their parent/implementation task to decide. This read never starts execution or accepts a task.'
+                    'Read requirements, children, attempts and authorized result excerpts. Long reports have explicit paging references for project_read_task_result; excerpts alone do not establish acceptance. decisionOptions supplies fixed decisionRef values for current candidates or specific blocking diagnostics. Read the referenced review task and its Markdown before deciding. A summary reference decides overall delivery; an implementation reference decides only that child. Review tasks are findings, not decision targets: read their parent/implementation task to decide. For an already accepted Pipeline summary it retries reading outputs and displaying resource cards. This read never starts execution or accepts a task.'
             }
         ),
         tool(

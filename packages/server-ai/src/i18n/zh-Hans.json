@@ -459,6 +459,8 @@
         "ProjectPipelineModelEstimateUnavailable": "此受预算管理的请求需要明确的输出 Token 上限和可估算的文本输入，才能调用模型。",
         "ProjectPipelineScopedDelegationUnavailable": "当前会话不支持执行流水线操作。请打开项目流水线管理页面，使用有相应项目权限的用户账号登录后继续。",
         "ProjectPipelineProjectionConflict": "流水线投影与已保存版本冲突。",
+        "ProjectPipelineResultUnavailable": "暂时无法读取或展示已验收的流水线结果。",
+        "ProjectPipelineResultRecovery": "任务决策保持不变。可通过 project_get_task 重试读取结果和展示卡片，不会重新执行或验收任务。请根据具体原因决定是否需要修复。",
         "ProjectPipelineNotFound": "未找到项目流水线。",
         "ProjectPipelineConfigurationInvalid": "项目流水线配置无效。",
         "ProjectPipelineProjectTypeMismatch": "此流水线模板不适用于当前项目类型。",

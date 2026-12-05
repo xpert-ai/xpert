@@ -459,6 +459,8 @@
         "ProjectPipelineModelEstimateUnavailable": "This budget-managed request needs an explicit output token limit and estimable text input before model execution.",
         "ProjectPipelineScopedDelegationUnavailable": "This session cannot perform pipeline execution actions. Open Project pipeline management and sign in with a user account that has the required Project access.",
         "ProjectPipelineProjectionConflict": "The pipeline projection conflicts with the saved version.",
+        "ProjectPipelineResultUnavailable": "Accepted pipeline results could not be read or displayed.",
+        "ProjectPipelineResultRecovery": "The task decision is unchanged. project_get_task can retry reading outputs and displaying cards without rerunning execution or acceptance. Use the reported cause to decide any corrective work.",
         "ProjectPipelineNotFound": "Project pipeline was not found.",
         "ProjectPipelineConfigurationInvalid": "Invalid project pipeline configuration.",
         "ProjectPipelineProjectTypeMismatch": "This pipeline template is not available for the current project type.",
