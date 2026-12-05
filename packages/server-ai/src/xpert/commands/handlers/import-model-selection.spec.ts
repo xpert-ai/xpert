@@ -11,7 +11,7 @@ import {
 } from './import-handler.test-fixture'
 
 describe('XpertImportHandler model selection', () => {
-    it('syncs the selected team model into imported llm nodes when their copilotId is missing or invalid', async () => {
+    it('preserves Agent inheritance and explicit overrides while normalizing imported middleware models', async () => {
         const availableCopilots = [
             {
                 id: 'copilot-glm',
@@ -127,18 +127,11 @@ describe('XpertImportHandler model selection', () => {
         expect(xpertService.create).toHaveBeenCalledWith(
             expect.objectContaining({
                 agent: expect.objectContaining({
-                    key: 'Agent_imported',
-                    copilotModel: expect.objectContaining({
-                        copilotId: 'copilot-glm',
-                        modelType: 'llm',
-                        model: 'glm-5',
-                        options: {
-                            temperature: 0.2
-                        }
-                    })
+                    key: 'Agent_imported'
                 })
             })
         )
+        expect(xpertService.create.mock.calls[0][0].agent.copilotModel).toBeUndefined()
         expect(xpertService.saveDraft).toHaveBeenCalledWith(
             'new-xpert',
             expect.objectContaining({
@@ -270,7 +263,7 @@ describe('XpertImportHandler model selection', () => {
         )
     })
 
-    it('managed import injects the primary model into the team, primary agent, and ai-model middleware options', async () => {
+    it('managed import initializes team and middleware models while preserving Agent inheritance', async () => {
         const availableCopilots = [
             {
                 id: 'copilot-primary',
@@ -427,18 +420,10 @@ describe('XpertImportHandler model selection', () => {
                     model: 'glm-5',
                     modelType: 'llm'
                 }),
-                agent: expect.objectContaining({
-                    copilotModel: expect.objectContaining({
-                        copilotId: 'copilot-primary',
-                        model: 'glm-5',
-                        modelType: 'llm',
-                        options: {
-                            temperature: 0.2
-                        }
-                    })
-                })
+                agent: expect.objectContaining({ key: 'Agent_imported' })
             })
         )
+        expect(xpertService.create.mock.calls[0][0].agent.copilotModel).toBeUndefined()
         expect(xpertService.saveDraft).toHaveBeenCalledWith(
             'new-xpert',
             expect.objectContaining({
@@ -695,24 +680,13 @@ describe('XpertImportHandler model selection', () => {
                     }),
                     agent: expect.objectContaining({
                         id: 'agent-1',
-                        key: 'Agent_current',
-                        copilotModel: expect.objectContaining({
-                            copilotId: 'copilot-primary',
-                            model: 'glm-5',
-                            modelType: 'llm'
-                        })
+                        key: 'Agent_current'
                     })
                 }),
                 nodes: expect.arrayContaining([
                     expect.objectContaining({
                         key: 'Agent_current',
-                        entity: expect.objectContaining({
-                            copilotModel: expect.objectContaining({
-                                copilotId: 'copilot-primary',
-                                model: 'glm-5',
-                                modelType: 'llm'
-                            })
-                        })
+                        entity: expect.not.objectContaining({ copilotModel: expect.anything() })
                     }),
                     expect.objectContaining({
                         key: 'Middleware_summary',
