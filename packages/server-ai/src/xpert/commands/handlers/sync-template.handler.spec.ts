@@ -227,6 +227,34 @@ describe('XpertSyncTemplateHandler', () => {
         )
     })
 
+    it('refreshes a portable Agent Plugin without trying to load a Native Plugin', async () => {
+        const id = 'agent-plugin/example/assistant'
+        const { handler, commandBus } = buildHandler(
+            { id: 'xpert-1', name: 'My Assistant', options: { templateSource: { templateId: id } } },
+            {
+                id,
+                key: id,
+                pluginName: undefined,
+                export_data: JSON.stringify({
+                    team: { name: 'template-name', type: 'agent', agent: { key: 'Agent_template' } },
+                    nodes: [],
+                    connections: [],
+                    template: { version: 1, manifest: { version: 1 } }
+                }),
+                dependencies: { skills: [{ source: { kind: 'agent-plugin' }, componentKey: 'example-skill' }] }
+            }
+        )
+
+        await handler.execute(new XpertSyncTemplateCommand('xpert-1'))
+
+        expect(commandBus.execute).toHaveBeenCalledTimes(2)
+        expect(commandBus.execute.mock.calls[1][0]).toBeInstanceOf(XpertImportCommand)
+        expect(commandBus.execute.mock.calls[1][0].draft.template).toBeDefined()
+        expect(
+            commandBus.execute.mock.calls.some(([command]) => command instanceof PluginTemplateSyncDependenciesCommand)
+        ).toBe(false)
+    })
+
     it('preserves organization-installed external Xpert bindings across template synchronization', async () => {
         const externalAssistant = {
             id: 'bom-engineer-id',

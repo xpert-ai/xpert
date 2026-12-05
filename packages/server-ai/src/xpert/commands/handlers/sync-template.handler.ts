@@ -87,9 +87,9 @@ export class XpertSyncTemplateHandler implements ICommandHandler<XpertSyncTempla
                 dependencyLocks: readiness.dependencies
             })
         )
-        // Reconcile runtime resources after graph import so targetAgentKey
-        // selectors bind against the refreshed Agent nodes, not the old draft.
-        if (hasRuntimeDependencies(template.dependencies)) {
+        // Portable definitions install their pinned dependencies in XpertImportCommand.
+        // Only legacy templates need the Native Plugin resource synchronization path.
+        if (!parsed.template && hasRuntimeDependencies(template.dependencies)) {
             await this.commandBus.execute(
                 new PluginTemplateSyncDependenciesCommand(xpert.id, template.pluginName, template.dependencies)
             )
