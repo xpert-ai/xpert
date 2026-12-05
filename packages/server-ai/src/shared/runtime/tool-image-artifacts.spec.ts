@@ -1,4 +1,5 @@
 import { ModelFeature } from '@xpert-ai/contracts'
+import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
 import type {
     ArtifactRecord,
@@ -96,6 +97,84 @@ function fixture(textResultPolicy?: ToolImageTextResultPolicy, options?: ToolIma
 describe('Tool image artifacts', () => {
     beforeAll(async () => {
         await i18next.init({ lng: 'en', resources: {} })
+    })
+    it.each(['missing', 'changed', 'revoked', 'deleted', 'file_missing', 'scope', 'batch_limit'] as const)(
+        'reports %s image evidence without changing history or replaying the operation',
+        async (failure) => {
+            const f = fixture(undefined, { unavailableImages: 'report', includeRecentImages: false })
+            const { messages, presentation } = await f.save()
+            const receipt = messages[1]
+            if (!(receipt instanceof ToolMessage)) throw new Error('Expected tool receipt')
+            if (failure === 'missing') receipt.artifact = undefined
+            if (failure === 'changed') f.setBuffer(Buffer.from('changed'))
+            if (failure === 'revoked') f.artifacts.getArtifact.mockRejectedValueOnce(new ForbiddenException())
+            if (failure === 'deleted') f.artifacts.getArtifact.mockRejectedValueOnce(new NotFoundException())
+            if (failure === 'file_missing')
+                f.files.readRuntimeBuffer.mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+            if (failure === 'scope')
+                f.artifacts.getArtifact.mockResolvedValueOnce({
+                    ...(await f.artifacts.getArtifact()),
+                    userId: 'another-user'
+                })
+            if (failure === 'batch_limit') presentation.attachments = Array(4).fill(presentation.attachments[0])
+            const original = JSON.stringify(messages)
+            const input = await f.images.prepareModelInput(messages, [toolName])
+            expect(input.requirements).toBeUndefined()
+            expect(input.messages).toHaveLength(2)
+            expect(input.messages[1]).toMatchObject({ name: toolName, tool_call_id: 'call', status: 'error' })
+            expect(JSON.parse(String(input.messages[1].content))).toMatchObject({
+                code: failure === 'batch_limit' ? 'tool_image_batch_limit' : 'tool_image_unavailable',
+                observationUnavailable: true,
+                operationReceipt: 'Captured'
+            })
+            expect(JSON.stringify(input)).not.toContain('data:image')
+            expect(JSON.stringify(messages)).toBe(original)
+            if (['revoked', 'deleted', 'scope', 'missing', 'batch_limit'].includes(failure))
+                expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
+        }
+    )
+    it('keeps verified parallel images when another call has no usable image', async () => {
+        const f = fixture(undefined, { unavailableImages: 'report', includeRecentImages: false })
+        const { messages } = await f.save()
+        const request = new AIMessage({
+            content: '',
+            tool_calls: [
+                { name: toolName, id: 'call', args: {} },
+                { name: toolName, id: 'missing', args: {} }
+            ]
+        })
+        const missing = new ToolMessage({
+            name: toolName,
+            tool_call_id: 'missing',
+            content: 'Action applied; image lost'
+        })
+        const input = await f.images.prepareModelInput([request, messages[1], missing], [toolName])
+        expect(input.requirements?.features).toContain(ModelFeature.VISION)
+        expect(input.messages[2]).toMatchObject({ tool_call_id: 'missing', status: 'error' })
+        expect(String(input.messages[2].content)).toContain('Action applied; image lost')
+        expect(JSON.stringify(input.messages[3])).toContain('data:image/png;base64,')
+        expect(f.files.readRuntimeBuffer).toHaveBeenCalledTimes(1)
+    })
+    it.each([new Error('database unavailable'), new DOMException('Cancelled', 'AbortError')])(
+        'does not turn unexpected or cancelled reads into image diagnostics: %s',
+        async (error) => {
+            const f = fixture(undefined, { unavailableImages: 'report' })
+            const { messages } = await f.save()
+            f.artifacts.getArtifact.mockRejectedValueOnce(error)
+            await expect(f.images.prepareModelInput(messages, [toolName])).rejects.toBe(error)
+        }
+    )
+    it('does not repair missing tool replies by inventing image failures', async () => {
+        const f = fixture(undefined, { unavailableImages: 'report' })
+        const { messages } = await f.save()
+        const request = new AIMessage({
+            content: '',
+            tool_calls: [
+                { name: toolName, id: 'call', args: {} },
+                { name: toolName, id: 'missing', args: {} }
+            ]
+        })
+        await expect(f.images.prepareModelInput([request, messages[1]], [toolName])).rejects.toThrow('incomplete')
     })
     it('retains current pixels when system context surrounds tool receipts', async () => {
         const { images, save, files } = fixture(undefined, { includeRecentImages: false })
@@ -585,6 +664,86 @@ describe('Tool image artifacts', () => {
         expect(content).toContain('candidate-b')
         expect(content.match(/data:image\/png;base64,/g)).toHaveLength(2)
         expect(JSON.stringify(messages)).not.toContain('base64')
+    })
+
+    it.each([{ counts: [4] }, { counts: [2, 2] }])(
+        'reports excessive images across tool batches $counts before loading artifacts',
+        async ({ counts }) => {
+            const f = fixture(),
+                { presentation } = await f.save()
+            const calls = counts.map((_, index) => ({ name: toolName, id: `batch-${index}`, args: {} }))
+            const messages = [
+                new AIMessage({ content: '', tool_calls: calls }),
+                ...calls.map(
+                    (call, index) =>
+                        new ToolMessage({
+                            name: toolName,
+                            tool_call_id: call.id,
+                            content: 'Captured pages',
+                            artifact: {
+                                ...presentation,
+                                attachments: Array.from({ length: counts[index] }, () => presentation.attachments[0])
+                            }
+                        })
+                )
+            ]
+            const original = JSON.stringify(messages)
+            await expect(f.images.prepareModelInput(messages, [toolName])).rejects.toMatchObject({
+                status: 400,
+                message: 'At most three tool images can be inspected in one model step.'
+            })
+            expect(f.artifacts.getArtifact).not.toHaveBeenCalled()
+            expect(f.artifacts.listArtifactVersions).not.toHaveBeenCalled()
+            expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
+            expect(JSON.stringify(messages)).toBe(original)
+        }
+    )
+
+    it('accepts three images from one tool without truncating or changing the checkpoint', async () => {
+        const f = fixture(),
+            { presentation } = await f.save()
+        const messages = [
+            new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'batch', args: {} }] }),
+            new ToolMessage({
+                name: toolName,
+                tool_call_id: 'batch',
+                content: 'Three pages',
+                artifact: { ...presentation, attachments: Array.from({ length: 3 }, () => presentation.attachments[0]) }
+            })
+        ]
+        const original = JSON.stringify(messages)
+        const input = await f.images.prepareModelInput(messages, [toolName])
+        expect(input.requirements).toEqual({ features: [ModelFeature.VISION] })
+        expect(JSON.stringify(input.messages.at(-1)?.content).match(/data:image\/png;base64,/g)).toHaveLength(3)
+        expect(f.files.readRuntimeBuffer).toHaveBeenCalledTimes(3)
+        expect(JSON.stringify(messages)).toBe(original)
+    })
+
+    it('still rejects malformed image references in oversized batches without echoing them', async () => {
+        const f = fixture(),
+            { presentation } = await f.save()
+        const messages = [
+            new AIMessage({ content: '', tool_calls: [{ name: toolName, id: 'batch', args: {} }] }),
+            new ToolMessage({
+                name: toolName,
+                tool_call_id: 'batch',
+                content: 'Captured pages',
+                artifact: {
+                    ...presentation,
+                    attachments: [
+                        ...Array.from({ length: 3 }, () => presentation.attachments[0]),
+                        { data: 'SECRET_IMAGE_BYTES' }
+                    ]
+                }
+            })
+        ]
+        await expect(f.images.prepareModelInput(messages, [toolName])).rejects.toMatchObject({
+            status: 400,
+            message:
+                'The tool image is unavailable in this conversation or its content has changed. Call the image tool again.'
+        })
+        expect(f.artifacts.getArtifact).not.toHaveBeenCalled()
+        expect(f.files.readRuntimeBuffer).not.toHaveBeenCalled()
     })
 
     it.each([
