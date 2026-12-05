@@ -16,13 +16,12 @@ describe('file-only Project application import', () => {
         await writeProjectAppFixture(root)
         const app = await parseProjectApp(root, 'app/project.json')
         expect(checkProjectPipelineConfiguration(app.configuration, agentProjectDescriptors).issues).toEqual([])
-        expect(app.document.maxBytes).toBe(65536)
     })
     it('accepts a document declaration without a directory, template or input schema', async () => {
         const { put } = await writeProjectAppFixture(root)
         await put('app/document.json', { schemaVersion: 1, title: 'Requirements' })
         const app = await parseProjectApp(root, 'app/project.json')
-        expect(app.document).toEqual({ schemaVersion: 1, title: 'Requirements', maxBytes: 65536 })
+        expect(app.document).toEqual({ schemaVersion: 1, title: 'Requirements' })
         expect(app).not.toHaveProperty('metadataSchema')
     })
     it('rejects arbitrary operation registration', async () => {

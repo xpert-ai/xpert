@@ -32,8 +32,7 @@ export const agentProjectDocumentSchema = z
     title: text,
     /** Suggested authoring location; runtime input may reference any authorized Project file. */
     directory: agentPluginFilePathSchema.optional(),
-    template: agentPluginFilePathSchema.optional(),
-    maxBytes: z.number().int().min(1024).max(262144).default(65536)
+    template: agentPluginFilePathSchema.optional()
   })
   .strict()
 

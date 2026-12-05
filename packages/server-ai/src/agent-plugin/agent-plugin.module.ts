@@ -34,18 +34,22 @@ import {
 } from './templates/agent-plugin-template.handler'
 import { QueryHandlers as ConnectorQueryHandlers } from './connectors/queries/handlers'
 import { QueryHandlers as ProjectAppQueryHandlers } from './projects/queries/handlers'
+import { AgentProjectSubject } from './projects/project-subject'
+import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
 
 @Global()
 @Module({
     imports: [
         CqrsModule,
         TypeOrmModule.forFeature([AgentPluginPackage, AgentResourceBinding]),
+        XpertProjectAccessModule,
         ConnectorModule,
         PluginResourceModule
     ],
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
         ...ProjectAppQueryHandlers,
+        AgentProjectSubject,
         RuntimeResourceCatalogCache,
         RuntimeCatalogSubscriber,
         RuntimeResourceCommandsService,

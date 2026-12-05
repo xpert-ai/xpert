@@ -1,0 +1,42 @@
+---
+title: 'Exchange requirements and deliverables through files'
+description: 'Pass a requirements file path and let the Agent read, revise and deliver through existing Project tools.'
+---
+
+A file-based Project application uses ordinary Markdown or text for requirements. Describe the goal, audience, references, constraints and expected deliverables. Put material file paths and reference URLs in the document. No input JSON Schema, mandatory field table, hash or separate material registration is required.
+
+## Start from a Project file
+
+Install the application's Assistant and configure its Pipeline first. Ask the Assistant to use an existing file, or describe the request and let it save one with the normal Project file tools. Missing user decisions are collected through the Assistant's question capability. `present_files` displays the saved requirements card.
+
+For example:
+
+> Use `briefs/project-video.md` to make a 60-second introduction to XpertAI Project, with Chinese narration, synchronized subtitles and background music. Research, produce and review it, then give me an open/download video card.
+
+The Assistant starts production with generic business `context`:
+
+```json
+{ "context": { "requirementsFile": "briefs/project-video.md", "notes": "60 seconds" } }
+```
+
+The path is relative to this Project. A sole configured Pipeline is selected automatically; several configurations require a choice. Suggested directories and templates are writing aids. `requirementsFile` is this plugin's convention, not a platform field. Other Pipelines may accept text, an entity ID, arrays or arbitrary JSON objects. The host persists context for all stages and resumption, separate from actor permissions and binding settings. Project file tools enforce access and path checks. It does not read, parse, freeze or lock the requirement contents at startup.
+
+For a collaborative document, keep editing through its own editor and provide an accessible Project file path for execution. Do not overwrite its backing file to bypass the editor.
+
+## Changes during production
+
+Update the same requirements document and tell the Assistant what changed. Executors read the current document, follow material references and reconcile the impact on their work. They can adjust scripts, assets and implementation, or use existing task rework when completed work needs correction. The Assistant asks only for unresolved user decisions.
+
+A file edit does not automatically invalidate the Pipeline, cancel tasks or create another run. Reuse the same request identity for retries. If you intentionally want another production from the same context, supply a new `requestId`. Existing controls for duplicate starts and active tasks still apply.
+
+This flow does not guarantee one frozen requirement version across all stages. Agents should reread the requirements before review and record what they actually checked. When a fixed version is needed, agree on an archived reference file through the existing file tools.
+
+## Deliver and review ordinary files
+
+A stage declares output filenames, such as `research.md`, `storyboard.md` or `video.mp4`. The executor receives their paths through `context.outputFiles` and exports them through normal Project task delivery. Technical tools may emit JSON reports, but the platform does not interpret their business content.
+
+Independent review compares the actual candidate with the current requirements and records readable findings. The Assistant uses the existing task decision to accept, reject or request rework. A report describing a failed candidate does not establish stage success.
+
+The platform associates formally accepted Artifact versions with the stage and checks scope, task identity, active execution, required files and delivery integrity. These checks protect accepted results; they do not lock editable requirements or working files. No extra business payload, verdict field or executor-authored result manifest is required.
+
+The delivery declaration selects `primaryFile`, optional `posterFile` and `downloadFiles`. Resource cards open/download the accepted versions. Presentation retries reuse acceptance evidence without repeating production. Host deployment, plugin installation and real video acceptance are separate verification steps.
