@@ -34,6 +34,7 @@ import {
 } from './templates/agent-plugin-template.handler'
 import { QueryHandlers as ConnectorQueryHandlers } from './connectors/queries/handlers'
 import { QueryHandlers as ProjectAppQueryHandlers } from './projects/queries/handlers'
+import { AgentProjectRuntime } from './projects/project-runtime.service'
 import { AgentProjectSubject } from './projects/project-subject'
 import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
 
@@ -49,6 +50,7 @@ import { XpertProjectAccessModule } from '../xpert-project/project-access.module
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
         ...ProjectAppQueryHandlers,
+        AgentProjectRuntime,
         AgentProjectSubject,
         RuntimeResourceCatalogCache,
         RuntimeCatalogSubscriber,
