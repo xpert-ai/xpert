@@ -1,8 +1,8 @@
 // Keep version/scope precedence intact before paging; template snapshots and images are page details.
 import { In, type Repository } from 'typeorm'
 import type { AgentPluginXpertExtension } from '@xpert-ai/contracts'
-import type { AgentPluginPackage } from './agent-plugin.entity'
-import { visibleAgentPluginScopes, type AgentPluginScope } from './agent-plugin-scope'
+import type { AgentPluginPackage } from '../persistence/agent-plugin.entity'
+import { visibleAgentPluginScopes, type AgentPluginScope } from '../shared/agent-plugin-scope'
 
 export type InstalledPluginInventoryPackage = Pick<
     AgentPluginPackage,

@@ -1,30 +1,33 @@
-import { RuntimeResourceCatalogCache } from './catalog/runtime-catalog.cache'
+import { RuntimeResourceCatalogCache } from '../catalog/runtime-catalog.cache'
 import type { Cache } from 'cache-manager'
 import { ModuleRef } from '@nestjs/core'
 import { FindOperator, Repository } from 'typeorm'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { XpertTypeEnum, type IXpert } from '@xpert-ai/contracts'
 import { AgentPluginInstallationsService } from './agent-plugin-installations.service'
-import { AgentPluginConnectorService } from './agent-plugin-connector.service'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
-import { importedPluginBinding } from './installed-plugin-catalog'
-import { PluginResourceInstallerService } from '../plugin-resource/installation/plugin-resource-installer.service'
-import { AgentPluginService } from './agent-plugin.service'
-import { RuntimeResourceService } from './runtime-resource.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { AgentPluginConnectorService } from '../connectors/agent-plugin-connector.service'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
+import { PluginResourceInstallerService } from '../../plugin-resource/installation/plugin-resource-installer.service'
+import { AgentPluginService } from '../packages/agent-plugin.service'
+import { RuntimeResourceService } from '../runtime/runtime-resource.service'
+import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
 
-jest.mock('./agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
-jest.mock('./agent-plugin.service', () => ({
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
+jest.mock('../packages/agent-plugin.service', () => ({
     AgentPluginService: class {},
     resourceScope: () => ({ tenantId: 'tenant', organizationId: 'org' })
 }))
-jest.mock('./agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
-jest.mock('../plugin-resource/installation/plugin-resource-installer.service', () => ({
+jest.mock('../connectors/agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
+jest.mock('../../plugin-resource/installation/plugin-resource-installer.service', () => ({
     PluginResourceInstallerService: class {}
 }))
-jest.mock('../skill-package/skill-package.entity', () => ({ SkillPackage: class {} }))
-jest.mock('../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
-jest.mock('../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../skill-package/skill-package.entity', () => ({ SkillPackage: class {} }))
+jest.mock('../../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
+jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
 
 type ScopedRecord = {
     id?: string

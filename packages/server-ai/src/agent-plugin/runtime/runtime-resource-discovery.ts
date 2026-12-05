@@ -14,9 +14,9 @@ import {
     type RuntimeResourceKind
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import type { AgentResourceBinding } from './agent-plugin.entity'
-import { isSameXpertFamily } from '../xpert/xpert-family'
-import { publishedResourceVersion } from './published-resource-version'
+import type { AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { isSameXpertFamily } from '../../xpert/xpert-family'
+import { publishedResourceVersion } from '../catalog/published-resource-version'
 
 export type RuntimeResourceBinding = Pick<
     AgentResourceBinding,

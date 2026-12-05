@@ -2,21 +2,24 @@ import { ForbiddenException, ConflictException } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { Repository } from 'typeorm'
 import { RequestContext, AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
-import { AgentPluginService } from './agent-plugin.service'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
-import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
-import { PluginResourceInstallerService } from '../plugin-resource/installation/plugin-resource-installer.service'
+import { AgentPluginService } from '../packages/agent-plugin.service'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PluginResourceInstallerService } from '../../plugin-resource/installation/plugin-resource-installer.service'
 import { RolesEnum } from '@xpert-ai/contracts'
-import { importedPluginBinding } from './installed-plugin-catalog'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 
-jest.mock('./agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
-jest.mock('../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
-jest.mock('../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
-jest.mock('../plugin-resource/installation/plugin-resource-installer.service', () => ({
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
+jest.mock('../../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
+jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../plugin-resource/installation/plugin-resource-installer.service', () => ({
     PluginResourceInstallerService: class {}
 }))
-jest.mock('./agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
+jest.mock('../connectors/agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
 
 describe('Agent Plugin installation configuration', () => {
     const pkg = Object.assign(new AgentPluginPackage(), {

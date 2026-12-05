@@ -1,16 +1,16 @@
 import { dirname, join } from 'node:path'
 import { In } from 'typeorm'
-import { runtimeTemplateDescriptors, type RuntimeTemplateDescriptor } from './templates/runtime-template'
-import { connectorMcpAuth, matchesPortableMcpSchema } from './agent-plugin-mcp'
-import { AgentPluginConnectorService } from './agent-plugin-connector.service'
-import { publishedResourceVersion } from './published-resource-version'
+import { runtimeTemplateDescriptors, type RuntimeTemplateDescriptor } from '../templates/runtime-template'
+import { connectorMcpAuth, matchesPortableMcpSchema } from '../connectors/agent-plugin-mcp'
+import { AgentPluginConnectorService } from '../connectors/agent-plugin-connector.service'
+import { publishedResourceVersion } from '../catalog/published-resource-version'
 import { XpertToolsetCategoryEnum, XpertTypeEnum } from '@xpert-ai/contracts'
 import type { RuntimeResourceSkillSource } from './runtime-resource-context'
 // A reference is not an authorization grant. Resolve the actor and scope again on every run/call.
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { RuntimeResourceCatalogCache, type RuntimeCatalogInventory } from './catalog/runtime-catalog.cache'
+import { RuntimeResourceCatalogCache, type RuntimeCatalogInventory } from '../catalog/runtime-catalog.cache'
 import type {
     IWFNMiddleware,
     IXpert,
@@ -24,16 +24,16 @@ import type {
 import { t } from 'i18next'
 import { isEqual } from 'lodash'
 import { normalizeMiddlewareProvider } from '@xpert-ai/contracts'
-import { AgentPluginService, resourceScope } from './agent-plugin.service'
-import type { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
+import { AgentPluginService, resourceScope } from '../packages/agent-plugin.service'
+import type { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { applyRuntimeResourceGraph } from './runtime-resource-graph'
 import { discoverRuntimeResources, isResourceInGraph, type RuntimeResourceBinding } from './runtime-resource-discovery'
-import { isSameXpertFamily } from '../xpert/xpert-family'
-import { assertAssistantAudience } from '../ai/assistant-audience'
-import { isGroupRuntime } from '../chat-group/group-runtime-context'
-import { AgentPluginInstallationsService } from './agent-plugin-installations.service'
-import { visibleAgentPluginScopes } from './agent-plugin-scope'
+import { isSameXpertFamily } from '../../xpert/xpert-family'
+import { assertAssistantAudience } from '../../ai/assistant-audience'
+import { isGroupRuntime } from '../../chat-group/group-runtime-context'
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
+import { visibleAgentPluginScopes } from '../shared/agent-plugin-scope'
 
 import { parseRuntimeResources, sameRuntimeResources } from './runtime-resource-selection'
 export { runtimeResourcesSchema } from './runtime-resource-selection'
@@ -67,13 +67,13 @@ export class RuntimeResourceService {
     private async assistant(id: string, projectId?: string | null) {
         assertAssistantAudience(id)
         const assistant = await this.modules
-            .get((await import('../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
+            .get((await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
                 strict: false
             })
             .getAccessiblePublishedXpert(id, { relations: ['agent'] })
         if (projectId)
             await this.modules
-                .get((await import('../xpert-project/services/project-access.service')).XpertProjectAccessService, {
+                .get((await import('../../xpert-project/services/project-access.service')).XpertProjectAccessService, {
                     strict: false
                 })
                 .assertCanUseXpert(projectId, id)
@@ -341,7 +341,7 @@ export class RuntimeResourceService {
         const experts =
             !kind || kind === 'external_xpert'
                 ? await this.modules
-                      .get((await import('../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
+                      .get((await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
                           strict: false
                       })
                       .findAccessiblePublishedResources(assistant.id, {
@@ -612,7 +612,7 @@ export class RuntimeResourceService {
                         })
                 })
                 const toolsets = this.plugins.packages.manager.getRepository(
-                    (await import('../xpert-toolset/xpert-toolset.entity')).XpertToolset
+                    (await import('../../xpert-toolset/xpert-toolset.entity')).XpertToolset
                 )
                 for (const [index, server] of pkg.descriptor.servers.entries()) {
                     const id = installation.toolsets[index]
@@ -655,7 +655,7 @@ export class RuntimeResourceService {
         if (!id || !version) throw new BadRequestException(t('server-ai:Error.AgentResourceConfigurationRequired'))
         if (id === assistant.id) throw new BadRequestException(t('server-ai:Error.AgentResourceSelfReference'))
         const access = this.modules.get(
-            (await import('../xpert/published-xpert-access.service')).PublishedXpertAccessService,
+            (await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService,
             { strict: false }
         )
         const expert = await access.getAccessiblePublishedResource(id, assistant.id)
@@ -692,7 +692,7 @@ export class RuntimeResourceService {
         )
             throw new ForbiddenException(t('server-ai:Error.AgentResourceUnavailable'))
         await this.modules
-            .get((await import('../xpert-workspace/workspace-access.service')).XpertWorkspaceAccessService, {
+            .get((await import('../../xpert-workspace/workspace-access.service')).XpertWorkspaceAccessService, {
                 strict: false
             })
             .assertCanRun(toolset.workspaceId)
@@ -700,7 +700,7 @@ export class RuntimeResourceService {
         const index = binding.installations[toolset.workspaceId]?.toolsets.indexOf(toolset.id) ?? -1
         const server = pkg.descriptor.servers[index]
         const current = await this.plugins.packages.manager
-            .getRepository((await import('../xpert-toolset/xpert-toolset.entity')).XpertToolset)
+            .getRepository((await import('../../xpert-toolset/xpert-toolset.entity')).XpertToolset)
             .findOneBy({ ...scope, id: toolset.id, workspaceId: toolset.workspaceId })
         if (
             !server ||
@@ -720,7 +720,9 @@ export class RuntimeResourceService {
 
     async read(conversationId: string) {
         const conversation = await this.modules
-            .get((await import('../chat-conversation/conversation.service')).ChatConversationService, { strict: false })
+            .get((await import('../../chat-conversation/conversation.service')).ChatConversationService, {
+                strict: false
+            })
             .assertAccess(conversationId)
         assertAssistantAudience(conversation.xpertId)
         return conversation.options?.runtimeResources ?? { revision: 0, resources: [] }
@@ -728,14 +730,14 @@ export class RuntimeResourceService {
 
     async update(conversationId: string, selection: RuntimeResourcesSelection) {
         const conversations = this.modules.get(
-            (await import('../chat-conversation/conversation.service')).ChatConversationService,
+            (await import('../../chat-conversation/conversation.service')).ChatConversationService,
             { strict: false }
         )
         const conversation = await conversations.assertAccess(conversationId, 'contribute')
         await this.resolve(conversation.xpertId, selection, conversation.projectId)
         return conversations.repository.manager.transaction(async (manager) => {
             const locked = await manager.findOneOrFail(
-                (await import('../chat-conversation/conversation.entity')).ChatConversation,
+                (await import('../../chat-conversation/conversation.entity')).ChatConversation,
                 { where: { id: conversationId, ...resourceScope() }, lock: { mode: 'pessimistic_write' } }
             )
             const revision = locked.options?.runtimeResources?.revision ?? 0
@@ -754,7 +756,7 @@ export class RuntimeResourceService {
 
     async prepare(conversationId: string, input: unknown, restoreSnapshot: boolean) {
         const conversations = this.modules.get(
-            (await import('../chat-conversation/conversation.service')).ChatConversationService,
+            (await import('../../chat-conversation/conversation.service')).ChatConversationService,
             { strict: false }
         )
         const conversation = await conversations.assertAccess(conversationId, 'contribute')

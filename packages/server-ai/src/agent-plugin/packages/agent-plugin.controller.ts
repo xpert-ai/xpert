@@ -1,9 +1,9 @@
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Permissions } from '@xpert-ai/server-core'
 import { I18nLang } from 'nestjs-i18n'
-import { DefaultAgentPluginsService } from './defaults/default-agent-plugins.service'
+import { DefaultAgentPluginsService } from '../defaults/default-agent-plugins.service'
 import { ZodValidationPipe } from '@xpert-ai/server-core'
-import { importDefaultAgentPluginsInput } from './defaults/default-agent-plugins.schema'
+import { importDefaultAgentPluginsInput } from '../defaults/default-agent-plugins.schema'
 import { t } from 'i18next'
 import {
     BadRequestException,
@@ -23,8 +23,8 @@ import { z } from 'zod/v3'
 import type { AgentPluginService } from './agent-plugin.service'
 import type { RuntimeResourceBindingInput } from '@xpert-ai/contracts'
 import { jsonValue } from './agent-plugin-parser'
-import { agentPluginConnectorsSchema } from './agent-plugin-connector.schema'
-import { AgentPluginInstallationsService } from './agent-plugin-installations.service'
+import { agentPluginConnectorsSchema } from '../connectors/agent-plugin-connector.schema'
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
 
 const bindingSchema = z
     .object({

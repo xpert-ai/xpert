@@ -1,4 +1,4 @@
-import { RuntimeResourceService } from '../agent-plugin/runtime-resource.service'
+import { RuntimeResourceService } from '../agent-plugin/runtime/runtime-resource.service'
 import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { XpertProjectWorkspaceFilesService } from '../xpert-project/services/project-workspace-files.service'

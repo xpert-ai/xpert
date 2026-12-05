@@ -27,7 +27,7 @@ import {
     type TAgentExecutionOutcome
 } from '@xpert-ai/contracts'
 import { Subscriber } from 'rxjs'
-import { emptyRuntimeResources, RuntimeResourceService } from '../../agent-plugin/runtime-resource.service'
+import { emptyRuntimeResources, RuntimeResourceService } from '../../agent-plugin/runtime/runtime-resource.service'
 import { CopilotCheckpointSaver } from '../../copilot-checkpoint'
 import { AgentStateAnnotation, STATE_VARIABLE_PENDING_FOLLOW_UPS } from '../../shared/agent/state'
 import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'

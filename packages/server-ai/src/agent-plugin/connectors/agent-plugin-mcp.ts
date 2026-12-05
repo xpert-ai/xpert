@@ -1,5 +1,5 @@
 import { isEqual } from 'lodash'
-import type { PortablePlugin } from './agent-plugin-parser'
+import type { PortablePlugin } from '../packages/agent-plugin-parser'
 import type { AgentPluginConnectorAuth, AgentPluginConnectorBinding } from '@xpert-ai/contracts'
 
 export function connectorMcpAuth(binding?: AgentPluginConnectorBinding, requirement?: AgentPluginConnectorAuth) {

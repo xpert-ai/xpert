@@ -1,7 +1,7 @@
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Permissions } from '@xpert-ai/server-core'
-import { RuntimeResourceCommandsService } from './commands/runtime-resource-commands.service'
-import { resourceCommandsInputSchema } from './commands/agent-plugin-commands.schema'
+import { RuntimeResourceCommandsService } from '../commands/runtime-resource-commands.service'
+import { resourceCommandsInputSchema } from '../commands/agent-plugin-commands.schema'
 import {
     BadRequestException,
     Body,
@@ -26,8 +26,8 @@ import { SecretTokenBindingType, RuntimeResourcesSelection } from '@xpert-ai/con
 import { z } from 'zod/v3'
 import type { RuntimeResourceService } from './runtime-resource.service'
 import { runtimeResourcesSchema } from './runtime-resource-selection'
-import { parseResourceInput } from './agent-plugin.controller'
-import { runtimeCatalogQuerySchema } from './catalog/runtime-catalog.schema'
+import { parseResourceInput } from '../packages/agent-plugin.controller'
+import { runtimeCatalogQuerySchema } from '../catalog/runtime-catalog.schema'
 
 @Public()
 @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT)

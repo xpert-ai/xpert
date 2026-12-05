@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { ConnectorStrategyRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { ResolvePluginConnectorsQuery } from '../agent-plugin/queries/resolve-plugin-connectors.query'
+import { ResolvePluginConnectorsQuery } from '../agent-plugin/connectors/queries/index'
 import { McpOAuthConnectorStrategy } from './mcp-oauth.strategy'
 import { adaptMcpConnector } from './mcp-native-connector-adapter'
 

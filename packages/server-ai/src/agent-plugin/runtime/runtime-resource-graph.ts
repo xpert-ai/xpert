@@ -7,7 +7,7 @@ import {
     WorkflowNodeTypeEnum,
     normalizeMiddlewareProvider
 } from '@xpert-ai/contracts'
-import { SKILLS_MIDDLEWARE_NAME } from '../skill-package/types'
+import { SKILLS_MIDDLEWARE_NAME } from '../../skill-package/types'
 import type { ResolvedRuntimeResources } from './runtime-resource.service'
 import { mergeRuntimeMiddlewareOptions } from './runtime-middleware-config'
 

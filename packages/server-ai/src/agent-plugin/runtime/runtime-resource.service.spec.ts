@@ -1,7 +1,7 @@
-import { RuntimeResourceCatalogCache } from './catalog/runtime-catalog.cache'
+import { RuntimeResourceCatalogCache } from '../catalog/runtime-catalog.cache'
 import type { Cache } from 'cache-manager'
-import type { AgentPluginInstallationsService } from './agent-plugin-installations.service'
-jest.mock('./agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
+import type { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
+jest.mock('../installations/agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
 import { ModuleRef } from '@nestjs/core'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
@@ -12,27 +12,27 @@ import {
     IWFNMiddleware,
     WorkflowNodeTypeEnum
 } from '@xpert-ai/contracts'
-import { AgentPluginService } from './agent-plugin.service'
+import { AgentPluginService } from '../packages/agent-plugin.service'
 import { RuntimeResourceService } from './runtime-resource.service'
-import { ChatConversationService } from '../chat-conversation/conversation.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
-import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
+import { ChatConversationService } from '../../chat-conversation/conversation.service'
+import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { ViewExtensionService } from '@xpert-ai/server-core'
 import { applyRuntimeResourceGraph } from './runtime-resource-graph'
-import { withGroupRuntime } from '../chat-group/group-runtime-context'
+import { withGroupRuntime } from '../../chat-group/group-runtime-context'
 
-jest.mock('./agent-plugin.service', () => ({
+jest.mock('../packages/agent-plugin.service', () => ({
     AgentPluginService: class {},
     resourceScope: () => ({ tenantId: 'tenant', organizationId: 'org' })
 }))
-jest.mock('../chat-conversation/conversation.service', () => ({ ChatConversationService: class {} }))
-jest.mock('../chat-conversation/conversation.entity', () => ({ ChatConversation: class {} }))
-jest.mock('../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
-jest.mock('../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
-jest.mock('../mcp-consumer/auth/mcp-consumer-oauth.service', () => ({ McpConsumerOAuthService: class {} }))
+jest.mock('../../chat-conversation/conversation.service', () => ({ ChatConversationService: class {} }))
+jest.mock('../../chat-conversation/conversation.entity', () => ({ ChatConversation: class {} }))
+jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
+jest.mock('../../mcp-consumer/auth/mcp-consumer-oauth.service', () => ({ McpConsumerOAuthService: class {} }))
 // These tests exercise catalog, selection and execution authorization, not MCP schema conversion.
-jest.mock('./agent-plugin-mcp', () => ({ matchesPortableMcpSchema: jest.fn(() => true) }))
+jest.mock('../connectors/agent-plugin-mcp', () => ({ matchesPortableMcpSchema: jest.fn(() => true) }))
 
 const ref = { bindingId: 'aaabbbbb-cccc-4ddd-8eee-ffffffffffff', version: 'a'.repeat(64) }
 const selection = { revision: 0, resources: [ref] }

@@ -9,9 +9,9 @@ import { z } from 'zod/v3'
 import type { AgentPluginDiagnostic, AgentPluginXpertExtension, TXpertTemplate } from '@xpert-ai/contracts'
 import manifestSchema from './schemas/plugin.schema'
 import mcpSchema from './schemas/mcp.schema'
-import { parseAgentPluginCommands } from './commands/agent-plugin-commands.schema'
-import { agentPluginConnectorsSchema } from './agent-plugin-connector.schema'
-import { normalizeAssistantTemplate } from '../xpert-template/definition/normalize-assistant-template'
+import { parseAgentPluginCommands } from '../commands/agent-plugin-commands.schema'
+import { agentPluginConnectorsSchema } from '../connectors/agent-plugin-connector.schema'
+import { normalizeAssistantTemplate } from '../../xpert-template/definition/normalize-assistant-template'
 
 export { containedPath } from './agent-plugin-path'
 

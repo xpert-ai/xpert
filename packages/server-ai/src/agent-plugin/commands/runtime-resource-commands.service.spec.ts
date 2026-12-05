@@ -5,14 +5,14 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { RuntimeResourcesSelection } from '@xpert-ai/contracts'
 import { RuntimeResourceCommandsService } from './runtime-resource-commands.service'
-import { AgentPluginInstallationsService } from '../agent-plugin-installations.service'
-import { parseAgentPlugin } from '../agent-plugin-parser'
-import { portablePackageDigest } from '../agent-plugin-source'
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
+import { parseAgentPlugin } from '../packages/agent-plugin-parser'
+import { portablePackageDigest } from '../packages/agent-plugin-source'
 import { assertAssistantAudience } from '../../ai/assistant-audience'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'
 
 jest.mock('../../ai/assistant-audience', () => ({ assertAssistantAudience: jest.fn() }))
-jest.mock('../agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
+jest.mock('../installations/agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
 
 const ref = { bindingId: '11111111-1111-4111-8111-111111111111', version: 'a'.repeat(64) }
 const selected: RuntimeResourcesSelection = { revision: 3, resources: [ref] }

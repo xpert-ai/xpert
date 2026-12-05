@@ -1,8 +1,11 @@
 jest.mock('i18next', () => ({ t: (key: string, options?: { reason?: string }) => options?.reason ?? key }))
 // Run with AGENT_PLUGIN_TEST_DATABASE_URL against a disposable PostgreSQL database.
 // Each suite owns an isolated schema and real package directories; no platform data is accessed.
-jest.mock('../agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
-jest.mock('../agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
+jest.mock('../connectors/agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
 jest.mock('../../plugin-resource/installation/plugin-resource-installer.service', () => ({
     PluginResourceInstallerService: class {}
 }))
@@ -19,18 +22,18 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AgentPluginPackage, AgentResourceBinding } from '../agent-plugin.entity'
-import { AgentPluginService } from '../agent-plugin.service'
-import { AgentPluginInstallationsService } from '../agent-plugin-installations.service'
-import { AgentPluginConnectorService } from '../agent-plugin-connector.service'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { AgentPluginService } from '../packages/agent-plugin.service'
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
+import { AgentPluginConnectorService } from '../connectors/agent-plugin-connector.service'
 import { PluginResourceInstallerService } from '../../plugin-resource/installation/plugin-resource-installer.service'
 import { DefaultAgentPluginsStore } from '../defaults/default-agent-plugins.store'
 import { DefaultAgentPluginsService } from '../defaults/default-agent-plugins.service'
 import { DefaultAgentPluginsImporter } from '../defaults/default-agent-plugins.importer'
 import { AgentPluginCleanupService } from './agent-plugin-cleanup.service'
-import { importedPluginBinding } from '../installed-plugin-catalog'
-import { portablePackageDigest } from '../agent-plugin-source'
-import * as pluginSource from '../agent-plugin-source'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
+import { portablePackageDigest } from '../packages/agent-plugin-source'
+import * as pluginSource from '../packages/agent-plugin-source'
 import { referencedPackages } from './package-references'
 import { AgentPluginUpdateStore } from './agent-plugin-update.store'
 import { AgentPluginUpdateService } from './agent-plugin-update.service'

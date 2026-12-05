@@ -1,4 +1,4 @@
-import { RuntimeResourceCommandsService } from './commands/runtime-resource-commands.service'
+import { RuntimeResourceCommandsService } from '../commands/runtime-resource-commands.service'
 import type { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { ApiKeyOrClientSecretAuthGuard } from '@xpert-ai/server-core'

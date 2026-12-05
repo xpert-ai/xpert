@@ -1,7 +1,7 @@
 import { IsNull } from 'typeorm'
-import { agentPluginScopeWhere, visibleAgentPluginScopes } from './agent-plugin-scope'
+import { agentPluginScopeWhere, visibleAgentPluginScopes } from '../shared/agent-plugin-scope'
 import { importedPluginBinding, installedPluginBindings } from './installed-plugin-catalog'
-import type { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
+import type { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
 
 const scope = { tenantId: 'tenant', organizationId: 'org' }
 const pkg = (id: string, organizationId: string | null = 'org', name = 'documents'): AgentPluginPackage => ({

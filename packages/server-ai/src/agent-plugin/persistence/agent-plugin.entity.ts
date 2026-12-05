@@ -1,7 +1,7 @@
 import { TenantOrganizationBaseEntity } from '@xpert-ai/server-core'
 import { Column, Entity, Index } from 'typeorm'
 import type { AgentPluginConnectorBinding, RuntimeResourceDefinition } from '@xpert-ai/contracts'
-import type { PortablePlugin } from './agent-plugin-parser'
+import type { PortablePlugin } from '../packages/agent-plugin-parser'
 
 @Entity('agent_plugin_package')
 @Index(['tenantId', 'organizationId', 'digest'])

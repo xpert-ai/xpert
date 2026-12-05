@@ -41,7 +41,7 @@ import {
     AuthorizeTemplateExecutionCommand,
     AuthorizeTemplateExecutionHandler
 } from '../../agent-plugin/templates/resolve-template-execution.command'
-import type { RuntimeResourceService } from '../../agent-plugin/runtime-resource.service'
+import type { RuntimeResourceService } from '../../agent-plugin/runtime/runtime-resource.service'
 
 // Bind legacy consumers to the same test actor without introducing another deprecated context import.
 jest.mock('@xpert-ai/server-core', () => ({

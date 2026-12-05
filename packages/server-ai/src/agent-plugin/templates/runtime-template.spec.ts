@@ -8,9 +8,9 @@ import {
     type AgentPluginRole,
     type AssistantTemplateDefinition
 } from '@xpert-ai/contracts'
-import { AgentPluginPackage } from '../agent-plugin.entity'
-import { portablePackageDigest } from '../agent-plugin-source'
-import { parseAgentPlugin } from '../agent-plugin-parser'
+import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
+import { portablePackageDigest } from '../packages/agent-plugin-source'
+import { parseAgentPlugin } from '../packages/agent-plugin-parser'
 import { runtimeTemplateDescriptors, loadRuntimeTemplate, templateInputParameters } from './runtime-template'
 import {
     ResolveTemplateExecutionHandler,
@@ -19,7 +19,7 @@ import {
 } from './resolve-template-execution.command'
 import { PrepareTemplateExecutionCommand } from '../../plugin-resource/commands/prepare-template-execution.command'
 import type { CommandBus } from '@nestjs/cqrs'
-import type { AgentPluginInstallationsService } from '../agent-plugin-installations.service'
+import type { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
 
 describe('runtime template declarations', () => {
     let root: string

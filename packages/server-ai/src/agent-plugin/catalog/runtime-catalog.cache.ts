@@ -4,7 +4,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import type { Cache } from 'cache-manager'
 import { createHash, randomUUID } from 'node:crypto'
 import type { RuntimeResourceCatalog, RuntimeResourceCatalogPurpose } from '@xpert-ai/contracts'
-import type { RuntimeResourceBinding } from '../runtime-resource-discovery'
+import type { RuntimeResourceBinding } from '../runtime/runtime-resource-discovery'
 
 export interface RuntimeCatalogInventory {
     bindings: RuntimeResourceBinding[]

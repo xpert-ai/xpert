@@ -71,7 +71,7 @@ import { FileUnderstandingModule } from '../file-understanding'
 import { XpertAgentExecutionModule } from '../xpert-agent-execution/agent-execution.module'
 import { ConversationAgentRunsService } from './conversation-agent-runs.service'
 
-import { RuntimeResourceController } from '../agent-plugin/runtime-resource.controller'
+import { RuntimeResourceController } from '../agent-plugin/runtime/runtime-resource.controller'
 import { ConnectorModule } from '../connector/connector.module'
 import { ConnectorRuntimeController } from './connector-runtime.controller'
 import { ConversationBranchController } from './conversation-branch.controller'

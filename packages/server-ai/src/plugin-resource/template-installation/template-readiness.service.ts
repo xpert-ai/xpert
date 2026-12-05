@@ -35,7 +35,7 @@ import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/c
 import { GetAccessiblePublishedXpertQuery } from '../../xpert/published-agent/get-accessible-published-xpert.query'
 import { assistantTemplateDependencyLocks } from '../../xpert/assistant-template/assistant-template-dependencies'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'
-import { AgentPluginStorageException } from '../../agent-plugin/agent-plugin-storage-error'
+import { AgentPluginStorageException } from '../../agent-plugin/packages/agent-plugin-storage-error'
 import { installationHash, InstallationSourceChangedError } from './template-installation-source'
 import {
     ResolveAgentPluginTemplateDependencyCommand,

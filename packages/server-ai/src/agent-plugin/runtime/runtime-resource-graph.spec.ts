@@ -1,7 +1,7 @@
 import { IXpertAgent, TXpertGraph, WorkflowNodeTypeEnum, IWFNMiddleware } from '@xpert-ai/contracts'
 import { applyRuntimeResourceGraph } from './runtime-resource-graph'
 import type { ResolvedRuntimeResources } from './runtime-resource.service'
-import { SKILLS_MIDDLEWARE_NAME } from '../skill-package/types'
+import { SKILLS_MIDDLEWARE_NAME } from '../../skill-package/types'
 
 const agent = { key: 'main' } as IXpertAgent
 const resources = (): ResolvedRuntimeResources => ({

@@ -85,7 +85,7 @@ export * from '../../model-gateway/model-gateway-call.entity'
 
 export * from '../../knowledgebase/tags/knowledgebase-tag.entity'
 export * from '../../knowledgebase/tags/document-tag.entity'
-export * from '../../agent-plugin/agent-plugin.entity'
+export * from '../../agent-plugin/persistence/agent-plugin.entity'
 export * from '../../agent-invocation/invocation.entity'
 
 export * from '../../desktop-shell/desktop-shell.entities'

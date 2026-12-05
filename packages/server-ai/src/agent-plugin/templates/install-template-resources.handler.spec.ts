@@ -2,12 +2,12 @@ import { Test } from '@nestjs/testing'
 import { IXpert, PLUGIN_RESOURCE_INSTALLATION_STATUS } from '@xpert-ai/contracts'
 import { InstallAgentPluginTemplateResourcesHandler } from './install-template-resources.handler'
 import { InstallAgentPluginTemplateResourcesCommand } from './agent-plugin-template.command'
-import { AgentPluginInstallationsService } from '../agent-plugin-installations.service'
-import { AgentPluginConnectorService } from '../agent-plugin-connector.service'
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
+import { AgentPluginConnectorService } from '../connectors/agent-plugin-connector.service'
 import { PluginResourceInstallerService } from '../../plugin-resource/installation/plugin-resource-installer.service'
 
-jest.mock('../agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
-jest.mock('../agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
+jest.mock('../installations/agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
+jest.mock('../connectors/agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
 jest.mock('../../plugin-resource/installation/plugin-resource-installer.service', () => ({
     PluginResourceInstallerService: class {}
 }))

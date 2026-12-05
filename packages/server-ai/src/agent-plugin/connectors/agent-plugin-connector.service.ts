@@ -12,21 +12,21 @@ import { Repository } from 'typeorm'
 import { ConnectorStrategyRegistry, RequestContext, type ConnectorRuntimeOptions } from '@xpert-ai/plugin-sdk'
 import type { AgentPluginConnectorAuth, AgentPluginConnectorBinding } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
-import { ConnectorService } from '../connector/connector.service'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { ConnectorService } from '../../connector/connector.service'
 import { isEqual } from 'lodash'
 import { agentPluginConnectorProviders } from './agent-plugin-connector-providers'
-import { McpOAuthConnectorStrategy } from '../connector/mcp-oauth.strategy'
-import { adaptMcpConnector } from '../connector/mcp-native-connector-adapter'
-import { connectorMcpProvider } from '../connector/connector-mcp-provider'
+import { McpOAuthConnectorStrategy } from '../../connector/mcp-oauth.strategy'
+import { adaptMcpConnector } from '../../connector/mcp-native-connector-adapter'
+import { connectorMcpProvider } from '../../connector/connector-mcp-provider'
 import {
     configureMcpConnectorAuthProviderResolver,
     type McpConsumerAuthProviderRequest
-} from '../mcp-consumer/auth/mcp-consumer-auth.registry'
-import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
+} from '../../mcp-consumer/auth/mcp-consumer-auth.registry'
+import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { connectorMcpAuth, matchesPortableMcpSchema } from './agent-plugin-mcp'
-import { agentPluginScope, agentPluginScopeWhere, visibleAgentPluginScopes } from './agent-plugin-scope'
-import { installedPluginBindings } from './installed-plugin-catalog'
+import { agentPluginScope, agentPluginScopeWhere, visibleAgentPluginScopes } from '../shared/agent-plugin-scope'
+import { installedPluginBindings } from '../catalog/installed-plugin-catalog'
 
 @Injectable()
 export class AgentPluginConnectorService implements OnApplicationBootstrap, OnModuleDestroy {

@@ -3,12 +3,12 @@ import { BadRequestException, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import type { ConnectorStrategyRuntime } from '@xpert-ai/plugin-sdk'
-import { AgentPluginPackage, AgentResourceBinding } from '../agent-plugin.entity'
-import { visibleAgentPluginScopes } from '../agent-plugin-scope'
-import { importedPluginBinding, installedPluginBindings } from '../installed-plugin-catalog'
-import { agentPluginConnectorProviders } from '../agent-plugin-connector-providers'
-import { ResolvePluginConnectorsQuery } from './resolve-plugin-connectors.query'
-import { readInstalledPluginDetails, readInstalledPluginInventory } from '../installed-plugin-inventory'
+import { AgentPluginPackage, AgentResourceBinding } from '../../../persistence/agent-plugin.entity'
+import { visibleAgentPluginScopes } from '../../../shared/agent-plugin-scope'
+import { importedPluginBinding, installedPluginBindings } from '../../../catalog/installed-plugin-catalog'
+import { agentPluginConnectorProviders } from '../../agent-plugin-connector-providers'
+import { ResolvePluginConnectorsQuery } from '../resolve-plugin-connectors.query'
+import { readInstalledPluginDetails, readInstalledPluginInventory } from '../../../catalog/installed-plugin-inventory'
 
 @QueryHandler(ResolvePluginConnectorsQuery)
 export class ResolvePluginConnectorsHandler implements IQueryHandler<ResolvePluginConnectorsQuery> {

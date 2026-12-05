@@ -12,7 +12,7 @@ import type {
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
 import { resolveDraftAgentNode } from '../../xpert/draft-agent.utils'
-import type { RuntimeResourceSkillSource } from '../../agent-plugin/runtime-resource-context'
+import type { RuntimeResourceSkillSource } from '../../agent-plugin/runtime/runtime-resource-context'
 
 export interface AgentExecutionDefinition {
     source: TemplateAgentSource

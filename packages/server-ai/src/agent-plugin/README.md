@@ -1,4 +1,32 @@
-# Agent Plugin installation scope
+# Agent Plugin
+
+## Feature layout
+
+The root contains the module composition and this guide. Keep implementation files
+and their tests in the feature that owns them:
+
+| Directory        | Responsibility                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `packages/`      | Management API, package service, parsing, Git/ZIP sources, schemas and verified storage reads |
+| `installations/` | Workspace resource installation and projection                                                |
+| `connectors/`    | Connector requirements, authorization resolution, MCP configuration and Connector queries     |
+| `runtime/`       | Conversation resource APIs, selection, discovery, graph composition and Skill file access     |
+| `catalog/`       | Installed inventory, published versions, catalog cache and invalidation                       |
+| `persistence/`   | Package and resource-binding entities                                                         |
+| `shared/`        | Trusted installation scope and scope predicates                                               |
+| `commands/`      | Portable command invocation and Skill instruction resolution                                  |
+| `templates/`     | Assistant template discovery, installation and execution authorization                        |
+| `defaults/`      | Default package import jobs and progress                                                      |
+| `maintenance/`   | Updates, repair, reference tracking and conservative cleanup                                  |
+| `migrations/`    | Database upgrades                                                                             |
+
+These are feature boundaries within the existing `AgentPluginModule`, not new
+processes or independent Nest containers. Provider identity, registrations and
+exports remain in the owning module; directory moves do not require circular
+module imports. Connector query consumers use `connectors/queries/index`, and
+the module registers its `QueryHandlers` array exactly once.
+
+## Installation scope
 
 Git, ZIP and default imports install packages in the authenticated tenant or organization scope. ChatKit lists the current organization's installations plus inherited tenant packages; an organization package with the same manifest name takes precedence, including when disabled. Users need access to the published Assistant, not authoring membership in its workspace.
 

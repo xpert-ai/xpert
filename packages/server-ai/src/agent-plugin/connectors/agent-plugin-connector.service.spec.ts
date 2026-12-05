@@ -2,22 +2,25 @@ import type { Repository } from 'typeorm'
 import { MCPServerType } from '@xpert-ai/contracts'
 import { ConnectorStrategyRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import { AgentPluginConnectorService } from './agent-plugin-connector.service'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
-import { ConnectorService } from '../connector/connector.service'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { ConnectorService } from '../../connector/connector.service'
 import {
     resolveMcpConsumerAuthProvider,
     type McpConsumerAuthProviderRequest
-} from '../mcp-consumer/auth/mcp-consumer-auth.registry'
+} from '../../mcp-consumer/auth/mcp-consumer-auth.registry'
 import { portableMcpSchema, connectorMcpAuth } from './agent-plugin-mcp'
-import { resolveMcpClientAuthProvider } from '../mcp-consumer/auth/mcp-client-auth'
+import { resolveMcpClientAuthProvider } from '../../mcp-consumer/auth/mcp-client-auth'
 
-jest.mock('../connector/connector.service', () => ({ ConnectorService: class {} }))
-jest.mock('../connector/mcp-oauth.strategy', () => ({
+jest.mock('../../connector/connector.service', () => ({ ConnectorService: class {} }))
+jest.mock('../../connector/mcp-oauth.strategy', () => ({
     McpOAuthConnectorStrategy: class {},
     mcpConnectorProvider: () => 'mcp-provider'
 }))
-jest.mock('./agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
-jest.mock('../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
+jest.mock('../../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
 
 describe('Agent Plugin Connector binding boundary', () => {
     const reference = { bindingId: 'connector', provider: 'canva' }

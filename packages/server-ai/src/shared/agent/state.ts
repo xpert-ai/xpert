@@ -75,7 +75,7 @@ export type TStateChannel = {
 export type TXpertAgentRuntimeOptions = EventRunOptions & {
     continuation?: ConversationContinuation
     executionDefinition?: import('./execution-definition').AgentExecutionDefinition
-    runtimeResources?: import('../../agent-plugin/runtime-resource.service').ResolvedRuntimeResources
+    runtimeResources?: import('../../agent-plugin/runtime/runtime-resource.service').ResolvedRuntimeResources
     shouldPause?: (nodeKey?: string) => Promise<boolean>
     toolPreferences?: IAssistantBindingToolPreferences | null
     planMode?: boolean

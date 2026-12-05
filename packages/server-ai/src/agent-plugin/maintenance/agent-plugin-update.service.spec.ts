@@ -1,17 +1,23 @@
-jest.mock('../agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
 import { AgentPluginUpdateService } from './agent-plugin-update.service'
-import { AgentPluginService } from '../agent-plugin.service'
+import { AgentPluginService } from '../packages/agent-plugin.service'
 import { AgentPluginUpdateStore } from './agent-plugin-update.store'
-import { stagePortableGit } from '../agent-plugin-source'
-import { parseAgentPlugin } from '../agent-plugin-parser'
+import { stagePortableGit } from '../packages/agent-plugin-source'
+import { parseAgentPlugin } from '../packages/agent-plugin-parser'
 import { DEFAULT_AGENT_PLUGINS_SOURCE, type AgentPluginUpdateProgress } from '@xpert-ai/contracts'
 import { rm } from 'node:fs/promises'
 
 const mockScope = { tenantId: 'tenant', organizationId: 'organization' }
-jest.mock('../agent-plugin.service', () => ({ AgentPluginService: class {}, requireResourceAdmin: () => mockScope }))
+jest.mock('../packages/agent-plugin.service', () => ({
+    AgentPluginService: class {},
+    requireResourceAdmin: () => mockScope
+}))
 jest.mock('./agent-plugin-update.store', () => ({ AgentPluginUpdateStore: class {} }))
-jest.mock('../agent-plugin-source', () => ({ stagePortableGit: jest.fn() }))
-jest.mock('../agent-plugin-parser', () => ({ parseAgentPlugin: jest.fn() }))
+jest.mock('../packages/agent-plugin-source', () => ({ stagePortableGit: jest.fn() }))
+jest.mock('../packages/agent-plugin-parser', () => ({ parseAgentPlugin: jest.fn() }))
 jest.mock('node:fs/promises', () => ({ rm: jest.fn() }))
 const packageId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 const operationId = 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee'

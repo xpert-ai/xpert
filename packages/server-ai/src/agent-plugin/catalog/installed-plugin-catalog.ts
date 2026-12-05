@@ -2,8 +2,8 @@ import { resolveI18nText } from '@xpert-ai/contracts'
 // Package imports are scope installations. Legacy bindings retain their exact references
 // and per-workspace configuration; workspace membership no longer controls plugin visibility.
 import { createHash } from 'node:crypto'
-import type { AgentResourceBinding } from './agent-plugin.entity'
-import type { AgentPluginScope } from './agent-plugin-scope'
+import type { AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import type { AgentPluginScope } from '../shared/agent-plugin-scope'
 import type { InstalledPluginInventoryPackage } from './installed-plugin-inventory'
 
 export function importedPluginBinding(pkg: InstalledPluginInventoryPackage, language?: string): AgentResourceBinding {

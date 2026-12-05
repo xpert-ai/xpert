@@ -1,8 +1,8 @@
 // Be conservative: any persisted JSON occurrence of the immutable identity protects a version.
 // Include drafts, history, execution snapshots and organization consumers of tenant packages.
 import type { EntityManager } from 'typeorm'
-import type { AgentPluginPackage, AgentResourceBinding } from '../agent-plugin.entity'
-import { importedPluginBinding } from '../installed-plugin-catalog'
+import type { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 
 export async function referencedPackages(
     manager: EntityManager,

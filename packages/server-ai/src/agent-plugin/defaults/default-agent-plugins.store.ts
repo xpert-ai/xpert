@@ -6,7 +6,7 @@ import { TenantSetting } from '@xpert-ai/server-core'
 import type { DefaultAgentPluginsImportProgress } from '@xpert-ai/contracts'
 import { DataSource, type EntityManager } from 'typeorm'
 import { v5 as uuid } from 'uuid'
-import type { AgentPluginScope } from '../agent-plugin-scope'
+import type { AgentPluginScope } from '../shared/agent-plugin-scope'
 import { defaultAgentPluginsProgress } from './default-agent-plugins.schema'
 
 @Injectable()

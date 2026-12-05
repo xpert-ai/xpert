@@ -15,17 +15,17 @@ import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { t } from 'i18next'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
 import { parseAgentPlugin } from './agent-plugin-parser'
 import { extractPortableZip, portablePackageDigest, stagePortableGit } from './agent-plugin-source'
 import Ajv from 'ajv'
-import { AgentPluginConnectorService } from './agent-plugin-connector.service'
-import { publishedResourceVersion } from './published-resource-version'
-import { agentPluginScope, agentPluginScopeWhere } from './agent-plugin-scope'
-import { importedPluginBinding } from './installed-plugin-catalog'
-import { lockPackageScope, packageIntact, stagePackageFiles, removePackageFiles } from './maintenance/package-storage'
-import { activatePackage, currentPackageBinding } from './maintenance/activate-package'
-import { retirePackageFiles, collectPackageGarbage } from './maintenance/package-garbage'
+import { AgentPluginConnectorService } from '../connectors/agent-plugin-connector.service'
+import { publishedResourceVersion } from '../catalog/published-resource-version'
+import { agentPluginScope, agentPluginScopeWhere } from '../shared/agent-plugin-scope'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
+import { lockPackageScope, packageIntact, stagePackageFiles, removePackageFiles } from '../maintenance/package-storage'
+import { activatePackage, currentPackageBinding } from '../maintenance/activate-package'
+import { retirePackageFiles, collectPackageGarbage } from '../maintenance/package-garbage'
 
 export function resourceScope() {
     const tenantId = RequestContext.currentTenantId()
@@ -75,7 +75,7 @@ export class AgentPluginService {
         const scope = requireResourceAdmin()
         if (!scope.organizationId) return { workspaces: [], experts: [], middlewares: [] }
         const access = this.modules.get(
-            (await import('../xpert-workspace/workspace-access.service')).XpertWorkspaceAccessService,
+            (await import('../../xpert-workspace/workspace-access.service')).XpertWorkspaceAccessService,
             { strict: false }
         )
         const accessible = await access.findAccessibleWorkspaces(undefined, { purpose: 'authoring' })
@@ -88,7 +88,7 @@ export class AgentPluginService {
                 }))
         )
         const experts = await this.modules
-            .get((await import('../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
+            .get((await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
                 strict: false
             })
             .findAccessiblePublishedXperts({ where: { latest: true } })
@@ -258,7 +258,7 @@ export class AgentPluginService {
         if (!scope.organizationId || !input.workspaceIds.length)
             throw new BadRequestException(t('server-ai:Error.AgentResourceOrganizationRequired'))
         const access = this.modules.get(
-            (await import('../xpert-workspace/workspace-access.service')).XpertWorkspaceAccessService,
+            (await import('../../xpert-workspace/workspace-access.service')).XpertWorkspaceAccessService,
             { strict: false }
         )
         for (const workspaceId of input.workspaceIds) {
@@ -289,7 +289,7 @@ export class AgentPluginService {
         const expertVersions: AgentResourceBinding['expertVersions'] = {}
         const definition = input.definition
         const experts = this.modules.get(
-            (await import('../xpert/published-xpert-access.service')).PublishedXpertAccessService,
+            (await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService,
             { strict: false }
         )
         const registry = this.modules.get(AgentMiddlewareRegistry, { strict: false })

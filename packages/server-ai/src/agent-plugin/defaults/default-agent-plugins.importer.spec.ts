@@ -2,13 +2,13 @@ import { mkdtemp, mkdir, rm, writeFile, symlink, realpath } from 'node:fs/promis
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DEFAULT_AGENT_PLUGINS_SOURCE, type DefaultAgentPluginsImportProgress } from '@xpert-ai/contracts'
-import { AgentPluginService } from '../agent-plugin.service'
-import { stagePortableGit } from '../agent-plugin-source'
+import { AgentPluginService } from '../packages/agent-plugin.service'
+import { stagePortableGit } from '../packages/agent-plugin-source'
 import { defaultAgentPluginsManifest } from './default-agent-plugins.schema'
 import { DefaultAgentPluginsImporter } from './default-agent-plugins.importer'
 
-jest.mock('../agent-plugin.service', () => ({ AgentPluginService: class {} }))
-jest.mock('../agent-plugin-source', () => ({ stagePortableGit: jest.fn() }))
+jest.mock('../packages/agent-plugin.service', () => ({ AgentPluginService: class {} }))
+jest.mock('../packages/agent-plugin-source', () => ({ stagePortableGit: jest.fn() }))
 
 describe('official Agent plugin imports', () => {
     let temp: string

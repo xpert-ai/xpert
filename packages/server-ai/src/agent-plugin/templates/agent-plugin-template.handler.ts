@@ -4,9 +4,12 @@ import { createHash } from 'node:crypto'
 import { stringify } from 'yaml'
 import { t } from 'i18next'
 import { resolveI18nText, XpertTypeEnum, type TXpertTemplate } from '@xpert-ai/contracts'
-import { AgentPluginInstallationsService, pluginRuntimeComponents } from '../agent-plugin-installations.service'
-import { AgentPluginPackage } from '../agent-plugin.entity'
-import { assertAgentPluginStorage, readVerifiedAgentPluginFile } from '../agent-plugin-storage-error'
+import {
+    AgentPluginInstallationsService,
+    pluginRuntimeComponents
+} from '../installations/agent-plugin-installations.service'
+import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
+import { assertAgentPluginStorage, readVerifiedAgentPluginFile } from '../packages/agent-plugin-storage-error'
 import { normalizeAssistantTemplateDefinition } from '../../xpert-template/definition/normalize-assistant-template'
 import {
     AgentPluginTemplatesCommand,

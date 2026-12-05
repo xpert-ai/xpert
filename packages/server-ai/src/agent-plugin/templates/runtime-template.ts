@@ -6,8 +6,8 @@ import type {
     TXpertParameter
 } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { AgentPluginPackage } from '../agent-plugin.entity'
-import { readVerifiedAgentPluginFile } from '../agent-plugin-storage-error'
+import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
+import { readVerifiedAgentPluginFile } from '../packages/agent-plugin-storage-error'
 import { normalizeAssistantTemplate } from '../../xpert-template/definition/normalize-assistant-template'
 import { resolveDraftAgentNode } from '../../xpert/draft-agent.utils'
 import { AgentStateAnnotation } from '../../shared/agent/state'

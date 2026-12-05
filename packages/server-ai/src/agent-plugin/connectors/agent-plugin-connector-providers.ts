@@ -2,8 +2,8 @@ import { resolveI18nText } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import type { AgentPluginConnectorAuth } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import type { AgentPluginPackage } from './agent-plugin.entity'
-import { McpOAuthConnectorStrategy } from '../connector/mcp-oauth.strategy'
+import type { AgentPluginPackage } from '../persistence/agent-plugin.entity'
+import { McpOAuthConnectorStrategy } from '../../connector/mcp-oauth.strategy'
 import type { ConnectorStrategyRuntime } from '@xpert-ai/plugin-sdk'
 
 /** Project portable requirements without registering strategies or creating connections. */

@@ -6,7 +6,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 }))
 jest.mock('../assistant-binding.entity', () => ({ AssistantBinding: class {} }))
 jest.mock('../../xpert-workspace/workspace.service', () => ({ XpertWorkspaceService: class {} }))
-jest.mock('../../agent-plugin/agent-plugin-installations.service', () => ({
+jest.mock('../../agent-plugin/installations/agent-plugin-installations.service', () => ({
     AgentPluginInstallationsService: class {}
 }))
 jest.mock('../../connector/connector.service', () => ({ ConnectorService: class {} }))

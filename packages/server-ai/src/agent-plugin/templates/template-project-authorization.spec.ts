@@ -10,7 +10,7 @@ import { XpertProjectAccessService } from '../../xpert-project/services/project-
 import { XpertProjectXpertBindingService } from '../../xpert-project/services/project-xpert-binding.service'
 import { XpertProject } from '../../xpert-project/entities/project.entity'
 import { XpertProjectMembership } from '../../xpert-project/entities/project-membership.entity'
-import type { RuntimeResourceService } from '../runtime-resource.service'
+import type { RuntimeResourceService } from '../runtime/runtime-resource.service'
 import {
     AuthorizeTemplateExecutionCommand,
     AuthorizeTemplateExecutionHandler

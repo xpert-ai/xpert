@@ -4,35 +4,35 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { FindOperator } from 'typeorm'
 import { ConnectorStrategyRegistry, RequestContext, StrategyBus } from '@xpert-ai/plugin-sdk'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
 import { AgentPluginConnectorService } from './agent-plugin-connector.service'
-import { ConnectorService } from '../connector/connector.service'
-import { Connector } from '../connector/connector.entity'
-import { ConnectorOAuthSession } from '../connector/connector-oauth-session.entity'
-import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
-import { McpOAuthConnectorStrategy, mcpConnectorProvider } from '../connector/mcp-oauth.strategy'
-import { connectorMcpProvider } from '../connector/connector-mcp-provider'
-import { ConnectorProviderService } from '../connector/connector-provider.service'
-import { ResolvePluginConnectorsHandler } from './queries/resolve-plugin-connectors.handler'
-import { guardedOAuthFetch } from '../mcp-publication/mcp-oauth.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
-import { importedPluginBinding } from './installed-plugin-catalog'
+import { ConnectorService } from '../../connector/connector.service'
+import { Connector } from '../../connector/connector.entity'
+import { ConnectorOAuthSession } from '../../connector/connector-oauth-session.entity'
+import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
+import { McpOAuthConnectorStrategy, mcpConnectorProvider } from '../../connector/mcp-oauth.strategy'
+import { connectorMcpProvider } from '../../connector/connector-mcp-provider'
+import { ConnectorProviderService } from '../../connector/connector-provider.service'
+import { ResolvePluginConnectorsHandler } from './queries/handlers/resolve-plugin-connectors.handler'
+import { guardedOAuthFetch } from '../../mcp-publication/mcp-oauth.service'
+import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 import { ForbiddenException } from '@nestjs/common'
 import type { ConnectorStrategyRuntime } from '@xpert-ai/plugin-sdk'
 
 jest.mock('i18next', () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key }))
-jest.mock('../mcp-publication/mcp-oauth.service', () => ({ guardedOAuthFetch: jest.fn() }))
+jest.mock('../../mcp-publication/mcp-oauth.service', () => ({ guardedOAuthFetch: jest.fn() }))
 jest.mock('@xpert-ai/server-core', () => ({
-    ...jest.requireActual('../../../server/src/core/utils/crypto'),
+    ...jest.requireActual('../../../../server/src/core/utils/crypto'),
     RequestContext: jest.requireActual('@xpert-ai/plugin-sdk').RequestContext,
     TenantOrganizationBaseEntity: class {},
     TenantBaseEntity: class {}
 }))
-jest.mock('../xpert-workspace/workspace.entity', () => ({ XpertWorkspace: class {} }))
-jest.mock('../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
-jest.mock('../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
-jest.mock('../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
-jest.mock('../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
+jest.mock('../../xpert-workspace/workspace.entity', () => ({ XpertWorkspace: class {} }))
+jest.mock('../../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
+jest.mock('../../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
+jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
 
 const scope = { tenantId: 'tenant', organizationId: 'org' }
 const workspaceId = 'workspace'

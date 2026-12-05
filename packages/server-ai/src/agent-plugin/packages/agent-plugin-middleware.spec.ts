@@ -2,7 +2,10 @@ import { BadRequestException } from '@nestjs/common'
 import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
 import { AgentPluginService } from './agent-plugin.service'
 
-jest.mock('./agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
 
 describe('installed middleware configuration', () => {
     const service = Object.create(AgentPluginService.prototype) as AgentPluginService

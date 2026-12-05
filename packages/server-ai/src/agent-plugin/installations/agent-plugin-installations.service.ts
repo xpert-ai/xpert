@@ -10,18 +10,18 @@ import {
     type RuntimeResourceReference
 } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
-import { AgentPluginConnectorService } from './agent-plugin-connector.service'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { AgentPluginConnectorService } from '../connectors/agent-plugin-connector.service'
 import {
     PluginResourceInstallerService,
     type RuntimeComponent
-} from '../plugin-resource/installation/plugin-resource-installer.service'
-import { SkillPackage } from '../skill-package/skill-package.entity'
-import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
-import { agentPluginScope, agentPluginScopeWhere, visibleAgentPluginScopes } from './agent-plugin-scope'
-import { importedPluginBinding, installedPluginBindings } from './installed-plugin-catalog'
-import { connectorMcpAuth, portableMcpSchema } from './agent-plugin-mcp'
-import { readInstalledPluginDetails, readInstalledPluginInventory } from './installed-plugin-inventory'
+} from '../../plugin-resource/installation/plugin-resource-installer.service'
+import { SkillPackage } from '../../skill-package/skill-package.entity'
+import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
+import { agentPluginScope, agentPluginScopeWhere, visibleAgentPluginScopes } from '../shared/agent-plugin-scope'
+import { importedPluginBinding, installedPluginBindings } from '../catalog/installed-plugin-catalog'
+import { connectorMcpAuth, portableMcpSchema } from '../connectors/agent-plugin-mcp'
+import { readInstalledPluginDetails, readInstalledPluginInventory } from '../catalog/installed-plugin-inventory'
 
 @Injectable()
 export class AgentPluginInstallationsService {

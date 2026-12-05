@@ -6,7 +6,7 @@ import { bindFileActivityEvent } from '../../../chat-message/file-activity-event
 import { bindResourceCardEvent } from '../../../chat-message/resource-card-event'
 import { bindMessageWidgetEvent, MessageWidgetTextSegments } from '../../../chat-message/widgets/message-widget-stream'
 import { ProjectResourceCardService } from '../../../xpert-project/services/project-resource-card.service'
-import type { RuntimeResourceService } from '../../../agent-plugin/runtime-resource.service'
+import type { RuntimeResourceService } from '../../../agent-plugin/runtime/runtime-resource.service'
 import { resolveAssistantExecutionModel, supportsAssistantPrimaryModelSelection } from '../../assistant-execution-model'
 import { RunnableLambda } from '@langchain/core/runnables'
 import { BaseStore } from '@langchain/langgraph'

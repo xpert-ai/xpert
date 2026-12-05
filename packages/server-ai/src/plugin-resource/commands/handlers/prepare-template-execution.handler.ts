@@ -4,7 +4,7 @@ import { TemplateReadinessService } from '../../template-installation/template-r
 import { PluginResourceInstallerService } from '../../installation/plugin-resource-installer.service'
 import { AssistantTemplateToolsetBinder } from '../assistant-template-toolset-binder.service'
 import type { PreparedTemplateExecution } from '../../template-installation/template-execution.types'
-import { containedPath } from '../../../agent-plugin/agent-plugin-path'
+import { containedPath } from '../../../agent-plugin/packages/agent-plugin-path'
 import { requirePluginResourceRoot } from '../../catalog/plugin-resource-components'
 import { PrepareTemplateExecutionCommand } from '../prepare-template-execution.command'
 
@@ -16,7 +16,12 @@ export class PrepareTemplateExecutionHandler implements ICommandHandler<PrepareT
         private readonly toolsets: AssistantTemplateToolsetBinder
     ) {}
 
-    async execute({ template, owner, locks, projectId }: PrepareTemplateExecutionCommand): Promise<PreparedTemplateExecution> {
+    async execute({
+        template,
+        owner,
+        locks,
+        projectId
+    }: PrepareTemplateExecutionCommand): Promise<PreparedTemplateExecution> {
         const sandbox = owner.features?.sandbox
         const prepared = await this.readiness.prepareRuntime(
             template,

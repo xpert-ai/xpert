@@ -3,8 +3,8 @@ import { managedSkillConflict } from '../../../xpert-project/services/project-ma
 import {
     RUNTIME_RESOURCE_SKILLS,
     RuntimeResourceMiddlewareContext
-} from '../../../agent-plugin/runtime-resource-context'
-import { readRuntimeResourceSkillFile } from '../../../agent-plugin/runtime-resource-skill-file'
+} from '../../../agent-plugin/runtime/runtime-resource-context'
+import { readRuntimeResourceSkillFile } from '../../../agent-plugin/runtime/runtime-resource-skill-file'
 import { RegisteredSkillUsage, registerSkillUsages, skillReadResult } from './skill-usage'
 import { SystemMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'

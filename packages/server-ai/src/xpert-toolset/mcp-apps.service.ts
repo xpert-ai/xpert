@@ -27,7 +27,7 @@ import {
 } from '../mcp-app-runtime/mcp-app-request'
 import { MiddlewareMcpAppsService } from '../mcp-app-runtime/middleware-mcp-apps.service'
 import { assertMcpAppAssistantAudience } from '../mcp-app-runtime/mcp-app-audience'
-import type { RuntimeResourceService } from '../agent-plugin/runtime-resource.service'
+import type { RuntimeResourceService } from '../agent-plugin/runtime/runtime-resource.service'
 import {
     BadRequestException,
     ForbiddenException,
