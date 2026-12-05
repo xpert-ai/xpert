@@ -1,3 +1,5 @@
+import { ProjectPipelineBindingsService } from '../../../xpert-project/pipeline/configuration/pipeline-bindings.service'
+import { ProjectPipelineManagedStartService } from '../../../xpert-project/pipeline/runtime/pipeline-managed-start.service'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { AIMessage, HumanMessage } from '@langchain/core/messages'
 import { BindToolsInput } from '@langchain/core/language_models/chat_models'
@@ -61,7 +63,9 @@ it('loads project tools through the registered middleware and executes them in t
         const strategy = new ProjectTasksMiddleware(
             commands,
             projects,
-            Object.create(XpertProjectTaskService.prototype) as XpertProjectTaskService
+            Object.create(XpertProjectTaskService.prototype) as XpertProjectTaskService,
+            Object.create(ProjectPipelineBindingsService.prototype) as ProjectPipelineBindingsService,
+            Object.create(ProjectPipelineManagedStartService.prototype) as ProjectPipelineManagedStartService
         )
         const middlewareCreate = jest.spyOn(strategy, 'createMiddleware')
         const registry = new AgentMiddlewareRegistry(
@@ -141,7 +145,7 @@ it('loads project tools through the registered middleware and executes them in t
             })
         )
         const middleware = middlewareCreate.mock.results[0].value
-        expect(middleware.tools).toHaveLength(7)
+        expect(middleware.tools.map((tool) => tool.name)).toContain(ProjectToolEnum.StartPipeline)
         expect(middleware.tools.map((tool) => tool.name)).toContain(ProjectToolEnum.DecideTask)
         expect(model.boundTools).toEqual(middleware.tools)
         expect(middleware.tools.every((tool) => tool.metadata.middlewareIcon === PROJECT_TASKS_ICON)).toBe(true)

@@ -21,6 +21,9 @@ import { XpertProjectTaskService } from '../../services/project-task.service'
 import { projectTaskRuntimeError } from '../../runtime/project-task-runtime.errors'
 import { PROJECT_TASKS_ICON, PROJECT_TASKS_MIDDLEWARE, PROJECT_TASK_TOOL_TITLES, ProjectToolEnum } from './constants'
 import { createCreateTasksTool } from './tools/create'
+import { createStartPipelineTool } from './tools/pipeline'
+import { ProjectPipelineBindingsService } from '../../pipeline/configuration/pipeline-bindings.service'
+import { ProjectPipelineManagedStartService } from '../../pipeline/runtime/pipeline-managed-start.service'
 import { createListTasksTool } from './tools/list'
 import { createUpdateTasksTool } from './tools/update'
 import { createProjectRuntimeTools } from './tools/runtime'
@@ -48,7 +51,9 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
     constructor(
         private readonly commandBus: CommandBus,
         private readonly projects: XpertProjectService,
-        private readonly tasks: XpertProjectTaskService
+        private readonly tasks: XpertProjectTaskService,
+        private readonly pipelineBindings: ProjectPipelineBindingsService,
+        private readonly pipelineLaunch: ProjectPipelineManagedStartService
     ) {}
 
     getToolNames() {
@@ -66,6 +71,7 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
         const view = () => assertPermission('view')
         const edit = () => assertPermission('edit')
         const tools = [
+            createStartPipelineTool(context, this.pipelineBindings, this.pipelineLaunch, edit),
             createListTasksTool({ projectId, service: this.tasks, assertPermission: view }),
             createCreateTasksTool({
                 projectId,

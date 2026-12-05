@@ -461,6 +461,8 @@
         "ProjectPipelineProjectionConflict": "The pipeline projection conflicts with the saved version.",
         "ProjectPipelineResultUnavailable": "Accepted pipeline results could not be read or displayed.",
         "ProjectPipelineResultRecovery": "The task decision is unchanged. project_get_task can retry reading outputs and displaying cards without rerunning execution or acceptance. Use the reported cause to decide any corrective work.",
+        "ProjectPipelineStartUnavailable": "The pipeline start result is unavailable.",
+        "ProjectPipelineStartRecovery": "Inspect the pipeline state and reported cause before retrying. For the same launch, keep bindingId, context and any requestId unchanged; a new requestId starts a separate run.",
         "ProjectPipelineNotFound": "Project pipeline was not found.",
         "ProjectPipelineConfigurationInvalid": "Invalid project pipeline configuration.",
         "ProjectPipelineProjectTypeMismatch": "This pipeline template is not available for the current project type.",
