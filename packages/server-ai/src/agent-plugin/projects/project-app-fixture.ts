@@ -75,15 +75,13 @@ export async function writeProjectAppFixture(root: string) {
         document: 'app/document.json',
         skillKey: 'example',
         stages: {
-            produce: { instructions: 'skills/example/produce.md', resultSchema: 'app/result.schema.json' },
+            produce: { instructions: 'skills/example/produce.md', files: ['video.mp4'] },
             review: {
                 instructions: 'skills/example/review.md',
-                resultSchema: 'app/result.schema.json',
-                verdictPath: '/verdict',
-                successValue: 'pass'
+                files: ['review.md']
             }
         },
-        delivery: { title: 'Delivery', candidateStage: 'produce', reviewStage: 'review', primaryRole: 'video' }
+        delivery: { title: 'Delivery', candidateStage: 'produce', reviewStage: 'review', primaryFile: 'video.mp4' }
     }
     await put('app/project.json', app)
     await put('app/pipeline.json', pipeline)
@@ -97,17 +95,9 @@ export async function writeProjectAppFixture(root: string) {
         schemaVersion: 1,
         title: 'Brief',
         directory: 'briefs',
-        template: 'app/brief.md',
-        metadataSchema: 'app/metadata.schema.json',
-        materialsPath: '/materials'
+        template: 'app/brief.md'
     })
-    await put('app/brief.md', '---\ntopic: Example\n---\n# Requirements\nMake the requested deliverable.')
-    await put('app/metadata.schema.json', {
-        type: 'object',
-        properties: { topic: { type: 'string', minLength: 1 } },
-        required: ['topic']
-    })
-    await put('app/result.schema.json', { type: 'object', properties: { verdict: { enum: ['pass', 'fail'] } } })
+    await put('app/brief.md', '# Requirements\nMake the requested deliverable.')
     await put('skills/example/produce.md', 'Produce the requested files.')
     await put('skills/example/review.md', 'Independently inspect the fixed candidate.')
     return { put, app, pipeline }

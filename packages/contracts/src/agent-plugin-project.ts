@@ -1,5 +1,5 @@
 import { z } from 'zod/v3'
-import { projectPipelineJsonSchema, projectPipelineKeySchema } from './ai/project-pipeline/primitives.schema'
+import { projectPipelineKeySchema } from './ai/project-pipeline/primitives.schema'
 import { projectPipelineConfigurationDeclarationSchema } from './ai/project-pipeline/configuration-declaration.schema'
 import { projectPipelineConfigurationFormSchema } from './ai/project-pipeline/configuration-form'
 
@@ -21,110 +21,18 @@ const text = z.union([
   z.string().min(1),
   z.object({ en_US: z.string().min(1), zh_Hans: z.string().optional(), zh_Hant: z.string().optional() }).strict()
 ])
-const pointer = z
-  .string()
-  .max(500)
-  .refine(
-    (path) => path === '' || (path.startsWith('/') && path.split('/').every((part) => /^(?:[^~]|~[01])*$/.test(part))),
-    'JSON_POINTER_REQUIRED'
-  )
-const operand = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('value'), value: projectPipelineJsonSchema }).strict(),
-  z
-    .object({
-      kind: z.literal('select'),
-      source: z.enum(['result', 'requirements', 'previous', 'receipts', 'files']),
-      path: pointer
-    })
-    .strict()
-])
-
-const ruleCondition = { when: z.object({ left: operand, right: operand }).strict().optional() }
-
-/** Deliberately finite: no JavaScript, shell, template evaluation, network or schema loaders. */
-export const agentProjectRuleSchema = z.discriminatedUnion('op', [
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('equal'),
-      left: operand,
-      right: operand,
-      message: z.string().min(1).max(500)
-    })
-    .strict(),
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('not_equal'),
-      left: operand,
-      right: operand,
-      message: z.string().min(1).max(500)
-    })
-    .strict(),
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('subset'),
-      left: operand,
-      right: operand,
-      message: z.string().min(1).max(500)
-    })
-    .strict(),
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('set_equal'),
-      left: operand,
-      right: operand,
-      message: z.string().min(1).max(500)
-    })
-    .strict(),
-  z
-    .object({ ...ruleCondition, op: z.literal('unique'), values: operand, message: z.string().min(1).max(500) })
-    .strict(),
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('join_each'),
-      prefix: operand,
-      values: operand,
-      expected: operand,
-      separator: z.string().max(100),
-      message: z.string().min(1).max(500)
-    })
-    .strict(),
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('product'),
-      values: z.array(operand).min(1).max(5),
-      expected: operand,
-      tolerance: z.number().finite().min(0).max(60).default(0),
-      message: z.string().min(1).max(500)
-    })
-    .strict(),
-  z
-    .object({
-      ...ruleCondition,
-      op: z.literal('sum'),
-      values: operand,
-      expected: operand,
-      tolerance: z.number().finite().min(0).max(60).default(0),
-      message: z.string().min(1).max(500)
-    })
-    .strict()
-])
-
+/** Exact Artifact filename used for declared stage delivery; never a content classifier. */
+export const agentProjectFileNameSchema = agentPluginFilePathSchema.refine(
+  (name) => !name.includes('/'),
+  'OUTPUT_FILE_NAME_REQUIRED'
+)
 export const agentProjectDocumentSchema = z
   .object({
     schemaVersion: z.literal(1),
     title: text,
-    directory: agentPluginFilePathSchema,
-    template: agentPluginFilePathSchema,
-    metadataSchema: agentPluginFilePathSchema,
-    /** JSON Pointer into front matter; each item has a Project-relative path and optional purpose. */
-    materialsPath: pointer.optional(),
-    rules: z.array(agentProjectRuleSchema).max(30).default([]),
+    /** Suggested authoring location; runtime input may reference any authorized Project file. */
+    directory: agentPluginFilePathSchema.optional(),
+    template: agentPluginFilePathSchema.optional(),
     maxBytes: z.number().int().min(1024).max(262144).default(65536)
   })
   .strict()
@@ -132,33 +40,16 @@ export const agentProjectDocumentSchema = z
 export const agentProjectStageSchema = z
   .object({
     instructions: agentPluginFilePathSchema,
-    resultSchema: agentPluginFilePathSchema,
-    rules: z.array(agentProjectRuleSchema).max(100).default([]),
-    requiredFiles: z
-      .array(
-        z
-          .object({
-            role: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
-            mimeType: z.string().min(1).max(120),
-            extensions: z
-              .array(z.string().regex(/^\.[a-z0-9]+(?:\.[a-z0-9]+)*$/))
-              .max(10)
-              .optional(),
-            maxBytes: z.number().int().positive().max(10485760).optional(),
-            contents: z.enum(['binary', 'json', 'requirements']),
-            schema: agentPluginFilePathSchema.optional()
-          })
-          .strict()
-          .refine((file) => (file.contents === 'json') === Boolean(file.schema), 'JSON_FILE_SCHEMA_REQUIRED')
-      )
+    /** Files required among the formally accepted task artifacts. */
+    files: z
+      .array(agentProjectFileNameSchema)
+      .min(1)
       .max(20)
-      .default([]),
-    /** A terminal review result may reject a candidate even when its task completed successfully. */
-    verdictPath: pointer.optional(),
-    successValue: z.string().max(100).optional()
+      .refine((files) => new Set(files).size === files.length, 'OUTPUT_FILES_DUPLICATE'),
+    /** Require an independent execution review in the formal task acceptance receipt. */
+    requireExecutionReview: z.boolean().default(false)
   })
   .strict()
-  .refine((stage) => Boolean(stage.verdictPath) === Boolean(stage.successValue), 'VERDICT_POLICY_INCOMPLETE')
 
 export const agentProjectAppSchema = z
   .object({
@@ -177,9 +68,9 @@ export const agentProjectAppSchema = z
         title: text,
         candidateStage: key,
         reviewStage: key,
-        primaryRole: key,
-        posterRole: key.optional(),
-        downloadRoles: z.array(key).max(20).default([])
+        primaryFile: agentProjectFileNameSchema,
+        posterFile: agentProjectFileNameSchema.optional(),
+        downloadFiles: z.array(agentProjectFileNameSchema).max(20).default([])
       })
       .strict()
   })
@@ -191,9 +82,6 @@ export interface AgentProjectApp {
   configuration: z.output<typeof projectPipelineConfigurationDeclarationSchema>
   form: z.output<typeof projectPipelineConfigurationFormSchema>
   document: z.output<typeof agentProjectDocumentSchema>
-  metadataSchema: { [key: string]: import('./core.model').JSONValue }
-  resultSchemas: { [stage: string]: { [key: string]: import('./core.model').JSONValue } }
-  receiptSchemas: { [path: string]: { [key: string]: import('./core.model').JSONValue } }
 }
 
 /** Resolved by the host; packages never choose installation ids or a digest. */

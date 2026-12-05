@@ -1,5 +1,3 @@
-import Ajv from 'ajv'
-import addFormats from 'ajv-formats'
 import { readFile, stat } from 'node:fs/promises'
 import { parse as parseYaml } from 'yaml'
 import {
@@ -11,55 +9,16 @@ import {
     projectPipelineConfigurationFormSchema,
     validateProjectPipelineConfigurationForm,
     checkProjectPipelineConfiguration,
-    type AgentProjectApp,
-    type JSONValue
+    type AgentProjectApp
 } from '@xpert-ai/contracts'
 import { agentProjectDescriptors } from './project-app-descriptors'
 import { containedPath } from '../packages/agent-plugin-path'
-
-export function projectJsonValidator() {
-    const ajv = new Ajv({ strict: true, allErrors: false, validateFormats: true })
-    addFormats(ajv)
-    ajv.addFormat('sha1', /^[a-f0-9]{40}$/)
-    ajv.addFormat('sha256', /^[a-f0-9]{64}$/)
-    return ajv
-}
 
 export async function readProjectPackageFile(root: string, path: string) {
     const file = await containedPath(root, agentPluginFilePathSchema.parse(path))
     const info = await stat(file)
     if (!info.isFile() || info.size > 1024 * 1024) throw new Error('PROJECT_APP_FILE_SIZE_LIMIT')
     return readFile(file, 'utf8')
-}
-
-/** Local schemas only; prohibit executable/dynamic references and bound import-time compilation. */
-export function validateProjectJsonSchema(value: unknown): { [key: string]: JSONValue } {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('PROJECT_APP_SCHEMA_REQUIRED')
-    let count = 0
-    const check = (item: unknown, depth: number): JSONValue => {
-        if (++count > 10000 || depth > 32) throw new Error('PROJECT_APP_SCHEMA_SIZE_LIMIT')
-        if (item === null) return null
-        if (typeof item === 'string' || typeof item === 'boolean') return item
-        if (typeof item === 'number' && Number.isFinite(item)) return item
-        if (Array.isArray(item)) return item.map((entry) => check(entry, depth + 1))
-        if (typeof item !== 'object') throw new Error('PROJECT_APP_SCHEMA_INVALID')
-        const result: { [key: string]: JSONValue } = {}
-        for (const [key, entry] of Object.entries(item)) {
-            if (['__proto__', 'constructor', 'prototype', '$async', '$dynamicRef', '$recursiveRef'].includes(key))
-                throw new Error('PROJECT_APP_SCHEMA_UNSUPPORTED_KEY')
-            if (key === '$ref' && (typeof entry !== 'string' || !entry.startsWith('#/')))
-                throw new Error('PROJECT_APP_SCHEMA_LOCAL_REFS_ONLY')
-            // User-supplied regexes can block the API event loop. Use bounded formats/enums instead.
-            if (key === 'pattern' || key === 'patternProperties')
-                throw new Error('PROJECT_APP_SCHEMA_PATTERN_UNSUPPORTED')
-            result[key] = check(entry, depth + 1)
-        }
-        return result
-    }
-    const schema = check(value, 0)
-    if (!schema || typeof schema !== 'object' || Array.isArray(schema)) throw new Error('PROJECT_APP_SCHEMA_REQUIRED')
-    projectJsonValidator().compile(schema)
-    return schema
 }
 
 export async function parseProjectApp(root: string, path: string): Promise<AgentProjectApp> {
@@ -136,23 +95,18 @@ export async function parseProjectApp(root: string, path: string): Promise<Agent
     const candidate = reviewNode?.inputBindings?.previous
     if (candidate?.from !== 'node_output' || candidate.nodeKey !== declaration.delivery.candidateStage)
         throw new Error('PROJECT_APP_DELIVERY_PREDECESSOR_REQUIRED')
+    const delivery = declaration.delivery
+    const produced = declaration.stages[delivery.candidateStage].files
+    const reviewed = declaration.stages[delivery.reviewStage].files
+    if (!produced.includes(delivery.primaryFile) || (delivery.posterFile && !produced.includes(delivery.posterFile)))
+        throw new Error('PROJECT_APP_DELIVERY_FILE_UNDECLARED')
     if (
-        !declaration.stages[declaration.delivery.candidateStage] ||
-        !declaration.stages[declaration.delivery.reviewStage]?.verdictPath
+        new Set(delivery.downloadFiles).size !== delivery.downloadFiles.length ||
+        delivery.downloadFiles.some((name) => [...produced, ...reviewed].filter((file) => file === name).length !== 1)
     )
-        throw new Error('PROJECT_APP_DELIVERY_REVIEW_REQUIRED')
+        throw new Error('PROJECT_APP_DELIVERY_FILE_AMBIGUOUS')
     const document = agentProjectDocumentSchema.parse(await read(declaration.document))
-    await readProjectPackageFile(root, document.template)
-    const metadataSchema = validateProjectJsonSchema(await read(document.metadataSchema))
-    const resultSchemas: AgentProjectApp['resultSchemas'] = {}
-    const receiptSchemas: AgentProjectApp['receiptSchemas'] = {}
-    for (const [key, stage] of Object.entries(declaration.stages)) {
-        await readProjectPackageFile(root, stage.instructions)
-        resultSchemas[key] = validateProjectJsonSchema(await read(stage.resultSchema))
-        if (new Set(stage.requiredFiles.map((file) => file.role)).size !== stage.requiredFiles.length)
-            throw new Error('PROJECT_APP_FILE_ROLES_DUPLICATE')
-        for (const file of stage.requiredFiles)
-            if (file.schema) receiptSchemas[file.schema] = validateProjectJsonSchema(await read(file.schema))
-    }
-    return { declaration, configuration, form, document, metadataSchema, resultSchemas, receiptSchemas }
+    if (document.template) await readProjectPackageFile(root, document.template)
+    for (const stage of Object.values(declaration.stages)) await readProjectPackageFile(root, stage.instructions)
+    return { declaration, configuration, form, document }
 }
