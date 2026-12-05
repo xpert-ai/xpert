@@ -54,26 +54,6 @@ export class AgentProjectEvidence {
             throw projectAppConflict('EVIDENCE_STALE')
         return value
     }
-    async lineage(c: ProjectPipelineOperationContext, mode: 'read' | 'edit' = 'edit') {
-        const result: ProjectStageEvidence[] = [],
-            visited = new Set<string>()
-        let current = c
-        while (current.inputs.previous) {
-            if (result.length >= 100) throw projectAppConflict('UPSTREAM_CHAIN_LIMIT')
-            const previous = await this.previous(current, mode)
-            if (
-                visited.has(previous.work.operationId) ||
-                previous.work.roundId !== c.work.roundId ||
-                previous.work.generation !== c.work.generation ||
-                previous.work.inputDigest !== c.work.inputDigest
-            )
-                throw projectAppConflict('UPSTREAM_CHAIN_INVALID')
-            visited.add(previous.work.operationId)
-            result.push(previous)
-            current = { ...(await this.store.stage(c, previous.work.operationId, mode)).context, actor: c.actor }
-        }
-        return result.reverse()
-    }
     async load(
         c: ProjectPipelineContext,
         ref: { artifactId: string; versionId: string },
