@@ -228,17 +228,21 @@ export class ProjectPipelineAssistantBridgeService {
         if (native.status === 'unknown') return { status: 'unknown', receiptKey: operation.id, execution }
         if (native.status !== 'succeeded') return { status: 'pending', receiptKey: operation.id, execution }
         try {
-            const outputs = await adapter.collect({
-                ...operation.context,
-                executor: {
-                    userId: intent.userId,
-                    xpertId: intent.xpertId,
-                    workspaceId: intent.workspaceId,
-                    publishedVersion: intent.publishedVersion,
-                    executionId: intent.executionId,
-                    conversationId: intent.conversationId
-                }
-            })
+            // Output access uses the persisted executor, as status reads do; the run owner can be another principal.
+            const outputs = await this.withExecutor(context, intent, () =>
+                adapter.collect({
+                    ...operation.context,
+                    actor: { ...operation.context.actor, userId: RequestContext.currentUserId() },
+                    executor: {
+                        userId: intent.userId,
+                        xpertId: intent.xpertId,
+                        workspaceId: intent.workspaceId,
+                        publishedVersion: intent.publishedVersion,
+                        executionId: intent.executionId,
+                        conversationId: intent.conversationId
+                    }
+                })
+            )
             if (outputs === null)
                 return {
                     status: 'failed',
