@@ -1,6 +1,6 @@
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID, createHash } from 'node:crypto'
-import { CqrsModule } from '@nestjs/cqrs'
+import { CommandBus, CqrsModule } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { DataSource, EntitySchema } from 'typeorm'
@@ -22,6 +22,7 @@ import { taskSpecification } from '../../runtime/project-task-evidence'
 import { ProjectTasksRuntimeService } from '../../runtime/project-tasks-runtime.service'
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { ProjectTaskGraphService } from '../../services/project-task-graph.service'
+import { ReadProjectTaskAcceptanceCommand } from '../read-project-task-acceptance.command'
 import { ReadProjectTaskAcceptanceHandler } from './read-project-task-acceptance.handler'
 import { ReadProjectTaskCandidateHandler } from './read-project-task-candidate.handler'
 
@@ -296,6 +297,8 @@ async function fixture() {
         invocation,
         decision,
         read,
+        history: (decisionId = decision.requestId) =>
+            module.get(CommandBus).execute(new ReadProjectTaskAcceptanceCommand(context, task.id, decisionId)),
         addReview,
         saveInvocation,
         scope,
@@ -314,6 +317,100 @@ describe('ProjectTasksApi.readAcceptance', () => {
         await f?.db.destroy()
         jest.restoreAllMocks()
     })
+
+    it('reads an earlier decision after the task is reopened and another candidate is accepted', async () => {
+        const artifact = { type: 'artifact' as const, artifactId: randomUUID(), versionId: randomUUID() }
+        f.decision.evidence.push(artifact)
+        f.task.status = 'in_progress'
+        f.task.revision = 8
+        f.task.title = 'New requirements'
+        f.task.decisions.push({ ...f.decision, requestId: randomUUID(), taskRevision: 7, evidence: [] })
+        await f.tasks.save(f.task)
+        const receipt = await f.history()
+        expect(receipt).toMatchObject({
+            decisionId: f.decision.requestId,
+            taskRevision: 3,
+            artifacts: [{ artifactId: artifact.artifactId, versionId: artifact.versionId }]
+        })
+        expect(await f.read()).toBeNull()
+        expect(f.unusedGraphOperation).not.toHaveBeenCalled()
+    })
+
+    it('reads historical review facts without reinterpreting the current task or report', async () => {
+        await f.addReview()
+        await f.tasks.update(f.task.id, { status: 'cancelled', title: 'Revised', revision: 10 })
+        expect((await f.history()).review).toEqual({
+            executionId: f.decision.reviewExecutionId,
+            mode: 'execution',
+            reportDigest: f.decision.reviewResult.sha256
+        })
+    })
+
+    it('does not resolve an absent or rejected historical decision as acceptance', async () => {
+        expect(await f.history(randomUUID())).toBeNull()
+        expect(await f.history('')).toBeNull()
+        f.decision.outcome = 'rework'
+        await f.tasks.save(f.task)
+        expect(await f.history()).toBeNull()
+    })
+
+    it('enforces current authorization and project scope for historical reads', async () => {
+        await expect(
+            f.module
+                .get(CommandBus)
+                .execute(
+                    new ReadProjectTaskAcceptanceCommand(
+                        { ...f.context, projectId: randomUUID() },
+                        f.task.id,
+                        f.decision.requestId
+                    )
+                )
+        ).rejects.toThrow()
+        f.access.assertCanRead.mockRejectedValueOnce(new Error('Access revoked'))
+        await expect(f.history()).rejects.toThrow('Access revoked')
+    })
+
+    it('rejects a historical decision pointing to another task execution', async () => {
+        f.attempt.taskId = randomUUID()
+        await f.db.getRepository(XpertProjectTaskExecution).save(f.attempt)
+        await expect(f.history()).rejects.toThrow()
+    })
+
+    it('lets an authorized Project reader resolve recorded acceptance without impersonating its executor', async () => {
+        const userId = randomUUID()
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(userId)
+        const result = await f.module
+            .get(CommandBus)
+            .execute(
+                new ReadProjectTaskAcceptanceCommand(
+                    { ...f.context, actor: { ...f.actor, userId } },
+                    f.task.id,
+                    f.decision.requestId
+                )
+            )
+        expect(result).toMatchObject({
+            decisionId: f.decision.requestId,
+            conversationId: f.invocation.scope.conversationId
+        })
+        expect(f.access.assertCanRead).toHaveBeenCalledWith(f.context.projectId)
+        expect(f.unusedGraphOperation).not.toHaveBeenCalled()
+    })
+
+    it.each(['implementation', 'invocation', 'missing_execution'] as const)(
+        'rejects invalid historical review association: %s',
+        async (issue) => {
+            const { review } = await f.addReview()
+            if (issue === 'missing_execution') {
+                await f.db.getRepository(XpertProjectTaskExecution).delete(review.id)
+            } else {
+                if (issue === 'implementation' && review.purpose.type === 'review')
+                    review.purpose.implementationExecutionId = randomUUID()
+                if (issue === 'invocation') review.invocationId = randomUUID()
+                await f.db.getRepository(XpertProjectTaskExecution).save(review)
+            }
+            await expect(f.history()).rejects.toThrow()
+        }
+    )
 
     it('reads completed implementation output before acceptance without reconciliation', async () => {
         await f.tasks.update(f.task.id, { status: 'review', decisions: [] })

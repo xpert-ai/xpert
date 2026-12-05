@@ -15,6 +15,7 @@ import { projectTaskRuntimeError } from '../../runtime/project-task-runtime.erro
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { assertOrdinaryTask } from '../../services/project-task-ownership'
 import { ReadProjectTaskAcceptanceCommand } from '../read-project-task-acceptance.command'
+import { readRecordedTaskAcceptance } from './read-project-task-acceptance-history'
 
 @CommandHandler(ReadProjectTaskAcceptanceCommand)
 export class ReadProjectTaskAcceptanceHandler implements ICommandHandler<ReadProjectTaskAcceptanceCommand> {
@@ -25,7 +26,8 @@ export class ReadProjectTaskAcceptanceHandler implements ICommandHandler<ReadPro
 
     async execute({
         context: { actor, projectId },
-        taskId
+        taskId,
+        decisionId
     }: ReadProjectTaskAcceptanceCommand): Promise<ProjectTaskAcceptanceReceipt | null> {
         if (
             !actor.organizationId ||
@@ -42,6 +44,7 @@ export class ReadProjectTaskAcceptanceHandler implements ICommandHandler<ReadPro
             const task = await tasks.findOne({ where: { ...scope, id: taskId }, relations: ['steps'] })
             if (!task) throw projectTaskRuntimeError('NotFound')
             assertOrdinaryTask(task)
+            if (decisionId !== undefined) return readRecordedTaskAcceptance(manager, task, decisionId)
             if (task.status !== 'done' || !task.decisions?.length) return null
             const decision = projectTaskDecisionSchema.parse(task.decisions[task.decisions.length - 1])
             if (decision.taskId !== taskId) throw projectTaskRuntimeError('Evidence')
