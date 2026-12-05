@@ -130,6 +130,7 @@ export * from './content'
 
 export * from './agent-plugin-maintenance'
 export * from './agent-plugin-project'
+export * from './agent-plugin-project-type'
 
 export * from './assistant-sharing.model'
 

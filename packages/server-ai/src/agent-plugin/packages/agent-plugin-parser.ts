@@ -12,7 +12,12 @@ import mcpSchema from './schemas/mcp.schema'
 import { parseAgentPluginCommands } from '../commands/agent-plugin-commands.schema'
 import { agentPluginConnectorsSchema } from '../connectors/agent-plugin-connector.schema'
 import { normalizeAssistantTemplate } from '../../xpert-template/definition/normalize-assistant-template'
-import { agentPluginFilePathSchema, type IWFNMiddleware, type AgentProjectApp } from '@xpert-ai/contracts'
+import {
+    agentPluginFilePathSchema,
+    agentPluginProjectTypeSchema,
+    type IWFNMiddleware,
+    type AgentProjectApp
+} from '@xpert-ai/contracts'
 import { parseProjectApp } from '../projects/project-app-parser'
 
 export { containedPath } from './agent-plugin-path'
@@ -45,6 +50,7 @@ export const jsonValue: z.ZodType<import('@xpert-ai/contracts').JSONValue> = z.l
 const extensionShape = z
     .object({
         version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+        projectTypes: z.array(agentPluginProjectTypeSchema).max(30).optional(),
         projectApps: z
             .array(
                 z
@@ -116,12 +122,13 @@ const extensionShape = z
             ...(value.middlewares ?? []),
             ...(value.experts ?? []),
             ...(value.templates ?? []),
-            ...(value.projectApps ?? [])
+            ...(value.projectApps ?? []),
+            ...(value.projectTypes ?? [])
         ].map(({ key }) => key)
         return (
             new Set(keys).size === keys.length &&
             (value.version >= 2 || !value.templates) &&
-            (value.version === 3 || !value.projectApps)
+            (value.version === 3 || (!value.projectApps && !value.projectTypes))
         )
     }, 'Extension component keys must be unique')
 const remoteShape = z

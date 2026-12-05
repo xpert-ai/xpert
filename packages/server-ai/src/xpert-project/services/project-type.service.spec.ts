@@ -16,7 +16,9 @@ import * as nodeEntry from '../pipeline/queries/pipeline-entry-focus'
 import { projectApplicationDefinitions } from './project-type-metadata'
 import { writeProjectAppFixture } from '../../agent-plugin/projects/project-app-fixture'
 import { parseProjectApp } from '../../agent-plugin/projects/project-app-parser'
-import { ListAgentProjectAppsQuery } from '../../agent-plugin/projects/queries/index'
+import { ListAgentPluginProjectTypesQuery } from '../../agent-plugin/projects/queries/index'
+import { ListAgentPluginProjectTypesHandler } from '../../agent-plugin/projects/queries/handlers/list-project-types.handler'
+import { AgentPluginInstallationsService } from '../../agent-plugin/installations/agent-plugin-installations.service'
 
 const ref = { applicationKey: '@example/automotive:cases', projectTypeKey: 'case' }
 const desired = { name: 'Automotive Case', status: 'active' as const }
@@ -72,8 +74,26 @@ describe('application Project types', () => {
         try {
             await writeProjectAppFixture(root)
             const app = await parseProjectApp(root, 'app/project.json')
+            const installations = Object.assign({} as AgentPluginInstallationsService, {
+                installedCatalog: jest.fn().mockResolvedValue([
+                    {
+                        binding: { enabled: true },
+                        pkg: {
+                            descriptor: {
+                                name: 'example',
+                                projectApps: [app],
+                                extension: {
+                                    version: 3,
+                                    projectTypes: [{ key: 'research', title: 'Research', binding: { kind: 'project' } }]
+                                }
+                            }
+                        }
+                    }
+                ])
+            })
+            const handler = new ListAgentPluginProjectTypesHandler(installations)
             const queryBus = Object.assign({} as QueryBus, {
-                execute: jest.fn().mockResolvedValue([{ packageName: 'example', app }])
+                execute: jest.fn(() => handler.execute())
             })
             const { service } = fixture(queryBus)
             const ref = { applicationKey: 'agent-plugin/example:production', projectTypeKey: 'production' }
@@ -83,9 +103,16 @@ describe('application Project types', () => {
                 available: true
             })
             await expect(service.forCreate(ref)).resolves.toMatchObject(ref)
-            expect(queryBus.execute).toHaveBeenCalledWith(new ListAgentProjectAppsQuery())
-            queryBus.execute.mockResolvedValue([])
+            const standalone = { applicationKey: 'agent-plugin/example', projectTypeKey: 'research' }
+            await expect(service.forCreate(standalone)).resolves.toMatchObject({
+                ...standalone,
+                projectTypeSnapshot: { title: 'Research', binding: { kind: 'project' } }
+            })
+            await expect(service.entry(standalone, {})).resolves.toEqual({ kind: 'project', projectType: standalone })
+            expect(queryBus.execute).toHaveBeenCalledWith(new ListAgentPluginProjectTypesQuery())
+            installations.installedCatalog.mockResolvedValue([])
             await expect(service.resolve(ref)).rejects.toThrow()
+            await expect(service.forCreate(standalone)).rejects.toThrow()
         } finally {
             await rm(root, { recursive: true, force: true })
         }

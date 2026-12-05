@@ -12,6 +12,7 @@ import { PluginResourceInstallerService } from '../../plugin-resource/installati
 import { AgentPluginService } from '../packages/agent-plugin.service'
 import { RuntimeResourceService } from '../runtime/runtime-resource.service'
 import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { ListAgentPluginProjectTypesHandler } from '../projects/queries/handlers/list-project-types.handler'
 
 jest.mock('../persistence/agent-plugin.entity', () => ({
     AgentPluginPackage: class {},
@@ -203,6 +204,45 @@ describe('installed plugins through the ChatKit catalog and runtime', () => {
         )
     })
     afterEach(() => jest.restoreAllMocks())
+
+    it('exposes a standalone type without installing an Assistant and respects scope and revocation', async () => {
+        packages[0].descriptor = {
+            name: 'research-workspace',
+            skills: [],
+            servers: [],
+            diagnostics: [],
+            extension: {
+                version: 3,
+                projectTypes: [{ key: 'research', title: 'Research', binding: { kind: 'project' } }]
+            }
+        }
+        const handler = new ListAgentPluginProjectTypesHandler(installations)
+        expect(await handler.execute()).toEqual([
+            {
+                applicationKey: 'agent-plugin/research-workspace',
+                projectTypeKey: 'research',
+                applicationTitle: 'research-workspace',
+                title: 'Research',
+                binding: { kind: 'project' }
+            }
+        ])
+        expect((await installations.catalog()).items[0].components).toEqual([
+            { kind: 'project_type', name: 'research' }
+        ])
+        expect((await runtime.catalog('assistant', { kind: 'agent_plugin' })).items[0]).toMatchObject({
+            status: 'ready',
+            components: [{ kind: 'project_type', key: 'research', status: 'ready' }]
+        })
+        expect(install).not.toHaveBeenCalled()
+        records.push({ ...importedPluginBinding(packages[0]), enabled: false })
+        expect(await handler.execute()).toEqual([])
+        records.pop()
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('other-org')
+        expect(await handler.execute()).toEqual([])
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(scope.organizationId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('other-tenant')
+        expect(await handler.execute()).toEqual([])
+    })
 
     it('reuses one inventory across pages but reauthorizes each request and isolates users', async () => {
         cacheRead.mockResolvedValue('revision')

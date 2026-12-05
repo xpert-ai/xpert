@@ -33,7 +33,7 @@ import { XpertProjectAccessService } from './project-access.service'
 import { parseResourceCard } from '@xpert-ai/contracts'
 import { pipelineEntryFocus } from '../pipeline/queries/pipeline-entry-focus'
 import { QueryBus } from '@nestjs/cqrs'
-import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../agent-plugin/projects/queries/index'
+import { ListAgentPluginProjectTypesQuery, type InstalledProjectType } from '../../agent-plugin/projects/queries/index'
 
 type EntryFocus = { projectId?: string; xpertId?: string; pipelineNodeId?: string }
 type OtherAssistant = { kind: 'other-assistant' }
@@ -105,33 +105,13 @@ export class XpertProjectTypeService {
                 }
             }
         }
-        const apps = this.queryBus
-            ? await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
-                  new ListAgentProjectAppsQuery()
+        const types = this.queryBus
+            ? await this.queryBus.execute<ListAgentPluginProjectTypesQuery, InstalledProjectType[]>(
+                  new ListAgentPluginProjectTypesQuery()
               )
             : []
-        for (const { packageName, app } of apps)
-            result.push({
-                applicationKey: `agent-plugin/${packageName}:${app.declaration.key}`,
-                projectTypeKey: app.declaration.projectType.key,
-                applicationTitle:
-                    typeof app.declaration.title === 'string'
-                        ? app.declaration.title
-                        : {
-                              ...app.declaration.title,
-                              en_US: app.declaration.title.en_US
-                          },
-                title:
-                    typeof app.declaration.projectType.title === 'string'
-                        ? app.declaration.projectType.title
-                        : {
-                              ...app.declaration.projectType.title,
-                              en_US: app.declaration.projectType.title.en_US
-                          },
-                binding: { kind: 'project' },
-                configuration: { schema: projectTaskConfigurationSchema() },
-                available: true
-            })
+        for (const type of types)
+            result.push({ ...type, configuration: { schema: projectTaskConfigurationSchema() }, available: true })
         return result
     }
 

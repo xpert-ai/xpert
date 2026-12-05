@@ -400,6 +400,11 @@ export class RuntimeResourceService {
             base.icon = pkg.descriptor.extension?.interface?.icon
             base.status = base.diagnostics.length ? 'partial' : 'ready'
             base.components = [
+                ...(pkg.descriptor.extension?.projectTypes ?? []).map(({ key }) => ({
+                    key,
+                    kind: 'project_type' as const,
+                    status: 'ready' as const
+                })),
                 ...(pkg.descriptor.projectApps ?? []).map(({ declaration }) => ({
                     key: declaration.key,
                     kind: 'project_app' as const,

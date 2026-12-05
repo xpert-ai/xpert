@@ -1,2 +1,3 @@
 import { ListAgentProjectAppsHandler } from './list-project-apps.handler'
-export const QueryHandlers = [ListAgentProjectAppsHandler]
+import { ListAgentPluginProjectTypesHandler } from './list-project-types.handler'
+export const QueryHandlers = [ListAgentProjectAppsHandler, ListAgentPluginProjectTypesHandler]

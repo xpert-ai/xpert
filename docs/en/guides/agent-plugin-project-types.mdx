@@ -1,0 +1,74 @@
+---
+title: 'Project types in Agent Plugins'
+description: 'Install reusable Project categories from a file package, independently of Assistants and Pipelines.'
+---
+
+An Agent Plugin can provide Project types such as research, content production or customer onboarding. Each type gives Projects a stable category and a display name. Projects continue to use the platform's members, files, conversations and lifecycle.
+
+A type can be installed on its own. It does not require an Assistant, Skill, requirements document or Pipeline. Importing a type does not create a Project or start work automatically.
+
+## Install and use
+
+1. Open **Plugins → Agent Plugins**, import the ZIP package and enable it in the intended tenant or organization.
+2. Use the existing Project creation entry to choose an available type. The type catalog respects installation scope, permissions and the current Assistant's type filter.
+3. Create the Project and use its ordinary file, conversation and member features. Connect an Assistant when needed.
+4. Configure a Pipeline separately when the work needs stages, scheduling or acceptance. Installing a type alone does not populate the Pipeline view.
+
+The host must support `xpertai` extension version 3 and standalone `projectTypes`. Once that support is deployed, subsequent type-package imports use the Agent Plugin installation flow without adding a server module or restarting the API.
+
+## Ordinary Projects and business entities
+
+| Binding                      | Example                                                      | Lifecycle owner                                                                                 |
+| ---------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Ordinary Project (`project`) | A research Project created directly in the platform          | The platform manages creation, naming and archival.                                             |
+| Business entity (`entity`)   | A purchase order or customer case with an associated Project | The business application supplies creation and opening entry points and controls its lifecycle. |
+
+A **business entity** means a concrete business record, not a database table requirement. Ordinary Projects also have persisted data. File-based Agent Plugins currently support only ordinary Project binding; they cannot declare a business-entity provider. See [Application Project types](./project-application-types) for business-managed Projects.
+
+## Create a type package
+
+A ZIP containing only `plugin.json` is enough:
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "research-workspace",
+  "version": "1.0.0",
+  "extensions": {
+    "xpertai": {
+      "version": 3,
+      "projectTypes": [
+        {
+          "key": "research",
+          "title": { "en_US": "Research", "zh_Hans": "调研项目" }
+        }
+      ]
+    }
+  }
+}
+```
+
+Only `key` and `title` are required for each type. `binding` defaults to `{ "kind": "project" }`. A title can also be a plain string. Keep the package name and type key stable during upgrades; changing either creates a different type identity.
+
+The package supports up to 30 type declarations. Type keys start with a lowercase letter, contain only lowercase letters, digits, `_` or `-`, and are at most 100 characters. Extension component keys must be unique.
+
+## Optional Assistant default
+
+An Assistant can use the installed type as its default Project scope. The reference for the example is:
+
+```json
+{
+  "applicationKey": "agent-plugin/research-workspace",
+  "projectTypeKey": "research"
+}
+```
+
+Set this reference in the Assistant's `options.workspaceScope.projectType`. It controls the default type selection; it does not grant Project membership or permission to use an Assistant. Installing a type package does not modify or publish existing Assistants.
+
+## Upgrades, disabling and existing Projects
+
+Standalone types can coexist with complete `project_app` declarations. Application-owned types retain their `agent-plugin/<package-name>:<app-key>` identity; existing Projects are not reclassified during import.
+
+Disabling or removing an installation makes its types unavailable for new creation. Existing Projects and their historical classification are retained. A stored display name does not make a disabled type available again, and importing another type does not adopt existing Projects.
+
+If an expected type is missing, check that the package imported without declaration errors, is enabled in the current scope, and is permitted by the current Assistant's filter. A Project with no Pipeline is expected when only a type was installed; follow [Project Pipelines](./project-pipelines/overview) to configure a workflow.
