@@ -2,8 +2,10 @@ import { ResolveProjectDeliveryBindingHandler } from './resolve-project-delivery
 import { ListProjectDeliveryBindingsHandler } from './list-project-delivery-bindings.handler'
 import { ResolveProjectDeliveryAssistantHandler } from './resolve-project-delivery-assistant.handler'
 import { ResolveProjectDeliveryWorkHandler } from './resolve-project-delivery-work.handler'
+import { ReadProjectPipelineOperationHandler } from './read-project-pipeline-operation.handler'
 
 export const QueryHandlers = [
+    ReadProjectPipelineOperationHandler,
     ListProjectDeliveryBindingsHandler,
     ResolveProjectDeliveryBindingHandler,
     ResolveProjectDeliveryAssistantHandler,
