@@ -1,0 +1,49 @@
+<ul class="divide-y divide-divider-regular text-sm">
+  @for (template of descriptor().templates || []; track template.key) {
+    <li class="flex items-start gap-3 py-3">
+      <i class="ri-robot-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <a
+        class="min-w-0 flex-1 break-words underline"
+        [routerLink]="['/explore/templates', 'agent-plugin/' + descriptor().name + '/' + template.key]"
+        (click)="navigate.emit()"
+        >{{ template.key }}</a
+      >
+      <span class="shrink-0 text-xs text-text-tertiary">{{ 'TemplateOverview.Template' | translate }}</span>
+    </li>
+  }
+  @for (capability of projectCapabilities(); track capability.id) {
+    <li class="flex items-start gap-3 py-3">
+      <i [class]="capability.icon + ' shrink-0 text-text-tertiary'" aria-hidden="true"></i>
+      <div class="min-w-0 flex-1">
+        <span class="break-words">{{ capability.title }}</span>
+        @if (capability.description) {
+          <p class="mt-1 break-words text-xs leading-relaxed text-text-secondary">{{ capability.description }}</p>
+        }
+      </div>
+      <span class="shrink-0 text-xs text-text-tertiary">{{
+        'XP.AgentPlugins.Capability' + capability.type | translate
+      }}</span>
+    </li>
+  }
+  @for (skill of descriptor().skills; track skill.key) {
+    <li class="flex items-start gap-3 py-3">
+      <i class="ri-sparkling-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <span class="min-w-0 flex-1 break-words">{{ skill.key }}</span>
+      <span class="shrink-0 text-xs text-text-tertiary">Skill</span>
+    </li>
+  }
+  @for (server of descriptor().servers; track server.key) {
+    <li class="flex items-start gap-3 py-3">
+      <i class="ri-plug-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <span class="min-w-0 flex-1 break-words">{{ server.key }}</span>
+      <span class="shrink-0 text-xs text-text-tertiary">MCP</span>
+    </li>
+  }
+  @for (middleware of descriptor().extension?.middlewares || []; track middleware.key) {
+    <li class="flex items-start gap-3 py-3">
+      <i class="ri-puzzle-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <span class="min-w-0 flex-1 break-words">{{ middleware.key }}</span>
+      <span class="shrink-0 text-xs text-text-tertiary">{{ 'XP.AgentPlugins.CapabilityMiddleware' | translate }}</span>
+    </li>
+  }
+</ul>

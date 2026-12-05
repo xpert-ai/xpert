@@ -44,6 +44,7 @@ import {
 } from './agent-plugins.model'
 
 import { AgentPluginAvatarComponent } from './agent-plugin-avatar.component'
+import { AgentPluginCapabilitiesComponent } from './agent-plugin-capabilities.component'
 
 interface ResourceOptions {
   workspaces: Array<{ id: string; name: string }>
@@ -66,6 +67,7 @@ interface ResourceOptions {
     ZardSearchInputComponent,
     ZardSelectImports,
     AgentPluginAvatarComponent,
+    AgentPluginCapabilitiesComponent,
     ...XpDialogFrameImports,
     ZardInputDirective
   ],

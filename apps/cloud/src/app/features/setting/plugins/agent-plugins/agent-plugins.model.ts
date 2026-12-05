@@ -1,5 +1,10 @@
 import { resolveI18nText } from '@xpert-ai/contracts'
-import type { AgentPluginDiagnostic, AgentPluginXpertExtension, RuntimeResourceBindingInput } from '@xpert-ai/contracts'
+import type {
+  AgentPluginDiagnostic,
+  AgentPluginXpertExtension,
+  AgentProjectApp,
+  RuntimeResourceBindingInput
+} from '@xpert-ai/contracts'
 
 export interface PackageSummary {
   id: string
@@ -14,6 +19,7 @@ export interface PackageSummary {
     skills: Array<{ key: string }>
     servers: Array<{ key: string }>
     templates?: Array<{ key: string; path: string }>
+    projectApps?: AgentProjectApp[]
     extension?: AgentPluginXpertExtension
   }
 }
