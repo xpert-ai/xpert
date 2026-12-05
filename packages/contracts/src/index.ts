@@ -129,6 +129,7 @@ export * from './default-agent-plugins'
 export * from './content'
 
 export * from './agent-plugin-maintenance'
+export * from './agent-plugin-project'
 
 export * from './assistant-sharing.model'
 

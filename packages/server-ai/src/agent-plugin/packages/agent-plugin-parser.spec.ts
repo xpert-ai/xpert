@@ -96,7 +96,7 @@ describe('portable Agent Plugins 1.0.0', () => {
         const parsed = await parseAgentPlugin(root)
         expect(parsed.diagnostics[0].code).toBe('unknown_field')
     })
-    it.each(['xpertai', 'cn.xpertai'])('loads the %s host extension', async (namespace) => {
+    it('loads the xpertai host extension', async () => {
         const extension = {
             version: 1,
             interface: { displayName: 'Documents', icon: 'data:image/png;base64,example' },
@@ -107,33 +107,33 @@ describe('portable Agent Plugins 1.0.0', () => {
         await json('plugin.json', {
             $schema: schema + 'plugin.schema.json',
             name: 'example',
-            extensions: { [namespace]: extension, 'com.unknown': 'opaque' }
+            extensions: { xpertai: extension, 'com.unknown': 'opaque' }
         })
         const parsed = await parseAgentPlugin(root)
         expect(parsed.extension).toEqual(extension)
         expect(parsed.diagnostics).toEqual([])
     })
-    it('prefers xpertai without merging the legacy extension', async () => {
+    it('does not merge other namespaces into xpertai', async () => {
         const extension = { version: 1, interface: { displayName: 'Current' } }
         await json('plugin.json', {
             $schema: schema + 'plugin.schema.json',
             name: 'example',
             extensions: {
                 xpertai: extension,
-                'cn.xpertai': { version: 1, middlewares: [{ key: 'files', provider: 'SandboxFile' }] }
+                'com.other': { version: 1, middlewares: [{ key: 'files', provider: 'SandboxFile' }] }
             }
         })
         const parsed = await parseAgentPlugin(root)
         expect(parsed.extension).toEqual(extension)
         expect(parsed.diagnostics).toEqual([])
     })
-    it.each([null, { version: 3 }])(
-        'reports invalid xpertai without falling back to the legacy key: %p',
+    it.each([null, { version: 4 }])(
+        'reports invalid xpertai without falling back to another namespace: %p',
         async (extension) => {
             await json('plugin.json', {
                 $schema: schema + 'plugin.schema.json',
                 name: 'example',
-                extensions: { xpertai: extension, 'cn.xpertai': { version: 1 } }
+                extensions: { xpertai: extension, 'com.other': { version: 1 } }
             })
             const parsed = await parseAgentPlugin(root)
             expect(parsed.extension).toBeUndefined()
@@ -142,17 +142,16 @@ describe('portable Agent Plugins 1.0.0', () => {
             ])
         }
     )
-    it('attributes invalid legacy extension diagnostics to the legacy key', async () => {
+    it('does not interpret an extension outside the xpertai namespace', async () => {
         await json('plugin.json', {
             $schema: schema + 'plugin.schema.json',
             name: 'example',
-            extensions: { 'cn.xpertai': { version: 3 } }
+            extensions: { 'cn.xpertai': { version: 3, projectApps: [{ key: 'unexpected', path: 'missing.json' }] } }
         })
         const parsed = await parseAgentPlugin(root)
         expect(parsed.extension).toBeUndefined()
-        expect(parsed.diagnostics).toEqual([
-            expect.objectContaining({ component: 'cn.xpertai', code: 'invalid_extension' })
-        ])
+        expect(parsed.projectApps).toEqual([])
+        expect(parsed.diagnostics).toEqual([])
     })
     it.each([undefined, 'engineering'])('discovers version 2 templates with category %s', async (category) => {
         await mkdir(join(root, 'templates'))

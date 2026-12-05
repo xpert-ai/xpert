@@ -12,6 +12,13 @@ import mcpSchema from './schemas/mcp.schema'
 import { parseAgentPluginCommands } from '../commands/agent-plugin-commands.schema'
 import { agentPluginConnectorsSchema } from '../connectors/agent-plugin-connector.schema'
 import { normalizeAssistantTemplate } from '../../xpert-template/definition/normalize-assistant-template'
+import {
+    AGENT_PROJECT_PROVIDERS,
+    agentPluginFilePathSchema,
+    type IWFNMiddleware,
+    type AgentProjectApp
+} from '@xpert-ai/contracts'
+import { parseProjectApp } from '../projects/project-app-parser'
 
 export { containedPath } from './agent-plugin-path'
 
@@ -42,7 +49,21 @@ export const jsonValue: z.ZodType<import('@xpert-ai/contracts').JSONValue> = z.l
 )
 const extensionShape = z
     .object({
-        version: z.union([z.literal(1), z.literal(2)]),
+        version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+        projectApps: z
+            .array(
+                z
+                    .object({
+                        key: z
+                            .string()
+                            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+                            .max(64),
+                        path: agentPluginFilePathSchema
+                    })
+                    .strict()
+            )
+            .max(30)
+            .optional(),
         role: z.enum(['capability', 'assistant', 'subagent']).optional(),
         templates: z
             .array(
@@ -96,10 +117,17 @@ const extensionShape = z
     })
     .strict()
     .refine((value) => {
-        const keys = [...(value.middlewares ?? []), ...(value.experts ?? []), ...(value.templates ?? [])].map(
-            ({ key }) => key
+        const keys = [
+            ...(value.middlewares ?? []),
+            ...(value.experts ?? []),
+            ...(value.templates ?? []),
+            ...(value.projectApps ?? [])
+        ].map(({ key }) => key)
+        return (
+            new Set(keys).size === keys.length &&
+            (value.version >= 2 || !value.templates) &&
+            (value.version === 3 || !value.projectApps)
         )
-        return new Set(keys).size === keys.length && (value.version === 2 || !value.templates)
     }, 'Extension component keys must be unique')
 const remoteShape = z
     .object({ type: z.literal('streamable-http'), url: z.string(), headers: z.record(z.string()).optional() })
@@ -115,6 +143,7 @@ export interface PortablePlugin {
     templates?: AgentPluginXpertExtension['templates']
     /** Server-generated import snapshot. Never accepted from plugin.json. */
     templateCatalog?: { [key: string]: Pick<TXpertTemplate, 'name' | 'title' | 'description' | 'avatar' | 'type'> }
+    projectApps?: AgentProjectApp[]
     diagnostics: AgentPluginDiagnostic[]
 }
 
@@ -151,9 +180,7 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
     }
     // Unknown namespaces are opaque, including values with client-specific shapes.
     const extensions = object(manifest.extensions) ? manifest.extensions : undefined
-    // Prefer the current namespace, including invalid values; only old packages use the alias.
-    const extensionNamespace =
-        extensions && Object.prototype.hasOwnProperty.call(extensions, 'xpertai') ? 'xpertai' : 'cn.xpertai'
+    const extensionNamespace = 'xpertai'
     const extension = extensions?.[extensionNamespace]
     if (manifest.extensions !== undefined && !object(manifest.extensions))
         report('manifest', 'invalid_extensions', 'Ignoring non-object extensions')
@@ -288,6 +315,62 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
         }
     } catch (error) {
         if (!absent(error)) report('mcp', 'invalid_component', error)
+    }
+    plugin.projectApps = []
+    for (const entry of plugin.extension?.projectApps ?? []) {
+        try {
+            const app = await parseProjectApp(root, entry.path)
+            if (
+                app.declaration.key !== entry.key ||
+                !plugin.templates.some((template) => template.key === app.declaration.assistantTemplateKey) ||
+                !plugin.skills.some((skill) => skill.key === app.declaration.skillKey)
+            )
+                throw new Error('PROJECT_APP_COMPONENT_MISSING')
+            const types = app.configuration.template.projectTypes
+            if (
+                types?.length !== 1 ||
+                types[0].applicationKey !== `agent-plugin/${plugin.name}:${entry.key}` ||
+                types[0].projectTypeKey !== app.declaration.projectType.key
+            )
+                throw new Error('PROJECT_APP_TYPE_MISMATCH')
+            const entryTemplate = plugin.templates.find(
+                (template) => template.key === app.declaration.assistantTemplateKey
+            )
+            const template = normalizeAssistantTemplate({
+                export_data: await readFile(await containedPath(root, entryTemplate.path), 'utf8')
+            })
+            const projectType = template.definition.team.options?.workspaceScope?.projectType
+            if (
+                projectType?.applicationKey !== types[0].applicationKey ||
+                projectType.projectTypeKey !== types[0].projectTypeKey
+            )
+                throw new Error('PROJECT_APP_TEMPLATE_TYPE_MISMATCH')
+            const providers = new Set<string>()
+            for (const node of template.definition.nodes) {
+                if (node.type !== 'workflow' || node.entity.type !== 'middleware') continue
+                const middleware = node.entity as IWFNMiddleware
+                if (!Object.values(AGENT_PROJECT_PROVIDERS).some((provider) => provider === middleware.provider))
+                    continue
+                const options = z
+                    .object({ app: z.object({ key: z.literal(entry.key) }).strict() })
+                    .passthrough()
+                    .parse(middleware.options)
+                if (options.app.key === entry.key) providers.add(middleware.provider)
+            }
+            if (
+                providers.size !== 2 ||
+                !template.dependencies.skills?.some(
+                    (skill) =>
+                        skill.componentKey === app.declaration.skillKey &&
+                        skill.source?.kind === 'agent-plugin' &&
+                        skill.source.name === plugin.name
+                )
+            )
+                throw new Error('PROJECT_APP_TEMPLATE_CAPABILITIES_MISSING')
+            plugin.projectApps.push(app)
+        } catch (error) {
+            report(entry.path, 'invalid_project_app', error)
+        }
     }
     return plugin
 }

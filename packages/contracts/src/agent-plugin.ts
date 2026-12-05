@@ -97,7 +97,7 @@ export interface RuntimeResourceCatalogItem extends RuntimeResourceReference {
   /** Package components and their individual availability. Plugins are selected as a whole. */
   components: Array<{
     key: string
-    kind: 'skill' | 'mcp' | 'middleware' | 'external_xpert' | 'assistant_template'
+    kind: 'skill' | 'mcp' | 'middleware' | 'external_xpert' | 'assistant_template' | 'project_app'
     title?: string
     description?: string
     status: RuntimeResourceStatus
@@ -127,7 +127,9 @@ export interface RuntimeResourceCatalog {
  */
 export interface AgentPluginXpertExtension {
   /** Extension schema version, independent of the Agent Plugins spec version. */
-  version: 1 | 2
+  version: 1 | 2 | 3
+  /** Version 3: declarative Project applications; contains no server executable entry point. */
+  projectApps?: Array<{ key: string; path: string }>
   /** Only assistant is excluded from ChatKit discovery; template availability is independent. */
   role?: AgentPluginRole
   /** Skill-keyed shortcuts. Omitted skills have no command shortcut. */
@@ -232,7 +234,7 @@ export interface InstalledAgentPlugin {
   version: string
   scope: 'tenant' | 'organization'
   status: 'available' | 'configuration_required' | 'disabled'
-  components: Array<{ kind: 'skill' | 'mcp' | 'middleware' | 'external_xpert' | 'assistant_template'; name: string }>
+  components: Array<{ kind: RuntimeResourceCatalogItem['components'][number]['kind']; name: string }>
   expertReferences: string[]
 }
 
