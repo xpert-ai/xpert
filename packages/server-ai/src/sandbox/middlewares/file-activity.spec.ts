@@ -403,7 +403,7 @@ describe('explicit file presentation and independent change observation', () => 
         const result = await presentFiles(storage, context, backend, 'call', ['scripts/example.py'])
         expect(result).toEqual({
             status: 'success',
-            files: [{ path: 'scripts/example.py', name: 'example.py', size: 8 }]
+            files: [{ path: 'scripts/example.py', name: 'example.py', size: 8, sha256: hash('print(1)') }]
         })
         expect(dispatchCustomEvent).toHaveBeenCalledTimes(1)
         expect(dispatchCustomEvent).toHaveBeenCalledWith(
@@ -485,14 +485,17 @@ describe('explicit file presentation and independent change observation', () => 
         )
     })
     it('pins changed content to a new version without changing an earlier delivery receipt', async () => {
-        await presentFiles(storage, context, backend, 'first', ['outputs/final.json'])
+        const first = await presentFiles(storage, context, backend, 'first', ['outputs/final.json'])
+        expect(first.files[0].sha256).toBe(hash('{"value":1}'))
         const earlier = jest.mocked(dispatchCustomEvent).mock.calls[0][1]
         jest.mocked(snapshotWorkspace).mockResolvedValue(snapshot('{"value":2}'))
         jest.mocked(backend.downloadFiles).mockResolvedValue([
             { path: '/workspace/outputs/final.json', content: Buffer.from('{"value":2}'), error: null }
         ])
         artifactApi.ensureArtifactVersion.mockResolvedValue({ version: { id: 'version-2' } })
-        await presentFiles(storage, context, backend, 'next', ['outputs/final.json'])
+        const next = await presentFiles(storage, context, backend, 'next', ['outputs/final.json'])
+        expect(next.files[0].sha256).toBe(hash('{"value":2}'))
+        expect(first.files[0].sha256).toBe(hash('{"value":1}'))
         expect(earlier).toMatchObject({ data: { outputs: [{ resource: { artifactVersionId: 'version-1' } }] } })
         expect(jest.mocked(dispatchCustomEvent).mock.calls[1][1]).toMatchObject({
             data: { outputs: [{ resource: { artifactVersionId: 'version-2' } }] }

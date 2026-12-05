@@ -89,7 +89,12 @@ export async function presentFiles(
         await emitFileActivity(toolCallId, 'present_files', { version: 1, fileActivityVersion: 1, outputs })
         return {
             status: 'success' as const,
-            files: outputs.map((output) => ({ path: output.workspacePath, name: output.title, size: output.size }))
+            files: outputs.map((output) => ({
+                path: output.workspacePath,
+                name: output.title,
+                size: output.size,
+                sha256: output.sha256
+            }))
         }
     } catch (error) {
         const reason =
