@@ -12,12 +12,7 @@ import mcpSchema from './schemas/mcp.schema'
 import { parseAgentPluginCommands } from '../commands/agent-plugin-commands.schema'
 import { agentPluginConnectorsSchema } from '../connectors/agent-plugin-connector.schema'
 import { normalizeAssistantTemplate } from '../../xpert-template/definition/normalize-assistant-template'
-import {
-    AGENT_PROJECT_PROVIDERS,
-    agentPluginFilePathSchema,
-    type IWFNMiddleware,
-    type AgentProjectApp
-} from '@xpert-ai/contracts'
+import { agentPluginFilePathSchema, type IWFNMiddleware, type AgentProjectApp } from '@xpert-ai/contracts'
 import { parseProjectApp } from '../projects/project-app-parser'
 
 export { containedPath } from './agent-plugin-path'
@@ -349,16 +344,10 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
             for (const node of template.definition.nodes) {
                 if (node.type !== 'workflow' || node.entity.type !== 'middleware') continue
                 const middleware = node.entity as IWFNMiddleware
-                if (!Object.values(AGENT_PROJECT_PROVIDERS).some((provider) => provider === middleware.provider))
-                    continue
-                const options = z
-                    .object({ app: z.object({ key: z.literal(entry.key) }).strict() })
-                    .passthrough()
-                    .parse(middleware.options)
-                if (options.app.key === entry.key) providers.add(middleware.provider)
+                if (middleware.provider === 'project-tasks') providers.add(middleware.provider)
             }
             if (
-                providers.size !== 2 ||
+                !providers.has('project-tasks') ||
                 !template.dependencies.skills?.some(
                     (skill) =>
                         skill.componentKey === app.declaration.skillKey &&

@@ -32,6 +32,8 @@ import { XpertProject } from '../entities/project.entity'
 import { XpertProjectAccessService } from './project-access.service'
 import { parseResourceCard } from '@xpert-ai/contracts'
 import { pipelineEntryFocus } from '../pipeline/queries/pipeline-entry-focus'
+import { QueryBus } from '@nestjs/cqrs'
+import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../agent-plugin/projects/queries/index'
 
 type EntryFocus = { projectId?: string; xpertId?: string; pipelineNodeId?: string }
 type OtherAssistant = { kind: 'other-assistant' }
@@ -45,11 +47,12 @@ export class XpertProjectTypeService {
         private readonly installations: Repository<PluginApplicationInstallation>,
         private readonly access: XpertProjectAccessService,
         private readonly xperts: PublishedXpertAccessService,
-        @Optional() @Inject(LOADED_PLUGINS) private readonly plugins: LoadedPluginRecord[] = []
+        @Optional() @Inject(LOADED_PLUGINS) private readonly plugins: LoadedPluginRecord[] = [],
+        @Optional() private readonly queryBus?: QueryBus
     ) {}
 
     /** Resolve types from effective loaded plugins, retaining provenance for provider validation. */
-    catalog(): RegisteredType[] {
+    async catalog(): Promise<RegisteredType[]> {
         const result: RegisteredType[] = [
             {
                 ...GENERAL_PROJECT_TYPE,
@@ -102,6 +105,33 @@ export class XpertProjectTypeService {
                 }
             }
         }
+        const apps = this.queryBus
+            ? await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
+                  new ListAgentProjectAppsQuery()
+              )
+            : []
+        for (const { packageName, app } of apps)
+            result.push({
+                applicationKey: `agent-plugin/${packageName}:${app.declaration.key}`,
+                projectTypeKey: app.declaration.projectType.key,
+                applicationTitle:
+                    typeof app.declaration.title === 'string'
+                        ? app.declaration.title
+                        : {
+                              ...app.declaration.title,
+                              en_US: app.declaration.title.en_US
+                          },
+                title:
+                    typeof app.declaration.projectType.title === 'string'
+                        ? app.declaration.projectType.title
+                        : {
+                              ...app.declaration.projectType.title,
+                              en_US: app.declaration.projectType.title.en_US
+                          },
+                binding: { kind: 'project' },
+                configuration: { schema: projectTaskConfigurationSchema() },
+                available: true
+            })
         return result
     }
 
@@ -110,8 +140,8 @@ export class XpertProjectTypeService {
         const xpert = xpertId ? await this.xperts.getAccessiblePublishedXpert(xpertId) : null
         const defaultProjectType = xpert?.options?.workspaceScope?.projectType
         // An unavailable App must not silently fall back to creating a generic Project.
-        if (defaultProjectType) this.resolve(defaultProjectType)
-        let catalog = this.catalog()
+        if (defaultProjectType) await this.resolve(defaultProjectType)
+        let catalog = await this.catalog()
         if (!RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT)) {
             const assistants = xpert ? [xpert] : await this.xperts.findAccessiblePublishedXperts()
             const types = assistants.flatMap((assistant) => {
@@ -124,11 +154,11 @@ export class XpertProjectTypeService {
     }
 
     /** Resolve stable keys against live registrations; snapshots cannot restore an unavailable type. */
-    resolve(ref: XpertProjectTypeRef): RegisteredType {
+    async resolve(ref: XpertProjectTypeRef): Promise<RegisteredType> {
         if (typeof ref?.applicationKey !== 'string' || typeof ref?.projectTypeKey !== 'string') {
             throw new BadRequestException(t('server-ai:Error.ProjectTypeInvalid'))
         }
-        const type = this.catalog().find(
+        const type = (await this.catalog()).find(
             (item) => item.applicationKey === ref.applicationKey && item.projectTypeKey === ref.projectTypeKey
         )
         if (!type) throw new NotFoundException(t('server-ai:Error.ProjectTypeUnavailable'))
@@ -176,7 +206,7 @@ export class XpertProjectTypeService {
 
     /** Capture validated type metadata and optional installation provenance for a new Project. */
     async classification(ref: XpertProjectTypeRef): Promise<XpertProjectClassification> {
-        const type = this.resolve(ref)
+        const type = await this.resolve(ref)
         const installation = type.pluginName
             ? await this.installations.findOneBy({
                   tenantId: RequestContext.currentTenantId(),
@@ -195,7 +225,7 @@ export class XpertProjectTypeService {
 
     /** Allow ordinary creation only for direct Project types; entity types require their business workflow. */
     async forCreate(ref = GENERAL_PROJECT_TYPE) {
-        if (this.resolve(ref).binding.kind !== 'project')
+        if ((await this.resolve(ref)).binding.kind !== 'project')
             throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         return this.classification(ref)
     }
@@ -210,7 +240,7 @@ export class XpertProjectTypeService {
         xpert: IXpert,
         input: ConversationProjectCreation
     ) {
-        const type = this.resolve(ref)
+        const type = await this.resolve(ref)
         const classification = await this.classification(ref)
         if (type.binding.kind === 'project') return { classification, name: input.name }
         const provider = this.provider(type)
@@ -268,7 +298,7 @@ export class XpertProjectTypeService {
         ) {
             throw new ConflictException(t('server-ai:Error.ProjectTypeConflict'))
         }
-        const type = this.resolve(ref)
+        const type = await this.resolve(ref)
         if (type.binding.kind === 'entity') {
             const state = await this.provider(type).resolve(this.context(ref, xpert.id, 'provision'), projectId)
             if (state.xpertId && (await this.xperts.getAccessiblePublishedXpert(state.xpertId)).id !== xpert.id) {
@@ -289,7 +319,7 @@ export class XpertProjectTypeService {
         if (project.status !== 'archived') throw new BadRequestException(t('server-ai:Error.ProjectPurgeOwnerRequired'))
         if (!project.applicationKey || !project.projectTypeKey) return this.assertPlatformLifecycle(project)
         const ref = { applicationKey: project.applicationKey, projectTypeKey: project.projectTypeKey }
-        const type = this.resolve(ref)
+        const type = await this.resolve(ref)
         if (type.binding.kind !== 'entity') return this.assertPlatformLifecycle(project)
         // The plugin capability must prove the live business binding and archived
         // state; a caller-supplied Assistant id or display snapshot is insufficient.
@@ -306,11 +336,11 @@ export class XpertProjectTypeService {
     }
 
     /** Keep entity-owned lifecycle changes in the application, even when its plugin is unavailable. */
-    assertPlatformLifecycle(project: XpertProjectClassification) {
+    async assertPlatformLifecycle(project: XpertProjectClassification) {
         if (!project.applicationKey) return // Explicit legacy compatibility; backfill does not infer types.
         if (project.applicationKey === 'platform' && project.projectTypeKey === 'general') return
         // A missing plugin cannot turn an entity-managed project into a generic one.
-        const type = this.resolve({
+        const type = await this.resolve({
             applicationKey: project.applicationKey,
             projectTypeKey: project.projectTypeKey ?? ''
         })
@@ -364,7 +394,7 @@ export class XpertProjectTypeService {
                 throw new ConflictException(t('server-ai:Error.ProjectTypeConflict'))
             }
         }
-        const type = this.resolve(ref)
+        const type = await this.resolve(ref)
         if (type.binding.kind === 'project') {
             if (input.pipelineNodeId)
                 throw new NotFoundException(t('server-ai:Error.ProjectApplicationEntryUnavailable'))

@@ -41,7 +41,7 @@ async function setup(projectTypeKey = 'coding') {
     }
     const runtimeAccess = { assertEdit: jest.fn(async () => project), assertHumanManageWithinTransaction: jest.fn() }
     const types = {
-        resolve: jest.fn<Partial<ReturnType<XpertProjectTypeService['resolve']>>, []>(() =>
+        resolve: jest.fn<Partial<Awaited<ReturnType<XpertProjectTypeService['resolve']>>>, []>(() =>
             projectTypeKey === 'general' ? {} : { configuration: { schema: projectTaskConfigurationSchema(7200) } }
         )
     }

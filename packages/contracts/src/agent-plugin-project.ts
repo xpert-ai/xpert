@@ -216,8 +216,3 @@ export const AGENT_PROJECT_ADAPTERS = {
   evidenceSchema: 'platform.file-stage-evidence-schema@1',
   completion: 'platform.file-stage-completion@1'
 } as const
-
-export const AGENT_PROJECT_PROVIDERS = {
-  pipeline: 'AgentProjectPipelineMiddleware',
-  documents: 'AgentProjectDocumentsMiddleware'
-} as const

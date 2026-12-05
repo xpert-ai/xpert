@@ -33,6 +33,7 @@ import {
     AssertAgentPluginTemplateDependencyHandler
 } from './templates/agent-plugin-template.handler'
 import { QueryHandlers as ConnectorQueryHandlers } from './connectors/queries/handlers'
+import { QueryHandlers as ProjectAppQueryHandlers } from './projects/queries/handlers'
 
 @Global()
 @Module({
@@ -44,6 +45,7 @@ import { QueryHandlers as ConnectorQueryHandlers } from './connectors/queries/ha
     ],
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
+        ...ProjectAppQueryHandlers,
         RuntimeResourceCatalogCache,
         RuntimeCatalogSubscriber,
         RuntimeResourceCommandsService,

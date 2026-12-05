@@ -1,7 +1,12 @@
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { GENERAL_PROJECT_TYPE, type XpertProjectListFilter } from '@xpert-ai/contracts'
 import { XpertProjectTypeService } from './services/project-type.service'
-import { findMyProjects, findAvailableProjects, findAvailableProjectTypes, type AvailableProjectQuery } from './services/project-list-query'
+import {
+    findMyProjects,
+    findAvailableProjects,
+    findAvailableProjectTypes,
+    type AvailableProjectQuery
+} from './services/project-list-query'
 import {
     AIPermissionsEnum,
     IKnowledgebase,
@@ -158,8 +163,8 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         )
     }
 
-    assertPlatformLifecycle(project: XpertProject) {
-        this.projectTypes.assertPlatformLifecycle(project)
+    async assertPlatformLifecycle(project: XpertProject) {
+        await this.projectTypes.assertPlatformLifecycle(project)
     }
 
     /** Require active Project membership and an explicit Assistant connection. */
@@ -183,7 +188,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     public async update(id: string, input: ProjectUpdateInputDTO): Promise<XpertProject> {
         const project = await this.findOne(id)
-        if (input.name !== undefined) this.projectTypes.assertPlatformLifecycle(project)
+        if (input.name !== undefined) await this.projectTypes.assertPlatformLifecycle(project)
         const nextMode = input.settings?.managementMode
         if (project.settings?.managementMode === 'advanced' && nextMode === 'simple') {
             throw new BadRequestException(
@@ -213,14 +218,14 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     async archive(id: string): Promise<XpertProject> {
         const project = await this.findOne(id)
-        this.projectTypes.assertPlatformLifecycle(project)
+        await this.projectTypes.assertPlatformLifecycle(project)
         project.status = 'archived'
         return this.repository.save(project)
     }
 
     async deleteProject(id: string) {
         const project = await this.findOne(id)
-        this.projectTypes.assertPlatformLifecycle(project)
+        await this.projectTypes.assertPlatformLifecycle(project)
         return this.repository.manager.transaction((manager) =>
             deleteProjectRecord(manager, this.connectorService, project)
         )
@@ -228,7 +233,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     async softRemoveProject(id: string) {
         const project = await this.findOne(id)
-        this.projectTypes.assertPlatformLifecycle(project)
+        await this.projectTypes.assertPlatformLifecycle(project)
         return this.repository.manager.transaction(async (manager) => {
             await this.connectorService.deleteProjectBindings(
                 { projectId: project.id, tenantId: project.tenantId },
@@ -285,14 +290,17 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         const { project } = await this.accessService.assertCanManage(id)
         const linked = await this.findOne({ where: { id }, relations: ['xperts'] })
         await this.xpertBindingService.normalize(linked)
-        const { items, total } = await this.publishedXpertAccess.pageAccessiblePublishedResources({
-            where: { organizationId: project.organizationId ?? null, latest: true },
-            excludeIds: linked.xperts.map((assistant) => assistant.id),
-            order: { name: 'ASC', id: 'ASC' },
-            skip: (page - 1) * 20,
-            take: 20,
-            search
-        }, viewAssistantId)
+        const { items, total } = await this.publishedXpertAccess.pageAccessiblePublishedResources(
+            {
+                where: { organizationId: project.organizationId ?? null, latest: true },
+                excludeIds: linked.xperts.map((assistant) => assistant.id),
+                order: { name: 'ASC', id: 'ASC' },
+                skip: (page - 1) * 20,
+                take: 20,
+                search
+            },
+            viewAssistantId
+        )
         return { items: items.map((item) => ({ id: item.id, name: item.title || item.name })), total, page }
     }
 
@@ -379,9 +387,10 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
     }
 
     private async resolveAccessibleCurrentXpert(xpertId: string, viewAssistantId?: string): Promise<IXpert> {
-        const resolve = (id: string) => viewAssistantId !== undefined
-            ? this.publishedXpertAccess.getAccessiblePublishedResource(id, viewAssistantId)
-            : this.publishedXpertAccess.getAccessiblePublishedXpert(id, { relations: ['agent'] })
+        const resolve = (id: string) =>
+            viewAssistantId !== undefined
+                ? this.publishedXpertAccess.getAccessiblePublishedResource(id, viewAssistantId)
+                : this.publishedXpertAccess.getAccessiblePublishedXpert(id, { relations: ['agent'] })
         const requestedXpert = await resolve(xpertId)
         const currentXpert = await this.xpertBindingService.resolveCurrent(requestedXpert)
         return currentXpert.id === requestedXpert.id ? requestedXpert : resolve(currentXpert.id)
@@ -619,7 +628,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         })
 
         const { content: instruction } = await this.contentService.readInstructions(id)
-        this.projectTypes.assertPlatformLifecycle(project)
+        await this.projectTypes.assertPlatformLifecycle(project)
         const roots = await Promise.all(project.xperts.map((xpert) => this.resolveAccessibleCurrentXpert(xpert.id)))
         const duplicate = await this.createWithInitialAssistants(
             {

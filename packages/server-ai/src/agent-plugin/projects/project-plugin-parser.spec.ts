@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AGENT_PROJECT_PROVIDERS } from '@xpert-ai/contracts'
 import { parseAgentPlugin } from '../packages/agent-plugin-parser'
 import { writeProjectAppFixture } from './project-app-fixture'
 
@@ -36,10 +35,10 @@ describe('Project application package boundary', () => {
                     }
                 }
             },
-            nodes: Object.values(AGENT_PROJECT_PROVIDERS).map((provider) => ({
+            nodes: ['project-tasks'].map((provider) => ({
                 key: provider,
                 type: 'workflow',
-                entity: { type: 'middleware', provider, options: { app: { key: 'production' } } }
+                entity: { type: 'middleware', provider, options: {} }
             })),
             connections: [],
             template: {
@@ -58,7 +57,7 @@ describe('Project application package boundary', () => {
         return { ...project, manifest, template }
     }
 
-    it('imports a complete v3 application without executing a package module', async () => {
+    it('imports an application without a dedicated document middleware or package module', async () => {
         await fixture()
         const plugin = await parseAgentPlugin(root)
         expect(plugin.diagnostics).toEqual([])

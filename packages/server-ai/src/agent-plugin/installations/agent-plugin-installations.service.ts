@@ -234,6 +234,10 @@ export class AgentPluginInstallationsService {
                           ? 'configuration_required'
                           : 'available',
                     components: [
+                        ...(descriptor.projectApps ?? []).map(({ declaration }) => ({
+                            kind: 'project_app' as const,
+                            name: declaration.key
+                        })),
                         ...(descriptor.templates ?? []).map(({ key }) => ({
                             kind: 'assistant_template' as const,
                             name: key
@@ -298,8 +302,8 @@ export class AgentPluginInstallationsService {
         return result.pkg
     }
 
-    /** Reserve a selected template dependency before returning its lock; cleanup must see this reference. */
-    async retainTemplateReference(reference: RuntimeResourceReference) {
+    /** Reserve a selected package version before persisting its consumer; cleanup must see this reference. */
+    async retainReference(reference: RuntimeResourceReference) {
         await this.bindings.manager.transaction(async (manager) => {
             await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`agent-plugin:${reference.bindingId}`])
             const resolved = await this.reference(reference, undefined, manager)

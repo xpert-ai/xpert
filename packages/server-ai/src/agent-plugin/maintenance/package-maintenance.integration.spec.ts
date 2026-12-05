@@ -220,7 +220,7 @@ suite('Agent plugin maintenance with PostgreSQL and package files', () => {
         const binding = importedPluginBinding(await stored(old.id))
         const reference = { bindingId: binding.id, version: binding.version }
         await withSingleConnection(async (connection) => {
-            await installations(connection).retainTemplateReference(reference)
+            await installations(connection).retainReference(reference)
         })
         expect((await cleanup.cleanup(latest.id, [old.id])).deleted).toEqual([])
         expect((await installations().reference(reference)).pkg.id).toBe(old.id)

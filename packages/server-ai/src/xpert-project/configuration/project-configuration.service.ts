@@ -48,8 +48,8 @@ export class ProjectConfigurationService {
         return { projectId, tenantId: actor.tenantId, organizationId: actor.organizationId ?? IsNull() }
     }
 
-    private provider(ref: XpertProjectTypeRef) {
-        const type = this.types.resolve(ref),
+    private async provider(ref: XpertProjectTypeRef) {
+        const type = await this.types.resolve(ref),
             key = type.configuration?.providerKey
         if (!key) return undefined
         const provider = this.providers.get(key, RequestContext.getOrganizationId())
@@ -65,7 +65,7 @@ export class ProjectConfigurationService {
 
     async form(projectId: string, input: ProjectConfigurationFormInput): Promise<ProjectConfigurationForm> {
         const { view, project, pendingConfirmationId } = await this.read(projectId)
-        const provider = view.canEdit ? this.provider(view.projectType) : undefined
+        const provider = view.canEdit ? await this.provider(view.projectType) : undefined
         const details = provider
             ? await provider.form(
                   {
@@ -90,7 +90,7 @@ export class ProjectConfigurationService {
     private async read(projectId: string) {
         const { project, role } = await this.access.assertCanRead(projectId)
         const projectType = this.ref(project)
-        const schema = this.types.resolve(projectType).configuration?.schema
+        const schema = (await this.types.resolve(projectType)).configuration?.schema
         const row = await this.configurations.findOneBy(this.where(projectId, project))
         const effectiveValues = effectiveProjectConfiguration(schema, row?.values ?? {})
         const configured = effectiveValues.taskExecutionMaxDurationSeconds
@@ -120,11 +120,11 @@ export class ProjectConfigurationService {
             organizationId: project.organizationId,
             userId: RequestContext.currentUserId()
         }
-        const provider = this.provider(this.ref(project))
+        const provider = await this.provider(this.ref(project))
         if (input.confirmationId && !provider) throw configurationInvalid()
         const scope = { projectId, actor }
         const values = provider ? await provider.validate(scope, input) : input.values
-        effectiveProjectConfiguration(this.types.resolve(this.ref(project)).configuration?.schema, values)
+        effectiveProjectConfiguration((await this.types.resolve(this.ref(project))).configuration?.schema, values)
         const savedRevision = await this.configurations.manager.transaction(async (manager) => {
             // Serialize initial creation too, without locking another repository or calling external services.
             await manager.findOneOrFail(XpertProject, {
@@ -182,7 +182,7 @@ export class ProjectConfigurationService {
         const projectType = this.ref(access)
         const row = await this.configurations.findOneBy(this.where(projectId, actor))
         const values = effectiveProjectConfiguration(
-            this.types.resolve(projectType).configuration?.schema,
+            (await this.types.resolve(projectType)).configuration?.schema,
             row?.values ?? {}
         )
         // This configuration is pinned into a runner receipt and round-trips through JSONB.

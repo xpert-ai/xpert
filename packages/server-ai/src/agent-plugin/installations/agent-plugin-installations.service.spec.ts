@@ -482,7 +482,7 @@ describe('installed plugins through the ChatKit catalog and runtime', () => {
     it('reserves automatic template references without changing their identity or version', async () => {
         const original = { ...importedPluginBinding(packages[0]), cleanupEligible: true }
         records.push(original)
-        await installations.retainTemplateReference({ bindingId: original.id, version: original.version })
+        await installations.retainReference({ bindingId: original.id, version: original.version })
         expect(manager.save).toHaveBeenCalledWith(
             AgentResourceBinding,
             expect.objectContaining({ id: original.id, version: original.version, cleanupEligible: false })
