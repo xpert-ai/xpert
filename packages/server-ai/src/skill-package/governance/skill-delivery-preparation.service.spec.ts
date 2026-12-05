@@ -192,7 +192,7 @@ describe('write-once delivery preparation', () => {
         expect(execute.mock.calls[0][0]).toBeInstanceOf(EnsureProjectDeliveryCommand)
         expect(execute.mock.calls[0][0]).toMatchObject({
             context,
-            input: { bindingId, objectKey: `${skillId}/${request.id}`, triggerKey: `${skillId}/${request.id}` }
+            input: { bindingId, context: `${skillId}/${request.id}`, triggerKey: `${skillId}/${request.id}` }
         })
         request.deliveryAttempts = []
         expect(await service.ensure(context, { id: skillId, name: 'Units' }, request)).toBeNull()

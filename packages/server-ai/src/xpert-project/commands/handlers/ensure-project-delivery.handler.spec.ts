@@ -61,7 +61,7 @@ describe('domain delivery reconciliation', () => {
     it('returns the actual current round on repeated starts instead of the original receipt', async () => {
         const input = {
             bindingId,
-            objectKey: subject.objectKey,
+            context: subject.objectKey,
             triggerKey: subject.objectKey,
             title: 'Skill delivery'
         }
@@ -79,7 +79,7 @@ describe('domain delivery reconciliation', () => {
         nextRound.mockResolvedValue({ roundId: 'new' })
         const input = {
             bindingId,
-            objectKey: subject.objectKey,
+            context: subject.objectKey,
             triggerKey: subject.objectKey,
             title: 'Skill delivery'
         }
@@ -96,7 +96,7 @@ describe('domain delivery reconciliation', () => {
         const result = await ensure.execute(
             new EnsureProjectDeliveryCommand(context, {
                 bindingId,
-                objectKey: subject.objectKey,
+                context: subject.objectKey,
                 triggerKey: subject.objectKey,
                 title: 'Delivery'
             })
@@ -113,7 +113,7 @@ describe('domain delivery reconciliation', () => {
             ensure.execute(
                 new EnsureProjectDeliveryCommand(context, {
                     bindingId,
-                    objectKey: subject.objectKey,
+                    context: subject.objectKey,
                     triggerKey: subject.objectKey,
                     title: 'Delivery'
                 })

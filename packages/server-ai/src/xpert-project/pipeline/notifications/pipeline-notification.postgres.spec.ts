@@ -87,7 +87,7 @@ integration('pipeline attention notification recovery and current recipients', (
         })
         await fixture.start.start(fixture.context, {
             bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'notification',
             title: 'Human confirmation'
         })

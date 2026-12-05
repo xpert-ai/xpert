@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import {
   projectPipelineWorkContextSchema,
   projectPipelineSubjectVersionSchema,
+  projectPipelineJsonSchema,
   projectPipelineOperationInputSchema
 } from '@xpert-ai/contracts'
 
@@ -17,6 +18,7 @@ export const storedContextSchema = z
     idempotencyKey: z.string(),
     subjects: z.array(projectPipelineSubjectVersionSchema).length(1),
     inputs: z.record(projectPipelineOperationInputSchema),
+    context: projectPipelineJsonSchema,
     parameters: z.object({}).strict(),
     executor: z.object({
       userId: z.string().uuid().optional(),

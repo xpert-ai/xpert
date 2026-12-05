@@ -378,7 +378,7 @@ export function registerManagedCases2(fixture: ReturnType<typeof managedPipeline
                 await expect(
                     fixture.start.start(fixture.context, {
                         bindingId,
-                        objectKey: 'document',
+                        context: 'document',
                         triggerKey: 'trigger',
                         title: 'Document assessment'
                     })
@@ -460,7 +460,7 @@ export function registerManagedCases2(fixture: ReturnType<typeof managedPipeline
             requestId: randomUUID(),
             configuration: fixture.configuration
         })
-        const request = { bindingId, objectKey: 'document', triggerKey: 'trigger', title: 'Assessment' }
+        const request = { bindingId, context: 'document', triggerKey: 'trigger', title: 'Assessment' }
         const results = await Promise.all([
             fixture.start.start(fixture.context, request),
             fixture.start.start(fixture.context, request)
@@ -495,7 +495,7 @@ export function registerManagedCases2(fixture: ReturnType<typeof managedPipeline
             })
             const { runId, instanceId } = await fixture.start.start(fixture.context, {
                 bindingId,
-                objectKey: 'document',
+                context: 'document',
                 triggerKey: 'human',
                 title: 'Multi-day approval'
             })
@@ -538,7 +538,7 @@ export function registerManagedCases2(fixture: ReturnType<typeof managedPipeline
         })
         const launched = await fixture.start.start(fixture.context, {
             bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'human',
             title: 'Human decision'
         })

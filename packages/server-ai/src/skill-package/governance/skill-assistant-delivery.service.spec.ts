@@ -14,6 +14,7 @@ const operationId = randomUUID(),
     skillId = randomUUID(),
     requestId = randomUUID()
 const context: ProjectPipelineAssistantContext = {
+    context: {},
     actor: { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() },
     projectId: randomUUID(),
     work: {

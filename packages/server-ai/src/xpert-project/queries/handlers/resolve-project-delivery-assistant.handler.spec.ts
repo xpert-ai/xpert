@@ -19,6 +19,7 @@ jest.mock('../../pipeline/runtime/pipeline-transaction', () => ({ lockManagedPro
 jest.mock('../../services/project-access-runtime.service', () => ({ ProjectAccessRuntimeService: class {} }))
 
 const context: ProjectPipelineOperationContext = {
+    context: {},
     actor: { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() },
     projectId: randomUUID(),
     work: {

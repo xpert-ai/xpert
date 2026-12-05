@@ -162,7 +162,7 @@ export class SkillDeliveryPreparationService {
         return this.commands.execute(
             new EnsureProjectDeliveryCommand(context, {
                 bindingId: attempt.bindingId,
-                objectKey,
+                context: objectKey,
                 triggerKey: objectKey,
                 title: t('server-ai:SkillDelivery.Title', {
                     defaultValue: '{{name}} · Skill improvement delivery',

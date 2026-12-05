@@ -8,6 +8,7 @@ import {
     projectPipelineCompletionReceiptSchema,
     projectPipelineConfigurationSchema,
     projectPipelineWorkContextSchema,
+    projectPipelineJsonSchema,
     projectPipelineResourceReservationSchema,
     type ProjectPipelineResourceReservation,
     type ProjectPipelineOperationReceipt,
@@ -41,6 +42,7 @@ export interface PipelineOperationReservation {
     handlerRef: string
     completionRef: string | null
     inputs: ProjectPipelineOperationContext['inputs']
+    context: ProjectPipelineOperationContext['context']
     parameters: ProjectPipelineOperationContext['parameters']
     subjects: ProjectPipelineOperationContext['subjects']
 }
@@ -77,6 +79,7 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
             work: { ...input.work, operationId: id },
             idempotencyKey: id,
             inputs: input.inputs,
+            context: input.context,
             parameters: input.parameters,
             subjects: input.subjects
         }
@@ -455,6 +458,7 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
             throw pipelineProjectionConflict('RUN_CONCURRENCY_EXCEEDED')
         if (
             pipelineDigest(input.subjects) !== pipelineDigest(round.subjectVersionSet) ||
+            pipelineDigest(input.context) !== pipelineDigest(projectPipelineJsonSchema.parse(run.context)) ||
             pipelineDigest(input.parameters) !== pipelineDigest(configuration.binding.parameters)
         )
             throw pipelineProjectionConflict('OPERATION_INPUT_IMMUTABLE')

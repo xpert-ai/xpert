@@ -3,6 +3,8 @@ import { SkillParticipantsService } from './skill-participants.service'
 import type { ProjectPipelineResponsibilityContext } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineParticipantUpdate } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
+import { z } from 'zod/v3'
+import type { ProjectPipelineJsonValue } from '@xpert-ai/contracts'
 import {
     skillPipelineRefs as refs,
     skillDeliveryFactSchema,
@@ -36,8 +38,8 @@ export class SkillDeliverySubject {
     ) {
         return this.participants.configure(context, input, update)
     }
-    resolve(context: ProjectPipelineContext, objectKey: string) {
-        return this.service.resolve(context, objectKey)
+    resolve(context: ProjectPipelineContext, input: ProjectPipelineJsonValue) {
+        return this.service.resolve(context, z.string().min(1).parse(input))
     }
     checkCurrent(context: ProjectPipelineContext, version: ProjectPipelineSubjectVersion) {
         return this.service.current(context, version)

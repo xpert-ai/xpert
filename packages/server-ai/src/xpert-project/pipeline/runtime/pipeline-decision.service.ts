@@ -1,3 +1,4 @@
+import { projectPipelineJsonSchema } from '@xpert-ai/contracts'
 import { XpertProject } from '../../entities/project.entity'
 import { approvalRecipients } from './approval-recipients'
 import { Injectable } from '@nestjs/common'
@@ -88,6 +89,7 @@ export class ProjectPipelineDecisionService {
             },
             subjects: round.subjectVersionSet,
             inputs: await pipelineInputs(manager, context, round, spec, config.binding),
+            context: projectPipelineJsonSchema.parse(run.context),
             parameters: config.binding.parameters
         }
         const policy = this.adapters.resolve('policy', spec.policyRef, context.actor)

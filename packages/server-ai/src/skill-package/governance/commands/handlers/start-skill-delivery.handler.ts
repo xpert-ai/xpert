@@ -97,7 +97,7 @@ export class StartSkillDeliveryHandler implements ICommandHandler<StartSkillDeli
         return this.commands.execute(
             new EnsureProjectDeliveryCommand(context, {
                 bindingId: input.bindingId,
-                objectKey,
+                context: objectKey,
                 triggerKey: objectKey,
                 title: t('server-ai:SkillDelivery.Title', {
                     defaultValue: '{{name}} · Skill improvement delivery',

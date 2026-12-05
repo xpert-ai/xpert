@@ -7,6 +7,7 @@ import {
     isProjectPipelineApplicable,
     projectPipelineConfigureSchema,
     projectPipelineStartSchema,
+    projectPipelineJsonSchema,
     projectPipelineSubjectVersionSchema,
     type ProjectPipelineConfigure,
     type ProjectPipelineStart,
@@ -156,7 +157,7 @@ export class ProjectPipelineManagedStartService {
                 this.adapters.resolve('subscription', node.subscriptionRef, context.actor)
         }
         const resolver = this.adapters.resolve('subject', template.subjectResolverRef, context.actor)
-        const subject = projectPipelineSubjectVersionSchema.parse(await resolver.resolve(context, input.objectKey))
+        const subject = projectPipelineSubjectVersionSchema.parse(await resolver.resolve(context, input.context))
         if (subject.resolverRef !== template.subjectResolverRef || !(await resolver.checkCurrent(context, subject)))
             throw pipelineProjectionConflict('SUBJECT_SUPERSEDED')
         // Resolvers canonicalize object identities; aliases cannot bypass one-active-run or round limits.
@@ -181,7 +182,8 @@ export class ProjectPipelineManagedStartService {
             if (run) {
                 if (
                     run.definitionId !== definition.id ||
-                    pipelineDigest(run.bindingSnapshot) !== pipelineDigest(binding.configuration)
+                    pipelineDigest(run.bindingSnapshot) !== pipelineDigest(binding.configuration) ||
+                    pipelineDigest(projectPipelineJsonSchema.parse(run.context)) !== pipelineDigest(input.context)
                 )
                     throw pipelineProjectionConflict('TRIGGER_CONFIGURATION_CONFLICT')
                 return { instanceId, runId, roundId, revision: previous!.revision }
@@ -234,6 +236,7 @@ export class ProjectPipelineManagedStartService {
                 state: 'active' as const
             })
             newRun.bindingSnapshot = binding.configuration
+            newRun.context = input.context
             await manager.save(newRun)
             await manager.insert(ProjectPipelineRoundEntity, {
                 ...audit,

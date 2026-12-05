@@ -213,6 +213,7 @@ integration('native model budget across durable instances', () => {
             { resolverRef: 'neutral.subject@1', objectKey: 'document-1', version: '1', digest: 'a'.repeat(64) }
         ]
         input = {
+            context: {},
             work: { instanceId, runId, roundId, nodeInstanceId, generation: 1, inputDigest: 'a'.repeat(64) },
             attempt: 1,
             kind: 'operation',

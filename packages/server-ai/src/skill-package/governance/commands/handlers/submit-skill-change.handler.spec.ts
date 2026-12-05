@@ -236,6 +236,7 @@ describe('skill change submission', () => {
             }
         ]
         const context: ProjectPipelineOperationContext = {
+            context: {},
             actor,
             projectId: skill.engineeringProjectId,
             work: {

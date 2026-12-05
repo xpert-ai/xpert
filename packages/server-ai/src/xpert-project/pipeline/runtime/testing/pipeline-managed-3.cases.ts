@@ -40,7 +40,7 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
         })
         const first = await fixture.start.start(fixture.context, {
             bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'first',
             title: 'Order'
         })
@@ -475,7 +475,7 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             const start = (triggerKey: string) =>
                 fixture.start.start(fixture.context, {
                     bindingId,
-                    objectKey: 'document',
+                    context: 'document',
                     triggerKey,
                     title: 'Business round limits'
                 })

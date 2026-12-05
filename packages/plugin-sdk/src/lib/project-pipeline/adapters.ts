@@ -44,7 +44,8 @@ export interface ProjectPipelineSubjectResolver {
     input: ProjectPipelineResponsibilityContext,
     change: ProjectPipelineParticipantUpdate
   ): Promise<void>
-  resolve(context: ProjectPipelineContext, objectKey: string): Promise<ProjectPipelineSubjectVersion>
+  /** Interpret the caller's business input and resolve the stable subject identity. */
+  resolve(context: ProjectPipelineContext, input: ProjectPipelineJsonValue): Promise<ProjectPipelineSubjectVersion>
   checkCurrent(context: ProjectPipelineContext, version: ProjectPipelineSubjectVersion): Promise<boolean>
   /** Read-only business entry for a saved subject. Reauthorize its Project and actor; never return a URL. */
   resolveEntry?(
@@ -84,6 +85,8 @@ export interface ProjectPipelineOperationContext extends ProjectPipelineContext 
   work: ProjectPipelineWorkContext
   idempotencyKey: string
   inputs: { [port: string]: ProjectPipelineOperationInput }
+  /** Persisted launch input; separate from trusted actor scope and binding parameters. */
+  context: ProjectPipelineJsonValue
   parameters: { [key: string]: ProjectPipelineJsonValue }
   subjects: ProjectPipelineSubjectVersion[]
   /** Host-populated durable occupancy. Never an OS sandbox or a bearer permission. */

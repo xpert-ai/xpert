@@ -105,7 +105,7 @@ describe('governed skill delivery start', () => {
         expect(pipeline.resolve).toHaveBeenCalledWith(context, `${skill.id}/${request.id}`)
         expect(commands.execute.mock.calls[0][0].input).toMatchObject({
             bindingId,
-            objectKey: `${skill.id}/${request.id}`,
+            context: `${skill.id}/${request.id}`,
             triggerKey: `${skill.id}/${request.id}`
         })
     })

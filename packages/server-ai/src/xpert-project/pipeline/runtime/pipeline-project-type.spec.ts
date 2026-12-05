@@ -54,7 +54,7 @@ it('rejects a saved configuration for another project type before calling any ru
                 .get(ProjectPipelineManagedStartService)
                 .start(
                     { projectId: randomUUID(), actor: { tenantId: randomUUID(), userId: randomUUID() } },
-                    { bindingId: randomUUID(), triggerKey: 'manual:review', objectKey: 'pr:1', title: 'Review' }
+                    { bindingId: randomUUID(), triggerKey: 'manual:review', context: 'pr:1', title: 'Review' }
                 )
         ).rejects.toMatchObject({ response: { code: 'PIPELINE_PROJECT_TYPE_MISMATCH' } })
         expect(access.assertEdit).toHaveBeenCalledTimes(1)
