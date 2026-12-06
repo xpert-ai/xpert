@@ -61,6 +61,7 @@ Bosi 可连接官方服务或自托管 Xpert。平台负责运行智能体、管
 
 在[官方 App 目录](https://xpertai.cn/zh-CN/apps/)中为 AI 团队发现应用：
 
+- [OpenXpertData](https://github.com/xpert-ai/xpert-data) — Claude Data 与腾讯灯塔 AI 的 MIT 开源替代，通过可扩展的数据分析插件和实时看板融入 Xpert Platform。安装与使用见[快速开始](https://github.com/xpert-ai/xpert-data/blob/main/docs/getting-started.md)，代码导读见[中文 README](https://github.com/xpert-ai/xpert-data/blob/main/README.zh-CN.md)。
 - [Presentation Studio](https://xpertai.cn/showcase/presentation-studio/)
 - [Sites](https://xpertai.cn/showcase/sites/)
 - [DOCX Editor](https://xpertai.cn/showcase/docx-editor/)
@@ -115,13 +116,14 @@ Xpert 是**以插件为核心的 NestJS 模块化平台**。统一的 **Agent + 
 
 ## 生态
 
-| 仓库                                                         | 用途                                                                          |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| [`xpert-plugins`](https://github.com/xpert-ai/xpert-plugins) | 官方与社区集成、模型供应商、中间件、工具、Skills 和 Agentic Apps。            |
-| [`chatkit-js`](https://github.com/xpert-ai/chatkit-js)       | 面向多种前端框架的 ChatKit 嵌入包、widgets 和示例。                           |
-| [`xpert-sdk-js`](https://github.com/xpert-ai/xpert-sdk-js)   | 用于调用 Xpert API 的 TypeScript SDK 包和示例。                               |
-| [`xpert-skills`](https://github.com/xpert-ai/xpert-skills)   | 用于搭建 Xpert 及开发插件、Agentic Apps、Assistants 和流水线的 Agent Skills。 |
-| [`docs`](https://github.com/xpert-ai/docs)                   | 产品、AI、插件、数据、BI、部署和教程文档。                                    |
+| 仓库                                                         | 用途                                                                                          |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| [`xpert-plugins`](https://github.com/xpert-ai/xpert-plugins) | 官方与社区集成、模型供应商、中间件、工具、Skills 和 Agentic Apps。                            |
+| [`xpert-data`](https://github.com/xpert-ai/xpert-data)       | OpenXpertData：MIT 开源实时看板与七个数据适配器，可与 Spaces、本体系统集成，保留原 npm 包名。 |
+| [`chatkit-js`](https://github.com/xpert-ai/chatkit-js)       | 面向多种前端框架的 ChatKit 嵌入包、widgets 和示例。                                           |
+| [`xpert-sdk-js`](https://github.com/xpert-ai/xpert-sdk-js)   | 用于调用 Xpert API 的 TypeScript SDK 包和示例。                                               |
+| [`xpert-skills`](https://github.com/xpert-ai/xpert-skills)   | 用于搭建 Xpert 及开发插件、Agentic Apps、Assistants 和流水线的 Agent Skills。                 |
+| [`docs`](https://github.com/xpert-ai/docs)                   | 产品、AI、插件、数据、BI、部署和教程文档。                                                    |
 
 ## 使用 Agent Skills 进行本地开发
 
