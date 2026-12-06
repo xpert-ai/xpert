@@ -62,6 +62,21 @@ Artifact, immutable ArtifactVersion and ArtifactLink own identity, published def
 
 `public_link` requires no separate credential; `signed_preview` is temporary preview access. Neither substitutes for durable data delegation. Conceptual definitions live in `packages/contracts/src/artifacts/artifact.model.ts`; declaring a mode does not make every Artifact type support it.
 
+### Share a dashboard from the Workbench
+
+Publish a formal version first, then open its sharing dialog as the personal owner or a Project manager. Choose the access method according to the recipient:
+
+| Recipient                                      | Choose                                    | Before sending the link                                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colleagues with platform accounts              | Organization members or specific accounts | Select active organization members, a fixed or latest formal version, and an expiry. Recipients need their own data-source permissions.         |
+| Recipients who should query without signing in | Token sharing                             | Select a fixed formal version, inspect every binding, output field and adjustable filter, set an expiry, and explicitly approve the data scope. |
+
+For account sharing, save the policy and copy the returned link. Have an intended recipient open it under their own account. A visible dashboard with a data-access error means the sharing and source permissions need separate checks; granting access to the page does not grant access to the underlying dataset.
+
+For token sharing, copy the complete generated link, including `#token=…`, and open it in a browser session without a platform login. Use the same complete URL when embedding it in an iframe. Preserve the credential as part of the link; do not put it into dashboard code or a query parameter. An embedding origin allowlist does not replace the token.
+
+Reopen the sharing dialog to inspect the authorized version and expiry, rotate the token, or revoke access. Rotation makes old links unusable. Publishing a new dashboard version does not expand an existing token's scope: approve that version separately. The current UI manages one account-sharing policy and one independent token grant per Artifact, not a collection of separately managed links for different customers.
+
 ### Account sharing and recipients
 
 An owner of a personal dashboard or Project manager selects organization members or specific accounts, a version policy and expiry in Workbench. New account shares default to seven days or can have no expiry. `ArtifactsApi.listArtifactShareRecipients` provides search, pagination and selected-member resolution behind Artifact management permission. Access revalidates persisted active organization membership.

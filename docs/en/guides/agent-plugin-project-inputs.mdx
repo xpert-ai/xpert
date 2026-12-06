@@ -7,15 +7,25 @@ A file-based Project application uses ordinary Markdown or text for requirements
 
 The Agent Plugin package declares its Project Type, Pipeline, Assistant template and Skills through files. A host with Agent Plugin Project support supplies the shared execution capabilities. Each application can then be imported without adding a Native Module to the server; its Assistant and execution runtime still need configuration before use.
 
+## Install and connect the application
+
+1. In **Plugins → Agent Plugins**, import the ZIP and enable it in the intended tenant or organization. The package supplies the Project application, Assistant template and Skills as resources; importing it does not start production.
+2. If the package declares `appConfig`, install its App through the application catalog and complete the model setup. App initialization uses the declared workspace and Assistant template. Otherwise, install and publish the contributed Assistant template directly. See [Assistant templates](./assistant-templates).
+3. Open that Assistant and create or select a Project of the application's type. Release Video uses `agent-plugin/release-video:production` with Project type `release-video`. A [Project type](./agent-plugin-project-types) categorizes a Project; it does not configure its Pipeline.
+4. In **Project Tasks → Pipeline → Configure Pipeline**, select the package's Pipeline and bind its Assistant executor to the installed Assistant. This requires Project management permission. The same Assistant handles requirements, scheduling, questions and delivery.
+5. Configure the execution runtime required by the package. Release Video needs Computer and a Codex runtime provider, an authorized native Codex account in the cloud Computer, and the requested execution model. The platform Assistant's conversation model is a separate setting. The file package supplies no account credentials and does not configure Model Gateway.
+
+The host and general runtime providers must already support these capabilities. Importing the business package then needs no per-plugin NestJS module, installation script, plugin-owned tables or API restart. An available catalog entry alone does not establish that its model, Computer or Pipeline is ready.
+
 ## Start from a Project file
 
-Install the application's Assistant and configure its Pipeline first. Ask the Assistant to use an existing file, or describe the request and let it save one with the normal Project file tools. Missing user decisions are collected through the Assistant's question capability. `present_files` displays the saved requirements card.
+Ask the Assistant to use an existing file, or describe the request and let it save one with the normal Project file tools. Missing user decisions are collected through the Assistant's question capability. `present_files` displays the saved requirements card.
 
 For example:
 
-> Use `briefs/project-video.md` to make a 60-second introduction to XpertAI Project, with Chinese narration, synchronized subtitles and background music. Research, produce and review it, then give me an open/download video card.
+> Use `briefs/project-video.md` to make a 60-second introduction to XpertAI Project, with Chinese narration, synchronized subtitles and background music. Prepare the research, proposal and storyboard for my approval before production. Then produce and review the video and give me an open/download video card.
 
-The Assistant starts production with generic business `context`:
+The Assistant starts the Pipeline with generic business `context`:
 
 ```json
 { "context": { "requirementsFile": "briefs/project-video.md", "notes": "60 seconds" } }
@@ -32,6 +42,22 @@ An application can declare **plan → human approval → produce**. Release Vide
 Only an authorized human decision starts production. Accepting the planning task or replying “yes” in chat does not bypass this gate. Waiting is persisted without keeping a CLI session running or polling the model. The host must support `platform.file-stage-approval@1`; packages declare the existing `human_gate` node and an approval assignment, without a plugin-specific server module.
 
 Requesting changes ends that run and retains its files and decision. Update the ordinary brief and ask the Assistant to start a revised proposal with a new request identity, reusing the earlier research. Cancellation ends the run without production. The approval record retains references to the reviewed files; it does not freeze editable documents. During production, ask before making material changes to the approved scope.
+
+### Release Video example
+
+The Pipeline displays three stages: two execution stages separated by a human decision. Research and scripting share the planning execution; finished-video review uses an existing review subtask within production.
+
+| Stage                        | What the user receives or decides                              | Execution boundary                                                                                                             |
+| ---------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Research and production plan | `proposal.md`, `research.md`, `sources.md`, `storyboard.md`    | Codex researches facts and prepares a timed plan; final rendering and paid audio generation wait for approval.                 |
+| Human approval               | Approve and produce, request changes, or cancel                | The Project owner decides after reading the proposal and storyboard; waiting does not occupy a Codex execution.                |
+| Production and delivery      | `video.mp4`, `source.tar.gz`, `poster.png`, `media-check.json` | Codex produces the approved plan; one independent review checks the finished candidate before the Assistant's task acceptance. |
+
+Reference documentation, repository URLs and a version-range description can go directly in the brief. A concept introduction may use official documentation alone. When repository changes matter, Codex resolves the revisions during research and records sources; collecting exact commit hashes is not a prerequisite for starting the Pipeline.
+
+Cloud Codex handles dependencies, TTS access, authorized or original music, rendering and technical recovery within its permissions. The platform Assistant conveys the requirements and collects user decisions. This package uses cloud Codex and Remotion rather than the platform's Native Motion plugin. If subjective listening needs confirmation, the Assistant asks about the existing candidate and resumes after the answer; waiting for that answer is not a reason to render it again.
+
+Keep stages at meaningful boundaries such as human approval, a different executor or independently retryable work. Script writing, asset setup and rendering steps inside one deliverable do not each need a Pipeline node. Independent review is a task capability and does not itself require another Pipeline stage.
 
 ## Changes during production
 
@@ -52,3 +78,15 @@ The platform associates formally accepted Artifact versions with the stage and c
 The Pipeline run stores the shared input context. Existing operation records identify stage executions and retain result references; task acceptance records and Artifact versions supply the evidence. No separate Agent Plugin stage table is needed.
 
 Once the requested files are available, the Assistant calls the existing `present_files` tool with their Project-relative paths. These file cards can be opened and downloaded before review or acceptance. The Assistant describes any pending review in its reply; file presentation does not change the task decision or advance the Pipeline. No dedicated delivery declaration, service or View is needed. Presentation retries reuse the existing files without repeating production. Host deployment, plugin installation and real video acceptance are separate verification steps.
+
+## Check progress and resolve common issues
+
+| What you see                                                         | What to check or do                                                                                                                                       |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Project has no Pipeline                                          | Check its type, select the package's Pipeline configuration and bind the Assistant. Importing the package or creating a type is not a Pipeline run.       |
+| Planning is complete but production has not started                  | Open Pipeline pending approvals as the assigned Project owner and make the formal decision. A chat reply cannot replace it.                               |
+| The Assistant can chat but Codex cannot execute                      | Check the Computer runtime, native account authorization and execution model separately from the conversation model.                                      |
+| A video card is available while review is pending                    | Open or download the candidate; its availability does not mean task acceptance has passed. Answer any requested listening questions about that candidate. |
+| A new plugin version still shows the old workflow in an existing run | Existing runs retain their definition. Configure the new template for new work; do not rewrite historical executions.                                     |
+
+When moving from the Native Release Video plugin, use the file package's Assistant and Project type for new requests. It has a different application identity. Finish or explicitly cancel active old work before disabling the old Assistant, and retain historical conversations and deliveries. Importing the new package does not uninstall the old plugin or migrate its business data.
