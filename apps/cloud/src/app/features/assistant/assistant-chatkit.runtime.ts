@@ -258,6 +258,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
   const httpClient = inject(HttpClient, { optional: true })
 
   const authToken = toSignal(store.token$.pipe(startWith(store.token)), { initialValue: store.token })
+  const authSessionScope = computed(() => resolveAuthSessionScope(authToken()))
   const organizationId = toSignal(store.selectOrganizationId(), { initialValue: store.organizationId ?? null })
   const currentUser = toSignal(store.user$, { initialValue: store.user })
   const petPreference = inject(WorkspacePetPreference).current
@@ -296,7 +297,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
       input.delegatedConversation?.()?.requesterXpertId ?? '',
       frameUrl,
       fixedApiUrl,
-      authToken() ?? '',
+      authSessionScope(),
       organizationId() ?? ''
     ].join(':')
   })
@@ -309,7 +310,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
     const frameUrl = input.frameUrl()
     const currentTheme = theme()
     const currentLocale = locale()
-    const currentToken = authToken() ?? ''
+    const currentAuthScope = authSessionScope()
     const currentOrganizationId = organizationId()
     // A route-level thread change is applied through ChatKitControl.setThreadId by the host.
     // Keep initialThread non-reactive here so switching conversations does not rebuild all ChatKit options.
@@ -335,7 +336,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
     const header = readReactiveChatKitOption(input.header)
     const currentControl = untracked(() => control())
     const currentRuntimeKey = untracked(() => activeRuntimeKey())
-    const securityScope = JSON.stringify([frameUrl, fixedApiUrl, currentToken, currentOrganizationId])
+    const securityScope = JSON.stringify([frameUrl, fixedApiUrl, currentAuthScope, currentOrganizationId])
     const mcpApps = resolveAssistantMcpAppsOptions(
       environment.MCP_APP_SANDBOX_PROXY_URL,
       environment.MCP_APP_SANDBOX_ALLOWED_DOMAINS
@@ -384,7 +385,7 @@ export function injectHostedAssistantChatkitControl(input: AssistantHostedRuntim
                   assistantId,
                   projectId,
                   delegatedConversation,
-                  currentToken,
+                  revision === sessionRevision ? (untracked(() => authToken()) ?? '') : '',
                   currentOrganizationId
                 )
       },
@@ -617,4 +618,75 @@ function buildAssistantClientSecret(secret: string, organizationId?: string | nu
     secret,
     organizationId
   }
+}
+
+interface JwtIdentityPayload {
+  id?: unknown
+  sub?: unknown
+  tenantId?: unknown
+  thirdPartyId?: unknown
+}
+
+function isJwtIdentityPayload(value: unknown): value is JwtIdentityPayload {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readNonEmptyClaim(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function decodeBase64UrlUtf8(segment: string): string | null {
+  if (!segment || !/^[A-Za-z0-9_-]+$/.test(segment)) {
+    return null
+  }
+  const base64 = segment.replace(/-/g, '+').replace(/_/g, '/')
+  const remainder = base64.length % 4
+  if (remainder === 1) {
+    return null
+  }
+  const padded = remainder === 0 ? base64 : base64 + '='.repeat(4 - remainder)
+  if (typeof atob !== 'function') {
+    return null
+  }
+  try {
+    const binary = atob(padded)
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+    return typeof TextDecoder !== 'undefined' ? new TextDecoder().decode(bytes) : binary
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Derive a stable session-isolation key for the current login token so
+ * same-account JWT refreshes keep the hosted ChatKit session mounted while
+ * account, tenant, logout, or opaque-token changes still rotate it.
+ */
+export function resolveAuthSessionScope(token?: string | null): string {
+  const normalized = token?.trim() ?? ''
+  if (!normalized) {
+    return ''
+  }
+
+  const parts = normalized.split('.')
+  if (parts.length === 3) {
+    const decoded = decodeBase64UrlUtf8(parts[1])
+    if (decoded) {
+      try {
+        const payload: unknown = JSON.parse(decoded)
+        if (isJwtIdentityPayload(payload)) {
+          const userId = readNonEmptyClaim(payload.id) || readNonEmptyClaim(payload.sub)
+          if (userId) {
+            const tenantId = readNonEmptyClaim(payload.tenantId)
+            const thirdPartyId = readNonEmptyClaim(payload.thirdPartyId)
+            return `jwt:${JSON.stringify([tenantId, userId, thirdPartyId])}`
+          }
+        }
+      } catch {
+        // Fail closed to raw token scoping when the payload is not valid JSON.
+      }
+    }
+  }
+
+  return `raw:${normalized}`
 }
