@@ -58,6 +58,7 @@ async function fixture(t, { existing = true } = {}) {
     published = []
   let fail,
     afterPublish,
+    afterDraft,
     templateRevision = 'new'
   const create = (definition) => ({
     id: definition.key,
@@ -148,6 +149,10 @@ async function fixture(t, { existing = true } = {}) {
     }
     if (action === 'draft') {
       team.draft = body
+      if (afterDraft?.(item)) {
+        request.socket.destroy()
+        return
+      }
       return send(body)
     }
     if (action === 'publish') {
@@ -155,6 +160,7 @@ async function fixture(t, { existing = true } = {}) {
       team.graph = { nodes: team.draft.nodes, connections: team.draft.connections }
       for (const node of team.graph.nodes.filter((node) => node.type === 'agent')) {
         node.entity = { avatar: null, promptTemplates: null, outputVariables: null, ...node.entity }
+        if (node.entity.copilotModel) node.entity.copilotModel = { referencedId: null, ...node.entity.copilotModel }
       }
       team.options = team.draft.team.options
       team.copilotModel = { referencedId: null, ...team.draft.team.copilotModel }
@@ -208,6 +214,9 @@ async function fixture(t, { existing = true } = {}) {
     afterPublish: (value) => {
       afterPublish = value
     },
+    afterDraft: (value) => {
+      afterDraft = value
+    },
     reviseTemplate: () => {
       templateRevision = 'later'
     }
@@ -240,6 +249,97 @@ test('installs all Assistants as drafts and publishes each exactly once', async 
   assert.equal(result.code, 0, result.output)
   assert.equal(f.requests.filter((item) => item.path.endsWith('/install') && item.body.publish === false).length, 4)
   assert.deepEqual(f.published, ['figures', 'writer', 'commercial', 'main'])
+})
+
+function configureAgentModels(f, mixed = false) {
+  for (const team of f.teams.values()) {
+    team.graph.nodes[0].entity.copilotModel = { copilotId: 'named-connection', model: 'selected', modelType: 'llm' }
+    if (mixed)
+      team.graph.nodes.push({
+        key: 'Existing',
+        type: 'agent',
+        entity: {
+          key: 'Existing',
+          leaderKey: team.graph.nodes[0].key,
+          copilotModel: { copilotId: 'existing', model: 'existing', referencedId: null }
+        }
+      })
+  }
+}
+
+function removePublicationHashes(manifest) {
+  const receipt = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  for (const entry of Object.values(receipt.entries)) delete entry.publishedGraphHash
+  fs.writeFileSync(manifest, JSON.stringify(receipt))
+}
+
+test('publishes mixed new and existing Agent models despite persistence materializing nullable references', async (t) => {
+  const f = await fixture(t)
+  configureAgentModels(f, true)
+  const result = await run([...f.args, '--refresh'])
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(f.published, ['figures', 'writer', 'commercial', 'main'])
+})
+
+test('resumes mixed Agent models without republishing after a committed publication response is lost', async (t) => {
+  const f = await fixture(t)
+  configureAgentModels(f, true)
+  f.afterPublish((item) => item.path === '/api/xpert/figures/publish')
+  assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+  f.afterPublish(null)
+  const resumed = await run([...f.args, '--resume'])
+  assert.equal(resumed.code, 0, resumed.output)
+  assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+  assert.ok(f.requests.some((item) => item.path === '/api/xpert/figures/publication/resume'))
+})
+
+test('upgrades legacy publication checkpoints only from a matching unpublished draft', async (t) => {
+  for (const stage of ['binding', 'publishing']) {
+    const f = await fixture(t)
+    configureAgentModels(f, true)
+    if (stage === 'binding') f.afterDraft((item) => item.path === '/api/xpert/figures/draft')
+    else f.fail((item) => item.path === '/api/xpert/figures/publish')
+    assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+    assert.equal(JSON.parse(fs.readFileSync(f.manifest, 'utf8')).entries.figures.stage, stage)
+    removePublicationHashes(f.manifest)
+    f.afterDraft(null)
+    f.fail(null)
+    const resumed = await run([...f.args, '--resume'])
+    assert.equal(resumed.code, 0, resumed.output)
+    assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+    assert.match(JSON.parse(fs.readFileSync(f.manifest, 'utf8')).entries.figures.publishedGraphHash, /^[a-f0-9]{64}$/)
+  }
+})
+
+test('recovers legacy uniform nullable models after a publication response is lost', async (t) => {
+  const f = await fixture(t)
+  configureAgentModels(f)
+  f.afterPublish((item) => item.path === '/api/xpert/figures/publish')
+  assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+  removePublicationHashes(f.manifest)
+  f.afterPublish(null)
+  const resumed = await run([...f.args, '--resume'])
+  assert.equal(resumed.code, 0, resumed.output)
+  assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+})
+
+test('does not adopt an unverifiable legacy mixed graph or a changed published graph', async (t) => {
+  for (const legacy of [true, false]) {
+    const f = await fixture(t)
+    configureAgentModels(f, true)
+    f.afterPublish((item) => item.path === '/api/xpert/figures/publish')
+    assert.notEqual((await run([...f.args, '--refresh'])).code, 0)
+    if (legacy) removePublicationHashes(f.manifest)
+    else f.teams.get('figures').graph.nodes[0].entity.copilotModel.model = 'external-edit'
+    f.afterPublish(null)
+    const offset = f.requests.length
+    assert.notEqual((await run([...f.args, '--resume'])).code, 0)
+    assert.equal(f.published.filter((id) => id === 'figures').length, 1)
+    assert.equal(
+      f.requests.slice(offset).filter((item) => item.method === 'POST' && item.path !== '/api/plugin/by-names').length,
+      0
+    )
+  }
 })
 
 test('resumes a failed publication without re-syncing or publishing successful roles again', async (t) => {

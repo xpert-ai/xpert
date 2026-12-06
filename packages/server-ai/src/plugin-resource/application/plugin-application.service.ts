@@ -514,6 +514,7 @@ export class PluginApplicationService {
                             name: assistantName,
                             title: this.localized(application.displayName, 'Application'),
                             ...(primaryModel ? { copilotModel: primaryModel } : {}),
+                            ...(options.visionModel ? { visionModel: options.visionModel } : {}),
                             ...(speechToTextModel ? { speechToTextModel: speechToTextModel.config } : {})
                         },
                         true

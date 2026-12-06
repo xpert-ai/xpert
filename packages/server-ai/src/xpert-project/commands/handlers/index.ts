@@ -1,5 +1,6 @@
 import { EnsureProjectPipelineTaskHandler } from './ensure-project-pipeline-task.handler'
 import { CollectProjectPipelineTaskHandler } from './collect-project-pipeline-task.handler'
+import { ControlProjectTaskExecutionHandler } from './control-project-task-execution.handler'
 import { ConfigureProjectPipelineParticipantHandler } from './configure-project-pipeline-participant.handler'
 import { EnsureProjectDeliveryHandler } from './ensure-project-delivery.handler'
 import { AdoptManagedProjectSkillHandler } from './adopt-managed-project-skill.handler'
@@ -18,6 +19,7 @@ import { EnsureXpertProjectMemberHandler } from './ensure-project-member.handler
 export const CommandHandlers = [
     EnsureProjectPipelineTaskHandler,
     CollectProjectPipelineTaskHandler,
+    ControlProjectTaskExecutionHandler,
     ConfigureProjectPipelineParticipantHandler,
     EnsureProjectDeliveryHandler,
 

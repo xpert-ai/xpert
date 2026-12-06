@@ -19,7 +19,7 @@ import {
   KnowledgebaseStatusEnum,
   KnowledgebaseTypeEnum
 } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardAlertDialogService, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { KnowledgebaseService, ToastrService, XpertAPIService } from '../../../../@core'
 import { XpertNewKnowledgeComponent } from './new.component'
 
@@ -51,7 +51,7 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
   const target: ICopilotModel = {
     id: 'target',
     copilotId: 'new-connection',
-    model: 'same-model',
+    model: 'new-model',
     modelType: AiModelTypeEnum.TEXT_EMBEDDING
   }
   let saved: IKnowledgebase
@@ -63,6 +63,7 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
   }
   const toast = { success: jest.fn(), error: jest.fn() }
   const close = jest.fn()
+  const confirm = jest.fn(() => of(true))
 
   async function open() {
     TestBed.configureTestingModule({
@@ -70,6 +71,7 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
       providers: [
         { provide: DIALOG_DATA, useValue: { knowledgebase: structuredClone(saved), initialSection: 'models' } },
         { provide: DialogRef, useValue: { close } },
+        { provide: ZardAlertDialogService, useValue: { confirm } },
         { provide: KnowledgebaseService, useValue: api },
         { provide: ToastrService, useValue: toast },
         { provide: XpertAPIService, useValue: {} }
@@ -88,6 +90,7 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
   }
   beforeEach(() => {
     jest.clearAllMocks()
+    confirm.mockReturnValue(of(true))
     saved = {
       id: 'kb',
       name: 'Documents',
@@ -118,7 +121,7 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
   })
   afterEach(() => TestBed.resetTestingModule())
 
-  it('saves a connection, reopens after failure, edits batch size and retries the saved target through rendered controls', async () => {
+  it('confirms a model-name migration, reopens after failure and retries the saved target through rendered controls', async () => {
     let fixture = await open()
     const selector = fixture.debugElement
       .queryAll(By.directive(ModelSelect))
@@ -126,8 +129,15 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
       .find((model) => model.modelType === AiModelTypeEnum.TEXT_EMBEDDING)
     selector.select(target)
     fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('[data-embedding-migration]')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('footer button:last-child').textContent).toContain(
+      'EmbeddingMigration.Save'
+    )
     fixture.nativeElement.querySelector('footer button:last-child').click()
     await fixture.whenStable()
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'XP.Knowledgebase.EmbeddingMigration.Title' })
+    )
     expect(api.updateWikiConfiguration).toHaveBeenCalledWith(
       'kb',
       expect.objectContaining({ settings: expect.objectContaining({ copilotModel: target }) })
@@ -167,6 +177,72 @@ describe('Current knowledge settings dialog embedding lifecycle', () => {
     fixture.detectChanges()
     expect(fixture.nativeElement.querySelector('[data-embedding-rebuild-state]')).toBeNull()
     expect(fixture.componentInstance.copilotModel()).toEqual(target)
+  })
+
+  it('saves a different provider connection with the same model name without a migration prompt', async () => {
+    const fixture = await open()
+    const connection = { ...target, model: saved.copilotModel.model }
+    api.updateWikiConfiguration.mockReturnValue(of({ ...saved, copilotModel: connection }))
+    fixture.componentInstance.copilotModel.set(connection)
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('[data-embedding-migration]')).toBeNull()
+    fixture.nativeElement.querySelector('footer button:last-child').click()
+    await fixture.whenStable()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(api.updateWikiConfiguration).toHaveBeenCalledWith(
+      'kb',
+      expect.objectContaining({
+        settings: expect.objectContaining({ copilotModel: connection })
+      })
+    )
+    expect(toast.success).toHaveBeenCalledWith('XP.Messages.SavedSuccessfully')
+  })
+
+  it('keeps a renamed model draft and performs no save when migration is cancelled', async () => {
+    const fixture = await open()
+    confirm.mockReturnValue(of(false))
+    fixture.componentInstance.copilotModel.set({ ...saved.copilotModel, model: 'new-model' })
+    await fixture.componentInstance.save()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(api.updateWikiConfiguration).not.toHaveBeenCalled()
+    expect(fixture.componentInstance.copilotModel().model).toBe('new-model')
+    expect(fixture.componentInstance.loading()).toBe(false)
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('does not resubmit a saved pending model when saving unrelated settings', async () => {
+    saved.pendingCopilotModel = target
+    saved.status = KnowledgebaseStatusEnum.REBUILD_FAILED
+    const fixture = await open()
+    fixture.componentInstance.description.set('Updated description')
+    await fixture.componentInstance.save()
+    expect(confirm).not.toHaveBeenCalled()
+    const payload = api.updateWikiConfiguration.mock.calls[0][1].settings
+    expect(payload.description).toBe('Updated description')
+    expect(payload).not.toHaveProperty('copilotModel')
+  })
+
+  it('confirms both embedding migration and Wiki charges once before the combined settings request', async () => {
+    saved.documentNum = 2
+    saved.chatModel = { model: 'chat', modelType: AiModelTypeEnum.LLM }
+    saved.wikiConfig = { enabled: true, extractionGranularity: 'standard' }
+    const fixture = await open()
+    fixture.componentInstance.copilotModel.set(target)
+    fixture.componentInstance.updateWikiConfig('extractionGranularity', 'exhaustive')
+    await fixture.componentInstance.save()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: 'XP.Knowledgebase.EmbeddingMigration.Confirm\n\nXP.Knowledgebase.Wiki.RebuildConfirm'
+      })
+    )
+    expect(api.updateWikiConfiguration).toHaveBeenCalledWith(
+      'kb',
+      expect.objectContaining({
+        confirmModelCharges: true,
+        settings: expect.objectContaining({ copilotModel: target })
+      })
+    )
   })
 
   it('does not retry an unsaved different connection with the same model name or an invalid batch', async () => {

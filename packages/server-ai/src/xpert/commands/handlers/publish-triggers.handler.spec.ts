@@ -16,6 +16,18 @@ import { XpertPublishTriggersHandler } from './publish-triggers.handler'
 import { runWithCapturedRequestContext } from '../../../shared/request-context'
 
 describe('XpertPublishTriggersHandler', () => {
+    it('never reactivates archived trigger definitions, including bootstrap and configuration refreshes', async () => {
+        const { handler, triggerRegistry } = createHandler()
+        const strategy = { publish: jest.fn(), stop: jest.fn() }
+        triggerRegistry.get.mockReturnValue(strategy)
+        const graph: TXpertGraph = { nodes: [triggerNode('schedule', { enabled: true }, 0)], connections: [] }
+        const archived = { id: 'assistant', tenantId: 'tenant', active: false, graph } as IXpert
+        await handler.execute(new XpertPublishTriggersCommand(archived, { strict: true }))
+        expect(strategy.publish).not.toHaveBeenCalled()
+        await handler.execute(new XpertPublishTriggersCommand(archived, { strict: true, previousGraph: graph }))
+        expect(strategy.stop).toHaveBeenCalledTimes(1)
+        expect(strategy.publish).not.toHaveBeenCalled()
+    })
     it('adds automation instructions to run input without changing the assistant or incoming state', async () => {
         const { handler, triggerRegistry, commandBus } = createHandler()
         let callback: (payload: unknown) => Promise<void>

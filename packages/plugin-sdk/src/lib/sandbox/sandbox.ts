@@ -34,6 +34,7 @@ import { editCommandResult, groupedFileEdits, sequentialFileEdits } from './file
 import { buildEditCommand } from './file-edit-command'
 import { buildListDirCommand } from './directory-listing-command'
 import { workspaceRelativeDisplayPath } from './workspace-path-display'
+import { ATOMIC_FILE_SCRIPT } from './atomic-file-script'
 
 const MAX_GREP_LINE_LENGTH = 2000
 const GREP_RESULT_LIMIT = 100
@@ -397,7 +398,7 @@ for (const r of out) {
 /**
  * Node.js command template for writing files.
  */
-function buildWriteCommand(filePath: string, content: string): string {
+function buildWriteCommand(filePath: string, content: string, atomic: boolean): string {
   const pathB64 = utf8ToBase64(filePath)
   const contentB64 = utf8ToBase64(content)
 
@@ -416,24 +417,15 @@ if (fs.existsSync(filePath)) {
 const parentDir = path.dirname(filePath) || '.';
 fs.mkdirSync(parentDir, { recursive: true });
 
-fs.writeFileSync(filePath, content, 'utf-8');
+${atomic ? ATOMIC_FILE_SCRIPT + '\natomicWrite(filePath, content, true);' : "fs.writeFileSync(filePath, content, { encoding: 'utf8', flag: 'wx' });"}
 console.log('OK');
-"`
-}
-
-function buildExistsCommand(filePath: string): string {
-  const pathB64 = utf8ToBase64(filePath)
-  return `node -e "
-const fs = require('fs');
-const filePath = Buffer.from('${pathB64}', 'base64').toString('utf-8');
-process.exit(fs.existsSync(filePath) ? 0 : 1);
 "`
 }
 
 /**
  * Node.js command template for appending to files.
  */
-function buildAppendCommand(filePath: string, content: string): string {
+function buildAppendCommand(filePath: string, content: string, atomic: boolean): string {
   const pathB64 = utf8ToBase64(filePath)
   const contentB64 = utf8ToBase64(content)
 
@@ -447,7 +439,15 @@ const content = Buffer.from('${contentB64}', 'base64').toString('utf-8');
 const parentDir = path.dirname(filePath) || '.';
 fs.mkdirSync(parentDir, { recursive: true });
 
-fs.appendFileSync(filePath, content, 'utf-8');
+${
+  atomic
+    ? ATOMIC_FILE_SCRIPT +
+      `
+const previous = readAtomicFile(filePath) || Buffer.alloc(0);
+if (previous.byteLength + Buffer.byteLength(content) > fileLimit) throw new Error('File exceeds the 32 MiB operation limit');
+atomicWrite(filePath, Buffer.concat([previous, Buffer.from(content)]));`
+    : "fs.appendFileSync(filePath, content, 'utf8');"
+}
 console.log('OK');
 "`
 }
@@ -542,6 +542,11 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
   /** Unique identifier for the sandbox backend */
   abstract readonly id: string
 
+  /** Opt in only when the backend coordinates the entire read/modify/publish operation. */
+  protected get atomicFileWrites(): boolean {
+    return false
+  }
+
   /**
    * Internal hook for file/search operations. Concrete backends can override
    * this to distinguish "background helper commands" from user-facing shell
@@ -549,6 +554,11 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
    */
   protected executeOperation(command: string, options?: SandboxExecutionOptions): MaybePromise<ExecuteResponse> {
     return this.execute(command, options)
+  }
+
+  /** Read-only helpers need no publish transaction; backends may allow them alongside atomic writers. */
+  protected executeReadOperation(command: string, options?: SandboxExecutionOptions): MaybePromise<ExecuteResponse> {
+    return this.executeOperation(command, options)
   }
 
   /**
@@ -589,7 +599,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
    */
   async lsInfo(path: string): Promise<FileInfo[]> {
     const command = buildLsCommand(path)
-    const result = await this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
+    const result = await this.executeReadOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
 
     if (result.exitCode !== 0) {
       return []
@@ -639,7 +649,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
 
     const displayPath = workspaceRelativeDisplayPath(this.workingDirectory, dirPath)
     const command = buildListDirCommand(dirPath, displayPath, offset, limit, depth)
-    const result = await this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
+    const result = await this.executeReadOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
 
     if (result.exitCode !== 0) {
       return result.output || `Error: Failed to list directory '${displayPath}'`
@@ -669,7 +679,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
       mode === 'indentation'
         ? buildIndentationReadCommand(filePath, offset, limit, indentation ?? {})
         : buildSliceReadCommand(filePath, offset, limit)
-    const result = await this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
+    const result = await this.executeReadOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
 
     if (result.exitCode !== 0) {
       return result.output || `Error: File '${filePath}' not found`
@@ -688,7 +698,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
    */
   async grepRaw(pattern: string, path: string = '/', include: string | null = null): Promise<GrepMatch[] | string> {
     const command = buildGrepCommand(pattern, path, include)
-    const result = await this.executeOperation(command, FILE_SEARCH_EXECUTION_OPTIONS)
+    const result = await this.executeReadOperation(command, FILE_SEARCH_EXECUTION_OPTIONS)
 
     if (result.exitCode === 1) {
       // Check if it's a regex error
@@ -744,7 +754,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
    */
   async globInfo(pattern: string, path: string = '/'): Promise<FileInfo[]> {
     const command = buildGlobCommand(path, pattern)
-    const result = await this.executeOperation(command, FILE_SEARCH_EXECUTION_OPTIONS)
+    const result = await this.executeReadOperation(command, FILE_SEARCH_EXECUTION_OPTIONS)
 
     const infos: FileInfo[] = []
     const lines = result.output.trim().split('\n').filter(Boolean)
@@ -791,7 +801,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
    * Create a new file with content.
    */
   async write(filePath: string, content: string): Promise<WriteResult> {
-    const command = buildWriteCommand(filePath, content)
+    const command = buildWriteCommand(filePath, content, this.atomicFileWrites)
     const result = await this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
 
     if (result.exitCode !== 0) {
@@ -801,34 +811,10 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
           error: `Cannot write to ${filePath} because it already exists. Read and then make an edit, or write to a new path.`
         }
       }
-      const fallback = await this.writeViaUpload(filePath, content)
-      if (!fallback.error) {
-        return fallback
-      }
+      // A failed create must never fall back to a replacing upload: another writer may own the path now.
       return {
         error: output ? `Failed to write file '${filePath}': ${output}` : `Failed to write file '${filePath}'.`
       }
-    }
-
-    return { path: filePath, filesUpdate: null }
-  }
-
-  private async writeViaUpload(filePath: string, content: string): Promise<WriteResult> {
-    const existsCheck = await this.executeOperation(buildExistsCommand(filePath), FILE_OPERATION_EXECUTION_OPTIONS)
-    if (existsCheck.exitCode === 0) {
-      return {
-        error: `Cannot write to ${filePath} because it already exists. Read and then make an edit, or write to a new path.`
-      }
-    }
-
-    const uploads = await this.uploadFiles([[filePath, Buffer.from(content, 'utf-8')]])
-    const first = uploads[0]
-
-    if (!first) {
-      return { error: `Failed to write file '${filePath}': upload returned no result.` }
-    }
-    if (first.error) {
-      return { error: `Failed to write file '${filePath}': ${first.error}` }
     }
 
     return { path: filePath, filesUpdate: null }
@@ -838,7 +824,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
    * Append content to a file. Creates the file if it doesn't exist.
    */
   async append(filePath: string, content: string): Promise<WriteResult> {
-    const command = buildAppendCommand(filePath, content)
+    const command = buildAppendCommand(filePath, content, this.atomicFileWrites)
     const result = await this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
 
     if (result.exitCode !== 0) {
@@ -853,7 +839,7 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
 
   /** Edit a file by replacing string occurrences. */
   async edit(filePath: string, oldString: string, newString: string, replaceAll: boolean = false): Promise<EditResult> {
-    const command = buildEditCommand(filePath, oldString, newString, replaceAll)
+    const command = buildEditCommand(filePath, oldString, newString, replaceAll, this.atomicFileWrites)
     const result = await this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
 
     return editCommandResult(filePath, result)
@@ -865,8 +851,11 @@ export abstract class BaseSandbox implements SandboxBackendProtocol {
       this.edit(filePath, edit.oldString, edit.newString, edit.replaceAll ?? false)
     // Backends with their own edit storage/authorization semantics retain that implementation.
     if (this.edit !== BaseSandbox.prototype.edit) return sequentialFileEdits(filePath, edits, single)
-    return groupedFileEdits(filePath, edits, (command) =>
-      this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS)
+    return groupedFileEdits(
+      filePath,
+      edits,
+      (command) => this.executeOperation(command, FILE_OPERATION_EXECUTION_OPTIONS),
+      this.atomicFileWrites
     )
   }
 }

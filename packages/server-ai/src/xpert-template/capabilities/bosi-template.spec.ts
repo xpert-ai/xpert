@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TXpertTemplate, XpertTypeEnum, XPERT_FILE_MEMORY_MIDDLEWARE_NAME } from '@xpert-ai/contracts'
+import {
+    TXpertTemplate,
+    WorkflowNodeTypeEnum,
+    XpertTypeEnum,
+    XPERT_FILE_MEMORY_MIDDLEWARE_NAME
+} from '@xpert-ai/contracts'
 import catalog from '../templates.json'
 import { bosiTemplate, BOSI_BASE_TEMPLATE_ID, BOSI_TEMPLATE_ID, BOSI_WELCOME_PROMPT } from './bosi-template'
 import { parseCapabilityTemplateDraft } from './template-draft'
@@ -36,6 +41,16 @@ it('derives the Desktop identity without losing the ClawXpert graph or changing 
     expect(draft.nodes.filter(({ type }) => type !== 'agent')).toEqual(
         original.nodes.filter(({ type }) => type !== 'agent')
     )
+    for (const graph of [original, draft]) {
+        const retryNode = graph.nodes.find(
+            (node) =>
+                node.type === 'workflow' &&
+                node.entity.type === WorkflowNodeTypeEnum.MIDDLEWARE &&
+                'provider' in node.entity &&
+                node.entity.provider === 'ModelRetryMiddleware'
+        )
+        expect(retryNode?.entity).toMatchObject({ options: { onFailure: 'error' } })
+    }
     expect(primaryAgent(draft).entity.prompt).toContain(primaryAgent(original).entity.prompt)
     expect(primaryAgent(draft).entity.prompt).toContain(BOSI_WELCOME_PROMPT)
     expect(result.promptWorkflows).toEqual(base.promptWorkflows)

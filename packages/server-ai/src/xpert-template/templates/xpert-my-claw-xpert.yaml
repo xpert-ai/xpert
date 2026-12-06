@@ -190,6 +190,8 @@ nodes:
           title: ModelRetryMiddleware
           provider: ModelRetryMiddleware
           required: true
+          options:
+              onFailure: error
     - type: workflow
       key: Middleware_zOVW7Pzo8N
       position:

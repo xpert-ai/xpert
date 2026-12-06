@@ -10825,6 +10825,12 @@
       "NewFiles": "新增文件",
       "NewDocuments": "新增文档",
       "EmbeddingModel": "嵌入模型",
+      "EmbeddingMigration": {
+        "Title": "EmbeddingMigration（向量索引迁移）",
+        "Notice": "嵌入模型名称将从 {{from}} 更改为 {{to}}，需要保存并迁移向量索引。仅更换供应商或连接，无需迁移。",
+        "Confirm": "将嵌入模型从 {{from}} 更改为 {{to}} 并开始 EmbeddingMigration？系统会重新计算已有内容的向量，可能产生模型调用费用。新索引就绪后才会替换当前索引。",
+        "Save": "保存并迁移索引"
+      },
       "ChangeEmbeddingModelDraftNotice": "换模型要重建，保存后会创建待重建模型。",
       "ModelConfigurationManagedInSettings": "对话模型、嵌入模型、视觉模型和重排模型请在知识库配置页统一设置。",
       "OpenConfiguration": "打开配置页",
@@ -12256,7 +12262,20 @@
       "RefreshConnectorsTooltip": "刷新连接器列表和连接状态",
       "ConnectorUnavailable": "当前工作空间中的连接器不可用。",
       "ConnectorManageWorkspace": "管理工作空间连接",
-      "ConnectorWorkspaceMigration": "不再支持个人连接。请由空间管理员删除旧连接，再创建工作空间连接。"
+      "ConnectorWorkspaceMigration": "不再支持个人连接。请由空间管理员删除旧连接，再创建工作空间连接。",
+      "ArchiveManagement": {
+        "StatusFilter": "专家状态",
+        "Available": "当前专家",
+        "Archived": "已归档",
+        "Refresh": "刷新",
+        "Help": "已归档专家对所有使用者停用。在此恢复原有配置，无需重新发布；已发布专家会恢复触发器，草稿仍保持未发布。",
+        "ReadOnly": "恢复专家需要工作空间编辑权限。",
+        "Restore": "恢复",
+        "Restoring": "正在恢复…",
+        "Restored": "专家已恢复",
+        "ConfirmRestore": "确认对所有使用者恢复「{{name}}」？原已发布版本和触发器将重新启用，未发布的草稿修改不会被发布。",
+        "Empty": "当前筛选条件下没有已归档专家。"
+      }
     },
     "UserGroup": {
       "Title": "用户组",

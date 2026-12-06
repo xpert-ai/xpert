@@ -13,7 +13,8 @@ import { platformFailure } from '../platform-error'
 import { PlatformStorageUsageService } from './platform-storage-usage.service'
 import { measureStorageTrees } from './storage-tree'
 import { usesFlattenedSandboxVolumeLayout } from '../../../shared/volume/volume-layout'
-import { Injectable } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
+import { enforcesStorageQuota } from '../../../shared/volume/storage-quota-policy'
 const resourceTables = {
     project: 'xpert_project',
     assistant: 'xpert',
@@ -54,6 +55,7 @@ export class StorageQuotaAccountResolver {
 /** Snapshot admission deliberately does not reserve growth or hold a lock through business work. */
 @CommandHandler(CheckStorageQuotaCommand)
 export class CheckStorageQuotaHandler implements ICommandHandler<CheckStorageQuotaCommand> {
+    private readonly logger = new Logger(CheckStorageQuotaHandler.name)
     constructor(
         private readonly accounts: StorageQuotaAccountResolver,
         private readonly usage: PlatformStorageUsageService
@@ -73,6 +75,18 @@ export class CheckStorageQuotaHandler implements ICommandHandler<CheckStorageQuo
         if (request.kind === 'write' && request.growthBytes !== undefined) {
             if (!Number.isSafeInteger(request.growthBytes)) throw platformFailure('application_storage_limit', 413)
             if (request.growthBytes <= 0) return null
+        }
+        if (!enforcesStorageQuota()) {
+            // Scope validation remains synchronous. Only optional usage telemetry may fail open.
+            if (request.kind === 'sandbox') {
+                if (usesFlattenedSandboxVolumeLayout()) throw platformFailure('application_storage_scope_invalid', 503)
+                await this.usage.registerRoot(account, request.scope, request.root)
+            }
+            await this.observe(account)
+            // Legacy shell execution retains temporary-space isolation. Ordinary file helpers bypass its snapshot.
+            return request.kind === 'sandbox'
+                ? { maxWorkspaceBytes: Number.MAX_SAFE_INTEGER, maxTemporaryBytes: policy.maxTemporaryBytes }
+                : null
         }
         let snapshot = await this.usage.snapshot(account)
         if (!snapshot?.measuredAt) {
@@ -95,6 +109,21 @@ export class CheckStorageQuotaHandler implements ICommandHandler<CheckStorageQuo
         return {
             maxWorkspaceBytes: (await measureStorageTrees([root])) + Math.max(0, limit - used),
             maxTemporaryBytes: policy.maxTemporaryBytes
+        }
+    }
+
+    private async observe(account: AppPlatformDelivery) {
+        try {
+            const snapshot = await this.usage.snapshot(account)
+            if (!snapshot?.measuredAt || Date.now() - snapshot.measuredAt.getTime() > 15 * 60_000) {
+                await this.usage.requestRefresh(account)
+                return
+            }
+            const limit = await this.usage.limit(account)
+            if (snapshot.externalBytes + snapshot.databaseBytes >= limit)
+                this.logger.warn('Account storage quota exceeded in observe mode; authorized operation allowed')
+        } catch {
+            this.logger.warn('Storage usage observation unavailable; authorized operation allowed')
         }
     }
 }

@@ -18,14 +18,9 @@ export class EnqueueFileParseHandler implements ICommandHandler<EnqueueFileParse
 
     async execute(command: EnqueueFileParseCommand) {
         const queued = await this.fileAssetRepository.findOneByOrFail({ id: command.fileAssetId })
-        queued.status = queued.parseMode === 'none' ? 'ready' : 'parsing'
-        queued.error = null
-        await this.fileAssetRepository.save(queued)
-        if (queued.parseMode === 'none') {
-            return queued
-        }
-
-        if (command.options?.runInline) {
+        // Only the parser holding the file lease may change status. A rejected
+        // duplicate enqueue must not leave a completed index marked as parsing.
+        if (queued.parseMode === 'none' || command.options?.runInline) {
             return await this.commandBus.execute(new ParseFileAssetCommand(command.fileAssetId))
         }
 

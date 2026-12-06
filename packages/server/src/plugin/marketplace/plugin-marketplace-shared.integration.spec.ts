@@ -29,6 +29,12 @@ const integration =
 	process.env.MARKETPLACE_TEST_REDIS_URL && process.env.MARKETPLACE_TEST_POSTGRES_URL ? describe : describe.skip
 const decode = (value: unknown) => (typeof value === 'string' || value === null ? value : undefined)
 const catalog = (name: string): NormalizedMarketplaceCatalog => ({ updatedAt: null, total: 1, plugins: [{ name }] })
+const publicSource = (): MarketplaceSourceRecord => ({
+	id: 'builtin-default',
+	name: 'public',
+	type: 'url',
+	url: `https://example.test/${randomUUID()}`
+})
 function deferred<T>() {
 	let resolve: (value: T) => void
 	let reject: (error: Error) => void
@@ -425,6 +431,128 @@ integration('marketplace replicas with shared Redis and PostgreSQL', () => {
 		gate.resolve(catalog('deleted'))
 		await rejected
 		expect(await repoB.findOneBy({ id: entity.id })).toBeNull()
+	})
+
+	it('retains new public snapshots beyond 24 hours across replicas when upstream fails', async () => {
+		const source = publicSource()
+		const fetch = jest.fn(async () => catalog('public'))
+		const a = new PluginMarketplaceCatalogs(repoA, metadata, fetch, sharedA)
+		await a.public(source)
+		const key = sharedA.key('public-catalog', source.url)
+		expect(await redisA.pTTL(`${key}:data`)).toBe(-1)
+		jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1000)
+		fetch.mockRejectedValue(new Error('upstream timeout'))
+		const failed = deferred<void>()
+		jest.spyOn(metadata.logger, 'warn').mockImplementation(() => failed.resolve())
+		const b = new PluginMarketplaceCatalogs(repoB, metadata, fetch, makeShared(redisB))
+		expect(await b.public(source)).toMatchObject(catalog('public'))
+		await failed.promise
+		expect(await b.public(source)).toMatchObject(catalog('public'))
+		expect(fetch).toHaveBeenCalledTimes(2)
+		expect(await redisB.pTTL(`${key}:data`)).toBe(-1)
+		expect(await redisB.pTTL(`${key}:failure`)).toBeGreaterThan(0)
+		expect(await redisB.pTTL(`${key}:failure`)).toBeLessThanOrEqual(60_000)
+		jest.spyOn(sharedA, 'get').mockRejectedValue(new Error('redis offline'))
+		expect(await a.public(source)).toMatchObject(catalog('public'))
+		expect(fetch).toHaveBeenCalledTimes(2)
+	})
+
+	it.each([true, false])(
+		'removes legacy public snapshot TTL while fresh=%s without fetching upstream',
+		async (fresh) => {
+			const source = publicSource()
+			const key = sharedA.key('public-catalog', source.url)
+			const raw = JSON.stringify({
+				value: catalog('legacy'),
+				version: 'legacy-owner',
+				freshUntil: Date.now() + (fresh ? 60_000 : -1),
+				expiresAt: Date.now() + (fresh ? 86_400_000 : -1)
+			})
+			await redisA.set(`${key}:data`, raw, { PX: 60_000 })
+			await redisA.set(`${key}:failure`, '1', { PX: 60_000 })
+			const fetch = jest.fn(async () => catalog('unexpected'))
+			const a = new PluginMarketplaceCatalogs(repoA, metadata, fetch, sharedA)
+			expect(await a.public(source)).toMatchObject(catalog('legacy'))
+			expect(await redisA.pTTL(`${key}:data`)).toBe(-1)
+			expect(await redisA.get(`${key}:data`)).toBe(raw)
+			expect(fetch).not.toHaveBeenCalled()
+		}
+	)
+
+	it('does not remove the TTL of a concurrent replacement while retaining a legacy public snapshot', async () => {
+		const source = publicSource()
+		const key = sharedA.key('public-catalog', source.url)
+		const entry = {
+			value: catalog('legacy'),
+			version: 'old',
+			freshUntil: Date.now() + 60_000,
+			expiresAt: Date.now() + 60_000
+		}
+		await redisA.set(`${key}:data`, JSON.stringify(entry), { PX: 60_000 })
+		const replacement = JSON.stringify({ ...entry, value: null, version: 'new' })
+		const get = sharedA.get.bind(sharedA)
+		jest.spyOn(sharedA, 'get').mockImplementationOnce(async (readKey) => {
+			const raw = await get(readKey)
+			await redisB.set(`${key}:data`, replacement, { PX: 60_000 })
+			return raw
+		})
+		const a = new PluginMarketplaceCatalogs(repoA, metadata, async () => catalog('unexpected'), sharedA)
+		expect(await a.public(source)).toMatchObject(catalog('legacy'))
+		expect(await redisA.get(`${key}:data`)).toBe(replacement)
+		expect(await redisA.pTTL(`${key}:data`)).toBeGreaterThan(0)
+	})
+
+	it('serves a valid public snapshot even when removing its legacy TTL fails', async () => {
+		const source = publicSource()
+		const key = sharedA.key('public-catalog', source.url)
+		await redisA.set(
+			`${key}:data`,
+			JSON.stringify({
+				value: catalog('legacy'),
+				version: 'old',
+				freshUntil: Date.now() + 60_000,
+				expiresAt: Date.now() - 1
+			}),
+			{ PX: 60_000 }
+		)
+		jest.spyOn(redisA, 'eval').mockRejectedValueOnce(new Error('redis write unavailable'))
+		const fetch = jest.fn(async () => catalog('unexpected'))
+		const a = new PluginMarketplaceCatalogs(repoA, metadata, fetch, makeShared(redisA))
+		expect(await a.public(source)).toMatchObject(catalog('legacy'))
+		expect(fetch).not.toHaveBeenCalled()
+	})
+
+	it('keeps public negative entries and management cache entries expiring', async () => {
+		const source = publicSource()
+		const key = sharedA.key('public-catalog', source.url)
+		await redisA.set(
+			`${key}:data`,
+			JSON.stringify({
+				value: null,
+				version: 'missing',
+				freshUntil: Date.now() + 60_000,
+				expiresAt: Date.now() + 60_000
+			}),
+			{ PX: 60_000 }
+		)
+		const fetch = jest.fn(async () => catalog('unexpected'))
+		const a = new PluginMarketplaceCatalogs(repoA, metadata, fetch, sharedA)
+		expect(await a.public(source)).toBeNull()
+		expect(await redisA.pTTL(`${key}:data`)).toBeGreaterThan(0)
+		const namespace = randomUUID()
+		const negative = sharedA.cache(namespace, decode, { retainStale: true })
+		await negative.load('missing', async () => null)
+		const negativeTtl = await redisA.pTTL(`${sharedA.key(namespace, 'missing')}:data`)
+		expect(negativeTtl).toBeGreaterThan(0)
+		expect(negativeTtl).toBeLessThanOrEqual(60_000)
+		const identity = randomUUID()
+		const management = sharedA.cache('source-raw', decode, { ttl: 5, retention: 10 })
+		await management.load(identity, async () => 'management')
+		const managementKey = sharedA.key('source-raw', identity)
+		expect(await redisA.pTTL(`${managementKey}:data`)).toBeGreaterThan(0)
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		expect(await redisA.get(`${managementKey}:data`)).toBeNull()
+		expect(fetch).not.toHaveBeenCalled()
 	})
 
 	it('shares the public catalog without reading tenant sources', async () => {

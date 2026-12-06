@@ -1,10 +1,48 @@
-import { appPlatformAppOrder, appPlatformDefinitionSchema } from './app-platform'
+import { AiModelTypeEnum } from './agent/ai-model'
+import { appPlatformAppOrder, appPlatformDefinitionSchema, appPlatformEnvironmentSchema } from './app-platform'
 
 const app = (key: string, required = true, pluginName = '@test/apps') => ({
   key,
   required,
   appRef: { pluginName, appName: key },
   configurationRef: 'default'
+})
+
+describe('App Platform environment model selectors', () => {
+  const copilotId = '94d30b4f-d837-4f15-8933-0bc59910c85f'
+  const parse = (configuration: object) =>
+    appPlatformEnvironmentSchema.safeParse({
+      schemaVersion: 1,
+      configurations: { default: configuration },
+      plans: {}
+    })
+
+  it('accepts explicit environment connections and existing role-based configurations', () => {
+    expect(
+      parse({
+        primary: { provider: 'provider', model: 'chat', copilotId },
+        embedding: { provider: 'provider', model: 'embed', role: 'embedding' },
+        vision: { provider: 'provider', model: 'vision' },
+        agentVision: { provider: 'provider', model: 'agent-vision', copilotId },
+        auxiliaryModels: [{ provider: 'provider', model: 'image', copilotId, modelType: AiModelTypeEnum.IMAGE }]
+      }).success
+    ).toBe(true)
+  })
+
+  it.each([{ copilotId: 'not-a-uuid' }, { copilotId, role: 'primary' }, { tenantId: copilotId }])(
+    'rejects invalid, ambiguous or scope-bearing selectors %#',
+    (selector) => {
+      for (const key of ['primary', 'embedding', 'vision', 'agentVision', 'speechToText', 'auxiliaryModels']) {
+        const binding = { provider: 'provider', model: 'chat', ...selector }
+        expect(
+          parse({
+            primary: { provider: 'provider', model: 'chat' },
+            [key]: key === 'auxiliaryModels' ? [{ ...binding, modelType: AiModelTypeEnum.LLM }] : binding
+          }).success
+        ).toBe(false)
+      }
+    }
+  )
 })
 const definition = () => ({
   schemaVersion: 1,
@@ -39,7 +77,12 @@ describe('App Platform composition boundary', () => {
   it.each([
     { apps: [{ ...app('primary'), entries: ['assistant'] }] },
     { apps: [{ ...app('primary'), enabled: false }] },
-    { apps: [{ ...app('primary'), dependsOn: ['library'] }, { ...app('library'), enabled: false }] },
+    {
+      apps: [
+        { ...app('primary'), dependsOn: ['library'] },
+        { ...app('library'), enabled: false }
+      ]
+    },
     { apps: [app('primary'), { ...app('alias'), appRef: app('primary').appRef }] },
     { apps: [app('primary'), app('primary')] },
     { apps: [{ ...app('primary'), dependsOn: ['missing'] }] },
@@ -66,7 +109,10 @@ describe('App Platform composition boundary', () => {
     expect(appPlatformDefinitionSchema.safeParse({ ...definition(), ...override }).success).toBe(false)
   })
   it('configures whole-App availability without repeating Assistant template lists', () => {
-    const parsed = appPlatformDefinitionSchema.parse({ ...definition(), apps: [app('primary'), { ...app('optional', false), enabled: false }] })
+    const parsed = appPlatformDefinitionSchema.parse({
+      ...definition(),
+      apps: [app('primary'), { ...app('optional', false), enabled: false }]
+    })
     expect(parsed.apps[0].enabled).toBe(true)
     expect(parsed.apps[1].enabled).toBe(false)
     expect(parsed.apps[0]).not.toHaveProperty('entries')

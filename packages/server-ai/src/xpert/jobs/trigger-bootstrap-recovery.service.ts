@@ -1,3 +1,6 @@
+// The startup scan only identifies candidates. Re-read under the family lifecycle lock
+// shared with archive/publication, and hold it until trigger replay has finished.
+// READ COMMITTED keeps the lock wait from pinning a pre-archive database snapshot.
 import { IWFNTrigger, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/server-common'
 import { RedisLockService } from '@xpert-ai/server-core'
@@ -12,6 +15,7 @@ import {
 import { IsNull, Not, Repository } from 'typeorm'
 import { XpertPublishTriggersCommand } from '../commands'
 import { Xpert } from '../xpert.entity'
+import { assistantSharingLock } from '../sharing/sharing-lock'
 
 type TRecoveryCounters = {
     scanned_xperts: number
@@ -92,7 +96,43 @@ export class XpertTriggerBootstrapRecoveryService implements OnApplicationBootst
         )
     }
 
-    private async recoverXpert(xpert: Xpert, counters: TRecoveryCounters) {
+    private async recoverXpert(snapshot: Xpert, counters: TRecoveryCounters) {
+        try {
+            await this.repository.manager.transaction('READ COMMITTED', async (manager) => {
+                await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+                    assistantSharingLock(snapshot)
+                ])
+                const current = await manager.getRepository(Xpert).findOne({
+                    where: {
+                        id: snapshot.id,
+                        tenantId: snapshot.tenantId,
+                        organizationId: snapshot.organizationId ?? IsNull(),
+                        workspaceId: snapshot.workspaceId ?? IsNull(),
+                        type: snapshot.type,
+                        slug: snapshot.slug ?? IsNull(),
+                        latest: true,
+                        publishAt: Not(IsNull())
+                    },
+                    loadEagerRelations: false,
+                    relations: ['createdBy', 'createdBy.role']
+                })
+                if (!current || current.active === false) {
+                    counters.skipped += 1
+                    return
+                }
+                await this.recoverCurrentXpert(current, counters)
+            })
+        } catch (error) {
+            counters.failed += 1
+            this.logEvent('error', {
+                xpertId: snapshot.id,
+                result: 'failed',
+                error: getErrorMessage(error)
+            })
+        }
+    }
+
+    private async recoverCurrentXpert(xpert: Xpert, counters: TRecoveryCounters) {
         const providers = this.listTriggerProviders(xpert)
         if (!providers.length) {
             return

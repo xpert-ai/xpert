@@ -239,8 +239,48 @@ describe('managed App provisioning', () => {
         expect(applications.initialize).not.toHaveBeenCalled()
     })
 
-    it('requires an available membership before creating the maintenance actor', async () => {
+    it('allows a paid personal balance after trial expiry while retaining model-policy checks', async () => {
         memberships.ensureTenantDefaultMembership.mockResolvedValue(null)
+        memberships.findModelAccess.mockResolvedValue({ personalPointsOnly: true, membership: { plan: {} } })
+        await provision()
+        expect(row.apps[0].status).toBe('ready')
+        expect(memberships.isModelAllowed).toHaveBeenCalled()
+        expect(applications.initialize).toHaveBeenCalledTimes(1)
+        expect(memberships.findModelAccess).toHaveBeenCalledTimes(2)
+        for (const [scope] of memberships.findModelAccess.mock.calls)
+            expect(scope).toEqual({
+                tenantId: row.tenantId,
+                organizationId: row.organizationId,
+                userId: row.userId
+            })
+    })
+
+    it.each(['model-policy', 'revoked-access'])('does not bypass %s for a personal-points account', async (missing) => {
+        memberships.ensureTenantDefaultMembership.mockResolvedValue(null)
+        memberships.findModelAccess.mockResolvedValue({ personalPointsOnly: true, membership: { plan: {} } })
+        if (missing === 'model-policy') memberships.isModelAllowed.mockReturnValue(false)
+        else
+            memberships.findModelAccess
+                .mockResolvedValueOnce({ personalPointsOnly: true, membership: { plan: {} } })
+                .mockResolvedValueOnce(null)
+        await expect(provision()).rejects.toThrow('application_preparation_incomplete')
+        expect(row.apps[0]).toMatchObject({ status: 'failed', errorCode: 'application_model_binding_unavailable' })
+        expect(applications.initialize).not.toHaveBeenCalled()
+        expect(applications.updateApplication).not.toHaveBeenCalled()
+        expect(sharing.grantUsers).not.toHaveBeenCalled()
+    })
+
+    it('does not treat an unclassified access response as personal-points eligibility', async () => {
+        memberships.ensureTenantDefaultMembership.mockResolvedValue(null)
+        memberships.findModelAccess.mockResolvedValue({ membership: { plan: {} } })
+        await expect(provision()).rejects.toThrow('application_trial_unavailable')
+        expect(actors.ensure).not.toHaveBeenCalled()
+        expect(applications.initialize).not.toHaveBeenCalled()
+    })
+
+    it('requires membership or personal-points access before creating the maintenance actor', async () => {
+        memberships.ensureTenantDefaultMembership.mockResolvedValue(null)
+        memberships.findModelAccess.mockResolvedValue(null)
         await expect(provision()).rejects.toThrow('application_trial_unavailable')
         expect(actors.ensure).not.toHaveBeenCalled()
         expect(applications.initialize).not.toHaveBeenCalled()

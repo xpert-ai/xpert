@@ -6,7 +6,9 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-from bounded_workspace import Entry, StorageBudget, StorageBudgetError, manifest, parse_budget, publish, run_bounded
+from bounded_workspace import (
+    Entry, StorageBudget, StorageBudgetError, WorkspaceSnapshotUnstable, manifest, parse_budget, publish, run_bounded,
+)
 
 
 class BudgetContractTest(unittest.TestCase):
@@ -27,23 +29,51 @@ class BudgetContractTest(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError):
                     workspace_ownership(pathlib.Path(directory), os.geteuid() + 1, os.getegid(), ['missing'])
 
-    def test_disappearing_file_during_inspection_reports_conflict(self):
+    def test_atomic_replacement_during_inspection_is_read_on_a_fresh_scan(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             temporary = root / '.workspace-write-concurrent.tmp'
             temporary.write_bytes(b'pending host write')
+            target = root / 'final.md'
+            target.write_bytes(b'old')
             original_open = os.open
 
             def concurrent_open(path, *args, **kwargs):
                 if path == temporary.name:
-                    temporary.unlink()
+                    temporary.replace(target)
                 return original_open(path, *args, **kwargs)
 
-            with mock.patch('bounded_workspace.os.open', side_effect=concurrent_open):
-                with self.assertRaises(StorageBudgetError) as conflict:
-                    manifest(root)
-            self.assertEqual(conflict.exception.status, 409)
-            self.assertIn('inspection', str(conflict.exception))
+            with mock.patch('bounded_workspace.os.open', side_effect=concurrent_open), \
+                    mock.patch('bounded_workspace.time.sleep') as sleep:
+                snapshot = manifest(root)
+            sleep.assert_called_once()
+            self.assertEqual(snapshot, manifest(root))
+            self.assertEqual(set(snapshot), {'final.md'})
+            self.assertEqual(snapshot['final.md'].size, len(b'pending host write'))
+
+    def test_persistent_snapshot_changes_stop_after_three_scans(self):
+        from runner import runner_error_payload
+        unstable = WorkspaceSnapshotUnstable('changed')
+        with mock.patch('bounded_workspace._manifest_once', side_effect=unstable) as scan, \
+                mock.patch('bounded_workspace.time.sleep') as sleep:
+            with self.assertRaises(WorkspaceSnapshotUnstable) as conflict:
+                manifest(pathlib.Path('/unused'), overlay_upper=True)
+        self.assertEqual(scan.call_args_list, [mock.call(pathlib.Path('/unused'), overlay_upper=True)] * 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(conflict.exception.status, 409)
+        self.assertEqual(runner_error_payload(conflict.exception)['code'], 'workspace_snapshot_unstable')
+
+    def test_other_storage_failures_propagate_on_the_first_scan(self):
+        from runner import runner_error_payload
+        for status in (403, 409, 507):
+            failure = StorageBudgetError('changed', status)
+            with self.subTest(status=status), \
+                    mock.patch('bounded_workspace._manifest_once', side_effect=failure) as scan:
+                with self.assertRaises(StorageBudgetError) as error:
+                    manifest(pathlib.Path('/unused'))
+                scan.assert_called_once()
+                self.assertIs(error.exception, failure)
+                self.assertEqual(runner_error_payload(failure), {'error': 'changed'})
 
     def test_strict_positive_integer_limits(self):
         for value in [{}, {'maxWorkspaceBytes': -1, 'maxTemporaryBytes': 10},

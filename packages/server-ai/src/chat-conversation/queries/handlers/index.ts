@@ -1,4 +1,6 @@
+import { ReadConversationTreeHandler } from './conversation-tree.handler'
 import { FindChatConversationHandler } from './conversation-find.handler'
+import { ReadProjectConversationsHandler } from './project-conversations.handler'
 import { GetChatConversationHandler } from './conversation-get.handler'
 import { StatisticsDailyConvHandler } from './statistics-daily-conv.handler'
 import { StatisticsDailyEndUsersHandler } from './statistics-daily-end-users.handler'
@@ -12,6 +14,8 @@ import { StatisticsModelsHandler } from './statistics-models.handler'
 import { AssertChatConversationAccessHandler } from './conversation-assert-access.handler'
 
 export const QueryHandlers = [
+    ReadConversationTreeHandler,
+    ReadProjectConversationsHandler,
     AssertChatConversationAccessHandler,
     GetChatConversationHandler,
     FindChatConversationHandler,

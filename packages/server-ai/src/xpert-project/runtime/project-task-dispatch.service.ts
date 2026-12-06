@@ -229,7 +229,11 @@ export class ProjectTaskDispatchService {
                 const feedback = await projectTaskReworkContext(manager, task, scope, purpose)
                 if (feedback) {
                     const file = projectTaskReportFile(
-                        'review_report', feedback.invocationId, feedback.revision, feedback.report, feedback.origin
+                        'review_report',
+                        feedback.invocationId,
+                        feedback.revision,
+                        feedback.report,
+                        feedback.origin
                     )
                     reportFiles.push(file)
                     prompt += '\n\n' + projectTaskReworkPrompt(feedback, file)
@@ -265,35 +269,35 @@ export class ProjectTaskDispatchService {
                 const resultFile =
                     purpose.mode === 'execution'
                         ? projectTaskReportFile(
-                              'implementation_result', subject.invocation.id, subject.invocation.revision,
-                              result, projectTaskReportOrigin(subject.invocation)
+                              'implementation_result',
+                              subject.invocation.id,
+                              subject.invocation.revision,
+                              result,
+                              projectTaskReportOrigin(subject.invocation)
                           )
                         : undefined
                 if (resultFile) reportFiles.push(resultFile)
-                prompt =
-                    resultFile
-                        ? projectExecutionReviewPrompt(
-                              purpose,
-                              specificationSnapshot.specification,
-                              projectTaskReportFilePrompt(resultFile),
-                              input.instructions,
-                              subject.invocation.handle?.runner?.workingDirectory
-                          ) +
-                          '\n\n' +
-                          this.reviews.executionInstructions()
-                        : reviewPrompt(
-                              purpose,
-                              subjectTask,
-                              result,
-                              subject.invocation.handle?.runner?.workingDirectory
-                          )
+                prompt = resultFile
+                    ? projectExecutionReviewPrompt(
+                          purpose,
+                          specificationSnapshot.specification,
+                          projectTaskReportFilePrompt(resultFile),
+                          input.instructions,
+                          subject.invocation.handle?.runner?.workingDirectory
+                      ) +
+                      '\n\n' +
+                      this.reviews.executionInstructions()
+                    : reviewPrompt(purpose, subjectTask, result, subject.invocation.handle?.runner?.workingDirectory)
                 const priorFeedback = await projectTaskPriorReviewContext(manager, subjectTask, scope, subject.latest)
                 if (priorFeedback) {
                     const file =
                         purpose.mode === 'execution'
                             ? projectTaskReportFile(
-                                  'review_report', priorFeedback.invocationId, priorFeedback.revision,
-                                  priorFeedback.report, priorFeedback.origin
+                                  'review_report',
+                                  priorFeedback.invocationId,
+                                  priorFeedback.revision,
+                                  priorFeedback.report,
+                                  priorFeedback.origin
                               )
                             : undefined
                     if (file) reportFiles.push(file)
@@ -570,7 +574,7 @@ export class ProjectTaskDispatchService {
                 attempt: execution.attempt,
                 purpose: execution.purpose?.type,
                 provider: invocation.request.target.provider,
-                codingInvocationId: invocation.activity?.presentation === 'coding' ? invocation.id : undefined
+                invocationId: invocation.id
             })
         }
     }

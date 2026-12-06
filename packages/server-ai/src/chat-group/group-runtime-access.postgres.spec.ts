@@ -2,7 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { CommandBus, CqrsModule } from '@nestjs/cqrs'
 import { DataSource, EntitySchema } from 'typeorm'
 import { randomUUID } from 'node:crypto'
-import { Organization, Role, User, UserOrganization } from '@xpert-ai/server-core'
+import { Organization, User, UserOrganization } from '@xpert-ai/server-core'
+import { getRepositoryToken } from '@nestjs/typeorm'
+import { executionIdentityPostgresEntities } from '../shared/testing/execution-identity-postgres.fixture'
+import { ExecutionUserLoader } from '../../../server/src/user/execution-identity/execution-user-loader'
+import { ResolveExecutionIdentityHandler } from '../../../server/src/user/execution-identity/resolve-execution-identity.handler'
+import { ResolveUserOrganizationAccessHandler } from '../../../server/src/user-organization/commands/handlers/resolve-user-organization-access.handler'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
@@ -21,26 +26,7 @@ const uuid = { type: 'uuid' as const, nullable: true }
 const text = { type: 'varchar' as const, nullable: true }
 const scopeColumns = { tenantId: uuid, organizationId: uuid }
 const entities = [
-    new EntitySchema({ name: 'Role', target: Role, columns: { id, name: text } }),
-    new EntitySchema({
-        name: 'Organization',
-        target: Organization,
-        columns: { id, isActive: { type: 'boolean', default: true } }
-    }),
-    new EntitySchema<User>({
-        name: 'User',
-        target: User,
-        columns: { id, tenantId: uuid, type: text },
-        relations: { role: { type: 'many-to-one', target: 'Role', joinColumn: true } }
-    }),
-    new EntitySchema<UserOrganization>({
-        name: 'UserOrganization',
-        target: UserOrganization,
-        columns: { id, ...scopeColumns, userId: uuid, isActive: { type: 'boolean', default: true } },
-        relations: {
-            organization: { type: 'many-to-one', target: 'Organization', joinColumn: { name: 'organizationId' } }
-        }
-    }),
+    ...executionIdentityPostgresEntities,
     new EntitySchema({
         name: 'ChatConversation',
         target: ChatConversation,
@@ -102,14 +88,22 @@ postgres('group runtime authorization with PostgreSQL and registered CQRS handle
             providers: [
                 GroupAccessService,
                 ResolveGroupRuntimeAccessHandler,
+                ExecutionUserLoader,
+                ResolveExecutionIdentityHandler,
+                ResolveUserOrganizationAccessHandler,
                 { provide: DataSource, useValue: db },
+                { provide: getRepositoryToken(User), useValue: db.getRepository(User) },
+                { provide: getRepositoryToken(UserOrganization), useValue: db.getRepository(UserOrganization) },
+                { provide: getRepositoryToken(Organization), useValue: db.getRepository(Organization) },
                 { provide: PublishedXpertAccessService, useValue: published },
                 { provide: XpertProjectAccessService, useValue: projects }
             ]
         }).compile()
         await module.init()
         commands = module.get(CommandBus)
-        await db.getRepository(Organization).save({ id: scope.organizationId, isActive: true })
+        await db
+            .getRepository(Organization)
+            .save({ id: scope.organizationId, tenantId: scope.tenantId, isActive: true })
         for (const userId of [creator, invited, outsider]) {
             await db.getRepository(User).save({ id: userId, tenantId: scope.tenantId, type: UserType.USER })
             await db.getRepository(UserOrganization).save({ ...scope, userId, isActive: true })

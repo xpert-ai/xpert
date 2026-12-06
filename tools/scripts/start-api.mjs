@@ -5,11 +5,33 @@
 // Baseline adoption is explicit, and the API itself continues to disable DDL.
 // Stop the active process tree before exiting so restarts cannot leave an old API running.
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync, realpathSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
+import { parseEnv } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 import process from 'node:process'
 
 const workspaceRoot = fileURLToPath(new URL('../../', import.meta.url))
+
+export function developmentApiEnvironment(env, root = workspaceRoot) {
+  let local = {}
+  try {
+    local = parseEnv(readFileSync(path.resolve(root, env.DOTENV_CONFIG_PATH || '.env'), 'utf8'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  const explicitId = env.XPERT_INSTANCE_ID ?? local.XPERT_INSTANCE_ID
+  const port = (env.PORT ?? local.PORT) || '3000'
+  // A local replica survives process replacement; bootId still identifies each boot.
+  // Distinct checkouts/listeners must never acknowledge each other's restart.
+  const identity = createHash('sha256')
+    .update(JSON.stringify([hostname(), realpathSync(root), port]))
+    .digest('hex')
+  return { ...env, NODE_ENV: 'development', XPERT_INSTANCE_ID: explicitId || `local-api-${identity.slice(0, 24)}` }
+}
 
 export function runCommand(command, args, { cwd, env, signal, stdio = 'inherit' }) {
   signal?.throwIfAborted()
@@ -70,7 +92,7 @@ export async function runApiWorkflow({
   if (!['serve', 'schema', 'baseline', 'build'].includes(mode)) throw new Error(`Invalid startup mode: ${mode}`)
   if (preparedBuild && mode === 'build') throw new Error('Build-only cannot consume a prepared build')
   const api = path.join(workspaceRoot, 'dist/apps/api/main.js')
-  const options = { cwd: workspaceRoot, env: { ...env, NODE_ENV: 'development' }, signal }
+  const options = { cwd: workspaceRoot, env: developmentApiEnvironment(env), signal }
   const stage = async (phase, name, command, args) => {
     signal?.throwIfAborted()
     const started = performance.now()
@@ -146,6 +168,19 @@ export async function runApiWorkflow({
   }
 }
 
+export async function superviseApi(options = {}) {
+  const log = options.log ?? console.log
+  do {
+    await runApiWorkflow(options)
+    if (options.mode && options.mode !== 'serve') return
+    options.signal?.throwIfAborted()
+    // Coordinated restart exits cleanly. Failed startup/serve must remain visible,
+    // while stopping this launcher must never create a replacement process.
+    log('[start:api] API exited cleanly. Restarting through the schema gate.')
+    await delay(250, undefined, { signal: options.signal })
+  } while (true)
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const preparedIndex = args.indexOf('--prepared-build')
@@ -173,7 +208,7 @@ async function main() {
   process.on('SIGINT', interrupt)
   process.on('SIGTERM', terminate)
   try {
-    await runApiWorkflow({
+    await superviseApi({
       mode: args.includes('--build-only')
         ? 'build'
         : args.includes('--baseline')

@@ -86,6 +86,7 @@ function fixture(hostAffinity = true) {
     }
     return {
         store,
+        registryB,
         a,
         b,
         runtimeA,
@@ -101,6 +102,45 @@ function fixture(hostAffinity = true) {
 }
 
 describe('original runtime host control', () => {
+    it('reads and records stop intent on an upgraded replica without requiring or replacing the old adapter', async () => {
+        const f = fixture(),
+            run = await f.apiA.start(f.request)
+        f.registryB.unregister('fixture', { kind: 'builtin', scopeKey: BUILTIN_GLOBAL_SCOPE }, f.b)
+        f.registryB.register('fixture', f.b, {
+            kind: 'plugin',
+            scopeKey: 'tenant',
+            pluginName: 'fixture-plugin',
+            pluginVersion: '2.0.0'
+        })
+        f.store.rows.get(run.id).invocation.updatedAt = new Date(Date.now() - 60_000).toISOString()
+        expect(await f.apiB.inspect(run.id)).toMatchObject({ id: run.id, status: 'unknown' })
+        expect(await f.apiB.cancel(run.id)).toMatchObject({ id: run.id, control: { intent: 'terminated' } })
+        expect(f.b.inspect).not.toHaveBeenCalled()
+        expect(f.b.cancel).not.toHaveBeenCalled()
+        expect(f.b.start).not.toHaveBeenCalled()
+        expect(f.store.rows.get(run.id).invocation.completedAt).toBeUndefined()
+        f.stop()
+        await f.runtimeA.reconcileOwned()
+        expect(await f.apiB.inspect(run.id)).toMatchObject({ id: run.id, status: 'cancelled' })
+        expect(f.a.start).toHaveBeenCalledTimes(1)
+    })
+    it('reports an unacknowledged stale stop as unknown and lets only its original host settle it', async () => {
+        const f = fixture(),
+            run = await f.apiA.start(f.request)
+        await f.apiB.cancel(run.id)
+        f.store.rows.get(run.id).invocation.updatedAt = new Date(Date.now() - 60_000).toISOString()
+        const observed = await f.apiB.inspect(run.id)
+        expect(observed).toMatchObject({ status: 'unknown', control: { intent: 'terminated' } })
+        expect(observed.executionTarget).toEqual(run.executionTarget)
+        expect(observed.completedAt).toBeUndefined()
+        expect(f.b.cancel).not.toHaveBeenCalled()
+        expect(f.b.inspect).not.toHaveBeenCalled()
+        expect(f.b.start).not.toHaveBeenCalled()
+        f.stop()
+        await f.runtimeA.reconcileOwned()
+        expect((await f.apiB.inspect(run.id)).status).toBe('cancelled')
+        expect(f.a.start).toHaveBeenCalledTimes(1)
+    })
     it('delivers persisted cancellation to the original host without notifications or a second start', async () => {
         const f = fixture(),
             run = await f.apiA.start(f.request)

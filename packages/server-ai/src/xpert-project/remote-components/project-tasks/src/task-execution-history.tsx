@@ -8,6 +8,8 @@ import { executionSummary } from './execution-summary'
 import { texts } from './i18n'
 import { useViewVisible } from './view-visibility'
 import { openTaskExecution } from './execution-navigation'
+import { DelegatedExecutionList } from './delegated-executions'
+import { executionProviderLabel } from './execution-provider'
 
 export function TaskExecutionHistory({
     taskId,
@@ -68,7 +70,8 @@ export function TaskExecutionHistory({
                 {page?.items.map((attempt) => (
                     <AccordionItem key={attempt.id} value={attempt.id}>
                         <AccordionTrigger>
-                            #{attempt.attempt} · {executionSummary(attempt, t).label}
+                            {executionProviderLabel(attempt) ?? (attempt.agentExecutionId ? 'Assistant' : t.execution)}{' '}
+                            · #{attempt.attempt} · {executionSummary(attempt, t).label}
                         </AccordionTrigger>
                         <AccordionContent>
                             {selected === attempt.id &&
@@ -105,6 +108,9 @@ export function TaskExecutionHistory({
                                         </Button>
                                     </div>
                                 ))}
+                            {selected === attempt.id && (
+                                <DelegatedExecutionList attempts={[attempt]} locale={locale} onError={setError} />
+                            )}
                         </AccordionContent>
                     </AccordionItem>
                 ))}

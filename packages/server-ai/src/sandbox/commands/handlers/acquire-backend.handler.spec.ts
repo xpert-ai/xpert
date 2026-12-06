@@ -2,6 +2,9 @@ const commands = { execute: async () => null }
 import { SandboxAcquireBackendHandler } from './acquire-backend.handler'
 import { SandboxAcquireBackendCommand } from '../acquire-backend.command'
 import type { SandboxProviderRegistry } from '@xpert-ai/plugin-sdk'
+import { NsjailSandbox } from '../../nsjail/nsjail-sandbox'
+import { NsjailRunnerClient } from '../../nsjail/nsjail-runner.client'
+import { createRuntimeVolumeClient } from '../../../shared/volume/volume'
 
 describe('SandboxAcquireBackendHandler', () => {
     let registry: {
@@ -50,9 +53,54 @@ describe('SandboxAcquireBackendHandler', () => {
         expect(provider.create).toHaveBeenCalledTimes(1)
     })
 
+    it('binds the file coordinator only to the server-resolved Volume root', async () => {
+        const volumeScope = { tenantId: 'tenant-1', catalog: 'projects' as const, projectId: 'project-1' }
+        const root = createRuntimeVolumeClient().resolve(volumeScope).serverRoot
+        const backend = new NsjailSandbox({
+            client: new NsjailRunnerClient({ baseUrl: 'http://unused', token: 'unused' }),
+            runtimeId: 'runtime',
+            workspacePath: root,
+            workingDirectory: '/workspace'
+        })
+        const bind = jest.spyOn(backend, 'bindWorkspaceFiles')
+        provider.type = 'nsjail'
+        provider.create.mockResolvedValue(backend)
+        const params = {
+            tenantId: 'tenant-1',
+            provider: 'nsjail',
+            workFor: { type: 'project' as const, id: 'project-1' },
+            volumeScope,
+            workspaceBinding: { volumeRoot: root, workspaceRoot: '/workspace', workspacePath: '/workspace' }
+        }
+        await handler.execute(new SandboxAcquireBackendCommand(params))
+        expect(bind).toHaveBeenCalledTimes(1)
+        await handler.execute(new SandboxAcquireBackendCommand(params))
+        expect(bind).toHaveBeenCalledTimes(1)
+        provider.create.mockResolvedValue(
+            new NsjailSandbox({
+                client: new NsjailRunnerClient({ baseUrl: 'http://unused', token: 'unused' }),
+                runtimeId: 'foreign',
+                workspacePath: root + '-foreign',
+                workingDirectory: '/workspace'
+            })
+        )
+        await expect(
+            handler.execute(
+                new SandboxAcquireBackendCommand({
+                    ...params,
+                    workspaceBinding: { ...params.workspaceBinding, volumeRoot: root + '-foreign' }
+                })
+            )
+        ).rejects.toMatchObject({ status: 403 })
+    })
+
     it('keeps conversation context in the application cache without exposing it to providers', async () => {
         provider.create.mockResolvedValue({ execute: jest.fn() })
-        const params = { tenantId: 'tenant-1', provider: 'local-shell-sandbox', workFor: { type: 'user' as const, id: 'user-1' } }
+        const params = {
+            tenantId: 'tenant-1',
+            provider: 'local-shell-sandbox',
+            workFor: { type: 'user' as const, id: 'user-1' }
+        }
         await handler.execute(new SandboxAcquireBackendCommand(params))
         const group = await handler.execute(
             new SandboxAcquireBackendCommand({ ...params, conversationId: 'group-runtime' })

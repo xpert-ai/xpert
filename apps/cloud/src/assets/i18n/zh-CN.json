@@ -6040,6 +6040,19 @@
         "Title": "Assistant 能力",
         "Unavailable": "所选能力已不可用，请重新加载后选择。",
         "ModelRequired": "请选择有权使用且支持所选能力的模型。"
+      },
+      "ArchiveManagement": {
+        "StatusFilter": "专家状态",
+        "Available": "当前专家",
+        "Archived": "已归档",
+        "Refresh": "刷新",
+        "Help": "已归档专家对所有使用者停用。在此恢复原有配置，无需重新发布；已发布专家会恢复触发器，草稿仍保持未发布。",
+        "ReadOnly": "恢复专家需要工作空间编辑权限。",
+        "Restore": "恢复",
+        "Restoring": "正在恢复…",
+        "Restored": "专家已恢复",
+        "ConfirmRestore": "确认对所有使用者恢复「{{name}}」？原已发布版本和触发器将重新启用，未发布的草稿修改不会被发布。",
+        "Empty": "当前筛选条件下没有已归档专家。"
       }
     },
     "Workflow": {

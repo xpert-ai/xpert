@@ -25,7 +25,7 @@ import { ChatConversation } from './conversation.entity'
 import { ChatConversationGoal } from './goal/conversation-goal.entity'
 import { ChatConversationThread } from './conversation-thread.entity'
 import { AssertProjectConversationAdmissionQuery } from '../xpert-project/queries/assert-project-conversation-admission.query'
-import { messageAncestorPath } from './message-path'
+import { readMessageAncestry } from '../chat-message/message-ancestry'
 import { copiedParentId, resolveForkSnapshots } from './conversation-branch/branch-checkpoints'
 import { JsonPlusSerializer } from '../copilot-checkpoint/serde'
 import { SideChatForkService } from './side-chat-fork.service'
@@ -515,15 +515,9 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
         options: FindVisibleThreadMessagesOptions = {}
     ): Promise<{ items: ChatMessage[]; total: number }> {
         const thread = await this.requireByThreadId(threadId)
-        const head = thread.headMessageId
-            ? await this.messageRepository.findOne({
-                  where: { id: thread.headMessageId, conversationId: thread.conversationId }
-              })
-            : null
-        const ancestors = head
-            ? await this.messageRepository.manager.getTreeRepository(ChatMessage).findAncestors(head)
+        const path = thread.headMessageId
+            ? await readMessageAncestry(this.messageRepository, thread, thread.headMessageId)
             : []
-        const path = head ? messageAncestorPath(ancestors, head.id) : []
         if (options.includeCallEvents) {
             const calls = await this.messageRepository
                 .createQueryBuilder('message')

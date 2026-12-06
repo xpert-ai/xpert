@@ -24,7 +24,15 @@ describe('runtime reply contracts', () => {
     expect(AGENT_RUNTIME_EVENT_MESSAGE_TYPE).toBe('agent.runtime_event.v1')
     expect(agentRuntimeEventMessageId(JSON.parse(JSON.stringify(event)))).toBe(agentRuntimeEventMessageId(event))
     expect(agentRuntimeEventMessageId({ ...event, revision: 10 })).not.toBe(agentRuntimeEventMessageId(event))
-    expect(agentRuntimeEventMessageId({ ...event, kind: 'progress' })).not.toBe(agentRuntimeEventMessageId(event))
+    expect(
+      agentRuntimeEventMessageId({
+        version: 1,
+        invocationId: id(3),
+        revision: 9,
+        kind: 'progress',
+        progress: { source: 'executor', observedAt: '2026-12-04T00:00:00Z' }
+      })
+    ).not.toBe(agentRuntimeEventMessageId(event))
     expect(agentRuntimeEventMessageId({ ...event, invocationId: id(4) })).not.toBe(agentRuntimeEventMessageId(event))
   })
 
@@ -102,4 +110,25 @@ describe('runtime reply contracts', () => {
     expect(agentRuntimeEventSchema.safeParse({ ...input, approved: true }).success).toBe(false)
     expect(agentRuntimeEventSchema.safeParse({ ...input, interactionId: '' }).success).toBe(false)
   })
+})
+
+it('deduplicates an attention episode across observation revisions without consuming a result', () => {
+  const attention = agentRuntimeEventSchema.parse({
+    version: 1,
+    invocationId: id(3),
+    revision: 1,
+    kind: 'attention',
+    attention: { id: 'diagnostic-episode', summary: 'Reconnecting' }
+  })
+  expect(agentRuntimeEventMessageId(attention)).toBe(agentRuntimeEventMessageId({ ...attention, revision: 2 }))
+  expect(agentRuntimeEventMessageId(attention)).not.toBe(agentRuntimeEventMessageId(event))
+  expect(
+    agentRuntimeResultClaimSchema.safeParse({
+      invocationId: id(3),
+      attentionId: 'diagnostic-episode',
+      observationRevision: 1,
+      recipient,
+      consumer: { type: 'follow_up', executionId: id(4) }
+    }).success
+  ).toBe(false)
 })

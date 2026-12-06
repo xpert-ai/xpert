@@ -153,6 +153,7 @@ class DesktopService {
     fetcher = fetch,
     recoveryWait,
     localLogin,
+    ssoLogin,
     certificateProbe,
     defaultConfig = DEFAULT_CONFIG,
     systemLanguages = []
@@ -161,6 +162,7 @@ class DesktopService {
     this.fetcher = fetcher
     this.recoveryWait = recoveryWait
     this.localLogin = localLogin
+    this.ssoLogin = ssoLogin
     this.certificateProbe = certificateProbe
     const saved = this.storage.read()
     const defaults = parseConfig({ ...DEFAULT_CONFIG, ...defaultConfig, locale: resolveSystemLocale(systemLanguages) })
@@ -316,19 +318,32 @@ class DesktopService {
       throw new ClientError('Enter your email and password.')
     }
     this.logout()
+    const generation = this.generation
     const result = await this.request('/api/auth/login', {
       method: 'POST',
       body: { email: input.email.trim(), password: input.password },
       auth: false
     })
+    return this.completeLogin(result, generation)
+  }
+
+  async completeLogin(result, generation) {
+    if (generation !== this.generation) throw new ClientError('The session changed. Please retry.', 409)
     if (typeof result?.token !== 'string' || typeof result.refreshToken !== 'string')
       throw new ClientError('Invalid sign-in response.')
     const user = parseUser(result.user)
     this.credentials = { token: result.token, refreshToken: result.refreshToken, tenantId: user.tenantId }
     try {
-      await this.bootstrap()
+      const profile = parseBootstrap(await this.request('/api/mobile/bootstrap'))
+      if (generation !== this.generation) throw new ClientError('The session changed. Please retry.', 409)
+      if (profile.user.id !== user.id) throw new ClientError('Invalid sign-in response.')
+      this.profile = profile
+      this.credentials.tenantId = profile.user.tenantId
+      this.assistantActivity.sync()
+      this.userNotifications.sync()
+      this.applyAccountLanguage()
     } catch (error) {
-      this.logout()
+      if (generation === this.generation) this.logout()
       throw error
     }
     this.persist()
@@ -480,6 +495,8 @@ class DesktopService {
   }
 
   logout() {
+    this.authAttempt?.abort()
+    this.authProviders = []
     // Execution grants follow the CLI/task lifecycle, independently of desktop login or connection changes.
     void this.shell?.disable().catch(() => undefined)
     this.generation++
@@ -538,6 +555,7 @@ class DesktopService {
       'Accept-Language': this.config.locale,
       language: this.config.locale
     }
+    if (!auth) headers.Origin = new URL(this.config.webUrl).origin
     if (auth || token) headers.Authorization = `Bearer ${token || this.credentials.token}`
     if (auth && this.credentials.tenantId) headers['tenant-id'] = this.credentials.tenantId
     const organizationId = requestOrganizationId || this.profile?.organizationId || this.credentials?.organizationId
@@ -627,8 +645,13 @@ class DesktopService {
           .clone()
           .json()
           .catch(() => null)
-        if (typeof failure?.message === 'string' && failure.message.length <= 1000)
-          throw new ClientError(failure.message, response.status)
+        const message =
+          typeof failure?.message === 'string'
+            ? failure.message
+            : Array.isArray(failure?.message) && failure.message.every((item) => typeof item === 'string')
+              ? failure.message.join(' ')
+              : null
+        if (message && message.length <= 1000) throw new ClientError(message, response.status)
       }
       if (errorMessages && [400, 403, 409].includes(response.status)) {
         const failure = await response.json().catch(() => null)
@@ -669,6 +692,10 @@ Object.assign(
   DesktopService.prototype,
   require('./application-toolsets.cjs').createApplicationToolsetMethods(ClientError)
 )
+Object.assign(
+  DesktopService.prototype,
+  require('./assistant-management.cjs').createAssistantManagementMethods(ClientError)
+)
 Object.assign(DesktopService.prototype, require('./assistant-list.cjs').createAssistantListMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./assistant-profile.cjs').createAssistantProfileMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./workbench-entry.cjs').createWorkbenchEntryMethods(ClientError))
@@ -699,3 +726,4 @@ Object.assign(DesktopService.prototype, require('./voice.cjs').createVoiceMethod
 Object.assign(DesktopService.prototype, require('./groups.cjs').createGroupMethods(ClientError))
 
 Object.assign(DesktopService.prototype, createNotificationMethods(ClientError))
+Object.assign(DesktopService.prototype, require('./auth.cjs').createAuthMethods(ClientError))

@@ -12,12 +12,14 @@ import {
     type ProjectPipelineResponsibilities
 } from '@xpert-ai/contracts'
 import { Xpert } from '../../../xpert/xpert.entity'
+import { pipelineHumanParticipant, type ParticipantPolicyResolver } from './pipeline-human-participants'
 
 /** Configured identities remain visible before tasks exist; a template's allowed kinds are not a binding. */
 export async function pipelineParticipants(
     manager: EntityManager,
     context: ProjectPipelineContext,
-    input: ProjectPipelineResponsibilityContext
+    input: ProjectPipelineResponsibilityContext,
+    resolvePolicy?: ParticipantPolicyResolver
 ) {
     const participants: ProjectPipelineParticipant[] = []
     for (const lane of input.definition.lanes) {
@@ -72,7 +74,12 @@ export async function pipelineParticipants(
                 requiredAt: 'before_start'
             })
         }
-        if (!slots.length) {
+        const gates = nodes.filter((node) => node.kind === 'human_gate')
+        for (const gate of gates)
+            participants.push(
+                await pipelineHumanParticipant(manager, context, input, lane.roleKey, gate, resolvePolicy)
+            )
+        if (!slots.length && !gates.length) {
             const bound = input.binding?.roleBindings[lane.roleKey]
             const allowed = input.definition.roles.find((role) => role.key === lane.roleKey)?.allowedKinds
             if (bound || allowed?.length === 1)
@@ -97,9 +104,10 @@ export async function readPipelineResponsibilities(
     manager: EntityManager,
     context: ProjectPipelineContext,
     input: ProjectPipelineResponsibilityContext,
-    resolver?: Pick<ProjectPipelineSubjectResolver, 'responsibilities'>
+    resolver?: Pick<ProjectPipelineSubjectResolver, 'responsibilities'>,
+    resolvePolicy?: ParticipantPolicyResolver
 ): Promise<ProjectPipelineResponsibilities> {
-    const base = await pipelineParticipants(manager, context, input)
+    const base = await pipelineParticipants(manager, context, input, resolvePolicy)
     let result: ProjectPipelineResponsibilities = { participants: base, results: [] }
     if (resolver?.responsibilities) {
         try {

@@ -702,3 +702,30 @@ test('unknown execution status uses a translated fallback rather than a raw enum
         h.dom.window.close()
     }
 })
+
+test('ongoing CLI errors are visible without claiming terminal failure, and recovery clears the notice', async () => {
+    const h = harness()
+    try {
+        const pending = snapshot([])
+        pending.item.execution.progress = {
+            source: 'executor',
+            observedAt: at,
+            phase: 'cli_error',
+            summary: 'Reconnecting... waiting for network',
+            attention: { id: 'episode-1', summary: 'Reconnecting... waiting for network' }
+        }
+        await h.reply(pending)
+        assert.equal(h.$('.execution-status').textContent, '运行中 · CLI 报告异常')
+        assert.match(h.$('.execution-surface > .capture-notice').textContent, /Reconnecting.*network/)
+        assert.match(h.$('.execution-surface > .capture-notice').textContent, /最近观察时间/)
+        await h.poll()
+        const active = snapshot([message('m', 1, '开始检查项目')])
+        active.item.execution.progress = { source: 'executor', observedAt: at, phase: 'working' }
+        await h.reply(active)
+        assert.equal(h.$('.execution-status').textContent, '执行中')
+        assert.equal(h.$('.execution-surface > .capture-notice').hidden, true)
+        assert.equal(h.$('.empty-state').hidden, true)
+    } finally {
+        h.dom.window.close()
+    }
+})

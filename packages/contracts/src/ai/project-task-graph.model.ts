@@ -54,10 +54,31 @@ export interface ProjectTaskGraph {
   executions: Array<
     IXpertProjectTaskExecution & {
       /** Actual recorded executor, not the current task assignee. */ executorName?: string | null
+      /** Direct delegated attempts owned by this Assistant execution, independent of its outcome. */
+      delegations?: ProjectTaskDelegatedExecution[]
     }
   >
   /** Provider failures remain visible; a partial refresh must not look complete. */
   diagnostics: Array<{ providerKey: string; message: string }>
+}
+
+/** Recorded delegation identity and observation; never substitutes for business acceptance. */
+export interface ProjectTaskDelegatedExecution extends Pick<
+  IXpertProjectTaskExecution,
+  | 'id'
+  | 'taskId'
+  | 'attempt'
+  | 'createdAt'
+  | 'status'
+  | 'invocationId'
+  | 'invocationStatus'
+  | 'runtimeProvider'
+  | 'runtimeToolId'
+  | 'runtimeStartedAt'
+  | 'runtimeCompletedAt'
+  | 'error'
+> {
+  taskTitle: string
 }
 
 export interface ProjectTaskGraphChange {

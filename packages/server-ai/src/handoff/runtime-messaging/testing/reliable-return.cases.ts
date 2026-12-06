@@ -1,3 +1,4 @@
+import { runtimeAttentionCases } from './attention.cases'
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { ChatExecutionAdmissionService } from '../../../chat-conversation/chat-execution-admission.service'
 import { ThreadRunControlService } from '../../../chat-conversation/thread-run-control.service'
@@ -39,7 +40,7 @@ import { ProjectTaskCaller } from '../../../xpert-project/runtime/project-task-d
 import { XpertProjectTaskExecution } from '../../../xpert-project/entities/project-task-execution.entity'
 import { XpertProjectTask } from '../../../xpert-project/entities/project-task.entity'
 import { queueRecoveryCases } from './queue-recovery.cases'
-import { DeliverGroupTaskResultCommand } from '../../../chat-group/group-project/group-task.commands'
+import { DeliverGroupRuntimeEventCommand } from '../../../chat-group/group-project/group-task.commands'
 import { readRuntimeResultSettlement } from '../runtime-result-settlement'
 
 type Fixture = {
@@ -235,6 +236,22 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                 await database.getRepository(ChatConversationThread).findOneByOrFail({ threadId: caller.threadId })
             ).toMatchObject({ status: 'interrupted', runControl: { state: 'input_wait' } })
         })
+        runtimeAttentionCases(() => ({
+            conversation,
+            database,
+            factory,
+            store,
+            service,
+            scope,
+            caller,
+            input,
+            inbox,
+            continuation,
+            access,
+            run,
+            envelope,
+            observe
+        }))
         it('leaves pending results for a replacement consumer after module destruction', async () => {
             const { row } = await receive()
             continuation.onModuleDestroy()
@@ -548,8 +565,15 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
             const { row, invocationId } = await receive()
             conversation.purpose = 'group_assistant_runtime'
             await database.getRepository(ChatConversation).update(conversation.id, { purpose: conversation.purpose })
-            const deliver = jest.fn(async (command: DeliverGroupTaskResultCommand) => {
-                expect(command).toBeInstanceOf(DeliverGroupTaskResultCommand)
+            await database.getRepository(ChatConversationThread).save({
+                threadId: caller.threadId,
+                conversationId: conversation.id,
+                tenantId: scope.tenantId,
+                organizationId: scope.organizationId,
+                status: 'idle'
+            })
+            const deliver = jest.fn(async (command: DeliverGroupRuntimeEventCommand) => {
+                expect(command).toBeInstanceOf(DeliverGroupRuntimeEventCommand)
                 const saved = await database.getRepository(AgentRuntimeInbox).findOneByOrFail({ id: row.id })
                 expect(saved.claim.consumer).toEqual({ type: 'follow_up', executionId: command.executionId })
                 expect(await database.getRepository(XpertAgentExecution).countBy({ id: command.executionId })).toBe(0)
@@ -578,6 +602,13 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
             const { row } = await receive()
             conversation.purpose = 'group_assistant_runtime'
             await database.getRepository(ChatConversation).update(conversation.id, { purpose: conversation.purpose })
+            await database.getRepository(ChatConversationThread).save({
+                threadId: caller.threadId,
+                conversationId: conversation.id,
+                tenantId: scope.tenantId,
+                organizationId: scope.organizationId,
+                status: 'idle'
+            })
             const deliver = jest
                 .fn()
                 .mockRejectedValueOnce(new Error('offline'))
@@ -871,7 +902,7 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
             }
         )
         it('does not project an old attempt after a newer attempt is dispatched', async () => {
-            const first = await result()
+            const first = await result('failed')
             await service.dispatch(
                 scope.projectId,
                 { ...input, requestId: randomUUID(), instructions: 'Verify the updated candidate' },

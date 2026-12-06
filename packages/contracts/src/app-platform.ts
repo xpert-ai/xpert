@@ -111,8 +111,15 @@ export type AppPlatformDefinition = z.output<typeof appPlatformDefinitionSchema>
 export type AppPlatformApp = z.output<typeof appPlatformAppSchema>
 
 const model = z
-  .object({ provider: text, model: text, role: z.enum(['primary', 'secondary', 'embedding', 'reasoning']).optional() })
+  .object({
+    provider: text,
+    model: text,
+    copilotId: z.string().uuid().optional(),
+    role: z.enum(['primary', 'secondary', 'embedding', 'reasoning']).optional()
+  })
   .strict()
+const hasSingleModelSelector = (binding: { copilotId?: string; role?: string }) => !binding.copilotId || !binding.role
+const modelBinding = model.refine(hasSingleModelSelector, 'Choose either a connection or a legacy role')
 export const appPlatformEnvironmentSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -120,12 +127,18 @@ export const appPlatformEnvironmentSchema = z
       key,
       z
         .object({
-          primary: model,
-          embedding: model.optional(),
-          vision: model.optional(),
-          speechToText: model.optional(),
+          primary: modelBinding,
+          embedding: modelBinding.optional(),
+          vision: modelBinding.optional(),
+          // Runtime image turns; independent from persisted knowledge parsing bindings.
+          agentVision: modelBinding.optional(),
+          speechToText: modelBinding.optional(),
           auxiliaryModels: z
-            .array(model.extend({ modelType: z.nativeEnum(AiModelTypeEnum) }))
+            .array(
+              model
+                .extend({ modelType: z.nativeEnum(AiModelTypeEnum) })
+                .refine(hasSingleModelSelector, 'Choose either a connection or a legacy role')
+            )
             .max(32)
             .default([]),
           tools: z

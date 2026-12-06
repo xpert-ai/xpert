@@ -150,20 +150,15 @@
         </button>
       }
 
-      @if (embeddingModelDraftChanged()) {
+      @if (embeddingMigrationRequired()) {
         <div
+          role="status"
+          data-embedding-migration
           class="mt-2 mb-4 flex items-start gap-x-2 rounded-md border border-text-warning bg-background-default-subtle px-3 py-2 system-sm-regular text-text-warning"
         >
           <i class="ri-alert-line mt-0.5 shrink-0"></i>
           <span>
-            {{
-              'XP.Knowledgebase.ChangeEmbeddingModelDraftNotice'
-                | translate
-                  : {
-                      Default:
-                        'Changing the embedding model requires vector rebuild. Save to create a pending rebuild model.'
-                    }
-            }}
+            {{ 'XP.Knowledgebase.EmbeddingMigration.Notice' | translate: embeddingMigrationModels() }}
           </span>
         </div>
       }
@@ -399,7 +394,9 @@
         [disabled]="loading() || rebuilding() || pristine()"
         (click)="save()"
       >
-        {{ 'XP.KEY_WORDS.Save' | translate: { Default: 'Save' } }}
+        {{
+          (embeddingMigrationRequired() ? 'XP.Knowledgebase.EmbeddingMigration.Save' : 'XP.KEY_WORDS.Save') | translate
+        }}
       </button>
     </div>
   </div>

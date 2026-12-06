@@ -8,15 +8,19 @@ Studio users can also add **Plugin → Project Tasks** and connect it to an Agen
 
 ## Tools
 
-| Tool                         | Capability                                                                                                                                      |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `project_list_tasks`         | List current project tasks and their projected Invocation status.                                                                               |
-| `project_create_tasks`       | Create todo tasks and return their IDs, revisions, and completion requirements without starting execution.                                      |
-| `project_update_tasks`       | Update business tasks and steps without writing execution state owned by the Runtime.                                                           |
-| `project_decide_task`        | Let the responsible Agent or an authorized human explicitly accept a result or request rework based on the current implementation and evidence. |
-| `project_list_task_runtimes` | List authorized Runtime bindings in the caller's workspace.                                                                                     |
-| `project_dispatch_task`      | Explicitly delegate an existing task; the host supplies the operation's idempotency key.                                                        |
-| `project_get_task`           | Read task details and authorized execution results.                                                                                             |
+| Tool                             | Capability                                                                                                                                      |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_list_tasks`             | List current project tasks and their projected Invocation status.                                                                               |
+| `project_create_tasks`           | Create todo tasks and return their IDs, revisions, and completion requirements without starting execution.                                      |
+| `project_update_tasks`           | Update business tasks and steps without writing execution state owned by the Runtime.                                                           |
+| `project_decide_task`            | Let the responsible Agent or an authorized human explicitly accept a result or request rework based on the current implementation and evidence. |
+| `project_list_task_runtimes`     | List authorized Runtime bindings in the caller's workspace.                                                                                     |
+| `project_dispatch_task`          | Explicitly delegate an existing task; the host supplies the operation's idempotency key.                                                        |
+| `project_get_task`               | Read task details and authorized execution results.                                                                                             |
+| `project_update_task_plan`       | Revise the task graph with host revision and graph validation.                                                                                  |
+| `project_read_task_result`       | Read an authorized report page pinned to the observed result revision.                                                                          |
+| `project_recover_task_delivery`  | Recollect missing report files or artifacts without rerunning development.                                                                      |
+| `project_control_task_execution` | Stop the selected execution or retry eligible result notifications.                                                                             |
 
 Middleware options are an empty object. Project, conversation, user, organization, execution ID, and Agent identity come from host context; tool arguments and Plugin configuration cannot supply them. Studio can discover tool schemas without an active project, but execution is rejected before any service access. Every invocation rechecks project permissions.
 
@@ -222,3 +226,11 @@ Review cards show report delivery after validating their host associations. Runt
 For a running or queued execution delegated by this exact conversation and thread, repeated reads of the same missing report end the current model turn and rely on durable result delivery. Other tasks, parallel coordination and archived-prompt reads remain available. A new user/result message or a newer task observation invalidates that waiting observation. This does not accept a task, start a review or change task state.
 
 Long-context task rehydration preserves a pending report wake while a fresh observation still identifies the same running invocation. A completed result, a changed invocation or an unavailable observation invalidates that wake; reading an unrelated task does not discard it.
+
+## Runtime diagnostics and execution control
+
+`project_get_task` exposes each execution's reported progress, diagnostic summary, observation/start times and terminal error. A `running` status means the execution remains active; it does not establish productive work. The Assistant judges whether a reported issue warrants waiting, investigation or termination. Failed/cancelled executions may leave working-tree changes, commits or pushed branches. Pending business steps and missing reports are not proof that no work occurred; recovery must inspect existing evidence and the unresolved cause before another dispatch.
+
+`project_control_task_execution` accepts the observed `taskId`, `executionId`, an `action` (`cancel` or `retry-result-delivery`) and a concise `reason` in the tool call. It shares the Project Tasks view's edit authorization, project/owner checks and runtime control boundary. Cancellation targets only that execution and its owned process family. A pending or unknown result must not be described as stopped or replayed; only confirmed control evidence establishes termination. Retrying result delivery reopens eligible blocked/failed notifications to the pinned recipient. It does not replay consumed results, clear stop barriers, relaunch work or recollect report files (`project_recover_task_delivery` handles file recollection). `retry-requested` acknowledges the request, not successful delivery; read `project_get_task` to inspect current execution and delivery evidence. Neither action changes business acceptance or deletes the workspace.
+
+An executor may attach a typed `progress.attention` episode to a nonterminal observation. Durable Runtime delivery then wakes the originating Assistant or Project Agent after its model turn ends, including while it is settling attached work. The Agent reads current evidence and chooses whether to wait, investigate, seek assistance or cancel; no diagnostic text or retry count forces cancellation. An episode is consumed once, independently of the final result. Recovered, stopped, paused, revoked or superseded work cannot silently reopen a caller. Ordinary progress remains observation-only. Group Assistants use the same inbox and existing group message queue. An attention event starts a new turn only after its member’s current model turn ends; it cannot become a steer into unrelated work. The continuation retains the originating human, member, Project and logical task. Final results have their own claim and receipt, including when a group member directly delegates an external CLI.

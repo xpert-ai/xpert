@@ -1,6 +1,7 @@
 import { CheckStorageQuotaCommand, RequestStorageUsageRefreshCommand } from '@xpert-ai/server-core'
 import * as layout from '../../../shared/volume/volume-layout'
 import * as trees from './storage-tree'
+import * as quotaPolicy from '../../../shared/volume/storage-quota-policy'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     CheckStorageQuotaHandler,
@@ -36,6 +37,8 @@ function fixture() {
     }
 }
 describe('snapshot storage admission', () => {
+    beforeEach(() => jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true))
+    afterEach(() => jest.restoreAllMocks())
     it('allows concurrent growth above the remaining estimate without reservations or scans', async () => {
         const f = fixture()
         const command = new CheckStorageQuotaCommand({ kind: 'write', scope: owner, growthBytes: 50 })
@@ -157,6 +160,65 @@ describe('snapshot storage admission', () => {
         )
         expect(f.usage.requestRefresh).toHaveBeenCalledWith(f.account)
         expect(f.usage.refresh).not.toHaveBeenCalled()
+    })
+})
+describe('storage observation admission', () => {
+    beforeEach(() => jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(false))
+    afterEach(() => jest.restoreAllMocks())
+    it('allows over-quota concurrent writes and runs without scanning the workspace', async () => {
+        const f = fixture()
+        f.snapshot.externalBytes = 1000
+        await expect(
+            Promise.all(
+                ['write', 'run', 'write'].map((kind: 'write' | 'run') =>
+                    f.handler.execute(new CheckStorageQuotaCommand({ kind, scope: owner, growthBytes: 50 }))
+                )
+            )
+        ).resolves.toEqual([null, null, null])
+        expect(f.usage.refresh).not.toHaveBeenCalled()
+    })
+    it.each([null, { externalBytes: 1000, databaseBytes: 0, measuredAt: new Date(0) }])(
+        'requests collection without blocking on missing or stale measurements',
+        async (snapshot) => {
+            const f = fixture()
+            f.usage.snapshot.mockResolvedValue(snapshot)
+            await expect(
+                f.handler.execute(new CheckStorageQuotaCommand({ kind: 'write', scope: owner }))
+            ).resolves.toBeNull()
+            expect(f.usage.requestRefresh).toHaveBeenCalledWith(f.account)
+            expect(f.usage.refresh).not.toHaveBeenCalled()
+        }
+    )
+    it('fails open for observation errors but preserves scope validation and temporary limits', async () => {
+        const f = fixture()
+        f.usage.snapshot.mockRejectedValue(new Error('collector unavailable'))
+        await expect(
+            f.handler.execute(new CheckStorageQuotaCommand({ kind: 'write', scope: owner }))
+        ).resolves.toBeNull()
+        await expect(
+            f.handler.execute(new CheckStorageQuotaCommand({ kind: 'temporary', scope: owner, bytes: 17 }))
+        ).rejects.toMatchObject({ status: 413 })
+        f.accounts.resolve.mockRejectedValue(new Error('unauthorized scope'))
+        await expect(f.handler.execute(new CheckStorageQuotaCommand({ kind: 'write', scope: owner }))).rejects.toThrow(
+            'unauthorized scope'
+        )
+    })
+    it('keeps root validation and a finite temporary cap for legacy shell execution', async () => {
+        const f = fixture()
+        jest.spyOn(layout, 'usesFlattenedSandboxVolumeLayout').mockReturnValue(false)
+        const measure = jest.spyOn(trees, 'measureStorageTrees')
+        const command = new CheckStorageQuotaCommand({
+            kind: 'sandbox',
+            scope: { ...owner, kind: 'user' },
+            root: '/authorized-root'
+        })
+        await expect(f.handler.execute(command)).resolves.toEqual({
+            maxWorkspaceBytes: Number.MAX_SAFE_INTEGER,
+            maxTemporaryBytes: 16
+        })
+        expect(measure).not.toHaveBeenCalled()
+        f.usage.registerRoot.mockRejectedValue(new Error('foreign root'))
+        await expect(f.handler.execute(command)).rejects.toThrow('foreign root')
     })
 })
 describe('storage ownership resolution', () => {

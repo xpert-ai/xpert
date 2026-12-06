@@ -19,7 +19,9 @@
         "SkillReviewers": "技能审核人",
         "InheritReviewers": "继承技能审核人",
         "ReviewerScope": "修改技能审核人名单，影响该技能所有尚未处理的相关请求。",
-        "ReviewerRequired": "指定账号已不在技能审核人名单中。"
+        "ReviewerRequired": "指定账号已不在技能审核人名单中。",
+        "ApprovalUnavailable": "账号当前不符合此节点的审批候选规则。",
+        "ApproversUnavailable": "当前审批规则下没有可用的人工候选人。"
     },
     "Widgets": {
         "DuplicateTool": "小部件工具名称不能重复。",
@@ -70,7 +72,8 @@
     },
     "RuntimeReply": {
         "Completed": "受托运行时已结束。进程结束不代表业务验收通过；请读取执行报告和成果导出诊断，再决定继续实现、独立验收或收尾。仅在成果文件已存在时重新收集；文件缺失时应继续原任务完成工作。Invocation：{{invocationId}}。",
-        "ProjectTask": " 项目任务：{{taskId}}。执行尝试：{{attemptId}}。"
+        "ProjectTask": " 项目任务：{{taskId}}。执行尝试：{{attemptId}}。",
+        "Attention": "委派执行报告了待判断的异常，当前仍在运行：{{invocationId}}。请通过已授权的任务工具读取最新进度、原始错误和已有成果，再判断等待、排障、请求协助或停止此执行。本通知不表示任务失败，也不授权重做。同一段异常的重复观察不会再次唤醒；最终结果将另行回传。若决定停止，请说明原因并核实控制证据后再确认已终止。"
     },
     "BosiStartConversation": "你好，Bosi！",
     "ToolImage": {
@@ -139,6 +142,11 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "AssistantArchiveInvalid": "专家归档请求无效。",
+        "AssistantRestoreLatestOnly": "请恢复专家的最新定义，不能直接恢复历史版本。",
+        "AssistantRestoreInvalid": "专家恢复请求无效。",
+        "AssistantRestoreFailed": "专家仍保持归档。恢复失败：{{reason}}",
+        "AssistantArchived": "此专家已归档，不能发起新的执行。",
         "SkillViewScope": "当前技能视图不支持此操作。",
         "SkillViewActionUnsupported": "不支持此技能操作。",
         "SkillEngineeringRuntimeUnavailable": "技能工程运行时能力不可用，请检查平台与插件配置。",
@@ -231,6 +239,7 @@
         "ImmutableContentDigestMismatch": "不可变内容摘要校验失败。",
         "OrganizationAutomationUnavailableUser": "不可用用户",
         "OrganizationAutomationAccessDenied": "组织自动化授权不可用或已撤销。",
+        "EmbeddingDimensionsIncompatible": "所选连接返回的向量维度与现有索引不同。请保持原有维度后再切换连接。",
         "EmbeddingRebuildRecoveryInvalid": "重建恢复请求不能包含任务或范围覆盖参数。",
         "EmbeddingRebuildReceiptUnavailable": "无法确认此重建任务已结束，请检查任务队列。",
         "ExecutionIdentityUnavailable": "执行身份在当前范围内已不可用。",
@@ -469,6 +478,7 @@
         "ProjectPipelineStartRecovery": "请先检查流水线状态和具体原因，再决定是否重试。同一次启动请保持 bindingId、context 和已有 requestId 不变；新的 requestId 表示另一次运行。",
         "ProjectPipelineNotFound": "未找到项目流水线。",
         "ProjectPipelineConfigurationInvalid": "项目流水线配置无效。",
+        "ProjectPipelineSnapshotInvalid": "流水线运行 {{runId}} 的配置快照不符合当前契约，无法读取执行器信息。请按当前配置创建新运行。",
         "ProjectPipelineProjectTypeMismatch": "此流水线模板不适用于当前项目类型。",
         "ProjectPipelineAnalyticsWindowInvalid": "请选择有效的统计时间范围，最长 93 天。",
         "ProjectPipelinePortfolioInputInvalid": "请选择 1–50 个不同的项目，以及不超过 93 天的有效时间范围",
@@ -476,6 +486,7 @@
         "ProjectTaskNotFound": "找不到项目任务。",
         "ProjectTaskRevisionConflict": "任务已变化，请重新加载后编辑。",
         "ProjectTaskProviderCommandRequired": "此任务由业务插件管理，请通过对应 Assistant 或业务工具修改。",
+        "ChatMessageParentInvalid": "父消息必须属于当前会话，且不能形成循环关系。",
         "ProjectTaskParentInvalid": "parentTaskId 必须指向本项目中尚未完成或取消的普通汇总任务。请先创建汇总任务，再使用返回的 ID 创建子任务；流水线阶段任务不能作为父任务。",
         "ProjectTaskExecutionUnavailable": "对应执行对话不可用，或不属于当前项目。",
         "ProjectTaskRemovedFromPlan": "此任务已从当前业务计划中移除。",
@@ -1542,10 +1553,17 @@
         "application_concurrency_limit": "同时运行的任务已达上限，请等待当前任务完成后重试。",
         "ApplicationProfileInvalid": "请仅修改姓名。",
         "ApplicationPasswordInvalid": "请输入当前密码以及至少 8 个字符的新密码。",
+        "FileUnderstandingMutationBusy": "此文件正在解析、重建索引或删除，请等待当前操作完成后重试。",
+        "FileUnderstandingMutationUnavailable": "文件索引操作的独占连接已失效，请重试。",
+        "file_understanding_embedding_unavailable": "深度文件理解需要已启用的向量模型，请配置默认 Embedding 模型。",
+        "file_embedding_provider_credentials": "向量模型服务商拒绝认证或访问，请核对 API 密钥与模型权限。",
+        "file_embedding_provider_rate_limit": "向量模型服务商触发限流，请等待限流恢复后重试。",
+        "file_embedding_provider_unavailable": "已配置的向量模型服务未能完成请求，请检查服务商连接和运行状态。",
         "ApplicationRuntimeFailed": "任务未能完成，请重试或联系平台支持。",
         "MembershipStorageInvalid": "存储容量必须为正整数且不能超过安全整数范围。",
         "application_storage_limit": "存储空间已满。请在账号用量页查看容量，联系管理员调整额度，或删除不再需要的文件后重试。",
         "application_storage_scope_invalid": "暂时无法确认文件存储范围，请稍后重试。",
+        "application_skill_sync_conflict": "工作区文件在同步期间持续变化，项目技能同步未完成。请在文件写入结束后重试。",
         "application_temporary_storage_limit": "本操作所需的临时空间超过账号上限，请联系运营人员。",
         "Notification_busy": "通知连接过多，请稍后重试。",
         "Notification_invalid": "通知请求无效。",
@@ -1693,7 +1711,10 @@
         "skill_management_human_required": "技能管理需要已登录且处于启用状态的人工账号。",
         "skill_delivery_phase_mismatch": "此 Assistant 任务不能执行该操作或修改其他反馈。",
         "skill_delivery_work_inactive": "此技能交付轮次已失效。",
-        "project_delivery_work_inactive": "此交付任务已失效，或与当前调用不匹配。"
+        "project_delivery_work_inactive": "此交付任务已失效，或与当前调用不匹配。",
+        "ComputerRuntimeToolMismatch": "未找到兼容的 Computer CLI。当前配置：{{configured}}；执行器支持：{{supported}}。请先对齐 CLI 版本与执行器兼容范围再重试，尚未启动任务。",
+        "ComputerRuntimeToolAmbiguous": "多个 Computer CLI 同时匹配此执行器。请先配置唯一兼容工具再重试，尚未启动任务。",
+        "ComputerRuntimeToolUnavailable": "编码工具未安装或与配置版本不符，尚未启动任务。"
     },
     "Mcp": {
         "Test": {
@@ -1859,7 +1880,8 @@
     "GroupTaskResult": {
         "succeeded": "任务「{{title}}」执行成功，等待验收。",
         "failed": "任务「{{title}}」执行失败。",
-        "cancelled": "任务「{{title}}」已取消。"
+        "cancelled": "任务「{{title}}」已取消。",
+        "attention": "任务「{{title}}」报告执行异常，需要核实后决定如何处理。"
     },
     "TemplateRequirement": {
         "ready": "已就绪",
@@ -1909,5 +1931,13 @@
         "NoBaseline": "无基线（首次发布）",
         "Passed": "通过",
         "Failed": "失败"
+    },
+    "ProjectTree": {
+        "Execution": "执行记录",
+        "Attempt": "第 {{attempt}} 次尝试",
+        "Pending": "待处理",
+        "tasks": "关联任务",
+        "executions": "执行记录",
+        "outputs": "产物"
     }
 }

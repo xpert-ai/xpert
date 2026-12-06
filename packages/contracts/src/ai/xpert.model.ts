@@ -169,7 +169,7 @@ export type TXpert = {
   workspaceDataScope?: XpertWorkspaceDataScope
 
   /**
-   * Is active
+   * Availability for new executions. Explicit false disables runtime access without deleting definitions or history.
    */
   active?: boolean
   /**

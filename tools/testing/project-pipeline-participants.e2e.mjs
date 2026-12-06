@@ -23,6 +23,69 @@ const renderers = await import(
 )
 execFileSync(process.execPath, [resolve(config.component.root, 'build.mjs'), '--check'], { cwd: root, stdio: 'pipe' })
 const reviewer = '11111111-1111-4111-8111-111111111111'
+
+async function verifyCanvasZoom(frame, page, scenario, graph) {
+  const zh = scenario.locale.startsWith('zh')
+  const reset = frame.getByRole('button', { name: zh ? '恢复 100%' : 'Reset to 100%', exact: true })
+  const heading = frame.locator('[data-scroll-pan-ignore][aria-label]').filter({
+    has: frame.getByText('Skill Engineering', { exact: true })
+  })
+  const title = graph.nodes.find((node) => node.projection.nodeKey === 'analysis').projection.title
+  const node = frame.getByRole('button').filter({ has: frame.locator(`span[title="${title}"]`) })
+  const measure = async () => {
+    const geometry = await heading.evaluate((element) => {
+      const column = element.parentElement
+      const name = [...element.querySelectorAll('span')].find((item) => item.textContent === 'Skill Engineering')
+      const box = (item) => {
+        const { width, height, y } = item.getBoundingClientRect()
+        return { width, height, y }
+      }
+      return {
+        column: box(column),
+        title: box(element.querySelector('button')),
+        name: box(name),
+        avatar: box(name.previousElementSibling)
+      }
+    })
+    return { ...geometry, node: await node.boundingBox() }
+  }
+  await reset.click()
+  await expect(reset).toHaveText('100%')
+  const original = await measure()
+  for (const percent of [50, 20, 150]) {
+    await reset.click()
+    const control = frame.getByRole('button', {
+      name: percent < 100 ? (zh ? '缩小' : 'Zoom out') : zh ? '放大' : 'Zoom in',
+      exact: true
+    })
+    for (let count = 0; count < Math.abs(percent - 100) / 10; count++) await control.click()
+    await expect(reset).toHaveText(`${percent}%`)
+    const scaled = await measure()
+    for (const key of ['column', 'title', 'name', 'avatar', 'node']) {
+      for (const dimension of ['width', 'height']) {
+        assert.ok(
+          Math.abs(scaled[key][dimension] - (original[key][dimension] * percent) / 100) < 2,
+          `${scenario.name}: ${key} ${dimension} must follow ${percent}% canvas zoom`
+        )
+      }
+    }
+    assert.ok(
+      Math.abs(scaled.node.y - scaled.column.y - ((original.node.y - original.column.y) * percent) / 100) < 2,
+      'lane heading and node must retain their relative vertical alignment'
+    )
+    if (percent === 20) await page.screenshot({ path: resolve(output, `${scenario.name}-zoom-20.png`) })
+  }
+  await frame.getByRole('button', { name: zh ? '适应全图' : 'Fit to view', exact: true }).click()
+  const viewport = frame.locator('div.overflow-auto.overscroll-contain').filter({ has: heading })
+  await expect
+    .poll(() =>
+      viewport.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1
+      )
+    )
+    .toBe(true)
+}
+
 for (const scenario of [
   { name: 'zh-light', locale: 'zh-Hans', mode: 'light', width: 1280 },
   { name: 'en-dark', locale: 'en-US', mode: 'dark', width: 1280 },
@@ -154,9 +217,9 @@ for (const scenario of [
       ]) {
         const badge = frame.getByText(type, { exact: true }).first()
         await expect(badge).toBeVisible()
-        assert.equal(await badge.evaluate((el) => el.classList.contains('sr-only')), false)
+        assert.equal(await badge.evaluate((el) => el.classList.contains('sr-only')), true)
       }
-      await frame.getByRole('button', { name: zh ? '适应全图' : 'Fit to view', exact: true }).click()
+      await verifyCanvasZoom(frame, page, scenario, graph)
       await page.screenshot({ path: resolve(output, `${scenario.name}-lanes.png`) })
       await frame.getByRole('button', { name: zh ? '执行分工' : 'Responsibilities', exact: true }).click()
       const dialog = frame.getByRole('dialog')

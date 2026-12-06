@@ -57,7 +57,12 @@ export class GroupResourceToolsService {
             throw groupDenied()
         const actor = { ...scope, userId: source.createdById }
         const communication = parseGroupCommunication(source.groupCommunication)
-        if (!communication.recipientIds.includes(member.id) || communication.projectTask || communication.runtimeResult)
+        if (
+            !communication.recipientIds.includes(member.id) ||
+            communication.projectTask ||
+            communication.runtimeResult ||
+            communication.runtimeEvent
+        )
             throw groupDenied()
         await this.access.withRootUser(group, actor.userId, () => this.access.assistant(member.subjectId))
         return { actor, group, current, source, communication }

@@ -80,9 +80,15 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
                     Array.isArray(options?.relations) ? options.relations : undefined
                 )
             )
+            if (assistant.active === false) throw new ForbiddenException(t('server-ai:Error.AssistantArchived'))
             return Object.assign(new Xpert(), assistant)
         }
-        return super.findOneForRuntime(id, options)
+        const assistant = await super.findOneForRuntime(
+            typeof id === 'object' ? runtimeReadOptions(id) : id,
+            runtimeReadOptions(options)
+        )
+        if (assistant.active === false) throw new ForbiddenException(t('server-ai:Error.AssistantArchived'))
+        return assistant
     }
 
     /**
@@ -691,7 +697,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             relations: uniq((relations ?? []).concat(['user', 'createdBy', 'organization', 'workspace']))
         })
 
-        if (!xpert?.app?.enabled || !xpert.app.public) {
+        if (!xpert?.app?.enabled || !xpert.app.public || xpert.active === false) {
             throw new NotFoundException(`Not found public xpert '${identifier}'`)
         }
 
@@ -706,5 +712,14 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
 
     async getSandboxProviders() {
         return this.sandboxService.listProviders()
+    }
+}
+
+// Runtime callers cannot omit the availability check by requesting only selected fields.
+function runtimeReadOptions(options: FindOneOptions<Xpert> = {}): FindOneOptions<Xpert> {
+    if (!options.select) return options
+    return {
+        ...options,
+        select: Array.isArray(options.select) ? [...options.select, 'active'] : { ...options.select, active: true }
     }
 }

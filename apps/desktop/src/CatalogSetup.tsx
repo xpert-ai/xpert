@@ -447,7 +447,7 @@ export function CatalogSetup({
                     <p>
                       {creation
                         ? t(
-                            'Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Edit profile.'
+                            'Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.'
                           )
                         : t(
                             'This initializes the template resources in your chosen workspace and creates and publishes a chat assistant.'

@@ -38,6 +38,9 @@ const schema = new EntitySchema<ChatMessage>({
     columns: {
         id: { type: 'uuid', primary: true },
         parentId: { type: 'uuid', nullable: true },
+        tenantId: { type: 'uuid', default: scope.tenantId },
+        organizationId: { type: 'uuid', nullable: true, default: scope.organizationId },
+        messageEnvelope: { type: 'jsonb', nullable: true },
         conversationId: { type: 'uuid' },
         role: { type: 'varchar' },
         content: { type: 'json', nullable: true },
@@ -239,6 +242,18 @@ integration('referenced history through Middleware, ToolNode, TypeORM and Postgr
         root.followUpStatus = 'consumed'
         await repo.save(root)
         expect(await reader.references(scope, undefined)).toEqual([reference])
+    })
+
+    it('inherits references and continues cursors without closure-table ancestry', async () => {
+        await database.query('DELETE FROM chat_message_closure WHERE id_ancestor <> id_descendant')
+        expect(await reader.references(scope, undefined)).toEqual([reference])
+        const first = await reader.read(scope, undefined, readThreadSchema.parse({ threadId: id(201) }))
+        const second = await reader.read(
+            scope,
+            undefined,
+            readThreadSchema.parse({ threadId: id(201), cursor: first.page.nextCursor })
+        )
+        expect(second.turns.flatMap((turn) => turn.messages.map((m) => m.id))).toEqual([id(1), id(2)])
     })
 
     it('traverses a deleted cursor parent without exposing its content and rechecks revoked access', async () => {

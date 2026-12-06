@@ -13,6 +13,7 @@ import { reconcilePlatformApps } from './platform-delivery-state'
 import { assertPlatformResourceUpdate, platformConfigurationForUpgrade } from './platform-resource-update'
 import { platformFailure } from './platform-error'
 import { randomUUID } from 'node:crypto'
+import { PlatformEmbeddingMigrationService } from './platform-embedding-migration.service'
 
 @Injectable()
 export class PlatformUpdateService {
@@ -20,7 +21,8 @@ export class PlatformUpdateService {
         private readonly database: DataSource,
         private readonly locks: ApplicationInitializationLocks,
         private readonly platform: AppPlatformService,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        private readonly embeddings: PlatformEmbeddingMigrationService
     ) {}
 
     private async operator() {
@@ -51,6 +53,28 @@ export class PlatformUpdateService {
         return { items, total }
     }
 
+    async migrateEmbedding(deliveryId: string, expectedDigest: string) {
+        const { tenantId } = await this.operator()
+        const config = getConfig().appPlatform
+        if (!config) throw platformFailure('app_platform_not_configured')
+        return this.locks.run(`platform:${deliveryId}`, async () => {
+            const row = await this.database.getRepository(AppPlatformDelivery).findOneBy({
+                id: deliveryId,
+                tenantId,
+                platformKey: config.definition.key
+            })
+            if (!row || row.configurationDigest !== expectedDigest || row.apps.some((app) => app.updateOperationId))
+                throw platformFailure('application_update_conflict', 409)
+            for (const app of config.definition.apps) {
+                const old = row.configuration.definition.apps.find((item) => item.key === app.key)
+                if (old && JSON.stringify(old.appRef) !== JSON.stringify(app.appRef))
+                    throw platformFailure('application_update_conflict', 409)
+            }
+            assertPlatformResourceUpdate(row.configuration, config, true)
+            return this.embeddings.migrate(row, config, true)
+        })
+    }
+
     /** Operators explicitly adopt the deployed definition. The browser cannot supply a definition or file path. */
     async adopt(deliveryId: string, expectedDigest: string) {
         const { tenantId, actor } = await this.operator()
@@ -72,7 +96,9 @@ export class PlatformUpdateService {
                 if (previous && JSON.stringify(previous.appRef) !== JSON.stringify(app.appRef))
                     throw platformFailure('application_update_conflict', 409)
             }
-            assertPlatformResourceUpdate(row.configuration, config)
+            assertPlatformResourceUpdate(row.configuration, config, true)
+            if (!(await this.embeddings.migrate(row, config, false)).ready)
+                throw platformFailure('application_resource_migration_required', 409)
             if (
                 row.configuration.definition.entitlements.defaultPlanRef !==
                 config.definition.entitlements.defaultPlanRef

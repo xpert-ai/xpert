@@ -133,6 +133,7 @@ function fixture(options: FixtureOptions = {}) {
         })
     }
     const messageRepository = {
+        query: async () => [a2, h1, h2, a1],
         findOne: jest.fn(
             async ({ where }: { where: { id: string } }) =>
                 [h1, a1, h2, a2].find((message) => message.id === where.id) ?? null
@@ -163,8 +164,7 @@ function fixture(options: FixtureOptions = {}) {
                   ? conversationRepository
                   : entity === ChatMessage
                     ? messageRepository
-                    : threadRepository,
-        getTreeRepository: () => ({ findAncestors: async () => [a2, h1, h2, a1] })
+                    : threadRepository
     } as unknown as EntityManager
     const transaction = jest.fn(async (run: (manager: EntityManager) => Promise<ChatConversation>) => {
         options.beforeTransaction?.()

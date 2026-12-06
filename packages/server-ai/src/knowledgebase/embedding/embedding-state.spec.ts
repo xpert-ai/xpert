@@ -123,7 +123,7 @@ describe('embedding-state', () => {
             })
         })
 
-        it('stages a pending embedding model when active collection already exists and fingerprint changes', () => {
+        it('stages a pending embedding model when the model name changes', () => {
             const result = resolveEmbeddingModelUpdateState(
                 {
                     status: KnowledgebaseStatusEnum.READY,
@@ -234,6 +234,98 @@ describe('embedding-state', () => {
                 })
             }
         )
+
+        it('reuses the index when a provider change alters the fingerprint but not the model name', () => {
+            const selectedModel = { ...activeModel, copilotId: 'different-provider-connection' }
+            const result = resolveEmbeddingModelUpdateState(
+                {
+                    copilotModel: activeModel,
+                    embeddingCollectionName: 'existing-index',
+                    embeddingModelFingerprint: 'original-provider-fingerprint',
+                    embeddingDimensions: 1024,
+                    embeddingRevision: 3,
+                    pendingCopilotModel: pendingModel,
+                    pendingCopilotModelId: pendingModel.id
+                },
+                {
+                    copilotModel: selectedModel,
+                    collectionName: 'other-provider-index',
+                    fingerprint: 'other-provider-fingerprint',
+                    dimensions: 1024
+                }
+            )
+            expect(result).toMatchObject({
+                status: KnowledgebaseStatusEnum.READY,
+                copilotModel: selectedModel,
+                embeddingCollectionName: 'existing-index',
+                embeddingModelFingerprint: 'original-provider-fingerprint',
+                embeddingDimensions: 1024,
+                embeddingRevision: 3,
+                pendingCopilotModel: null,
+                pendingCopilotModelId: null
+            })
+        })
+
+        it('rejects incompatible dimensions on a same-name connection without scheduling a migration', () => {
+            const current = {
+                copilotModel: activeModel,
+                embeddingCollectionName: 'existing-index',
+                embeddingDimensions: 1024
+            }
+            const target = {
+                copilotModel: { ...activeModel, copilotId: 'different-connection' },
+                collectionName: 'other-index',
+                fingerprint: 'other-fingerprint',
+                dimensions: 1536
+            }
+            expect(() => resolveEmbeddingModelUpdateState(current, target)).toThrow(BadRequestException)
+            try {
+                resolveEmbeddingModelUpdateState(current, target)
+            } catch (error) {
+                expect(error).toBeInstanceOf(BadRequestException)
+                if (!(error instanceof BadRequestException)) throw error
+                expect(error.getResponse()).toMatchObject({ code: 'embedding_dimensions_incompatible' })
+            }
+            expect(current.copilotModel).toBe(activeModel)
+        })
+
+        it('compares resolved legacy model names rather than provider identity', () => {
+            const result = resolveEmbeddingModelUpdateState(
+                {
+                    copilotModel: { copilot: { copilotModel: activeModel } },
+                    embeddingCollectionName: 'legacy-index',
+                    embeddingDimensions: 1024
+                },
+                {
+                    copilotModel: { ...activeModel, copilotId: 'different-connection' },
+                    collectionName: 'other-index',
+                    fingerprint: 'other-fingerprint',
+                    dimensions: 1024
+                }
+            )
+            expect(result.status).toBe(KnowledgebaseStatusEnum.READY)
+            expect(result.embeddingCollectionName).toBe('legacy-index')
+        })
+
+        it.each([
+            ['embedding-a', KnowledgebaseStatusEnum.READY],
+            ['embedding-b', KnowledgebaseStatusEnum.REBUILD_REQUIRED]
+        ])('preserves the legacy collection when selecting %s before index metadata exists', (model, status) => {
+            const result = resolveEmbeddingModelUpdateState(
+                { id: 'legacy-library', copilotModel: activeModel },
+                {
+                    copilotModel: { model, copilotId: 'new-connection' },
+                    collectionName: 'new-index',
+                    fingerprint: 'new-fingerprint',
+                    dimensions: 1024
+                }
+            )
+            expect(result.status).toBe(status)
+            expect(result.embeddingCollectionName).toBe('legacy-library')
+            expect(result.pendingEmbeddingCollectionName).toBe(
+                status === KnowledgebaseStatusEnum.READY ? null : 'new-index'
+            )
+        })
 
         it('rejects embedding model changes while rebuild is running', () => {
             expect(() =>

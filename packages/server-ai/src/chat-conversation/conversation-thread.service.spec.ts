@@ -103,9 +103,7 @@ describe('ChatConversationThreadService', () => {
             messageRepository: {
                 findOne: jest.fn().mockResolvedValue(answer),
                 find,
-                manager: {
-                    getTreeRepository: () => ({ findAncestors: async () => [internal, answer] })
-                } as unknown as Repository<ChatMessage>['manager']
+                query: jest.fn().mockResolvedValue([internal, answer])
             }
         })
         jest.spyOn(service, 'requireByThreadId').mockResolvedValue(
@@ -246,16 +244,12 @@ describe('ChatConversationThreadService', () => {
 
     it('loads only the root-to-head ancestor path for a derived thread', async () => {
         const find = jest.fn().mockResolvedValue([{ id: 'message-3', parentId: 'message-1' }, { id: 'message-1' }])
-        const getTreeRepository = jest.fn().mockReturnValue({
-            findAncestors: jest
-                .fn()
-                .mockResolvedValue([{ id: 'message-1' }, { id: 'message-3', parentId: 'message-1' }])
-        })
+        const query = jest.fn().mockResolvedValue([{ id: 'message-1' }, { id: 'message-3', parentId: 'message-1' }])
         const service = createService({
             messageRepository: {
                 findOne: jest.fn().mockResolvedValue({ id: 'message-3' }),
                 find,
-                manager: { getTreeRepository } as unknown as Repository<ChatMessage>['manager']
+                query
             } as Partial<Repository<ChatMessage>>
         })
         jest.spyOn(service, 'requireByThreadId').mockResolvedValue({
@@ -287,11 +281,9 @@ describe('ChatConversationThreadService', () => {
                 messageRepository: {
                     findOne: jest.fn().mockResolvedValue({ id: 'message-3' }),
                     find,
-                    manager: {
-                        getTreeRepository: () => ({
-                            findAncestors: async () => [{ id: 'message-1' }, { id: 'message-3', parentId: 'message-1' }]
-                        })
-                    } as unknown as Repository<ChatMessage>['manager']
+                    query: jest
+                        .fn()
+                        .mockResolvedValue([{ id: 'message-1' }, { id: 'message-3', parentId: 'message-1' }])
                 } as Partial<Repository<ChatMessage>>
             })
             jest.spyOn(service, 'requireByThreadId').mockResolvedValue({

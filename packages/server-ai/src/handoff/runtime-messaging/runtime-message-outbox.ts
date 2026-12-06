@@ -35,6 +35,12 @@ export function runtimeObservationEvent(invocation: AgentInvocation): AgentRunti
             kind: 'input_request',
             interactionId: invocation.interaction.id
         })
+    if (invocation.status === 'running' && !invocation.control && invocation.progress?.attention)
+        return agentRuntimeEventSchema.parse({
+            ...reference,
+            kind: 'attention',
+            attention: invocation.progress.attention
+        })
     return undefined
 }
 

@@ -51,6 +51,7 @@ const envelope = z.object({
   locale: z.string().optional(),
   manifest: z.object({ key: z.string() }).optional(),
   initialQuery: initialQuerySchema.optional(),
+  viewState: z.unknown().optional(),
   debug: z.object({ enabled: z.boolean(), production: z.boolean().optional() }).optional(),
   theme: z
     .object({
@@ -69,6 +70,8 @@ export interface RemoteComponentInit {
   viewKey?: string
   /** Query defaults for a new view context; appearance changes must preserve view-owned query state. */
   initialQuery?: XpertViewQuery
+  /** Host-persisted presentation state, requiring validation by the receiving View. */
+  viewState?: unknown
   /** Host-provided diagnostic settings; these do not grant additional capabilities. */
   debug?: { enabled: boolean; production?: boolean }
   /** Presentation preferences independent of query state and access authority. */
@@ -108,6 +111,7 @@ function invalidate(message: string) {
 export function connect(init: (context: RemoteComponentInit, changed: boolean) => void, contextChanged: () => void) {
   disconnect?.()
   let initializedScope: Scope | undefined
+  let lastQuery: string | undefined
   const receive = (event: MessageEvent<unknown>) => {
     if (event.source !== window.parent) return
     const parsed = envelope.safeParse(event.data)
@@ -122,13 +126,17 @@ export function connect(init: (context: RemoteComponentInit, changed: boolean) =
       }
       // Host context events advance scope before the next init; appearance updates retain that scope.
       const changed = initializedScope !== scope
+      const queryKey = JSON.stringify(message.initialQuery)
+      const queryChanged = message.initialQuery !== undefined && queryKey !== lastQuery
+      if (changed || message.initialQuery !== undefined) lastQuery = queryKey
       initializedScope = scope
       init(
         {
           locale: message.locale ?? 'en-US',
           theme: message.theme,
           ...(message.manifest ? { viewKey: message.manifest.key } : {}),
-          ...(changed && message.initialQuery ? { initialQuery: message.initialQuery } : {}),
+          ...((changed || queryChanged) && message.initialQuery ? { initialQuery: message.initialQuery } : {}),
+          ...(changed && message.viewState !== undefined ? { viewState: message.viewState } : {}),
           ...(message.debug ? { debug: { enabled: message.debug.enabled, production: message.debug.production } } : {})
         },
         changed
@@ -196,4 +204,20 @@ export function scopedRequest(): typeof request {
   const captured = scope
   return (type, body) =>
     captured && captured === scope ? request(type, body) : Promise.reject(new Error('View context changed'))
+}
+
+/** Save bounded presentation state in the host-owned View state store. */
+export function saveViewState(state: object): void {
+  if (!scope) return
+  window.parent.postMessage(
+    {
+      channel,
+      protocolVersion: 1,
+      type: 'saveViewState',
+      instanceId: scope.instanceId,
+      scopeRevision: scope.revision,
+      state
+    },
+    '*'
+  )
 }

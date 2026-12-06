@@ -47,6 +47,34 @@ describe('Knowledgebase access', () => {
         expect(() => service.getSafeReadRelations(['copilotModel.copilot.modelProvider'])).toThrow(ForbiddenException)
     })
 
+    it('saves settings only after domain authorization without requiring a second workspace grant', async () => {
+        const repository = { findOne: jest.fn(), delete: jest.fn(), save: jest.fn(async (value) => value) }
+        const workspaceAccessService = { assertCan: jest.fn().mockRejectedValue(new ForbiddenException()) }
+        const service = createService({
+            repository,
+            workspaceAccessService,
+            commandBus: { execute: jest.fn() },
+            xpertService: { updateXpert: jest.fn() }
+        })
+        const kb = Object.assign(new Knowledgebase(), {
+            id: 'kb-1',
+            tenantId: 'tenant-1',
+            organizationId: 'org-1',
+            workspaceId: 'private-authoring',
+            name: 'Old',
+            status: 'ready'
+        })
+        const authorize = jest.spyOn(service, 'assertKnowledgebaseWriteAccess').mockResolvedValue(kb)
+        await runInRequestContext(() => service.updateKnowledgebase('kb-1', { name: 'New' }))
+        expect(repository.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'kb-1', name: 'New' }))
+        expect(workspaceAccessService.assertCan).not.toHaveBeenCalled()
+        authorize.mockRejectedValue(new ForbiddenException())
+        await expect(
+            runInRequestContext(() => service.updateKnowledgebase('kb-1', { name: 'Denied' }))
+        ).rejects.toBeInstanceOf(ForbiddenException)
+        expect(repository.save).toHaveBeenCalledTimes(1)
+    })
+
     it('requires write access before pipeline and embedding mutations', async () => {
         const service = createService({
             repository: { findOne: jest.fn(), delete: jest.fn() },

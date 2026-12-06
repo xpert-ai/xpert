@@ -25,6 +25,12 @@ export interface CliModelConfigurationInput {
   /** Host-resolved CLI approval policy; omitted preserves the profile's default behavior. */
   permissionMode?: CliPermissionMode
 }
+
+/** Protocol identity for native CLI authorization with bounded user interactions. */
+export type CliLoginProtocol =
+  /** Codex-managed account protocol; only explicitly supported versions may select it. */
+  'codex-app-server'
+
 /** Installed trusted code; neither an executable path nor a model permission comes from this adapter. */
 export interface CliModelProfile {
   id: string
@@ -36,17 +42,25 @@ export interface CliModelProfile {
   permissionModes?: readonly CliPermissionMode[]
   /** Native authentication stays in the owner Computer; the host never receives credentials. */
   native?: {
+    /** Supported SemVer versions or ranges; prereleases require explicit admission. */
     versions: readonly string[]
     homeDirectory: string
     statusArguments: readonly string[]
     loginArguments: readonly string[]
+    /** Structured authentication protocol supported by the pinned CLI version. */
+    loginProtocol?: CliLoginProtocol
     logoutArguments: readonly string[]
     testArguments: readonly string[]
     configure(input: { home: string; permissionMode: CliPermissionMode }): CliModelConfiguration
   }
-  chatBridge?: { versions: readonly string[]; requiredCapabilities: ModelFeature[] }
+  chatBridge?: {
+    /** Supported SemVer versions or ranges; prereleases require explicit admission. */
+    versions: readonly string[]
+    requiredCapabilities: ModelFeature[]
+  }
   /** Optional host-managed background transport. Arguments are trusted profile code, never model input. */
   background?: {
+    /** Supported SemVer versions or ranges; prereleases require explicit admission. */
     versions: readonly string[]
   } & (
     | { transport: 'opencode' }

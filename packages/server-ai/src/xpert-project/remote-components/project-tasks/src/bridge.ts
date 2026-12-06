@@ -239,7 +239,37 @@ export const graphSchema = z.object({
             startedAt: z.string().nullish(),
             completedAt: z.string().nullish(),
             error: z.string().nullish(),
-            outputSummary: z.string().nullish()
+            outputSummary: z.string().nullish(),
+            delegations: z
+                .array(
+                    z.object({
+                        id: z.string(),
+                        taskId: z.string(),
+                        taskTitle: z.string(),
+                        attempt: z.number(),
+                        status: z.string(),
+                        invocationId: z.string(),
+                        createdAt: z.string().nullish(),
+                        invocationStatus: z
+                            .enum([
+                                'queued',
+                                'running',
+                                'waiting',
+                                'cancelling',
+                                'succeeded',
+                                'failed',
+                                'cancelled',
+                                'unknown'
+                            ])
+                            .nullish(),
+                        runtimeProvider: z.string().optional(),
+                        runtimeToolId: z.string().optional(),
+                        runtimeStartedAt: z.string().nullish(),
+                        runtimeCompletedAt: z.string().nullish(),
+                        error: z.string().nullish()
+                    })
+                )
+                .optional()
         })
     ),
     diagnostics: z.array(z.object({ providerKey: z.string(), message: z.string() }))

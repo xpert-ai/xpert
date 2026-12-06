@@ -384,7 +384,8 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
             this.instances.manager,
             context,
             responsibilityContext,
-            adapter?.kind === 'subject' ? adapter : undefined
+            adapter?.kind === 'subject' ? adapter : undefined,
+            (ref) => this.adapters.resolve('policy', ref, context.actor)
         )
         return {
             projectId: context.projectId,

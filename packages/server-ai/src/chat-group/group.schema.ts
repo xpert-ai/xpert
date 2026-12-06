@@ -114,6 +114,15 @@ export const groupResourceLinkSchema = z.union([
             resource: { kind: 'project-content' as const, id: contentId }
         }))
 ])
+const runtimeEventReference = {
+    inboxId: z.string().uuid(),
+    invocationId: z.string().uuid(),
+    consumerExecutionId: z.string().uuid(),
+    revision: z.number().int().nonnegative(),
+    projectId: z.string().uuid(),
+    projectTaskId: z.string().uuid(),
+    taskExecutionId: z.string().uuid()
+}
 export const groupCommunicationSchema = z
     .object({
         resourceLinks: z.array(groupResourceLinkSchema).max(10).optional(),
@@ -134,6 +143,18 @@ export const groupCommunicationSchema = z
                 taskExecutionId: z.string().uuid()
             })
             .strict()
+            .optional(),
+        runtimeEvent: z
+            .discriminatedUnion('kind', [
+                z
+                    .object({
+                        ...runtimeEventReference,
+                        kind: z.literal('attention'),
+                        attentionId: z.string().min(1).max(128)
+                    })
+                    .strict(),
+                z.object({ ...runtimeEventReference, kind: z.literal('result') }).strict()
+            ])
             .optional(),
         runtimeResult: z
             .object({

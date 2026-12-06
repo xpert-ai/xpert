@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
@@ -11,6 +11,9 @@ import {
   CdkConfirmDeleteComponent,
   DisplayBehaviour,
   injectConfirmUnique,
+  injectConfirm,
+  ZardButtonComponent,
+  ZardSegmentedComponent,
   myRxResource,
   uploadYamlFile,
   XpCommonModule,
@@ -20,7 +23,7 @@ import {
 import { XpertBasicDialogComponent, XpertCardComponent } from 'apps/cloud/src/app/@shared/xpert'
 import { isNil, omitBy } from 'lodash-es'
 import { NGXLogger } from 'ngx-logger'
-import { EMPTY } from 'rxjs'
+import { EMPTY, firstValueFrom } from 'rxjs'
 import { map, skip, switchMap } from 'rxjs/operators'
 import {
   getErrorMessage,
@@ -50,7 +53,9 @@ import { XpertWorkspaceHomeComponent } from '../home/home.component'
     TranslateModule,
     XpDynamicGridDirective,
     XpCommonModule,
-    XpertCardComponent
+    XpertCardComponent,
+    ZardButtonComponent,
+    ZardSegmentedComponent
   ],
   selector: 'xpert-workspace-xperts',
   templateUrl: './xperts.component.html',
@@ -74,6 +79,10 @@ export class XpertWorkspaceXpertsComponent {
   readonly homeComponent = inject(XpertWorkspaceHomeComponent)
   readonly i18n = new XpI18nPipe()
   readonly confirmUnique = injectConfirmUnique()
+  readonly #confirm = injectConfirm()
+  readonly #destroyRef = inject(DestroyRef)
+  readonly showArchived = signal(false)
+  readonly restoringId = signal<string | null>(null)
 
   readonly isMobile = this.appService.isMobile
   readonly lang = this.appService.lang
@@ -108,7 +117,7 @@ export class XpertWorkspaceXpertsComponent {
     }
   })
 
-  readonly xperts = computed(() => {
+  readonly filteredXperts = computed(() => {
     const searchText = this.searchText()?.toLowerCase()
     const tags = this.tags()
     return this.#xperts
@@ -122,6 +131,13 @@ export class XpertWorkspaceXpertsComponent {
           : true
       )
   })
+
+  readonly archivedCount = computed(() => this.filteredXperts()?.filter((item) => item.active === false).length ?? 0)
+  readonly xperts = computed(() =>
+    this.filteredXperts()?.filter((item) => (item.active === false) === this.showArchived())
+  )
+
+  readonly loadError = this.#xperts.error
 
   readonly #loading = signal(false)
 
@@ -137,6 +153,43 @@ export class XpertWorkspaceXpertsComponent {
 
   refresh() {
     this.#xperts.reload()
+  }
+
+  async restoreXpert(xpert: IXpert) {
+    if (
+      !this.canWriteWorkspace() ||
+      this.restoringId() ||
+      xpert.active !== false ||
+      xpert.workspaceId !== this.workspace()?.id
+    )
+      return
+    const workspaceId = this.workspace()?.id
+    this.restoringId.set(xpert.id)
+    try {
+      const confirmed = await firstValueFrom(
+        this.#confirm<boolean>({
+          title: this.#translate.instant('XP.Xpert.ArchiveManagement.Restore'),
+          information: this.#translate.instant('XP.Xpert.ArchiveManagement.ConfirmRestore', {
+            name: xpert.title || xpert.name
+          })
+        }),
+        { defaultValue: false }
+      )
+      if (!confirmed || this.#destroyRef.destroyed || this.workspace()?.id !== workspaceId || !this.canWriteWorkspace())
+        return
+      await firstValueFrom(this.xpertService.restoreArchived(xpert.id))
+      if (this.#destroyRef.destroyed || this.workspace()?.id !== workspaceId) return
+      this.#toastr.success(
+        'XP.Xpert.ArchiveManagement.Restored',
+        { Default: 'Assistant restored' },
+        xpert.title || xpert.name
+      )
+    } catch (error) {
+      if (!this.#destroyRef.destroyed && this.workspace()?.id === workspaceId)
+        this.#toastr.error(getErrorMessage(error))
+    } finally {
+      this.restoringId.set(null)
+    }
   }
 
   newBlank() {

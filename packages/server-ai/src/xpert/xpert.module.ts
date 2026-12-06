@@ -20,6 +20,7 @@ import { TemplateUpgradeService } from './template-lifecycle/template-upgrade.se
 import { TemplateLifecycleController } from './template-lifecycle/template-lifecycle.controller'
 import { AssistantTemplateSetupController } from './template-setup/template-setup.controller'
 import { AssistantTemplateSetupService } from './template-setup/template-setup.service'
+import { AssistantManagementController } from './configuration/assistant-management.controller'
 import { AssistantConfigurationController } from './configuration/assistant-configuration.controller'
 import { AssistantAppearanceController } from './assistant-appearance/assistant-appearance.controller'
 import { AssistantAppearanceService } from './assistant-appearance/assistant-appearance.service'
@@ -148,6 +149,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AssistantTemplateSetupController,
         AssistantTriggerController,
         AssistantConfigurationController,
+        AssistantManagementController,
         AssistantAppearanceController,
         XpertTriggerConnectionController,
         XpertProfileController,

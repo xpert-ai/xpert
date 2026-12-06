@@ -52,6 +52,8 @@ export interface IBillingConfiguration {
 }
 
 export interface IPluginConfig {
+  /** Observe account storage usage without rejecting authorized writes; runtime safety limits remain enforced. */
+  storageQuotaOptions?: { mode: 'observe' | 'enforce' }
   appPlatform?: AppPlatformConfiguration | null
   billing?: IBillingConfiguration
   projectExecutionOptions?: {

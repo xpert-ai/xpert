@@ -13,6 +13,7 @@ export enum ProjectToolEnum {
     DispatchTask = 'project_dispatch_task',
     RecoverDelivery = 'project_recover_task_delivery',
     GetTask = 'project_get_task',
+    ControlExecution = 'project_control_task_execution',
     ReadResult = 'project_read_task_result',
     ListRuntimes = 'project_list_task_runtimes'
 }
@@ -28,6 +29,7 @@ export const PROJECT_TASK_TOOL_TITLES: Record<ProjectToolEnum, I18nObject> = {
     [ProjectToolEnum.RecoverDelivery]: { en_US: 'Recover task delivery', zh_Hans: '恢复任务交付' },
     [ProjectToolEnum.ReadResult]: { en_US: 'Read task result', zh_Hans: '分段读取任务结果' },
     [ProjectToolEnum.GetTask]: { en_US: 'View project task', zh_Hans: '查看项目任务' },
+    [ProjectToolEnum.ControlExecution]: { en_US: 'Control task execution', zh_Hans: '控制任务执行' },
     [ProjectToolEnum.ListRuntimes]: { en_US: 'List task runtimes', zh_Hans: '列出任务执行器' }
 }
 

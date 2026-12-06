@@ -1,4 +1,5 @@
 import * as membership from '../membership/membership-storage'
+import * as quotaPolicy from '../shared/volume/storage-quota-policy'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { assertAppPlatformRunCapacity } from './app-platform-run-capacity'
 import { AppPlatformDelivery } from '../plugin-resource/app-platform/app-platform-delivery.entity'
@@ -24,6 +25,7 @@ function fixture() {
 }
 describe('managed account run admission', () => {
     beforeEach(() => {
+        jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true)
         jest.spyOn(membership, 'organizationMembershipStorageBytes').mockResolvedValue(null)
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('organization')
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
@@ -65,5 +67,17 @@ describe('managed account run admission', () => {
         const f = fixture()
         f.threads.countBy.mockResolvedValue(2)
         await expect(assertAppPlatformRunCapacity(f.manager as never)).rejects.toMatchObject({ status: 429 })
+    })
+    it('ignores storage usage in observe mode while preserving run limits and scope checks', async () => {
+        jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(false)
+        const f = fixture()
+        f.snapshot.externalBytes = 1000
+        f.snapshot.measuredAt = new Date(0)
+        await expect(assertAppPlatformRunCapacity(f.manager as never)).resolves.toBeUndefined()
+        expect(f.manager.query.mock.calls.some(([sql]) => sql.includes('app_platform_storage_usage'))).toBe(false)
+        f.threads.countBy.mockResolvedValue(2)
+        await expect(assertAppPlatformRunCapacity(f.manager as never)).rejects.toMatchObject({ status: 429 })
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(null)
+        await expect(assertAppPlatformRunCapacity(f.manager as never)).rejects.toMatchObject({ status: 403 })
     })
 })

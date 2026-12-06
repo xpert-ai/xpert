@@ -58,6 +58,7 @@ export function TemplateSetupPanel({
       )
     )
   }
+  const hasConfiguration = !!(setup?.onboarding || setup?.connectors.length || setup?.routines.length)
   return (
     <div className="space-y-4">
       {error && (
@@ -166,9 +167,11 @@ export function TemplateSetupPanel({
           ))}
         </section>
       )}
-      <Button type="button" variant="outline" disabled={busy} onClick={() => void reload()}>
-        {t('Refresh')}
-      </Button>
+      {(hasConfiguration || error) && (
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void reload()}>
+          {error ? t('Retry') : t('Refresh configuration')}
+        </Button>
+      )}
       <TemplateLifecyclePanel botId={botId} webUrl={webUrl} />
       <TemplateActivityPanel botId={botId} onOpen={onOpen} />
     </div>

@@ -17,6 +17,7 @@ import { XpertService } from '../../xpert/xpert.service'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
 import { XpertSyncTemplateCommand } from '../../xpert/commands/sync-template.command'
 import { XpertPublishCommand } from '../../xpert/commands/publish.command'
+import { applicationReleaseSchema } from './application-update.schema'
 
 const application: PluginTemplateApplicationSummary = {
     id: 'plugin:app',
@@ -42,6 +43,7 @@ const input = { pluginName: 'plugin', appName: 'app', operationId, resume: false
 describe('App update uses the shared suite release engine', () => {
     let service: ApplicationUpdateService, installation: PluginApplicationInstallation
     let teams: Map<string, IXpert>, events: string[], failPublish: boolean, locked: boolean
+    let losePublishResponse: boolean
     const xperts = { assertCanAuthorById: jest.fn(), getTeam: jest.fn(), saveDraft: jest.fn() }
     const templates = { getTemplateDetail: jest.fn() }
     const repository = { findOneByOrFail: jest.fn(), update: jest.fn() }
@@ -68,6 +70,7 @@ describe('App update uses the shared suite release engine', () => {
         jest.clearAllMocks()
         jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.English)
         failPublish = false
+        losePublishResponse = false
         locked = false
         events = []
         installation = Object.assign(new PluginApplicationInstallation(), {
@@ -132,12 +135,24 @@ describe('App update uses the shared suite release engine', () => {
                 team.draft = { ...structuredClone(graph), team: structuredClone(instance) }
                 return
             }
+            if (command.resumePublished) {
+                expect(command.expectedPublishedVersion).toBe(team.version)
+                events.push(`resume:${team.id}`)
+                return
+            }
             events.push(`publish:${team.id}`)
             if (failPublish && team.id === 'main') throw new Error('publication failed')
             team.copilotModel = team.draft.team.copilotModel
             team.graph = { nodes: team.draft.nodes, connections: team.draft.connections }
+            for (const node of team.graph.nodes) {
+                if (node.type === 'agent' && node.entity.copilotModel)
+                    node.entity.copilotModel = { referencedId: null, ...node.entity.copilotModel }
+            }
+            const primary = team.graph.nodes.find((node) => node.type === 'agent' && node.key === team.agent.key)
+            if (primary?.type === 'agent') team.agent = primary.entity
             team.version = String(Number(team.version) + 1)
             team.draft = null
+            if (losePublishResponse && team.id === 'child') throw new Error('publication response lost')
         })
     })
     afterEach(() => jest.restoreAllMocks())
@@ -147,8 +162,46 @@ describe('App update uses the shared suite release engine', () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
         const model = { copilotId: 'platform', model: 'next-model' }
-        await service.update(application, installation, '2', input, undefined, { primaryModel: model })
+        for (const team of teams.values()) {
+            team.agent.copilotModel = { copilotId: 'previous', model: 'old-primary' }
+            team.graph.nodes.push({
+                key: 'Specialist',
+                type: 'agent',
+                position: { x: 0, y: 0 },
+                entity: {
+                    key: 'Specialist',
+                    leaderKey: team.agent.key,
+                    copilotModel: { copilotId: 'specialized', model: 'vision' }
+                }
+            })
+            team.graph.connections.push({
+                key: team.agent.key + '/Specialist',
+                type: 'agent',
+                from: team.agent.key,
+                to: 'Specialist'
+            })
+        }
+        const vision = { copilotId: 'vision-provider', model: 'visual-model' }
+        await service.update(application, installation, '2', input, undefined, {
+            primaryModel: model,
+            visionModel: vision
+        })
         expect([...teams.values()].every((team) => team.copilotModel.model === 'next-model')).toBe(true)
+        for (const team of teams.values()) {
+            expect(team.graph.nodes.find((node) => node.key === team.agent.key).entity).toMatchObject({
+                copilotModel: model,
+                copilotModelId: null
+            })
+            expect(team.graph.nodes.find((node) => node.key === 'Specialist').entity).toMatchObject({
+                copilotModel: { copilotId: 'specialized', model: 'vision' },
+                options: { fallback: { enabled: true, copilotModel: vision } }
+            })
+            expect(
+                team.graph.nodes
+                    .filter((node) => node.type === 'agent')
+                    .every((node) => node.entity.options.fallback.copilotModel.model === vision.model)
+            ).toBe(true)
+        }
         expect(installation.updateRelease.status).toBe('completed')
     })
 
@@ -253,6 +306,34 @@ describe('App update uses the shared suite release engine', () => {
         expect(resumed.status).toBe('completed')
         expect(events.filter((x) => x === 'sync:child')).toHaveLength(1)
         expect(events.filter((x) => x === 'publish:child')).toHaveLength(1)
+    })
+
+    it('retains the publication comparison hash through persisted-schema parsing and resumes mixed Agent models', async () => {
+        for (const team of teams.values()) {
+            team.agent.copilotModel = { copilotId: 'new', model: 'new' }
+            team.graph.nodes.push({
+                key: 'Existing',
+                type: 'agent',
+                position: { x: 0, y: 0 },
+                entity: {
+                    key: 'Existing',
+                    leaderKey: team.agent.key,
+                    copilotModel: { copilotId: 'existing', model: 'existing', referencedId: null }
+                }
+            })
+        }
+        losePublishResponse = true
+        await expect(service.update(application, installation, '2', input)).rejects.toThrow()
+        const parsed = applicationReleaseSchema.parse(JSON.parse(JSON.stringify(installation.updateRelease)))
+        expect(parsed.receipt.entries.child.publishedGraphHash).toMatch(/^[a-f0-9]{64}$/)
+        installation.updateRelease = parsed
+        losePublishResponse = false
+        const resumed = await service.update(application, installation, '2', { ...input, resume: true })
+        expect(resumed.status).toBe('completed')
+        expect(events.filter((event) => event === 'publish:child')).toHaveLength(1)
+        expect(events.filter((event) => event === 'sync:child')).toHaveLength(1)
+        expect(events).toContain('resume:child')
+        expect(teams.get('child').version).toBe('2')
     })
 
     it('rejects permission loss and cross-scope targets before mutating any Assistant', async () => {

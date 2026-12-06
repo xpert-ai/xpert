@@ -65,3 +65,8 @@ it('restores the clicked round and viewport even when the latest saved state bel
         scrollTop: 95
     })
 })
+
+it('restores an explicit task detail while retaining the requested tab', () => {
+    const taskId = '573944ba-7a42-4f15-944f-fbdbf7310e40'
+    expect(restoreTaskView({}, { taskId, initialTab: 'all' })).toMatchObject({ taskId, initialTab: 'all' })
+})

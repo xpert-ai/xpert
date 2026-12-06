@@ -677,6 +677,9 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     error={error}
                     onSelect={selectBot}
                     notice={notice}
+                    onBotRemoved={async () => {
+                      if (!(await loadBots())) throw new Error(t('Could not load Bots.'))
+                    }}
                     onBotSaved={async (id) => {
                       await loadBots()
                       selectBot(id)

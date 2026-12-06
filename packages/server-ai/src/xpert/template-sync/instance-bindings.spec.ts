@@ -77,6 +77,23 @@ function fixture() {
 }
 
 describe('template instance bindings', () => {
+    it.each([true, false])(
+        'preserves an installed fallback enabled=%s without overwriting new template instructions',
+        (enabled) => {
+            const { installed, incoming, graph, selected } = fixture()
+            const node = graph.nodes[0]
+            if (node.type !== 'agent') throw Error('Expected Agent')
+            node.entity.options = { fallback: { enabled, copilotModel: selected } }
+            preserveTemplateInstanceBindings(incoming, installed, {})
+            expect(incoming.nodes[0].entity).toMatchObject({
+                prompt: 'Updated prompt',
+                options: { fallback: { enabled, copilotModel: selected } }
+            })
+            const updated = incoming.nodes[0]
+            if (updated.type !== 'agent') throw Error('Expected Agent')
+            expect(updated.entity.options).not.toBe(node.entity.options)
+        }
+    )
     it('preserves a published avatar omitted by the template, even after an interrupted refresh, while honoring an explicit clear', () => {
         const { installed, incoming, graph } = fixture()
         const node = graph.nodes[0]

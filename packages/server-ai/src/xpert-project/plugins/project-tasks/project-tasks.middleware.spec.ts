@@ -493,6 +493,12 @@ describe('built-in Project Tasks Plugin', () => {
         const inputs = {
             [ProjectToolEnum.StartPipeline]: {},
             [ProjectToolEnum.ListTasks]: {},
+            [ProjectToolEnum.ControlExecution]: {
+                taskId: randomUUID(),
+                executionId: randomUUID(),
+                action: 'cancel',
+                reason: 'No useful progress'
+            },
             [ProjectToolEnum.RecoverDelivery]: { taskId: randomUUID(), executionId: randomUUID(), expectedRevision: 1 },
             [ProjectToolEnum.CreateTasks]: createInput(),
             [ProjectToolEnum.UpdateTasks]: { tasks: [{ id: randomUUID(), steps: [] }] },

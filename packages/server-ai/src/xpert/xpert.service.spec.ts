@@ -22,6 +22,10 @@ jest.mock('../xpert-workspace', () => ({
             return await this.repository.findOne(id)
         }
 
+        async findOneForRuntime(id: unknown) {
+            return await this.repository.findOne(id)
+        }
+
         async findAll(filter?: unknown) {
             return await this.repository.findAll(filter)
         }
@@ -57,6 +61,26 @@ import { XpertService } from './xpert.service'
 import { Xpert } from './xpert.entity'
 
 describe('XpertService command facade', () => {
+    it('blocks new runtime work for an archived expert while keeping authoring reads available', async () => {
+        const f = createService()
+        f.repository.findOne.mockResolvedValue({ id: 'archived', active: false })
+        await expect(f.service.findOne('archived')).resolves.toMatchObject({ id: 'archived' })
+        await expect(f.service.findOneForRuntime('archived')).rejects.toMatchObject({ status: 403 })
+    })
+
+    it('includes availability even when runtime callers request partial records', async () => {
+        const f = createService()
+        const read = jest.spyOn(Object.getPrototypeOf(XpertService.prototype), 'findOneForRuntime')
+        f.repository.findOne.mockResolvedValue({ id: 'archived', active: false })
+        await expect(f.service.findOneForRuntime('archived', { select: { id: true } })).rejects.toMatchObject({
+            status: 403
+        })
+        expect(read).toHaveBeenLastCalledWith('archived', { select: { id: true, active: true } })
+        await expect(f.service.findOneForRuntime({ where: { id: 'archived' }, select: ['id'] })).rejects.toMatchObject({
+            status: 403
+        })
+        expect(read).toHaveBeenLastCalledWith({ where: { id: 'archived' }, select: ['id', 'active'] }, {})
+    })
     afterEach(() => {
         jest.restoreAllMocks()
     })
@@ -172,6 +196,13 @@ describe('XpertService command facade', () => {
             )
             expect(f.repository.findOne).not.toHaveBeenCalled()
             expect(f.workspaceAccessService.assertCanAuthor).not.toHaveBeenCalled()
+        })
+
+        it('also blocks archived Assistants for an authorized automation principal', async () => {
+            const f = createService()
+            f.commandBus.execute.mockResolvedValue(true)
+            f.queryBus.execute.mockResolvedValue({ id: 'assistant', active: false, publishAt: new Date() })
+            await expect(f.service.findOneForRuntime('assistant')).rejects.toMatchObject({ status: 403 })
         })
         it('uses the public visitor’s published Assistant grant without requiring workspace membership', async () => {
             const f = createService()

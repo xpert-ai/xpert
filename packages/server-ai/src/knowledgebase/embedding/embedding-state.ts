@@ -1,6 +1,12 @@
 import { BadRequestException } from '@nestjs/common'
-import { KnowledgebaseStatusEnum, TCopilotModel } from '@xpert-ai/contracts'
+import {
+    getKnowledgebaseEmbeddingModelName,
+    KnowledgebaseStatusEnum,
+    requiresKnowledgebaseEmbeddingMigration,
+    TCopilotModel
+} from '@xpert-ai/contracts'
 import { createHash } from 'crypto'
+import { t } from 'i18next'
 
 export type TEmbeddingFingerprintInput = {
     provider?: string | null
@@ -11,6 +17,7 @@ export type TEmbeddingFingerprintInput = {
 }
 
 export type TEmbeddingModelState = {
+    id?: string
     status?: KnowledgebaseStatusEnum | string | null
     copilotModel?: Partial<TCopilotModel> | null
     copilotModelId?: string | null
@@ -106,14 +113,31 @@ export function resolveEmbeddingModelUpdateState(
         throw new BadRequestException('Embedding rebuild is running')
     }
 
-    if (current.embeddingCollectionName && current.embeddingModelFingerprint === target.fingerprint) {
-        // Reuse compatible vectors while persisting the explicitly selected connection.
+    const activeName = getKnowledgebaseEmbeddingModelName(current.copilotModel)
+    // Historical knowledgebases use their ID as the collection name before index metadata is initialized.
+    const activeCollectionName = current.embeddingCollectionName ?? (current.copilotModel ? current.id : null)
+    const sameModelName = !!activeName && activeName === getKnowledgebaseEmbeddingModelName(target.copilotModel)
+    const migrationRequired = requiresKnowledgebaseEmbeddingMigration(current.copilotModel, target.copilotModel)
+    if (
+        activeCollectionName &&
+        (sameModelName || (!migrationRequired && current.embeddingModelFingerprint === target.fingerprint))
+    ) {
+        if (current.embeddingDimensions && current.embeddingDimensions !== target.dimensions) {
+            throw new BadRequestException({
+                code: 'embedding_dimensions_incompatible',
+                message: t('server-ai:Error.EmbeddingDimensionsIncompatible', {
+                    defaultValue:
+                        'The selected connection returns a different vector dimension. Keep the existing dimension to reuse this model’s index.'
+                })
+            })
+        }
+        // Keep the index provenance and revision; only replace the model connection.
         return {
             status: KnowledgebaseStatusEnum.READY,
             copilotModel: target.copilotModel,
             copilotModelId: target.copilotModelId ?? null,
-            embeddingCollectionName: current.embeddingCollectionName,
-            embeddingModelFingerprint: current.embeddingModelFingerprint,
+            embeddingCollectionName: activeCollectionName,
+            embeddingModelFingerprint: current.embeddingModelFingerprint ?? target.fingerprint,
             embeddingDimensions: current.embeddingDimensions ?? target.dimensions,
             embeddingRevision: current.embeddingRevision ?? 1,
             ...clearedPendingFields()
@@ -122,7 +146,7 @@ export function resolveEmbeddingModelUpdateState(
 
     const nextRevision = (current.embeddingRevision ?? 0) + 1
 
-    if (!current.embeddingCollectionName) {
+    if (!activeCollectionName) {
         return {
             status: KnowledgebaseStatusEnum.READY,
             copilotModel: target.copilotModel,
@@ -139,7 +163,7 @@ export function resolveEmbeddingModelUpdateState(
         status: KnowledgebaseStatusEnum.REBUILD_REQUIRED,
         copilotModel: current.copilotModel,
         copilotModelId: current.copilotModelId ?? null,
-        embeddingCollectionName: current.embeddingCollectionName,
+        embeddingCollectionName: activeCollectionName,
         embeddingModelFingerprint: current.embeddingModelFingerprint ?? null,
         embeddingDimensions: current.embeddingDimensions ?? null,
         embeddingRevision: current.embeddingRevision ?? null,

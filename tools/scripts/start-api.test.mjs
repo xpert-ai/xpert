@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
-import { runApiWorkflow, runCommand } from './start-api.mjs'
+import { developmentApiEnvironment, runApiWorkflow, runCommand, superviseApi } from './start-api.mjs'
 
 function recordRuns(failAt) {
   const calls = []
@@ -25,6 +25,90 @@ function actions(calls) {
     args.includes('--action') ? args.at(-1) : args[0].endsWith('main.js') ? 'serve' : args.join(' ')
   )
 }
+
+test('local replica identity survives restarts and isolates checkouts and listener ports', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'xpert-api-identity-'))
+  try {
+    const other = path.join(root, 'other')
+    await mkdir(other)
+    await writeFile(path.join(root, '.env'), 'PORT=3333\nUNRELATED_SECRET=keep-private\n')
+    const env = { HOSTNAME: 'shared-local-host' }
+    const first = developmentApiEnvironment(env, root)
+    assert.equal(first.XPERT_INSTANCE_ID, developmentApiEnvironment(env, root).XPERT_INSTANCE_ID)
+    assert.equal(first.XPERT_INSTANCE_ID, developmentApiEnvironment({ ...env, PORT: '3333' }, root).XPERT_INSTANCE_ID)
+    assert.notEqual(
+      first.XPERT_INSTANCE_ID,
+      developmentApiEnvironment({ ...env, PORT: '3334' }, root).XPERT_INSTANCE_ID
+    )
+    assert.notEqual(
+      first.XPERT_INSTANCE_ID,
+      developmentApiEnvironment({ ...env, PORT: '3333' }, other).XPERT_INSTANCE_ID
+    )
+    assert.equal(first.UNRELATED_SECRET, undefined, 'identity lookup must not export dotenv secrets')
+    assert.deepEqual(env, { HOSTNAME: 'shared-local-host' }, 'caller environment is not mutated')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('explicit replica identity respects environment precedence and the configured dotenv path', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'xpert-api-config-'))
+  try {
+    await writeFile(path.join(root, '.env'), 'XPERT_INSTANCE_ID=from-file\n')
+    await writeFile(path.join(root, 'custom.env'), 'XPERT_INSTANCE_ID=custom-file\n')
+    assert.equal(developmentApiEnvironment({}, root).XPERT_INSTANCE_ID, 'from-file')
+    assert.equal(developmentApiEnvironment({ XPERT_INSTANCE_ID: 'explicit' }, root).XPERT_INSTANCE_ID, 'explicit')
+    assert.equal(developmentApiEnvironment({ DOTENV_CONFIG_PATH: 'custom.env' }, root).XPERT_INSTANCE_ID, 'custom-file')
+    assert.match(developmentApiEnvironment({ DOTENV_CONFIG_PATH: 'absent.env' }, root).XPERT_INSTANCE_ID, /^local-api-/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('local supervisor repeats the complete gate after clean exit and stops on failed replacement', async () => {
+  const fixture = recordRuns(8)
+  await assert.rejects(superviseApi(fixture), /Apply database changes failed/)
+  assert.deepEqual(actions(fixture.calls), [
+    'pnpm b:p:all',
+    'pnpm nx build api --configuration=development',
+    'apply',
+    'verify',
+    'serve',
+    'pnpm b:p:all',
+    'pnpm nx build api --configuration=development',
+    'apply'
+  ])
+  assert.equal(fixture.calls[4].options.env.XPERT_INSTANCE_ID, fixture.calls[7].options.env.XPERT_INSTANCE_ID)
+})
+
+test('local supervisor does not retry a failed API or repeat one-shot commands', async () => {
+  const failure = recordRuns(5)
+  await assert.rejects(superviseApi(failure), /Serve API failed/)
+  assert.equal(failure.calls.length, 5)
+  for (const mode of ['build', 'schema', 'baseline']) {
+    const fixture = recordRuns()
+    await superviseApi({ ...fixture, mode })
+    assert.equal(fixture.calls.length, mode === 'build' ? 2 : mode === 'schema' ? 4 : 5)
+    assert.ok(!actions(fixture.calls).includes('serve'))
+  }
+})
+
+test('stopping the launcher after clean API exit prevents another boot', async () => {
+  const controller = new AbortController()
+  const fixture = recordRuns()
+  await assert.rejects(
+    superviseApi({
+      ...fixture,
+      signal: controller.signal,
+      run: async (...args) => {
+        await fixture.run(...args)
+        if (fixture.calls.length === 5) controller.abort(new Error('Operator stop'))
+      }
+    }),
+    /Operator stop/
+  )
+  assert.equal(fixture.calls.length, 5)
+})
 
 test('every startup builds migration assets, applies and verifies before serving the same bundle', async () => {
   const fixture = recordRuns()
@@ -217,7 +301,7 @@ test('supported local entrypoints and watched SQL use the gate without watching 
 })
 
 test(
-  'real nodemon restarts rerun the gate for SQL changes and never serve after a failed upgrade',
+  'real API and nodemon restarts preserve identity, rerun the gate and stop after a failed upgrade',
   {
     skip: process.platform === 'win32',
     timeout: 30_000
@@ -238,7 +322,7 @@ test(
     }
     const record = `
     const fs = require('node:fs');
-    const record = stage => fs.appendFileSync(process.env.FIXTURE_EVENTS, JSON.stringify({stage, pid: process.pid, parent: process.ppid}) + '\\n');
+    const record = stage => fs.appendFileSync(process.env.FIXTURE_EVENTS, JSON.stringify({stage, pid: process.pid, parent: process.ppid, instanceId: process.env.XPERT_INSTANCE_ID}) + '\\n');
   `
     let watcher
     let closed
@@ -272,7 +356,10 @@ test(
       const action = actionIndex < 0 ? 'serve' : process.argv[actionIndex + 1];
       record(action);
       if (action === 'apply' && fs.existsSync(process.env.FIXTURE_FAILURE)) process.exit(7);
-      if (action === 'serve') setInterval(() => {}, 1000);
+      if (action === 'serve') {
+        process.on('SIGTERM', () => process.exit(0));
+        setInterval(() => {}, 1000);
+      }
     `
       )
       const require = createRequire(import.meta.url)
@@ -295,28 +382,40 @@ test(
       closed = new Promise((resolve) => watcher.once('close', resolve))
       await waitFor(async () => (await events()).filter(({ stage }) => stage === 'serve').length === 1)
       await delay(300)
+      // Match the coordinated API shutdown: its child exits successfully while
+      // the local launcher remains responsible for the replacement generation.
+      const firstApi = (await events())[4]
+      process.kill(firstApi.pid, 'SIGTERM')
+      await waitFor(async () => (await events()).filter(({ stage }) => stage === 'serve').length === 2)
+      const secondApi = (await events())[9]
+      assert.notEqual(firstApi.pid, secondApi.pid)
+      assert.equal(firstApi.parent, secondApi.parent)
+      assert.ok(firstApi.instanceId)
+      assert.equal(firstApi.instanceId, secondApi.instanceId)
+      assert.equal(isAlive(firstApi.pid), false)
       await writeFile(outputFile, '// generated bundle must not restart startup\n')
       await delay(500)
-      assert.equal((await events()).length, 5, output)
+      assert.equal((await events()).length, 10, output)
       await writeFile(sqlFile, '-- source change\n')
-      await waitFor(async () => (await events()).filter(({ stage }) => stage === 'serve').length === 2)
+      await waitFor(async () => (await events()).filter(({ stage }) => stage === 'serve').length === 3)
       const expected = ['build-libraries', 'build-api', 'apply', 'verify', 'serve']
       assert.deepEqual(
         (await events()).map(({ stage }) => stage),
-        [...expected, ...expected],
+        [...expected, ...expected, ...expected],
         output
       )
-      const previousApi = (await events())[4].pid
+      const previousApi = secondApi.pid
       assert.equal(isAlive(previousApi), false, 'previous API must exit before its replacement starts')
+      assert.equal((await events())[14].instanceId, firstApi.instanceId, 'watcher replacement keeps replica identity')
       await writeFile(failureFile, 'fail')
       await writeFile(sqlFile, '-- failing migration\n')
       await waitFor(() => output.includes('app crashed'))
       assert.deepEqual(
         (await events()).map(({ stage }) => stage),
-        [...expected, ...expected, 'build-libraries', 'build-api', 'apply'],
+        [...expected, ...expected, ...expected, 'build-libraries', 'build-api', 'apply'],
         output
       )
-      assert.equal(isAlive((await events())[9].pid), false)
+      assert.equal(isAlive((await events())[14].pid), false)
     } finally {
       watcher?.kill('SIGTERM')
       if (closed) await closed

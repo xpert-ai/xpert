@@ -19,7 +19,6 @@ export function PipelineViewport({
     initialScroll,
     focusNode,
     onScale,
-    getFitScale,
     children
 }: {
     status?: ReactNode
@@ -30,13 +29,10 @@ export function PipelineViewport({
     initialScroll?: PipelineFocus
     focusNode?: string | null
     onScale?: (scale: number) => void
-    getFitScale?: (width: number, height: number) => number
     children: ReactNode
 }) {
     const [scale, setScale] = useState(() => clamp(initialScroll?.pipelineScale ?? 1))
     const [fitting, setFitting] = useState(false)
-    const fitWidth = getFitScale ? 0 : width,
-        fitHeight = getFitScale ? 0 : height
     useLayoutEffect(() => {
         onScale?.(scale)
     }, [scale, onScale])
@@ -66,20 +62,13 @@ export function PipelineViewport({
             if (!element.clientWidth || !element.clientHeight) return
             position.current = { left: 0, top: 0 }
             element.scrollLeft = element.scrollTop = 0
-            // Fit against stable content geometry; inverse-scaled identities must not trigger a zoom feedback loop.
-            setScale(
-                clamp(
-                    getFitScale
-                        ? getFitScale(element.clientWidth - 16, element.clientHeight - 16)
-                        : Math.min(1, (element.clientWidth - 16) / fitWidth, (element.clientHeight - 16) / fitHeight)
-                )
-            )
+            setScale(clamp(Math.min(1, (element.clientWidth - 16) / width, (element.clientHeight - 16) / height)))
         }
         fit()
         const observer = new ResizeObserver(fit)
         observer.observe(element)
         return () => observer.disconnect()
-    }, [fitting, fitWidth, fitHeight, getFitScale])
+    }, [fitting, width, height])
     const zoom = (value: number) => {
         const next = clamp(value)
         const element = viewport.current

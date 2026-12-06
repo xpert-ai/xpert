@@ -1,3 +1,6 @@
+import { persistMessageParent } from './persist-message-parent'
+import { ChatMessage } from '../../chat-message.entity'
+jest.mock('./persist-message-parent', () => ({ persistMessageParent: jest.fn() }))
 import { ChatMessageUpsertCommand } from '../upsert.command'
 import { ChatMessageUpsertHandler } from './upsert.handler'
 import { XpertAgentExecutionStatusEnum, type IChatMessage } from '@xpert-ai/contracts'
@@ -64,6 +67,7 @@ describe('ChatMessageUpsertHandler', () => {
         }
         const handler = new ChatMessageUpsertHandler(service as never, {} as never)
 
+        jest.mocked(persistMessageParent).mockResolvedValueOnce(Object.assign(new ChatMessage(), created))
         const result = await handler.execute(
             new ChatMessageUpsertCommand({
                 role: 'ai',

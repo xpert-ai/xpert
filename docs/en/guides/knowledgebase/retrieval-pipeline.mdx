@@ -19,6 +19,12 @@ Request retrieval settings can override knowledgebase defaults. Compatibility re
 
 FAQ supports only Vector, Keyword and Hybrid; see [FAQ defaults](./faq). `contentScope` independently selects original/Wiki content; see [Wiki constraints](./wiki).
 
+## Changing the embedding model
+
+Open knowledgebase **Configuration → Models** and select the embedding model. A changed **model name** shows an EmbeddingMigration notice and a **Save and migrate index** action. Confirmation starts the existing background rebuild; the current index remains in place until the new index is ready. The configuration page shows the saved target, rebuild status, and retry action on failure.
+
+Changing only the provider or connection while keeping the model name saves the connection without rebuilding. The connection must return the existing vector dimension; an incompatible dimension is rejected without changing the active index. Saving unrelated settings does not resubmit or retry an already saved migration target.
+
 ## Fusion and failures
 
 Legacy Fusion preserves historical deduplication, branch scores, Graph weighting and stable ordering. Adding Keyword does not automatically enable three-way retrieval for old configurations. Legacy Hybrid may fall back to Vector when Graph fails and records the reason; Graph-only failures produce errors.

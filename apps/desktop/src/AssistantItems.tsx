@@ -82,7 +82,7 @@ function AssistantMenu({
         <ContextMenuSeparator />
         <ContextMenuItem disabled={busy} onSelect={() => onAction(row, 'edit')}>
           <Pencil />
-          {t('Edit profile')}
+          {t('Assistant settings')}
         </ContextMenuItem>
         <ContextMenuItem disabled={busy} onSelect={() => onAction(row, 'duplicate')}>
           <Copy />

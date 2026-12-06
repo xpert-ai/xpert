@@ -1,5 +1,43 @@
+import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing'
+import { TestBed } from '@angular/core/testing'
+import { ChatConversationService } from '@cloud/app/@core/services/chat-conversation.service'
+import { Store } from '@cloud/app/@core/state'
 import { BehaviorSubject, firstValueFrom, of, throwError } from 'rxjs'
 import { loadPreviewConversation } from './preview-conversation'
+
+describe('loadPreviewConversation HTTP requests', () => {
+  let http: HttpTestingController
+  let service: ChatConversationService
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [{ provide: Store, useValue: { selectOrganizationId: () => of('selected-org') } }]
+    })
+    http = TestBed.inject(HttpTestingController)
+    service = TestBed.inject(ChatConversationService)
+  })
+
+  afterEach(() => http.verify())
+
+  it('loads the log preview with a single relation format in the requested organization', async () => {
+    const state = firstValueFrom(loadPreviewConversation(service, 'conversation-1', 'preview-org'))
+    const detail = http.expectOne((request) => request.url === '/api/chat-conversation/conversation-1')
+    expect(detail.request.params.keys().sort()).toEqual(['$relations', 'organizationId'])
+    expect(detail.request.params.getAll('$relations')).toEqual(['["xpert","xpert.agent","xpert.agents","executions"]'])
+    expect(detail.request.params.get('organizationId')).toBe('preview-org')
+    detail.flush({ id: 'conversation-1' })
+
+    const messages = http.expectOne('/api/ai/conversations/conversation-1/messages/search?organizationId=preview-org')
+    expect(messages.request.method).toBe('POST')
+    messages.flush({ items: [{ id: 'message-1', content: 'hello' }], total: 1 })
+
+    await expect(state).resolves.toEqual({
+      conversation: { id: 'conversation-1', messages: [{ id: 'message-1', content: 'hello' }] },
+      error: null
+    })
+  })
+})
 
 describe('loadPreviewConversation', () => {
   it('loads only relations that are safe for the generic conversation detail endpoint', async () => {

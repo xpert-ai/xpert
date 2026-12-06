@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm'
+import { FileAssetMutationLocks, FileAssetMutationUnavailableError } from '../../file-asset-mutation-locks'
 import { IFileStorageProvider } from '@xpert-ai/plugin-sdk'
 import { FileStorage } from '@xpert-ai/server-core'
 import { ForbiddenException } from '@nestjs/common'
@@ -9,6 +11,12 @@ jest.mock('../../../shared/volume', () => ({
     VOLUME_CLIENT: Symbol('VOLUME_CLIENT'),
     createVolumeFileSnapshot: jest.fn()
 }))
+
+function createMutations(lease = { assertActive: jest.fn().mockResolvedValue(undefined) }) {
+    const locks = new FileAssetMutationLocks(new DataSource({ type: 'postgres' }))
+    jest.spyOn(locks, 'run').mockImplementation(async (_id, action) => action(lease))
+    return locks
+}
 
 const mockCreateVolumeFileSnapshot = jest.mocked(createVolumeFileSnapshot)
 
@@ -83,7 +91,8 @@ describe('ParseFileAssetHandler authorization', () => {
                 parserRegistry as never,
                 workspaceProjectionService as never,
                 fileAssetAccessService as never,
-                { resolve: jest.fn() } as never
+                { resolve: jest.fn() } as never,
+                createMutations()
             )
 
             const result = await handler.execute(new ParseFileAssetCommand(asset.id))
@@ -123,7 +132,8 @@ describe('ParseFileAssetHandler authorization', () => {
             { getParser: jest.fn() } as never,
             { projectFileAsset: jest.fn().mockResolvedValue(null) } as never,
             fileAssetAccessService as never,
-            { resolve: jest.fn() } as never
+            { resolve: jest.fn() } as never,
+            createMutations()
         )
 
         await expect(handler.execute(new ParseFileAssetCommand('forbidden-file'))).rejects.toBeInstanceOf(
@@ -196,7 +206,8 @@ describe('ParseFileAssetHandler authorization', () => {
             parserRegistry as never,
             workspaceProjectionService as never,
             fileAssetAccessService as never,
-            { resolve: jest.fn() } as never
+            { resolve: jest.fn() } as never,
+            createMutations()
         )
 
         const result = await handler.execute(new ParseFileAssetCommand(asset.id))
@@ -219,7 +230,7 @@ describe('ParseFileAssetHandler authorization', () => {
             filePath: '/tmp/xpert-volume-file/source.pdf',
             dispose
         })
-        const { handler, parser, volumeClient, volume } = createWorkspaceHandler()
+        const { handler, parser, volumeClient, volume, commandBus, lease } = createWorkspaceHandler()
 
         const result = await handler.execute(new ParseFileAssetCommand('file-asset-1'))
 
@@ -240,7 +251,36 @@ describe('ParseFileAssetHandler authorization', () => {
             })
         )
         expect(dispose).toHaveBeenCalledTimes(1)
+        expect(commandBus.execute).toHaveBeenCalledWith(expect.objectContaining({ mutationLease: lease }))
         expect(result).toMatchObject({ status: 'ready', error: null })
+    })
+
+    it('does not publish parser output or a failed status after losing the file lease', async () => {
+        const dispose = jest.fn().mockResolvedValue(undefined)
+        mockCreateVolumeFileSnapshot.mockResolvedValue({ filePath: '/tmp/parser-source.pdf', dispose })
+        const f = createWorkspaceHandler()
+        f.parser.parse.mockImplementationOnce(async () => {
+            f.lease.assertActive.mockRejectedValue(new FileAssetMutationUnavailableError())
+            return { artifacts: [], capabilities: ['read'], status: 'ready' }
+        })
+        await expect(f.handler.execute(new ParseFileAssetCommand('file-asset-1'))).rejects.toBeInstanceOf(
+            FileAssetMutationUnavailableError
+        )
+        expect(f.fileArtifactRepository.delete).not.toHaveBeenCalled()
+        expect(f.commandBus.execute).not.toHaveBeenCalled()
+        expect(f.fileAssetRepository.save).toHaveBeenCalledTimes(1)
+        expect(f.fileAssetRepository.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'parsing' }))
+        expect(dispose).toHaveBeenCalledTimes(1)
+    })
+
+    it('clears an earlier error when completing a file with parsing disabled', async () => {
+        const f = createWorkspaceHandler()
+        f.asset.parseMode = 'none'
+        f.asset.status = 'failed'
+        Object.assign(f.asset, { error: 'old parsing error' })
+        const result = await f.handler.execute(new ParseFileAssetCommand(f.asset.id))
+        expect(result).toMatchObject({ status: 'ready', error: null })
+        expect(f.parser.parse).not.toHaveBeenCalled()
     })
 
     it('disposes the stable Workspace snapshot when parsing fails', async () => {
@@ -299,15 +339,28 @@ function createWorkspaceHandler() {
     }
     const volume = { serverRoot: '/sandbox/tenant-1/project/project-1' }
     const volumeClient = { resolve: jest.fn().mockReturnValue(volume) }
+    const commandBus = { execute: jest.fn().mockResolvedValue([]) }
+    const lease = { assertActive: jest.fn().mockResolvedValue(undefined) }
     const handler = new ParseFileAssetHandler(
         fileAssetRepository as never,
         fileArtifactRepository as never,
-        { execute: jest.fn().mockResolvedValue([]) } as never,
+        commandBus as never,
         { getParser: jest.fn().mockReturnValue(parser) } as never,
         { projectFileAsset: jest.fn().mockResolvedValue(null) } as never,
         { resolve: jest.fn().mockResolvedValue({ asset, storageFile: null }) } as never,
-        volumeClient as never
+        volumeClient as never,
+        createMutations(lease)
     )
 
-    return { handler, parser, volume, volumeClient }
+    return {
+        handler,
+        parser,
+        volume,
+        volumeClient,
+        commandBus,
+        lease,
+        fileAssetRepository,
+        fileArtifactRepository,
+        asset
+    }
 }

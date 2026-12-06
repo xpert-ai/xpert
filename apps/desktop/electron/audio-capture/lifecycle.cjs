@@ -5,7 +5,7 @@ function registerAudioCaptureIpc(ipcMain, capture, trusted) {
 }
 async function dispatchWithAudioCapture(service, dispatch, method, argument, translate) {
   const capture = service.audioCapture
-  const changesScope = ['logout', 'configure', 'selectOrganization', 'login', 'loginLocal'].includes(method)
+  const changesScope = ['logout', 'configure', 'selectOrganization', 'login', 'loginLocal', 'loginSso'].includes(method)
   if (method === 'voiceStart') {
     if (capture.active || capture.starting || capture.voiceActive || capture.scopeChanging)
       return {
@@ -22,7 +22,7 @@ async function dispatchWithAudioCapture(service, dispatch, method, argument, tra
     if (changesScope) await capture.stop('scope_changed')
     const result = await dispatch(service, method, argument)
     if (method === 'voiceStart' && !result.ok) capture.voiceActive = false
-    if (result.ok && ['voiceEnd', 'logout', 'login', 'loginLocal', 'selectOrganization'].includes(method))
+    if (result.ok && ['voiceEnd', 'logout', 'login', 'loginLocal', 'loginSso', 'selectOrganization'].includes(method))
       capture.voiceActive = false
     return result
   } catch (error) {

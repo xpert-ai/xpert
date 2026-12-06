@@ -47,11 +47,11 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
 local latest = redis.call('ZREVRANGE', KEYS[1], 0, 0, 'WITHSCORES')
 if #latest == 0 then return 0 end
 return math.max(0, math.ceil(tonumber(latest[2]) - now))`
-const FENCE_IDLE_ACTIVITY = `
+const FENCE_ACTIVITY = `
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
-if redis.call('ZCARD', KEYS[1]) > 0 then return 0 end
+if ARGV[3] == '1' and redis.call('ZCARD', KEYS[1]) > 0 then return 0 end
 return redis.call('SET', KEYS[2], ARGV[1], 'NX', 'PX', ARGV[2]) and 1 or 0`
 
 export class ActivityFenceError extends Error {
@@ -155,17 +155,30 @@ export class RedisEphemeralService {
 		if (touched !== 1) throw new ActivityFenceError()
 	}
 
-	/** Maintenance admission and activity admission are mutually exclusive across replicas. */
+	/** Requires no live activity and excludes new activity until maintenance completes. */
 	async withIdleActivityFence<T>(
 		resource: string,
 		action: (assertFence: () => Promise<void>) => Promise<T>
 	): Promise<T> {
+		return this.runActivityFence(resource, action, true)
+	}
+
+	/** Excludes new activity and competing maintenance without requiring existing activity to finish. */
+	async withActivityFence<T>(resource: string, action: (assertFence: () => Promise<void>) => Promise<T>): Promise<T> {
+		return this.runActivityFence(resource, action, false)
+	}
+
+	private async runActivityFence<T>(
+		resource: string,
+		action: (assertFence: () => Promise<void>) => Promise<T>,
+		requireIdle: boolean
+	): Promise<T> {
 		const fence = `activity-fence:${resource}`
 		const owner = randomBytes(32).toString('hex')
 		const ttl = 60_000
-		const acquired = await this.redis.eval(FENCE_IDLE_ACTIVITY, {
+		const acquired = await this.redis.eval(FENCE_ACTIVITY, {
 			keys: [this.key('activity', resource), this.key('lease', fence)],
-			arguments: [owner, String(ttl)]
+			arguments: [owner, String(ttl), requireIdle ? '1' : '0']
 		})
 		if (acquired !== 1) throw new ActivityFenceError()
 		let lost = false

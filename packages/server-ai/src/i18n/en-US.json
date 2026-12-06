@@ -19,7 +19,9 @@
         "SkillReviewers": "Skill reviewers",
         "InheritReviewers": "Inherit skill reviewers",
         "ReviewerScope": "Changes the authoritative reviewer list for all pending requests for this skill.",
-        "ReviewerRequired": "The assigned account is no longer a skill reviewer."
+        "ReviewerRequired": "The assigned account is no longer a skill reviewer.",
+        "ApprovalUnavailable": "This account is not currently eligible under this node's approval rules.",
+        "ApproversUnavailable": "No eligible human candidates are available under the current approval rules."
     },
     "Widgets": {
         "DuplicateTool": "Widget tool names must be unique.",
@@ -70,7 +72,8 @@
     },
     "RuntimeReply": {
         "Completed": "A delegated runtime has finished. Process completion does not establish business acceptance. Read its authorized result and report/artifact delivery diagnostics, then decide the next step. Recover collection only for files that exist; missing implementation requires a scoped continuation, not repeated collection. Invocation: {{invocationId}}.",
-        "ProjectTask": " Project task: {{taskId}}. Attempt: {{attemptId}}."
+        "ProjectTask": " Project task: {{taskId}}. Attempt: {{attemptId}}.",
+        "Attention": "A delegated execution reported an unresolved diagnostic and is still active: {{invocationId}}. Read its current progress, original error and existing work through the authorized task tools. Decide whether to wait, investigate, request assistance or stop this execution. This notification is not a failure or permission to replay work. Repeated observations of the same diagnostic do not trigger another turn; a final result is delivered separately. If you choose to stop, explain why and verify control evidence before claiming termination."
     },
     "BosiStartConversation": "Hello, Bosi!",
     "ToolImage": {
@@ -139,6 +142,11 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "AssistantArchiveInvalid": "Invalid assistant archive request.",
+        "AssistantRestoreLatestOnly": "Restore the latest Assistant definition, not a historical version.",
+        "AssistantRestoreInvalid": "Invalid assistant restore request.",
+        "AssistantRestoreFailed": "The assistant remains archived. Restoration failed: {{reason}}",
+        "AssistantArchived": "This assistant is archived and cannot start new executions.",
         "SkillViewScope": "This operation is unavailable in this skill view.",
         "SkillViewActionUnsupported": "This skill action is not supported.",
         "SkillEngineeringRuntimeUnavailable": "Skill engineering is unavailable in this runtime. Check the platform and plugin configuration.",
@@ -231,6 +239,7 @@
         "ImmutableContentDigestMismatch": "Immutable content digest mismatch.",
         "OrganizationAutomationUnavailableUser": "Unavailable user",
         "OrganizationAutomationAccessDenied": "Organization automation authority is unavailable or revoked.",
+        "EmbeddingDimensionsIncompatible": "The selected connection returns a different vector dimension. Keep the existing dimension to reuse this model’s index.",
         "EmbeddingRebuildRecoveryInvalid": "Rebuild recovery does not accept task or scope overrides.",
         "EmbeddingRebuildReceiptUnavailable": "The rebuild task could not be verified as finished. Check the task queue.",
         "ExecutionIdentityUnavailable": "The execution identity is no longer available in this scope.",
@@ -469,6 +478,7 @@
         "ProjectPipelineStartRecovery": "Inspect the pipeline state and reported cause before retrying. For the same launch, keep bindingId, context and any requestId unchanged; a new requestId starts a separate run.",
         "ProjectPipelineNotFound": "Project pipeline was not found.",
         "ProjectPipelineConfigurationInvalid": "Invalid project pipeline configuration.",
+        "ProjectPipelineSnapshotInvalid": "Pipeline run {{runId}} has an invalid configuration snapshot. Executor information is unavailable; configure a new run using the current contract.",
         "ProjectPipelineProjectTypeMismatch": "This pipeline template is not available for the current project type.",
         "ProjectPipelineAnalyticsWindowInvalid": "Choose a valid time window of up to 93 days.",
         "ProjectPipelinePortfolioInputInvalid": "Select 1–50 distinct Projects and a valid time window of at most 93 days",
@@ -476,6 +486,7 @@
         "ProjectTaskNotFound": "Project task not found.",
         "ProjectTaskRevisionConflict": "The task changed. Reload the latest task before editing.",
         "ProjectTaskProviderCommandRequired": "This task is managed by its business provider. Use the owning Assistant or business tools to change it.",
+        "ChatMessageParentInvalid": "The parent message must belong to this conversation and must not create a cycle.",
         "ProjectTaskParentInvalid": "parentTaskId must identify an existing ordinary summary task in this Project that is not completed or cancelled. Create the summary first and use its returned ID; a Pipeline stage cannot be the parent.",
         "ProjectTaskExecutionUnavailable": "The exact execution conversation is unavailable or does not belong to this project.",
         "ProjectTaskRemovedFromPlan": "Removed from the current business plan.",
@@ -1542,10 +1553,17 @@
         "application_concurrency_limit": "The concurrent task limit has been reached. Try again when a running task finishes.",
         "ApplicationProfileInvalid": "Only name fields can be updated.",
         "ApplicationPasswordInvalid": "Enter your current password and a new password of at least 8 characters.",
+        "FileUnderstandingMutationBusy": "This file is being parsed, reindexed or deleted. Wait for the current operation to finish, then retry.",
+        "FileUnderstandingMutationUnavailable": "The exclusive connection for this file index operation is unavailable. Retry the operation.",
+        "file_understanding_embedding_unavailable": "Deep file understanding requires an enabled Embedding model. Configure the Embedding default model.",
+        "file_embedding_provider_credentials": "The Embedding provider rejected authentication or access. Check the provider credential and model permissions.",
+        "file_embedding_provider_rate_limit": "The Embedding provider rate limit was reached. Retry after the limit resets.",
+        "file_embedding_provider_unavailable": "The configured Embedding service could not complete the request. Check the provider connection and service status.",
         "ApplicationRuntimeFailed": "The task could not be completed. Please try again or contact support.",
         "MembershipStorageInvalid": "Storage capacity must be a positive safe integer in bytes.",
         "application_storage_limit": "Storage is full. Check account usage, ask your administrator to adjust the allowance, or delete unneeded files before retrying.",
         "application_storage_scope_invalid": "File storage scope could not be verified. Please try again later.",
+        "application_skill_sync_conflict": "Project skills could not be synchronized because workspace files were changing. Retry after the file updates finish.",
         "application_temporary_storage_limit": "This operation requires more temporary storage than your account allows. Contact support.",
         "Notification_busy": "Too many notification connections. Retry shortly.",
         "Notification_invalid": "The notification request is invalid.",
@@ -1693,7 +1711,10 @@
         "skill_management_human_required": "Skill management requires an active authenticated human account.",
         "skill_delivery_phase_mismatch": "This Assistant task cannot perform that action or change a different feedback request.",
         "skill_delivery_work_inactive": "This skill delivery attempt is no longer active.",
-        "project_delivery_work_inactive": "The delivery task is no longer active or does not match this invocation."
+        "project_delivery_work_inactive": "The delivery task is no longer active or does not match this invocation.",
+        "ComputerRuntimeToolMismatch": "No compatible Computer CLI was found. Configured: {{configured}}. Runtime supports: {{supported}}. Align the CLI version with the Runtime compatibility before retrying. No task was started.",
+        "ComputerRuntimeToolAmbiguous": "Multiple Computer CLIs match this Runtime. Configure a single compatible tool before retrying. No task was started.",
+        "ComputerRuntimeToolUnavailable": "The coding tool is missing or does not match the configured version. No task was started."
     },
     "Mcp": {
         "Test": {
@@ -1859,7 +1880,8 @@
     "GroupTaskResult": {
         "succeeded": "Task “{{title}}” succeeded and is awaiting acceptance.",
         "failed": "Task “{{title}}” failed.",
-        "cancelled": "Task “{{title}}” was cancelled."
+        "cancelled": "Task “{{title}}” was cancelled.",
+        "attention": "Task “{{title}}” reported an execution diagnostic that needs assessment."
     },
     "TemplateRequirement": {
         "ready": "Ready",
@@ -1909,5 +1931,13 @@
         "NoBaseline": "not available (first publication)",
         "Passed": "pass",
         "Failed": "fail"
+    },
+    "ProjectTree": {
+        "Execution": "Execution",
+        "Attempt": "Attempt {{attempt}}",
+        "Pending": "Needs attention",
+        "tasks": "Related tasks",
+        "executions": "Execution records",
+        "outputs": "Outputs"
     }
 }

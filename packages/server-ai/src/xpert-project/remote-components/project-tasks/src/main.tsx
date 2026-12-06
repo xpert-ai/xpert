@@ -98,6 +98,7 @@ function App() {
                 setLocale(locale)
                 setPipelineSelected(entry.pipeline)
                 if (entry.tab && entry.tab !== 'pipeline') setView(entry.tab)
+                if (entry.focus.taskId) setSelected(entry.focus.taskId)
                 setConfigurePipeline(entry.configure)
                 setPipelineFocus(entry.focus)
                 setReady(true)
@@ -414,6 +415,7 @@ function App() {
                                 <TaskBoard
                                     graph={graph}
                                     tasks={matches}
+                                    presentationKey={JSON.stringify([filters, sort])}
                                     selected={selected}
                                     select={select}
                                     t={t}
