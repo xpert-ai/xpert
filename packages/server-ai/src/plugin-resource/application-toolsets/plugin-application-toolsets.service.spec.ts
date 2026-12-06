@@ -161,6 +161,16 @@ describe('PluginApplicationToolsetsService', () => {
         }
     }
 
+    it('uses the canonical file-package template ID for dependency discovery', async () => {
+        const { service, templates } = await setup()
+        const id = 'agent-plugin/example/main'
+        templates.getTemplateDetail.mockResolvedValue({ id, dependencies: {} })
+        await expect(
+            service.requirements({ ...application, pluginName: 'agent-plugin/example', templateId: id })
+        ).resolves.toEqual([])
+        expect(templates.getTemplateDetail.mock.calls.map(([id]) => id)).toEqual([id])
+    })
+
     it('discovers coordinator, role and standalone Assistant requirements automatically', async () => {
         const { service, templates } = await setup()
         await service.requirements({

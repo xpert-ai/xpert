@@ -11,6 +11,7 @@ import { AssistantCapabilityService } from '../../xpert-template/capabilities/as
 import { PluginApplicationSuiteService } from '../application-suite/plugin-application-suite.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { applicationModelOptions } from './application-models'
+import { applicationTemplateId } from './application-template-id'
 
 @Injectable()
 export class ApplicationAssistantModelsService {
@@ -65,7 +66,10 @@ export class ApplicationAssistantModelsService {
         const language = (RequestContext.getLanguageCode() as LanguagesEnum) || LanguagesEnum.English
         const checks = await Promise.all(
             [...new Set(keys)].map(async (key) => {
-                const template = await this.templates.getTemplateDetail(`${application.pluginName}:${key}`, language)
+                const template = await this.templates.getTemplateDetail(
+                    applicationTemplateId(application, key),
+                    language
+                )
                 return this.capabilities.modelSetup(template, language)
             })
         )

@@ -105,6 +105,7 @@ export type {
   RuntimeResourceView,
   RuntimeResourceCatalog,
   AgentPluginXpertExtension,
+  AgentPluginAppConfig,
   AgentPluginCommand,
   AgentPluginCommandPresentation,
   RuntimeResourceCommand,

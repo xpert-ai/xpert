@@ -67,6 +67,20 @@ describe('Agent Plugin capabilities', () => {
     expect(element.textContent).not.toContain('XP.AgentPlugins.CapabilityPipeline')
     expect(element.querySelectorAll('li')).toHaveLength(1)
   })
+  it('exposes validated App setup through the linked template independently of Projects', () => {
+    const element = render({
+      name: 'office',
+      skills: [],
+      servers: [],
+      diagnostics: [],
+      appConfig: { assistantTemplateKey: 'desk' },
+      extension: { version: 3, interface: { displayName: 'Office App' } }
+    })
+    expect(element.textContent).toContain('Office App')
+    expect(element.textContent).toContain('XP.AgentPlugins.CapabilityApplication')
+    expect(element.querySelector('a')?.getAttribute('href')).toContain('agent-plugin%2Foffice%2Fdesk')
+    expect(element.querySelectorAll('li')).toHaveLength(1)
+  })
   it('shows resolved application capabilities without requiring the removed delivery declaration', () => {
     const data = descriptor()
     const element = render(data)

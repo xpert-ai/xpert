@@ -636,6 +636,7 @@
       "AvailabilityHint": "Only selected workspaces can use this plugin.",
       "UnavailableWorkspaces": "This configuration includes workspaces you cannot currently manage. Refresh or choose another configuration.",
       "IncludedCapabilities": "Included capabilities",
+      "CapabilityApplication": "Application",
       "CapabilityProjectType": "Project type",
       "CapabilityPipeline": "Pipeline",
       "CapabilityConfigurationForm": "Configuration form",

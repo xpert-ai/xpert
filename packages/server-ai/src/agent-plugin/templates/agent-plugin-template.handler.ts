@@ -11,6 +11,7 @@ import {
 import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
 import { assertAgentPluginStorage, readVerifiedAgentPluginFile } from '../packages/agent-plugin-storage-error'
 import { normalizeAssistantTemplateDefinition } from '../../xpert-template/definition/normalize-assistant-template'
+import { agentPluginApplication } from '../applications/agent-plugin-application'
 import {
     AgentPluginTemplatesCommand,
     ResolveAgentPluginTemplateDependencyCommand,
@@ -98,6 +99,10 @@ export class AgentPluginTemplateService {
                     category: entry.category ?? 'assistant',
                     copyright: '',
                     source: 'agent-plugin',
+                    application:
+                        pkg.descriptor.appConfig?.assistantTemplateKey === entry.key
+                            ? agentPluginApplication(pkg.descriptor)
+                            : undefined,
                     pluginDisplayName:
                         resolveI18nText(entry.presentation?.pluginDisplayName, language) ||
                         resolveI18nText(pkg.descriptor.extension?.interface?.displayName, language) ||
@@ -134,6 +139,10 @@ export class AgentPluginTemplateService {
                 pkg.descriptor.name,
             category: entry.category ?? 'assistant',
             source: 'agent-plugin',
+            application:
+                pkg.descriptor.appConfig?.assistantTemplateKey === entry.key
+                    ? agentPluginApplication(pkg.descriptor)
+                    : undefined,
             copyright: '',
             pluginVersion: pkg.descriptor.version || pkg.digest,
             export_data: ''

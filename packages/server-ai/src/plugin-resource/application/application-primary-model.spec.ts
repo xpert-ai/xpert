@@ -267,6 +267,17 @@ describe('application primary model selection', () => {
         }
     }
 
+    it('reads the canonical file-package template during model preflight', async () => {
+        const f = fixture()
+        const application = await f.service.getDefinition(input.pluginName, input.appName, 'organization')
+        await f.assistantModels.preflight({
+            ...application,
+            pluginName: 'agent-plugin/example',
+            templateId: 'agent-plugin/example/coordinator'
+        })
+        expect(f.templates.getTemplateDetail.mock.calls.map(([id]) => id)).toEqual(['agent-plugin/example/coordinator'])
+    })
+
     it('resolves the model planner through its explicit Nest dependencies', async () => {
         const f = fixture()
         const module = await Test.createTestingModule({

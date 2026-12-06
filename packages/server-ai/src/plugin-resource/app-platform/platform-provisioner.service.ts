@@ -260,7 +260,7 @@ export class PlatformProvisionerService {
                 organizationId: delivery.organizationId,
                 status: 'ready'
             })
-            const definition = this.applications.getDefinition(
+            const definition = await this.applications.getDefinition(
                 installation.pluginName,
                 installation.appName,
                 'organization'

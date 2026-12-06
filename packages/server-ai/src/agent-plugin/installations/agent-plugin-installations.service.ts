@@ -234,6 +234,7 @@ export class AgentPluginInstallationsService {
                           ? 'configuration_required'
                           : 'available',
                     components: [
+                        ...(descriptor.appConfig ? [{ kind: 'application' as const, name: descriptor.name }] : []),
                         ...(descriptor.extension?.projectTypes ?? []).map(({ key }) => ({
                             kind: 'project_type' as const,
                             name: key

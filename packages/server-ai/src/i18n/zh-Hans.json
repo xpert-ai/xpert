@@ -1502,6 +1502,7 @@
         "ContentOperationInvalid": "文档操作参数无效。",
         "ContentEditorWriteRequired": "此文件由协作编辑器管理，请通过文档提案或编辑器保存。",
         "ApplicationUpdateBusy": "此应用已有更新正在执行。",
+        "ApplicationDefinitionNotFound": "应用定义不可用，请检查插件是否已安装并启用。",
         "ApplicationUpdateUnavailable": "更新前需要原应用资源存在且具有编辑权限。",
         "ApplicationUpdateStale": "应用范围或原实例已变化，请刷新并检查安装记录。",
         "ApplicationUpdatePending": "请先续跑未完成的应用更新。",

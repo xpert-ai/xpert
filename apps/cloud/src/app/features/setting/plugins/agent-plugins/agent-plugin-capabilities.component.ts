@@ -17,6 +17,11 @@ export class AgentPluginCapabilitiesComponent {
   private readonly language = injectLanguage()
 
   // Use resolved declarations, not manifest references that may have failed import validation.
+  readonly applicationTitle = computed(
+    () =>
+      resolveI18nText(this.descriptor().extension?.interface?.displayName, this.language()) || this.descriptor().name
+  )
+
   readonly projectCapabilities = computed(() => [
     ...(this.descriptor().extension?.projectTypes ?? []).map((type) => ({
       id: `project-type:${type.key}`,

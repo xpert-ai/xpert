@@ -41,6 +41,7 @@ import { XpertProjectAccessModule } from '../xpert-project/project-access.module
 import { ArtifactsModule } from '../artifacts/artifacts.module'
 import { AgentProjectEvidence } from './projects/project-evidence.service'
 import { agentProjectStageAdapters } from './projects/project-stage.adapters'
+import { ListAgentPluginApplicationsHandler } from './applications/queries/handlers/list-applications.handler'
 import { AgentProjectPipelineContribution } from './projects/project-pipeline.contribution'
 
 @Global()
@@ -55,6 +56,7 @@ import { AgentProjectPipelineContribution } from './projects/project-pipeline.co
     ],
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
+        ListAgentPluginApplicationsHandler,
         ...ProjectAppQueryHandlers,
         ...ProjectAppCommandHandlers,
         AgentProjectRuntime,

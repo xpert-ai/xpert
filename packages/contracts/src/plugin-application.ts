@@ -162,7 +162,7 @@ export interface ProjectApplicationBindings {
 
 /**
  * Declarative, host-owned initialization contract for a trusted plugin App.
- * The host only executes this contract from a loaded plugin contribution.
+ * The host executes this contract from a loaded native contribution or a verified installed Agent Plugin.
  */
 export interface PluginMarketplaceAppConfig {
   /** Explicit public binding contract; the owning App retains shared resource lifecycle. */
@@ -204,7 +204,7 @@ export interface PluginMarketplaceAppConfig {
 
 /**
  * Trusted application metadata attached to an Assistant template after the
- * host resolves an explicit `assistantTemplateKey` link from a loaded plugin.
+ * host resolves an explicit `assistantTemplateKey` link from an authorized plugin.
  */
 export interface PluginTemplateApplicationSummary {
   id: string
@@ -216,6 +216,8 @@ export interface PluginTemplateApplicationSummary {
   color?: string
   scope: PluginApplicationScope
   assistantTemplateKey: string
+  /** Canonical host-resolved entry template ID when it differs from the native plugin namespace. */
+  templateId?: string
   config: PluginMarketplaceAppConfig
 }
 

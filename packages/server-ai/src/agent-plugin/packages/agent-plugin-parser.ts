@@ -6,7 +6,13 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { containedPath } from './agent-plugin-path'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod/v3'
-import type { AgentPluginDiagnostic, AgentPluginXpertExtension, TXpertTemplate } from '@xpert-ai/contracts'
+import type {
+    AgentPluginAppConfig,
+    AgentPluginDiagnostic,
+    AgentPluginXpertExtension,
+    TXpertTemplate
+} from '@xpert-ai/contracts'
+import { agentPluginAppConfigSchema } from '../applications/agent-plugin-app-config.schema'
 import manifestSchema from './schemas/plugin.schema'
 import mcpSchema from './schemas/mcp.schema'
 import { parseAgentPluginCommands } from '../commands/agent-plugin-commands.schema'
@@ -146,6 +152,8 @@ export interface PortablePlugin {
     /** Server-generated import snapshot. Never accepted from plugin.json. */
     templateCatalog?: { [key: string]: Pick<TXpertTemplate, 'name' | 'title' | 'description' | 'avatar' | 'type'> }
     projectApps?: AgentProjectApp[]
+    /** Validated App contribution; invalid App configuration does not disable other components. */
+    appConfig?: AgentPluginAppConfig
     diagnostics: AgentPluginDiagnostic[]
 }
 
@@ -200,7 +208,9 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
     if (extension !== undefined) {
         const result = extensionShape.safeParse(
             object(extension)
-                ? Object.fromEntries(Object.entries(extension).filter(([key]) => key !== 'commands'))
+                ? Object.fromEntries(
+                      Object.entries(extension).filter(([key]) => !['commands', 'appConfig'].includes(key))
+                  )
                 : extension
         )
         if (result.success) plugin.extension = result.data as AgentPluginXpertExtension
@@ -228,6 +238,23 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
             plugin.templates.push(entry)
         } catch (error) {
             report(entry.path, 'invalid_template', error)
+        }
+    }
+    if (plugin.extension && object(extension) && extension.appConfig !== undefined) {
+        try {
+            if (plugin.extension.version !== 3) throw new Error('appConfig requires xpertai version 3')
+            const config = agentPluginAppConfigSchema.parse(extension.appConfig)
+            if (!plugin.templates.some(({ key }) => key === config.assistantTemplateKey))
+                throw new Error('appConfig must reference a valid template in this package')
+            for (const image of config.presentation?.screenshots ?? []) {
+                if (image.startsWith('https://')) continue
+                const info = await stat(await containedPath(root, image))
+                if (!info.isFile() || info.size > 5 * 1024 * 1024) throw new Error('Invalid or oversized App image')
+            }
+            plugin.appConfig = config
+            plugin.extension.appConfig = config
+        } catch (error) {
+            report('xpertai.appConfig', 'invalid_app_config', error)
         }
     }
     try {

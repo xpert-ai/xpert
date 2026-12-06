@@ -712,6 +712,7 @@
       "AvailabilityHint": "仅所选工作空间可使用此插件。",
       "UnavailableWorkspaces": "此配置包含当前无法管理的工作空间，请刷新或选择其他配置。",
       "IncludedCapabilities": "包含能力",
+      "CapabilityApplication": "应用",
       "CapabilityProjectType": "项目类型",
       "CapabilityPipeline": "流水线",
       "CapabilityConfigurationForm": "配置表单",

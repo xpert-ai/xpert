@@ -13,11 +13,16 @@ export interface ApplicationToolsetDependency {
 /** Identity excludes graph node/Agent keys so several roles can share one managed instance. */
 export function applicationToolsetDependencies(
     application: PluginTemplateApplicationSummary,
-    templates: Pick<TXpertTemplate, 'pluginName' | 'dependencies'>[]
+    templates: Array<Pick<TXpertTemplate, 'pluginName' | 'dependencies'> & Partial<Pick<TXpertTemplate, 'id'>>>
 ): ApplicationToolsetDependency[] {
     const requirements = new Map<string, ApplicationToolsetDependency>()
     for (const template of templates) {
-        if (template.pluginName !== application.pluginName) invalidDependency()
+        if (
+            application.templateId
+                ? template.id !== application.templateId
+                : template.pluginName !== application.pluginName
+        )
+            invalidDependency()
         for (const dependency of template.dependencies?.toolsets ?? []) {
             const provider = dependency.provider?.trim()
             const pluginName = dependency.pluginName?.trim() || application.pluginName

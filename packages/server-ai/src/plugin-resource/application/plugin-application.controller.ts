@@ -39,22 +39,30 @@ export class PluginApplicationController {
     ) {}
 
     @Get('organization-settings')
-    settings(
+    async settings(
         @Query(new ZodValidationPipe(applicationDetailQuerySchema, invalidApplicationInitializeRequest))
         query: ApplicationDetailQuery
     ) {
         return this.organizationSettings.form(
-            this.applications.getDefinition(query.pluginName, query.appName, query.installationScope ?? 'organization')
+            await this.applications.getDefinition(
+                query.pluginName,
+                query.appName,
+                query.installationScope ?? 'organization'
+            )
         )
     }
 
     @Put('organization-settings')
-    completeSettings(
+    async completeSettings(
         @Body(new ZodValidationPipe(saveOrganizationSettingsSchema, invalidApplicationInitializeRequest))
         input: ApplicationSetupInput & { organizationSettings: OrganizationApplicationSettings }
     ) {
         return this.organizationSettings.complete(
-            this.applications.getDefinition(input.pluginName, input.appName, input.installationScope ?? 'organization'),
+            await this.applications.getDefinition(
+                input.pluginName,
+                input.appName,
+                input.installationScope ?? 'organization'
+            ),
             input.organizationSettings,
             (row) => this.applications.existingResourcesHealthy(row)
         )

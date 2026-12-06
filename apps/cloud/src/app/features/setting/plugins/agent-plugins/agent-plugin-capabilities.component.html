@@ -1,4 +1,16 @@
 <ul class="divide-y divide-divider-regular text-sm">
+  @if (descriptor().appConfig; as app) {
+    <li class="flex items-start gap-3 py-3">
+      <i class="ri-apps-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <a
+        class="min-w-0 flex-1 break-words underline"
+        [routerLink]="['/explore/templates', 'agent-plugin/' + descriptor().name + '/' + app.assistantTemplateKey]"
+        (click)="navigate.emit()"
+        >{{ applicationTitle() }}</a
+      >
+      <span class="shrink-0 text-xs text-text-tertiary">{{ 'XP.AgentPlugins.CapabilityApplication' | translate }}</span>
+    </li>
+  }
   @for (template of descriptor().templates || []; track template.key) {
     <li class="flex items-start gap-3 py-3">
       <i class="ri-robot-line shrink-0 text-text-tertiary" aria-hidden="true"></i>

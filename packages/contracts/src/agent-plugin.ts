@@ -1,6 +1,13 @@
 import type { JSONValue } from './core.model'
 import type { IconDefinition, TAvatar } from './types'
 import type { I18nText } from './i18n.model'
+import type { PluginMarketplaceAppConfig } from './plugin-application'
+
+/** File-package App setup. Advanced native suites and analytics provisioning are not part of this contract. */
+export type AgentPluginAppConfig = Pick<
+  PluginMarketplaceAppConfig,
+  'scope' | 'assistantTemplateKey' | 'workspace' | 'knowledgebases' | 'modelRequirements' | 'presentation' | 'entry'
+>
 
 /**
  * Selectable standard package, configured middleware, or published platform Assistant.
@@ -97,7 +104,15 @@ export interface RuntimeResourceCatalogItem extends RuntimeResourceReference {
   /** Package components and their individual availability. Plugins are selected as a whole. */
   components: Array<{
     key: string
-    kind: 'skill' | 'mcp' | 'middleware' | 'external_xpert' | 'assistant_template' | 'project_app' | 'project_type'
+    kind:
+      | 'skill'
+      | 'mcp'
+      | 'middleware'
+      | 'external_xpert'
+      | 'assistant_template'
+      | 'project_app'
+      | 'project_type'
+      | 'application'
     title?: string
     description?: string
     status: RuntimeResourceStatus
@@ -128,6 +143,8 @@ export interface RuntimeResourceCatalog {
 export interface AgentPluginXpertExtension {
   /** Extension schema version, independent of the Agent Plugins spec version. */
   version: 1 | 2 | 3
+  /** Version 3: optional App catalog entry and host-owned setup for a template in this package. */
+  appConfig?: AgentPluginAppConfig
   /** Version 3: independent Project classifications, without workflow or Assistant dependencies. */
   projectTypes?: import('./agent-plugin-project-type').AgentPluginProjectType[]
   /** Version 3: declarative Project applications; contains no server executable entry point. */

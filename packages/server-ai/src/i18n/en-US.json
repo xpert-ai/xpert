@@ -1502,6 +1502,7 @@
         "ContentOperationInvalid": "Invalid document operation.",
         "ContentEditorWriteRequired": "This file is managed by a collaborative editor. Use a document proposal or the editor to save.",
         "ApplicationUpdateBusy": "Another update is running for this application.",
+        "ApplicationDefinitionNotFound": "The application definition is unavailable. Check that its plugin is installed and enabled.",
         "ApplicationUpdateUnavailable": "The original application resources must be available and editable before updating.",
         "ApplicationUpdateStale": "The application scope or original instances have changed. Refresh and inspect the installation.",
         "ApplicationUpdatePending": "Resume the unfinished application update before starting another.",

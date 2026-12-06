@@ -16,9 +16,11 @@ export class ApplicationModelSetupController {
     ) {}
 
     @Post('organization-settings/model')
-    run(@Body(new ZodValidationPipe(modelSetupSchema, invalidApplicationInitializeRequest)) input: ModelSetupInput) {
+    async run(
+        @Body(new ZodValidationPipe(modelSetupSchema, invalidApplicationInitializeRequest)) input: ModelSetupInput
+    ) {
         return this.setup.run(
-            this.applications.getDefinition(input.pluginName, input.appName, input.installationScope),
+            await this.applications.getDefinition(input.pluginName, input.appName, input.installationScope),
             input
         )
     }
