@@ -19,6 +19,9 @@ export function agentPluginApplication(
         appName: descriptor.name,
         displayName: descriptor.extension?.interface?.displayName ?? descriptor.name,
         description: descriptor.extension?.interface?.description ?? descriptor.description,
+        icon: descriptor.extension?.interface?.icon
+            ? { type: 'image', value: descriptor.extension.interface.icon }
+            : undefined,
         scope: scope ?? getPluginApplicationScopes(config.scope)[0],
         assistantTemplateKey: config.assistantTemplateKey,
         templateId: `${pluginName}/${config.assistantTemplateKey}`,

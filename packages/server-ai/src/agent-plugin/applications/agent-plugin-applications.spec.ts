@@ -26,7 +26,7 @@ describe('file-package App discovery', () => {
         modelRequirements: { primary: true },
         presentation: { tagline: { en_US: 'Make a video', zh_Hans: '制作视频' } }
     }
-    async function manifest(appConfig: unknown = config, version = 3) {
+    async function manifest(appConfig: unknown = config, version = 3, icon?: string) {
         await writeFile(
             join(root, 'plugin.json'),
             JSON.stringify({
@@ -37,6 +37,7 @@ describe('file-package App discovery', () => {
                     xpertai: {
                         version,
                         role: 'assistant',
+                        interface: icon ? { icon } : undefined,
                         appConfig,
                         templates: [{ key: 'assistant', path: 'templates/assistant.json' }]
                     }
@@ -143,11 +144,19 @@ describe('file-package App discovery', () => {
 
     it('resolves package screenshots without exposing storage paths and rejects tampered packages on use', async () => {
         await writeFile(join(root, 'cover.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
-        await manifest({ ...config, presentation: { screenshots: ['cover.svg'] } })
-        const { handler } = await fixture()
+        const icon =
+            'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64')
+        await manifest({ ...config, presentation: { screenshots: ['cover.svg'] } }, 3, icon)
+        const { handler, installations } = await fixture()
         const target = { pluginName: 'agent-plugin/example', appName: 'example' }
         const result = await handler.execute(new ListAgentPluginApplicationsQuery(undefined, true, target))
         expect(result[0].application.config.presentation.screenshots[0]).toMatch(/^data:image\/svg\+xml;base64,/)
+        expect(result[0].application.icon).toEqual({ type: 'image', value: icon })
+        const templates = new AgentPluginTemplateService(installations as never)
+        expect((await templates.templates(undefined, undefined, true))[0].application.icon).toEqual({
+            type: 'image',
+            value: icon
+        })
         expect(JSON.stringify(result)).not.toContain(root)
         await writeFile(join(root, 'cover.svg'), 'tampered')
         expect(await handler.execute(new ListAgentPluginApplicationsQuery())).toEqual([])
