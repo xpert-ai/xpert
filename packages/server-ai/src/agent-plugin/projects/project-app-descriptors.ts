@@ -1,4 +1,5 @@
 import { AGENT_PROJECT_ADAPTERS as refs, type ProjectPipelineExtensionDescriptor } from '@xpert-ai/contracts'
+import { projectApprovalOutcomes } from './project-approval.constants'
 
 /** Fixed host operations; a portable package cannot register or shadow runtime handlers. */
 export const agentProjectDescriptors: ProjectPipelineExtensionDescriptor[] = [
@@ -6,6 +7,7 @@ export const agentProjectDescriptors: ProjectPipelineExtensionDescriptor[] = [
     { kind: 'schema', ref: refs.evidenceSchema },
     { kind: 'subject', ref: refs.subject, outputSchemaRef: refs.subjectSchema },
     { kind: 'completion', ref: refs.completion },
+    { kind: 'policy', ref: refs.approval, outcomes: [...projectApprovalOutcomes] },
     ...[refs.initialOperation, refs.operation].map(
         (ref): ProjectPipelineExtensionDescriptor => ({
             kind: 'operation',

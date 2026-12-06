@@ -91,5 +91,6 @@ export const AGENT_PROJECT_ADAPTERS = {
   initialOperation: 'platform.file-stage-start@1',
   evidence: 'platform.file-stage-evidence@1',
   evidenceSchema: 'platform.file-stage-evidence-schema@1',
+  approval: 'platform.file-stage-approval@1',
   completion: 'platform.file-stage-completion@1'
 } as const

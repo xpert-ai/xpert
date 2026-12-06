@@ -13,6 +13,7 @@ import {
 } from '@xpert-ai/contracts'
 import { agentProjectDescriptors } from './project-app-descriptors'
 import { containedPath } from '../packages/agent-plugin-path'
+import { validateProjectFileFlow } from './project-pipeline.validation'
 
 export async function readProjectPackageFile(root: string, path: string) {
     const file = await containedPath(root, agentPluginFilePathSchema.parse(path))
@@ -43,7 +44,7 @@ export async function parseProjectApp(root: string, path: string): Promise<Agent
     if (
         !nodes.length ||
         Object.keys(declaration.stages).length !== nodes.length ||
-        template.nodes.some((node) => node.kind !== 'work' && node.kind !== 'terminal')
+        template.nodes.some((node) => !['work', 'human_gate', 'terminal'].includes(node.kind))
     )
         throw new Error('PROJECT_APP_STAGES_MISMATCH')
     for (const node of nodes) {
@@ -60,34 +61,7 @@ export async function parseProjectApp(root: string, path: string): Promise<Agent
     }
     if (checkProjectPipelineConfiguration(configuration, agentProjectDescriptors).issues.length)
         throw new Error('PROJECT_APP_PIPELINE_INVALID')
-    // File stages consume a single immutable predecessor. More complex graphs need an explicit contract.
-    const visited = new Set<string>()
-    let currentKey = template.roundPolicy.entryNodeKey
-    let previousKey: string | undefined
-    while (currentKey) {
-        const node = template.nodes.find((item) => item.key === currentKey)
-        if (!node || visited.has(node.key)) throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
-        visited.add(node.key)
-        if (node.kind === 'terminal') {
-            if (template.edges.some((edge) => edge.from === node.key))
-                throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
-            break
-        }
-        if (node.kind !== 'work' || node.inputBindings?.requirement?.from !== 'subject')
-            throw new Error('PROJECT_APP_STAGE_INPUTS_INVALID')
-        const previous = node.inputBindings.previous
-        if (
-            previousKey
-                ? previous?.from !== 'node_output' || previous.nodeKey !== previousKey || previous.port !== 'result'
-                : Boolean(previous)
-        )
-            throw new Error('PROJECT_APP_STAGE_PREDECESSOR_INVALID')
-        const edges = template.edges.filter((edge) => edge.from === node.key)
-        if (edges.length !== 1) throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
-        previousKey = node.key
-        currentKey = edges[0].to
-    }
-    if (visited.size !== template.nodes.length) throw new Error('PROJECT_APP_LINEAR_PIPELINE_REQUIRED')
+    validateProjectFileFlow(configuration)
     const document = agentProjectDocumentSchema.parse(await read(declaration.document))
     if (document.template) await readProjectPackageFile(root, document.template)
     for (const stage of Object.values(declaration.stages)) await readProjectPackageFile(root, stage.instructions)

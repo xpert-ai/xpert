@@ -71,7 +71,7 @@ describe('Agent Plugin pipeline registration', () => {
         }
     })
 
-    it('discovers the contribution and all seven runtime adapters from the declared host providers', async () => {
+    it('discovers the contribution and runtime adapters from the declared host providers', async () => {
         const { module, contributions, adapters } = await harness()
         const actor = { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() }
         expect(contributions.listForActor(actor)).toEqual([
@@ -83,6 +83,7 @@ describe('Agent Plugin pipeline registration', () => {
             ['schema', refs.subjectSchema],
             ['schema', refs.evidenceSchema],
             ['evidence', refs.evidence],
+            ['policy', refs.approval],
             ['assistant_operation', refs.initialOperation],
             ['assistant_operation', refs.operation],
             ['completion', refs.completion]

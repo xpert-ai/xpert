@@ -18,6 +18,7 @@ import { AgentProjectRuntime, projectAppConflict } from './project-runtime.servi
 import { AgentProjectEvidence } from './project-evidence.service'
 import { projectStageEvidenceSchema } from './project-evidence.schema'
 import { readVerifiedAgentPluginFile } from '../packages/agent-plugin-storage-error'
+import { AgentProjectApprovalPolicy } from './project-approval.policy'
 
 @Injectable()
 @Adapter('schema', refs.subjectSchema)
@@ -142,6 +143,7 @@ export class AgentProjectStageCompletion {
     }
 }
 export const agentProjectStageAdapters = [
+    AgentProjectApprovalPolicy,
     AgentProjectSubjectSchema,
     AgentProjectEvidenceSchema,
     AgentProjectEvidenceResolver,

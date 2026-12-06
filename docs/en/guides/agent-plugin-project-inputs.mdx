@@ -25,6 +25,14 @@ The path is relative to this Project. A sole configured Pipeline is selected aut
 
 For a collaborative document, keep editing through its own editor and provide an accessible Project file path for execution. Do not overwrite its backing file to bypass the editor.
 
+## Approve a proposal before production
+
+An application can declare **plan → human approval → produce**. Release Video 2.4.0 uses this flow: planning delivers research, a proposal and a timed storyboard; the Project owner opens those files and chooses **Approve and produce**, **Request changes** or **Cancel** in Project Tasks → Pipeline pending approvals.
+
+Only an authorized human decision starts production. Accepting the planning task or replying “yes” in chat does not bypass this gate. Waiting is persisted without keeping a CLI session running or polling the model. The host must support `platform.file-stage-approval@1`; packages declare the existing `human_gate` node and an approval assignment, without a plugin-specific server module.
+
+Requesting changes ends that run and retains its files and decision. Update the ordinary brief and ask the Assistant to start a revised proposal with a new request identity, reusing the earlier research. Cancellation ends the run without production. The approval record retains references to the reviewed files; it does not freeze editable documents. During production, ask before making material changes to the approved scope.
+
 ## Changes during production
 
 Update the same requirements document and tell the Assistant what changed. Executors read the current document, follow material references and reconcile the impact on their work. They can adjust scripts, assets and implementation, or use existing task rework when completed work needs correction. The Assistant asks only for unresolved user decisions.
