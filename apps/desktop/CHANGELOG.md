@@ -1,5 +1,11 @@
 # @xpert-ai/desktop
 
+## 0.5.8
+
+### Patch Changes
+
+- @xpert-ai/desktop-protocol@0.5.10
+
 ## 0.5.7
 
 ### Patch Changes

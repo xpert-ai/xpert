@@ -1,5 +1,50 @@
 # @xpert-ai/plugin-sdk
 
+## 3.41.0
+
+### Minor Changes
+
+- 8732e94: Use one standard SemVer matcher for Runtime and CLI profile compatibility, preserving exact installation and policy pins. Accept minimum-only and wildcard ranges, reject malformed declarations, and retain explicit prerelease admission. Codex declares >=0.159.2 for Runtime execution, native authentication, background transport and chat bridging without an implicit upper bound.
+- 16f203e: Add immutable skill-package foundations: extract allowlisted runtime files from exact Git commits, verify file and package digests, and store snapshots under the current tenant and organization. Extend the existing skill-source provider contract with optional version-control operations, reusing its scoped registry and plugin lifecycle for skill evolution. Compose the GitHub transport into the existing GitHub source provider and add a Gitea source with self-hosted HTTP(S) configuration, discovery, installation, immutable reads, idempotent candidate/PR creation and merge verification; sources without the extension retain their discovery and installation behavior. Check capabilities before candidate writes, preserve ancestry and executable modes, and verify reviewed heads and merge provenance. Normalize legacy GitHub candidate receipts into repository-scoped change request references. Governance registration, publication and Project adoption are integrated in subsequent changes.
+- a6558af: Expose typed pipeline participants and business outcomes through the existing subject resolver. Keep historical responsibility facts distinct from current account metadata and hide configuration choices from read-only viewers.
+
+  Add a shared command for HTTP and Workbench responsibility updates, scoped to the authorized Project and current round. Domain adapters retain responsibility for eligibility, revisions, idempotency and audit records; configuring a participant does not execute work or grant approval.
+
+- 27cae56: Let middleware providers customize Assistant template portability through provider registration metadata in the existing strategy registry, keeping the runtime middleware interface independent of template policies. Providers validate reusable options, omit instance bindings and restore compatible local bindings during upgrades; registered middleware with empty options can be shared without a policy declaration, while non-empty options require explicit migration rules.
+
+  Preserve required nodes and tool switches for skill engineering, skill feedback and sandbox files. Move connector binding and skill dependency rules to their owning providers. Keep legacy publications readable without installed plugins while checking provider availability and imported options before installation and upgrade.
+
+- 21f17b1: Add scoped conversation trees and delegated execution history to Project views. Resolve exact execution navigation through current access checks, retain directory and pipeline presentation state, and keep delegated outcomes distinct from business acceptance.
+- 423c5d7: Expose the host View key and debug context to remote components. Reinitialize retained Workbench frames after a scope change so they resume requests against the new context. Preserve the existing complete initial-query validation and once-per-context initialization semantics, so language and theme updates do not overwrite user-edited queries; retain stale-response rejection, pinned-request invalidation and connection cleanup.
+- d60bde8: Deliver typed nonterminal runtime diagnostics to the original caller with separate durable claims, preserve group continuation ownership, and authorize control of one existing Project task execution.
+- 4d266aa: Define shared skill source, immutable version binding, feedback, evaluation and delivery contracts, and expose separate engineering and Workbench-management runtime capability interfaces for the skill engineering plugin. Keep publication, Project adoption and verified outcomes distinct; validate candidate paths, feedback references and explicit delivery retries at the input boundary.
+- 59f270e: Allow an assigned independent reviewer with current engineering Project access to freeze private skill evaluation criteria through the default authenticated API. Serialize freezes with candidate edits, preserve immutable suites and idempotent receipts, and return the resulting revision without exposing inputs or expected answers in skill metadata or Agent workareas.
+
+### Patch Changes
+
+- 199a679: Add typed CLI authorization interactions and login lifecycle references. Codex profiles declare the structured account login protocol for their supported versions. Interaction data contains only bounded user prompts and excludes credentials and raw process output.
+- b2e3503: Default account storage quotas to observation mode (`XPERT_STORAGE_QUOTA_MODE=observe`); retain explicit `enforce` mode, authorization, run concurrency admission, and temporary-space limits.
+
+  On compatible NsJail runners, execute generated file helpers without a whole-workspace quota snapshot in observe mode. Coordinate mutations with the host file API through a filesystem lease, publish file contents atomically, and retain the original jail identity for uploads. Read-only helpers do not take the mutation lease. Arbitrary shell commands retain the bounded transaction and coordinate with file helpers; older runners retain their existing path. Mutating helpers enforce a 32 MiB per-file safety ceiling independently of account storage, and failed creates no longer fall back to replacing uploads.
+
+  Roll out the API/SDK and NsJail runner together to enable the independent file channel. This does not remove the legacy shell transaction's limits or make unsynchronized external filesystem writers transactional.
+
+- Updated dependencies [91d7767]
+- Updated dependencies [199a679]
+- Updated dependencies [9671c8f]
+- Updated dependencies [16f203e]
+- Updated dependencies [a980047]
+- Updated dependencies [2d4cf18]
+- Updated dependencies [6f0d06b]
+- Updated dependencies [a6558af]
+- Updated dependencies [21f17b1]
+- Updated dependencies [d60bde8]
+- Updated dependencies [4d266aa]
+- Updated dependencies [07956d9]
+- Updated dependencies [59f270e]
+- Updated dependencies [4fb8f50]
+  - @xpert-ai/contracts@3.41.0
+
 ## 3.40.0
 
 ### Minor Changes
