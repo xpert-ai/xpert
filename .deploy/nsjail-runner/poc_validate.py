@@ -258,7 +258,12 @@ class PocProbe:
         assert result == {
             "status": "ok",
             "protocolVersion": 4,
-            "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True},
+            "capabilities": {
+                "projectContentReadOnly": True,
+                "appDataProtection": True,
+                "storageBudget": True,
+                "atomicWorkspaceFiles": True,
+            },
         }, result
 
     def check_invalid_token(self) -> None:
@@ -453,11 +458,7 @@ finally:
             )
             result = future.result(timeout=20)
         assert result["exitCode"] not in (0, None), result
-        assert self.client.json("GET", "/health") == {
-            "status": "ok",
-            "protocolVersion": 4,
-            "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True},
-        }
+        self.check_health()
         assert oom_events > 0, observed_events
         self.metrics["oomExitCode"] = result["exitCode"]
         self.metrics["memoryCgroupEvent"] = memory_event_name
