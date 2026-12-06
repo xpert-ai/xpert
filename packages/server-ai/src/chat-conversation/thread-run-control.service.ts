@@ -47,8 +47,8 @@ export { threadGraphRevision } from './thread-graph-revision'
 // Control updates touch scalar columns, not the entity's cyclic relation graph.
 type ConversationControlUpdate = Pick<
     ChatConversation,
-    'id' | 'threadId' | 'tenantId' | 'organizationId' | 'status' | 'operation' | 'error'
->
+    'id' | 'threadId' | 'tenantId' | 'organizationId' | 'status' | 'error'
+> & { operation: unknown } // Replace the JSON column atomically; do not deep-partialize its recursive value type.
 
 export function threadControlConflict(key: string, defaultValue: string): ConflictException {
     return new ConflictException(t(`server-ai:Error.${key}`, { defaultValue }))

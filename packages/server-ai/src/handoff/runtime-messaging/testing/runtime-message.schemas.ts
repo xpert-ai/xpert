@@ -96,6 +96,7 @@ export const runtimeMessageTestSchemas = [
             type: nullableText,
             status: nullableText,
             error: nullableText,
+            operation: json,
             metadata: json
         }
     })

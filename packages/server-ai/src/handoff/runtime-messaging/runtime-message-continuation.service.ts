@@ -384,13 +384,17 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                 XpertAgentExecutionStatusEnum.TIMEOUT,
                 XpertAgentExecutionStatusEnum.INTERRUPTED
             ].includes(execution.status)
+        // The result was delivered even when its consumer now awaits human input.
+        // Keep the claim for authorized resume; never redeliver it as a new turn.
+        const awaitingInput =
+            execution?.status === XpertAgentExecutionStatusEnum.INTERRUPTED && Boolean(execution.operation)
         await this.dataSource.transaction(async (manager) => {
             const updated = await manager.getRepository(AgentRuntimeInbox).update(
                 { id: inbox.id, leaseToken: inbox.leaseToken },
                 {
                     state: finished ? 'processed' : 'blocked',
                     lastError: finished
-                        ? execution.status === XpertAgentExecutionStatusEnum.SUCCESS
+                        ? execution.status === XpertAgentExecutionStatusEnum.SUCCESS || awaitingInput
                             ? null
                             : 'consumer_ended_without_success'
                         : 'consumer_outcome_unknown'

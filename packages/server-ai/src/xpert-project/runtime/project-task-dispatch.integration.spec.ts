@@ -233,7 +233,7 @@ integration('explicit task delegation / PostgreSQL', () => {
             status varchar, "runControl" jsonb, error varchar, operation jsonb, metadata jsonb DEFAULT '{}', "encryptedRunContext" varchar);
             CREATE TABLE chat_conversation (id uuid PRIMARY KEY, purpose varchar, "threadId" varchar, "projectId" uuid, "tenantId" uuid, "organizationId" uuid,
             "createdById" uuid, "updatedById" uuid, "createdAt" timestamptz DEFAULT now(), "updatedAt" timestamptz DEFAULT now(), status varchar, error varchar, operation jsonb);
-            CREATE TABLE xpert_agent_execution (id uuid PRIMARY KEY, "threadId" varchar, "agentKey" varchar, "xpertId" uuid, type varchar, status varchar, error varchar, metadata jsonb,
+            CREATE TABLE xpert_agent_execution (id uuid PRIMARY KEY, "threadId" varchar, "agentKey" varchar, "xpertId" uuid, type varchar, status varchar, error varchar, operation jsonb, metadata jsonb,
             "tenantId" uuid, "organizationId" uuid, "createdById" uuid, "updatedById" uuid, "createdAt" timestamptz DEFAULT now(), "updatedAt" timestamptz DEFAULT now());`)
         await database.query(readFileSync(join(__dirname, '../../execution-control/migration.sql'), 'utf8'))
         await database.query(readFileSync(join(__dirname, '../../../../server/src/task-control/migration.sql'), 'utf8'))
@@ -373,13 +373,18 @@ integration('explicit task delegation / PostgreSQL', () => {
             database.getRepository(AgentInvocationEntity)
         )
         reviews = new DefaultProjectReviewEnvironment()
-        reportFiles = new ProjectTaskReportFilesService(database, new class extends VolumeClient {
-            resolve(value: VolumeScope) {
-                const root = join(reportRoot, value.tenantId, value.projectId)
-                return new VolumeHandle(value, root, root, '', reportRoot)
-            }
-            resolveRoot() { return { serverRoot: reportRoot, hostRoot: reportRoot } }
-        }())
+        reportFiles = new ProjectTaskReportFilesService(
+            database,
+            new (class extends VolumeClient {
+                resolve(value: VolumeScope) {
+                    const root = join(reportRoot, value.tenantId, value.projectId)
+                    return new VolumeHandle(value, root, root, '', reportRoot)
+                }
+                resolveRoot() {
+                    return { serverRoot: reportRoot, hostRoot: reportRoot }
+                }
+            })()
+        )
         cards = new ProjectTaskCardProvider(
             database,
             Object.create(XpertProjectAccessService.prototype) as XpertProjectAccessService
@@ -726,6 +731,17 @@ integration('explicit task delegation / PostgreSQL', () => {
 
     reliableReturnIntegrationCases(() => ({ database, store, service, factory, scope, caller, input, start, strategy }))
     projectTaskDecisionCases(() => ({ database, store, service, factory, scope, caller, input, context, reviews }))
-    projectTaskCoordinationCases(() => ({ database, store, service, factory, scope, caller, input, context, reviews,
-        readReportFile: (file) => readFile(join(reportRoot, scope.tenantId, scope.projectId, projectTaskReportPath(file)), 'utf8') }))
+    projectTaskCoordinationCases(() => ({
+        database,
+        store,
+        service,
+        factory,
+        scope,
+        caller,
+        input,
+        context,
+        reviews,
+        readReportFile: (file) =>
+            readFile(join(reportRoot, scope.tenantId, scope.projectId, projectTaskReportPath(file)), 'utf8')
+    }))
 })

@@ -208,6 +208,33 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
                 row: await database.getRepository(AgentRuntimeInbox).findOneBy({ invocationId: result_.invocationId })
             }
         }
+        it('acknowledges delivery without treating human input as failure or replaying the consumer', async () => {
+            const { row } = await receive()
+            run.mockImplementationOnce(async (command: { options: { execution: { id: string } } }) => {
+                const id = command.options.execution.id
+                await database.getRepository(XpertAgentExecution).update(id, {
+                    status: XpertAgentExecutionStatusEnum.INTERRUPTED,
+                    operation: { tasks: [] }
+                })
+                await database.getRepository(ChatConversationThread).update(
+                    { threadId: caller.threadId },
+                    {
+                        status: 'interrupted',
+                        operation: { tasks: [] },
+                        runControl: { executionId: id, state: 'input_wait' }
+                    }
+                )
+                return of(undefined)
+            })
+            await continuation.consume(row)
+            const delivered = await database.getRepository(AgentRuntimeInbox).findOneByOrFail({ id: row.id })
+            expect(delivered).toMatchObject({ state: 'processed', phase: 'started', lastError: null })
+            await continuation.consume(delivered)
+            expect(run).toHaveBeenCalledTimes(1)
+            expect(
+                await database.getRepository(ChatConversationThread).findOneByOrFail({ threadId: caller.threadId })
+            ).toMatchObject({ status: 'interrupted', runControl: { state: 'input_wait' } })
+        })
         it('leaves pending results for a replacement consumer after module destruction', async () => {
             const { row } = await receive()
             continuation.onModuleDestroy()
@@ -845,7 +872,11 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
         )
         it('does not project an old attempt after a newer attempt is dispatched', async () => {
             const first = await result()
-            await service.dispatch(scope.projectId, { ...input, requestId: randomUUID(), instructions: 'Verify the updated candidate' }, caller)
+            await service.dispatch(
+                scope.projectId,
+                { ...input, requestId: randomUUID(), instructions: 'Verify the updated candidate' },
+                caller
+            )
             await new ProjectRuntimeObservationHandler(database).execute(
                 new ProjectRuntimeObservationCommand(first.invocationId)
             )
