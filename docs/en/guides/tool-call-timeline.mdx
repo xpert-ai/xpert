@@ -36,9 +36,11 @@ A call row shows a descriptive title, concise target, state, and duration. For e
 Read skill file  live-dashboard/SKILL.md             Completed · 26ms
 ```
 
-Skill and Sandbox Files tools provide titles such as “Read skill file”, “List directory”, and “Create file”. Shell shows a command summary; Live Dashboard provides titles for data validation, registration, and dashboard saves. Calls without a usable descriptive title display “Tool call”. The technical tool name appears only under “Call information” in full details.
+Skill and Sandbox Files tools provide titles such as “Read skill file”, “List directory”, and “Create file”. Shell shows a command summary; Live Dashboard provides titles for data validation, registration, and dashboard saves. Call rows prefer the configured descriptive title, then an Agent-provided `changeSummary`. Historical calls without either show the specific tool name; “Tool call” is used only when the name is also missing. Summaries are sent as titles without duplicating them in input details. Tools with a declared public projection retain control over input disclosure; summaries are not extracted from their private input.
 
-Validation can fail before the tool emits a start event. Failure events retain the registered tool’s localized title, icon, and activity declaration; its public error projector takes precedence over inherited parent-node metadata. Unknown tools keep a generic label rather than borrowing a parent title.
+Validation can fail before the tool emits a start event. Failure events retain the registered tool’s localized title, icon, and activity declaration, using an operation summary or specific tool name under the same fallback rules. The tool’s public error projector takes precedence over inherited parent-node metadata. Unknown tools do not borrow a parent title.
+
+The server converts operation summaries into the shared `title` field. ChatKit selects labels from display fields such as `title`, `message`, and `tool`, without interpreting business fields in tool inputs.
 
 The target is formatted by the tool from **participant-visible input**. The row does not concatenate raw parameter JSON; full parameters remain available in call details. Progress updates do not replace the stable operation title.
 

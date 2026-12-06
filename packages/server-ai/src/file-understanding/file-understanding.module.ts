@@ -1,4 +1,5 @@
 import { FileAssetDeletionService } from './file-asset-deletion.service'
+import { FileAssetMutationLocks } from './file-asset-mutation-locks'
 import { StorageFileModule, TenantModule, UserModule } from '@xpert-ai/server-core'
 import { forwardRef, Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -46,6 +47,7 @@ import { FileRuntimeModule } from './runtime/file-runtime.module'
     ],
     controllers: [FileUnderstandingController],
     providers: [
+        FileAssetMutationLocks,
         FileAssetDeletionService,
         FileUnderstandingVectorService,
         FileWorkspaceProjectionService,

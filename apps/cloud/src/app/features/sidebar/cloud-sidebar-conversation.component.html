@@ -18,6 +18,16 @@
       aria-hidden="true"
     ></i>
     <span class="min-w-0 flex-1 truncate">{{ title() }}</span>
+    @if (isRunning()) {
+      <span
+        role="status"
+        class="inline-flex size-5 shrink-0 items-center justify-center text-muted-foreground"
+        [attr.aria-label]="'XP.XProject.ConversationStatus.busy' | translate"
+        [title]="'XP.XProject.ConversationStatus.busy' | translate"
+      >
+        <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      </span>
+    }
     @if (conversation().sidebar?.pinned) {
       <i
         class="ri-pushpin-2-fill shrink-0 text-xs text-muted-foreground group-hover/conversation:hidden group-focus-within/conversation:hidden"

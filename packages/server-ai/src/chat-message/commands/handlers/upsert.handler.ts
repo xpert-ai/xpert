@@ -1,15 +1,18 @@
-import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs'
+import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
+import { InjectRepository } from '@nestjs/typeorm'
+import { Repository } from 'typeorm'
 import { ChatMessageUpsertCommand } from '../upsert.command'
 import { ChatMessageService } from '../../chat-message.service'
 import { ChatMessage } from '../../chat-message.entity'
 import { applicationTracing } from '../../../tracing'
 import { extractChatMessageTaskSummary } from '../../task-summary'
+import { persistMessageParent } from './persist-message-parent'
 
 @CommandHandler(ChatMessageUpsertCommand)
 export class ChatMessageUpsertHandler implements ICommandHandler<ChatMessageUpsertCommand> {
     constructor(
         private readonly service: ChatMessageService,
-        private readonly commandBus: CommandBus
+        @InjectRepository(ChatMessage) private readonly messages: Repository<ChatMessage>
     ) {}
 
     public async execute(command: ChatMessageUpsertCommand): Promise<ChatMessage> {
@@ -24,11 +27,13 @@ export class ChatMessageUpsertHandler implements ICommandHandler<ChatMessageUpse
                 'message.operation': command.entity.id ? 'update' : 'create'
             },
             async () => {
-                const entity = command.entity
-
-                const saved = entity.id
-                    ? await this.service.save(entity as ChatMessage)
-                    : await this.service.create(entity)
+                const entity = { ...command.entity }
+                const saved =
+                    entity.parent !== undefined || entity.parentId !== undefined
+                        ? await persistMessageParent(this.messages, entity)
+                        : entity.id
+                          ? await this.service.save(entity as ChatMessage)
+                          : await this.service.create(entity)
 
                 if (!this.shouldExtractTaskSummary(entity)) {
                     return saved

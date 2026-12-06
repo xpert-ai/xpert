@@ -131,7 +131,7 @@ export class GroupMessagesService {
         causedByMessageId?: string,
         hostContext?: Pick<
             ChatGroupCommunication,
-            'projectTask' | 'runtimeResult' | 'resourceLinks' | 'resourceNavigation'
+            'projectTask' | 'runtimeResult' | 'runtimeEvent' | 'resourceLinks' | 'resourceNavigation'
         >,
         display?: ChatGroupDisplay[]
     ) {
@@ -230,6 +230,7 @@ export class GroupMessagesService {
                         communication.intent !== input.intent ||
                         !isEqual(communication.projectTask, hostContext?.projectTask) ||
                         !isEqual(communication.resourceLinks, hostContext?.resourceLinks) ||
+                        (hostContext?.runtimeEvent && !isEqual(communication.runtimeEvent, hostContext.runtimeEvent)) ||
                         (hostContext?.runtimeResult &&
                             !isEqual(communication.runtimeResult, hostContext.runtimeResult)) ||
                         !isEqual(communication.composer, input.composer) ||
@@ -270,7 +271,8 @@ export class GroupMessagesService {
                 targets = [communication.senderId]
                 inherited = communication
             }
-            if (targets.includes(sender.id) || (inherited?.hop ?? 0) >= 8) throw groupConflict()
+            if ((targets.includes(sender.id) && !hostContext?.runtimeEvent) || (inherited?.hop ?? 0) >= 8)
+                throw groupConflict()
             const members = targets.length
                 ? await manager.findBy(GroupParticipant, { groupId: group.id, id: In(targets), active: true })
                 : []
@@ -365,6 +367,7 @@ export class GroupMessagesService {
             // Formal task replies use the persisted Invocation result to wake their caller.
             const canWake =
                 hostContext?.runtimeResult ||
+                hostContext?.runtimeEvent ||
                 input.intent === 'request' ||
                 (input.intent === 'reply' && input.replyStage !== 'progress' && !inherited?.projectTask)
             const receipts = await manager.save(

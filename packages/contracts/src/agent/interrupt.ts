@@ -55,3 +55,35 @@ export type TInterruptMessage<T = unknown> = {
 export function isInterruptMessage(obj: unknown): obj is TInterruptMessage {
   return obj && typeof obj === 'object' && 'type' in obj && 'category' in obj
 }
+
+/** A pause whose producer owns confirmation and resume validation; it grants no execution permission. */
+export interface TManagedInterrupt {
+  /** The producer owns interaction and recovery; generic tool approval must not replace it. */
+  handling: 'owner'
+  /** Stable producer-defined semantics, independent of tool names and display text. */
+  type: string
+  /** Identifies the producer's pending request; it is not proof of confirmation. */
+  requestId: string
+  title: string
+  message: string
+}
+
+export function isManagedInterrupt(value: unknown): value is TManagedInterrupt {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    'handling' in value &&
+    value.handling === 'owner' &&
+    'type' in value &&
+    typeof value.type === 'string' &&
+    value.type.trim().length > 0 &&
+    'requestId' in value &&
+    typeof value.requestId === 'string' &&
+    value.requestId.trim().length > 0 &&
+    'title' in value &&
+    typeof value.title === 'string' &&
+    'message' in value &&
+    typeof value.message === 'string'
+  )
+}

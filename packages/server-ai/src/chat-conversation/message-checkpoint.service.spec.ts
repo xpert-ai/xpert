@@ -44,11 +44,11 @@ function fixture() {
     const service = new MessageCheckpointService(
         {
             findOne: findMessage,
-            find: findMessages,
+            find: (options: { where: { id?: unknown } }) => (options.where.id ? ancestors() : findMessages()),
+            query: ancestors,
             update,
             manager: {
-                getRepository: () => ({ find: files }),
-                getTreeRepository: () => ({ findAncestors: ancestors })
+                getRepository: () => ({ find: files })
             }
         } as unknown as Repository<ChatMessage>,
         { findOne: async () => thread } as unknown as Repository<ChatConversationThread>,

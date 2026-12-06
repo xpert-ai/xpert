@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing'
 import { QueryBus } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { UserOrganization } from '@xpert-ai/server-core'
 import { getConfig } from '@xpert-ai/server-config'
 import { SecretTokenBindingType } from '@xpert-ai/contracts'
@@ -37,7 +38,9 @@ describe('conversation sharing authorization and Artifact delegation', () => {
     const membership = { findOne: jest.fn() }
     const tree = {
         create: (value: object) => value,
-        createAncestorsQueryBuilder: jest.fn().mockReturnThis(),
+        query: jest.fn(),
+        createQueryBuilder: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
         andWhere: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
@@ -69,10 +72,14 @@ describe('conversation sharing authorization and Artifact delegation', () => {
         membership.findOne.mockResolvedValue({ id: 'membership' })
         threads.requireByThreadId.mockResolvedValue({ conversationId: 'chat', headMessageId: 'a' })
         tree.getMany.mockResolvedValue(messages)
+        tree.query.mockResolvedValue(messages)
         const module = await Test.createTestingModule({
             providers: [
                 ConversationSharingService,
-                { provide: DataSource, useValue: { getRepository: () => membership, getTreeRepository: () => tree } },
+                {
+                    provide: DataSource,
+                    useValue: { getRepository: (entity: object) => (entity === ChatMessage ? tree : membership) }
+                },
                 { provide: QueryBus, useValue: queries },
                 { provide: ChatConversationService, useValue: conversations },
                 { provide: ChatConversationThreadService, useValue: threads },

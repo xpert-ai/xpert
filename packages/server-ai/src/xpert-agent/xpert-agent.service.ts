@@ -4,6 +4,7 @@ import {
     PluginMeta,
     STATE_VARIABLE_HUMAN,
     TAgentMiddlewareSource,
+    TAgentMiddlewareTool,
     TChatOptions,
     TChatRequest,
     TXpertAgentChatRequest,
@@ -33,6 +34,7 @@ import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/
 import { AssertXpertAgentExecutionAccessQuery } from '../xpert-agent-execution/queries/assert-access.query'
 import { XpertChatCommand } from '../xpert/commands/chat.command'
 import { XpertAgent } from './xpert-agent.entity'
+import { middlewareToolTitle } from './middleware-tool-title'
 
 @Injectable()
 export class XpertAgentService extends TenantOrganizationAwareCrudService<XpertAgent> {
@@ -243,11 +245,14 @@ export class XpertAgentService extends TenantOrganizationAwareCrudService<XpertA
         return {
             stateSchema: this.normalizeSchema(middleware.stateSchema),
             tools:
-                middleware.tools?.map((tool) => ({
-                    name: tool.name,
-                    description: tool.description,
-                    schema: this.normalizeSchema(tool.schema)
-                })) ?? []
+                middleware.tools?.map(
+                    (tool): TAgentMiddlewareTool => ({
+                        name: tool.name,
+                        title: middlewareToolTitle(tool.name, tool.metadata?.toolName ?? tool.metadata?.[tool.name]),
+                        description: tool.description,
+                        schema: this.normalizeSchema(tool.schema)
+                    })
+                ) ?? []
         }
     }
 

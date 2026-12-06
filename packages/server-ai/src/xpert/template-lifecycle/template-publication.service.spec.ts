@@ -1,3 +1,5 @@
+import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
+import { IWFNMiddleware, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import { TemplatePublicationService } from './template-publication.service'
@@ -29,6 +31,7 @@ describe('reviewed template publication', () => {
             providers: [
                 TemplatePublicationService,
                 { provide: TemplateAuthoring, useValue: authoring },
+                { provide: AgentMiddlewareRegistry, useValue: { findDefinition: jest.fn() } },
                 { provide: DataSource, useValue: database }
             ]
         }).compile()
@@ -88,6 +91,35 @@ describe('reviewed template publication', () => {
             { tenantId: 'tenant', organizationId: 'org', assistantId: 'assistant' },
             { revoked: true }
         )
+    })
+    it('blocks publication when a middleware has no registered template policy', async () => {
+        const draft = portableDraft(content)
+        const entity: IWFNMiddleware = {
+            id: 'external',
+            key: 'external',
+            type: WorkflowNodeTypeEnum.MIDDLEWARE,
+            provider: 'ExternalTools',
+            options: {}
+        }
+        draft.nodes.push({
+            key: 'external',
+            type: 'workflow',
+            position: { x: 0, y: 0 },
+            entity
+        })
+        authoring.load.mockResolvedValue({ xpert: { tenantId: 'tenant', organizationId: 'org' }, draft, revision: 'r' })
+        const preview = await service.preview('assistant')
+        expect(preview.blocked).toHaveLength(1)
+        await expect(
+            service.publish('assistant', {
+                revision: preview.revision,
+                contentHash: preview.contentHash,
+                visibility: 'team',
+                version: '1.0.0',
+                releaseNotes: ''
+            })
+        ).rejects.toMatchObject({ status: 400 })
+        expect(repository.save).not.toHaveBeenCalled()
     })
     it('checks authoring access before reading or publishing portable content', async () => {
         authoring.load.mockRejectedValue(new Error('forbidden'))

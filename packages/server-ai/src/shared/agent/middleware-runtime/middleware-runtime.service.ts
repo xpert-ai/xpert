@@ -24,6 +24,7 @@ import {
     ExecutionReviewRuntimeCapability,
     KnowledgeDocumentVisualAssetsRuntimeCapability,
     RequestContext,
+    SkillEngineeringRuntimeCapability,
     ToolImagesRuntimeCapability,
     type RuntimeCapabilityRegistry,
     WorkspaceFilesRuntimeCapability,
@@ -41,6 +42,7 @@ import { ExecutionReviewService } from '../../../agent-evolution/execution-revie
 import { ExecutionObservationService } from '../../../xpert-agent-execution/observability/observation.service'
 import { ConversationRuntimeService } from '../../../chat-conversation/conversation-runtime'
 import type { ConversationTurn } from '../../../chat-conversation/conversation-turn'
+import { scopedSkillEngineeringApi } from '../../../skill-package/governance/skill-invocation'
 
 export type { AgentMiddlewareRuntimeModelOptions } from './model-runtime.service'
 
@@ -148,6 +150,12 @@ export class AgentMiddlewareRuntimeService {
             ],
             this.platformCapabilities
         )
+        const skills = this.platformCapabilities.get(SkillEngineeringRuntimeCapability)
+        if (skills)
+            capabilities.register(
+                SkillEngineeringRuntimeCapability,
+                scopedSkillEngineeringApi(skills, () => resolveAgentExecutionScope(scope))
+            )
         if (conversationTurn)
             capabilities.register(ConversationRuntimeCapability, this.conversations.forTurn(conversationTurn))
         const reviewApi = this.reviews.forView(scope, authorizedView)

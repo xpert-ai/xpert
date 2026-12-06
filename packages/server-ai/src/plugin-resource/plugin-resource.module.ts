@@ -5,6 +5,7 @@ import { ApplicationModelSetupService } from './application-setup/application-mo
 import { AnalyticsDefinitionModule } from '../analytics/analytics-definition.module'
 import { AnalyticsModule, Integration } from '@xpert-ai/server-core'
 import { PlatformUpdateService } from './app-platform/platform-update.service'
+import { PlatformEmbeddingMigrationService } from './app-platform/platform-embedding-migration.service'
 import { ApplicationUpdateService } from './application-update/application-update.service'
 import { ApplicationInitializationLocks } from './application/application-initialization-locks'
 import { BullModule } from '@nestjs/bull'
@@ -69,6 +70,7 @@ import { CopilotModule } from '../copilot/copilot.module'
 import { Xpert } from '../xpert/xpert.entity'
 import { PluginApplicationController } from './application/plugin-application.controller'
 import { PluginApplicationInstallation } from './plugin-application-installation.entity'
+import { ApplicationAssistantModelsService } from './application/application-assistant-models.service'
 import { PluginApplicationService } from './application/plugin-application.service'
 import { PluginTemplateInstallHandler } from './commands/install-template.handler'
 import { PluginTemplateSyncDependenciesHandler } from './commands/sync-template-dependencies.handler'
@@ -138,6 +140,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PlatformStorageDatabaseService,
         PlatformStorageUsageService,
         PlatformUpdateService,
+        PlatformEmbeddingMigrationService,
         AppPlatformService,
         AppPlatformWorker,
         PlatformMaintenanceActorService,
@@ -165,6 +168,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PluginMcpServerService,
         PreparePluginTestAccessHandler,
         PluginApplicationService,
+        ApplicationAssistantModelsService,
         PluginHooksMiddleware,
         PluginTemplateInstallHandler,
         PluginTemplateSyncDependenciesHandler,

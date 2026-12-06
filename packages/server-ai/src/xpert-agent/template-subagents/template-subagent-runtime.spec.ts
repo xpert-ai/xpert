@@ -45,7 +45,7 @@ import { CopilotGetOneQuery } from '../../copilot'
 import { XpertAgentExecutionOneQuery } from '../../xpert-agent-execution/queries'
 import { NativeAgentCompiler } from '../../agent-invocation/native-agent.compiler'
 import { AgentInvocationGraphService } from '../../agent-invocation/agent-invocation-graph.service'
-import { RuntimeResourceService, emptyRuntimeResources } from '../../agent-plugin/runtime-resource.service'
+import { RuntimeResourceService, emptyRuntimeResources } from '../../agent-plugin/runtime/runtime-resource.service'
 import { CopilotCheckpointSaver } from '../../copilot-checkpoint'
 import { AgentMiddlewareRuntimeService } from '../../shared/agent/middleware-runtime'
 

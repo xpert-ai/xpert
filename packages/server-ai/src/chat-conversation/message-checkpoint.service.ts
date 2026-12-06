@@ -10,7 +10,7 @@ import { CopilotCheckpoint } from '../copilot-checkpoint/copilot-checkpoint.enti
 import { ChatConversationThread } from './conversation-thread.entity'
 import { ConversationFileLink } from '../file-understanding/entities/conversation-file-link.entity'
 import { ConversationAgentRunsService } from '../ai/conversation-agent-runs.service'
-import { messageAncestorPath } from './message-path'
+import { readMessagePath } from '../chat-message/message-ancestry'
 
 @Injectable()
 export class MessageCheckpointService {
@@ -115,12 +115,12 @@ export class MessageCheckpointService {
                     select: { fileAssetId: true }
                 })
                 const runs = await this.agentRuns.forMessages([saved], [saved.createdInThreadId])
-                const ancestors = await this.messages.manager.getTreeRepository(ChatMessage).findAncestors(saved)
+                const ancestors = await readMessagePath(this.messages, saved, saved.id)
                 saved.outputCheckpoint = {
                     ...saved.outputCheckpoint,
                     options,
                     messageHash: branchMessageHash(saved),
-                    messagePathHash: branchMessagePathHash(messageAncestorPath(ancestors, saved.id)),
+                    messagePathHash: branchMessagePathHash(ancestors),
                     fileAssetIds: files.map((file) => file.fileAssetId),
                     agentRuns: { version: 1, runs: runs.get(saved.id) ?? [] }
                 }

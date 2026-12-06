@@ -1,7 +1,7 @@
 // Invariants: tool/checkpoint data contains immutable references only. Bytes are
 // loaded for one model request, after scope and checksum validation, never into state.
-import { BaseMessage, HumanMessage, isToolMessage } from '@langchain/core/messages'
-import { BadRequestException } from '@nestjs/common'
+import { BaseMessage, HumanMessage, isToolMessage, ToolMessage } from '@langchain/core/messages'
+import { BadRequestException, HttpException } from '@nestjs/common'
 import type { ToolOutputImageAttachment, ToolOutputPresentation } from '@xpert-ai/chatkit-types'
 import type {
     ArtifactsApi,
@@ -46,7 +46,9 @@ const presentationSchema = z
     .object({
         type: z.literal('xpert.tool-output'),
         version: z.literal(1),
-        attachments: z.array(attachmentSchema).min(1).max(MAX_IMAGES_PER_STEP)
+        // Validate identity separately from the per-request image budget so an
+        // oversized batch reports its real cause instead of a missing image.
+        attachments: z.array(attachmentSchema).min(1)
     })
     .strict()
 
@@ -57,9 +59,18 @@ export type ToolImageScope = {
     conversationId: string
 }
 
+export type ToolImageArtifactsOptions = {
+    /** Whether recent image outputs are eligible for comparison in model input. */
+    includeRecentImages?: boolean
+    /** Whether unavailable images become per-call diagnostics in the outbound projection. */
+    unavailableImages?: 'error' | 'report'
+}
+
 /** Pass trusted host scope and scoped APIs, never model-selected identities or paths. */
 export class ToolImageArtifacts implements ToolImagesApi {
     private readonly scopeHash: string
+    private readonly includeRecentImages: boolean
+    private readonly unavailableImages: 'error' | 'report'
     constructor(
         private readonly artifacts: Pick<
             ArtifactsApi,
@@ -72,8 +83,11 @@ export class ToolImageArtifacts implements ToolImagesApi {
             resourceType: string
             presentationSource: ToolOutputImageAttachment['source']
         },
-        private readonly textResultPolicy?: ToolImageTextResultPolicy
+        private readonly textResultPolicy?: ToolImageTextResultPolicy,
+        options: ToolImageArtifactsOptions = {}
     ) {
+        this.includeRecentImages = options.includeRecentImages ?? true
+        this.unavailableImages = options.unavailableImages ?? 'error'
         if (!scope.tenantId || !scope.organizationId || !scope.userId || !scope.conversationId) throw unavailableImage()
         this.scopeHash = hash(
             Buffer.from(JSON.stringify([scope.tenantId, scope.organizationId, scope.userId, scope.conversationId]))
@@ -176,23 +190,57 @@ export class ToolImageArtifacts implements ToolImagesApi {
     async prepareModelInput(messages: BaseMessage[], toolNames: readonly string[]): Promise<ToolImageModelInput> {
         const ready = readyImageMessages(messages, toolNames)
         const textResults = textOnlyToolMessages(messages, toolNames, this.textResultPolicy)
+        const failures = new Map<ToolMessage, ToolMessage>()
+        const report = (message: ToolMessage, error: unknown) => {
+            if (this.unavailableImages !== 'report') throw error
+            const failure = imagePreparationFailure(error)
+            if (!failure) throw error
+            failures.set(
+                message,
+                new ToolMessage({
+                    id: message.id,
+                    name: message.name,
+                    tool_call_id: message.tool_call_id,
+                    status: 'error',
+                    content: JSON.stringify({
+                        code: failure.code,
+                        causeCode: failure.causeCode,
+                        message: t('server-ai:ToolImage.UnavailableForInspection', {
+                            defaultValue: 'The image could not be loaded or verified for visual inspection.'
+                        }),
+                        observationUnavailable: true,
+                        operationReceipt: hasLegacyImageContent(message) ? undefined : message.content,
+                        nextStep:
+                            'No image from this call is available for inspection. The operation receipt does not establish its visual result. Explain the limitation or choose an authorized next step; do not replay completed or uncertain input.'
+                    })
+                })
+            )
+        }
         const batches = ready
             .filter((message) => !textResults.has(message))
-            .map((message) => {
-                const presentation = parsePresentation(message.artifact)
-                if (!presentation || hasLegacyImageContent(message)) throw unavailableImage()
-                const summary = imageToolMessageForModel(message, presentation)
-                if (typeof summary.content !== 'string' || !summary.content.trim()) throw unavailableImage()
-                return { message, summary: summary.content, attachments: presentation.attachments }
+            .flatMap((message) => {
+                try {
+                    const presentation = parsePresentation(message.artifact)
+                    if (!presentation || hasLegacyImageContent(message)) throw unavailableImage()
+                    const summary = imageToolMessageForModel(message, presentation)
+                    if (typeof summary.content !== 'string' || !summary.content.trim()) throw unavailableImage()
+                    return [{ message, summary: summary.content, attachments: presentation.attachments }]
+                } catch (error) {
+                    report(message, error)
+                    return []
+                }
             })
         if (batches.reduce((count, batch) => count + batch.attachments.length, 0) > MAX_IMAGES_PER_STEP) {
-            throw new BadRequestException(
+            const error = new ImagePreparationError(
+                'tool_image_batch_limit',
                 t('server-ai:Error.ToolImageBatchLimit', {
                     defaultValue: 'At most three tool images can be inspected in one model step.'
                 })
             )
+            for (const batch of batches) report(batch.message, error)
+            batches.length = 0
         }
-        if (batches.length) {
+        if (batches.length && this.includeRecentImages) {
             // Sequential inspection must retain the other document long enough
             // to compare it. Current images have priority; history is bounded,
             // deduplicated and re-authorized through read() on every request.
@@ -215,13 +263,20 @@ export class ToolImageArtifacts implements ToolImagesApi {
             }
         }
         const names = new Set(toolNames)
-        const projected = messages.map((message) => {
-            if (!isToolMessage(message) || !names.has(message.name ?? '')) return message
-            if (textResults.has(message)) return message
-            return imageToolMessageForModel(message, parsePresentation(message.artifact))
-        })
-        if (!batches.length)
+        const project = () =>
+            messages.map((message) => {
+                if (!isToolMessage(message) || !names.has(message.name ?? '')) return message
+                if (failures.has(message)) return failures.get(message)!
+                if (textResults.has(message)) return message
+                // A live desktop observation supersedes old image metadata as well as
+                // its pixels. Old frame transforms must not anchor the next point.
+                if (!this.includeRecentImages && !ready.includes(message)) return imageToolMessageForModel(message)
+                return imageToolMessageForModel(message, parsePresentation(message.artifact))
+            })
+        if (!batches.length) {
+            const projected = project()
             return { messages: projected.every((message, index) => message === messages[index]) ? messages : projected }
+        }
         const content: HumanMessage['content'] = [
             {
                 type: 'text',
@@ -231,33 +286,44 @@ export class ToolImageArtifacts implements ToolImagesApi {
                 })
             }
         ]
+        let imageCount = 0
         for (const batch of batches) {
-            content.push({
-                type: 'text',
-                text: t('server-ai:ToolImage.CallSummary', {
-                    defaultValue: 'Tool call {{toolCallId}} ({{toolName}}). Summary:\n{{summary}}',
-                    toolCallId: batch.message.tool_call_id,
-                    toolName: batch.message.name,
-                    summary: batch.summary,
-                    interpolation: { escapeValue: false }
-                })
-            })
-            for (const attachment of batch.attachments) {
-                const buffer = await this.read(attachment)
-                content.push({
+            const batchContent: Exclude<HumanMessage['content'], string> = [
+                {
                     type: 'text',
-                    text: `${attachment.title ?? ''} (${attachment.width} x ${attachment.height}), artifact ${attachment.artifactId}, version ${attachment.artifactVersionId}.`
-                })
-                content.push({
-                    type: 'image_url',
-                    image_url: {
-                        url: `data:${attachment.mimeType};base64,${buffer.toString('base64')}`,
-                        detail: attachment.modelDetail
-                    }
-                })
+                    text: t('server-ai:ToolImage.CallSummary', {
+                        defaultValue: 'Tool call {{toolCallId}} ({{toolName}}). Summary:\n{{summary}}',
+                        toolCallId: batch.message.tool_call_id,
+                        toolName: batch.message.name,
+                        summary: batch.summary,
+                        interpolation: { escapeValue: false }
+                    })
+                }
+            ]
+            try {
+                for (const attachment of batch.attachments) {
+                    const buffer = await this.read(attachment)
+                    batchContent.push({
+                        type: 'text',
+                        text: `${attachment.title ?? ''} (${attachment.width} x ${attachment.height}), artifact ${attachment.artifactId}, version ${attachment.artifactVersionId}.`
+                    })
+                    batchContent.push({
+                        type: 'image_url',
+                        image_url: {
+                            url: `data:${attachment.mimeType};base64,${buffer.toString('base64')}`,
+                            detail: attachment.modelDetail
+                        }
+                    })
+                }
+                content.push(...batchContent)
+                imageCount += batch.attachments.length
+            } catch (error) {
+                report(batch.message, error)
             }
         }
         // Never mutate request.messages, ToolMessage.content or checkpoint state.
+        const projected = project()
+        if (!imageCount) return { messages: projected }
         return {
             messages: [...projected, new HumanMessage({ content })],
             requirements: { features: [ModelFeature.VISION] }
@@ -351,10 +417,33 @@ function invalidImage() {
     )
 }
 function unavailableImage() {
-    return new BadRequestException(
+    return new ImagePreparationError(
+        'tool_image_unavailable',
         t('server-ai:Error.ToolImageUnavailable', {
             defaultValue:
                 'The tool image is unavailable in this conversation or its content has changed. Call the image tool again.'
         })
     )
+}
+
+class ImagePreparationError extends BadRequestException {
+    constructor(
+        readonly code: string,
+        message: string,
+        readonly causeCode?: string
+    ) {
+        super(message)
+    }
+}
+
+function imagePreparationFailure(error: unknown): ImagePreparationError | undefined {
+    if (error instanceof ImagePreparationError) return error
+    const status = error instanceof HttpException ? error.getStatus() : undefined
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (status === 403 || status === 404 || status === 410 || code === 'ENOENT' || code === 'EACCES') {
+        return new ImagePreparationError('tool_image_unavailable', unavailableImage().message, String(status ?? code))
+    }
+    // Cancellation, malformed message pairing and unexpected infrastructure errors
+    // retain their control/error semantics; never turn them into missing pixels.
+    return undefined
 }

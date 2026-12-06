@@ -1,3 +1,5 @@
+import { canContinueSettlingAttention, runtimeClaimMatchesEvent } from './runtime-attention'
+import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
 // Invariants: a durable claim reserves one execution; the lease only selects its current consumer.
 // Before `started`, a replacement consumer may reuse that reservation after checking current access.
 // After `started`, recovery observes the reserved execution; it never replays an ambiguous model run.
@@ -11,18 +13,23 @@ import { CommandBus } from '@nestjs/cqrs'
 import { DataSource, In, LessThanOrEqual } from 'typeorm'
 import { randomUUID } from 'node:crypto'
 import { lastValueFrom } from 'rxjs'
-import { AgentRuntimeResultClaim, agentRuntimeEventSchema, agentRuntimeResultClaimSchema } from '@xpert-ai/plugin-sdk'
+import {
+    AgentRuntimeContinuationClaim,
+    agentRuntimeEventSchema,
+    agentRuntimeContinuationClaimSchema
+} from '@xpert-ai/plugin-sdk'
 import { TChatMessageEnvelope, XpertAgentExecutionStatusEnum } from '@xpert-ai/contracts'
 import { AgentRuntimeInbox } from './runtime-message.entity'
 import { AuthorizedRuntimeReply, RuntimeMessageAccessService } from './runtime-message-access.service'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { lockRuntimeThread } from '../../chat-conversation/chat-execution-admission.service'
+import { clearRunLease } from '../../chat-conversation/thread-run-lease'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { ChatCommonCommand } from '../../chat/commands/chat-common.command'
 import { XpertChatCommand } from '../../xpert/commands/chat.command'
 import { isRuntimeMessageBlocked, runtimeMessageError } from './runtime-message.errors'
-import { DeliverGroupTaskResultCommand } from '../../chat-group/group-project/group-task.commands'
+import { DeliverGroupRuntimeEventCommand } from '../../chat-group/group-project/group-task.commands'
 import { RuntimeLifecycleService, TaskControlStore } from '@xpert-ai/server-core'
 
 export function runtimeReplyBlocked(thread: ChatConversationThread, invocationCreatedAt: string): string | null {
@@ -111,9 +118,13 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                 const reservation = await this.reserve(row.id, leaseToken, reply)
                 if (!reservation || this.isDraining()) return
                 if (reply.conversation.purpose === 'group_assistant_runtime') {
-                    const claim = agentRuntimeResultClaimSchema.parse(reservation.claim)
+                    const claim = agentRuntimeContinuationClaimSchema.parse(reservation.claim)
                     const delivery = await this.commands.execute(
-                        new DeliverGroupTaskResultCommand(reply.invocation.id, claim.consumer.executionId)
+                        new DeliverGroupRuntimeEventCommand(
+                            reply.invocation.id,
+                            claim.consumer.executionId,
+                            reservation.id
+                        )
                     )
                     await repo.update(owned, {
                         state: delivery.state === 'pending' ? 'processing' : delivery.state,
@@ -126,7 +137,7 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                     await this.recover(reservation)
                     return
                 }
-                const claim = agentRuntimeResultClaimSchema.parse(reservation.claim)
+                const claim = agentRuntimeContinuationClaimSchema.parse(reservation.claim)
                 const started = await repo.update(
                     { ...owned, phase: 'reserved', state: 'processing' },
                     { phase: 'started' }
@@ -170,26 +181,57 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
             const inbox = await repo.findOne({ where: { id, leaseToken }, lock: { mode: 'pessimistic_write' } })
             if (!inbox || inbox.state === 'processed') return null
             const event = agentRuntimeEventSchema.parse(inbox.event)
-            if (event.kind !== 'result') return null
+            if (event.kind !== 'result' && event.kind !== 'attention') return null
+            if (event.kind === 'attention' && inbox.phase !== 'started') {
+                const current = await manager.getRepository(AgentInvocationEntity).findOne({
+                    where: {
+                        id: reply.invocation.id,
+                        tenantId: inbox.tenantId,
+                        organizationId: inbox.organizationId,
+                        ownerId: inbox.ownerId
+                    },
+                    lock: { mode: 'pessimistic_read' }
+                })
+                if (
+                    !current ||
+                    current.invocation.status !== 'running' ||
+                    current.invocation.control ||
+                    current.invocation.progress?.attention?.id !== event.attention.id
+                ) {
+                    await repo.update(id, { state: 'processed', lastError: 'superseded' })
+                    return null
+                }
+            }
             if (
                 event.invocationId !== reply.invocation.id ||
-                event.status !== reply.invocation.status ||
+                (event.kind === 'result' && event.status !== reply.invocation.status) ||
                 event.revision > reply.invocation.revision
             )
                 throw runtimeMessageError('Invalid')
-            const previous = inbox.claim ? agentRuntimeResultClaimSchema.parse(inbox.claim) : null
+            const previous = inbox.claim ? agentRuntimeContinuationClaimSchema.parse(inbox.claim) : null
             if (
                 previous &&
                 (previous.invocationId !== event.invocationId ||
-                    previous.resultRevision !== event.revision ||
+                    !runtimeClaimMatchesEvent(previous, event) ||
                     !sameInvocationData(previous.recipient, reply.dispatch.replyTo))
             )
                 throw runtimeMessageError('Invalid')
             if (inbox.phase === 'started') return inbox
-            const thread = await lockRuntimeThread(manager, reply.conversation, reply.dispatch.replyTo.threadId)
+            // Group admission owns its writer lock. Observe barriers here without taking
+            // that lock in the reverse order of the group queue's thread -> inbox admission.
+            const thread =
+                reply.conversation.purpose === 'group_assistant_runtime'
+                    ? await manager.findOneByOrFail(ChatConversationThread, {
+                          conversationId: reply.conversation.id,
+                          threadId: reply.dispatch.replyTo.threadId,
+                          tenantId: inbox.tenantId,
+                          organizationId: inbox.organizationId
+                      })
+                    : await lockRuntimeThread(manager, reply.conversation, reply.dispatch.replyTo.threadId)
             const parent = await this.tasks.execution(reply.invocation.scope.parentExecutionId, manager)
             const intent = parent ? await this.tasks.desired(parent.id, manager) : 'running'
             const stale =
+                reply.conversation.purpose !== 'group_assistant_runtime' &&
                 parent &&
                 thread.runControl &&
                 parent.currentExecutionId !== thread.runControl.executionId &&
@@ -208,9 +250,11 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
             // The shared inbox owns the claim; the group queue alone owns member-thread admission.
             // Keep phase reserved until delivery is observed, so a crash can safely retry publication.
             if (reply.conversation.purpose === 'group_assistant_runtime') {
-                inbox.claim = previous ?? {
+                inbox.claim = (previous ? agentRuntimeContinuationClaimSchema.parse(previous) : null) ?? {
                     invocationId: inbox.invocationId,
-                    resultRevision: inbox.event.revision,
+                    ...(event.kind === 'attention'
+                        ? { attentionId: event.attention.id, observationRevision: event.revision }
+                        : { resultRevision: event.revision }),
                     recipient: reply.dispatch.replyTo,
                     consumer: { type: 'follow_up', executionId: randomUUID() }
                 }
@@ -219,21 +263,39 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                 inbox.lastError = null
                 return repo.save(inbox)
             }
+            const settlingAttention =
+                event.kind === 'attention' &&
+                (await canContinueSettlingAttention(
+                    manager,
+                    thread,
+                    reply,
+                    parent?.currentExecutionId ?? reply.invocation.scope.parentExecutionId
+                ))
             if (
-                (thread.runControl && thread.runControl.executionId !== previous?.consumer.executionId) ||
+                (thread.runControl &&
+                    thread.runControl.executionId !== previous?.consumer.executionId &&
+                    !settlingAttention) ||
                 (!thread.runControl && thread.status === 'busy')
             ) {
                 await repo.update(id, { nextAttemptAt: new Date(Date.now() + 5000), lastError: 'thread_busy' })
                 return null
             }
             const executionId = previous?.consumer.executionId ?? randomUUID()
-            const claim: AgentRuntimeResultClaim = previous ?? {
+            const claim: AgentRuntimeContinuationClaim = previous ?? {
                 invocationId: inbox.invocationId,
-                resultRevision: inbox.event.revision,
+                ...(event.kind === 'attention'
+                    ? { attentionId: event.attention.id, observationRevision: event.revision }
+                    : { resultRevision: event.revision }),
                 recipient: reply.dispatch.replyTo,
                 consumer: { type: 'follow_up', executionId }
             }
             const target = reply.dispatch.replyTo
+            if (settlingAttention) {
+                // The old model has ended, but its lease remains while attached work
+                // settles. Transfer this fenced slot; a new turn obtains its own lease.
+                clearRunLease(thread)
+                thread.encryptedRunContext = null
+            }
             // A durable result starts a new graph turn of the same logical task. Bind it
             // before releasing admission so observers cannot settle the old parent while
             // this continuation starts. User stop/pause remains enforced by the task store.
@@ -267,12 +329,17 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
         })
     }
 
-    private async run(reply: AuthorizedRuntimeReply, inbox: AgentRuntimeInbox, claim: AgentRuntimeResultClaim) {
+    private async run(reply: AuthorizedRuntimeReply, inbox: AgentRuntimeInbox, claim: AgentRuntimeContinuationClaim) {
         const { invocation, dispatch, user } = reply
         const target = dispatch.replyTo
         // This is host-authored control text containing validated identifiers only. Executor output is fetched as tool data.
         const input =
-            t('server-ai:RuntimeReply.Completed', { invocationId: invocation.id }) +
+            t(
+                inbox.event.kind === 'attention'
+                    ? 'server-ai:RuntimeReply.Attention'
+                    : 'server-ai:RuntimeReply.Completed',
+                { invocationId: invocation.id }
+            ) +
             (dispatch.projectTask
                 ? t('server-ai:RuntimeReply.ProjectTask', {
                       taskId: dispatch.projectTask.projectTaskId,
@@ -342,7 +409,7 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                 .getRepository(AgentRuntimeInbox)
                 .findOne({ where: { id, leaseToken }, lock: { mode: 'pessimistic_write' } })
             if (inbox?.phase !== 'reserved' || !['blocked', 'failed'].includes(inbox.state)) return
-            const parsed = agentRuntimeResultClaimSchema.safeParse(inbox.claim)
+            const parsed = agentRuntimeContinuationClaimSchema.safeParse(inbox.claim)
             if (!parsed.success || parsed.data.consumer.type !== 'follow_up') return
             const conversation = await manager.findOneBy(ChatConversation, { id: parsed.data.recipient.conversationId })
             if (conversation?.purpose === 'group_assistant_runtime') return
@@ -368,7 +435,7 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
 
     // Observe the exact claimed execution; an unknown outcome blocks replay rather than guessing success.
     private async recover(inbox: AgentRuntimeInbox) {
-        const parsed = agentRuntimeResultClaimSchema.safeParse(inbox.claim)
+        const parsed = agentRuntimeContinuationClaimSchema.safeParse(inbox.claim)
         if (!parsed.success) throw runtimeMessageError('Invalid')
         const execution = await this.dataSource.getRepository(XpertAgentExecution).findOneBy({
             id: parsed.data.consumer.executionId,
@@ -384,13 +451,17 @@ export class RuntimeMessageContinuationService implements OnModuleDestroy {
                 XpertAgentExecutionStatusEnum.TIMEOUT,
                 XpertAgentExecutionStatusEnum.INTERRUPTED
             ].includes(execution.status)
+        // The result was delivered even when its consumer now awaits human input.
+        // Keep the claim for authorized resume; never redeliver it as a new turn.
+        const awaitingInput =
+            execution?.status === XpertAgentExecutionStatusEnum.INTERRUPTED && Boolean(execution.operation)
         await this.dataSource.transaction(async (manager) => {
             const updated = await manager.getRepository(AgentRuntimeInbox).update(
                 { id: inbox.id, leaseToken: inbox.leaseToken },
                 {
                     state: finished ? 'processed' : 'blocked',
                     lastError: finished
-                        ? execution.status === XpertAgentExecutionStatusEnum.SUCCESS
+                        ? execution.status === XpertAgentExecutionStatusEnum.SUCCESS || awaitingInput
                             ? null
                             : 'consumer_ended_without_success'
                         : 'consumer_outcome_unknown'

@@ -1,11 +1,11 @@
 import { ForbiddenException } from '@nestjs/common'
 import type { DefaultAgentPluginsImportProgress } from '@xpert-ai/contracts'
-import { requireResourceAdmin } from '../agent-plugin.service'
+import { requireResourceAdmin } from '../packages/agent-plugin.service'
 import { DefaultAgentPluginsService } from './default-agent-plugins.service'
 import { DefaultAgentPluginsStore } from './default-agent-plugins.store'
 import { DefaultAgentPluginsImporter } from './default-agent-plugins.importer'
 
-jest.mock('../agent-plugin.service', () => ({ requireResourceAdmin: jest.fn() }))
+jest.mock('../packages/agent-plugin.service', () => ({ requireResourceAdmin: jest.fn() }))
 jest.mock('./default-agent-plugins.store', () => ({ DefaultAgentPluginsStore: class {} }))
 jest.mock('./default-agent-plugins.importer', () => ({ DefaultAgentPluginsImporter: class {} }))
 

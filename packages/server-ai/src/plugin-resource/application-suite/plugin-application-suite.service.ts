@@ -10,6 +10,7 @@ import { PluginTemplateInstallCommand } from '../commands/install-template.comma
 import type { PluginResourceInstallResult } from '../installation/plugin-resource-installer.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { ApplicationInstallOptions } from '../application/application-install-options'
+import { applicationAssistantWorkspace } from '../application/application-assistant-workspace'
 import {
     applicationSuiteAssistants,
     applicationSuiteRoleOrder,
@@ -43,6 +44,102 @@ export class PluginApplicationSuiteService {
         }
     }
 
+    async pendingTemplates(
+        application: PluginTemplateApplicationSummary,
+        installation?: PluginApplicationInstallation | null
+    ) {
+        const suite = application.config.assistantSuite
+        if (!suite) return []
+        validateApplicationSuite(suite, application.assistantTemplateKey)
+        const entries = [
+            ...applicationSuiteAssistants(suite).map((role) => ({
+                key: `role:${role.key}`,
+                templateKey: role.templateKey,
+                agentKey: role.primaryAgentKey
+            })),
+            { key: 'assistant', templateKey: application.assistantTemplateKey, agentKey: suite.coordinatorAgentKey }
+        ]
+        const refs = { ...installation?.resourceRefs }
+        const pending: string[] = []
+        for (const entry of entries) {
+            const existing =
+                installation &&
+                (await this.reusableAssistant(
+                    application,
+                    installation,
+                    refs,
+                    entry.key,
+                    entry.templateKey,
+                    entry.agentKey
+                ))
+            if (!existing) pending.push(entry.templateKey)
+        }
+        return pending
+    }
+
+    private async reusableAssistant(
+        application: PluginTemplateApplicationSummary,
+        installation: PluginApplicationInstallation,
+        refs: Record<string, string>,
+        key: string,
+        templateKey: string,
+        agentKey: string,
+        workspaceId = installation.workspaceId
+    ): Promise<IXpert | null> {
+        let existing: IXpert | null = null
+        const id = refs[key] ?? (key === 'assistant' ? installation.xpertId : null)
+        if (id) {
+            try {
+                existing = await this.xperts.getTeam(id, {
+                    relations: ['agent'],
+                    order: {},
+                    where: {},
+                    withDeleted: false
+                })
+            } catch (error) {
+                if (!(error instanceof NotFoundException)) throw error
+            }
+        }
+        if (
+            existing &&
+            key === 'assistant' &&
+            !refs['suite:version'] &&
+            existing.options?.templateSource?.pluginName === application.pluginName &&
+            existing.options.templateSource.templateKey !== templateKey
+        ) {
+            // A trusted single-Assistant App upgraded to a suite. Preserve its old Assistant.
+            if (
+                existing.id !== installation.xpertId ||
+                existing.workspaceId !== applicationAssistantWorkspace(installation, existing.id) ||
+                existing.organizationId !== installation.organizationId ||
+                existing.tenantId !== installation.tenantId
+            ) {
+                throw new Error('application_suite_legacy_scope_mismatch')
+            }
+            refs['legacy:assistant'] = existing.id
+            delete refs[key]
+            existing = null
+        }
+        if (existing) {
+            if (existing.workspaceId !== workspaceId) {
+                if (
+                    !application.config.assistantSuite?.standaloneAssistants?.some((role) => `role:${role.key}` === key)
+                )
+                    throw new Error('application_suite_scope_mismatch')
+                await this.xperts.assertCanAuthorById(existing.id)
+            }
+            assertApplicationAssistantIdentity(existing, application.pluginName, templateKey, agentKey)
+            if (
+                existing.workspaceId !== applicationAssistantWorkspace(installation, existing.id) ||
+                existing.organizationId !== installation.organizationId ||
+                existing.tenantId !== installation.tenantId
+            )
+                throw new Error('application_suite_scope_mismatch')
+            return existing
+        }
+        return null
+    }
+
     async ensure(
         application: PluginTemplateApplicationSummary,
         installation: PluginApplicationInstallation,
@@ -56,49 +153,16 @@ export class PluginApplicationSuiteService {
         const refs = { ...previousRefs },
             roles = new Map<string, IXpert>()
         const install = async (key: string, templateKey: string, agentKey: string, title: string) => {
-            let existing: IXpert | null = null
-            if (refs[key]) {
-                try {
-                    existing = await this.xperts.getTeam(refs[key], {
-                        relations: ['agent'],
-                        order: {},
-                        where: {},
-                        withDeleted: false
-                    })
-                } catch (error) {
-                    if (!(error instanceof NotFoundException)) throw error
-                }
-            }
-            if (
-                existing &&
-                key === 'assistant' &&
-                !previousRefs['suite:version'] &&
-                existing.options?.templateSource?.pluginName === application.pluginName &&
-                existing.options.templateSource.templateKey !== templateKey
-            ) {
-                // A trusted single-Assistant App upgraded to a suite. Preserve its old Assistant.
-                if (
-                    existing.id !== installation.xpertId ||
-                    existing.workspaceId !== workspaceId ||
-                    existing.organizationId !== installation.organizationId ||
-                    existing.tenantId !== installation.tenantId
-                ) {
-                    throw new Error('application_suite_legacy_scope_mismatch')
-                }
-                refs['legacy:assistant'] = existing.id
-                delete refs[key]
-                existing = null
-            }
-            if (existing) {
-                assertApplicationAssistantIdentity(existing, application.pluginName, templateKey, agentKey)
-                if (
-                    existing.workspaceId !== workspaceId ||
-                    existing.organizationId !== installation.organizationId ||
-                    existing.tenantId !== installation.tenantId
-                )
-                    throw new Error('application_suite_scope_mismatch')
-                return existing
-            }
+            const existing = await this.reusableAssistant(
+                application,
+                installation,
+                refs,
+                key,
+                templateKey,
+                agentKey,
+                workspaceId
+            )
+            if (existing) return existing
             const base = `${application.appName}-${key.replace(':', '-')}-${installation.id.replace(/-/g, '').slice(0, 8)}`
             let name = base
             for (let suffix = 2; !(await this.xperts.validateName(name)); suffix++) {
@@ -110,8 +174,12 @@ export class PluginApplicationSuiteService {
                     `${application.pluginName}:${templateKey}`,
                     workspaceId,
                     this.language(),
-                    { name, title, ...(options.primaryModel
-                        ? { copilotModel: options.primaryModel } : {}) },
+                    {
+                        name,
+                        title,
+                        ...(options.visionModel ? { visionModel: options.visionModel } : {}),
+                        ...(options.primaryModel ? { copilotModel: options.primaryModel } : {})
+                    },
                     false
                 )
             )
@@ -215,9 +283,14 @@ export class PluginApplicationSuiteService {
                     withDeleted: false
                 })
                 if (
+                    assistant.workspaceId !== installation.workspaceId &&
+                    !suite.standaloneAssistants?.some(({ key }) => key === role.key)
+                )
+                    return false
+                if (
                     assistant.tenantId !== installation.tenantId ||
                     assistant.organizationId !== installation.organizationId ||
-                    assistant.workspaceId !== installation.workspaceId
+                    assistant.workspaceId !== applicationAssistantWorkspace(installation, assistant.id)
                 )
                     return false
                 assertApplicationAssistantIdentity(

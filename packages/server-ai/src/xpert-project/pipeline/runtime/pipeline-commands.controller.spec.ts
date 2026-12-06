@@ -23,7 +23,7 @@ describe('managed pipeline command HTTP boundary', () => {
     const actor = { userId: randomUUID(), tenantId: randomUUID(), organizationId: randomUUID() }
     const start = {
         bindingId: randomUUID(),
-        objectKey: 'document',
+        context: 'document',
         triggerKey: 'trigger',
         title: 'Document assessment'
     }

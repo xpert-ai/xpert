@@ -69,7 +69,10 @@ export class XpertPublishTriggersHandler implements ICommandHandler<XpertPublish
         })
 
         const previousSnapshots = this.buildTriggerSnapshotMap(options?.previousGraph, providers)
-        const currentSnapshots = this.buildTriggerSnapshotMap(xpert.graph, providers)
+        const currentSnapshots = this.buildTriggerSnapshotMap(
+            xpert.active === false ? undefined : xpert.graph,
+            providers
+        )
         const delta = this.diffTriggers(previousSnapshots, currentSnapshots)
 
         for (const removed of delta.removed) {

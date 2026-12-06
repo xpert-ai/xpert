@@ -4,6 +4,21 @@ import { XpertEnqueueTriggerDispatchCommand } from '../enqueue-trigger-dispatch.
 import { XpertEnqueueTriggerDispatchHandler } from './enqueue-trigger-dispatch.handler'
 
 describe('XpertEnqueueTriggerDispatchHandler', () => {
+    it('rejects new trigger dispatch for an archived Assistant before queuing any work', async () => {
+        const { handler, xpertService, handoffQueue } = createHandler()
+        xpertService.findOne.mockResolvedValue({ id: 'archived', tenantId: 'tenant', active: false })
+        await expect(
+            handler.execute(
+                new XpertEnqueueTriggerDispatchCommand(
+                    'archived',
+                    null,
+                    { [STATE_VARIABLE_HUMAN]: { input: 'new work' } },
+                    { from: 'job', isDraft: false }
+                )
+            )
+        ).rejects.toMatchObject({ status: 403 })
+        expect(handoffQueue.enqueue).not.toHaveBeenCalled()
+    })
     it('preserves an explicit domain callback and its execution identity', async () => {
         const { handler, xpertService, handoffQueue } = createHandler()
         xpertService.findOne.mockResolvedValue({ id: 'pipeline', tenantId: 'tenant', organizationId: 'org' })

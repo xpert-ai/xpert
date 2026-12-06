@@ -1,4 +1,8 @@
 import { DiscoveryService, Reflector } from '@nestjs/core'
+import { QueryBus } from '@nestjs/cqrs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { RequestContext, ProjectTypeProviderRegistry, type IProjectTypeProvider } from '@xpert-ai/plugin-sdk'
 import { type LoadedPluginRecord } from '@xpert-ai/server-core'
 import { projectTaskConfigurationSchema, RolesEnum, type IXpert, type IUser } from '@xpert-ai/contracts'
@@ -10,6 +14,11 @@ import { XpertProjectAccessService } from './project-access.service'
 import { XpertProjectTypeService } from './project-type.service'
 import * as nodeEntry from '../pipeline/queries/pipeline-entry-focus'
 import { projectApplicationDefinitions } from './project-type-metadata'
+import { writeProjectAppFixture } from '../../agent-plugin/projects/project-app-fixture'
+import { parseProjectApp } from '../../agent-plugin/projects/project-app-parser'
+import { ListAgentPluginProjectTypesQuery } from '../../agent-plugin/projects/queries/index'
+import { ListAgentPluginProjectTypesHandler } from '../../agent-plugin/projects/queries/handlers/list-project-types.handler'
+import { AgentPluginInstallationsService } from '../../agent-plugin/installations/agent-plugin-installations.service'
 
 const ref = { applicationKey: '@example/automotive:cases', projectTypeKey: 'case' }
 const desired = { name: 'Automotive Case', status: 'active' as const }
@@ -27,7 +36,7 @@ const definition = {
 }
 const xpert = { id: 'assistant', organizationId: 'org', slug: 'automotive' } as IXpert
 
-function fixture() {
+function fixture(queryBus?: QueryBus) {
     const registry = new ProjectTypeProviderRegistry({} as DiscoveryService, new Reflector())
     const provider: IProjectTypeProvider = {
         resolve: jest.fn(async () => ({ ...desired, viewKey: 'automotive__cases', selectionId: 'case' })),
@@ -55,15 +64,63 @@ function fixture() {
     const xperts = Object.assign({} as PublishedXpertAccessService, {
         getAccessiblePublishedXpert: jest.fn(async () => xpert)
     })
-    const service = new XpertProjectTypeService(registry, installations, access, xperts, plugins)
+    const service = new XpertProjectTypeService(registry, installations, access, xperts, plugins, queryBus)
     return { service, registry, provider, plugins, access, xperts }
 }
 
 describe('application Project types', () => {
-    it('exposes built-in configuration without changing the ordinary duration default', () => {
+    it('resolves an installed file application and stops resolving it when the scoped catalog removes it', async () => {
+        const root = await mkdtemp(join(tmpdir(), 'project-type-app-'))
+        try {
+            await writeProjectAppFixture(root)
+            const app = await parseProjectApp(root, 'app/project.json')
+            const installations = Object.assign({} as AgentPluginInstallationsService, {
+                installedCatalog: jest.fn().mockResolvedValue([
+                    {
+                        binding: { enabled: true },
+                        pkg: {
+                            descriptor: {
+                                name: 'example',
+                                projectApps: [app],
+                                extension: {
+                                    version: 3,
+                                    projectTypes: [{ key: 'research', title: 'Research', binding: { kind: 'project' } }]
+                                }
+                            }
+                        }
+                    }
+                ])
+            })
+            const handler = new ListAgentPluginProjectTypesHandler(installations)
+            const queryBus = Object.assign({} as QueryBus, {
+                execute: jest.fn(() => handler.execute())
+            })
+            const { service } = fixture(queryBus)
+            const ref = { applicationKey: 'agent-plugin/example:production', projectTypeKey: 'production' }
+            await expect(service.resolve(ref)).resolves.toMatchObject({
+                ...ref,
+                binding: { kind: 'project' },
+                available: true
+            })
+            await expect(service.forCreate(ref)).resolves.toMatchObject(ref)
+            const standalone = { applicationKey: 'agent-plugin/example', projectTypeKey: 'research' }
+            await expect(service.forCreate(standalone)).resolves.toMatchObject({
+                ...standalone,
+                projectTypeSnapshot: { title: 'Research', binding: { kind: 'project' } }
+            })
+            await expect(service.entry(standalone, {})).resolves.toEqual({ kind: 'project', projectType: standalone })
+            expect(queryBus.execute).toHaveBeenCalledWith(new ListAgentPluginProjectTypesQuery())
+            installations.installedCatalog.mockResolvedValue([])
+            await expect(service.resolve(ref)).rejects.toThrow()
+            await expect(service.forCreate(standalone)).rejects.toThrow()
+        } finally {
+            await rm(root, { recursive: true, force: true })
+        }
+    })
+    it('exposes built-in configuration without changing the ordinary duration default', async () => {
         const { service } = fixture()
         for (const projectTypeKey of ['general', 'space']) {
-            expect(service.resolve({ applicationKey: 'platform', projectTypeKey }).configuration).toEqual({
+            expect((await service.resolve({ applicationKey: 'platform', projectTypeKey })).configuration).toEqual({
                 schema: projectTaskConfigurationSchema()
             })
         }
@@ -95,12 +152,10 @@ describe('application Project types', () => {
             })
         ).toThrow()
     })
-    it('publishes business capacity in the type catalog without configuring an Agent', () => {
-        expect(
-            fixture()
-                .service.catalog()
-                .find((type) => type.projectTypeKey === 'case')
-        ).toMatchObject({ taskConcurrency: { maxConcurrentTasks: 4 } })
+    it('publishes business capacity in the type catalog without configuring an Agent', async () => {
+        expect((await fixture().service.catalog()).find((type) => type.projectTypeKey === 'case')).toMatchObject({
+            taskConcurrency: { maxConcurrentTasks: 4 }
+        })
     })
     beforeEach(() => {
         jest.restoreAllMocks()
@@ -386,10 +441,10 @@ describe('application Project types', () => {
         })
         await expect(service.forEnsure(null, ref, xpert, 'project', desired)).rejects.toThrow()
     })
-    it('does not expose another organization plugin', () => {
+    it('does not expose another organization plugin', async () => {
         const { service, plugins } = fixture()
         plugins[0].scopeKey = 'another-org'
-        expect(() => service.resolve(ref)).toThrow()
+        await expect(service.resolve(ref)).rejects.toThrow()
     })
     it('allows an archived entity purge only through its live business binding, preserving the generic API restriction', async () => {
         const f = fixture()
@@ -417,7 +472,7 @@ describe('application Project types', () => {
             }),
             'project'
         )
-        expect(() => f.service.assertPlatformLifecycle(project)).toThrow()
+        await expect(f.service.assertPlatformLifecycle(project)).rejects.toThrow()
         jest.mocked(f.provider.resolve).mockResolvedValue({
             ...desired,
             xpertId: xpert.id,
@@ -453,10 +508,10 @@ describe('application Project types', () => {
         await expect(f.service.assertProvisionedPurge(project, xpert.id)).rejects.toThrow()
     })
 
-    it('cannot turn a removed application into platform-managed data', () => {
+    it('cannot turn a removed application into platform-managed data', async () => {
         const { service, plugins } = fixture()
         plugins.length = 0
-        expect(() => service.assertPlatformLifecycle({ ...ref })).toThrow()
+        await expect(service.assertPlatformLifecycle({ ...ref })).rejects.toThrow()
     })
     it('requires membership and an explicit Assistant connection when opening an entity Project', async () => {
         const { service, access } = fixture()

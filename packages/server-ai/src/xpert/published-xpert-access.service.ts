@@ -660,7 +660,11 @@ export class PublishedXpertAccessService {
     }
 
     async countAccessiblePublishedXperts(where?: PublishedXpertQueryOptions['where'], search?: string) {
-        return this.buildAccessibleQuery({ where, search }).select('xpert.id').distinct(true).getCount()
+        return this.buildAccessibleQuery({ where, search })
+            .andWhere('xpert.active = true')
+            .select('xpert.id')
+            .distinct(true)
+            .getCount()
     }
 
     async findAccessiblePublishedXperts(options?: PublishedXpertQueryOptions) {
@@ -668,7 +672,10 @@ export class PublishedXpertAccessService {
     }
 
     private catalogQuery(options?: PublishedXpertQueryOptions, parentId?: string) {
-        const query = this.buildAccessibleQuery(options, parentId).select('xpert.id', 'id').distinct(true)
+        const query = this.buildAccessibleQuery(options, parentId)
+            .andWhere('xpert.active = true')
+            .select('xpert.id', 'id')
+            .distinct(true)
         if (options?.excludeIds?.length) {
             query.andWhere('xpert.id NOT IN (:...excludedIds)', { excludedIds: options.excludeIds })
         }

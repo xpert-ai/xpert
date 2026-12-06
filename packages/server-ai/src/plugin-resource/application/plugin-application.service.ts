@@ -1,3 +1,5 @@
+import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
+import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { applicationStatus } from './application-status'
 import { ApplicationInitializationLocks } from './application-initialization-locks'
 import { ApplicationInstallOptions } from './application-install-options'
@@ -12,11 +14,10 @@ import { XpertPublishCommand } from '../../xpert/commands/publish.command'
 import { applicationComposition } from './plugin-application-composition'
 import { effectiveLoadedPlugins } from '../catalog/effective-loaded-plugins'
 import { PluginApplicationSuiteService } from '../application-suite/plugin-application-suite.service'
-import { applicationModelOptions } from './application-models'
+import { applicationDefaultModel, applicationModelOptions } from './application-models'
 import {
     AiModelTypeEnum,
     DefaultModelRole,
-    ICopilot,
     IPluginApplicationInstallation,
     KnowledgeGraphStatus,
     KnowledgebasePermission,
@@ -53,7 +54,6 @@ import {
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
-import { ResolveDefaultModelQuery } from '../../copilot/queries'
 import { Knowledgebase } from '../../knowledgebase/persistence/knowledgebase.entity'
 import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
 import { Xpert } from '../../xpert/xpert.entity'
@@ -86,15 +86,15 @@ type ResolvedModel = {
  * Executes the generic, host-owned lifecycle for trusted plugin applications.
  *
  * Invariants:
- * - application definitions are resolved only from already loaded plugins;
+ * - application definitions come from loaded native plugins or verified installed file packages;
  * - tenant and organization scope always come from RequestContext;
  * - one installation row is the concurrency claim for one App and scope;
  * - created resource IDs are persisted before the next initialization stage.
  */
 @Injectable()
 export class PluginApplicationService {
-    getDefinition(pluginName: string, appName: string, scope: PluginApplicationScope) {
-        return this.resolveApplication(pluginName, appName, scope).application
+    async getDefinition(pluginName: string, appName: string, scope: PluginApplicationScope) {
+        return (await this.resolveApplication(pluginName, appName, scope)).application
     }
     async existingResourcesHealthy(row: PluginApplicationInstallation) {
         return (await this.refreshHealth(row, false)).status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY
@@ -128,6 +128,7 @@ export class PluginApplicationService {
         private readonly xpertService: XpertService,
         private readonly commandBus: CommandBus,
         private readonly queryBus: QueryBus,
+        private readonly assistantModels: ApplicationAssistantModelsService,
         @Optional()
         @Inject(LOADED_PLUGINS)
         private readonly loadedPlugins: LoadedPluginRecord[] = [],
@@ -142,10 +143,12 @@ export class PluginApplicationService {
         options: ApplicationInstallOptions = {}
     ): Promise<PluginApplicationDetail> {
         await this.applicationAccess.assertMembership()
-        const resolved = this.resolveApplication(pluginName, appName, installationScope)
+        const resolved = await this.resolveApplication(pluginName, appName, installationScope)
         return {
             canUpdate:
-                this.applicationUpdates && applicationInitializationAccess(resolved.application) === 'allowed'
+                resolved.source === 'native' &&
+                this.applicationUpdates &&
+                applicationInitializationAccess(resolved.application) === 'allowed'
                     ? await this.applicationUpdates.canUpdate(await this.findCurrentInstallation(resolved.application))
                     : false,
             application: resolved.application,
@@ -156,17 +159,18 @@ export class PluginApplicationService {
     }
 
     async updateApplication(input: ApplicationUpdateInput, options: ApplicationInstallOptions = {}) {
-        const resolved = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         const identity = JSON.stringify(applicationInstallationIdentity(resolved.application))
         return this.initializationLocks.run(identity, () => this.updateApplicationLocked(input, options))
     }
 
     private async updateApplicationLocked(input: ApplicationUpdateInput, options: ApplicationInstallOptions) {
-        const resolved = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         const installation = await this.findCurrentInstallation(resolved.application)
-        if (!installation) throw new BadRequestException(t('server-ai:Error.ApplicationUpdateUnavailable'))
+        if (resolved.source !== 'native' || !installation)
+            throw new BadRequestException(t('server-ai:Error.ApplicationUpdateUnavailable'))
         return this.applicationUpdates.update(
             resolved.application,
             installation,
@@ -189,10 +193,11 @@ export class PluginApplicationService {
     }
 
     async updateProgress(input: ApplicationDetailQuery) {
-        const resolved = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         const installation = await this.findCurrentInstallation(resolved.application)
-        if (!installation) throw new BadRequestException(t('server-ai:Error.ApplicationUpdateUnavailable'))
+        if (resolved.source !== 'native' || !installation)
+            throw new BadRequestException(t('server-ai:Error.ApplicationUpdateUnavailable'))
         return this.applicationUpdates.progress(installation)
     }
 
@@ -200,7 +205,7 @@ export class PluginApplicationService {
     async getStatuses(installationScope?: PluginApplicationScope): Promise<PluginApplicationStatusSummary[]> {
         await this.applicationAccess.assertMembership()
         return Promise.all(
-            loadedApplications(this.effectiveLoadedPlugins(), installationScope, false).map(({ application }) =>
+            (await this.getApplications(installationScope, false)).map(({ application }) =>
                 this.getStatusForApplication(application)
             )
         )
@@ -210,50 +215,46 @@ export class PluginApplicationService {
     async getCatalog(installationScope?: PluginApplicationScope): Promise<PluginApplicationCatalogItem[]> {
         await this.applicationAccess.assertMembership()
         return Promise.all(
-            loadedApplications(this.effectiveLoadedPlugins(), installationScope).map(
-                async ({ application, marketplace }) => ({
-                    application,
-                    marketplace,
-                    status: await this.getStatusForApplication(application)
-                })
-            )
+            (await this.getApplications(installationScope)).map(async ({ application, marketplace }) => ({
+                application,
+                marketplace,
+                status: await this.getStatusForApplication(application)
+            }))
         )
     }
 
     async getCards() {
         await this.applicationAccess.assertMembership()
         return Promise.all(
-            loadedApplications(this.effectiveLoadedPlugins(), undefined, false).map(
-                async ({ application, marketplace, pluginVersion }) => {
-                    const scopes = getPluginApplicationScopes(application.config.scope)
-                    const effective = scopes.includes('personal')
-                        ? { ...application, scope: 'personal' as const }
-                        : application
-                    return {
-                        ...applicationCard(effective),
-                        marketplace,
-                        imageRevision: pluginVersion,
-                        status: await this.getStatusForApplication(effective)
-                    }
+            (await this.getApplications(undefined, false)).map(async ({ application, marketplace, pluginVersion }) => {
+                const scopes = getPluginApplicationScopes(application.config.scope)
+                const effective = scopes.includes('personal')
+                    ? { ...application, scope: 'personal' as const }
+                    : application
+                return {
+                    ...applicationCard(effective),
+                    marketplace,
+                    imageRevision: pluginVersion,
+                    status: await this.getStatusForApplication(effective)
                 }
-            )
+            })
         )
     }
 
     async getCardImages(pluginName: string, appName: string) {
         await this.applicationAccess.assertMembership()
-        return applicationCardImages(this.resolveApplication(pluginName, appName, undefined, false))
+        return applicationCardImages(await this.resolveApplication(pluginName, appName))
     }
 
     /** Allocates only the configuration Workspace; model/toolset prerequisites belong to activation. */
     async prepare(input: PluginApplicationSetupInput) {
-        const resolved = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         return this.toStatus(await this.applicationSetup.prepare(resolved))
     }
 
     async bindToolset(input: PluginApplicationBindToolsetInput) {
-        const { application } = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const { application } = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(application)
         return this.toStatus(
             await this.applicationSetup.bind(application, { key: input.key, toolsetId: input.toolsetId })
@@ -261,7 +262,7 @@ export class PluginApplicationService {
     }
 
     async discardConfiguration(input: PluginApplicationSetupInput) {
-        const { application } = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const { application } = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(application)
         await this.applicationSetup.discard(application)
         return this.getStatusForApplication(application)
@@ -276,7 +277,7 @@ export class PluginApplicationService {
         input: PluginApplicationInitializeInput,
         options: ApplicationInstallOptions = {}
     ): Promise<PluginApplicationStatusSummary> {
-        const resolved = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         await this.applicationAccess.assertCanInitialize(resolved.application)
         const identity = JSON.stringify(applicationInstallationIdentity(resolved.application))
         return this.initializationLocks.run(identity, () => this.initializeLocked(input, options))
@@ -286,7 +287,7 @@ export class PluginApplicationService {
         input: PluginApplicationInitializeInput,
         options: ApplicationInstallOptions
     ): Promise<PluginApplicationStatusSummary> {
-        const resolved = this.resolveApplication(input.pluginName, input.appName, input.installationScope)
+        const resolved = await this.resolveApplication(input.pluginName, input.appName, input.installationScope)
         const application = resolved.application
         const operationId = input.operationId?.trim()
         if (!operationId) {
@@ -308,6 +309,9 @@ export class PluginApplicationService {
             throw new BadRequestException(preflight.reason ?? 'scope_not_supported')
         }
         if (!preflight.canInitialize) {
+            if (preflight.reason === 'primary_model_required') {
+                throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
+            }
             if (preflight.reason === 'speech_to_text_model_required') {
                 throw new BadRequestException(t('server-ai:Error.ApplicationSpeechModelRequired'))
             }
@@ -332,6 +336,20 @@ export class PluginApplicationService {
         }
 
         const requirements = application.config.modelRequirements ?? {}
+        const primaryModel =
+            options.primaryModel ??
+            (preflight.modelRequirements.primary
+                ? await this.resolvePrimaryModel(input.primaryModelId, preflight.primaryModels)
+                : undefined)
+        if (
+            primaryModel &&
+            preflight.modelRequirements.primary &&
+            !preflight.primaryModels.some(
+                (option) => option.copilotId === primaryModel.copilotId && option.model === primaryModel.model
+            )
+        )
+            throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
+        const installOptions = primaryModel ? { ...options, primaryModel } : options
         const embeddingModel = requirements.embedding
             ? await this.resolveRequiredModel(
                   input.embeddingModelId,
@@ -389,16 +407,7 @@ export class PluginApplicationService {
             resourceRefs: installation.resourceRefs ? { ...installation.resourceRefs } : installation.resourceRefs
         }
         try {
-            const workspace = installation.workspaceId
-                ? await this.workspaceRepo.findOne({
-                      where: {
-                          id: installation.workspaceId,
-                          tenantId: installation.tenantId,
-                          organizationId: installation.organizationId,
-                          ...(installation.ownerUserId ? { ownerId: installation.ownerUserId } : {})
-                      }
-                  })
-                : null
+            const workspace = await this.assistantModels.existingWorkspace(installation)
             const ensuredWorkspace =
                 workspace ??
                 (await this.workspaceService.create({
@@ -486,22 +495,12 @@ export class PluginApplicationService {
             installation.knowledgebaseIds = knowledgebases.map(({ id }) => id)
 
             /** Repair missing resources without duplicating a healthy Assistant from the previous attempt. */
-            const existingXpert = installation.xpertId
-                ? await this.xpertRepo.findOne({
-                      where: {
-                          id: installation.xpertId,
-                          latest: true,
-                          tenantId: installation.tenantId,
-                          organizationId: installation.organizationId,
-                          workspaceId: installation.workspaceId
-                      }
-                  })
-                : null
+            const existingXpert = await this.assistantModels.existingSingle(installation)
             let xpertId = existingXpert?.id
             let xpertSlug = existingXpert?.slug ?? null
             if (application.config.assistantSuite) {
                 suiteProvisioningStarted = true
-                const suite = await this.assistantSuites.ensure(application, installation, workspaceId, options)
+                const suite = await this.assistantSuites.ensure(application, installation, workspaceId, installOptions)
                 xpertId = suite.id
                 xpertSlug = suite.slug ?? null
             } else if (!xpertId) {
@@ -514,7 +513,8 @@ export class PluginApplicationService {
                         {
                             name: assistantName,
                             title: this.localized(application.displayName, 'Application'),
-                            ...(options.primaryModel ? { copilotModel: options.primaryModel } : {}),
+                            ...(primaryModel ? { copilotModel: primaryModel } : {}),
+                            ...(options.visionModel ? { visionModel: options.visionModel } : {}),
                             ...(speechToTextModel ? { speechToTextModel: speechToTextModel.config } : {})
                         },
                         true
@@ -567,23 +567,36 @@ export class PluginApplicationService {
         }
     }
 
-    /** Resolves an App only from the process-local trusted plugin registry. */
-    private resolveApplication(
+    /** Resolves an App from the authorized native registry or installed file-package catalog. */
+    private async resolveApplication(
         pluginNameInput: string,
         appNameInput: string,
         installationScope?: PluginApplicationScope,
         resolveImages = true
-    ): ResolvedApplication {
+    ): Promise<ResolvedApplication> {
         const pluginName = normalizePluginName(pluginNameInput)
         const appName = appNameInput?.trim()
-        const [resolved] = loadedApplications(this.effectiveLoadedPlugins(), installationScope, resolveImages, {
+        const [resolved] = await this.getApplications(installationScope, resolveImages, {
             pluginName,
             appName
         })
         if (!resolved) {
-            throw new NotFoundException('Loaded plugin App configuration was not found')
+            throw new NotFoundException(t('server-ai:Error.ApplicationDefinitionNotFound'))
         }
         return resolved
+    }
+
+    private async getApplications(
+        scope?: PluginApplicationScope,
+        resolveImages = true,
+        target?: { pluginName: string; appName: string }
+    ): Promise<ResolvedApplication[]> {
+        const native = loadedApplications(this.effectiveLoadedPlugins(), scope, resolveImages, target)
+        if (target && !target.pluginName.startsWith('agent-plugin/')) return native
+        const portable = await this.queryBus.execute<ListAgentPluginApplicationsQuery, ResolvedApplication[]>(
+            new ListAgentPluginApplicationsQuery(scope, resolveImages, target)
+        )
+        return [...native, ...portable]
     }
 
     /**
@@ -601,7 +614,7 @@ export class PluginApplicationService {
         existingInstallation?: PluginApplicationInstallation | null,
         options: ApplicationInstallOptions = {}
     ): Promise<PluginApplicationPreflight> {
-        const modelRequirements = application.config.modelRequirements ?? {}
+        const modelRequirements = { ...application.config.modelRequirements }
         const access = applicationInitializationAccess(application)
         const supported = access !== 'unsupported'
         let reason: PluginApplicationPreflight['reason']
@@ -616,9 +629,11 @@ export class PluginApplicationService {
                 scope: application.scope,
                 canInitialize: false,
                 reason,
+                primaryModels: [],
                 embeddingModels: [],
                 visionModels: [],
                 speechToTextModels: [],
+                defaultPrimaryModelId: null,
                 defaultEmbeddingModelId: null,
                 defaultVisionModelId: null,
                 primaryModelAvailable: !modelRequirements.primary,
@@ -626,21 +641,28 @@ export class PluginApplicationService {
             }
         }
 
-        const [embeddingModels, visionModels, primaryModels, speechToTextModels] = await Promise.all([
+        const installation =
+            existingInstallation === undefined ? await this.findCurrentInstallation(application) : existingInstallation
+        const primary = await this.assistantModels.preflight(application, installation)
+        modelRequirements.primary = primary.required
+        const primaryModels = primary.models
+        const [embeddingModels, visionModels, speechToTextModels] = await Promise.all([
             modelRequirements.embedding ? this.modelOptions(AiModelTypeEnum.TEXT_EMBEDDING) : Promise.resolve([]),
             modelRequirements.vision
                 ? this.modelOptions(AiModelTypeEnum.LLM, ModelFeature.VISION)
                 : Promise.resolve([]),
-            modelRequirements.primary ? this.modelOptions(AiModelTypeEnum.LLM) : Promise.resolve([]),
             modelRequirements.speechToText ? this.modelOptions(AiModelTypeEnum.SPEECH2TEXT) : Promise.resolve([])
         ])
         const primaryModelAvailable = !modelRequirements.primary || primaryModels.length > 0
-        const [defaultEmbeddingModelId, defaultVisionModelId] = await Promise.all([
+        const [defaultPrimaryModel, defaultEmbeddingModel, defaultVisionModel] = await Promise.all([
+            modelRequirements.primary
+                ? applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, primaryModels)
+                : Promise.resolve(null),
             modelRequirements.embedding
-                ? this.defaultModelOptionId(DefaultModelRole.Embedding, embeddingModels)
+                ? applicationDefaultModel(this.queryBus, DefaultModelRole.Embedding, embeddingModels)
                 : Promise.resolve(null),
             modelRequirements.vision
-                ? this.defaultModelOptionId(DefaultModelRole.Primary, visionModels)
+                ? applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, visionModels)
                 : Promise.resolve(null)
         ])
         if (modelRequirements.primary && !primaryModelAvailable) reason = 'primary_model_required'
@@ -648,11 +670,7 @@ export class PluginApplicationService {
         else if (modelRequirements.vision && !visionModels.length) reason = 'vision_model_required'
         if (!reason && modelRequirements.speechToText && !speechToTextModels.length)
             reason = 'speech_to_text_model_required'
-        const toolsetRequirements = await this.applicationToolsets.preflight(
-            application,
-            existingInstallation === undefined ? await this.findCurrentInstallation(application) : existingInstallation,
-            options
-        )
+        const toolsetRequirements = await this.applicationToolsets.preflight(application, installation, options)
         if (!reason && toolsetRequirements.some((item) => !item.providerAvailable)) reason = 'toolset_provider_required'
         else if (
             !reason &&
@@ -668,11 +686,13 @@ export class PluginApplicationService {
             scope: application.scope,
             canInitialize: !reason,
             ...(reason ? { reason } : {}),
+            primaryModels,
             embeddingModels,
             visionModels,
             speechToTextModels,
-            defaultEmbeddingModelId,
-            defaultVisionModelId,
+            defaultPrimaryModelId: defaultPrimaryModel?.option.id ?? null,
+            defaultEmbeddingModelId: defaultEmbeddingModel?.option.id ?? null,
+            defaultVisionModelId: defaultVisionModel?.option.id ?? null,
             primaryModelAvailable,
             toolsetRequirements,
             modelRequirements
@@ -723,8 +743,8 @@ export class PluginApplicationService {
         let expectedKnowledgebaseCount: number
         try {
             expectedKnowledgebaseCount =
-                (definition ?? this.getDefinition(pluginName, appName, declaredScope)).config.knowledgebases?.length ??
-                0
+                (definition ?? (await this.getDefinition(pluginName, appName, declaredScope))).config.knowledgebases
+                    ?.length ?? 0
         } catch {
             installation.status = PLUGIN_APPLICATION_INSTALLATION_STATUS.DEGRADED
             installation.errorCode = 'application_definition_missing'
@@ -774,7 +794,7 @@ export class PluginApplicationService {
                       (results) => results.length === expectedKnowledgebaseCount && results.every((exists) => exists)
                   )
         ])
-        const application = definition ?? this.getDefinition(pluginName, appName, declaredScope)
+        const application = definition ?? (await this.getDefinition(pluginName, appName, declaredScope))
         const suiteHealthy =
             !application.config.assistantSuite ||
             (this.assistantSuites && (await this.assistantSuites.healthy(application, installation)))
@@ -853,30 +873,13 @@ export class PluginApplicationService {
         }
     }
 
-    /** Resolves the configured organization role default only when it remains an authorized setup option. */
-    private async defaultModelOptionId(
-        role: DefaultModelRole,
-        options: PluginApplicationModelOption[]
-    ): Promise<string | null> {
-        const tenantId = RequestContext.currentTenantId()
-        const organizationId = RequestContext.getOrganizationId()
-        if (!tenantId || !organizationId || !options.length) {
-            return null
-        }
-        const copilot = await this.queryBus.execute<ResolveDefaultModelQuery, ICopilot | null>(
-            new ResolveDefaultModelQuery(tenantId, organizationId, role)
-        )
-        const copilotId = copilot?.id?.trim()
-        const model = copilot?.copilotModel?.model?.trim()
-        if (!copilotId || !model) {
-            return null
-        }
-        const optionId = this.modelOptionId(copilotId, model)
-        return options.some((option) => option.id === optionId) ? optionId : null
-    }
-
-    private modelOptionId(copilotId: string, model: string) {
-        return `${copilotId}/${encodeURIComponent(model)}`
+    private async resolvePrimaryModel(id: string | undefined, options: PluginApplicationModelOption[]) {
+        const defaultModel = await applicationDefaultModel(this.queryBus, DefaultModelRole.Primary, options)
+        const option = id === undefined ? defaultModel?.option : options.find((item) => item.id === id)
+        if (!option) throw new BadRequestException(t('server-ai:Error.ApplicationPrimaryModelRequired'))
+        return defaultModel?.option.id === option.id
+            ? defaultModel.config
+            : { copilotId: option.copilotId, model: option.model, modelType: option.modelType }
     }
 
     private localized(value: unknown, fallback: string) {

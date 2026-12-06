@@ -39,8 +39,8 @@ export function changeDigest(value: object) {
 export class EvolutionChangeStore {
     constructor(@InjectDataSource() private readonly db: DataSource) {}
 
-    async create(input: EvolutionChangeIdentity, change: EvolutionChange) {
-        const repository = this.db.getRepository(ImprovementProposalEntity)
+    async create(input: EvolutionChangeIdentity, change: EvolutionChange, manager = this.db.manager) {
+        const repository = manager.getRepository(ImprovementProposalEntity)
         const proposal = this.proposal(change)
         await repository
             .createQueryBuilder()
@@ -75,11 +75,11 @@ export class EvolutionChangeStore {
             changeDigest(prior.executionContext ?? {}) !== changeDigest(change.executionContext ?? {})
         )
             changeError('immutable_request_changed')
-        return this.read(this.db.manager, input, prior.candidateId)
+        return this.read(manager, input, prior.candidateId)
     }
 
-    async list(input: EvolutionChangeIdentity & { targetId?: string; requestId?: string }) {
-        const rows = await this.db.getRepository(ImprovementProposalEntity).find({
+    async list(input: EvolutionChangeIdentity & { targetId?: string; requestId?: string }, manager = this.db.manager) {
+        const rows = await manager.getRepository(ImprovementProposalEntity).find({
             where: {
                 ...changeIdentity(input),
                 ...(input.targetId ? { targetId: input.targetId } : {}),
@@ -91,7 +91,7 @@ export class EvolutionChangeStore {
             rows
                 .map((row) => row.value)
                 .filter(isEvidenceProposal)
-                .map((proposal) => this.assemble(this.db.manager, input, proposal))
+                .map((proposal) => this.assemble(manager, input, proposal))
         )
     }
 

@@ -1,3 +1,6 @@
+import { ThreadControlProjection } from '../chat-conversation/control-view/thread-control-projection.entity'
+import { TaskControlStore, ExecutionTaskControl, TaskControlPublication } from '@xpert-ai/server-core'
+import { executionControlTestEntities, seedExecutionControlScope } from '../execution-control/testing/scope.fixture'
 import { groupDisplayCases } from './testing/group-display.postgres.cases'
 import { GroupResourceToolsService } from './group-resource-tools.service'
 import { groupResultSchemas, groupTaskResultCases } from './group-project/testing/group-task-result.postgres.cases'
@@ -47,6 +50,10 @@ const uuid = { type: 'uuid' as const, nullable: true }
 const text = { type: 'varchar' as const, nullable: true }
 const json = { type: 'jsonb' as const, nullable: true }
 const schemas = [
+    ThreadControlProjection,
+    ExecutionTaskControl,
+    TaskControlPublication,
+    ...executionControlTestEntities,
     ...groupResultSchemas,
     new EntitySchema({
         name: 'User',
@@ -79,6 +86,8 @@ const schemas = [
             title: text,
             purpose: text,
             status: text,
+            error: text,
+            operation: json,
             xpertId: uuid,
             projectId: uuid,
             lastMessageSequence: { type: 'int', default: 0 },
@@ -162,8 +171,10 @@ const schemas = [
             conversationId: uuid,
             status: text,
             runControl: json,
+            error: text,
             operation: json,
             metadata: json,
+            encryptedRunContext: text,
             runtimeContinuationBlockedAt: { type: 'timestamptz', nullable: true }
         }
     }),
@@ -192,6 +203,7 @@ const schemas = [
         tableName: 'xpert_agent_execution',
         columns: {
             ...base,
+            metadata: json,
             parentId: uuid,
             threadId: text,
             xpertId: uuid,
@@ -229,6 +241,7 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
             url: databaseUrl,
             entities: schemas,
             schema: testSchema,
+            extra: { options: `-c search_path=${testSchema},public` },
             synchronize: false
         }).initialize()
         await db.query(`CREATE SCHEMA "${testSchema}"`)
@@ -249,6 +262,7 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
                     }
                 },
                 GroupRuntimeService,
+                { provide: TaskControlStore, useValue: new TaskControlStore(db) },
                 { provide: DataSource, useValue: db },
                 { provide: GroupAccessService, useValue: access },
                 GroupToolsService,
@@ -277,7 +291,8 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
         c,
         e,
         a,
-        access: access as unknown as GroupAccessService
+        access: access as unknown as GroupAccessService,
+        control
     }))
     groupDeliveryStatusCases(() => ({
         db,
@@ -331,7 +346,12 @@ postgres('group runtime admission and recovery with PostgreSQL', () => {
         }
     })
     beforeEach(async () => {
+        await seedExecutionControlScope(db, scope)
         for (const table of [
+            'chat_thread_control_projection',
+            'execution_control',
+            'execution_task_publication',
+            'execution_task_control',
             'agent_runtime_inbox',
             'agent_invocation',
             '"user"',

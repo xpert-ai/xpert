@@ -11,13 +11,16 @@ import { MembershipModule } from './membership.module'
 import { MEMBERSHIP_PROVIDERS } from './membership.providers'
 import { MembershipService } from './membership.service'
 import { UserMembership } from './user-membership.entity'
+import { RefreshMembershipModelPolicyHandler } from './refresh-membership-model-policy.command'
 
 it('resolves every membership collaborator through the production provider registrations', async () => {
     expect(Reflect.getMetadata('providers', MembershipModule)).toEqual(expect.arrayContaining(MEMBERSHIP_PROVIDERS))
+    expect(Reflect.getMetadata('providers', MembershipModule)).toContain(RefreshMembershipModelPolicyHandler)
     expect(Reflect.getMetadata('exports', MembershipModule)).toContain(MembershipService)
     const module = await Test.createTestingModule({
         providers: [
             ...MEMBERSHIP_PROVIDERS,
+            RefreshMembershipModelPolicyHandler,
             ...[
                 MembershipPlan,
                 UserMembership,
@@ -37,6 +40,7 @@ it('resolves every membership collaborator through the production provider regis
     }).compile()
     try {
         for (const provider of MEMBERSHIP_PROVIDERS) expect(module.get(provider)).toBeInstanceOf(provider)
+        expect(module.get(RefreshMembershipModelPolicyHandler)).toBeInstanceOf(RefreshMembershipModelPolicyHandler)
     } finally {
         await module.close()
     }

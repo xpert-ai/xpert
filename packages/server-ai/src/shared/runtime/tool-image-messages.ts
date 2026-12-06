@@ -5,6 +5,7 @@ import type { ToolCall } from '@langchain/core/messages/tool'
 import { BadRequestException } from '@nestjs/common'
 import type { ToolOutputPresentation } from '@xpert-ai/chatkit-types'
 import { t } from 'i18next'
+import { currentToolRound } from './current-tool-round'
 
 /** Host-owned operation contracts may explicitly allow a validated text receipt. */
 export type ToolImageTextResultPolicy = (call: ToolCall, content: string) => boolean
@@ -19,6 +20,7 @@ export function textOnlyToolMessages(
     const names = new Set(toolNames)
     let calls = new Map<string, ToolCall>()
     for (const message of messages) {
+        if (message.getType() === 'system') continue
         if (!isToolMessage(message)) {
             calls = new Map(
                 isAIMessage(message)
@@ -45,11 +47,8 @@ export function textOnlyToolMessages(
 
 export function readyImageMessages(messages: readonly BaseMessage[], toolNames: readonly string[]): ToolMessage[] {
     const names = new Set(toolNames)
-    const trailing: ToolMessage[] = []
-    let index = messages.length - 1
-    while (index >= 0 && isToolMessage(messages[index])) trailing.unshift(messages[index--] as ToolMessage)
-    const previous = messages[index]
-    const calls = previous && isAIMessage(previous) ? (previous.tool_calls ?? []) : []
+    const { request, replies: trailing } = currentToolRound(messages)
+    const calls = request?.tool_calls ?? []
     if (!trailing.some((message) => names.has(message.name ?? '')) && !calls.some((call) => names.has(call.name)))
         return []
     // An AI request without replies is not yet a model continuation.
@@ -83,8 +82,7 @@ export function readyImageMessages(messages: readonly BaseMessage[], toolNames: 
 
 /** Compare sequential image calls without replaying another user's turn or an incomplete round. */
 export function recentImageMessages(messages: readonly BaseMessage[], toolNames: readonly string[]): ToolMessage[] {
-    let end = messages.length - 1
-    while (end >= 0 && isToolMessage(messages[end])) end--
+    const end = currentToolRound(messages).start
     const recent: ToolMessage[] = []
     const lower = Math.max(0, end - 12)
     for (let index = end - 1; index >= lower; index--) {
@@ -92,7 +90,7 @@ export function recentImageMessages(messages: readonly BaseMessage[], toolNames:
         if (message.getType() === 'human') break
         if (!isToolMessage(message)) continue
         const roundEnd = index + 1
-        while (index >= lower && isToolMessage(messages[index])) index--
+        while (index >= lower && (isToolMessage(messages[index]) || messages[index].getType() === 'system')) index--
         if (index < lower || !isAIMessage(messages[index])) break
         try {
             recent.push(...readyImageMessages(messages.slice(index, roundEnd), toolNames).reverse())
@@ -106,11 +104,11 @@ export function recentImageMessages(messages: readonly BaseMessage[], toolNames:
 /** Explicit fields avoid copying lc_kwargs, which can retain legacy Base64 despite replacing content. */
 export function imageToolMessageForModel(message: ToolMessage, presentation?: ToolOutputPresentation): ToolMessage {
     let content: string
-    if (typeof message.content === 'string') {
-        content =
-            (presentation || message.status === 'error') && !containsInlineImage(message.content)
-                ? message.content
-                : historicalImageNotice()
+    if (!presentation && message.status !== 'error') {
+        // Historical coordinates must not survive in structured text blocks either.
+        content = historicalImageNotice()
+    } else if (typeof message.content === 'string') {
+        content = !containsInlineImage(message.content) ? message.content : historicalImageNotice()
     } else {
         content =
             message.content

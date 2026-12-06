@@ -1,0 +1,41 @@
+import { QueryHandler, type IQueryHandler } from '@nestjs/cqrs'
+import { AgentPluginInstallationsService } from '../../../installations/agent-plugin-installations.service'
+import { ListAgentPluginProjectTypesQuery, type InstalledProjectType } from '../list-project-types.query'
+import type { AgentPluginProjectType } from '@xpert-ai/contracts'
+
+function title(value: AgentPluginProjectType['title']) {
+    return typeof value === 'string' ? value : { ...value, en_US: value.en_US }
+}
+
+@QueryHandler(ListAgentPluginProjectTypesQuery)
+export class ListAgentPluginProjectTypesHandler implements IQueryHandler<ListAgentPluginProjectTypesQuery> {
+    constructor(private readonly installations: AgentPluginInstallationsService) {}
+
+    async execute(): Promise<InstalledProjectType[]> {
+        const result: InstalledProjectType[] = []
+        for (const { binding, pkg } of await this.installations.installedCatalog()) {
+            if (!binding.enabled) continue
+            const descriptor = pkg.descriptor
+            for (const type of descriptor.extension?.projectTypes ?? []) {
+                result.push({
+                    applicationKey: `agent-plugin/${descriptor.name}`,
+                    projectTypeKey: type.key,
+                    applicationTitle: descriptor.extension?.interface?.displayName ?? descriptor.name,
+                    title: title(type.title),
+                    binding: { kind: 'project' }
+                })
+            }
+            // Existing application-owned types retain their identity and can coexist with standalone types.
+            for (const { declaration } of descriptor.projectApps ?? []) {
+                result.push({
+                    applicationKey: `agent-plugin/${descriptor.name}:${declaration.key}`,
+                    projectTypeKey: declaration.projectType.key,
+                    applicationTitle: title(declaration.title),
+                    title: title(declaration.projectType.title),
+                    binding: { kind: 'project' }
+                })
+            }
+        }
+        return result
+    }
+}

@@ -23,6 +23,9 @@ export function readToolDisplay(value: unknown, tool: string | undefined): ToolD
     if (!tool || !value || typeof value !== 'object' || !('tool' in value) || value.tool !== tool) return
     return {
         tool,
+        ...('title' in value && typeof value.title === 'function'
+            ? { title: value.title as ToolDisplayDeclaration['title'] }
+            : {}),
         ...('activity' in value && (typeof value.activity === 'function' || isToolActivity(value.activity))
             ? { activity: value.activity as ToolDisplayDeclaration['activity'] }
             : {}),
@@ -49,7 +52,12 @@ function validSummary(value: unknown): value is ToolDisplayDeclaration['outputSu
     )
 }
 
-type TimelineState = { presentation: ToolCallPresentation; declaration?: ToolDisplayDeclaration }
+type TimelineState = {
+    presentation: ToolCallPresentation
+    declaration?: ToolDisplayDeclaration
+    title?: ToolDisplayDeclaration['outputSummary']
+    titleResolved?: boolean
+}
 
 /** One state per execution/call/name; a later update cannot reinterpret the original activity. */
 export class ToolTimelineProjection {
@@ -83,6 +91,15 @@ export class ToolTimelineProjection {
             this.calls.set(key, state)
         }
         const presentation: ToolCallPresentation = { ...state.presentation }
+        if (fields.input !== undefined && !state.titleResolved && state.declaration?.title) {
+            state.titleResolved = true
+            try {
+                const title = state.declaration.title(fields.input)
+                if (validSummary(title)) state.title = title
+            } catch {
+                /* Optional display callbacks cannot fail execution. */
+            }
+        }
         if (options.failed) delete presentation.images
         else if (fields.images?.length) presentation.images = fields.images
         if (fields.input !== undefined && !presentation.target && state.declaration?.target) {
@@ -134,7 +151,7 @@ export class ToolTimelineProjection {
             }
         }
         state.presentation = presentation
-        const result = { ...previews, presentation }
+        const result = { ...previews, presentation, ...(state.title ? { title: state.title } : {}) }
         return writes.length ? Promise.all(writes).then(() => result) : result
     }
 }

@@ -265,3 +265,11 @@ it('keeps summary requirement identity host-owned during implementation dispatch
   }
   expect(projectTaskDispatchToolInputSchema.safeParse(input).success).toBe(false)
 })
+
+it('requires an explicit delegation target and rejects Coding configuration on Project dispatch', () => {
+  const input = { taskId: id(1), expectedRevision: 1 }
+  expect(projectTaskDispatchToolInputSchema.safeParse(input).success).toBe(false)
+  expect(projectTaskDispatchToolInputSchema.safeParse({ ...input, bindingId: id(2) }).success).toBe(true)
+  for (const extra of [{ coding: { cli: 'codex' } }, { codingDefaults: { cli: 'codex' } }])
+    expect(projectTaskDispatchToolInputSchema.safeParse({ ...input, bindingId: id(2), ...extra }).success).toBe(false)
+})

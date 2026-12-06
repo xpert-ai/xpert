@@ -451,6 +451,7 @@ describe('AgentInvocationRuntime', () => {
 
     it('pins strategy provenance without silently falling back', async () => {
         const f = fixture()
+        f.start.mockResolvedValue({ status: 'running', handle: { sessionId: 's', runId: 'r' } })
         f.registry.register('test', f.strategy, {
             kind: 'plugin',
             pluginName: 'driver',
@@ -461,6 +462,31 @@ describe('AgentInvocationRuntime', () => {
         f.registry.unregister('test', { kind: 'plugin', pluginName: 'driver', pluginVersion: '1', scopeKey: 'org' })
         await expect(f.api.inspect(run.id)).rejects.toThrow()
     })
+
+    it.each(['removed', 'upgraded'] as const)(
+        'reads settled receipts after the provider is %s without relaxing authorization or control pinning',
+        async (change) => {
+            const f = fixture()
+            const source = { kind: 'plugin' as const, pluginName: 'driver', pluginVersion: '1', scopeKey: 'org' }
+            f.registry.register('test', f.strategy, source)
+            const run = await f.api.start(f.request)
+            f.registry.unregister('test', source)
+            if (change === 'upgraded') f.registry.register('test', f.strategy, { ...source, pluginVersion: '2' })
+            const result = await f.api.inspect(run.id)
+            expect(result.status).toBe('succeeded')
+            expect(result.result.text).toBe('done')
+            expect(f.strategy.inspect).not.toHaveBeenCalled()
+            await expect(f.api.cancel(run.id)).rejects.toMatchObject({ code: 'ProviderChanged' })
+            await expect(f.api.respond(run.id, 'historical', true)).rejects.toMatchObject({
+                code: 'ProviderChanged'
+            })
+            expect(f.strategy.cancel).not.toHaveBeenCalled()
+            expect(f.strategy.respond).not.toHaveBeenCalled()
+            expect(f.start).toHaveBeenCalledTimes(1)
+            f.access.authorize.mockRejectedValueOnce(new Error('Forbidden'))
+            await expect(f.api.inspect(run.id)).rejects.toThrow('Forbidden')
+        }
+    )
 
     it('claims an interaction once and rejects stale answers', async () => {
         const f = fixture()
@@ -480,6 +506,46 @@ describe('AgentInvocationRuntime', () => {
         f.start.mockResolvedValue({ status: 'running', handle: { sessionId: 's', runId: 'r' } })
         const run = await f.api.start(f.request)
         expect((await f.api.cancel(run.id)).status).toBe('cancelling')
+    })
+
+    it('preserves an unavailable runner observation and stop intent without relaunching it', async () => {
+        const f = fixture()
+        f.start.mockResolvedValue({ status: 'running', handle: { sessionId: 's', runId: 'r' } })
+        f.strategy.cancel = jest.fn().mockResolvedValue({
+            status: 'unknown',
+            error: 'Runner is unavailable; do not replay this operation'
+        })
+        f.strategy.inspect = jest.fn().mockResolvedValue({ status: 'unknown' })
+        const run = await f.api.start(f.request)
+        const cancelled = await f.api.cancel(run.id)
+        expect(cancelled).toMatchObject({
+            status: 'unknown',
+            error: 'Runner is unavailable; do not replay this operation',
+            control: { intent: 'terminated' }
+        })
+        expect(cancelled.completedAt).toBeUndefined()
+        expect((await f.api.inspect(run.id)).status).toBe('unknown')
+        expect((await f.api.start(f.request)).id).toBe(run.id)
+        expect(f.start).toHaveBeenCalledTimes(1)
+        expect(f.strategy.cancel).toHaveBeenCalledTimes(1)
+    })
+
+    it('retains a checkpointed launch diagnostic instead of replacing it with a generic error', async () => {
+        const f = fixture()
+        f.start.mockImplementation(async (_request, context) => {
+            await context.checkpoint({
+                status: 'unknown',
+                handle: { sessionId: 'session', runId: 'run' },
+                error: 'Agent transport disconnected; outcome is unconfirmed'
+            })
+            throw new Error('Private transport exception')
+        })
+        await expect(f.api.start(f.request)).rejects.toThrow('Private transport exception')
+        expect([...f.store.rows.values()][0].invocation).toMatchObject({
+            status: 'unknown',
+            error: 'Agent transport disconnected; outcome is unconfirmed'
+        })
+        expect(f.start).toHaveBeenCalledTimes(1)
     })
     it('does not let a start receipt overwrite a newer approval checkpoint', async () => {
         const f = fixture()

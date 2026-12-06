@@ -125,6 +125,13 @@ function fixture(commandBus?: CommandBus) {
 }
 
 describe('inherited managed Agent runtime admission', () => {
+    it('discovers a managed Computer runtime when the configured tool satisfies its version range', async () => {
+        const f = fixture()
+        f.provider.capabilities.executionTools![0].versions = ['>=0.9.0 <2']
+        expect(await f.service.list(f.scope)).toContainEqual(expect.objectContaining(f.selection))
+        f.provider.capabilities.executionTools![0].versions = ['>=2 <3']
+        expect(await f.service.list(f.scope)).toEqual([])
+    })
     afterEach(() => {
         jest.restoreAllMocks()
     })
@@ -298,6 +305,19 @@ describe('inherited managed Agent runtime admission', () => {
         const next = await f.service.resolve(f.scope, choice)
         expect(next.bindingId).not.toBe(target.bindingId)
         await expect(f.service.deployment(f.scope, target)).rejects.toMatchObject({ code: 'ProviderUnavailable' })
+        const original = f.rows.find((row) => row.id === target.bindingId)!
+        await expect(f.service.assertEnabled(f.scope, original)).rejects.toMatchObject({ code: 'ProviderUnavailable' })
+        await expect(f.service.assertEnabled(f.scope, original, 'inspect')).resolves.toBeUndefined()
+        await expect(f.service.assertEnabled(f.scope, original, 'cancel')).resolves.toBeUndefined()
+        original.enabled = false
+        await expect(f.service.assertEnabled(f.scope, original, 'cancel')).rejects.toMatchObject({
+            code: 'InvalidScope'
+        })
+        original.enabled = true
+        f.commands.execute.mockRejectedValueOnce(new Error('Actor authorization revoked'))
+        await expect(f.service.assertEnabled(f.scope, original, 'inspect')).rejects.toThrow(
+            'Actor authorization revoked'
+        )
         f.registry.unregister('custom-agent', source, strategy)
         f.registry.register('custom-agent', strategy, { ...source, scopeKey: randomUUID() })
         expect(await f.service.list(f.scope)).not.toContainEqual(expect.objectContaining(choice))
@@ -431,5 +451,37 @@ describe('inherited managed Agent runtime admission', () => {
             next[i] += '-other'
             expect(managedBindingId(next)).not.toBe(managedBindingId(parts))
         }
+    })
+})
+
+describe('provider configuration snapshots', () => {
+    it('pins opaque options in a distinct target without changing reserved host fields', async () => {
+        const f = fixture()
+        f.profile.configuration = { mode: 'careful', nested: { limit: 5 }, executionEnvironment: 'provider value' }
+        const target = await f.service.resolve(f.scope, f.selection)
+        expect(target.configuration.providerOptions).toEqual(f.profile.configuration)
+        expect(target.configuration.executionEnvironment).toEqual({ type: 'computer' })
+        f.profile.configuration.nested = { limit: 9 }
+        const next = await f.service.resolve(f.scope, f.selection)
+        expect(next.bindingId).not.toBe(target.bindingId)
+        expect(f.rows[0].target.configuration.providerOptions).toEqual({
+            mode: 'careful',
+            nested: { limit: 5 },
+            executionEnvironment: 'provider value'
+        })
+        await expect(f.service.assertEnabled(f.scope, f.rows[0])).resolves.toBeUndefined()
+        f.profile.configuration = { executionEnvironment: 'provider value', nested: { limit: 9 }, mode: 'careful' }
+        expect(await f.service.resolve(f.scope, f.selection)).toEqual(next)
+        expect(f.rows).toHaveLength(2)
+    })
+    it('preserves legacy targets without options and rejects caller-supplied configuration', async () => {
+        const f = fixture()
+        const target = await f.service.resolve(f.scope, f.selection)
+        expect(target.configuration).not.toHaveProperty('providerOptions')
+        await expect(
+            f.service.resolve(f.scope, Object.assign({}, f.selection, { configuration: { mode: 'unsafe' } }))
+        ).rejects.toMatchObject({ code: 'InvalidRequest' })
+        expect(await f.service.resolve(f.scope, f.selection)).toEqual(target)
+        expect(f.rows).toHaveLength(1)
     })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { graphSchema, request, type Graph } from './bridge'
 import { useViewVisible } from './view-visibility'
@@ -98,26 +98,61 @@ export function useExecutionRows(graph: Graph, taskIds: string[], onError: (mess
 export function useVisibleBoardTasks(taskIds: string[]) {
     const ref = useRef<HTMLDivElement>(null)
     const [visible, setVisible] = useState<string[]>([])
-    const key = taskIds.join(',')
-    useEffect(() => {
+    const targets = useRef(new Map<string, Element>())
+    const ids = useRef(new Set<string>())
+    const observer = useRef<IntersectionObserver | null>(null)
+    const publish = () => {
+        const next = [...ids.current]
+        setVisible((previous) =>
+            previous.length === next.length && previous.every((id) => next.includes(id)) ? previous : next
+        )
+    }
+    useLayoutEffect(() => {
         const root = ref.current
         if (!root) return
-        const ids = new Set<string>()
-        const observer = new IntersectionObserver(
+        observer.current = new IntersectionObserver(
             (entries) => {
                 for (const entry of entries) {
                     const id = entry.target.getAttribute('data-task-id')
-                    if (id) {
-                        if (entry.isIntersecting) ids.add(id)
-                        else ids.delete(id)
+                    // A queued entry for the removed card must not overwrite its replacement.
+                    if (id && targets.current.get(id) === entry.target) {
+                        if (entry.isIntersecting) ids.current.add(id)
+                        else ids.current.delete(id)
                     }
                 }
-                setVisible([...ids])
+                publish()
             },
             { root, rootMargin: '160px' }
         )
-        root.querySelectorAll('[data-task-id]').forEach((item) => observer.observe(item))
-        return () => observer.disconnect()
-    }, [key])
+        return () => {
+            observer.current?.disconnect()
+            observer.current = null
+            targets.current.clear()
+            ids.current.clear()
+        }
+    }, [])
+    // Cross-lane moves keep the ID list but replace DOM nodes. Reconcile after every commit.
+    useLayoutEffect(() => {
+        const root = ref.current
+        const current = observer.current
+        if (!root || !current) return
+        const next = new Map(
+            [...root.querySelectorAll<HTMLElement>('article[data-task-id]')].map((element) => [
+                element.dataset.taskId!,
+                element
+            ])
+        )
+        for (const [id, element] of targets.current) {
+            if (next.get(id) !== element) {
+                current.unobserve(element)
+                ids.current.delete(id)
+            }
+        }
+        for (const [id, element] of next) {
+            if (targets.current.get(id) !== element) current.observe(element)
+        }
+        targets.current = next
+        publish()
+    })
     return { ref, taskIds: visible.filter((id) => taskIds.includes(id)) }
 }

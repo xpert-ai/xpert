@@ -1,6 +1,6 @@
 import type { ChatGroupComposerInput } from '@xpert-ai/contracts'
 import { z } from 'zod'
-import { runtimeResourcesSchema } from '../agent-plugin/runtime-resource-selection'
+import { runtimeResourcesSchema } from '../agent-plugin/runtime/runtime-resource-selection'
 
 const names = z.array(z.string().min(1).max(512)).max(100)
 const capabilitySet = {

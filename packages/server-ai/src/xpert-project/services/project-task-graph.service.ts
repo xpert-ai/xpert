@@ -1,5 +1,6 @@
 import { taskViewTaskColumns, taskViewExecutionColumns } from '../views/task-data/task-view.columns'
 import { latestTaskExecutor } from '../runtime/project-task-executor'
+import { readProjectTaskDelegations } from './project-task-delegations'
 import { projectTaskRuntimeError } from '../runtime/project-task-runtime.errors'
 import { observeProjectTaskInvocations } from '../runtime/project-task-invocation-view'
 // Task graph reads never acquire projection locks or invoke plugin callbacks.
@@ -172,6 +173,7 @@ export class ProjectTaskGraphService {
         })
         const ownership = await readPipelineTaskOwnership(manager, context, rows)
         const pipelineFacts = await pipelineTaskFacts(manager, context, rows, storedExecutions, ownership)
+        diagnostics = [...diagnostics, ...pipelineFacts.diagnostics]
         const { instancesById, dispositions, placement } = await readTaskPipelineInfo(manager, context, rows, ownership)
         for (const row of rows) row.assigneeXpertId ??= pipelineFacts.assignees.get(row.id)
         const executions = await observeProjectTaskInvocations(
@@ -284,9 +286,14 @@ export class ProjectTaskGraphService {
                 assigneeAvatar: avatarForChat(assistant?.avatar) ?? null
             }
         })
+        const delegations = await readProjectTaskDelegations(manager, context, observed)
         const displayExecutions = observed.map((attempt) => {
             const executor = attempt.xpertId ? assistants.get(attempt.xpertId) : undefined
-            return { ...attempt, executorName: executor ? executor.title || executor.name : null }
+            return {
+                ...attempt,
+                executorName: executor ? executor.title || executor.name : null,
+                ...(delegations.has(attempt.id) ? { delegations: delegations.get(attempt.id) } : {})
+            }
         })
         const cursor = createHash('sha256')
             .update(JSON.stringify([project?.name, displayNodes, displayExecutions, diagnostics]))

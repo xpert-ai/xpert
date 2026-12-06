@@ -6,6 +6,7 @@ import { executionProviderLabel } from './execution-provider'
 import { type Attempt, attemptTimes } from './model'
 import { type Texts, dateTime } from './i18n'
 import { openTaskExecution } from './execution-navigation'
+import { DelegatedExecutionPopover } from './delegated-executions'
 
 /** Callers supply only the attempts belonging to this node or lane. */
 export function ExecutionIndicators({
@@ -43,6 +44,9 @@ export function ExecutionIndicators({
     if (!attempts.length) return null
     return (
         <div className={cn('flex min-w-0 items-center', className)}>
+            {attempts.some((attempt) => attempt.delegations?.length) && (
+                <span className="text-[10px] text-muted-foreground">Assistant</span>
+            )}
             {!!attempts.length && (
                 <div
                     className="flex min-w-6 max-w-full items-center overflow-x-auto"
@@ -123,6 +127,12 @@ export function ExecutionIndicators({
                         })}
                 </div>
             )}
+            <DelegatedExecutionPopover
+                attempts={attempts}
+                locale={locale}
+                onError={onError}
+                returnPosition={returnPosition}
+            />
         </div>
     )
 }

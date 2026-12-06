@@ -49,14 +49,15 @@ export class ExecuteGroupTaskCommand extends Command<AgentRuntimeObservation> {
     }
 }
 
-/** Resume a result already claimed by the common runtime inbox through the existing group queue. */
-export class DeliverGroupTaskResultCommand extends Command<{
+/** Deliver an inbox-owned observation through the group queue under the original actor’s authority. */
+export class DeliverGroupRuntimeEventCommand extends Command<{
     state: 'pending' | 'processed' | 'blocked'
     error?: string
 }> {
     constructor(
         public readonly invocationId: string,
-        public readonly executionId: string
+        public readonly executionId: string,
+        public readonly inboxId: string
     ) {
         super()
     }

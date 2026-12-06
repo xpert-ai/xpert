@@ -2,6 +2,7 @@ import { constants as fsConstants } from 'node:fs'
 import path from 'node:path'
 import { ProjectContentIntegrityError } from './project-content-integrity'
 import { VolumeHandle } from './volume'
+import { skillVersionBindingSchema, type SkillVersionBinding } from '@xpert-ai/contracts'
 
 export const PROJECT_SKILL_MANIFEST_PATH = 'skills/.project-skills.json'
 
@@ -9,11 +10,12 @@ export type ProjectSkillManifestEntry = {
     id: string
     name: string
     enabled: boolean
-    source: 'repository' | 'upload' | 'legacy'
+    source: 'repository' | 'upload' | 'legacy' | 'managed'
     description?: string
     version?: string
     skillIndexId?: string
     provider?: string
+    managedVersion?: SkillVersionBinding
 }
 
 export type ProjectSkillManifest = {
@@ -84,11 +86,16 @@ function parseProjectSkillManifestEntry(value: unknown): ProjectSkillManifestEnt
     if (typeof enabled !== 'boolean' || !isProjectSkillSource(source)) {
         throw new ProjectContentIntegrityError(PROJECT_SKILL_MANIFEST_PATH, 'invalid_entry')
     }
+    const managedVersion =
+        source === 'managed' ? skillVersionBindingSchema.parse(Reflect.get(value, 'managedVersion')) : undefined
+    if (managedVersion && managedVersion.skillId !== id)
+        throw new ProjectContentIntegrityError(PROJECT_SKILL_MANIFEST_PATH, 'managed_identity_mismatch')
     return {
         id: normalizeProjectSkillId(id),
         name,
         enabled,
         source,
+        ...(managedVersion ? { managedVersion } : {}),
         ...optionalString(value, 'description'),
         ...optionalString(value, 'version'),
         ...optionalString(value, 'skillIndexId'),
@@ -97,7 +104,12 @@ function parseProjectSkillManifestEntry(value: unknown): ProjectSkillManifestEnt
 }
 
 function isProjectSkillSource(value: unknown): value is ProjectSkillManifestEntry['source'] {
-    return value === 'repository' || value === 'upload' || value === 'legacy'
+    return value === 'repository' || value === 'upload' || value === 'legacy' || value === 'managed'
+}
+
+export function managedProjectSkillRoot(binding: SkillVersionBinding) {
+    const checked = skillVersionBindingSchema.parse(binding)
+    return `skills/${checked.skillId}`
 }
 
 function readRequiredString(value: object, key: string) {

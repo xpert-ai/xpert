@@ -5,6 +5,7 @@ import { applicationResourcePolicy } from '../shared/app-platform-resource-polic
 import { platformFailure } from '../plugin-resource/app-platform/platform-error'
 import { organizationStorageLimit } from '../plugin-resource/app-platform/storage/platform-storage-limit'
 import { ChatConversationThread } from './conversation-thread.entity'
+import { enforcesStorageQuota } from '../shared/volume/storage-quota-policy'
 
 /** Call inside the admission transaction, before acquiring any individual thread lock. */
 export async function assertAppPlatformRunCapacity(manager: EntityManager) {
@@ -17,7 +18,7 @@ export async function assertAppPlatformRunCapacity(manager: EntityManager) {
     const organizationId = RequestContext.getOrganizationId()
     if (!organizationId && policy) throw platformFailure('application_storage_scope_invalid', 403)
     const storageLimit = organizationId ? await organizationStorageLimit(manager, { tenantId, organizationId }) : null
-    if (storageLimit !== null) {
+    if (storageLimit !== null && enforcesStorageQuota()) {
         // Check the persisted snapshot without scanning files or reserving future output.
         const usage = z
             .array(

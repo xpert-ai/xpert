@@ -1,6 +1,6 @@
 import { z } from 'zod/v3'
 import { projectPipelineConfigurationSchema } from './configuration.schema'
-import { projectPipelineKeySchema } from './primitives.schema'
+import { projectPipelineKeySchema, projectPipelineJsonSchema } from './primitives.schema'
 import { type ProjectPipelineRun, projectPipelineEvidenceRefSchema } from './runtime.schema'
 
 export const projectPipelineConfigureSchema = z
@@ -12,7 +12,8 @@ export const projectPipelineConfigureSchema = z
 export const projectPipelineStartSchema = z
   .object({
     bindingId: z.string().uuid(),
-    objectKey: z.string().min(1).max(500),
+    /** Business input, interpreted by the Pipeline rather than the host. */
+    context: projectPipelineJsonSchema.default({}),
     triggerKey: z.string().min(1).max(500),
     title: z.string().min(1).max(1000)
   })

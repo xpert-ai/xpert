@@ -919,7 +919,9 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
             repository: this.repository,
             resolveEmbeddingModelTarget: (...args) => this.resolveEmbeddingModelTarget(...args),
             resourceAccess: this.resourceAccess,
-            saveSettings: (entity) => super.save(entity),
+            // UpdateOperations has already checked resource management and domain write access.
+            // WorkspaceBaseService would reject valid managed-library grants a second time.
+            saveSettings: (entity) => this.repository.save(entity),
             startEmbeddingRebuild: (...args) => this.startEmbeddingRebuild(...args),
             vectorStoreSettings: this.vectorStoreSettings
         })

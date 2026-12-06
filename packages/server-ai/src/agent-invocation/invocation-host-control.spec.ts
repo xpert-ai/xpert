@@ -86,6 +86,7 @@ function fixture(hostAffinity = true) {
     }
     return {
         store,
+        registryB,
         a,
         b,
         runtimeA,
@@ -101,6 +102,45 @@ function fixture(hostAffinity = true) {
 }
 
 describe('original runtime host control', () => {
+    it('reads and records stop intent on an upgraded replica without requiring or replacing the old adapter', async () => {
+        const f = fixture(),
+            run = await f.apiA.start(f.request)
+        f.registryB.unregister('fixture', { kind: 'builtin', scopeKey: BUILTIN_GLOBAL_SCOPE }, f.b)
+        f.registryB.register('fixture', f.b, {
+            kind: 'plugin',
+            scopeKey: 'tenant',
+            pluginName: 'fixture-plugin',
+            pluginVersion: '2.0.0'
+        })
+        f.store.rows.get(run.id).invocation.updatedAt = new Date(Date.now() - 60_000).toISOString()
+        expect(await f.apiB.inspect(run.id)).toMatchObject({ id: run.id, status: 'unknown' })
+        expect(await f.apiB.cancel(run.id)).toMatchObject({ id: run.id, control: { intent: 'terminated' } })
+        expect(f.b.inspect).not.toHaveBeenCalled()
+        expect(f.b.cancel).not.toHaveBeenCalled()
+        expect(f.b.start).not.toHaveBeenCalled()
+        expect(f.store.rows.get(run.id).invocation.completedAt).toBeUndefined()
+        f.stop()
+        await f.runtimeA.reconcileOwned()
+        expect(await f.apiB.inspect(run.id)).toMatchObject({ id: run.id, status: 'cancelled' })
+        expect(f.a.start).toHaveBeenCalledTimes(1)
+    })
+    it('reports an unacknowledged stale stop as unknown and lets only its original host settle it', async () => {
+        const f = fixture(),
+            run = await f.apiA.start(f.request)
+        await f.apiB.cancel(run.id)
+        f.store.rows.get(run.id).invocation.updatedAt = new Date(Date.now() - 60_000).toISOString()
+        const observed = await f.apiB.inspect(run.id)
+        expect(observed).toMatchObject({ status: 'unknown', control: { intent: 'terminated' } })
+        expect(observed.executionTarget).toEqual(run.executionTarget)
+        expect(observed.completedAt).toBeUndefined()
+        expect(f.b.cancel).not.toHaveBeenCalled()
+        expect(f.b.inspect).not.toHaveBeenCalled()
+        expect(f.b.start).not.toHaveBeenCalled()
+        f.stop()
+        await f.runtimeA.reconcileOwned()
+        expect((await f.apiB.inspect(run.id)).status).toBe('cancelled')
+        expect(f.a.start).toHaveBeenCalledTimes(1)
+    })
     it('delivers persisted cancellation to the original host without notifications or a second start', async () => {
         const f = fixture(),
             run = await f.apiA.start(f.request)
@@ -358,17 +398,39 @@ describe('original runtime host control', () => {
         release()
         await rejection
     })
-    it('lets an explicit host cancellation settle after a saved successful result', async () => {
+    it('reconciles a saved successful result under explicit host cancellation without cancelling it again', async () => {
         const f = fixture(),
             run = await f.apiA.start(f.request)
         await f.original().checkpoint({ status: 'succeeded', result: { text: 'saved' } })
-        f.stop()
-        expect(await f.apiA.cancel(run.id)).toMatchObject({
-            status: 'cancelled',
-            control: { intent: 'terminated' },
-            reportedOutcome: 'cancelled'
+        f.a.inspect = jest.fn(async (handle, context): Promise<AgentRuntimeObservation> => {
+            expect(context.settlement).toEqual({ status: 'succeeded', result: { text: 'saved' }, error: undefined })
+            return {
+                ...context.settlement,
+                status: 'succeeded',
+                handle,
+                controlEvidence: {
+                    version: 1,
+                    source: 'provider',
+                    subject: { kind: 'invocation', id: context.invocationId },
+                    scope: 'operation',
+                    state: 'settled',
+                    outcome: 'succeeded',
+                    sessionId: handle.sessionId,
+                    runId: handle.runId,
+                    target: context.executionTarget,
+                    receiptKey: 'saved-result-exit',
+                    observedAt: new Date().toISOString()
+                }
+            }
         })
-        expect(f.a.cancel).toHaveBeenCalledTimes(1)
+        expect(await f.apiA.cancel(run.id)).toMatchObject({
+            status: 'succeeded',
+            result: { text: 'saved' },
+            control: { intent: 'terminated' },
+            reportedOutcome: 'succeeded'
+        })
+        expect(f.a.inspect).toHaveBeenCalledTimes(1)
+        expect(f.a.cancel).not.toHaveBeenCalled()
     })
     it('uses matching stale completion proof without replacing newer result metadata or diagnostics', async () => {
         const f = fixture(false),

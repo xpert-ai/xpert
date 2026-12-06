@@ -5,7 +5,7 @@ jest.mock('../../agent-invocation/invocation.entity', () => ({ AgentInvocationEn
 jest.mock('../../artifacts/entities/artifact.entity', () => ({ Artifact: class {} }))
 jest.mock('../services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
 jest.mock('i18next', () => ({ t: (key: string) => key }))
-import type { ProjectTaskExecutionPurpose } from '@xpert-ai/contracts'
+import { codingExecutionViewKey, type ProjectTaskExecutionPurpose } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { DataSource, In, IsNull } from 'typeorm'
 import { randomUUID } from 'node:crypto'
@@ -30,6 +30,7 @@ function fixture() {
     const record = {
         id: 'invocation',
         invocation: {
+            id: 'invocation',
             scope: { parentExecutionId: 'run' },
             status: 'succeeded',
             result: { text: '' },
@@ -91,6 +92,16 @@ function resolved(result: ResourceCardResolution) {
 }
 
 describe('project task ResourceCardProvider', () => {
+    it('opens the exact execution even when the runtime has not recorded coding activity', async () => {
+        const f = fixture()
+        f.record.invocation.request.target.provider = 'codex'
+        f.record.invocation.status = 'unknown'
+        const [resolution] = await f.provider.resolveMany(f.context, f.requests)
+        expect(resolved(resolution).open).toMatchObject({
+            viewKey: codingExecutionViewKey,
+            selectionId: 'invocation'
+        })
+    })
     it('binds resumed cards to the admitting execution and canonical persisted invocation', async () => {
         const f = fixture()
         const scope = {

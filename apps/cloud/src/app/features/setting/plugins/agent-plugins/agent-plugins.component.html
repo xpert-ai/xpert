@@ -1,12 +1,5 @@
-<div
-  class="grid min-h-[calc(100dvh-5rem)] border-t border-divider-regular text-text-primary"
-  [class]="selectedGroup() ? 'lg:grid-cols-[minmax(0,1fr)_29rem] xl:grid-cols-[minmax(0,1fr)_32rem]' : 'grid-cols-1'"
->
-  <section
-    class="min-w-0 px-5 py-6 xl:px-8"
-    [attr.aria-label]="'XP.AgentPlugins.PageTitle' | translate"
-    [attr.inert]="selectedGroup() && compact() ? '' : null"
-  >
+<div class="min-h-[calc(100dvh-5rem)] border-t border-divider-regular text-text-primary">
+  <section class="min-w-0 px-5 py-6 xl:px-8" [attr.aria-label]="'XP.AgentPlugins.PageTitle' | translate">
     <header class="flex items-start justify-between gap-4">
       <div>
         <h1 class="text-[1.75rem] font-semibold">{{ 'XP.AgentPlugins.PageTitle' | translate }}</h1>
@@ -259,33 +252,31 @@
       }
     </footer>
   </section>
+</div>
 
+<ng-template #detailsTemplate>
   @if (selectedGroup(); as group) {
-    <aside
-      class="fixed inset-0 z-30 flex min-h-0 flex-col bg-components-panel-bg lg:sticky lg:top-0 lg:z-auto lg:h-[calc(100dvh-5rem)] lg:border-l lg:border-divider-regular"
-      [attr.aria-label]="group.title"
-      [cdkTrapFocus]="compact()"
-      [cdkTrapFocusAutoCapture]="compact()"
-    >
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-4">
-        <div class="flex justify-end">
-          <button
-            type="button"
-            class="btn btn-ghost btn-small h-8 w-8"
-            [disabled]="busy() || updating()"
-            (click)="closeDetails()"
-            [attr.aria-label]="'XP.AgentPlugins.Close' | translate"
-          >
-            <i class="ri-close-line text-xl" aria-hidden="true"></i>
-          </button>
+    <section xpDialogLayout="wide" xpDialogPurpose="workflow" class="w-[760px] max-w-full max-h-[85dvh]">
+      <header xpDialogHeader class="flex-row items-center gap-3">
+        <xp-agent-plugin-avatar [src]="group.icon" [size]="40" />
+        <div class="min-w-0 flex-1">
+          <h2 id="agent-plugin-details-title" xpDialogHeading class="break-words">{{ group.title }}</h2>
+          <p xpDialogDescription class="line-clamp-2">{{ group.description }}</p>
         </div>
-        <header class="mb-7 mt-2 flex items-center gap-4">
-          <xp-agent-plugin-avatar [src]="group.icon" [size]="56" />
-          <div class="min-w-0">
-            <h2 class="break-words text-[1.75rem] font-semibold">{{ group.title }}</h2>
-            <p class="mt-1 line-clamp-3 text-sm text-text-secondary">{{ group.description }}</p>
-          </div>
-        </header>
+        <button
+          type="button"
+          xpDialogCloseButton
+          z-button
+          zType="ghost"
+          zSize="icon"
+          [zDisabled]="busy() || updating()"
+          (click)="closeDetails()"
+          [attr.aria-label]="'XP.AgentPlugins.Close' | translate"
+        >
+          <z-icon zType="close" />
+        </button>
+      </header>
+      <div xpDialogBody>
         @if (group.currentBindings.length > 1 || !replacesBindingId()) {
           <label class="mb-4 flex flex-col gap-1.5 text-xs text-text-secondary">
             {{ 'XP.AgentPlugins.PublishingConfiguration' | translate }}
@@ -421,11 +412,11 @@
           @if (selectedPackage(); as pkg) {
             <form [formGroup]="binding" class="mb-5 flex flex-col gap-4">
               <label class="flex flex-col gap-1.5 text-sm"
-                >{{ 'XP.AgentPlugins.Title' | translate }}<input formControlName="title" class="xp-input"
+                >{{ 'XP.AgentPlugins.Title' | translate }}<input formControlName="title" z-input
               /></label>
               <label class="flex flex-col gap-1.5 text-sm"
                 >{{ 'XP.AgentPlugins.Description' | translate
-                }}<textarea formControlName="description" class="xp-input min-h-24" rows="3"></textarea>
+                }}<textarea formControlName="description" z-input class="min-h-24" rows="3"></textarea>
               </label>
             </form>
             @if (selectedBinding()) {
@@ -439,33 +430,11 @@
               </button>
             }
             <h3 class="mb-3 font-semibold">{{ 'XP.AgentPlugins.IncludedCapabilities' | translate }}</h3>
-            <ul class="mb-5 divide-y divide-divider-regular text-sm">
-              @for (template of pkg.descriptor.templates || []; track template.key) {
-                <li class="flex items-center gap-3 py-3">
-                  <i class="ri-robot-line text-text-tertiary" aria-hidden="true"></i>
-                  <a
-                    class="min-w-0 break-words underline"
-                    [routerLink]="['/explore/templates', 'agent-plugin/' + pkg.descriptor.name + '/' + template.key]"
-                    >{{ template.key }}</a
-                  >
-                  <span class="ml-auto text-xs text-text-tertiary">{{ 'TemplateOverview.Template' | translate }}</span>
-                </li>
-              }
-              @for (skill of pkg.descriptor.skills; track skill.key) {
-                <li class="flex items-center gap-3 py-3">
-                  <i class="ri-sparkling-line text-text-tertiary" aria-hidden="true"></i
-                  ><span class="min-w-0 break-words">{{ skill.key }}</span
-                  ><span class="ml-auto text-xs text-text-tertiary">Skill</span>
-                </li>
-              }
-              @for (server of pkg.descriptor.servers; track server.key) {
-                <li class="flex items-center gap-3 py-3">
-                  <i class="ri-plug-line text-text-tertiary" aria-hidden="true"></i
-                  ><span class="min-w-0 break-words">{{ server.key }}</span
-                  ><span class="ml-auto text-xs text-text-tertiary">MCP</span>
-                </li>
-              }
-            </ul>
+            <xp-agent-plugin-capabilities
+              class="mb-5 block"
+              [descriptor]="pkg.descriptor"
+              (navigate)="closeDetails()"
+            />
             @for (expert of pkg.descriptor.extension?.experts || []; track expert.key) {
               <label class="mb-4 flex flex-col gap-1.5 text-sm"
                 >{{ expert.reference }}
@@ -556,41 +525,37 @@
           }
         }
       </div>
-      <footer class="shrink-0 border-t border-divider-regular p-5">
+      <footer xpDialogFooter class="flex-col items-stretch">
         @if (notice()) {
-          <p role="status" class="mb-3 text-sm text-text-success">{{ 'XP.AgentPlugins.Saved' | translate }}</p>
+          <p role="status" class="text-sm text-text-success">{{ 'XP.AgentPlugins.Saved' | translate }}</p>
+        }
+        @if (error()) {
+          <p role="alert" class="break-words text-sm text-text-destructive">{{ error() }}</p>
         }
         @if (missingMappings()) {
-          <p role="alert" class="mb-3 text-xs text-text-destructive">
+          <p role="alert" class="text-xs text-text-destructive">
             {{ 'XP.AgentPlugins.CompleteMappings' | translate }}
           </p>
         }
-        <p class="mb-3 text-xs text-text-tertiary">{{ 'XP.AgentPlugins.VersionHint' | translate }}</p>
-        <div class="flex gap-3">
-          <button
-            type="button"
-            class="btn btn-primary btn-medium min-w-0 flex-1"
-            [disabled]="busy() || updating() || loading() || binding.invalid || missingMappings()"
-            (click)="saveConfiguration()"
-          >
-            @if (busy()) {
-              <i class="ri-loader-4-line mr-1 animate-spin" aria-hidden="true"></i>
-            }
-            {{ 'XP.AgentPlugins.SaveConfiguration' | translate }}
+        <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.VersionHint' | translate }}</p>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" z-button zType="outline" [zDisabled]="busy() || updating()" (click)="closeDetails()">
+            {{ 'XP.AgentPlugins.Cancel' | translate }}
           </button>
           <button
             type="button"
-            class="btn btn-secondary btn-medium px-6"
-            [disabled]="busy() || updating()"
-            (click)="closeDetails()"
+            z-button
+            [zLoading]="busy()"
+            [zDisabled]="busy() || updating() || loading() || binding.invalid || missingMappings()"
+            (click)="saveConfiguration()"
           >
-            {{ 'XP.AgentPlugins.Cancel' | translate }}
+            {{ 'XP.AgentPlugins.SaveConfiguration' | translate }}
           </button>
         </div>
       </footer>
-    </aside>
+    </section>
   }
-</div>
+</ng-template>
 
 <ng-template #importTemplate>
   <form

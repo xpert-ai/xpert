@@ -32,14 +32,23 @@ export class ChatConversationService extends OrganizationBaseCrudService<IChatCo
     super(API_PREFIX + '/chat-conversation')
   }
 
+  override getById(
+    id: string,
+    options?: Parameters<OrganizationBaseCrudService<IChatConversation>['getById']>[1],
+    organizationId?: string
+  ) {
+    // Detail queries accept one relation source; the generic CRUD serializer also adds data.relations.
+    return this.httpClient.get<IChatConversation>(this.apiBaseUrl + '/' + id, {
+      params: createOptionalQueryParams({
+        $relations: JSON.stringify(options?.relations),
+        $select: JSON.stringify(options?.select),
+        organizationId
+      })
+    })
+  }
+
   override getOneById(id: string, options?: PaginationParams<IChatConversation>, organizationId?: string) {
-    return this.selectOrganizationId().pipe(
-      switchMap(() =>
-        this.httpClient.get<IChatConversation>(this.apiBaseUrl + '/' + id, {
-          params: appendOrganizationIdQueryParam(toHttpParams(options), organizationId)
-        })
-      )
-    )
+    return this.selectOrganizationId().pipe(switchMap(() => this.getById(id, options, organizationId)))
   }
 
   getMyInOrg(options?: PaginationParams<IChatConversation>, search?: string) {

@@ -1,8 +1,8 @@
-jest.mock('../agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
-import { AgentPluginInstallationsService } from '../agent-plugin-installations.service'
+jest.mock('../installations/agent-plugin-installations.service', () => ({ AgentPluginInstallationsService: class {} }))
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
 import { Test } from '@nestjs/testing'
 import type { INestApplication } from '@nestjs/common'
-import { AgentPluginController } from '../agent-plugin.controller'
+import { AgentPluginController } from '../packages/agent-plugin.controller'
 import { DefaultAgentPluginsService } from './default-agent-plugins.service'
 jest.mock('./default-agent-plugins.service', () => ({ DefaultAgentPluginsService: class {} }))
 

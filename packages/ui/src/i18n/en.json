@@ -1,4 +1,10 @@
 {
+  "highlight": {
+    "previous": "Previous",
+    "next": "Next",
+    "finish": "Finish",
+    "close": "Close"
+  },
   "datePicker": {
     "chooseDate": "Choose date",
     "chooseMonth": "Choose month",

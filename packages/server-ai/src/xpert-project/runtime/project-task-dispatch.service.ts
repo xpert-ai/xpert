@@ -40,6 +40,15 @@ import { projectTaskRevisionConflict, projectTaskRuntimeError } from './project-
 import { holdsProjectTaskReservation } from './project-task-reservation'
 import { XpertProjectXpertBindingService } from '../services/project-xpert-binding.service'
 import { parseProjectTaskSpecificationSnapshot } from './project-task-specification'
+import { ProjectTaskReportFilesService } from './project-task-report-files.service'
+import {
+    ProjectTaskReportFile,
+    projectTaskReportFile,
+    projectTaskReportFilePrompt,
+    projectTaskImplementationResult,
+    projectTaskReportOrigin,
+    assertProjectTaskInlineReviewSize
+} from './project-task-report-file'
 
 @Injectable()
 export class ProjectTaskDispatchService {
@@ -49,7 +58,8 @@ export class ProjectTaskDispatchService {
         private readonly factory: AgentInvocationFactoryService,
         private readonly cards: ProjectTaskCardProvider,
         private readonly xpertBindings: XpertProjectXpertBindingService,
-        private readonly reviews: ProjectReviewEnvironment
+        private readonly reviews: ProjectReviewEnvironment,
+        private readonly reportFiles: ProjectTaskReportFilesService
     ) {}
 
     /**
@@ -213,10 +223,21 @@ export class ProjectTaskDispatchService {
             const subjectTask =
                 purpose.type === 'review' ? await reviewImplementationTask(manager, task, scope, purpose) : task
             const specificationSnapshot = taskSpecification(subjectTask)
+            const reportFiles: ProjectTaskReportFile[] = []
             let prompt = implementationPrompt(specificationSnapshot.specification, input.instructions)
             if (purpose.type === 'implementation') {
                 const feedback = await projectTaskReworkContext(manager, task, scope, purpose)
-                if (feedback) prompt += '\n\n' + projectTaskReworkPrompt(feedback)
+                if (feedback) {
+                    const file = projectTaskReportFile(
+                        'review_report',
+                        feedback.invocationId,
+                        feedback.revision,
+                        feedback.report,
+                        feedback.origin
+                    )
+                    reportFiles.push(file)
+                    prompt += '\n\n' + projectTaskReworkPrompt(feedback, file)
+                }
                 if (purpose.reviewer)
                     prompt +=
                         '\n\nAn independent reviewer is assigned. Submit the candidate and reproducible handoff; your result does not accept the task.'
@@ -244,25 +265,45 @@ export class ProjectTaskDispatchService {
                     (assigned.bindingId !== input.bindingId || assigned.mode !== (purpose.mode ?? 'evidence_only'))
                 )
                     throw projectTaskRuntimeError('Evidence')
-                prompt =
+                const result = projectTaskImplementationResult(subject.invocation.result)
+                const resultFile =
                     purpose.mode === 'execution'
-                        ? projectExecutionReviewPrompt(
-                              purpose,
-                              specificationSnapshot.specification,
-                              JSON.stringify(subject.invocation.result ?? null),
-                              input.instructions,
-                              subject.invocation.handle?.runner?.workingDirectory
-                          ) +
-                          '\n\n' +
-                          this.reviews.executionInstructions()
-                        : reviewPrompt(
-                              purpose,
-                              subjectTask,
-                              JSON.stringify(subject.invocation.result ?? null),
-                              subject.invocation.handle?.runner?.workingDirectory
+                        ? projectTaskReportFile(
+                              'implementation_result',
+                              subject.invocation.id,
+                              subject.invocation.revision,
+                              result,
+                              projectTaskReportOrigin(subject.invocation)
                           )
+                        : undefined
+                if (resultFile) reportFiles.push(resultFile)
+                prompt = resultFile
+                    ? projectExecutionReviewPrompt(
+                          purpose,
+                          specificationSnapshot.specification,
+                          projectTaskReportFilePrompt(resultFile),
+                          input.instructions,
+                          subject.invocation.handle?.runner?.workingDirectory
+                      ) +
+                      '\n\n' +
+                      this.reviews.executionInstructions()
+                    : reviewPrompt(purpose, subjectTask, result, subject.invocation.handle?.runner?.workingDirectory)
                 const priorFeedback = await projectTaskPriorReviewContext(manager, subjectTask, scope, subject.latest)
-                if (priorFeedback) prompt += '\n\n' + projectTaskPriorReviewPrompt(priorFeedback)
+                if (priorFeedback) {
+                    const file =
+                        purpose.mode === 'execution'
+                            ? projectTaskReportFile(
+                                  'review_report',
+                                  priorFeedback.invocationId,
+                                  priorFeedback.revision,
+                                  priorFeedback.report,
+                                  priorFeedback.origin
+                              )
+                            : undefined
+                    if (file) reportFiles.push(file)
+                    prompt += '\n\n' + projectTaskPriorReviewPrompt(priorFeedback, file ?? priorFeedback.report)
+                }
+                if (purpose.mode !== 'execution') assertProjectTaskInlineReviewSize(prompt)
             }
             const predecessors = [...new Set(task.predecessorIds ?? [])]
             if (predecessors.length) {
@@ -361,6 +402,7 @@ export class ProjectTaskDispatchService {
                 input,
                 scope,
                 invocationParentExecutionId: identityScope.parentExecutionId,
+                ...(reportFiles.length ? { reportFiles } : {}),
                 request: {
                     callId: `project-task:${input.requestId}`,
                     target,
@@ -464,6 +506,7 @@ export class ProjectTaskDispatchService {
                     purpose.specificationDigest,
                     purpose.evidence
                 )
+            await this.reportFiles.prepare(intent.scope, intent.reportFiles ?? [])
         }
         const api = this.factory.createCapturedApi(intent.scope)
         const identityScope = projectTaskInvocationScope(intent)
@@ -531,7 +574,7 @@ export class ProjectTaskDispatchService {
                 attempt: execution.attempt,
                 purpose: execution.purpose?.type,
                 provider: invocation.request.target.provider,
-                codingInvocationId: invocation.activity?.presentation === 'coding' ? invocation.id : undefined
+                invocationId: invocation.id
             })
         }
     }

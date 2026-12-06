@@ -28,7 +28,7 @@ export function validateApplicationSuite(suite: PluginMarketplaceAppAssistantSui
         !suite.version?.trim() ||
         !suite.coordinatorAgentKey?.trim() ||
         !Array.isArray(suite.roles) ||
-        suite.roles.length < 1 ||
+        suite.roles.length + (suite.standaloneAssistants?.length ?? 0) < 1 ||
         (suite.standaloneAssistants !== undefined && !Array.isArray(suite.standaloneAssistants)) ||
         suite.roles.length + (suite.standaloneAssistants?.length ?? 0) > 20
     ) {

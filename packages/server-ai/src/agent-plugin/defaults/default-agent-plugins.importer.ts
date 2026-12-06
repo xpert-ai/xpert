@@ -9,13 +9,13 @@ import {
     type DefaultAgentPluginsImportProgress
 } from '@xpert-ai/contracts'
 import { getErrorMessage } from '@xpert-ai/plugin-sdk'
-import { AgentPluginService } from '../agent-plugin.service'
-import { agentPluginScopeWhere, type AgentPluginScope } from '../agent-plugin-scope'
-import { stagePortableGit } from '../agent-plugin-source'
-import { containedPath } from '../agent-plugin-parser'
+import { AgentPluginService } from '../packages/agent-plugin.service'
+import { agentPluginScopeWhere, type AgentPluginScope } from '../shared/agent-plugin-scope'
+import { stagePortableGit } from '../packages/agent-plugin-source'
+import { containedPath } from '../packages/agent-plugin-parser'
 import { defaultAgentPluginsManifest } from './default-agent-plugins.schema'
 import type { EntityManager } from 'typeorm'
-import { AgentPluginPackage } from '../agent-plugin.entity'
+import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
 
 @Injectable()
 export class DefaultAgentPluginsImporter {

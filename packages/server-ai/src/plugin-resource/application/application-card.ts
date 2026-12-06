@@ -21,11 +21,15 @@ export function applicationCard(app: PluginTemplateApplicationSummary) {
     }
 }
 
-export async function applicationCardImages({ application: app, plugin }: ResolvedApplication) {
+export async function applicationCardImages(resolved: ResolvedApplication) {
+    const app = resolved.application
     // Keep original slides in detail. Stop after the first usable list cover.
     let cover: string | null = null
     for (const source of app.config.presentation?.screenshots ?? []) {
-        cover = await catalogThumbnail(resolvePluginScreenshot(plugin, source), 640)
+        cover = await catalogThumbnail(
+            resolved.source === 'native' ? resolvePluginScreenshot(resolved.plugin, source) : source,
+            640
+        )
         if (cover) break
     }
     const raw = app.icon

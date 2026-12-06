@@ -384,12 +384,13 @@ function configureBuiltinCli(
 const definitions = [
   {
     id: 'codex',
-    revision: '9',
+    revision: '13',
     native: {
-      versions: ['0.159.2'],
+      versions: ['>=0.159.2'],
       homeDirectory: '.codex',
       statusArguments: ['login', 'status'],
       loginArguments: ['login', '--device-auth'],
+      loginProtocol: 'codex-app-server',
       logoutArguments: ['logout'],
       testArguments: ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '--sandbox', 'read-only', '-'],
       configure: ({ home, permissionMode }: { home: string; permissionMode: CliPermissionMode }) => ({
@@ -404,11 +405,15 @@ const definitions = [
       })
     },
     permissionModes: ['allow', 'restricted'],
-    background: { versions: ['0.159.2'], transport: 'jsonl', args: ['exec', '--json', '--skip-git-repo-check', '-'] },
+    background: {
+      versions: ['>=0.159.2'],
+      transport: 'jsonl',
+      args: ['exec', '--json', '--skip-git-repo-check', '-']
+    },
     protocol: 'openai_responses',
     requiredCapabilities: [],
     chatBridge: {
-      versions: ['0.159.2'],
+      versions: ['>=0.159.2'],
       requiredCapabilities: [ModelFeature.STREAM_TOOL_CALL, ModelFeature.MULTI_TOOL_CALL]
     },
     versionOutputs: (v: string) => [v, `codex-cli ${v}`]

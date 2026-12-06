@@ -46,6 +46,7 @@ export function Sidebar({
   onLogout,
   notice,
   onBotSaved,
+  onBotRemoved,
   onDescriptionSaved,
   selectedGroup,
   groupRevision,
@@ -80,6 +81,7 @@ export function Sidebar({
   onLogout: () => void
   notice?: ConversationNotice
   onBotSaved: (id: string) => Promise<void>
+  onBotRemoved: () => Promise<void>
   onDescriptionSaved: (id: string, description: string) => void
 }) {
   const [query, setQuery] = useState('')
@@ -501,6 +503,11 @@ export function Sidebar({
           mode={dialog.mode}
           onClose={() => setDialog(null)}
           onSidebar={list.setSidebar}
+          onRemoved={async () => {
+            await onBotRemoved()
+            list.setSidebar(await invoke('sidebarState'))
+            await list.refresh()
+          }}
           onSaved={async (id) => {
             await onBotSaved(id)
             list.setSidebar(await invoke('sidebarState'))

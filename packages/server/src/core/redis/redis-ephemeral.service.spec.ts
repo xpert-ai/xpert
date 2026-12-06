@@ -13,6 +13,98 @@ integration('RedisEphemeralService integration', () => {
 	afterAll(async () => {
 		await redis.quit()
 	})
+	it('atomically excludes existing activity and prevents new admission during maintenance', async () => {
+		const resource = randomUUID()
+		await service.touchActivity(resource, 'handoff', 3000)
+		const action = jest.fn()
+		await expect(service.withIdleActivityFence(resource, action)).rejects.toThrow()
+		expect(action).not.toHaveBeenCalled()
+		await service.releaseActivity(resource, 'handoff')
+		await service.acquireLease(resource, 'viewer', 3000)
+		await service.withIdleActivityFence(resource, async (assertFence) => {
+			await assertFence()
+			await expect(service.touchActivity(resource, 'shell', 3000)).rejects.toThrow()
+			expect(await service.renewLeaseWithActivity(resource, 'viewer', resource, 'view', 3000)).toBe(false)
+			await expect(service.withIdleActivityFence(resource, action)).rejects.toThrow()
+		})
+		await service.touchActivity(resource, 'after', 1000)
+		expect(await service.activityRemainingMs(resource)).toBeGreaterThan(0)
+	})
+	it('releases its maintenance fence after failure without clearing concurrent owners', async () => {
+		const resource = randomUUID()
+		await expect(
+			service.withIdleActivityFence(resource, async () => {
+				throw new Error('stop failed')
+			})
+		).rejects.toThrow('stop failed')
+		await service.touchActivity(resource, 'viewer', 1000)
+		expect(await service.activityRemainingMs(resource)).toBeGreaterThan(0)
+	})
+	it('fences new activity and competing maintenance while allowing interruption of existing owners', async () => {
+		const resource = randomUUID()
+		const replica = new RedisEphemeralService(redis)
+		await service.touchActivity(resource, 'handoff', 3000)
+		await service.touchActivity(resource, 'runner', 3000)
+		await service.acquireLease(resource, 'viewer', 3000)
+		const action = jest.fn()
+		await service.withActivityFence(resource, async (assertFence) => {
+			await assertFence()
+			expect(await service.activityRemainingMs(resource)).toBeGreaterThan(0)
+			await expect(replica.touchActivity(resource, 'new-runner', 1000)).rejects.toThrow()
+			expect(await replica.renewLeaseWithActivity(resource, 'viewer', resource, 'view', 3000)).toBe(false)
+			await expect(replica.withActivityFence(resource, action)).rejects.toThrow()
+			await expect(replica.withIdleActivityFence(resource, action)).rejects.toThrow()
+		})
+		expect(action).not.toHaveBeenCalled()
+		await expect(replica.withIdleActivityFence(resource, action)).rejects.toThrow()
+		await service.releaseActivity(resource, 'handoff')
+		await service.releaseActivity(resource, 'runner')
+		await replica.withIdleActivityFence(resource, action)
+		expect(action).toHaveBeenCalledTimes(1)
+		await service.releaseLease(resource, 'viewer')
+	})
+	it('releases an interrupting fence after failure without erasing existing activity', async () => {
+		const resource = randomUUID()
+		await service.touchActivity(resource, 'runner', 3000)
+		await expect(
+			service.withActivityFence(resource, async () => {
+				throw new Error('stop failed')
+			})
+		).rejects.toThrow('stop failed')
+		expect(await service.activityRemainingMs(resource)).toBeGreaterThan(0)
+		await service.touchActivity(resource, 'viewer', 1000)
+		await service.releaseActivity(resource, 'viewer')
+		await service.releaseActivity(resource, 'runner')
+	})
+	it('rejects a lost interrupting fence without releasing the replacement owner', async () => {
+		const resource = randomUUID()
+		await expect(
+			service.withActivityFence(resource, async (assertFence) => {
+				const fence = `activity-fence:${resource}`
+				const owner = await service.leaseOwner(fence)
+				expect(owner).toBeTruthy()
+				await service.transferLease(fence, owner!, 'replacement', 3000)
+				await assertFence()
+			})
+		).rejects.toThrow()
+		expect(await service.leaseOwner(`activity-fence:${resource}`)).toBe('replacement')
+		await service.releaseLease(`activity-fence:${resource}`, 'replacement')
+	})
+	it('admits only activity or maintenance when both race for an idle resource', async () => {
+		for (let index = 0; index < 20; index++) {
+			const resource = randomUUID()
+			let entered = false
+			const outcomes = await Promise.allSettled([
+				service.withIdleActivityFence(resource, async () => {
+					entered = true
+					await new Promise((resolve) => setTimeout(resolve, 5))
+				}),
+				service.touchActivity(resource, 'runner', 1000)
+			])
+			expect(outcomes.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+			expect(entered).toBe(outcomes[0].status === 'fulfilled')
+		}
+	})
 	it('allows exactly one redemption across concurrent clients and isolates namespaces', async () => {
 		const namespace = randomUUID()
 		const ticket = await service.issueTicket(namespace, 'private', 1000)

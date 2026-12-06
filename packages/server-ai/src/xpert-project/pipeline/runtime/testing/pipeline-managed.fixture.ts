@@ -1,4 +1,5 @@
-import { CommandBus } from '@nestjs/cqrs'
+import { z } from 'zod/v3'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { createExecutionIdentity } from '../../../../../../server/src/user/execution-identity/execution-identity'
 import { ResolveAssistantPrincipalCommand } from '../../../../xpert/assistant-principal/resolve-assistant-principal.command'
 import { UserType } from '@xpert-ai/contracts'
@@ -312,7 +313,8 @@ export function managedPipelineFixture() {
             '20261019-project-pipeline-runtime-intent.sql',
             '20261019-project-pipeline-provider-actions.sql',
             '20261019-project-pipeline-model-budget.sql',
-            '20261019-project-pipeline-native-grant.sql'
+            '20261019-project-pipeline-native-grant.sql',
+            '20261205000000-project-pipeline-context.sql'
         ])
             await db.query(readFileSync(join(__dirname, '../../migrations', file), 'utf8'))
         module = await Test.createTestingModule({
@@ -324,6 +326,7 @@ export function managedPipelineFixture() {
                 ...ProjectPipelineBuiltinAdapters,
                 ProjectPipelineAssistantBridgeService,
                 { provide: CommandBus, useValue: commands },
+                { provide: QueryBus, useValue: { execute: async () => [] } },
                 ProjectPipelineOperationStore,
                 {
                     provide: getRepositoryToken(ProjectPipelineOperationEntity),
@@ -400,7 +403,7 @@ export function managedPipelineFixture() {
                 checkCurrent,
                 resolve: async (_context, objectKey) => ({
                     resolverRef: 'neutral.subject@1',
-                    objectKey,
+                    objectKey: z.string().parse(objectKey),
                     version: subjectVersion,
                     digest: createHash('sha256').update(subjectVersion).digest('hex')
                 })
@@ -562,7 +565,7 @@ export function managedPipelineFixture() {
         const { bindingId } = await start.configure(context, { requestId: randomUUID(), configuration: config })
         return start.start(context, {
             bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'trigger',
             title: 'Document assessment'
         })
@@ -581,7 +584,7 @@ export function managedPipelineFixture() {
         const { bindingId } = await start.configure(context, { requestId: randomUUID(), configuration: resourceConfig })
         return start.start(context, {
             bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'resource-trigger',
             title: 'Resource assessment'
         })
@@ -626,7 +629,7 @@ export function managedPipelineFixture() {
         const result = await request(() =>
             start.start(context, {
                 bindingId: configured.bindingId,
-                objectKey: 'document',
+                context: 'document',
                 triggerKey: 'runtime',
                 title: 'Runtime assessment'
             })
@@ -666,7 +669,7 @@ export function managedPipelineFixture() {
             const { bindingId } = await start.configure(context, { requestId: randomUUID(), configuration: config })
             return start.start(context, {
                 bindingId,
-                objectKey: 'document',
+                context: 'document',
                 triggerKey: 'native',
                 title: 'Native assessment'
             })
@@ -744,7 +747,7 @@ export function managedPipelineFixture() {
             })
             const launched = await start.start(context, {
                 bindingId,
-                objectKey: 'document',
+                context: 'document',
                 triggerKey: 'human-end',
                 title: 'Human wait end'
             })

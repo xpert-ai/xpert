@@ -198,6 +198,7 @@ export class NsjailSandboxProvider implements ISandboxProvider<NsjailSandbox> {
         })
 
         return new NsjailSandbox({
+            atomicWorkspaceFiles: runnerHealth.capabilities.atomicWorkspaceFiles === true,
             client,
             environmentId: options.environmentId,
             ...(protectProjectContent ? { protectProjectContent: true as const } : {}),

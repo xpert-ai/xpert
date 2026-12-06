@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { NsjailRunnerClient, NsjailRunnerRequestError } from './nsjail-runner.client'
 import { NsjailSandbox } from './nsjail-sandbox'
+import * as quotaPolicy from '../../shared/volume/storage-quota-policy'
 
 function createSandbox(client: NsjailRunnerClient, protectProjectContent = false) {
     return new NsjailSandbox({
@@ -18,6 +19,8 @@ function waitForPolling(): Promise<void> {
 }
 
 describe('NsjailSandbox', () => {
+    beforeEach(() => jest.spyOn(quotaPolicy, 'enforcesStorageQuota').mockReturnValue(true))
+    afterEach(() => jest.restoreAllMocks())
     it('requires a quota-capable runner and forwards the remaining account allowance', async () => {
         const allowance = { maxWorkspaceBytes: 12, maxTemporaryBytes: 16 }
         const getHealth = jest.fn().mockResolvedValue({ capabilities: { storageBudget: false } })
@@ -30,15 +33,24 @@ describe('NsjailSandbox', () => {
         await sandbox.execute('write')
         expect(execute).toHaveBeenCalledWith('a'.repeat(32), 'write', undefined, allowance)
         execute.mockRejectedValue(new NsjailRunnerRequestError('Storage limit exceeded', 507))
-        await expect(sandbox.execute('overflow')).rejects.toMatchObject({ status: 413, response: { code: 'application_storage_limit' } })
+        await expect(sandbox.execute('overflow')).rejects.toMatchObject({
+            status: 413,
+            response: { code: 'application_storage_limit' }
+        })
     })
 
     it('blocks unbounded terminals and service proxying for a managed account', async () => {
-        const createTerminal = jest.fn(), proxyService = jest.fn()
-        const sandbox = createSandbox({ createTerminal, proxyService,
-            getHealth: jest.fn().mockResolvedValue({ capabilities: { storageBudget: true } }) } as unknown as NsjailRunnerClient)
+        const createTerminal = jest.fn(),
+            proxyService = jest.fn()
+        const sandbox = createSandbox({
+            createTerminal,
+            proxyService,
+            getHealth: jest.fn().mockResolvedValue({ capabilities: { storageBudget: true } })
+        } as unknown as NsjailRunnerClient)
         sandbox.bindStorageBudget((operation) => operation({ maxWorkspaceBytes: 12, maxTemporaryBytes: 16 }))
-        await expect(sandbox.open({ cols: 80, onExit: jest.fn(), onOutput: jest.fn(), rows: 24 })).rejects.toMatchObject({ status: 403 })
+        await expect(
+            sandbox.open({ cols: 80, onExit: jest.fn(), onOutput: jest.fn(), rows: 24 })
+        ).rejects.toMatchObject({ status: 403 })
         await expect(sandbox.proxyServiceRequest({} as never)).rejects.toMatchObject({ status: 403 })
         expect(createTerminal).not.toHaveBeenCalled()
         expect(proxyService).not.toHaveBeenCalled()

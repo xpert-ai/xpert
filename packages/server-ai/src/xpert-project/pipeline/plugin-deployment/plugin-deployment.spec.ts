@@ -111,6 +111,7 @@ describe('host-owned plugin deployment node', () => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
         const operationId = randomUUID()
         c = {
+            context: {},
             actor,
             projectId: randomUUID(),
             idempotencyKey: operationId,

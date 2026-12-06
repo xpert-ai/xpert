@@ -5,10 +5,13 @@ import {
   PLUGIN_LOAD_STATUS,
   replaceAgentInDraft,
   type TXpertTeamDraft,
+  type TXpertTemplate,
+  type PluginTemplateSummary,
   type XpertWorkspaceDataScope,
   type XpertTemplatePluginDependencies
 } from '@xpert-ai/contracts'
 import { firstValueFrom } from 'rxjs'
+import { getErrorMessage } from '../../../@core/types'
 import {
   AiModelTypeEnum,
   AssistantBindingScope,
@@ -21,7 +24,6 @@ import {
   IXpert,
   IXpertWorkspace,
   ToastrService,
-  TXpertTemplate,
   uid10,
   XpertAPIService,
   XpertAgentService,
@@ -64,7 +66,8 @@ export class ClawXpertBootstrapService {
   }
 
   async createClawXpert(selectedCopilotModel: ICopilotModel, options?: CreateXpertOptions): Promise<IXpert> {
-    await this.prepareTemplatePlugins(CLAWXPERT_TEMPLATE_ID, options)
+    const template = await firstValueFrom(this.#xpertTemplateService.getTemplate(CLAWXPERT_TEMPLATE_ID))
+    await this.ensureTemplatePlugins(template.dependencies)
     const workspace = await this.ensureDefaultWorkspace()
     const installName = createClawXpertInstallName()
     const installed = await firstValueFrom(
@@ -93,7 +96,7 @@ export class ClawXpertBootstrapService {
   }
 
   async createTemplateXpert(
-    template: TXpertTemplate,
+    template: PluginTemplateSummary,
     selectedCopilotModel: ICopilotModel,
     options?: CreateXpertOptions
   ): Promise<IXpert> {
@@ -101,7 +104,7 @@ export class ClawXpertBootstrapService {
       throw new Error('Template id is required.')
     }
 
-    await this.prepareTemplatePlugins(template.id, options)
+    const detail = await this.prepareTemplatePlugins(template.id, options)
     const workspace = await this.ensureDefaultWorkspace()
     const installName = createTemplateInstallName(template.name || template.title || 'xpert')
     const installed = await firstValueFrom(
@@ -111,7 +114,7 @@ export class ClawXpertBootstrapService {
           name: installName,
           title: template.title || installName,
           description: template.description,
-          avatar: template.avatar,
+          ...(detail?.avatar ? { avatar: detail.avatar } : {}),
           copilotModel: selectedCopilotModel,
           workspaceDataScope: options?.workspaceDataScope ?? 'shared'
         }
@@ -210,22 +213,24 @@ export class ClawXpertBootstrapService {
     return workspace?.id ? workspace : createdWorkspace
   }
 
-  private prepareTemplatePlugins(templateId: string, options?: CreateXpertOptions): Promise<void> {
-    return this.ensureTemplatePlugins(templateId).catch(() => {
-      if (options?.suppressPluginPrepareWarning) {
-        return
+  private async prepareTemplatePlugins(templateId: string, options?: CreateXpertOptions) {
+    let template: TXpertTemplate | undefined
+    try {
+      template = await firstValueFrom(this.#xpertTemplateService.getTemplate(templateId))
+      await this.ensureTemplatePlugins(template.dependencies)
+    } catch {
+      if (!options?.suppressPluginPrepareWarning) {
+        this.#toastr.warning('XP.Chat.ClawXpert.PluginPrepareFailed', {
+          Default:
+            'Digital expert was created, but plugin preparation did not finish. Some middleware may appear missing until plugins are installed.'
+        })
       }
-
-      this.#toastr.warning('XP.Chat.ClawXpert.PluginPrepareFailed', {
-        Default:
-          'Digital expert was created, but plugin preparation did not finish. Some middleware may appear missing until plugins are installed.'
-      })
-    })
+    }
+    return template
   }
 
-  private async ensureTemplatePlugins(templateId: string): Promise<void> {
-    const template = await firstValueFrom(this.#xpertTemplateService.getTemplate(templateId))
-    const requiredPluginNames = readTemplateRequiredPluginNames(template.dependencies)
+  private async ensureTemplatePlugins(dependencies?: XpertTemplatePluginDependencies): Promise<void> {
+    const requiredPluginNames = readTemplateRequiredPluginNames(dependencies)
     if (!requiredPluginNames.length) {
       return
     }
@@ -243,7 +248,11 @@ export class ClawXpertBootstrapService {
     )
 
     for (const pluginName of missingPluginNames) {
-      await firstValueFrom(this.#pluginAPI.install({ pluginName }))
+      try {
+        await firstValueFrom(this.#pluginAPI.install({ pluginName }))
+      } catch (error) {
+        throw new Error(`${pluginName}: ${getErrorMessage(error)}`)
+      }
       installedPluginNames.add(normalizePluginInstallName(pluginName))
     }
     this.#xpertAgentService.refresh()

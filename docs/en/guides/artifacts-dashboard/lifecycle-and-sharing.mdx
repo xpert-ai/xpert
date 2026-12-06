@@ -54,13 +54,28 @@ This is distinct from ordinary generated-file preview: the JSON definition is no
 
 Artifact, immutable ArtifactVersion and ArtifactLink own identity, published definitions and access entries. Audience, version, expiry, data-execution identity and allowed operations are separate permission dimensions. Live Dashboard sharing exposes published versions, never publishes a draft or grants Project editing rights.
 
-| Method | Identity and version | Data permissions |
-| --- | --- | --- |
-| Organization members: `organization_all` | Current active members of the organization in the same tenant; latest or fixed version | The viewer's own source permissions |
-| Specific accounts: `custom_principals` | Selected active organization members; latest or fixed version | The viewer's own source permissions |
-| Durable token: `token_link` | Possession of a revocable credential without login; fixed version | Separately approved bindings and operations, with the authorizer's current permissions rechecked |
+| Method                                   | Identity and version                                                                   | Data permissions                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Organization members: `organization_all` | Current active members of the organization in the same tenant; latest or fixed version | The viewer's own source permissions                                                              |
+| Specific accounts: `custom_principals`   | Selected active organization members; latest or fixed version                          | The viewer's own source permissions                                                              |
+| Durable token: `token_link`              | Possession of a revocable credential without login; fixed version                      | Separately approved bindings and operations, with the authorizer's current permissions rechecked |
 
 `public_link` requires no separate credential; `signed_preview` is temporary preview access. Neither substitutes for durable data delegation. Conceptual definitions live in `packages/contracts/src/artifacts/artifact.model.ts`; declaring a mode does not make every Artifact type support it.
+
+### Share a dashboard from the Workbench
+
+Publish a formal version first, then open its sharing dialog as the personal owner or a Project manager. Choose the access method according to the recipient:
+
+| Recipient                                      | Choose                                    | Before sending the link                                                                                                                         |
+| ---------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colleagues with platform accounts              | Organization members or specific accounts | Select active organization members, a fixed or latest formal version, and an expiry. Recipients need their own data-source permissions.         |
+| Recipients who should query without signing in | Token sharing                             | Select a fixed formal version, inspect every binding, output field and adjustable filter, set an expiry, and explicitly approve the data scope. |
+
+For account sharing, save the policy and copy the returned link. Have an intended recipient open it under their own account. A visible dashboard with a data-access error means the sharing and source permissions need separate checks; granting access to the page does not grant access to the underlying dataset.
+
+For token sharing, copy the complete generated link, including `#token=…`, and open it in a browser session without a platform login. Use the same complete URL when embedding it in an iframe. Preserve the credential as part of the link; do not put it into dashboard code or a query parameter. An embedding origin allowlist does not replace the token.
+
+Reopen the sharing dialog to inspect the authorized version and expiry, rotate the token, or revoke access. Rotation makes old links unusable. Publishing a new dashboard version does not expand an existing token's scope: approve that version separately. The current UI manages one account-sharing policy and one independent token grant per Artifact, not a collection of separately managed links for different customers.
 
 ### Account sharing and recipients
 
@@ -88,11 +103,11 @@ Approval binds the authorizer, published-content digest, normalized Binding dige
 
 ### Source authorization and configuration revisions
 
-| Source | Requirement for token sharing |
-| --- | --- |
-| Analytics Files / `file.table` | Source-Project management, not group visibility |
-| PostgreSQL, MySQL, Doris, HANA | View and edit access to the exact organization data source |
-| Other providers | Explicit token-authorization implementation; ordinary read queries do not imply delegation support |
+| Source                         | Requirement for token sharing                                                                      |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Analytics Files / `file.table` | Source-Project management, not group visibility                                                    |
+| PostgreSQL, MySQL, Doris, HANA | View and edit access to the exact organization data source                                         |
+| Other providers                | Explicit token-authorization implementation; ordinary read queries do not imply delegation support |
 
 SQL providers validate their Bindings, then call SDK `authorizeDataSourceTokenSharing(runtime, context)`. It takes trusted `actor` and `source`, calls `DataSourceRuntimeApi.assertManage`, validates tenant, organization and the exact connection ID, and returns `sourceVersion`. Shared authorization lives in `packages/plugin-sdk/src/lib/data/analytics/analytics-token-sharing.ts`; dialect validation remains provider-owned, and MySQL/Doris retain their protocol base class.
 

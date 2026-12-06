@@ -5,9 +5,9 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { getConfig } from '@xpert-ai/server-config'
 import type { EntityManager } from 'typeorm'
-import type { AgentPluginScope } from '../agent-plugin-scope'
-import { fileErrorCode } from '../portable-package-files'
-import { copyPortablePackage, portablePackageDigest } from '../agent-plugin-source'
+import type { AgentPluginScope } from '../shared/agent-plugin-scope'
+import { fileErrorCode } from '../packages/portable-package-files'
+import { copyPortablePackage, portablePackageDigest } from '../packages/agent-plugin-source'
 
 export async function lockPackageScope(manager: EntityManager, scope: AgentPluginScope) {
     await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [

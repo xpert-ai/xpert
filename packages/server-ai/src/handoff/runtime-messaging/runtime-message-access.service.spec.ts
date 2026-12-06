@@ -1,3 +1,4 @@
+import { AuthorizeGroupTaskCallerCommand } from '../../chat-group/group-project/group-task.commands'
 import { executionIdentityFixture } from '../../shared/testing/execution-identity.fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { DataSource } from 'typeorm'
@@ -87,13 +88,15 @@ function fixture() {
     })
     const inspect = jest.fn(async () => invocation)
     const resolveGroupTarget = jest.fn()
+    const authorizeCaller = jest.fn()
     const factory = Object.assign(
         Object.create(AgentInvocationFactoryService.prototype) as AgentInvocationFactoryService,
         { createCapturedApi: () => ({ inspect }), resolveGroupTarget }
     )
     return {
         service: new RuntimeMessageAccessService(database, factory, {
-            execute: async () => {
+            execute: async (command: unknown) => {
+                if (command instanceof AuthorizeGroupTaskCallerCommand) return authorizeCaller(command.scope)
                 const user = await users.findOne()
                 if (!user || user.isActive === false || user.type !== UserType.USER)
                     throw new Error('Actor unavailable')
@@ -109,7 +112,8 @@ function fixture() {
         inspect,
         records,
         conversation,
-        resolveGroupTarget
+        resolveGroupTarget,
+        authorizeCaller
     }
 }
 
@@ -119,7 +123,12 @@ describe('runtime reply authorization', () => {
         f.conversation.createdById = randomUUID()
         await expect(f.service.withReply(f.invocation.id, f.record, async () => undefined)).rejects.toThrow()
         f.conversation.purpose = 'group_assistant_runtime'
-        await expect(f.service.withReply(f.invocation.id, f.record, async () => undefined)).rejects.toThrow()
+        await expect(f.service.withReply(f.invocation.id, f.record, async () => undefined)).resolves.toBeUndefined()
+        expect(f.authorizeCaller).toHaveBeenCalledWith(f.scope)
+        f.authorizeCaller.mockRejectedValueOnce(new Error('group caller revoked'))
+        await expect(f.service.withReply(f.invocation.id, f.record, async () => undefined)).rejects.toThrow(
+            'group caller revoked'
+        )
         f.invocation.request.target.provider = 'xpert-task'
         f.invocation.request.target.configuration = {
             executionContext: {

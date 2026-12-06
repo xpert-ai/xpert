@@ -3,7 +3,7 @@ import { normalizeChatSkillUsages } from '@xpert-ai/chatkit-types'
 import type { ToolRunnableConfig } from '@langchain/core/tools'
 import { resolve } from 'node:path'
 import type { TRuntimeSkillSource } from '@xpert-ai/contracts'
-import type { RuntimeResourceSkillSource } from '../../../agent-plugin/runtime-resource-context'
+import type { RuntimeResourceSkillSource } from '../../../agent-plugin/runtime/runtime-resource-context'
 
 /** Registry snapshot for a main SKILL.md; the matching path stays server-side. */
 export type RegisteredSkillUsage = Pick<ChatSkillUsage, 'skillId' | 'name' | 'version' | 'source'> & {

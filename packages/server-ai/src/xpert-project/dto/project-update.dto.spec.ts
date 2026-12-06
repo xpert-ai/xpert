@@ -8,6 +8,17 @@ import {
 describe('ProjectUpdateInputDTO', () => {
     const metadata: ArgumentMetadata = { type: 'body', metatype: ProjectUpdateInputDTO }
 
+    it('rejects execution-specific Coding defaults in Project settings', async () => {
+        await expect(
+            createProjectUpdateValidationPipe().transform(
+                {
+                    settings: { codingDefaults: { cli: 'codex', modelSize: 'large' } }
+                },
+                metadata
+            )
+        ).rejects.toBeInstanceOf(BadRequestException)
+    })
+
     it('accepts only Project basic configuration fields', async () => {
         const result = await createProjectUpdateValidationPipe().transform(
             {

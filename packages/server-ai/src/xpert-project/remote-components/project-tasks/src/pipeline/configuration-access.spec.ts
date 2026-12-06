@@ -76,9 +76,11 @@ let catalog: ProjectPipelineCatalog, container: HTMLDivElement, root: Root
 let failSave = false,
     failNavigation = false
 let errors: jest.SpyInstance
+const onConfigured = jest.fn()
 const button = (label: string) =>
     Array.from(container.querySelectorAll('button')).find((item) => item.textContent === label)!
 beforeEach(() => {
+    onConfigured.mockReset()
     errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     jest.mocked(request).mockReset()
     const previous = process.env.TASKS_PREVIEW_SCENARIO
@@ -108,7 +110,14 @@ afterEach(async () => {
 })
 const mount = async () =>
     act(async () =>
-        root.render(React.createElement(PipelineConfiguration, { locale: 'zh-Hans', projectId, initialOpen: true }))
+        root.render(
+            React.createElement(PipelineConfiguration, {
+                locale: 'zh-Hans',
+                projectId,
+                initialOpen: true,
+                onConfigured
+            })
+        )
     )
 const select = async (element: HTMLSelectElement, value: string) =>
     act(async () => {
@@ -162,6 +171,7 @@ it('allows a confirmed user session to save and reports success only after the b
     expect(container.textContent).not.toContain('配置已保存')
     await act(async () => button('保存配置').click())
     expect(container.textContent).toContain('配置已保存')
+    expect(onConfigured).toHaveBeenCalledTimes(1)
     expect(
         jest
             .mocked(request)
@@ -175,6 +185,7 @@ it('preserves the entered configuration and offers recovery when the credential 
     await act(async () => button('保存配置').click())
     expect(container.textContent).toContain('不支持保存配置或执行流水线操作')
     expect(container.textContent).not.toContain('配置已保存')
+    expect(onConfigured).not.toHaveBeenCalled()
     expect(Array.from(container.querySelectorAll('select')).map((element) => element.value)).toEqual(selected)
     expect(button('保存配置').disabled).toBe(true)
     expect(button('打开项目流水线管理')).toBeDefined()

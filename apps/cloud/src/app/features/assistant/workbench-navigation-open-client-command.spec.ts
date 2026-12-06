@@ -92,6 +92,26 @@ describe('registerWorkbenchNavigationOpenCommand', () => {
     )
     expect(openAssistantConversation).toHaveBeenLastCalledWith({ conversationId: 'legacy' })
   })
+  it('forwards validated originating View state with conversation navigation', async () => {
+    const registry = new ViewClientCommandRegistry()
+    const openAssistantConversation = jest.fn(async () => true)
+    registerWorkbenchNavigationOpenCommand(registry, { openAssistantConversation })
+    const request = { conversationId: 'conversation', preserveView: true }
+    await registry.execute(
+      WORKBENCH_NAVIGATION_OPEN_COMMAND,
+      {
+        target: WORKBENCH_ASSISTANT_CONVERSATION_TARGET,
+        ...request,
+        viewKey: 'platform.project-list__list',
+        parameters: { directoryPage: 2, expandedProjectIds: 'project-a,project-b', untrusted: { nested: true } }
+      },
+      context
+    )
+    expect(openAssistantConversation).toHaveBeenCalledWith(request, {
+      viewKey: 'platform.project-list__list',
+      parameters: { directoryPage: 2, expandedProjectIds: 'project-a,project-b' }
+    })
+  })
   it('opens the exact evolution request and rejects invalid identifiers', async () => {
     const registry = new ViewClientCommandRegistry()
     const navigate = jest.fn(async () => true)

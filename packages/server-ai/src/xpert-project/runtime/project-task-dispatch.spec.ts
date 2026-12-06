@@ -1,3 +1,4 @@
+import { ProjectTaskReportFilesService } from './project-task-report-files.service'
 import { ProjectReviewEnvironment } from '../review/project-review.environment'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { Test } from '@nestjs/testing'
@@ -5,7 +6,7 @@ import { DataSource } from 'typeorm'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
 import i18next from 'i18next'
-import { ProjectTaskDispatchInput } from '@xpert-ai/contracts'
+import { codingExecutionViewKey, ProjectTaskDispatchInput } from '@xpert-ai/contracts'
 import { AgentInvocation, AgentInvocationRequest, AgentInvocationScope, AgentTarget } from '@xpert-ai/plugin-sdk'
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
 import { XpertProjectTask } from '../entities/project-task.entity'
@@ -158,6 +159,7 @@ async function fixture() {
         providers: [
             ProjectTaskDispatchService,
             ProjectTaskCardProvider,
+            { provide: ProjectTaskReportFilesService, useValue: { prepare: jest.fn(async () => undefined) } },
             { provide: DataSource, useValue: {} },
             { provide: XpertProjectAccessService, useValue: {} },
             { provide: getRepositoryToken(XpertProjectTaskExecution), useValue: { ...executionRepo, manager } },
@@ -671,7 +673,11 @@ describe('explicit Project task delegation', () => {
         const receipt = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
         expect(receipt.card).toMatchObject({
             resource: { namespace: 'platform.project-tasks', type: 'execution', id: receipt.taskExecutionId },
-            open: { target: 'workbench.view', viewKey: 'platform.project-tasks__timeline' }
+            open: {
+                target: 'workbench.view',
+                viewKey: codingExecutionViewKey,
+                selectionId: receipt.invocationId
+            }
         })
         expect(receipt).toMatchObject({
             projectTaskId: f.task.id,

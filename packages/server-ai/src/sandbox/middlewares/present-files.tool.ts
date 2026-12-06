@@ -42,7 +42,7 @@ export function createPresentFilesTool(
         {
             name: 'present_files',
             description:
-                'Present selected workspace files as private, version-pinned output cards in this conversation. Call after generating and verifying the requested final deliverables, before the final reply. Writing or editing a file alone does not present it. Can also present existing unchanged files. Later edits need a new call; earlier messages keep their saved versions. Repeated content reuses its saved version. This does not share files publicly or modify workspace bytes.',
+                'Present selected workspace files as private, version-pinned output cards in this conversation. Returns each file path, size and SHA-256 of the saved bytes for subsequent version checks. Call after generating and verifying the requested deliverables, before the final reply. Writing or editing a file alone does not present it. Can also present existing unchanged files. Later edits need a new call; earlier messages keep their saved versions. Repeated content reuses its saved version. This does not share files publicly or modify workspace bytes.',
             schema: presentFilesSchema,
             verboseParsingErrors: true,
             metadata: { toolName: { en_US: 'Present files', zh_Hans: '交付文件' } }

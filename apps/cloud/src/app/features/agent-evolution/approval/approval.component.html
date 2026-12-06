@@ -257,16 +257,24 @@
         <div class="flex items-start gap-2.5 border-b border-border bg-muted/35 px-4 py-3">
           <i [class]="direct() ? 'ri-file-upload-line' : 'ri-rocket-line'" aria-hidden="true"></i>
           <div>
-            <h2 class="font-semibold">{{ p + (direct() ? 'Write' : 'StagedTitle') | translate }}</h2>
+            <h2 class="font-semibold">
+              {{ p + (combinedPublication() ? 'Write' : direct() ? 'Approve' : 'StagedTitle') | translate }}
+            </h2>
             <p class="mt-0.5 text-sm leading-relaxed text-text-secondary">
-              {{
-                p +
-                  (direct()
-                    ? c.strategy.definition.publication.effect === 'explicit_adoption'
-                      ? 'DirectAdoptHint'
-                      : 'DirectHint'
-                    : 'StagedHint') | translate
-              }}
+              @if (c.presentation?.publication?.guidance; as guidance) {
+                {{ txt(guidance) }}
+              } @else if (direct() && !combinedPublication()) {
+                {{ p + 'SeparateHint' | translate }}
+              } @else {
+                {{
+                  p +
+                    (direct()
+                      ? c.strategy.definition.publication.effect === 'explicit_adoption'
+                        ? 'DirectAdoptHint'
+                        : 'DirectHint'
+                      : 'StagedHint') | translate
+                }}
+              }
             </p>
           </div>
         </div>
@@ -327,7 +335,7 @@
                   [zDisabled]="!canApprove() || !draft().trim() || f.mutating()"
                   (click)="decide('approved')"
                 >
-                  {{ p + (direct() ? 'Write' : 'Approve') | translate }}
+                  {{ p + (combinedPublication() ? 'Write' : 'Approve') | translate }}
                 </button>
               </div>
             </div>
@@ -352,7 +360,14 @@
               <div class="flex flex-wrap gap-2">
                 @if (canPublish()) {
                   <button z-button [zDisabled]="f.mutating()" (click)="publish(c)">
-                    {{ p + (direct() ? 'RetryWrite' : 'CreatePackage') | translate }}
+                    {{
+                      p +
+                        (direct()
+                          ? !combinedPublication() && c.status === 'approved'
+                            ? 'Publish'
+                            : 'RetryWrite'
+                          : 'CreatePackage') | translate
+                    }}
                   </button>
                 }
                 @if (record()?.releasePackageId) {

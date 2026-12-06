@@ -64,6 +64,7 @@ export function CatalogSetup({
   const [title, setTitle] = useState(creation ? '' : item.name.slice(0, 100))
   const [prompt, setPrompt] = useState('')
   const [reason, setReason] = useState('')
+  const [primary, setPrimary] = useState('')
   const [embedding, setEmbedding] = useState('')
   const [vision, setVision] = useState('')
   const [toolsets, setToolsets] = useState<ApplicationToolsetSelection[]>([])
@@ -110,6 +111,9 @@ export function CatalogSetup({
           }
           onItemUpdated(result.application)
           setSetup(result)
+          setPrimary((current) =>
+            result.primaryModels?.some((model) => model.id === current) ? current : result.defaultPrimaryModelId || ''
+          )
           setEmbedding((current) =>
             result.embeddingModels.some((model) => model.id === current) ? current : result.defaultEmbeddingModelId
           )
@@ -187,6 +191,7 @@ export function CatalogSetup({
             : setup?.canInitialize &&
               (!requiresSettings || !!organizationSettings) &&
               !initializing &&
+              (!setup.requirePrimary || setup.primaryModels.some((model) => model.id === primary)) &&
               (!setup.requireEmbedding || embedding) &&
               (!setup.requireVision || vision) &&
               applicationToolsetsSelected(setup.toolsetRequirements, toolsets)))
@@ -244,6 +249,7 @@ export function CatalogSetup({
         ...(requiresSettings && organizationSettings ? { organizationId, organizationSettings } : {}),
         operationId,
         toolsets,
+        ...(primary ? { primaryModelId: primary } : {}),
         ...(embedding ? { embeddingModelId: embedding } : {}),
         ...(vision ? { visionModelId: vision } : {})
       })
@@ -441,7 +447,7 @@ export function CatalogSetup({
                     <p>
                       {creation
                         ? t(
-                            'Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Edit profile.'
+                            'Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.'
                           )
                         : t(
                             'This initializes the template resources in your chosen workspace and creates and publishes a chat assistant.'
@@ -524,8 +530,24 @@ export function CatalogSetup({
                   )}
                   {!installed && (
                     <>
-                      {(setup.requireEmbedding || setup.requireVision) && (
+                      {(setup.requirePrimary || setup.requireEmbedding || setup.requireVision) && (
                         <div className="space-y-5 border-t pt-5">
+                          {setup.requirePrimary && (
+                            <div className="space-y-2">
+                              <ModelCascader
+                                id="primary-model"
+                                label={t('Primary model')}
+                                models={setup.primaryModels}
+                                defaultModelId={setup.defaultPrimaryModelId}
+                                value={primary}
+                                onChange={setPrimary}
+                                disabled={busy}
+                              />
+                              <p className="text-sm text-muted-foreground">
+                                {t('This model applies to this application. The organization default stays unchanged.')}
+                              </p>
+                            </div>
+                          )}
                           {setup.requireEmbedding && (
                             <ModelCascader
                               id="embedding-model"

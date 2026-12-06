@@ -10,7 +10,7 @@ import { parseBosiOnboardingPreferences } from './bosi-onboarding.schema'
 import { ConversationInitializerRegistry } from '../../chat-conversation/conversation-initializer.registry'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ConnectorService } from '../../connector/connector.service'
-import { RuntimeResourceService } from '../../agent-plugin/runtime-resource.service'
+import { RuntimeResourceService } from '../../agent-plugin/runtime/runtime-resource.service'
 import { Xpert } from '../../xpert/xpert.entity'
 
 @Injectable()

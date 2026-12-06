@@ -54,14 +54,22 @@ export function TemplateLifecyclePanel({ botId, webUrl }: { botId: string; webUr
   return (
     <section className="space-y-4 border-t pt-4">
       <h3 className="font-medium">{t('Template publishing & upgrades')}</h3>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={busy}
-        onClick={() => void run(async () => setSources(await invoke('templateUpgradeSources', { botId })))}
-      >
-        {t('Select template source')}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void run(async () => setSources(await invoke('templateUpgradeSources', { botId })))}
+        >
+          {t('Select template source')}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void run(loadPublication)}>
+          {t('Preview publication')}
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void run(loadUpgrade)}>
+          {t('Check for template updates')}
+        </Button>
+      </div>
       {!!sources.length && (
         <Label className="block space-y-1">
           {t('Target template source')}
@@ -82,14 +90,6 @@ export function TemplateLifecyclePanel({ botId, webUrl }: { botId: string; webUr
           </select>
         </Label>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void run(loadPublication)}>
-          {t('Preview publication')}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void run(loadUpgrade)}>
-          {t('Check for template updates')}
-        </Button>
-      </div>
       {error && (
         <p role="alert" className="text-destructive">
           {error}

@@ -311,3 +311,59 @@ it('does not surface a release job after the organization changes', async () => 
   expect(facade.activeJob()).toBeNull()
   expect(api.getJob).not.toHaveBeenCalled()
 })
+
+it('records a separate approval without publishing until the reviewer explicitly publishes', async () => {
+  const separate: EvolutionChange = {
+    ...change,
+    presentation: { title: 'Git skill', resourceLabel: 'Package', publication: { approvalAction: 'separate' } }
+  }
+  await facade.decideChange(separate, 'approved', 'Verified immutable candidate')
+  expect(api.decideChange).toHaveBeenCalledTimes(1)
+  expect(api.publishChange).not.toHaveBeenCalled()
+  await facade.publishApprovedChange({ ...separate, status: 'approved' })
+  expect(api.publishChange).toHaveBeenCalledWith(separate.changeId)
+})
+
+it('does not expose combined approval for a change that requires separate publication', async () => {
+  const separate = {
+    ...change,
+    presentation: { title: 'Change', resourceLabel: 'Resource', publication: { approvalAction: 'separate' as const } }
+  }
+  expect(await facade.approveAndPublishChange(separate, 'Reviewed')).toBeNull()
+  expect(api.decideChange).not.toHaveBeenCalled()
+  expect(api.publishChange).not.toHaveBeenCalled()
+})
+
+it('keeps separate publication retryable without approving again', async () => {
+  const separate = {
+    ...change,
+    presentation: { title: 'Change', resourceLabel: 'Resource', publication: { approvalAction: 'separate' as const } }
+  }
+  await facade.decideChange(separate, 'approved', 'Reviewed')
+  api.publishChange.mockReturnValueOnce(throwError(() => new Error('merge_required')))
+  expect(await facade.publishApprovedChange({ ...separate, status: 'approved' })).toBeNull()
+  expect(facade.error()).toContain('Approval is recorded')
+  expect((await facade.publishApprovedChange({ ...separate, status: 'publishing' }))?.status).toBe('published')
+  expect(api.decideChange).toHaveBeenCalledTimes(1)
+  expect(api.publishChange).toHaveBeenCalledTimes(2)
+})
+
+it('does not promise automatic publication while waiting for separate approvals', async () => {
+  api.decideChange.mockReturnValue(of(record('pending_approval')))
+  await facade.decideChange(
+    {
+      ...change,
+      presentation: { title: 'Change', resourceLabel: 'Resource', publication: { approvalAction: 'separate' } }
+    },
+    'approved',
+    'Reviewed'
+  )
+  expect(mockToast.info).toHaveBeenCalledWith(expect.objectContaining({ code: 'XP.AgentEvolution.Approval.Waiting' }))
+  expect(api.publishChange).not.toHaveBeenCalled()
+})
+
+it('records approval without automatically publishing when the provider presentation could not be loaded', async () => {
+  await facade.decideChange({ ...change, presentationUnavailable: true }, 'approved', 'Reviewed evidence')
+  expect(api.decideChange).toHaveBeenCalledTimes(1)
+  expect(api.publishChange).not.toHaveBeenCalled()
+})

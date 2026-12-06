@@ -374,7 +374,7 @@ export function syncPrimaryAgentModelWithTeamSelection(
     entity: { copilotModel?: ICopilotModel | null; agent?: Partial<IXpertAgent> | null },
     copilots: AvailableCopilotModelSource[]
 ) {
-    if (!entity?.agent) {
+    if (!entity?.agent || entity.agent.copilotModel == null) {
         return false
     }
 
@@ -405,6 +405,15 @@ export function syncDraftLlmModelConfigsWithTeamSelection(
     }
 
     let changed = false
+    const agentEntities = new Set<object>(draft.team.agents ?? [])
+    if (draft.team.agent) {
+        agentEntities.add(draft.team.agent)
+    }
+    for (const node of draft.nodes ?? []) {
+        if (node.type === 'agent') {
+            agentEntities.add(node.entity)
+        }
+    }
 
     const visit = (value: unknown, path: string, context: ModelScanContext) => {
         if (Array.isArray(value)) {
@@ -417,6 +426,9 @@ export function syncDraftLlmModelConfigsWithTeamSelection(
         }
 
         for (const [key, child] of Object.entries(value)) {
+            if (key === 'copilotModel' && child == null && agentEntities.has(value)) {
+                continue
+            }
             const childPath = path ? `${path}.${key}` : key
             const childRecord = isDraftObject(child) ? child : null
             const childContext = extendModelScanContext(value, key, childRecord, context)

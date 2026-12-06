@@ -12,9 +12,11 @@ import { ProjectRuntimeObservationHandler } from '../project-runtime-observation
 import { ProjectRuntimeObservationCommand } from '../../../handoff/runtime-messaging/runtime-message.commands'
 import { projectTaskRuntimeError } from '../project-task-runtime.errors'
 import { taskDecisionOptions } from '../project-task-decision-reference'
-export function projectTaskCoordinationCases(fixture: () => Fixture) {
+import { ProjectTaskReportFile, projectTaskReportFile } from '../project-task-report-file'
+type ReportFixture = Fixture & { readReportFile(file: ProjectTaskReportFile): Promise<string> }
+export function projectTaskCoordinationCases(fixture: () => ReportFixture) {
     describe('independent review task coordination', () => {
-        let f: Fixture, decisions: ProjectTaskDecisionService
+        let f: ReportFixture, decisions: ProjectTaskDecisionService
         beforeEach(() => {
             f = fixture()
             jest.spyOn(f.context, 'actor').mockImplementation(() => f.scope)
@@ -137,7 +139,7 @@ export function projectTaskCoordinationCases(fixture: () => Fixture) {
         }
         const task = (id: string) => f.database.getRepository(XpertProjectTask).findOneBy({ id })
 
-        async function feedbackDecision() {
+        async function feedbackDecision(report = '# Review\nRegister the tool. Improve metadata description. Fixture report; no real CLI execution.') {
             const input = await implemented(),
                 binding = await reviewer(false)
             const receipt = await review(input, binding, 'changes_required')
@@ -147,8 +149,6 @@ export function projectTaskCoordinationCases(fixture: () => Fixture) {
             if (reference?.purpose.type !== 'review') throw new Error('Expected review fixture')
             // Seed a historical report from an execution-capable host. This does not enable execution review in OS.
             const purpose = { ...reference.purpose, mode: 'execution' as const, candidatePaths: ['src'] }
-            const report =
-                '# Review\nRegister the tool. Improve metadata description. Fixture report; no real CLI execution.'
             await f.database
                 .getRepository(XpertProjectTaskExecution)
                 .update({ id: receipt.taskExecutionId }, { purpose })
@@ -191,6 +191,21 @@ export function projectTaskCoordinationCases(fixture: () => Fixture) {
             return { input, binding, receipt, report }
         }
 
+        it('hands a 3 MiB review to rework as an intact file through the persisted dispatch and replay', async () => {
+            const report = '# Review\n![screenshot](data:image/png;base64,' + 'a'.repeat(3 * 1024 * 1024) + ')\nFix registration'
+            const { receipt: review } = await feedbackDecision(report)
+            const source = await f.store.read(review.invocationId, f.scope)
+            const reference = projectTaskReportFile('review_report', source.invocation.id, source.invocation.revision, report)
+            const next = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
+            const run = await f.store.read(next.invocationId, f.scope)
+            expect(Buffer.byteLength(JSON.stringify(run.invocation.request))).toBeLessThan(16 * 1024)
+            expect(run.invocation.request.input.prompt).not.toContain('data:image')
+            expect(run.invocation.request.input.prompt).toContain(reference.sha256)
+            expect(await f.readReportFile(reference)).toBe(report)
+            expect((await f.service.dispatch(f.scope.projectId, f.input, f.caller)).invocationId).toBe(next.invocationId)
+            expect(await f.readReportFile(reference)).toBe(report)
+        })
+
         it('carries selected findings through a failed retry and requires fresh acceptance evidence', async () => {
             const { input, binding, receipt } = await feedbackDecision()
             const first = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
@@ -199,7 +214,8 @@ export function projectTaskCoordinationCases(fixture: () => Fixture) {
             )
             const firstRun = await f.store.read(first.invocationId, f.scope)
             expect(firstRun.invocation.request.input.prompt).toContain('Register the tool')
-            expect(firstRun.invocation.request.input.prompt).toContain('Improve metadata description')
+            expect(firstRun.invocation.request.input.prompt).toContain('.xpert/task-reports/')
+            expect(firstRun.invocation.request.input.prompt).not.toContain('Improve metadata description')
             await f.store.replace(
                 {
                     ...firstRun,
@@ -258,7 +274,8 @@ export function projectTaskCoordinationCases(fixture: () => Fixture) {
             const receipt2 = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
             const next = await f.store.read(receipt2.invocationId, f.scope)
             expect(next.invocation.request.input.prompt).toContain('Address the reported observations')
-            expect(next.invocation.request.input.prompt).toContain('Review observations')
+            expect(next.invocation.request.input.prompt).toContain('.xpert/task-reports/')
+            expect(next.invocation.request.input.prompt).not.toContain('Review observations')
         })
 
         it.each([

@@ -60,6 +60,23 @@ Board cards reuse the table/Gantt Assistant avatar, name and chronological execu
 dots. Each dot opens its exact authorized execution; the card title opens task details.
 These are separate buttons so opening an execution does not also select the card.
 
+Status changes move visible board cards between lanes over 320ms. A React commit
+snapshot captures the old geometry before cross-lane nodes are replaced; inert
+copies animate above the lane scrollers while real cards retain the authoritative
+layout. Neighboring cards also move smoothly when a lane becomes empty or expands.
+An interrupted transition starts at the current visual position. Scroll, pointer
+interaction, resize, hidden views and reduced-motion preferences cancel motion
+and restore the real cards. Initial loads, filter/sort changes and offscreen
+destinations do not produce cross-lane flights or force scrolling.
+
+Board visibility observation follows DOM replacements, including moves where
+the task IDs stay unchanged, so execution history continues loading in the new
+lane. Copies have no task observation IDs and are inert.
+
+`node --test tools/testing/project-task-board-motion.e2e.mjs` verifies real browser
+interpolation, empty-lane expansion, concurrent updates, visibility observation,
+focus, cleanup and reduced motion using in-memory preview data.
+
 The view polls every five seconds while visible. Cursor comparison avoids replacing
 unchanged data. Large tables and Gantt rows are virtualized. The shared Dialog
 preserves the plan draft across viewport changes.
@@ -174,3 +191,34 @@ Use `TASKS_PREVIEW_SCENARIO=pipeline-layout` with the preview command above for 
 eight-assistant lane and long configured conditions; select the Pipeline tab.
 Assistant lists scroll inside their role region. Long/bypass conditions reserve
 separate tracks above cards; unrelated rows retain their compact height.
+
+Pipeline zoom scales lane headings, participant avatars, row spacing, nodes and
+edges together. Sticky headings remain aligned with their lanes while panning.
+Fit to view uses the same unscaled canvas dimensions, including responsibility
+lanes; participant text does not impose a separate minimum screen size.
+
+### Delegated Coding Agent history
+
+Task cards and pipeline nodes show Assistant execution separately from delegated
+CLI attempts. The CLI summary opens every recorded attempt, including retries and
+provider changes; **Open coding execution** reuses the existing authorized execution
+viewer. Node details and task history expose the same records.
+
+The host joins persisted Invocation parent execution IDs and Task Control continuation
+receipts. Pipeline attribution first selects the exact node and round; child attempts
+remain nested evidence and do not alter business state, Assistant status or pipeline
+execution statistics. Missing ownership is not inferred from titles or timestamps.
+Manual follow-up turns can use a different Assistant execution ID. For an already
+delegated task, their CLI attempts are also included when the host's native grant
+or dispatched Assistant operation reserves that conversation for exactly one node
+and round. The check reads all rounds, including ones outside the current page;
+shared or ambiguous conversations retain only their direct execution links. This
+history projection does not grant execution authority or establish model-budget ancestry.
+Reads preserve Project scope and private Invocation ownership, and opening details
+reauthorizes the selected task execution. No new Agent tools or execution side effects
+are introduced. Old records with the persisted links work without a data migration.
+
+Run `node --test tools/testing/project-task-delegations.e2e.mjs` after building the
+assets for desktop/narrow preview acceptance. The PostgreSQL regression is
+`services/project-task-delegations.postgres.spec.ts`, enabled with
+`XPERT_PIPELINE_TEST_DATABASE_URL` pointing to an isolated test database.

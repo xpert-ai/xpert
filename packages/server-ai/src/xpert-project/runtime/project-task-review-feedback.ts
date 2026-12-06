@@ -10,6 +10,7 @@ import { XpertProjectTask } from '../entities/project-task.entity'
 import type { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
 import { reviewImplementationTask } from './project-task-review-subtasks'
 import { reviewReport } from './project-task-evidence'
+import { ProjectTaskReportFile, projectTaskReportOrigin } from './project-task-report-file'
 
 /** Internal feedback projection; report versions and execution-specific fields stay at the reader boundary. */
 export type ProjectTaskReviewFeedback = {
@@ -18,6 +19,7 @@ export type ProjectTaskReviewFeedback = {
     reportDigest: string
     invocationId: string
     revision: number
+    origin?: ProjectTaskReportFile['origin']
 }
 
 /** Read under the caller's project lock; database failures must not become an empty feedback history. */
@@ -63,6 +65,7 @@ export async function readProjectTaskReviewFeedback(
         report: report.markdown,
         reportDigest: createHash('sha256').update(report.markdown).digest('hex'),
         invocationId: row.id,
-        revision: row.invocation.revision
+        revision: row.invocation.revision,
+        origin: projectTaskReportOrigin(row.invocation)
     }
 }

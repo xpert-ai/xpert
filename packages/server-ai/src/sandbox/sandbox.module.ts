@@ -97,6 +97,7 @@ const LOCAL_BROWSER_RUNTIME_PROVIDERS = isDevelopmentSandboxRuntimeEnvironment()
         ...CommandHandlers
     ],
     exports: [
+        SandboxToolsCapabilityProvider,
         SandboxPreviewSessionService,
         SandboxService,
         SandboxManagedServiceService,

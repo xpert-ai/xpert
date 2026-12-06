@@ -1,6 +1,6 @@
 import { z } from 'zod/v3'
 import type { AgentPluginCommand } from '@xpert-ai/contracts'
-import { runtimeResourcesSchema } from '../runtime-resource-selection'
+import { runtimeResourcesSchema } from '../runtime/runtime-resource-selection'
 
 export const resourceCommandsInputSchema = z
     .object({

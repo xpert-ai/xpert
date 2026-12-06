@@ -1,3 +1,5 @@
+export * from './archive.command'
+export * from './restore-archived.command'
 export * from './create.command'
 export * from '../runtime-capabilities/get-runtime-capabilities.command'
 export * from './publish.command'

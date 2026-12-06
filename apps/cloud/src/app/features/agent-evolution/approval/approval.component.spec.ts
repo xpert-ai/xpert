@@ -102,8 +102,9 @@ function lifecycle(c: EvolutionChange): EvolutionLifecycleRecord {
     }
   }
 }
-async function setup(direct: boolean) {
+async function setup(direct: boolean, publication?: NonNullable<EvolutionChange['presentation']>['publication']) {
   let c = makeChange(direct)
+  if (publication) c = { ...c, presentation: { title: 'Governed change', resourceLabel: 'Package', publication } }
   const api = {
     decideChange: jest.fn(
       (
@@ -193,11 +194,12 @@ async function setup(direct: boolean) {
   }
   const decision = jest.spyOn(facade, 'decideChange')
   const pack = jest.spyOn(facade, 'packageRelease')
+  const publish = jest.spyOn(facade, 'publishApprovedChange')
   const click = async (text: string) => {
     const b = button(text)
     expect(b.disabled).toBe(false)
     b.click()
-    await (text === 'Create release package' ? pack : decision).mock.results.at(-1)?.value
+    await Promise.all([pack, decision, publish].map((action) => action.mock.results.at(-1)?.value))
     await router.fixture.whenStable()
     router.detectChanges()
   }
@@ -244,3 +246,30 @@ it('invalidates the draft when the bound assessment changes even if the candidat
   expect(element.querySelector('textarea')?.value).toBe('')
   expect(button('Approve candidate').disabled).toBe(true)
 })
+
+it.each([true, false])(
+  'records approval separately and only writes on explicit publish (guidance=%s)',
+  async (guidance) => {
+    const { api, element, button, fill, click } = await setup(true, {
+      approvalAction: 'separate',
+      ...(guidance
+        ? { guidance: { en_US: 'Merge the reviewed change before publishing.', zh_Hans: '先合并已审核变更，再发布。' } }
+        : {})
+    })
+    expect(button('Approve and write business version')).toBeUndefined()
+    expect(element.textContent).toContain(
+      guidance ? 'Merge the reviewed change before publishing.' : 'Approval and publication are separate steps.'
+    )
+    expect(element.textContent).not.toContain('Once the signature threshold is met, write')
+    fill('Checked candidate and assessment')
+    await click('Approve candidate')
+    expect(api.decideChange).toHaveBeenCalledTimes(1)
+    expect(api.publishChange).not.toHaveBeenCalled()
+    expect(element.querySelector('textarea')).toBeNull()
+    expect(button('Publish approved version')).toBeDefined()
+    await click('Publish approved version')
+    expect(api.decideChange).toHaveBeenCalledTimes(1)
+    expect(api.publishChange).toHaveBeenCalledWith('bound')
+    expect(element.textContent).toContain('Business version 2 has been written')
+  }
+)

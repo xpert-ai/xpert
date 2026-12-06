@@ -1,3 +1,4 @@
+import { projectPipelineJsonSchema } from '@xpert-ai/contracts'
 import { assertPipelineDispatchEnabled } from './pipeline-dispatch-policy'
 import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -58,7 +59,7 @@ export class ProjectPipelineRoundService {
         if (template.executionAuthority !== 'platform') throw pipelineProjectionConflict('PLATFORM_AUTHORITY_REQUIRED')
         const resolver = this.adapters.resolve('subject', template.subjectResolverRef, context.actor)
         const subject = projectPipelineSubjectVersionSchema.parse(
-            await resolver.resolve(context, instance.subject.objectKey)
+            await resolver.resolve(context, projectPipelineJsonSchema.parse(run.context))
         )
         if (
             subject.resolverRef !== template.subjectResolverRef ||

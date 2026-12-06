@@ -41,7 +41,10 @@ describe('present_files tool contract', () => {
     it('uses the current sandbox and emits exactly one real tool execution', async () => {
         const storage = { persist: jest.fn() },
             backend = { workingDirectory: '/workspace' }
-        const value = { status: 'success' as const, files: [{ path: 'report.pdf', name: 'report.pdf', size: 100 }] }
+        const value = {
+            status: 'success' as const,
+            files: [{ path: 'report.pdf', name: 'report.pdf', size: 100, sha256: 'a'.repeat(64) }]
+        }
         jest.mocked(presentFiles).mockResolvedValue(value)
         const tool = createPresentFilesTool(storage, context)
         expect(Object.keys(presentFilesSchema.shape)).toEqual(['paths'])

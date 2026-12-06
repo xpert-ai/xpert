@@ -58,7 +58,12 @@ export interface AgentRuntimeCapabilities {
   hostAffinity?: 1
   activity?: ExecutionActivityCapabilities
   /** Explicit adapter compatibility; does not install tools or grant model/environment access. */
-  executionTools?: Array<{ id: string; versions: string[]; environments: ModelExecutionEnvironment['type'][] }>
+  executionTools?: Array<{
+    id: string
+    /** Supported SemVer versions or ranges; prereleases require explicit admission. */
+    versions: string[]
+    environments: ModelExecutionEnvironment['type'][]
+  }>
 
   /**
    * Recovery by host checkpoint, existing provider session, or none.

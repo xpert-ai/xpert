@@ -12,6 +12,11 @@ import { Xpert } from '../../xpert/xpert.entity'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { VolumeClient, VolumeHandle, VolumeScope } from '../../shared/volume/volume'
+import { ProjectTaskReportFilesService } from './project-task-report-files.service'
+import { projectTaskReportPath } from './project-task-report-file'
 import { join } from 'node:path'
 import { DataSource, EntitySchema } from 'typeorm'
 import { DiscoveryService, Reflector } from '@nestjs/core'
@@ -153,6 +158,8 @@ const schemas = [
 
 integration('explicit task delegation / PostgreSQL', () => {
     const schema = `task_dispatch_${randomUUID().replace(/-/g, '')}`
+    let reportRoot: string
+    let reportFiles: ProjectTaskReportFilesService
     let database: DataSource
     let store: TypeOrmAgentInvocationStore
     let service: ProjectTaskDispatchService
@@ -191,6 +198,7 @@ integration('explicit task delegation / PostgreSQL', () => {
     const migration = readFileSync(join(__dirname, '../migrations/20261006-project-task-runtime.sql'), 'utf8')
 
     beforeAll(async () => {
+        reportRoot = await mkdtemp(join(tmpdir(), 'project-dispatch-reports-'))
         if (!new URL(url).pathname.startsWith('/xpert_execution_test_'))
             throw new Error('Dedicated test database required')
         database = await new DataSource({ type: 'postgres', url }).initialize()
@@ -225,7 +233,7 @@ integration('explicit task delegation / PostgreSQL', () => {
             status varchar, "runControl" jsonb, error varchar, operation jsonb, metadata jsonb DEFAULT '{}', "encryptedRunContext" varchar);
             CREATE TABLE chat_conversation (id uuid PRIMARY KEY, purpose varchar, "threadId" varchar, "projectId" uuid, "tenantId" uuid, "organizationId" uuid,
             "createdById" uuid, "updatedById" uuid, "createdAt" timestamptz DEFAULT now(), "updatedAt" timestamptz DEFAULT now(), status varchar, error varchar, operation jsonb);
-            CREATE TABLE xpert_agent_execution (id uuid PRIMARY KEY, "threadId" varchar, "agentKey" varchar, "xpertId" uuid, type varchar, status varchar, error varchar, metadata jsonb,
+            CREATE TABLE xpert_agent_execution (id uuid PRIMARY KEY, "threadId" varchar, "agentKey" varchar, "xpertId" uuid, type varchar, status varchar, error varchar, operation jsonb, metadata jsonb,
             "tenantId" uuid, "organizationId" uuid, "createdById" uuid, "updatedById" uuid, "createdAt" timestamptz DEFAULT now(), "updatedAt" timestamptz DEFAULT now());`)
         await database.query(readFileSync(join(__dirname, '../../execution-control/migration.sql'), 'utf8'))
         await database.query(readFileSync(join(__dirname, '../../../../server/src/task-control/migration.sql'), 'utf8'))
@@ -252,6 +260,7 @@ integration('explicit task delegation / PostgreSQL', () => {
         await database.query(reviewSubtasks)
     })
     afterAll(async () => {
+        if (reportRoot) await rm(reportRoot, { recursive: true, force: true })
         if (database?.isInitialized) {
             await database.query(`DROP SCHEMA ${schema} CASCADE`)
             await database.destroy()
@@ -364,6 +373,18 @@ integration('explicit task delegation / PostgreSQL', () => {
             database.getRepository(AgentInvocationEntity)
         )
         reviews = new DefaultProjectReviewEnvironment()
+        reportFiles = new ProjectTaskReportFilesService(
+            database,
+            new (class extends VolumeClient {
+                resolve(value: VolumeScope) {
+                    const root = join(reportRoot, value.tenantId, value.projectId)
+                    return new VolumeHandle(value, root, root, '', reportRoot)
+                }
+                resolveRoot() {
+                    return { serverRoot: reportRoot, hostRoot: reportRoot }
+                }
+            })()
+        )
         cards = new ProjectTaskCardProvider(
             database,
             Object.create(XpertProjectAccessService.prototype) as XpertProjectAccessService
@@ -374,7 +395,8 @@ integration('explicit task delegation / PostgreSQL', () => {
             factory,
             cards,
             bindings,
-            reviews
+            reviews,
+            reportFiles
         )
     })
 
@@ -656,7 +678,8 @@ integration('explicit task delegation / PostgreSQL', () => {
             factory,
             cards,
             bindings,
-            reviews
+            reviews,
+            reportFiles
         )
         const receipt = await service.dispatch(scope.projectId, input, caller)
         expect(receipt.invocationId).toBe(saved.invocationId)
@@ -708,5 +731,17 @@ integration('explicit task delegation / PostgreSQL', () => {
 
     reliableReturnIntegrationCases(() => ({ database, store, service, factory, scope, caller, input, start, strategy }))
     projectTaskDecisionCases(() => ({ database, store, service, factory, scope, caller, input, context, reviews }))
-    projectTaskCoordinationCases(() => ({ database, store, service, factory, scope, caller, input, context, reviews }))
+    projectTaskCoordinationCases(() => ({
+        database,
+        store,
+        service,
+        factory,
+        scope,
+        caller,
+        input,
+        context,
+        reviews,
+        readReportFile: (file) =>
+            readFile(join(reportRoot, scope.tenantId, scope.projectId, projectTaskReportPath(file)), 'utf8')
+    }))
 })

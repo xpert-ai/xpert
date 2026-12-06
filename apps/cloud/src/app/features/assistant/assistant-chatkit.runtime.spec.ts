@@ -285,7 +285,7 @@ describe('assistant chatkit runtime helpers', () => {
         }),
         layout,
         pet: scopedPet,
-        workbench,
+        workbench: { ...workbench, preferencesKey: 'user-1' },
         messagePresentation,
         api: expect.objectContaining({
           xpertId: 'assistant-1',
@@ -380,7 +380,7 @@ describe('assistant chatkit runtime helpers', () => {
         displayMode: 'pet',
         layout,
         pet: scopedPet,
-        workbench,
+        workbench: { ...workbench, preferencesKey: 'user-1' },
         api: expect.objectContaining({
           xpertId: 'assistant-1',
           projectId: 'project-2'

@@ -64,6 +64,20 @@ describe('CloudSidebarConversationComponent', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
+  it('shows running status independently of menu actions and clears it on a live update', () => {
+    const fixture = create()
+    fixture.componentRef.setInput('conversation', { ...conversation, status: 'busy' })
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('[role="status"]')).not.toBeNull()
+    expect(fixture.nativeElement.querySelectorAll('button:disabled')).toHaveLength(0)
+    fixture.componentRef.setInput('running', false)
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('[role="status"]')).toBeNull()
+    fixture.componentRef.setInput('running', true)
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('[role="status"]')).not.toBeNull()
+  })
+
   it('supports undoing pin and archive', async () => {
     const fixture = create()
     const archived = { ...conversation, sidebar: { pinned: true, archived: true } }

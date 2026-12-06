@@ -18,7 +18,7 @@ import { reviewReport } from './project-task-evidence'
 import { diagnoseReviewReport } from './project-task-review-report-diagnostic'
 import { AgentRuntimeDelivery, AgentRuntimeInbox } from '../../handoff/runtime-messaging/runtime-message.entity'
 import { CommandBus } from '@nestjs/cqrs'
-import { RequestRuntimeResultCheckCommand } from '../../handoff/runtime-messaging/runtime-result-check.handler'
+import { ControlProjectTaskExecutionCommand } from '../commands/control-project-task-execution.command'
 import { taskDecisionOptions } from './project-task-decision-reference'
 import { ProjectTaskResultUnavailable } from './project-task-result-unavailable'
 
@@ -319,29 +319,14 @@ export class ProjectTaskRuntimeReadService {
     }
 
     async control(projectId: string, taskId: string, executionId: string, action: 'cancel' | 'request-check') {
-        await this.access.assertCanEdit(projectId)
-        const detail = await this.get(projectId, taskId)
-        const attempt = detail.executions.find((item) => item.id === executionId)
-        if (!attempt?.invocationId) throw projectTaskRuntimeError('NotFound')
-        const actor = this.context.actor()
-        const record = await this.tasks.manager.getRepository(AgentInvocationEntity).findOneBy({
-            id: attempt.invocationId,
-            tenantId: actor.tenantId,
-            organizationId: actor.organizationId,
-            ownerId: actor.userId
-        })
-        if (!record) throw projectTaskRuntimeError('Scope')
-        if (action === 'request-check') {
-            await this.commandBus.execute(
-                new RequestRuntimeResultCheckCommand(record.id, {
-                    tenantId: actor.tenantId,
-                    organizationId: actor.organizationId,
-                    ownerId: actor.userId
-                })
+        // Compatibility for existing Workbench action keys; authorization lives in the Command.
+        return this.commandBus.execute(
+            new ControlProjectTaskExecutionCommand(
+                projectId,
+                taskId,
+                executionId,
+                action === 'cancel' ? 'cancel' : 'retry-result-delivery'
             )
-            return { invocationId: record.id }
-        }
-        const invocation = await this.factory.createCapturedApi(record.invocation.scope).cancel(record.id)
-        return { invocationId: invocation.id, status: invocation.status, controlEvidence: invocation.controlEvidence }
+        )
     }
 }

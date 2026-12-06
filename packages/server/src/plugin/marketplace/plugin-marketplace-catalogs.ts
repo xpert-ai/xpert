@@ -39,6 +39,7 @@ export class PluginMarketplaceCatalogs {
 		const make = (name: string) =>
 			shared?.cache(name, decode, {
 				ttl: MARKETPLACE_CACHE_TTL_MS,
+				retainStale: name === 'public-catalog',
 				retention: name === 'public-catalog' ? 86_400_000 : MARKETPLACE_CACHE_TTL_MS * 2
 			}) ?? new MarketplaceCache<Catalog>(MARKETPLACE_CACHE_TTL_MS)
 		this.raw = make('source-raw')

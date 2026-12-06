@@ -61,6 +61,7 @@ Build and publish the AI teams used in Bosi, Xpert Web, or your own product. Xpe
 
 Discover applications for your AI team in the [official App catalog](https://xpertai.cn/apps/):
 
+- [OpenXpertData](https://github.com/xpert-ai/xpert-data) — an MIT-licensed open-source alternative to Claude Data and Tencent Beacon AI, with extensible analytics plugins and live dashboards integrated into Xpert Platform. See its [quick start](https://github.com/xpert-ai/xpert-data/blob/main/docs/getting-started.md) for installation.
 - [Presentation Studio](https://xpertai.cn/showcase/presentation-studio/)
 - [Sites](https://xpertai.cn/showcase/sites/)
 - [DOCX Editor](https://xpertai.cn/showcase/docx-editor/)
@@ -116,13 +117,14 @@ Open the diagram for full resolution. [AI Agent architecture and source map](doc
 
 ## Ecosystem
 
-| Repository                                                   | Purpose                                                                                            |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| [`xpert-plugins`](https://github.com/xpert-ai/xpert-plugins) | Official and community integrations, model providers, middleware, tools, Skills, and Agentic Apps. |
-| [`chatkit-js`](https://github.com/xpert-ai/chatkit-js)       | Embeddable ChatKit packages, widgets, and examples for multiple frontend frameworks.               |
-| [`xpert-sdk-js`](https://github.com/xpert-ai/xpert-sdk-js)   | TypeScript SDK packages and examples for calling Xpert APIs.                                       |
-| [`xpert-skills`](https://github.com/xpert-ai/xpert-skills)   | Agent Skills for setting up Xpert and developing plugins, Agentic Apps, Assistants, and pipelines. |
-| [`docs`](https://github.com/xpert-ai/docs)                   | Product, AI, plugin, data, BI, deployment, and tutorial documentation.                             |
+| Repository                                                   | Purpose                                                                                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`xpert-plugins`](https://github.com/xpert-ai/xpert-plugins) | Official and community integrations, model providers, middleware, tools, Skills, and Agentic Apps.                                                      |
+| [`xpert-data`](https://github.com/xpert-ai/xpert-data)       | OpenXpertData: MIT-licensed Live Dashboard and seven analytics providers, with Spaces and ontology integration; retains the existing npm package names. |
+| [`chatkit-js`](https://github.com/xpert-ai/chatkit-js)       | Embeddable ChatKit packages, widgets, and examples for multiple frontend frameworks.                                                                    |
+| [`xpert-sdk-js`](https://github.com/xpert-ai/xpert-sdk-js)   | TypeScript SDK packages and examples for calling Xpert APIs.                                                                                            |
+| [`xpert-skills`](https://github.com/xpert-ai/xpert-skills)   | Agent Skills for setting up Xpert and developing plugins, Agentic Apps, Assistants, and pipelines.                                                      |
+| [`docs`](https://github.com/xpert-ai/docs)                   | Product, AI, plugin, data, BI, deployment, and tutorial documentation.                                                                                  |
 
 ## Local Development with Agent Skills
 

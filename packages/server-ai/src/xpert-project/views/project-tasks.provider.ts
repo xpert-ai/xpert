@@ -1,5 +1,5 @@
 import { ProjectPipelineOperationActionsService } from '../pipeline/operation-actions/operation-actions.service'
-import { projectPipelineOperationActionSchema } from '@xpert-ai/contracts'
+import { projectPipelineParticipantUpdateSchema, projectPipelineOperationActionSchema } from '@xpert-ai/contracts'
 import { executionSummaryDto, taskIndexDto } from './task-data/task-view.dto'
 import { projectTaskDecisionToolInputSchema, projectTaskViewQuerySchema } from '@xpert-ai/contracts'
 import { readTaskView } from './task-data/task-view.reader'
@@ -40,7 +40,7 @@ import { ProjectPipelineCommandsService } from '../pipeline/runtime/pipeline-com
 import { ProjectPipelineEvidenceAccessService } from '../pipeline/runtime/pipeline-evidence-access.service'
 import { ProjectPipelineWorkspaceService } from '../pipeline/queries/pipeline-workspace.service'
 import { CommandBus } from '@nestjs/cqrs'
-import { ResolveProjectTaskExecutionCommand } from '../commands/index'
+import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecutionCommand } from '../commands/index'
 
 const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 /** Built-in project management View provider; other task Views share the same runtime API. */
@@ -111,6 +111,12 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     {
                         key: 'pipeline-configure',
                         label: text('Save pipeline configuration', '保存流水线配置'),
+                        actionType: 'invoke',
+                        requiredHostAccess: 'manage'
+                    },
+                    {
+                        key: 'pipeline-participant-configure',
+                        label: text('Configure responsibility', '配置执行分工'),
                         actionType: 'invoke',
                         requiredHostAccess: 'manage'
                     },
@@ -279,6 +285,16 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 data: await this.providerActions.submit(
                     this.context(context),
                     projectPipelineProviderActionCommandSchema.parse(request.input)
+                )
+            }
+        if (actionKey === 'pipeline-participant-configure')
+            return {
+                success: true,
+                data: await this.commands.execute(
+                    new ConfigureProjectPipelineParticipantCommand(
+                        this.context(context),
+                        projectPipelineParticipantUpdateSchema.parse(request.input)
+                    )
                 )
             }
         if (actionKey === 'pipeline-catalog') {

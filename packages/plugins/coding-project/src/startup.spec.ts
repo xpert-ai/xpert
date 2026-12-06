@@ -101,7 +101,7 @@ describe.each(['cli', 'current-instance'] as const)('Coding delivery startup: %s
     }
     expect(start).toHaveBeenCalledWith(f.context, {
       bindingId,
-      objectKey: result.deliveryId,
+      context: result.deliveryId,
       triggerKey: result.deliveryId,
       title: input.title
     })

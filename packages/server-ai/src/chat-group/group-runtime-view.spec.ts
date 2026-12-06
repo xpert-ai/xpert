@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing'
 import { DataSource } from 'typeorm'
 import { randomUUID } from 'node:crypto'
+import type { ChatGroupRuntimeEvent } from '@xpert-ai/contracts'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { XpertAgentExecution } from '../xpert-agent-execution/agent-execution.entity'
@@ -249,6 +250,37 @@ describe('group execution view', () => {
         expect(result.executionId).toBe(execution.id)
         expect(result.messageId).toBeUndefined()
     })
+
+    it.each(['attention', 'result'] as const)(
+        'resolves a self-addressed %s through its exact consumer receipt',
+        async (kind) => {
+            const { view, scope, group, member, source, input, execution, receipts } = await fixture()
+            const runtimeEvent: ChatGroupRuntimeEvent = {
+                inboxId: randomUUID(),
+                invocationId: randomUUID(),
+                consumerExecutionId: execution.id,
+                revision: 2,
+                projectId: randomUUID(),
+                projectTaskId: randomUUID(),
+                taskExecutionId: randomUUID(),
+                ...(kind === 'attention' ? { kind, attentionId: 'episode-1' } : { kind })
+            }
+            source.groupCommunication = { ...source.groupCommunication, recipientIds: [member.id], runtimeEvent }
+            source.groupPublicationId = `project-runtime:${runtimeEvent.inboxId}`
+            const result = await view.get(group.id, source.id, member.id)
+            expect(result).toMatchObject({ executionId: execution.id, messageId: input.id })
+            expect(receipts.findOneBy).toHaveBeenCalledWith({
+                ...scope,
+                groupId: group.id,
+                messageId: source.id,
+                participantId: member.id
+            })
+            receipts.findOneBy.mockResolvedValue(null)
+            await expect(view.get(group.id, source.id, member.id)).rejects.toMatchObject({ status: 409 })
+            receipts.findOneBy.mockResolvedValue({ executionId: randomUUID(), inputMessageId: input.id })
+            await expect(view.get(group.id, source.id, member.id)).rejects.toMatchObject({ status: 403 })
+        }
+    )
 
     it.each(['group', 'assistant', 'workspace', 'project'] as const)(
         'does not substitute group membership for %s access',

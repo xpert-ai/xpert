@@ -8,7 +8,7 @@ const {
     roleDependencyOrder,
     templateId
 } = require('./profile.cjs')
-const { graphHash, hash, modelHash, stateHash } = require('./state.cjs')
+const { graphHash, hash, modelHash, stateHash, publishedGraphHash, publishedGraphMatches } = require('./state.cjs')
 const { connectRoles, verifyRoles } = require('./graph.cjs')
 
 async function executeSuite(context) {
@@ -19,7 +19,9 @@ async function executeSuite(context) {
     const save = () => context.save(receipt)
     const load = async (id, definition) => {
         const result = await ports.load(id)
-        if (result.id !== id || result.workspaceId !== workspaceId || result.latest === false)
+        const target = context.installation?.roles?.find((role) => role.id === id)
+        const expectedWorkspace = target?.workspaceId ?? workspaceId
+        if (result.id !== id || result.workspaceId !== expectedWorkspace || result.latest === false)
             throw new SuiteReleaseError('Assistant identity/workspace does not match the release target.')
         assertAssistantIdentity(result, profile, definition)
         return result
@@ -245,6 +247,7 @@ async function executeSuite(context) {
             if (entry.stage === 'binding') {
                 if (live.draft && stateHash(live) === entry.bindingHash) {
                     entry.stateHash = stateHash(live)
+                    entry.publishedGraphHash = publishedGraphHash(live.draft)
                     entry.stage = 'publishing'
                     await save()
                 } else if (stateHash(live) === entry.stateHash) {
@@ -261,7 +264,7 @@ async function executeSuite(context) {
                 entry.stage === 'publishing' &&
                 !live.draft &&
                 live.version !== entry.versionBefore &&
-                graphHash(live.graph) === entry.graphHash &&
+                publishedGraphMatches(live.graph, entry.graphHash, entry.publishedGraphHash) &&
                 modelHash(live) === entry.modelHash &&
                 (live.environmentId ?? null) === entry.environmentId
             ) {
@@ -273,6 +276,7 @@ async function executeSuite(context) {
                 if (entry.stage !== 'publishing') {
                     const draft = connectRoles(live, definition, profile, published, receipt.retiredIds)
                     entry.graphHash = graphHash(draft)
+                    entry.publishedGraphHash = publishedGraphHash(draft)
                     entry.bindingHash = stateHash({ ...live, draft })
                     entry.modelHash = modelHash({ ...live, draft })
                     entry.stage = 'binding'
@@ -281,7 +285,12 @@ async function executeSuite(context) {
                     live = await load(entry.id, definition)
                     entry.stateHash = stateHash(live)
                     entry.graphHash = graphHash(live.draft)
+                    entry.publishedGraphHash = publishedGraphHash(live.draft)
                     entry.stage = 'publishing'
+                    await save()
+                } else if (entry.publishedGraphHash === undefined && live.draft) {
+                    // Upgrade a legacy checkpoint only from its verified, still-unpublished draft.
+                    entry.publishedGraphHash = publishedGraphHash(live.draft)
                     await save()
                 }
                 await ports.publish(entry.id, {
@@ -294,7 +303,7 @@ async function executeSuite(context) {
             if (
                 live.draft ||
                 !live.version ||
-                graphHash(live.graph) !== entry.graphHash ||
+                !publishedGraphMatches(live.graph, entry.graphHash, entry.publishedGraphHash) ||
                 modelHash(live) !== entry.modelHash ||
                 (live.environmentId ?? null) !== entry.environmentId
             ) {

@@ -1,4 +1,5 @@
 import { UserType } from '@xpert-ai/contracts'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { executionIdentityFixture } from '../../../../shared/testing/execution-identity.fixture'
 import { runWithExecutionIdentity } from '@xpert-ai/server-core'
 import { AgentRuntimeBindingEntity, AgentInvocationEntity } from '../../../../agent-invocation/invocation.entity'
@@ -40,7 +41,7 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
         })
         const first = await fixture.start.start(fixture.context, {
             bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'first',
             title: 'Order'
         })
@@ -233,7 +234,9 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             fixture.start,
             fixture.module.get(ProjectPipelineAssistantBridgeService),
             saved,
-            fixture.runtimeFixture.bridge
+            fixture.runtimeFixture.bridge,
+            fixture.module.get(QueryBus),
+            fixture.module.get(CommandBus)
         )
         const input = {
             contributionKey: 'neutral',
@@ -475,7 +478,7 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             const start = (triggerKey: string) =>
                 fixture.start.start(fixture.context, {
                     bindingId,
-                    objectKey: 'document',
+                    context: 'document',
                     triggerKey,
                     title: 'Business round limits'
                 })

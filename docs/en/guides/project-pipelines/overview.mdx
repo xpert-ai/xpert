@@ -3,7 +3,7 @@ title: 'Project pipeline features'
 description: 'Connect role-based workflows, task execution history and business workbenches within a Project.'
 ---
 
-Project pipelines connect business processes, tasks and real execution records within Project collaboration and authorization boundaries. The platform supplies persistence, coordination, queries and swimlanes; plugins supply domain objects, business decisions, display text and workbench destinations.
+Project pipelines connect business processes, tasks and real execution records within Project collaboration and authorization boundaries. The platform supplies persistence, coordination, queries and swimlanes; business domains and their plugins supply domain objects, business decisions, display text and workbench destinations.
 
 The shared implementation has completed staged code review and local candidate verification. Deployment acceptance, plugin compatibility and retirement of old pages remain separate, as described in [Operations and acceptance](./operations).
 
@@ -21,6 +21,39 @@ The shared implementation has completed staged code review and local candidate v
 | Task Execution  | One attempt linked to a native execution or Runtime Invocation                                |
 
 The first selector in the pipeline toolbar selects an **instance within the current Project**, not another Project. The round selector chooses the business snapshot. Template selection belongs in the explicit configuration dialog.
+
+## ProjectDelivery: delivering a business outcome
+
+ProjectDelivery describes the delivery process for a particular business object within a Project. It coordinates Assistants, system services and people toward an outcome supported by evidence and open to verification. The current implementation uses domain integration interfaces backed by ProjectPipeline instances, runs, rounds and task records.
+
+| Concept         | Question it answers                                                       | Skill improvement example                                   |
+| --------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Project         | Where does collaboration and authorization take place?                    | The engineering Project for a length conversion skill       |
+| ProjectType     | What business capabilities and configuration does the Project have?       | The skill engineering Project type                          |
+| ProjectPipeline | What are the steps, who executes them and how do they advance?            | Triage, candidate preparation, evaluation and review stages |
+| ProjectDelivery | How does this particular request enter the workflow and reach an outcome? | Addressing feedback that asks for centimeter output         |
+
+For example, a successful skill improvement delivery can follow these steps. The selected template defines the actual stages and branches:
+
+```mermaid
+flowchart LR
+  A[Feedback: add centimeter output] --> B[Maintainer Assistant triage]
+  B --> C[Update skill and prepare PR]
+  C --> D[Independent system evaluation]
+  D --> E[Human review]
+  E --> F[Merge and publication]
+  F --> G[User adoption and verification]
+```
+
+With an applicable Assistant delivery template, skill delivery can establish a preparation round before triage and candidate authoring, so a PR is not a prerequisite for the initial start. The Project still needs an available pipeline binding and the required executor configuration. Saving a binding alone does not create a running instance.
+
+Recovery and business rework are separate operations. Repeating a start with the same input recovers the current run and round. After a failure or rejection allowed by the skill domain, an explicit new Assistant attempt preserves the previous round's evidence. Rework after publication requires the user's corresponding still-failing verification result. A technical retry alone does not begin a new business improvement.
+
+The consumer Project and skill engineering Project retain their own types and permissions. Users can use a managed skill and submit feedback in their business Project; the skill's engineering Project handles the improvement. Adoption and verification remain in the feedback's original Project. The business Assistant does not need to switch its Project type to skill engineering, and submitting feedback does not grant engineering edit access.
+
+A start receipt establishes only that delivery was created or recovered. Passing evaluation, approval, publication, Project adoption and user verification each require their own business facts. This describes the implemented integration capability; the target environment still needs applicable templates, capabilities and executors, followed by business acceptance. See [Architecture and plugin integration](./architecture) for interface responsibilities.
+
+For Assistant setup, feedback, adoption and end-to-end checks, see [Skill engineering](/en/guides/skill-engineering/overview) and [Skill engineering acceptance](/en/guides/skill-engineering/acceptance).
 
 ## Execution authority
 

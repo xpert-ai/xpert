@@ -4,6 +4,7 @@ export * from './task-control.model'
 export * from './app-platform'
 export * from './execution-control-admission.schema'
 export * from './types'
+export * from './git-repository.model'
 export * from './ai/sandbox-execution-control.schema'
 export * from './ai/project-task-graph.model'
 export * from './ai/project-task-type.model'
@@ -104,6 +105,7 @@ export type {
   RuntimeResourceView,
   RuntimeResourceCatalog,
   AgentPluginXpertExtension,
+  AgentPluginAppConfig,
   AgentPluginCommand,
   AgentPluginCommandPresentation,
   RuntimeResourceCommand,
@@ -128,6 +130,8 @@ export * from './default-agent-plugins'
 export * from './content'
 
 export * from './agent-plugin-maintenance'
+export * from './agent-plugin-project'
+export * from './agent-plugin-project-type'
 
 export * from './assistant-sharing.model'
 

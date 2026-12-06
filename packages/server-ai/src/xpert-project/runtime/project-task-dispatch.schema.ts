@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { agentOutputDeliverySchema, projectTaskDispatchInputSchema } from '@xpert-ai/contracts'
 import { agentInvocationDispatchContextSchema, AgentJson } from '@xpert-ai/plugin-sdk'
+import { projectTaskReportFileSchema } from './project-task-report-file'
 
 const json: z.ZodType<AgentJson> = z.lazy(() =>
     z.union([z.null(), z.boolean(), z.number().finite(), z.string(), z.array(json), z.record(json)])
@@ -11,6 +12,7 @@ export const projectTaskDispatchIntentSchema = z
     .object({
         version: z.literal(1),
         input: projectTaskDispatchInputSchema,
+        reportFiles: z.array(projectTaskReportFileSchema).max(2).optional(),
         // Host-derived stable identity; scope.parentExecutionId retains the execution that admitted this work.
         invocationParentExecutionId: z.string().min(1).optional(),
         scope: z

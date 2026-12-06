@@ -103,7 +103,15 @@ jest.mock('./analytics', () => ({ PipelineAnalytics: () => null }))
 jest.mock('./attention-list', () => ({ PipelineAttentionList: () => null }))
 jest.mock('./attention', () => ({ PipelineAttention: () => null }))
 jest.mock('./lifecycle', () => ({ PipelineLifecycle: () => null }))
-jest.mock('./configuration', () => ({ PipelineConfiguration: () => null }))
+jest.mock('./configuration', () => ({
+    PipelineConfiguration: ({ onConfigured }: { onConfigured?: () => void }) =>
+        React.createElement('button', { 'data-configure': true, onClick: onConfigured }, 'Configure pipeline')
+}))
+jest.mock('./empty', () => ({
+    PipelineEmpty: ({ revision }: { revision: number }) =>
+        React.createElement('div', { 'data-empty-revision': revision })
+}))
+
 jest.mock('./evidence', () => ({ PipelineEvidence: () => null }))
 jest.mock('./provider-actions', () => ({ ProviderActions: () => null }))
 jest.mock('./pipeline-heading', () => ({
@@ -566,5 +574,30 @@ it('preserves loaded pipeline pages while polling an explicitly selected instanc
         await act(async () => root.unmount())
         jest.useRealTimers()
         errors.mockRestore()
+    }
+})
+
+it('refreshes the empty-state configuration after an explicit refresh or a saved binding', async () => {
+    jest.mocked(listPipelines).mockResolvedValue({ items: [], next: null })
+    const container = document.createElement('div'),
+        root = createRoot(container)
+    try {
+        await act(async () =>
+            root.render(
+                React.createElement(PipelineView, {
+                    locale: 'en-US',
+                    projectId: 'project',
+                    onTask: () => {}
+                })
+            )
+        )
+        const revision = () => container.querySelector('[data-empty-revision]')?.getAttribute('data-empty-revision')
+        expect(revision()).toBe('0')
+        await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')!.click())
+        expect(revision()).toBe('1')
+        await act(async () => container.querySelector<HTMLButtonElement>('[data-configure]')!.click())
+        expect(revision()).toBe('2')
+    } finally {
+        await act(async () => root.unmount())
     }
 })

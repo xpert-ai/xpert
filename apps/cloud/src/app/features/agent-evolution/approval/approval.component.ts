@@ -21,7 +21,11 @@ import { ZardButtonComponent, ZardDialogService, ZardDialogRef } from '@xpert-ai
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
 import { sameEvolutionScope } from '../agent-evolution.types'
 import { compactId } from '../evaluation/replay-presentation'
-import { changeWorkbenchLink, selectedReplayEvaluation } from '../shared/evolution-change-presentation'
+import {
+  changeWorkbenchLink,
+  combinesApprovalAndPublication,
+  selectedReplayEvaluation
+} from '../shared/evolution-change-presentation'
 import { targetLabel } from '../targets/target-directory'
 import { ApprovalEvidenceDialog, type ApprovalEvidenceData, type EvidenceView } from './evidence-dialog.component'
 
@@ -139,6 +143,7 @@ export class EvolutionApprovalComponent {
     }
   })
   readonly direct = computed(() => this.change()?.strategy.definition.publication.mode === 'version_write')
+  readonly combinedPublication = computed(() => combinesApprovalAndPublication(this.change()))
   readonly link = computed(() => {
     const c = this.change()
     return c && changeWorkbenchLink(c, c.receipt ? 'release' : 'evaluation')

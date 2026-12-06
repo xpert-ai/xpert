@@ -1,3 +1,6 @@
+import { createCollectionScopedVectorId } from '../knowledgebase/embedding/vector-store'
+import { embeddingProviderMessage, embeddingProviderReason } from './embedding-provider-error'
+import { t } from 'i18next'
 import { Document } from '@langchain/core/documents'
 import { EmbeddingsInterface } from '@langchain/core/embeddings'
 import { VectorStore } from '@langchain/core/vectorstores'
@@ -10,7 +13,9 @@ import { ResolveDefaultModelQuery } from '../copilot'
 import { CopilotModelGetEmbeddingsQuery } from '../copilot-model'
 import { createEmbeddingFingerprint } from '../knowledgebase/embedding/embedding-state'
 import { RagCreateVStoreCommand } from '../rag-vstore'
+import { publicAppPlatformRuntimeError } from '../plugin-resource/app-platform/platform-error'
 import { FileAsset, FileChunk, FileEmbedding } from './entities'
+import { FileAssetMutationUnavailableError, type FileAssetMutationLease } from './file-asset-mutation-locks'
 
 type FileVectorCollectionScope = {
     type: 'xpert' | 'project' | 'tenant'
@@ -38,17 +43,25 @@ export class FileUnderstandingVectorUnavailableError extends Error {
     readonly code = 'file_understanding_embedding_unavailable'
 
     constructor() {
-        super('An enabled Embedding model is required for deep file understanding')
+        super(t('server-ai:Error.file_understanding_embedding_unavailable'))
         this.name = 'FileUnderstandingVectorUnavailableError'
     }
 }
 
 export class FileUnderstandingVectorIndexError extends Error {
-    readonly code = 'file_understanding_vector_index_failed'
+    readonly code: string = 'file_understanding_vector_index_failed'
 
     constructor(message: string) {
         super(message)
         this.name = 'FileUnderstandingVectorIndexError'
+    }
+}
+
+export class FileUnderstandingEmbeddingProviderError extends FileUnderstandingVectorIndexError {
+    override readonly code = 'file_understanding_embedding_provider_failed'
+    constructor(error: unknown) {
+        super(embeddingProviderMessage(embeddingProviderReason(error)))
+        this.name = 'FileUnderstandingEmbeddingProviderError'
     }
 }
 
@@ -63,7 +76,7 @@ export class FileUnderstandingVectorService {
         private readonly queryBus: QueryBus
     ) {}
 
-    async indexChunks(asset: FileAsset, chunks: FileChunk[]) {
+    async indexChunks(asset: FileAsset, chunks: FileChunk[], lease?: FileAssetMutationLease) {
         this.#logger.debug(
             `[FILE_VECTOR_DEBUG][index:called] fileAssetId=${asset.id} chunks=${chunks.length} tenantId=${asset.tenantId ?? 'unknown'} organizationId=${asset.organizationId ?? 'unknown'} xpertId=${asset.xpertId ?? 'none'} projectId=${asset.projectId ?? 'none'}`
         )
@@ -72,10 +85,11 @@ export class FileUnderstandingVectorService {
             return []
         }
 
-        const target = await this.resolveVectorTarget(asset).catch((error) => {
+        const target = await this.resolveVectorTarget(asset, lease).catch((error) => {
             this.#logger.warn(
                 `[FILE_VECTOR_DEBUG][index:skip] fileAssetId=${asset.id} reason=resolve-vector-target-error error=${getErrorMessage(error)}`
             )
+            if (asset.parseMode === 'deep') throwVectorFailure(error)
             return null
         })
         if (!target) {
@@ -87,8 +101,18 @@ export class FileUnderstandingVectorService {
         }
 
         try {
+            await lease?.assertActive()
             const vectorStore = await this.createVectorStore(target.collectionName, target.embeddings)
-            const ids = chunks.map((chunk) => chunk.id)
+            const previous = await this.fileEmbeddingRepository.find({ where: { fileAssetId: asset.id } })
+            const current = new Map(
+                previous
+                    .filter((row) => readCollectionName(row.metadata) === target.collectionName)
+                    .map((row) => [row.chunkId, row])
+            )
+            const ids = chunks.map(
+                (chunk) =>
+                    current.get(chunk.id)?.vectorId ?? createCollectionScopedVectorId(target.collectionName, chunk.id)
+            )
             this.#logger.debug(
                 `[FILE_VECTOR_DEBUG][index:start] fileAssetId=${asset.id} collectionName=${target.collectionName} scope=${target.collectionScope.type}:${target.collectionScope.id} chunks=${chunks.length} vectorIds=${ids.join(',')} provider=${target.provider ?? 'unknown'} model=${target.model ?? 'unknown'} fingerprint=${target.fingerprint} dimensions=${target.dimensions ?? 'unknown'}`
             )
@@ -118,36 +142,35 @@ export class FileUnderstandingVectorService {
             )
 
             const embeddedAt = new Date().toISOString()
-            return await this.fileEmbeddingRepository.save(
-                chunks.map((chunk) =>
-                    this.fileEmbeddingRepository.create({
-                        tenantId: chunk.tenantId,
-                        organizationId: chunk.organizationId,
+            await lease?.assertActive()
+            const records = chunks.map((chunk, index) =>
+                this.fileEmbeddingRepository.create({
+                    id: current.get(chunk.id)?.id ?? ids[index],
+                    tenantId: chunk.tenantId,
+                    organizationId: chunk.organizationId,
+                    fileAssetId: asset.id,
+                    chunkId: chunk.id,
+                    provider: target.provider,
+                    model: target.model,
+                    vectorId: ids[index],
+                    metadata: {
+                        collectionName: target.collectionName,
+                        collectionScope: target.collectionScope,
+                        fingerprint: target.fingerprint,
+                        dimensions: target.dimensions,
                         fileAssetId: asset.id,
-                        chunkId: chunk.id,
-                        provider: target.provider,
-                        model: target.model,
-                        vectorId: chunk.id,
-                        metadata: {
-                            collectionName: target.collectionName,
-                            collectionScope: target.collectionScope,
-                            fingerprint: target.fingerprint,
-                            dimensions: target.dimensions,
-                            fileAssetId: asset.id,
-                            orderNo: chunk.orderNo,
-                            anchor: chunk.anchor,
-                            embeddedAt
-                        }
-                    })
-                )
+                        orderNo: chunk.orderNo,
+                        anchor: chunk.anchor,
+                        embeddedAt
+                    }
+                })
             )
+            await this.fileEmbeddingRepository.upsert(records, ['id'])
+            return records
         } catch (error) {
             this.#logger.warn(`Failed to index file vectors for ${asset.id}: ${getErrorMessage(error)}`)
             if (asset.parseMode === 'deep') {
-                if (error instanceof FileUnderstandingVectorUnavailableError) {
-                    throw error
-                }
-                throw new FileUnderstandingVectorIndexError(getErrorMessage(error))
+                throwVectorFailure(error)
             }
             return []
         }
@@ -161,6 +184,7 @@ export class FileUnderstandingVectorService {
             this.#logger.warn(
                 `[FILE_VECTOR_DEBUG][search:skip] fileAssetId=${asset.id} reason=resolve-vector-target-error error=${getErrorMessage(error)}`
             )
+            if (asset.parseMode === 'deep') throwVectorFailure(error)
             return null
         })
         if (!target) {
@@ -224,13 +248,7 @@ export class FileUnderstandingVectorService {
         } catch (error) {
             this.#logger.warn(`Failed to search file vectors for ${asset.id}: ${getErrorMessage(error)}`)
             if (asset.parseMode === 'deep') {
-                if (
-                    error instanceof FileUnderstandingVectorUnavailableError ||
-                    error instanceof FileUnderstandingVectorIndexError
-                ) {
-                    throw error
-                }
-                throw new FileUnderstandingVectorIndexError(getErrorMessage(error))
+                throwVectorFailure(error)
             }
             return []
         }
@@ -278,15 +296,18 @@ export class FileUnderstandingVectorService {
         )
     }
 
-    private async resolveVectorTarget(asset: FileAsset): Promise<FileVectorTarget | null> {
+    private async resolveVectorTarget(
+        asset: FileAsset,
+        lease?: FileAssetMutationLease
+    ): Promise<FileVectorTarget | null> {
         const embeddings = await this.resolveEmbeddings(asset)
         if (!embeddings?.copilotModel || !embeddings.embeddings) {
             return null
         }
 
-        const dimensions = await this.resolveEmbeddingDimensions(embeddings.embeddings, embeddings.copilotModel)
+        const dimensions = await this.resolveEmbeddingDimensions(embeddings.embeddings, embeddings.copilotModel, lease)
         applyEmbeddingDimensions(embeddings.embeddings, dimensions)
-        const validatedEmbeddings = createValidatedFileEmbeddings(embeddings.embeddings, dimensions)
+        const validatedEmbeddings = createValidatedFileEmbeddings(embeddings.embeddings, dimensions, lease)
         const provider = getEmbeddingProviderName(embeddings.copilotModel)
         const model = getEmbeddingModelName(embeddings.copilotModel)
         const fingerprint = createEmbeddingFingerprint({
@@ -347,12 +368,19 @@ export class FileUnderstandingVectorService {
         }
     }
 
-    private async resolveEmbeddingDimensions(embeddings: EmbeddingsInterface, copilotModel: TCopilotModel) {
+    private async resolveEmbeddingDimensions(
+        embeddings: EmbeddingsInterface,
+        copilotModel: TCopilotModel,
+        lease?: FileAssetMutationLease
+    ) {
         const configuredDimensions = readConfiguredDimensions(copilotModel)
         if (configuredDimensions) {
             return configuredDimensions
         }
-        const probe = await embeddings.embedQuery('xpert file understanding dimension probe')
+        const probe = await callEmbeddingProvider(
+            () => embeddings.embedQuery('xpert file understanding dimension probe'),
+            lease
+        )
         return probe.length
     }
 
@@ -407,16 +435,20 @@ function applyEmbeddingDimensions(embeddings: EmbeddingsInterface, dimensions: n
 
 function createValidatedFileEmbeddings(
     embeddings: EmbeddingsInterface,
-    expectedDimensions: number | null
+    expectedDimensions: number | null,
+    lease?: FileAssetMutationLease
 ): EmbeddingsInterface {
     return {
         async embedQuery(document: string) {
-            return validateEmbeddingVector(await embeddings.embedQuery(document), expectedDimensions)
+            return validateEmbeddingVector(
+                await callEmbeddingProvider(() => embeddings.embedQuery(document), lease),
+                expectedDimensions
+            )
         },
         async embedDocuments(documents: string[]) {
             const vectors: number[][] = []
             for (const batch of createEmbeddingBatches(documents)) {
-                const batchVectors = await embeddings.embedDocuments(batch)
+                const batchVectors = await callEmbeddingProvider(() => embeddings.embedDocuments(batch), lease)
                 if (batchVectors.length !== batch.length) {
                     throw new Error(
                         `Embedding model returned ${batchVectors.length} vectors for ${batch.length} documents`
@@ -427,6 +459,30 @@ function createValidatedFileEmbeddings(
             return vectors
         }
     }
+}
+
+async function callEmbeddingProvider<T>(operation: () => Promise<T>, lease?: FileAssetMutationLease): Promise<T> {
+    await lease?.assertActive()
+    let result: T
+    try {
+        result = await operation()
+    } catch (error) {
+        if (publicAppPlatformRuntimeError(error) !== null) throw error
+        throw new FileUnderstandingEmbeddingProviderError(error)
+    }
+    await lease?.assertActive()
+    return result
+}
+
+function throwVectorFailure(error: unknown): never {
+    if (
+        error instanceof FileUnderstandingVectorUnavailableError ||
+        error instanceof FileUnderstandingVectorIndexError ||
+        error instanceof FileAssetMutationUnavailableError ||
+        publicAppPlatformRuntimeError(error) !== null
+    )
+        throw error
+    throw new FileUnderstandingVectorIndexError(getErrorMessage(error))
 }
 
 function createEmbeddingBatches(documents: string[]) {

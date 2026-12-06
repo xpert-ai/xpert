@@ -1,0 +1,111 @@
+---
+title: 'Skill engineering configuration and extension'
+description: 'Runtime packages, fixed versions, GitHub/Gitea sources, Assistant template portability and plugin boundaries.'
+---
+
+Source, publication, Project adoption and user confirmation have separate records. Integrations should reuse these contracts instead of treating a Git commit, successful tool call or completed pipeline as the entire business outcome. See [Skill engineering](/en/guides/skill-engineering/overview) for the user workflow.
+
+## Runtime packages and provenance
+
+A managed skill source contains `repositoryId`, a fixed `commit`, and `skillPath` relative to the repository root. Commits currently use a 40-character lowercase SHA-1. Branches configure source discovery and reachability checks; they cannot replace an immutable version.
+
+The skill directory's `.skill-package.json` explicitly declares runtime files:
+
+```json
+{
+  "schemaVersion": 1,
+  "runtimeFiles": ["SKILL.md", "references/spec.md", "scripts/convert.py"],
+  "dependencies": []
+}
+```
+
+Paths are relative to the skill directory and must include `SKILL.md`. Only allowlisted files enter the package. Independent inputs and expected answers belong on the evaluator side. Regular and executable files are supported; symlinks, traversal paths and Git LFS pointers are not accepted as runtime files.
+
+Dependencies explicitly declare `repositoryId`, `commit`, `skillPath`, `mountPath` and `packageHash`. The platform resolves fixed commits and validates dependency hashes and mount conflicts. It does not infer or download dependencies from relative references in prose. Cycles and excessive dependency depth are rejected.
+
+The package records each file's path, digest, size and executable bit together with dependencies, producing a content digest. Merging can change a commit SHA, but publication still requires identical package contents. Current bounds are 10 MiB per file, 64 MiB per package, 1,000 allowlist entries and 32 direct dependencies. Source adapters apply additional bounded-read limits.
+
+## Current adoption and execution
+
+| Location or record                     | Contents                                                     | Does the Agent handle it directly?          |
+| -------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
+| Project workarea `skills/<skillId>/`   | Runtime files of the currently adopted version               | Yes, using the platform-discovered path     |
+| Platform snapshot store                | Historical package bytes, manifests and digests              | No                                          |
+| Project adoption record                | Skill, publication, provenance, digest and adoption revision | Platform managed                            |
+| Execution references and tool evidence | Version bound to an execution and actual skill reads         | Platform verified; feedback uses references |
+
+An update replaces the current package, removes obsolete paths and preserves the disabled state. Local file changes or revision conflicts cannot be silently overwritten. Replacement failure recovery uses the platform's saved previous package. The Agent does not receive an extra directory hierarchy for per-execution versions.
+
+An old execution cannot silently switch to a newly adopted package. Start a new execution and read again. Feedback and verification check execution owner, Project, skill, version and successful read evidence. Historical queries do not restore old workarea files to manufacture new usage.
+
+## Configure GitHub or Gitea
+
+Register sources through existing skill repository management, with credentials in repository configuration. Read access and candidate writes require different remote privileges. Capability declarations never replace actor authorization.
+
+| Setting             | GitHub                                       | Gitea                                                                                      |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `provider`          | `github`                                     | `gitea`                                                                                    |
+| `options.url`       | `https://github.com/organization/repository` | HTTP(S) repository URL reachable from the API process, including ports and server subpaths |
+| `options.branch`    | Configured read/publication branch           | Omit for the repository default branch                                                     |
+| `options.path`      | Optional scan directory                      | Optional scan directory                                                                    |
+| `credentials.token` | Token with required repository privileges    | Token with required repository and PR privileges                                           |
+
+`options.path` limits discovery. Governance `skillPath` remains relative to the repository root; do not prepend the scan prefix twice. Do not put credentials in URLs, templates, feedback or runtime packages.
+
+A local Gitea server can serve as the actual Git service. When the API and Gitea run on the same host, a repository URL can be `http://localhost:3330/team/skills`. Inside a container, localhost refers to that container; use a reachable address instead. The Gitea adapter derives same-origin API v1 endpoints from trusted configuration and does not follow redirects. Operators still control repository configuration permissions and network egress.
+
+Gitea candidates use a fixed baseline reference and a multi-file write. Retries reuse candidates only when the tree, parent commit and PR agree; existing candidates are not force-pushed. The `<candidate-branch>-base` reference is retained with the candidate and cleaned up according to repository retention policy. Merge validation checks target branch, merged state, evaluated head, landed commit and actual ancestry.
+
+The built-in providers currently support GitHub and Gitea. GitLab and other services need a source extension. GitHub Enterprise, SSH repository URLs and Git SHA-256 object databases are outside current built-in support. Verify the actual Gitea server version in the deployment environment.
+
+## Extend Git through the existing Skill Source Provider
+
+```mermaid
+flowchart TD
+  G[Skill governance and authorization] --> S[SkillGitSourceService]
+  S --> R[Scoped SkillRepository]
+  S --> V[SkillSourceVersionControlService]
+  V --> P[Existing SkillSourceProviderRegistry]
+  P --> E[Source provider optional versionControl]
+  E --> H[GitHub or Gitea client]
+```
+
+`ISkillSourceProvider.versionControl` is an optional `ISkillSourceVersionControl` extension with explicit `kind: 'git'`. It uses existing source registration, organization/tenant scope and plugin unloading. There is no second Git provider registry.
+
+| Capability                | Method                  | Responsibility                                                             |
+| ------------------------- | ----------------------- | -------------------------------------------------------------------------- |
+| `readRevision`            | `readRevision`          | Read verified regular files and executable bits at an exact commit         |
+| `writeCandidate`          | `prepareCandidate`      | Create or safely reuse a candidate branch/change request from a fixed base |
+| `changeRequests`          | `resolveMergedRevision` | Validate the merge corresponding to the evaluated head                     |
+| `publicationReachability` | `assertReachable`       | Verify the exact commit is reachable from the publication branch           |
+
+The host checks both declarations and implementations before remote writes. A scoped source lacking write capability must not be bypassed with a different built-in writer. Previously obtained readers also stop using an old implementation after plugin replacement or removal.
+
+Change requests use `provider`, `repositoryId` and `externalId`, with `displayId` and `url` for presentation. The platform does not infer providers from URLs or numbers. Legacy GitHub fields are converted at the persistence read boundary; new writes use the generic reference.
+
+The source layer owns remote protocols, authentication, object integrity and PR semantics. The skill layer owns allowlists, dependencies and package digests. Governance owns authorization, evaluation, review, publication and adoption. ZIP, ClawHub and read-only sources need no placeholder write methods; their discovery and installation interfaces remain available.
+
+## Assistant, plugin and platform interfaces
+
+Plugins use host-scoped `SkillEngineeringApi` and `SkillEngineeringManagementApi`. The former exposes catalog, feedback, triage, candidate, submission and delivery operations; the latter provides registration options, registration and suite freezing. Methods retain domain authorization, and tool input cannot replace bound tenant, organization, user or Assistant identity.
+
+Internal platform callers use the owning Command/Query Handlers. Plugins do not call the host through cross-package CQRS class identity. Writes from a pipeline-dispatched maintenance Assistant are additionally bound to the active work item, phase, round and operation ID. Cancelled, stale or wrong-phase work cannot continue writing.
+
+Portable template settings belong to optional `template` policy metadata on middleware provider registration, not the runtime `IAgentMiddlewareStrategy` interface:
+
+- A registered middleware with empty `options` can omit the policy; no explicit `emptyMiddlewareTemplatePolicy` declaration is needed.
+- For non-empty options, the provider validates reusable exports and import handling. The generic layer cannot copy every instance setting.
+- Connectors, local resource IDs, credentials and Project bindings do not acquire cross-instance validity by being exported. Dependency-based configurations are rebuilt from declared template dependencies.
+- Upgrades may retain validated compatible local bindings. Required nodes and tool switches must survive export/import.
+
+For example, reusable presentation settings may be exported, while a workspace connector ID must be rebound at the destination. Policies perform synchronous data conversion, not tool execution or credential resolution.
+
+## Evaluation, publication and recovery authority
+
+The independent evaluator's frozen suite is stored separately from the runtime package. The evaluation Action runs in an isolated, no-network compute profile. It receives package bytes and input, never expected answers; the platform compares returned results. Suites currently support `python3` or `node`, 1–50 uniquely keyed cases, and an entrypoint inside the package. Scripts read JSON from standard input, return a complete JSON value on standard output and exit with code 0. Nonzero exits or non-JSON output cannot complete evaluation. Each script has a 15-second limit and a combined stdout/stderr limit of 1 MiB. External business dependencies and model behavior require separate acceptance.
+
+Evolution owns candidate, evaluation, approval and publication facts. Pipelines coordinate delivery and reference those facts without creating a second approval authority. Publication checks the approved candidate, suite, evidence, package digest and landed Git source. Approval, publication, adoption and user confirmation each retain their own receipt.
+
+Retries with the same request reuse persisted results; revision conflicts require a fresh read. Technical retries and business rework are distinct. New improvement attempts follow permitted failure or rejection states; rework for a published issue requires the corresponding still-failing verification. Assigning an owner, saving a binding or receiving a start receipt does not perform later business actions.
+
+Implementation entry points are `packages/server-ai/src/skill-package/governance/`, `packages/server-ai/src/skill-repository/version-control/`, Project `commands/` and `queries/`, and `packages/plugins/skill-engineering/`. See [Acceptance and operations](/en/guides/skill-engineering/acceptance) for deployment checks.

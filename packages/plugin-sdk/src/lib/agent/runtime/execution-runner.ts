@@ -47,6 +47,8 @@ export interface AgentRunnerExitEvidence {
 
 /** Per-scope host capability. Methods recheck the persisted invocation and receipt before side effects. */
 export interface AgentExecutionRunner {
+  /** Provider option wire formats enforced before process/credential creation. Missing means unsupported. */
+  readonly providerConfigurationVersions?: Readonly<Record<string, readonly number[]>>
   /** Resolve the already persisted Invocation/Binding. Checkpoint before sending launch input. */
   start(invocationId: string, checkpoint: (receipt: AgentRunnerReceipt) => Promise<void>): Promise<AgentRunnerReceipt>
   /** Observe the existing process. Unknown is not permission to relaunch or proof of completion. */

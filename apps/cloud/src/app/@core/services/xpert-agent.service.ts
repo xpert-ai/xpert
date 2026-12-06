@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core'
 import { NGXLogger } from 'ngx-logger'
 import { BehaviorSubject, shareReplay, switchMap } from 'rxjs'
-import { normalizeMiddlewareOptions } from '@xpert-ai/contracts'
+import { normalizeMiddlewareOptions, type TAgentMiddlewareTool } from '@xpert-ai/contracts'
 import { API_XPERT_AGENT } from '../constants/app.constants'
 import { injectApiBaseUrl } from '../providers'
 import { IXpertAgent, JsonSchemaObjectType, TAgentMiddlewareDescriptor, TXpertAgentChatRequest } from '../types'
@@ -45,7 +45,7 @@ export class XpertAgentService extends XpertWorkspaceBaseCrudService<IXpertAgent
   getAgentMiddleware(provider: string, options: unknown, xpertId?: string) {
     return this.httpClient.post<{
       stateSchema?: JsonSchemaObjectType
-      tools: { name: string; description?: string; schema: JsonSchemaObjectType }[]
+      tools: TAgentMiddlewareTool[]
     }>(this.apiBaseUrl + `/middlewares/${provider}/tools`, {
       xpertId,
       options: normalizeMiddlewareOptions(options)

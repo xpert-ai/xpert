@@ -94,28 +94,30 @@ export async function assertPipelineModelWorkOpen(
         organizationId: instance.organizationId ?? IsNull(),
         projectId: instance.projectId
     }
-    const closed = () => {
+    const closed = (reason: string, messageKey = 'ProjectPipelineModelExecutionClosed') => {
         throw new ConflictException({
-            message: t('server-ai:Error.ProjectPipelineModelExecutionClosed'),
-            code: 'MODEL_BUDGET_EXECUTION_CLOSED'
+            message: t(`server-ai:Error.${messageKey}`),
+            code: 'MODEL_BUDGET_EXECUTION_CLOSED',
+            reason
         })
     }
-    if (instance.authority !== 'platform') closed()
+    if (instance.authority !== 'platform') closed('authority_changed')
     if (work.kind === 'managed') {
-        if (instance.currentRunId !== work.record.runId || instance.currentRoundId !== work.record.roundId) closed()
+        if (instance.currentRunId !== work.record.runId || instance.currentRoundId !== work.record.roundId)
+            closed('superseded', 'ProjectPipelineModelExecutionSuperseded')
         const operation = await manager.findOneOrFail(ProjectPipelineOperationEntity, {
             withDeleted: true,
             where: { ...scope, id: work.record.id }
         })
+        if (operation.cancelRequestedAt) closed('cancelled', 'ProjectPipelineModelExecutionCancelled')
         if (
             operation.deletedAt ||
-            operation.cancelRequestedAt ||
             !operation.dispatchStartedAt ||
             (work.activeOrigin
                 ? !['dispatching', 'pending', 'unknown', 'succeeded', 'accepted'].includes(operation.state)
                 : operation.terminalObservedAt || !['dispatching', 'pending', 'unknown'].includes(operation.state))
         )
-            closed()
+            closed('operation_closed')
         if (work.activeOrigin) {
             // Domain acceptance can finish the operation before its live continuation writes the final summary.
             // Cancellation or supersession never grants a new turn.
@@ -128,17 +130,17 @@ export async function assertPipelineModelWorkOpen(
                 organizationId: instance.organizationId ?? IsNull(),
                 threadId: execution.threadId
             })
-            if (
-                (inbox && (inbox.state !== 'processing' || inbox.phase !== 'started')) ||
-                execution.status !== XpertAgentExecutionStatusEnum.RUNNING ||
-                thread?.runControl?.executionId !== execution.id ||
-                thread.runControl.state !== 'running' ||
-                !run ||
-                !['active', 'waiting', 'completed'].includes(run.state) ||
-                !round ||
-                !['active', 'completed'].includes(round.state)
-            )
-                closed()
+            // Delivery can finish at a human-input checkpoint. Its durable claim identifies the
+            // execution; current execution/thread ownership, not delivery state, authorizes resume.
+            if (inbox && (inbox.phase !== 'started' || !['processing', 'processed'].includes(inbox.state)))
+                closed('continuation_not_started', 'ProjectPipelineModelContinuationInvalid')
+            if (execution.status !== XpertAgentExecutionStatusEnum.RUNNING)
+                closed('execution_not_running', 'ProjectPipelineModelExecutionControlChanged')
+            if (thread?.runControl?.executionId !== execution.id || thread.runControl.state !== 'running')
+                closed('thread_control_changed', 'ProjectPipelineModelExecutionControlChanged')
+            if (!run || !['active', 'waiting', 'completed'].includes(run.state)) closed('run_closed')
+            if (!round || !['active', 'completed'].includes(round.state))
+                closed('round_closed', 'ProjectPipelineModelExecutionSuperseded')
         }
         return
     }

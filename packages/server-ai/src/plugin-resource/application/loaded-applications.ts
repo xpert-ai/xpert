@@ -9,8 +9,7 @@ import { LoadedPluginRecord, normalizePluginName } from '@xpert-ai/server-core'
 import { resolvePluginApplicationConfigAssets } from './plugin-application-assets'
 
 /** Trusted App definition paired with the exact plugin template/version to install. */
-export type ResolvedApplication = {
-    plugin: LoadedPluginRecord
+export type ResolvedApplication = ({ source: 'native'; plugin: LoadedPluginRecord } | { source: 'agent-plugin' }) & {
     application: PluginTemplateApplicationSummary
     marketplace: PluginApplicationCatalogMetadata
     pluginVersion: string | null
@@ -61,6 +60,7 @@ export function loadedApplications(
                     workspace: { ...declaredConfig.workspace, sharing: 'private' as const }
                 }
                 applications.set(id, {
+                    source: 'native',
                     plugin,
                     application: {
                         id,

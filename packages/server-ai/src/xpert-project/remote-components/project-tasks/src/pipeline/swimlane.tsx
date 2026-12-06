@@ -4,7 +4,16 @@ import { type PipelineFocus } from '../bridge'
 import { pipelineStageIcons } from './stage-icons'
 import { isCurrentNode } from './selection'
 import { primaryNodeState } from './node-state-label'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useState, useRef, useMemo, type ReactNode } from 'react'
+import {
+    compactLaneParticipants,
+    laneParticipants,
+    ParticipantSummary,
+    nodeBusinessResult,
+    nodeParticipant,
+    participantBlocked
+} from './participants'
+import { participantTexts } from './participant-i18n'
 import { GitBranch, Layers, UserCheck, ExternalLink, Flag, Split, Merge, Info } from 'lucide-react'
 import { cn } from '@xpert-ai/shadcn-ui'
 import { Assignee } from '../assignee'
@@ -80,10 +89,14 @@ export function Swimlane({
     const visible = (node: PipelineNode) =>
         !onlyBlocked || (isCurrentNode(node) && node.projection.state.readiness === 'blocked')
     const marker = useId().replace(/:/g, '')
-    const displayGraph = {
-        ...graph,
-        edges: graph.edges.map((edge) => (edge.label || !edge.outcome ? edge : { ...edge, label: edge.outcome }))
-    }
+    const displayGraph = useMemo(
+        () => ({
+            ...graph,
+            edges: graph.edges.map((edge) => (edge.label || !edge.outcome ? edge : { ...edge, label: edge.outcome }))
+        }),
+        [graph]
+    )
+    const [scale, setScale] = useState(initialScroll?.pipelineScale ?? 1)
     const layout = pipelineLayout(displayGraph, lane)
     const nodeKinds = new Map(graph.nodes.map((node) => [node.projection.key, node.projection.kind]))
     return (
@@ -95,6 +108,7 @@ export function Swimlane({
             t={t}
             initialScroll={initialScroll}
             focusNode={focusNode}
+            onScale={setScale}
         >
             <div className="relative isolate" style={{ width: layout.width, height: layout.height }}>
                 <div className="sticky top-0 z-30 flex border-b bg-background" style={{ height: headerHeight }}>
@@ -203,48 +217,86 @@ export function Swimlane({
                                 tabIndex={0}
                                 aria-label={row.label}
                             >
-                                {!graph.nodes.some(
-                                    (node) =>
-                                        node.projection.laneKey === row.key &&
-                                        graph.tasks.tasks.some(
-                                            (task) => node.taskIds.includes(task.id) && task.assigneeXpertId
-                                        )
-                                ) && (
-                                    <button
-                                        className="rounded text-left text-sm font-semibold hover:underline focus-visible:outline-ring"
-                                        aria-pressed={selectedLane === row.key}
-                                        onClick={() => onLaneSelect(row.key)}
-                                    >
-                                        {row.label}
-                                    </button>
-                                )}
-                                {[
-                                    ...new Map(
-                                        graph.nodes
-                                            .filter((node) => node.projection.laneKey === row.key)
-                                            .flatMap((node) => node.taskIds)
-                                            .flatMap((id) =>
-                                                graph.tasks.tasks.filter(
-                                                    (task) => task.id === id && task.assigneeXpertId
+                                {laneParticipants(graph, row.key).some((item) => item.nodeKeys.length) ? (
+                                    <div className="space-y-3">
+                                        <button
+                                            className="text-left text-sm font-semibold hover:underline focus-visible:outline-ring"
+                                            aria-pressed={selectedLane === row.key}
+                                            onClick={() => onLaneSelect(row.key)}
+                                        >
+                                            {row.label}
+                                        </button>
+                                        {compactLaneParticipants(graph, row.key).map((item) => (
+                                            <div key={item.key} className="space-y-1">
+                                                {compactLaneParticipants(graph, row.key).length > 1 && (
+                                                    <p className="text-xs font-medium">
+                                                        {item.nodeKeys
+                                                            .map(
+                                                                (key) =>
+                                                                    graph.nodes.find(
+                                                                        (node) => node.projection.nodeKey === key
+                                                                    )?.projection.title ?? key
+                                                            )
+                                                            .join(' / ')}
+                                                    </p>
+                                                )}
+                                                <ParticipantSummary
+                                                    item={item}
+                                                    locale={locale}
+                                                    compact={scale < 0.75}
+                                                    showMetadata={false}
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <>
+                                        {!graph.nodes.some(
+                                            (node) =>
+                                                node.projection.laneKey === row.key &&
+                                                graph.tasks.tasks.some(
+                                                    (task) => node.taskIds.includes(task.id) && task.assigneeXpertId
                                                 )
-                                            )
-                                            .map((task) => [task.assigneeXpertId, task])
-                                    ).values()
-                                ].map((task) => (
-                                    <Assignee
-                                        key={task.id}
-                                        task={task}
-                                        attempts={[]}
-                                        t={texts(locale)}
-                                        locale={locale}
-                                        onError={onError}
-                                        className="my-2"
-                                        laneHeading={row.label}
-                                        laneSelected={selectedLane === row.key}
-                                        onLane={() => onLaneSelect(row.key)}
-                                        taskTitles={new Map(graph.tasks.tasks.map((item) => [item.id, item.title]))}
-                                    />
-                                ))}
+                                        ) && (
+                                            <button
+                                                className="rounded text-left text-sm font-semibold hover:underline focus-visible:outline-ring"
+                                                aria-pressed={selectedLane === row.key}
+                                                onClick={() => onLaneSelect(row.key)}
+                                            >
+                                                {row.label}
+                                            </button>
+                                        )}
+                                        {[
+                                            ...new Map(
+                                                graph.nodes
+                                                    .filter((node) => node.projection.laneKey === row.key)
+                                                    .flatMap((node) => node.taskIds)
+                                                    .flatMap((id) =>
+                                                        graph.tasks.tasks.filter(
+                                                            (task) => task.id === id && task.assigneeXpertId
+                                                        )
+                                                    )
+                                                    .map((task) => [task.assigneeXpertId, task])
+                                            ).values()
+                                        ].map((task) => (
+                                            <Assignee
+                                                key={task.id}
+                                                task={task}
+                                                attempts={[]}
+                                                t={texts(locale)}
+                                                locale={locale}
+                                                onError={onError}
+                                                className="my-2"
+                                                laneHeading={row.label}
+                                                laneSelected={selectedLane === row.key}
+                                                onLane={() => onLaneSelect(row.key)}
+                                                taskTitles={
+                                                    new Map(graph.tasks.tasks.map((item) => [item.id, item.title]))
+                                                }
+                                            />
+                                        ))}
+                                    </>
+                                )}
                             </div>
                             <ExecutionIndicators
                                 title={row.label}
@@ -348,11 +400,19 @@ export function Swimlane({
                     if (!position) return null
                     const projection = node.projection,
                         state = projection.state
+                    const nodeAttempts = pipelineExecutions(graph, [node])
                     const stageIcon = graph.definition.stages.find((stage) => stage.key === projection.stageKey)?.icon
                     const Icon =
                         projection.kind === 'work' && stageIcon ? pipelineStageIcons[stageIcon] : icons[projection.kind]
                     const logic = isControlNode(projection.kind)
-                    const label = primaryNodeState(state)
+                    const participant = nodeParticipant(graph, node)
+                    const businessResult = nodeBusinessResult(graph, node)
+                    const blockedParticipant = participant && participantBlocked(graph, participant, node)
+                    const pt = participantTexts(locale)
+                    const owner =
+                        participant?.participants.map((person) => person.name).join(' / ') ||
+                        (participant ? pt[participant.kind] : undefined)
+                    const label = blockedParticipant ? 'blocked' : primaryNodeState(state)
                     const activeLabel = label === 'ready' || label === 'queued' || label === 'running'
                     const followUp = approvalSteps?.get(node.id)
                     const followUpState = followUp?.find(
@@ -470,37 +530,63 @@ export function Swimlane({
                                 <span
                                     className="w-full truncate text-xs"
                                     title={
-                                        projection.kind === 'human_gate'
+                                        owner ??
+                                        (projection.kind === 'human_gate'
                                             ? graph.definition.lanes.find((row) => row.key === projection.laneKey)
                                                   ?.label
-                                            : graph.instance.title
+                                            : graph.instance.title)
                                     }
                                 >
-                                    {projection.kind === 'human_gate'
-                                        ? graph.definition.lanes.find((row) => row.key === projection.laneKey)?.label
-                                        : graph.instance.title}
+                                    {owner ??
+                                        (projection.kind === 'human_gate'
+                                            ? graph.definition.lanes.find((row) => row.key === projection.laneKey)
+                                                  ?.label
+                                            : graph.instance.title)}
                                 </span>
-                                <span className="w-full truncate text-xs text-muted-foreground">
-                                    {t[projection.kind]} ·{' '}
-                                    {followUp?.length ? t.approvalSteps + ' ' + followUp.length : t[state.runtime]}
-                                    {followUpState &&
-                                        ' · ' +
-                                            t[
-                                                followUpState.readiness === 'blocked'
-                                                    ? 'blocked'
-                                                    : followUpState.runtime
-                                            ]}
+                                <span
+                                    className={cn(
+                                        'w-full truncate text-xs',
+                                        businessResult?.status === 'negative'
+                                            ? 'text-destructive'
+                                            : blockedParticipant
+                                              ? 'text-warning'
+                                              : 'text-muted-foreground'
+                                    )}
+                                    title={`${t[projection.kind]} · ${t[state.runtime]}`}
+                                >
+                                    {businessResult ? (
+                                        `${pt.result} · ${businessResult.label}`
+                                    ) : blockedParticipant ? (
+                                        pt[participant.state]
+                                    ) : (
+                                        <>
+                                            {nodeAttempts.some((attempt) => attempt.delegations?.length)
+                                                ? 'Assistant'
+                                                : t[projection.kind]}{' '}
+                                            ·{' '}
+                                            {followUp?.length
+                                                ? t.approvalSteps + ' ' + followUp.length
+                                                : t[state.runtime]}
+                                            {followUpState &&
+                                                ' · ' +
+                                                    t[
+                                                        followUpState.readiness === 'blocked'
+                                                            ? 'blocked'
+                                                            : followUpState.runtime
+                                                    ]}
+                                        </>
+                                    )}
                                 </span>
                             </button>
                             <ExecutionIndicators
                                 title={projection.title}
                                 returnPosition={(attempt) => pipelineReturnPosition(graph, attempt.id, node.id)}
-                                attempts={pipelineExecutions(graph, [node])}
+                                attempts={nodeAttempts}
                                 t={texts(locale)}
                                 locale={locale}
                                 onError={onError}
                                 taskTitles={new Map(graph.tasks.tasks.map((task) => [task.id, task.title]))}
-                                className="absolute bottom-1 left-2.5 right-2.5 h-3 justify-end"
+                                className="absolute bottom-0.5 left-2.5 right-2.5 h-6 justify-end"
                             />
                         </div>
                     )

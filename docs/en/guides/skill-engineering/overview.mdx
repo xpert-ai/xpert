@@ -1,0 +1,117 @@
+---
+title: 'Skill engineering: usage, feedback and governed improvement'
+description: 'Enable skill feedback on Assistants and deliver improvements through independent evaluation, review and Project adoption.'
+---
+
+Skill engineering connects an observed problem to source changes, independent evaluation, review, publication and user verification. For example, a length conversion skill already converts millimeters to meters, and a user requests centimeter output. Feedback records the request; a maintainer or authorized maintenance Assistant updates the script and instructions. After evaluation and publication, the user adopts the version in their Project and runs it again.
+
+The feedback summary, expected result and actual behavior inform the change. They do not automatically replace a paragraph in `SKILL.md`. The candidate change request and published package determine which files change.
+
+## Three separate entry points
+
+| Entry                                                  | Audience                                                   | Capabilities                                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Skill usage and feedback** Assistant capability      | Business Assistant authors and users                       | Discover and read skills, execute scripts, share authorized feedback and track requests                     |
+| **Skill Engineering** app and lead Assistant           | Skill maintainers                                          | Inspect managed skills, triage feedback, prepare Git candidates and start or follow delivery                |
+| **Evolution, Project pipelines and My skill feedback** | Independent reviewers, Project members and feedback owners | Handle evaluation/review/publication, delivery coordination, and Project adoption/verification respectively |
+
+These features belong to the main repository. Enabling usage and feedback on a standard Assistant requires no application-specific code. A working model, sandbox, skills and Project permissions are still required. App initialization creates the maintenance entry; it does not generate business skills or grant review authority.
+
+## Enable a new or existing Assistant
+
+1. Use an account with Assistant authoring access. Select an editable workspace in the current organization and an authorized model supporting tool calls.
+2. Enable **Skill usage and feedback** in creation capability options or the existing Assistant's **Model & capabilities** settings. The platform composes Skills, SandboxShell, SandboxFile and SkillFeedback middleware with their instructions.
+3. Save and publish. Availability is rechecked during save/publication. Resolve the reported missing plugin tools, sandbox or model requirements first.
+4. Open an authorized business Project, confirm that it has adopted the managed skill's published version, and keep that skill enabled.
+5. Supply input, have the Assistant actually read `SKILL.md` and execute the required script, then inspect the output before reporting feedback.
+
+The **Skill-assisted work** template requires the same capability. An app that initializes Assistants can declare it in its template contribution:
+
+```ts
+capabilities: [{ key: 'skill-usage-feedback', required: true }]
+```
+
+This uses the platform's template initialization and capability composition flow. Apps that construct DSL outside that flow must integrate the existing composition APIs. Writing “supports skill evolution” in a prompt does not install tools. See [Assistant capabilities](/en/guides/assistant-capabilities) and [Configuration and extension](/en/guides/skill-engineering/configuration-and-extension).
+
+The capability currently requires a regular primary Agent; hidden primary Agents and structured-output primary Agents are unsupported. Disabling it removes its managed contributions. Studio edits to those contributions require conflict resolution first.
+
+## Prepare the first managed skill in an empty environment
+
+Maintenance and consumption require separate setup. Creating an empty Assistant alone does not establish the feedback loop.
+
+1. **Prepare source.** Store `SKILL.md`, runtime files and `.skill-package.json` in an authorized GitHub or Gitea repository. Record a full commit SHA and the skill path relative to the repository root. See [Configuration and extension](/en/guides/skill-engineering/configuration-and-extension) for the package format.
+2. **Initialize maintenance.** Initialize the Skill Engineering app and select the primary model. It creates or repairs a private workspace and publishes the maintenance Assistant. Configure repositories, skills and participants through their respective management flows.
+3. **Register the skill.** In a Skill Engineering Project, open registration in the Skill Engineering Workbench. Enter the name, description, repository, fixed commit and skill path, and select independent reviewers. The registering user becomes the maintainer. Reviewers must satisfy Project membership requirements and cannot include that user. Each engineering Project binds one managed skill.
+4. **Establish the first publication.** An independent evaluator freezes a suite; the maintainer submits evaluation; eligible users review and publish in Evolution. Registration creates an initial snapshot, not a publication. Initial source without a candidate PR must still be reachable from the configured publication branch. Later candidates with change requests require merge verification.
+5. **Adopt into a business Project for the first time.** Select a published version through `POST /api/skills/governance/:id/adopt`, providing `requestId`, `projectId`, `versionId` and `expectedRevision`. Initial adoption uses revision `0`; an update uses the Project's current adoption revision. Normal authentication and Project edit checks remain required. Ordinary marketplace installation does not substitute for a managed adoption receipt.
+
+The current **Adopt in this Project** action in My skill feedback selects updates after feedback processing; it is not a complete empty-environment installation wizard. Verify first-publication and adoption integration in the target app.
+
+## Use a skill and share feedback
+
+Example request:
+
+> Use the length conversion skill to convert 1234.5 millimeters to meters. Actually run its script and show the raw result.
+
+Check that the Assistant reads the correct skill, uses the current input and reports actual script output. A successful read proves only that the skill was read. Script output, explanatory text and business correctness need separate checks.
+
+Open **My skill feedback → Submit skill feedback**, or explicitly authorize the Assistant to submit a minimal summary. Feedback contains a summary, expected result, actual behavior, and the user's real execution/version references. It requires:
+
+- Permission to use the business Project, which already has the managed version adopted.
+- Evidence that this user actually read the skill successfully through `read_skill_file`. Chat text cannot supply invented execution IDs.
+- Sharing limited to summary and execution reference. This does not expose the entire private conversation or original business attachments to maintainers.
+
+The business Assistant keeps its own Project type. A list-counting Assistant can continue in its list Project while feedback links to the skill's engineering Project. Adoption and verification stay in the original business Project. The types do not conflict, and feedback submission grants no engineering edit access.
+
+## How maintainers deliver an improvement
+
+```mermaid
+flowchart LR
+  A[Actual usage and feedback] --> B[Triage]
+  B --> C[Runtime edits and Git candidate]
+  C --> D[Independent evaluation]
+  D --> E[Human review]
+  E --> F[Merge and publish]
+  F --> G[Explicit Project adoption]
+  G --> H[New execution and user confirmation]
+```
+
+Triage distinguishes skill defects, capability gaps, data, permissions, environment and insufficient evidence. Requests that warrant skill changes proceed to candidate preparation. An authorized maintenance Assistant can triage and author a candidate. The author tool creates a dedicated branch/change request and records addressed feedback. The Assistant cannot replace the independent evaluator's hidden answers, approve, merge, publish or adopt on the user's behalf.
+
+A qualified independent evaluator freezes the evaluation suite. The built-in evaluator currently runs Python or Node scripts and compares JSON inputs/results. This does not automatically prove compatibility with every model, arbitrary natural-language task or external dependency.
+
+Reviewers inspect the candidate, evaluation and provenance. A person with Git permission merges the change, and an eligible publisher publishes it. The platform verifies that the merged runtime package matches the evaluated package. If approval was recorded but publication failed, check the latest state, current account and unmet conditions before continuing publication. Repeating approval is not the recovery procedure.
+
+## Pipelines and four responsibilities
+
+Skill Engineering provides two templates: **Publish and verify in a selected Project** observes facts produced by domain actions; **Assistant collaborative delivery** dispatches triage, candidate preparation and independent evaluation. Historical instances retain their original template and topology.
+
+Saving a binding does not start a run. Assistant delivery can establish a preparation round without a PR or Evolution `changeId`. A start or effective triage receipt should identify the instance shown in Project tasks → Pipeline. When an instance is missing, inspect binding and start receipts; a PR should not be required merely to see the initial run.
+
+| Lane                                     | Executor type  | What to check                                                                                     |
+| ---------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------- |
+| Maintenance Assistant                    | Assistant      | Selected Assistant, availability, Project access and execution binding                            |
+| Independent evaluation service           | System service | Evaluation Action and runtime availability                                                        |
+| Independent review and publication owner | Human          | Separate review/publication responsibilities, eligible candidates or explicitly assigned accounts |
+| Feedback user: adoption and verification | Human          | User resolved from the feedback subject and that user's Project permissions                       |
+
+Lanes show executor type, identity, configuration source and state. **Not configured**, **Configuration unavailable**, **Awaiting subject** and **Cannot confirm** are distinct. Requirements also distinguish those needed before start from those needed before a later node. A missing later participant does not mean the current stage has failed.
+
+Project managers can configure owners within the allowed scope. If there are no eligible accounts, update the participant list and Project permissions first. Assignment grants no authority, performs no approval/publication, and cannot rewrite completed responsibilities. Historical rounds are for traceability.
+
+## Adoption and confirmation after publication
+
+Publication makes a version available. Each feedback owner can defer or explicitly adopt in their Project; one user's adoption must not decide for others. The workarea holds the currently adopted version, while the platform manages historical packages and execution references.
+
+After adoption, start a new execution, read the skill again and run the original problem input. Select that execution in **My skill feedback** and confirm resolution or continued failure. Confirmation binds the actually used published version. An old execution, another user's execution or a publication receipt cannot substitute for verification. Still-failing requests retain evidence and can enter a permitted rework attempt.
+
+| Symptom                                         | Next check                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Chat works but feedback is absent               | Published capability, plugin/middleware availability and selected Project                            |
+| The skill runs but usage history is empty       | Managed adoption, the current user's actual `read_skill_file` call, and matching Project/execution   |
+| No pipeline instance in the engineering Project | Binding, maintenance Assistant and start/triage receipt; configuration alone does not start delivery |
+| Status is `preparing`                           | Only queued/preparing; inspect evaluation before treating it as passed                               |
+| Published update does not change results        | Project adoption and the actual files read by a new execution                                        |
+| Numbers are correct but explanations conflict   | Record explanation quality separately instead of passing the whole result                            |
+
+See [Acceptance and operations](/en/guides/skill-engineering/acceptance) for deployment verification.

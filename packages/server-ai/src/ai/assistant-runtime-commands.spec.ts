@@ -48,7 +48,8 @@ function createController(
         {
             getModels: jest.fn(),
             setPreference: jest.fn()
-        } as unknown as ConstructorParameters<typeof AssistantsController>[2]
+        } as unknown as ConstructorParameters<typeof AssistantsController>[2],
+        { execute: jest.fn() } as never
     )
 }
 

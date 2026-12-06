@@ -1,4 +1,8 @@
 import type {
+  ProjectPipelineResponsibilities,
+  ProjectPipelineParticipantUpdate,
+  ProjectPipelineDefinition,
+  ProjectPipelineBinding,
   ApprovalProjectRole,
   ApprovalRule,
   ProjectPipelineEvidenceRef,
@@ -14,7 +18,8 @@ import type {
   ProjectPipelineResourceClaim,
   ProjectPipelineResourceReservation,
   ProjectPipelineRuntimeInput,
-  XpertProjectViewSelection
+  XpertProjectViewSelection,
+  ConversationResourceCard
 } from '@xpert-ai/contracts'
 import type { ProjectPipelineContext } from './capability'
 import type { AgentInvocationResult } from '../agent/runtime/types'
@@ -29,7 +34,19 @@ export interface ProjectPipelineSubjectResolver {
       version: string
     }
   >
-  resolve(context: ProjectPipelineContext, objectKey: string): Promise<ProjectPipelineSubjectVersion>
+  /** Read subject-scoped configured identities and outcomes; never infer people from role names. */
+  responsibilities?(
+    context: ProjectPipelineContext,
+    input: ProjectPipelineResponsibilityContext
+  ): Promise<ProjectPipelineResponsibilities>
+  /** Persist an authorized, revision-checked assignment with an idempotent receipt. This never approves or starts work. */
+  configureParticipant?(
+    context: ProjectPipelineContext,
+    input: ProjectPipelineResponsibilityContext,
+    change: ProjectPipelineParticipantUpdate
+  ): Promise<void>
+  /** Interpret the caller's business input and resolve the stable subject identity. */
+  resolve(context: ProjectPipelineContext, input: ProjectPipelineJsonValue): Promise<ProjectPipelineSubjectVersion>
   checkCurrent(context: ProjectPipelineContext, version: ProjectPipelineSubjectVersion): Promise<boolean>
   /** Read-only business entry for a saved subject. Reauthorize its Project and actor; never return a URL. */
   resolveEntry?(
@@ -38,6 +55,18 @@ export interface ProjectPipelineSubjectResolver {
     hostXpertId?: string,
     nodeTarget?: { executorXpertId?: string }
   ): Promise<XpertProjectViewSelection & { xpertId: string }>
+}
+
+/** Saved round scope supplied by the host, not by the configuring client. */
+export interface ProjectPipelineResponsibilityContext {
+  instanceId: string
+  roundId: string
+  subjects: ProjectPipelineSubjectVersion[]
+  definition: ProjectPipelineDefinition
+  binding: ProjectPipelineBinding | null
+  historical: boolean
+  closed: boolean
+  canManage: boolean
 }
 
 /**
@@ -57,6 +86,8 @@ export interface ProjectPipelineOperationContext extends ProjectPipelineContext 
   work: ProjectPipelineWorkContext
   idempotencyKey: string
   inputs: { [port: string]: ProjectPipelineOperationInput }
+  /** Persisted launch input; separate from trusted actor scope and binding parameters. */
+  context: ProjectPipelineJsonValue
   parameters: { [key: string]: ProjectPipelineJsonValue }
   subjects: ProjectPipelineSubjectVersion[]
   /** Host-populated durable occupancy. Never an OS sandbox or a bearer permission. */
@@ -93,9 +124,14 @@ export interface ProjectPipelineAssistantContext extends ProjectPipelineOperatio
 export interface ProjectPipelineAssistantOperation {
   /** Bounded domain prompt/context only; no actor, Project, model or executor overrides. */
   prepare(context: ProjectPipelineAssistantContext): Promise<ProjectPipelineAssistantInput>
-  /** Called after native execution and delegated result delivery settle. Return null only when the
-   * assigned assistant definitively ended without the required outputs. Throw on an uncertain read. */
+  /** Read accepted domain outputs without starting or replaying work. Must be idempotent.
+   * Null means required acceptance is absent; uncertain reads must throw. */
   collect(context: ProjectPipelineAssistantContext): Promise<Record<string, ProjectPipelineEvidenceRef> | null>
+  /** Presentation of collected evidence; failure must not invalidate accepted work. */
+  resourceCards?(
+    context: ProjectPipelineAssistantContext,
+    outputs: Record<string, ProjectPipelineEvidenceRef>
+  ): Promise<ConversationResourceCard[]>
   /** Reconcile completed domain evidence for authorized recovery, without new execution or business approvals. */
   reconcile?(context: ProjectPipelineAssistantContext): Promise<Record<string, ProjectPipelineEvidenceRef> | null>
 }

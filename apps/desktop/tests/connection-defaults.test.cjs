@@ -60,6 +60,62 @@ test('invalid overrides fail the build instead of falling back to the official d
   )
 })
 
+test('ChatKit document paths retain trailing slashes across defaults, saves and reloads', () => {
+  for (const frameUrl of [
+    'http://127.0.0.1:5173/chatkit/',
+    'http://[::1]:5173/chatkit/',
+    'https://chat.customer.example/embed/v2/',
+    'https://chat.customer.example/frame.html'
+  ]) {
+    const defaults = connectionDefaults({ XPERT_DESKTOP_CHATKIT_URL: frameUrl })
+    assert.equal(defaults.frameUrl, frameUrl)
+    let saved = null
+    const storage = {
+      read: () => saved,
+      write: (value) => {
+        saved = structuredClone(value)
+      }
+    }
+    const service = new DesktopService({ storage, defaultConfig: defaults })
+    assert.equal(service.config.frameUrl, frameUrl)
+    service.configure({
+      ...service.config,
+      apiUrl: defaults.apiUrl + '/',
+      webUrl: defaults.webUrl + '/',
+      frameUrl
+    })
+    assert.equal(saved.config.apiUrl, defaults.apiUrl)
+    assert.equal(saved.config.webUrl, defaults.webUrl)
+    assert.equal(saved.config.frameUrl, frameUrl)
+    assert.equal(new DesktopService({ storage }).config.frameUrl, frameUrl)
+  }
+})
+
+test('ChatKit document URLs retain connection security validation', () => {
+  let writes = 0
+  const service = new DesktopService({
+    storage: {
+      read: () => null,
+      write: () => {
+        writes++
+      }
+    }
+  })
+  const initialConfig = service.config
+  for (const frameUrl of [
+    'http://remote.example/chatkit/',
+    'file:///tmp/chatkit/',
+    'https://user:password@example.com/chatkit/',
+    'https://example.com/chatkit/?token=secret',
+    'https://example.com/chatkit/#fragment'
+  ]) {
+    assert.throws(() => connectionDefaults({ XPERT_DESKTOP_CHATKIT_URL: frameUrl }))
+    assert.throws(() => service.configure({ ...service.config, frameUrl }))
+    assert.equal(service.config, initialConfig)
+  }
+  assert.equal(writes, 0)
+})
+
 test('unset workflow variables retain file or official defaults and derive ChatKit from Web', (t) => {
   assert.deepEqual(
     connectionDefaults({ XPERT_DESKTOP_API_URL: '', XPERT_DESKTOP_WEB_URL: '', XPERT_DESKTOP_CHATKIT_URL: '' }),

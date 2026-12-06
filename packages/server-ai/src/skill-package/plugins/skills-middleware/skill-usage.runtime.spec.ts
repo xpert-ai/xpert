@@ -8,7 +8,7 @@ jest.mock('../../../sandbox', () => ({
     SandboxAcquireBackendCommand: class {},
     SandboxCopyTreeCommand: class {}
 }))
-jest.mock('../../../agent-plugin/runtime-resource-skill-file', () => ({
+jest.mock('../../../agent-plugin/runtime/runtime-resource-skill-file', () => ({
     readRuntimeResourceSkillFile: jest.fn().mockResolvedValue('instructions')
 }))
 jest.mock('../../../shared', () => ({
@@ -25,8 +25,11 @@ import { appendMessageContent, ChatMessageEventTypeEnum, type IChatMessage } fro
 import type { ChatSkillUsage, TMessageContentComponent, TMessageContent } from '@xpert-ai/chatkit-types'
 import { SkillsMiddleware } from './index'
 import { readSkillUsageArtifact } from './skill-usage'
-import { RUNTIME_RESOURCE_SKILLS, RuntimeResourceSkillSource } from '../../../agent-plugin/runtime-resource-context'
-import { readRuntimeResourceSkillFile } from '../../../agent-plugin/runtime-resource-skill-file'
+import {
+    RUNTIME_RESOURCE_SKILLS,
+    RuntimeResourceSkillSource
+} from '../../../agent-plugin/runtime/runtime-resource-context'
+import { readRuntimeResourceSkillFile } from '../../../agent-plugin/runtime/runtime-resource-skill-file'
 import { createMapStreamEvents } from '../../../xpert-agent/agent'
 import { extractChatMessageTaskSummary } from '../../../chat-message/task-summary'
 import { ChatMessageUpsertHandler } from '../../../chat-message/commands/handlers/upsert.handler'

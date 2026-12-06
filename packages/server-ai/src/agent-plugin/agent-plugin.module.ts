@@ -18,13 +18,13 @@ import { DefaultAgentPluginsStore } from './defaults/default-agent-plugins.store
 import { DefaultAgentPluginsImporter } from './defaults/default-agent-plugins.importer'
 import { Global, Module } from '@nestjs/common'
 import { TypeOrmModule } from '@nestjs/typeorm'
-import { AgentPluginPackage, AgentResourceBinding } from './agent-plugin.entity'
-import { AgentPluginService } from './agent-plugin.service'
-import { RuntimeResourceService } from './runtime-resource.service'
-import { AgentPluginController } from './agent-plugin.controller'
+import { AgentPluginPackage, AgentResourceBinding } from './persistence/agent-plugin.entity'
+import { AgentPluginService } from './packages/agent-plugin.service'
+import { RuntimeResourceService } from './runtime/runtime-resource.service'
+import { AgentPluginController } from './packages/agent-plugin.controller'
 import { ConnectorModule } from '../connector/connector.module'
-import { AgentPluginConnectorService } from './agent-plugin-connector.service'
-import { AgentPluginInstallationsService } from './agent-plugin-installations.service'
+import { AgentPluginConnectorService } from './connectors/agent-plugin-connector.service'
+import { AgentPluginInstallationsService } from './installations/agent-plugin-installations.service'
 import { PluginResourceModule } from '../plugin-resource/plugin-resource.module'
 import {
     AgentPluginTemplateService,
@@ -32,18 +32,38 @@ import {
     ResolveAgentPluginTemplateDependencyHandler,
     AssertAgentPluginTemplateDependencyHandler
 } from './templates/agent-plugin-template.handler'
-import { ResolvePluginConnectorsHandler } from './queries/resolve-plugin-connectors.handler'
+import { QueryHandlers as ConnectorQueryHandlers } from './connectors/queries/handlers'
+import { QueryHandlers as ProjectAppQueryHandlers } from './projects/queries/handlers'
+import { CommandHandlers as ProjectAppCommandHandlers } from './projects/commands/handlers'
+import { AgentProjectRuntime } from './projects/project-runtime.service'
+import { AgentProjectSubject } from './projects/project-subject'
+import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
+import { ArtifactsModule } from '../artifacts/artifacts.module'
+import { AgentProjectEvidence } from './projects/project-evidence.service'
+import { agentProjectStageAdapters } from './projects/project-stage.adapters'
+import { ListAgentPluginApplicationsHandler } from './applications/queries/handlers/list-applications.handler'
+import { AgentProjectPipelineContribution } from './projects/project-pipeline.contribution'
 
 @Global()
 @Module({
     imports: [
         CqrsModule,
         TypeOrmModule.forFeature([AgentPluginPackage, AgentResourceBinding]),
+        XpertProjectAccessModule,
+        ArtifactsModule,
         ConnectorModule,
         PluginResourceModule
     ],
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
+        ListAgentPluginApplicationsHandler,
+        ...ProjectAppQueryHandlers,
+        ...ProjectAppCommandHandlers,
+        AgentProjectRuntime,
+        AgentProjectSubject,
+        AgentProjectEvidence,
+        AgentProjectPipelineContribution,
+        ...agentProjectStageAdapters,
         RuntimeResourceCatalogCache,
         RuntimeCatalogSubscriber,
         RuntimeResourceCommandsService,
@@ -65,7 +85,7 @@ import { ResolvePluginConnectorsHandler } from './queries/resolve-plugin-connect
         DefaultAgentPluginsImporter,
         RuntimeResourceService,
         AgentPluginConnectorService,
-        ResolvePluginConnectorsHandler,
+        ...ConnectorQueryHandlers,
         AgentPluginInstallationsService,
         { provide: 'XpertAgentPluginService', useExisting: AgentPluginService },
         { provide: 'XpertRuntimeResourceService', useExisting: RuntimeResourceService }

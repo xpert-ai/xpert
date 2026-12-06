@@ -152,7 +152,12 @@ describe('ClientToolMiddleware', () => {
             name: 'client_tool',
             args: { text: 'hello' }
         })
-        Object.assign(request.runtime, { callbacks: [callbacks] })
+        const icon = { type: 'svg', value: '<svg viewBox="0 0 24 24" />' }
+        getFirstTool(middleware).metadata = { toolName: { zh_Hans: '向用户提问' }, middlewareIcon: icon }
+        Object.assign(request.runtime, {
+            callbacks: [callbacks],
+            metadata: { executionId: 'execution-1', toolName: 'Inherited parent title' }
+        })
         const handler: ToolCallHandler = async () => {
             throw new Error('Must remain a client tool')
         }
@@ -176,6 +181,16 @@ describe('ClientToolMiddleware', () => {
         })
         await getWrapToolCall(middleware)(request, handler)
         expect(start).toHaveBeenCalledTimes(1)
+        const [, input, callId, , , metadata, runName] = start.mock.calls[0]
+        expect(runName).toBe('client_tool')
+        expect(callId).toBe('client-call-1')
+        expect(JSON.parse(input)).toEqual({ text: 'hello' })
+        expect(metadata).toMatchObject({
+            executionId: 'execution-1',
+            tool_call_id: 'client-call-1',
+            toolName: { zh_Hans: '向用户提问' },
+            middlewareIcon: icon
+        })
         expect(end).toHaveBeenCalledTimes(1)
         expect(error).not.toHaveBeenCalled()
     })

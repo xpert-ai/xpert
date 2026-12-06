@@ -15,6 +15,7 @@ import { ProjectPipelineEventEntity } from '../persistence/pipeline.entity'
 import { pipelineModelBudgetDenials, readPipelineModelBudgetDenial } from './pipeline-model-budget-denial'
 import { registerBudgetDenialOrderingTests } from './pipeline-model-budget-denial.postgres.test-fixture'
 import { registerBudgetAdmissionRetryTests } from './pipeline-model-budget-retry.postgres.test-fixture'
+import { registerModelInputResumeTests } from './pipeline-model-input-resume.postgres.test-fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { AgentInvocationEntity, AgentRuntimeBindingEntity } from '../../../agent-invocation/invocation.entity'
 import { AgentRuntimeInbox } from '../../../handoff/runtime-messaging/runtime-message.entity'
@@ -141,7 +142,8 @@ integration('native model budget across durable instances', () => {
             '20261019-project-pipeline-runtime-intent.sql',
             '20261019-project-pipeline-provider-actions.sql',
             '20261019-project-pipeline-model-budget.sql',
-            '20261019-project-pipeline-native-grant.sql'
+            '20261019-project-pipeline-native-grant.sql',
+            '20261205000000-project-pipeline-context.sql'
         ]) {
             const migration = readFileSync(join(__dirname, '../migrations', file), 'utf8')
             await db.query(migration)
@@ -213,6 +215,7 @@ integration('native model budget across durable instances', () => {
             { resolverRef: 'neutral.subject@1', objectKey: 'document-1', version: '1', digest: 'a'.repeat(64) }
         ]
         input = {
+            context: {},
             work: { instanceId, runId, roundId, nodeInstanceId, generation: 1, inputDigest: 'a'.repeat(64) },
             attempt: 1,
             kind: 'operation',
@@ -307,6 +310,7 @@ integration('native model budget across durable instances', () => {
     const reserve = () => db.transaction((manager) => store.reserve(manager, context, input))
     registerBudgetDenialOrderingTests(() => ({ db, context, native }))
     registerBudgetAdmissionRetryTests(() => ({ db, context, native }))
+    registerModelInputResumeTests(() => ({ db, native, continuation }))
     async function native(maxCalls = 2, maxTokens = 100, reservationTokens = 50) {
         const operation = await reserve(),
             childId = randomUUID()

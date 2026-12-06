@@ -29,7 +29,7 @@ import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { TemplateReadinessService, AssertAssistantTemplateDependenciesHandler } from './template-readiness.service'
 import { AssertAssistantTemplateDependenciesCommand } from './template-readiness.command'
 import { AssertAgentPluginTemplateDependencyCommand } from '../../agent-plugin/templates/agent-plugin-template.command'
-import { AgentPluginStorageException } from '../../agent-plugin/agent-plugin-storage-error'
+import { AgentPluginStorageException } from '../../agent-plugin/packages/agent-plugin-storage-error'
 import { InstallationSourceChangedError } from './template-installation-source'
 import { AssertProjectAssistantAccessCommand } from '../../xpert-project/commands/assert-project-assistant-access.command'
 import { ResolveAssistantFileAccessCommand } from '../../xpert/assistant-files/commands/index'
@@ -81,7 +81,11 @@ describe('scoped template dependency preparation', () => {
                 { provide: QueryBus, useValue: { execute: jest.fn() } },
                 ...[AgentMiddlewareRegistry, SandboxProviderRegistry, ToolsetRegistry].map((provide) => ({
                     provide,
-                    useValue: { get: (key: string) => ({ key }), getSource: () => ({ kind: 'builtin' }) }
+                    useValue: {
+                        get: (key: string) => ({ key }),
+                        getSource: () => ({ kind: 'builtin' }),
+                        findDefinition: jest.fn()
+                    }
                 })),
                 { provide: LOADED_PLUGINS, useValue: loaded },
                 { provide: PluginResourceInstallerService, useValue: installer },
@@ -101,6 +105,46 @@ describe('scoped template dependency preparation', () => {
         jest.spyOn(RequestContext, 'getScope').mockReturnValue(undefined)
     })
     afterEach(() => jest.restoreAllMocks())
+
+    it('checks shared template policies before installation and computes a baseline only with supported providers', async () => {
+        const { service, module } = await harness()
+        try {
+            const registry = module.get(AgentMiddlewareRegistry)
+            const draft = {
+                team: { type: 'agent', agent: { key: 'primary' } },
+                nodes: [
+                    { key: 'primary', type: 'agent', entity: { key: 'primary' } },
+                    {
+                        key: 'tools',
+                        type: 'workflow',
+                        entity: { key: 'tools', type: 'middleware', provider: 'ExternalTools', options: {} }
+                    }
+                ],
+                connections: [{ from: 'primary', to: 'tools', type: 'workflow' }]
+            }
+            const template: TXpertTemplate = { ...base, source: 'shared', export_data: JSON.stringify(draft) }
+            const missing = await service.inspect(template, 'workspace')
+            expect(missing.readiness.canInstall).toBe(false)
+            expect(missing.readiness.checks).toContainEqual(
+                expect.objectContaining({ key: 'template-middleware', status: 'unsupported' })
+            )
+            await expect(service.prepare(template, 'workspace')).rejects.toBeInstanceOf(BadRequestException)
+            jest.spyOn(registry, 'findDefinition').mockReturnValue({
+                provider: 'ExternalTools'
+            })
+            const ready = await service.prepare(template, 'workspace')
+            expect(ready.readiness.canInstall).toBe(true)
+            expect(ready.baseline).toEqual(
+                expect.objectContaining({ runtime: expect.stringMatching(/^[a-f0-9]{64}$/) })
+            )
+            draft.nodes[1].entity.options = { token: 'PRIVATE_TOKEN' }
+            const invalid = await service.inspect({ ...template, export_data: JSON.stringify(draft) }, 'workspace')
+            expect(invalid.readiness.canInstall).toBe(false)
+            expect(JSON.stringify(invalid.readiness.checks)).not.toContain('PRIVATE_TOKEN')
+        } finally {
+            await module.close()
+        }
+    })
 
     it('preserves an installed toolset among same-provider accounts without relaxing new installation checks', async () => {
         const { service, module } = await harness()

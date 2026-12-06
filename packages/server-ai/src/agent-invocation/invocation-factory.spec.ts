@@ -25,7 +25,7 @@ import {
 import { Repository } from 'typeorm'
 import { AgentInvocationFactoryService } from './invocation-factory.service'
 import { AgentInvocationEntity, AgentRuntimeBindingEntity } from './invocation.entity'
-import { AgentInvocationRuntime } from './invocation-runtime'
+import { AgentInvocationRuntime, invocationError } from './invocation-runtime'
 import { MemoryInvocationStore } from './invocation-test-store'
 import { AgentInvocationsController } from './invocations.controller'
 import { AgentRuntimeBindingsController } from './runtime-bindings.controller'
@@ -145,7 +145,7 @@ describe('Runtime background target admission', () => {
         const target = await f.factory.resolveBackgroundTarget(scope, bindingId)
         expect(target).toEqual(f.binding.target)
         expect(target).not.toBe(f.binding.target)
-        expect(f.managed.assertEnabled).toHaveBeenCalledWith(scope, f.binding)
+        expect(f.managed.assertEnabled).toHaveBeenCalledWith(scope, f.binding, undefined)
         expect(f.provider.start).not.toHaveBeenCalled()
     })
     it('rejects disabled bindings and unauthorized workspaces', async () => {
@@ -175,6 +175,34 @@ describe('Runtime background target admission', () => {
 })
 
 describe('Agent invocation factory and controller boundaries', () => {
+    it('keeps observation and cancellation authorized after launch deployment drift without admitting new work', async () => {
+        const f = fixture()
+        jest.replaceProperty(f.provider, 'capabilities', { ...f.provider.capabilities, cancellation: true })
+        jest.mocked(f.provider.start).mockResolvedValue({
+            status: 'running',
+            handle: { sessionId: 'session', runId: 'run' }
+        })
+        jest.mocked(f.provider.inspect).mockResolvedValue({
+            status: 'running',
+            handle: { sessionId: 'session', runId: 'run' }
+        })
+        f.provider.cancel = jest.fn(async () => ({ status: 'cancelling' as const }))
+        const target = await f.api.resolve(bindingId)
+        const started = await f.api.start({ target, callId: 'original', input: { prompt: 'task' } })
+        f.managed.assertEnabled.mockImplementation(async (_scope, _binding, control) => {
+            if (!control) throw invocationError('ProviderUnavailable')
+        })
+        await expect(f.api.inspect(started.id)).resolves.toMatchObject({ id: started.id, status: 'running' })
+        await expect(f.api.cancel(started.id)).resolves.toMatchObject({ id: started.id, status: 'cancelling' })
+        expect(f.provider.cancel).toHaveBeenCalledTimes(1)
+        await expect(f.api.resolve(bindingId)).rejects.toMatchObject({ code: 'ProviderUnavailable' })
+        await expect(f.api.start({ target, callId: 'new', input: { prompt: 'task' } })).rejects.toThrow()
+        expect(f.provider.start).toHaveBeenCalledTimes(1)
+        f.binding.enabled = false
+        await expect(f.api.inspect(started.id)).rejects.toThrow()
+        await expect(f.api.cancel(started.id)).rejects.toThrow()
+        expect(f.provider.cancel).toHaveBeenCalledTimes(1)
+    })
     it('binds the runner to the persisted call identity after its admitting execution resumes', async () => {
         const f = fixture()
         jest.spyOn(f.runtime, 'resolveIdentityScope').mockImplementation(async (scope) => ({
@@ -229,6 +257,43 @@ describe('Agent invocation factory and controller boundaries', () => {
         expect(describe).toHaveBeenCalledWith(f.binding.target)
         expect(f.managed.resolve).toHaveBeenCalledWith(scope, { provider: 'remote', reference: 'profile' })
         expect(f.projects.assertEdit).toHaveBeenCalled()
+        expect(f.provider.start).not.toHaveBeenCalled()
+    })
+
+    it('lists current runtimes when a retained binding references an unavailable deployment', async () => {
+        const f = fixture()
+        const scope: AgentInvocationScope = {
+            tenantId: 'tenant',
+            organizationId: 'org',
+            userId: 'user',
+            workspaceId: 'workspace',
+            projectId: 'project',
+            conversationId: 'conversation',
+            callerXpertId: 'assistant',
+            parentExecutionId: 'parent',
+            callerAgentKey: 'leader'
+        }
+        const retiredId = '00000000-0000-4000-8000-000000000011'
+        const retired = { ...f.binding, target: { ...f.binding.target, bindingId: retiredId, revision: 'retired' } }
+        f.managed.list.mockResolvedValue([])
+        f.repository.find.mockResolvedValue([
+            { ...retired, id: retiredId, title: 'Retired runtime' },
+            { ...f.binding, id: bindingId, title: 'Remote runtime' }
+        ])
+        f.repository.findOneBy.mockImplementation(async ({ id } = { id: bindingId }) =>
+            id === retiredId ? retired : f.binding
+        )
+        f.managed.assertEnabled.mockImplementation(async (_scope, binding) => {
+            if (binding.target.revision === 'retired') throw invocationError('ProviderUnavailable')
+        })
+        await expect(f.factory.listProjectBindings(scope)).resolves.toEqual([
+            { bindingId, title: 'Remote runtime', provider: 'remote', revision: '1' }
+        ])
+        await expect(f.factory.createCapturedApi(scope).resolve(retiredId)).rejects.toMatchObject({
+            code: 'ProviderUnavailable'
+        })
+        f.managed.assertEnabled.mockRejectedValue(new Error('unexpected authorization failure'))
+        await expect(f.factory.listProjectBindings(scope)).rejects.toThrow('unexpected authorization failure')
         expect(f.provider.start).not.toHaveBeenCalled()
     })
 
@@ -513,7 +578,11 @@ describe('Agent invocation factory and controller boundaries', () => {
                 expect.objectContaining({ userId, conversationId: `conversation-${userId}`, workspaceId: 'workspace' })
             )
             expect(await api.resolveManaged(selection)).toEqual(f.binding.target)
-            expect(f.managed.assertEnabled).toHaveBeenLastCalledWith(expect.objectContaining({ userId }), f.binding)
+            expect(f.managed.assertEnabled).toHaveBeenLastCalledWith(
+                expect.objectContaining({ userId }),
+                f.binding,
+                undefined
+            )
         }
         f.managed.assertEnabled.mockRejectedValueOnce(new Error('managed runtime disabled'))
         await expect(f.api.resolveManaged(selection)).rejects.toThrow('managed runtime disabled')

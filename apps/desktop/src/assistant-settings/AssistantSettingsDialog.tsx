@@ -1,3 +1,4 @@
+import { AssistantManagementActions } from './AssistantManagementActions'
 import { TemplateSetupPanel } from './TemplateSetupPanel'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -30,7 +31,8 @@ export function AssistantSettingsDialog({
   onClose,
   onOpenConversation,
   onDescriptionSaved,
-  onSaved
+  onSaved,
+  onRemoved
 }: {
   bot: Bot
   webUrl: string
@@ -38,6 +40,7 @@ export function AssistantSettingsDialog({
   onOpenConversation?: (id: string, threadId: string) => void
   onDescriptionSaved: (id: string, description: string) => void
   onSaved: (id: string) => Promise<void>
+  onRemoved: () => Promise<void>
 }) {
   const [tab, setTab] = useState('profile')
   const sharedTab = tab === 'configuration' || tab === 'prompt'
@@ -51,6 +54,8 @@ export function AssistantSettingsDialog({
   const [configurationDirty, setConfigurationDirty] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [managing, setManaging] = useState(false)
+  const busy = saving || managing
   const [configurationError, setConfigurationError] = useState('')
   const [saveError, setSaveError] = useState('')
   const [configurationRequest, setConfigurationRequest] = useState(0)
@@ -90,14 +95,14 @@ export function AssistantSettingsDialog({
       active = false
     }
   }, [bot.id, capabilities, configurationRequest])
-  const disabled = saving || loading
+  const disabled = busy || loading
   const studioUrl = platformCommandUrl(webUrl, { target: 'assistant.studio', assistantId: bot.assistantId || bot.id })
   const voiceConfigured =
     !(capabilities ?? (settings?.canEdit ? settings.capabilities : [])).includes('realtime-voice') ||
     !!(realtimeVoice?.modelId && realtimeVoice.voice)
   const publish = sharedTab && configurationDirty
   const canSave =
-    !saving &&
+    !busy &&
     (publish
       ? !loading &&
         settings?.canEdit &&
@@ -155,20 +160,20 @@ export function AssistantSettingsDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) onClose()
+        if (!open && !busy) onClose()
       }}
     >
       <DialogContent
         className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
         onInteractOutside={(event) => {
-          if (saving) event.preventDefault()
+          if (busy) event.preventDefault()
         }}
         onEscapeKeyDown={(event) => {
-          if (saving) event.preventDefault()
+          if (busy) event.preventDefault()
         }}
       >
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
-          <DialogTitle>{t('Edit profile')}</DialogTitle>
+          <DialogTitle>{t('Assistant settings')}</DialogTitle>
           <DialogDescription>
             {t('Personal profile stays on this computer. Assistant settings are shared across its users.')}
           </DialogDescription>
@@ -226,13 +231,21 @@ export function AssistantSettingsDialog({
             className="flex min-h-0 flex-col"
           >
             <TabsList className="mx-6 mb-3 shrink-0">
-              <TabsTrigger value="template">{t('Template setup')}</TabsTrigger>
-              <TabsTrigger value="profile">{t('Profile')}</TabsTrigger>
-              <TabsTrigger value="configuration">{t('Model & capabilities')}</TabsTrigger>
-              <TabsTrigger value="prompt">{t('Instructions')}</TabsTrigger>
+              <TabsTrigger value="management" disabled={busy}>
+                {t('Management')}
+              </TabsTrigger>
+              <TabsTrigger value="profile" disabled={busy}>
+                {t('Profile')}
+              </TabsTrigger>
+              <TabsTrigger value="configuration" disabled={busy}>
+                {t('Model & capabilities')}
+              </TabsTrigger>
+              <TabsTrigger value="prompt" disabled={busy}>
+                {t('Instructions')}
+              </TabsTrigger>
             </TabsList>
             <div className="min-h-0 overflow-y-auto px-6 pb-5">
-              <TabsContent value="template">
+              <TabsContent value="management">
                 <TemplateSetupPanel
                   botId={bot.id}
                   webUrl={webUrl}
@@ -245,9 +258,18 @@ export function AssistantSettingsDialog({
                       : undefined
                   }
                 />
+                <AssistantManagementActions
+                  botId={bot.id}
+                  disabled={saving}
+                  onBusy={setManaging}
+                  onRemoved={async () => {
+                    await onRemoved()
+                    onClose()
+                  }}
+                />
               </TabsContent>
               <TabsContent value="profile" className="space-y-4">
-                <Button type="button" variant="outline" disabled={saving} onClick={() => setCustomizing(true)}>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => setCustomizing(true)}>
                   {t('Customize your assistant')}
                 </Button>
                 <p className="text-sm text-muted-foreground">
@@ -265,7 +287,7 @@ export function AssistantSettingsDialog({
                     onChange={(event) => setDescription(event.target.value)}
                     maxLength={4000}
                     rows={4}
-                    disabled={saving}
+                    disabled={busy}
                   />
                 </div>
               </TabsContent>
@@ -325,7 +347,7 @@ export function AssistantSettingsDialog({
                       placeholder={t('Describe the assistant’s role, goals and response style.')}
                       rows={10}
                       maxLength={32000}
-                      disabled={saving}
+                      disabled={busy}
                     />
                     <p className="text-xs text-muted-foreground">
                       {t('Optional. Capability instructions are managed automatically.')}
@@ -347,7 +369,7 @@ export function AssistantSettingsDialog({
                 {t('Assistant settings take effect after publishing.')}
               </span>
             )}
-            <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
+            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
               {t('Cancel')}
             </Button>
             <Button type="submit" disabled={!canSave}>

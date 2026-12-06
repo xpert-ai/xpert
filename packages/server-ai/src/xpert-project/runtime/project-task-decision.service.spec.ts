@@ -19,6 +19,9 @@ import { taskSpecification } from './project-task-evidence'
 import type { ProjectTaskCaller } from './project-task-dispatch.schema'
 import { taskDecisionOptions } from './project-task-decision-reference'
 import type { Repository } from 'typeorm'
+import { XpertProjectTaskService } from '../services/project-task.service'
+import { XpertProjectTaskStep } from '../entities/project-task-step.entity'
+import { createUpdateTasksTool } from '../plugins/project-tasks/tools/update'
 
 async function fixture() {
     const scope: AgentInvocationScope = {
@@ -142,14 +145,26 @@ async function fixture() {
                 : null
         })
     }
-    const projectRepo = { findOneOrFail: jest.fn(async () => ({ id: scope.projectId })) }
+    const projectRepo = {
+        findOneOrFail: jest.fn(async () => ({ id: scope.projectId })),
+        findOne: jest.fn(async () => ({ id: scope.projectId }))
+    }
+    const taskRecords = new Map([[task.id, task]])
     const taskRepo = {
-        find: jest.fn(async () => []),
-        findOne: jest.fn(async () => structuredClone(task)),
-        findOneBy: jest.fn(async () => structuredClone(task)),
+        find: jest.fn(async ({ where }: { where: { parentTaskId?: string } }) =>
+            [...taskRecords.values()].filter((item) => !where.parentTaskId || item.parentTaskId === where.parentTaskId)
+        ),
+        findOne: jest.fn(async ({ where }: { where: { id: string } }) => structuredClone(taskRecords.get(where.id))),
+        findOneBy: jest.fn(async (where: { id: string }) => structuredClone(taskRecords.get(where.id))),
+        save: jest.fn(async (value: XpertProjectTask) => {
+            value.revision++
+            Object.assign(taskRecords.get(value.id), value)
+            return value
+        }),
         update: jest.fn(async (where: { id: string; revision: number }, change: Partial<XpertProjectTask>) => {
-            if (where.id !== task.id || where.revision !== task.revision) return { affected: 0 }
-            Object.assign(task, change)
+            const current = taskRecords.get(where.id)
+            if (!current || where.revision !== current.revision) return { affected: 0 }
+            Object.assign(current, change)
             return { affected: 1 }
         })
     }
@@ -159,6 +174,7 @@ async function fixture() {
             if (entity === XpertProjectTaskExecution) return executionRepo
             if (entity === AgentInvocationEntity) return invocationRepo
             if (entity === XpertProject) return projectRepo
+            if (entity === XpertProjectTaskStep) return { save: async (steps: XpertProjectTaskStep[]) => steps }
             throw new Error('Unexpected repository')
         }
     }
@@ -253,6 +269,7 @@ async function fixture() {
         transaction,
         projectRepo,
         taskRepo,
+        taskRecords,
         executionRepo,
         invocationRepo,
         context,
@@ -292,7 +309,8 @@ describe('Project task decision inspection boundaries', () => {
             Object.assign(f.task, { executions: f.attempts })
         )
         const decisionRef = options[0]?.decisionRef
-        if (!decisionRef) throw new Error('Expected a ready decision reference')
+        if (!decisionRef)
+            throw new Error(`Expected a ready decision reference: ${JSON.stringify(options[0]?.diagnostic)}`)
         return {
             decisionRef,
             requestId: f.input.requestId,
@@ -376,6 +394,71 @@ describe('Project task decision inspection boundaries', () => {
         ).rejects.toThrow('TaskNotDecidable')
         expect(f.task.decisions).toHaveLength(1)
         expect(f.task.status).toBe('done')
+    })
+
+    it('reopens an accepted summary through the task tool and records rework for its pinned child', async () => {
+        f.task.kind = 'summary'
+        const child = Object.assign(new XpertProjectTask(), structuredClone(f.task), {
+            id: randomUUID(),
+            kind: 'task' as const,
+            parentTaskId: f.task.id
+        })
+        f.taskRecords.set(child.id, child)
+        f.implementation.taskId = child.id
+        f.implementation.purpose = {
+            type: 'implementation',
+            coordination: {
+                taskId: f.task.id,
+                specificationDigest: taskSpecification(f.task).digest
+            }
+        }
+        f.invocation.request.dispatch.projectTask.projectTaskId = child.id
+        f.invocation.request.dispatch.projectTask.purpose = f.implementation.purpose
+        const review = executionReview()
+        review.invocation.request.dispatch.projectTask.projectTaskId = child.id
+        child.executions = f.attempts
+        const accepted = await f.service.decideReference(f.scope.projectId, await referenceInput(), f.caller)
+        expect([f.task.status, child.status]).toEqual(['done', 'done'])
+        const childAccepted = structuredClone(child.decisions[0])
+        expect(childAccepted).toMatchObject({ requestId: accepted.requestId, taskId: child.id, outcome: 'accept' })
+
+        const repository = f.module.get<Repository<XpertProjectTask>>(getRepositoryToken(XpertProjectTask))
+        const taskService = Object.assign(Object.create(XpertProjectTaskService.prototype) as XpertProjectTaskService, {
+            repository
+        })
+        const permission = jest.fn(async () => undefined)
+        await createUpdateTasksTool({
+            projectId: f.scope.projectId,
+            service: taskService,
+            assertPermission: permission
+        }).invoke({ tasks: [{ id: f.task.id, status: 'review' }] })
+        expect(permission).toHaveBeenCalledTimes(1)
+        expect([f.task.status, child.status]).toEqual(['review', 'done'])
+        expect(f.task.decisions).toEqual([accepted])
+        expect(child.decisions).toEqual([childAccepted])
+        const rework = await f.service.decideReference(
+            f.scope.projectId,
+            {
+                ...(await referenceInput()),
+                requestId: randomUUID(),
+                outcome: 'rework',
+                rationale: 'A post-acceptance check found missing output; revise it and repeat independent review'
+            },
+            f.caller
+        )
+        expect(rework.reviewExecutionId).toBe(review.review.id)
+        expect([f.task.status, child.status]).toEqual(['todo', 'todo'])
+        expect(f.task.decisions).toEqual([accepted, rework])
+        expect(child.decisions).toEqual([
+            childAccepted,
+            expect.objectContaining({
+                requestId: rework.requestId,
+                taskId: child.id,
+                outcome: 'rework',
+                implementationExecutionId: f.implementation.id,
+                reviewExecutionId: review.review.id
+            })
+        ])
     })
 
     it.each(['cancelled', 'todo'] as const)('does not offer or execute a decision on a %s task', async (status) => {

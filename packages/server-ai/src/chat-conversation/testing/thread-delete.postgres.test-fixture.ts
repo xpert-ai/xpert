@@ -107,6 +107,7 @@ export async function deletionFixture(url: string, queryBus: QueryBus, commandBu
                 role: text,
                 content: { type: 'jsonb', nullable: true },
                 events: { type: 'jsonb', nullable: true },
+                messageEnvelope: { type: 'jsonb', nullable: true },
                 deletedAt: { type: 'timestamptz', deleteDate: true, nullable: true }
             },
             relations: {

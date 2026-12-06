@@ -10,6 +10,7 @@ import {
     XpertToolsetCategoryEnum
 } from '@xpert-ai/contracts'
 import { RequestContext, ToolsetRegistry } from '@xpert-ai/plugin-sdk'
+import { applicationTemplateId } from '../application/application-template-id'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { EntityManager, In, IsNull, Repository } from 'typeorm'
@@ -62,7 +63,7 @@ export class PluginApplicationToolsetsService {
         const language = (RequestContext.getLanguageCode() || LanguagesEnum.English) as LanguagesEnum
         const templates = await Promise.all(
             [...new Set(keys)].map((key) =>
-                this.templates.getTemplateDetail(`${application.pluginName}:${key}`, language)
+                this.templates.getTemplateDetail(applicationTemplateId(application, key), language)
             )
         )
         return applicationToolsetDependencies(application, templates)
@@ -234,10 +235,15 @@ export class PluginApplicationToolsetsService {
             })
             changes.created.push(targetId)
             if (managedSource) {
-                await this.repository.manager.getRepository(PlatformToolsetBinding).upsert({
-                    tenantId: installation.tenantId, organizationId: installation.organizationId,
-                    targetId, sourceId: source.id
-                }, ['targetId'])
+                await this.repository.manager.getRepository(PlatformToolsetBinding).upsert(
+                    {
+                        tenantId: installation.tenantId,
+                        organizationId: installation.organizationId,
+                        targetId,
+                        sourceId: source.id
+                    },
+                    ['targetId']
+                )
             }
         }
     }
@@ -332,17 +338,29 @@ export class PluginApplicationToolsetsService {
     }
 
     /** Recover a crash after creating the credential-free target but before saving its source link. */
-    private async repairManagedBinding(target: XpertToolset, dependency: ApplicationToolsetDependency, installation: PluginApplicationInstallation, options: ApplicationInstallOptions) {
+    private async repairManagedBinding(
+        target: XpertToolset,
+        dependency: ApplicationToolsetDependency,
+        installation: PluginApplicationInstallation,
+        options: ApplicationInstallOptions
+    ) {
         if (!options.toolsetSourceIds?.length || target.credentials) return
         const bindings = this.repository.manager.getRepository(PlatformToolsetBinding)
         const existing = await bindings.findOneBy({ targetId: target.id })
         if (existing) return
-        const candidates = (await this.authorizedSources([dependency.provider], undefined, [], options)).filter((source) =>
-            options.toolsetSourceIds?.includes(source.id) && this.usable(source)
+        const candidates = (await this.authorizedSources([dependency.provider], undefined, [], options)).filter(
+            (source) => options.toolsetSourceIds?.includes(source.id) && this.usable(source)
         )
         if (candidates.length !== 1) this.invalidSelection()
-        await bindings.upsert({ tenantId: installation.tenantId, organizationId: installation.organizationId,
-            targetId: target.id, sourceId: candidates[0].id }, ['targetId'])
+        await bindings.upsert(
+            {
+                tenantId: installation.tenantId,
+                organizationId: installation.organizationId,
+                targetId: target.id,
+                sourceId: candidates[0].id
+            },
+            ['targetId']
+        )
     }
 
     private matches(toolset: XpertToolset, dependency: ApplicationToolsetDependency) {
@@ -392,10 +410,19 @@ export class PluginApplicationToolsetsService {
         const maintainedSources = (currentServiceOperation() ? options.toolsetSourceIds : []) ?? []
         const selectedSources = id ? maintainedSources.filter((candidate) => candidate === id) : maintainedSources
         if (selectedSources.length) {
-            active.push(...await this.repository.find({ where: {
-                id: In([...selectedSources]), tenantId, organizationId: IsNull(), workspaceId: IsNull(),
-                category: XpertToolsetCategoryEnum.BUILTIN, type: In(providers)
-            }, relations: ['tools'] }))
+            active.push(
+                ...(await this.repository.find({
+                    where: {
+                        id: In([...selectedSources]),
+                        tenantId,
+                        organizationId: IsNull(),
+                        workspaceId: IsNull(),
+                        category: XpertToolsetCategoryEnum.BUILTIN,
+                        type: In(providers)
+                    },
+                    relations: ['tools']
+                }))
+            )
         }
         if (!restorableIds.length) return active
         // Deleted managed copies can be restored; deleted arbitrary source configurations are never selectable.

@@ -22,6 +22,131 @@ const image = {
 const artifact = { type: 'xpert.tool-output', version: 1, attachments: [image] }
 
 describe('participant-visible tool images', () => {
+    it('retains a declared image title and immutable preview in persisted event data', () => {
+        const next = jest.fn()
+        const map = createMapStreamEvents(
+            new Logger(),
+            new Subscriber({ next, error: jest.fn(), complete: jest.fn() }),
+            { unmutes: [] }
+        )
+        const metadata = {
+            executionId: 'exec',
+            toolDisplay: { tool: 'capture', title: () => ({ en_US: 'Capture image' }) },
+            publicToolPresentation: {
+                tool: 'capture',
+                input: () => ({}),
+                attachments: 'images',
+                output: () => ({ width: 64 })
+            }
+        }
+        map({ event: 'on_tool_start', name: 'capture', tags: [], metadata, data: { id: 'capture', input: {} } })
+        map({
+            event: 'on_tool_end',
+            name: 'capture',
+            tags: [],
+            metadata,
+            data: {
+                output: new ToolMessage({
+                    content: 'private guidance',
+                    tool_call_id: 'capture',
+                    status: 'success',
+                    artifact
+                })
+            }
+        })
+        const history = JSON.parse(JSON.stringify(next.mock.lastCall[0].data.data.data))
+        expect(history.title).toBe('Capture image')
+        expect(history.presentation.images).toEqual([image])
+        expect(history.output).toEqual({ width: 64 })
+        expect(JSON.stringify(history)).not.toContain('private guidance')
+    })
+
+    it.each([
+        ['zh-Hans', '检查图像'],
+        ['en-US', 'Inspect image']
+    ])('uses only public input for %s action titles and retains them through completion', (language, expectedTitle) => {
+        const next = jest.fn()
+        const map = createMapStreamEvents(
+            new Logger(),
+            new Subscriber({ next, error: jest.fn(), complete: jest.fn() }),
+            { unmutes: [], language }
+        )
+        const title = jest.fn(() => ({ zh_Hans: '检查图像', en_US: 'Inspect image' }))
+        const metadata = {
+            executionId: 'exec',
+            toolDisplay: { tool: 'action', title },
+            publicToolPresentation: { tool: 'action', input: () => ({ action: 'inspect' }) }
+        }
+        map({
+            event: 'on_tool_start',
+            name: 'action',
+            tags: [],
+            metadata,
+            data: { id: 'inspect', input: { action: 'inspect', privateDetails: 'private input' } }
+        })
+        expect(title).toHaveBeenCalledWith({ action: 'inspect' })
+        expect(next.mock.lastCall[0].data.data.data.title).toBe(expectedTitle)
+        map({
+            event: 'on_tool_end',
+            name: 'action',
+            tags: [],
+            metadata,
+            data: {
+                output: new ToolMessage({ content: 'done', tool_call_id: 'inspect', status: 'success' })
+            }
+        })
+        expect(next.mock.lastCall[0].data.data.data.title).toBe(expectedTitle)
+        expect(title).toHaveBeenCalledTimes(1)
+        expect(JSON.stringify(next.mock.calls)).not.toContain('private input')
+    })
+
+    it('keeps the registered title when input is withheld without invoking the action formatter', () => {
+        const next = jest.fn()
+        const map = createMapStreamEvents(
+            new Logger(),
+            new Subscriber({ next, error: jest.fn(), complete: jest.fn() }),
+            { unmutes: [] }
+        )
+        const title = jest.fn(() => 'Unexpected action title')
+        map({
+            event: 'on_tool_start',
+            name: 'action',
+            tags: [],
+            metadata: {
+                toolName: 'Registered action',
+                toolDisplay: { tool: 'action', title },
+                publicToolPresentation: { tool: 'action' }
+            },
+            data: { id: 'withheld', input: { privateDetails: 'private input' } }
+        })
+        expect(title).not.toHaveBeenCalled()
+        expect(next.mock.lastCall[0].data.data.data.title).toBe('Registered action')
+        expect(JSON.stringify(next.mock.calls)).not.toContain('private input')
+    })
+
+    it.each(['   ', {}, { en_US: '   ' }])(
+        'does not overwrite the existing tool name with an empty action title %j',
+        (actionTitle) => {
+            const next = jest.fn()
+            const map = createMapStreamEvents(
+                new Logger(),
+                new Subscriber({ next, error: jest.fn(), complete: jest.fn() }),
+                { unmutes: [] }
+            )
+            const metadata = { toolDisplay: { tool: 'action', title: () => actionTitle } }
+            map({ event: 'on_tool_start', name: 'action', tags: [], metadata, data: { id: 'empty-title', input: {} } })
+            expect(next.mock.lastCall[0].data.data.data.title).toBe('action')
+            map({
+                event: 'on_tool_end',
+                name: 'action',
+                tags: [],
+                metadata,
+                data: { output: new ToolMessage({ content: 'done', tool_call_id: 'empty-title', status: 'success' }) }
+            })
+            expect(next.mock.lastCall[0].data.data.data).not.toHaveProperty('title')
+        }
+    )
+
     it('requires an explicit declaration owned by the calling tool', () => {
         expect(presentToolImages(undefined, artifact)).toBeUndefined()
         expect(

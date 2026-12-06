@@ -1,12 +1,15 @@
 // The operator probe uses the same content identity and strict file traversal as runtime validation.
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
-import { containedPath, PackagePathEscapeError } from '../../../packages/server-ai/src/agent-plugin/agent-plugin-path'
+import {
+  containedPath,
+  PackagePathEscapeError
+} from '../../../packages/server-ai/src/agent-plugin/packages/agent-plugin-path'
 import {
   fileErrorCode,
   portablePackageDigest,
   PortablePackageIntegrityError
-} from '../../../packages/server-ai/src/agent-plugin/portable-package-files'
+} from '../../../packages/server-ai/src/agent-plugin/packages/portable-package-files'
 
 interface Input {
   root: string

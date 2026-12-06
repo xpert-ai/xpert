@@ -3,11 +3,11 @@
 // Prepare messages against each provider's capabilities without mutating history.
 import type { LanguageModelLike } from '@langchain/core/language_models/base'
 import type { BaseChatModel, BaseChatModelCallOptions } from '@langchain/core/language_models/chat_models'
-import { AIMessage, BaseMessage, SystemMessage } from '@langchain/core/messages'
+import { AIMessage, BaseMessage, SystemMessage, isAIMessage } from '@langchain/core/messages'
 import { Runnable, RunnableConfig, RunnableLambda } from '@langchain/core/runnables'
 import { isLangChainTool, isRunnableToolLike } from '@langchain/core/utils/function_calling'
 import { BaseChatOpenAI } from '@langchain/openai'
-import type { IXpertAgent } from '@xpert-ai/contracts'
+import { ModelFeature, type IXpertAgent } from '@xpert-ai/contracts'
 import type { ModelRequest } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { z } from 'zod'
@@ -72,6 +72,7 @@ export async function prepareModelCall(
             ? { type: request.toolChoice.type, function: { name: request.toolChoice.function.name } }
             : request.toolChoice
     validateToolSelection(tools, registeredTools, toolChoice)
+    const requiresToolCall = toolChoice === 'required' || typeof toolChoice === 'object'
     const options = agent.options
     const structuredOutputMethod = tools.length ? undefined : options?.structuredOutputMethod
     if (toolChoice === 'none' && structuredOutputMethod === 'functionCalling') {
@@ -147,16 +148,33 @@ export async function prepareModelCall(
             }
             bound = model.withStructuredOutput(schema, { method: structuredOutputMethod })
         }
-        return RunnableLambda.from((input: BaseMessage[], config?: RunnableConfig) => {
+        return RunnableLambda.from(async (input: BaseMessage[], config?: RunnableConfig) => {
             config?.signal?.throwIfAborted()
-            return bound.invoke(prepareMessagesForModel(input, model, requirements), config)
+            const result = await bound.invoke(prepareMessagesForModel(input, model, requirements), config)
+            if (
+                requiresToolCall &&
+                (!isAIMessage(result) ||
+                    !result.tool_calls?.length ||
+                    result.invalid_tool_calls?.length ||
+                    result.tool_calls.some(
+                        (call) =>
+                            !tools.some((tool) => getToolName(tool) === call.name) ||
+                            (typeof toolChoice === 'object' && call.name !== toolChoice.function.name)
+                    ))
+            ) {
+                throw new Error(
+                    t('server-ai:Error.AgentRequiredToolCallMissing', {
+                        defaultValue:
+                            'The model did not return the required tool call. No execution result has been verified.'
+                    })
+                )
+            }
+            return result
         })
     }
 
-    let model = bindModel(request.model)
-    if (options?.retry?.enabled) {
-        model = model.withRetry({ stopAfterAttempt: options.retry.stopAfterAttempt ?? 2 })
-    }
+    let selectedModel = request.model
+    let fallback: LanguageModelLike | undefined
     if (options?.fallback?.enabled) {
         if (!options.fallback.copilotModel?.model || !resolveFallbackModel) {
             throw new Error(
@@ -165,10 +183,24 @@ export async function prepareModelCall(
                 })
             )
         }
-        model = model.withFallbacks([bindModel(await resolveFallbackModel())])
+        fallback = await resolveFallbackModel()
+        // Route explicit image requests before retrying an incapable text model.
+        // Only the configured, authorized fallback may supply this capability.
+        if (requirements?.features?.includes(ModelFeature.VISION) && getModelVisionSupport(selectedModel) !== true) {
+            prepareMessagesForModel(messages, fallback, requirements)
+            selectedModel = fallback
+            fallback = undefined
+        }
+    }
+    let model = bindModel(selectedModel)
+    if (options?.retry?.enabled) {
+        model = model.withRetry({ stopAfterAttempt: options.retry.stopAfterAttempt ?? 2 })
+    }
+    if (fallback) {
+        model = model.withFallbacks([bindModel(fallback)])
     }
     // A static response cannot satisfy an explicit model capability requirement.
-    if (options?.errorHandling?.type === 'defaultValue' && !requirements?.features?.length) {
+    if (options?.errorHandling?.type === 'defaultValue' && !requirements?.features?.length && !requiresToolCall) {
         const content = options.errorHandling.defaultValue?.content
         if (!content) {
             throw new Error(

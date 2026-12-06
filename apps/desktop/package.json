@@ -17,7 +17,8 @@
     "package:installers": "pnpm build && electron-builder --publish never",
     "test:audio-native": "pnpm build:audio-capture-native && node --test native/audio-capture/*.test.cjs",
     "build:audio-capture-native": "node scripts/build-audio-capture-native.mjs",
-    "build:windows-shell": "node scripts/build-windows-shell.mjs"
+    "build:windows-shell": "node scripts/build-windows-shell.mjs",
+    "test:auth:native": "electron tests/fixtures/auth-window.electron.cjs"
   },
   "devDependencies": {
     "@emoji-mart/data": "^1.2.1",

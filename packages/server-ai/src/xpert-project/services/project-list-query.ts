@@ -144,14 +144,21 @@ function availableProjectQuery(repository: Repository<XpertProject>, xpert: IXpe
         linkedXpertSubquery.andWhere('linkedXpert.workspaceId IS NULL')
     }
     const linkedXpertExists = linkedXpertSubquery.getQuery()
-    query.leftJoin('project.memberships', 'membership', [
-        'membership.userId = :userId',
-        'membership.tenantId = project.tenantId',
-        'membership.organizationId IS NOT DISTINCT FROM project.organizationId',
-        'membership.removedAt IS NULL AND membership.deletedAt IS NULL'
-    ].join(' AND '), { userId })
-    const membershipCondition = input.manageableOnly || input.group ? "membership.role = 'manager'" : 'membership.id IS NOT NULL'
-    query.where('project.tenantId = :tenantId', { tenantId: RequestContext.currentTenantId() })
+    query.leftJoin(
+        'project.memberships',
+        'membership',
+        [
+            'membership.userId = :userId',
+            'membership.tenantId = project.tenantId',
+            'membership.organizationId IS NOT DISTINCT FROM project.organizationId',
+            'membership.removedAt IS NULL AND membership.deletedAt IS NULL'
+        ].join(' AND '),
+        { userId }
+    )
+    const membershipCondition =
+        input.manageableOnly || input.group ? "membership.role = 'manager'" : 'membership.id IS NOT NULL'
+    query
+        .where('project.tenantId = :tenantId', { tenantId: RequestContext.currentTenantId() })
         .andWhere(`EXISTS ${linkedXpertExists}`)
         .andWhere(`(project.ownerId = :userId OR ${membershipCondition})`)
     if (organizationId) query.andWhere('project.organizationId = :organizationId', { organizationId })
@@ -201,8 +208,14 @@ export interface AvailableProjectQuery {
     group?: GroupProjectAvailability
 }
 
-export async function findAvailableProjects(repository: Repository<XpertProject>, xpert: IXpert, input: AvailableProjectQuery) {
+export async function findAvailableProjects(
+    repository: Repository<XpertProject>,
+    xpert: IXpert,
+    input: AvailableProjectQuery
+) {
     const query = availableProjectQuery(repository, xpert, input)
+    query.leftJoin('project.createdBy', 'creator', 'creator.tenantId = project.tenantId')
+    query.addSelect(['creator.id', 'creator.firstName', 'creator.lastName', 'creator.username', 'creator.imageUrl'])
     query.addSelect(['membership.id', 'membership.role'])
     query.orderBy({ 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
     query.skip(Math.max(input.skip ?? 0, 0)).take(Math.min(Math.max(input.take ?? 25, 1), 100))
@@ -220,12 +233,25 @@ export async function findAvailableProjects(repository: Repository<XpertProject>
 }
 
 /** Type choices cover the entire readable directory, including types whose plugin has since been removed. */
-export function findAvailableProjectTypes(repository: Repository<XpertProject>, xpert: IXpert, manageableOnly?: boolean) {
+export function findAvailableProjectTypes(
+    repository: Repository<XpertProject>,
+    xpert: IXpert,
+    manageableOnly?: boolean
+) {
     return availableProjectQuery(repository, xpert, { xpertId: xpert.id, manageableOnly, status: 'all' })
         .select('project.applicationKey', 'applicationKey')
         .addSelect('project.projectTypeKey', 'projectTypeKey')
         .addSelect('project.projectTypeSnapshot', 'snapshot')
         .distinctOn(['project.applicationKey', 'project.projectTypeKey'])
-        .orderBy({ 'project.applicationKey': 'ASC', 'project.projectTypeKey': 'ASC', 'project.updatedAt': 'DESC', 'project.id': 'DESC' })
-        .getRawMany<{ applicationKey: string | null; projectTypeKey: string | null; snapshot: XpertProject['projectTypeSnapshot'] }>()
+        .orderBy({
+            'project.applicationKey': 'ASC',
+            'project.projectTypeKey': 'ASC',
+            'project.updatedAt': 'DESC',
+            'project.id': 'DESC'
+        })
+        .getRawMany<{
+            applicationKey: string | null
+            projectTypeKey: string | null
+            snapshot: XpertProject['projectTypeSnapshot']
+        }>()
 }

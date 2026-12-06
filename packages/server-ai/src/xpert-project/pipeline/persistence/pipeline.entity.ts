@@ -71,6 +71,8 @@ export class ProjectPipelineRunEntity extends ProjectPipelineBaseEntity {
     @Column({ type: 'varchar' }) sourceKey: string
     @Column({ type: 'uuid' }) definitionId: string
     @Column({ type: 'jsonb', nullable: true }) bindingSnapshot: ProjectPipelineBinding | null
+    /** Decode persisted JSON with projectPipelineJsonSchema before dispatch. */
+    @Column({ type: 'jsonb', default: '{}' }) context: unknown
     @Column({ type: 'varchar' }) state: ProjectPipelineProjection['run']['state']
 }
 

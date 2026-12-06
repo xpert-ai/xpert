@@ -1,3 +1,4 @@
+import { projectPipelineJsonSchema } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
 import { hasManualRetry } from '../recovery/pipeline-recovery-record'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -173,6 +174,7 @@ export class ProjectPipelineCoordinatorService {
                             : '',
                 completionRef: spec.kind === 'work' ? spec.completionRef : null,
                 inputs,
+                context: projectPipelineJsonSchema.parse(run.context),
                 parameters: config.binding.parameters,
                 subjects: round.subjectVersionSet
             })

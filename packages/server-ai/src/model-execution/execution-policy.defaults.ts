@@ -15,7 +15,7 @@ export function defaultExecutionLimits(): ModelExecutionLimits {
 
 /** The guest cannot reach the API through its own loopback interface. */
 export function defaultExecutionGatewayUrl(): string {
-    const url = new URL(process.env.API_BASE_URL || 'http://localhost:3000')
+    const url = new URL(getConfig().apiConfigOptions.baseUrl)
     if (['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) url.hostname = 'host.docker.internal'
     const prefix = url.pathname.replace(/\/$/, '')
     url.pathname = `${prefix.endsWith('/api') ? prefix : `${prefix}/api`}/model-execution/openai/v1`

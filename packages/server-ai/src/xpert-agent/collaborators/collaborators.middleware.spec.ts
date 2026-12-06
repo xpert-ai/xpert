@@ -2,7 +2,7 @@ jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 
 import { IXpert, IXpertAgent, TXpertGraph, XpertParameterTypeEnum } from '@xpert-ai/contracts'
 import z from 'zod'
-import { emptyRuntimeResources } from '../../agent-plugin/runtime-resource.service'
+import { emptyRuntimeResources } from '../../agent-plugin/runtime/runtime-resource.service'
 import {
     createCollaboratorsMiddleware,
     resolveCollaborators,

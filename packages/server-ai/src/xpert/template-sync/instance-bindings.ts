@@ -48,6 +48,11 @@ export function preserveTemplateInstanceBindings(
             if (old) {
                 node.entity.copilotModel = structuredClone(old.copilotModel ?? null)
                 node.entity.copilotModelId = old.copilotModel?.id ?? null
+                // Fallback selection belongs to the installed instance just like
+                // the primary model. Keep enabled/disabled state across upgrades.
+                if (old.options?.fallback !== undefined) {
+                    node.entity.options = { ...node.entity.options, fallback: structuredClone(old.options.fallback) }
+                }
                 // Publication retains an omitted avatar. Carry it into the refreshed draft too,
                 // so the reviewed graph matches the published graph; explicit null still clears it.
                 if (node.entity.avatar === undefined) {

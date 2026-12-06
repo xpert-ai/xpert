@@ -6,7 +6,7 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import type { RuntimeResourcesSelection } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import type { RuntimeResourceService } from '../agent-plugin/runtime-resource.service'
+import type { RuntimeResourceService } from '../agent-plugin/runtime/runtime-resource.service'
 import { collaboratorToolDeclaration } from '../xpert-agent/collaborators/collaborators.middleware'
 import { nativeInvocationTool } from './graph-tool'
 import type { IXpertSubAgent } from '../shared/agent/types'
@@ -180,8 +180,10 @@ export class AgentInvocationGraphService {
             },
             signal,
             authorize: authorizeTarget,
-            run: target.id === scope.xpertId ? undefined :
-                (operation) => runWithPublishedAgent(scope.xpertId, { xpertId: target.id }, operation)
+            run:
+                target.id === scope.xpertId
+                    ? undefined
+                    : (operation) => runWithPublishedAgent(scope.xpertId, { xpertId: target.id }, operation)
         })
     }
 }

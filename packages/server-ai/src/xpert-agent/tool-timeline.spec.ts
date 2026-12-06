@@ -13,6 +13,62 @@ const reference: ToolDetailReference = {
 }
 
 describe('tool timeline public projection', () => {
+    it('freezes owned action titles per execution and tolerates malformed display callbacks', async () => {
+        const projection = new ToolTimelineProjection()
+        const title = jest.fn((input) => ({ zh_Hans: input.action }))
+        const display = { tool: 'desktop', title }
+        const start = await projection.project(
+            'call',
+            'desktop',
+            { executionId: 'one' },
+            display,
+            { input: { action: 'click' } },
+            ['input']
+        )
+        const end = await projection.project(
+            'call',
+            'desktop',
+            { executionId: 'one' },
+            display,
+            { input: { action: 'scroll' }, output: 'done' },
+            ['output']
+        )
+        expect(end.title).toEqual(start.title)
+        expect(title).toHaveBeenCalledTimes(1)
+        const other = await projection.project(
+            'call',
+            'desktop',
+            { executionId: 'two' },
+            display,
+            { input: { action: 'scroll' } },
+            ['input']
+        )
+        expect(other.title).toEqual({ zh_Hans: 'scroll' })
+        expect(
+            (await projection.project('nested', 'other', {}, display, { input: {} }, ['input'])).title
+        ).toBeUndefined()
+        for (const title of [
+            () => 'x'.repeat(501),
+            () => {
+                throw new Error('bad formatter')
+            },
+            () => ({ bad: 1 })
+        ]) {
+            expect(
+                (
+                    await new ToolTimelineProjection().project(
+                        'bad',
+                        'desktop',
+                        {},
+                        { tool: 'desktop', title },
+                        { input: {} },
+                        ['input']
+                    )
+                ).title
+            ).toBeUndefined()
+        }
+    })
+
     it('bounds Unicode, line count, JSON depth and item count without changing values', () => {
         for (const text of ['你好🙂'.repeat(2000), 'line\n'.repeat(50)]) {
             const result = previewToolValue(text)

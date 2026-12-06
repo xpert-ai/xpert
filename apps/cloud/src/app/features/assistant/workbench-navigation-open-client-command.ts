@@ -36,7 +36,10 @@ type WorkbenchNavigationOpenCommandOptions = {
     commands: string[],
     options?: { queryParams?: Record<string, string>; state?: Record<string, unknown> }
   ) => Promise<unknown> | unknown
-  openAssistantConversation?: (request: WorkbenchAssistantConversationOpenRequest) => Promise<unknown> | unknown
+  openAssistantConversation?: (
+    request: WorkbenchAssistantConversationOpenRequest,
+    view?: WorkbenchExtensionViewOpenRequest
+  ) => Promise<unknown> | unknown
   /** Host-owned navigation for selecting an Assistant Project workspace. */
   openAssistantProject?: (request: WorkbenchAssistantProjectOpenRequest) => Promise<unknown> | unknown
   openWorkbenchView?: (request: WorkbenchExtensionViewOpenRequest) => Promise<unknown> | unknown
@@ -201,7 +204,10 @@ export function registerWorkbenchNavigationOpenCommand(
       const executionId = getString(payload, 'executionId')
       const xpertId = getString(payload, 'xpertId')
       const projectId = getString(payload, 'projectId')
-      const opened = await options.openAssistantConversation({
+      const viewKey = getString(payload, 'viewKey')
+      const selectionId = getString(payload, 'selectionId')
+      const parameters = getScalarParameters(payload, 'parameters')
+      const request: WorkbenchAssistantConversationOpenRequest = {
         conversationId: resourceId,
         ...(messageId ? { messageId } : {}),
         ...(preserveView ? { preserveView } : {}),
@@ -209,7 +215,14 @@ export function registerWorkbenchNavigationOpenCommand(
         ...(executionId ? { executionId } : {}),
         ...(xpertId ? { xpertId } : {}),
         ...(projectId ? { projectId } : {})
-      })
+      }
+      const opened = viewKey
+        ? await options.openAssistantConversation(request, {
+            viewKey,
+            ...(selectionId ? { selectionId } : {}),
+            ...(parameters ? { parameters } : {})
+          })
+        : await options.openAssistantConversation(request)
       const canonicalConversationId = getString(opened, 'conversationId') ?? resourceId
       const canonicalThreadId = getString(opened, 'threadId') ?? threadId
       const canonicalXpertId = getString(opened, 'xpertId') ?? xpertId

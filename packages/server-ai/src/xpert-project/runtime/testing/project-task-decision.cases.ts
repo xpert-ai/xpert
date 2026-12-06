@@ -598,7 +598,8 @@ export function projectTaskDecisionCases(fixture: () => Fixture) {
                 f.caller
             )
             const invocation = await finish(next.invocationId, 'Registered tool and regression check')
-            expect(invocation.request.input.prompt).toContain('Plugin tool is unavailable')
+            expect(invocation.request.input.prompt).not.toContain('Plugin tool is unavailable')
+            expect(invocation.request.input.prompt).toContain('.xpert/task-reports/')
             expect(invocation.request.input.prompt).toContain('Register the tool')
             await f.database.getRepository(XpertProjectTask).update({ id: input.taskId }, { status: 'review' })
             const current = await f.database.getRepository(XpertProjectTask).findOneBy({ id: input.taskId })
@@ -622,7 +623,8 @@ export function projectTaskDecisionCases(fixture: () => Fixture) {
             const finalReview = await executeReview(nextDecision, binding, 'pass')
             const finalRun = await f.store.read(finalReview.invocationId, f.scope)
             expect(finalRun.invocation.request.input.prompt).toContain('Previous independent feedback')
-            expect(finalRun.invocation.request.input.prompt).toContain('Plugin tool is unavailable')
+            expect(finalRun.invocation.request.input.prompt).not.toContain('Plugin tool is unavailable')
+            expect(finalRun.invocation.request.input.prompt).toContain('.xpert/task-reports/')
             await decisions.decide(
                 f.scope.projectId,
                 { ...nextDecision, reviewExecutionId: finalReview.taskExecutionId },

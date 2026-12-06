@@ -3,9 +3,7 @@ import { Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Assistant } from '@langchain/langgraph-sdk'
 import {
-    ICopilotModel,
     IXpert,
-    ModelPropertyKey,
     resolveRuntimeXpert,
     SecretTokenBindingType,
     TAssistantModelPreferenceInput
@@ -32,9 +30,9 @@ import {
     UseInterceptors
 } from '@nestjs/common'
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { GetCopilotModelContextSizeQuery } from '../copilot-model/queries/index'
 import { GetRuntimeCapabilitiesCommand } from '../xpert/runtime-capabilities/get-runtime-capabilities.command'
-import { normalizeContextSize } from '@xpert-ai/plugin-sdk'
 import { parseQueryBoolean } from '@xpert-ai/server-common'
 import { isNil, omitBy, pick } from 'lodash-es'
 import { t } from 'i18next'
@@ -62,7 +60,8 @@ export class AssistantsController {
     constructor(
         private readonly publishedXpertAccessService: PublishedXpertAccessService,
         private readonly commandBus: CommandBus,
-        private readonly assistantModelSelectionService: AssistantModelSelectionService
+        private readonly assistantModelSelectionService: AssistantModelSelectionService,
+        private readonly queryBus: QueryBus
     ) {}
 
     @Post('search')
@@ -74,7 +73,7 @@ export class AssistantsController {
             take: query.limit,
             skip: query.offset
         })
-        return assistants.map(transformAssistant)
+        return Promise.all(assistants.map((assistant) => this.buildAssistantResponse(assistant)))
     }
 
     @Post('count')
@@ -93,7 +92,15 @@ export class AssistantsController {
         const item = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
         })
-        return transformAssistant(item)
+        return this.buildAssistantResponse(item)
+    }
+
+    private async buildAssistantResponse(xpert: IXpert): Promise<Assistant> {
+        const model = xpert.agent?.copilotModel ?? xpert.copilotModel
+        const contextSize = model
+            ? await this.queryBus.execute(new GetCopilotModelContextSizeQuery(xpert.tenantId, model))
+            : undefined
+        return transformAssistant(xpert, contextSize)
     }
 
     @Get(':id/runtime-capabilities')
@@ -150,8 +157,7 @@ export class AssistantsController {
     }
 }
 
-function transformAssistant(xpert: IXpert) {
-    const contextSize = getAssistantContextSize(xpert)
+function transformAssistant(xpert: IXpert, contextSize: number | undefined): Assistant {
     const agentKey = getRuntimePrimaryAgentKey(xpert)
     const configurable = omitBy(
         {
@@ -214,9 +220,4 @@ function transformMetadata2Where(metadata: Record<string, any> | undefined) {
         where['version'] = metadata.version
     }
     return where
-}
-
-function getAssistantContextSize(xpert: IXpert): number | undefined {
-    const effectiveCopilotModel = (xpert.agent?.copilotModel ?? xpert.copilotModel) as ICopilotModel
-    return normalizeContextSize(effectiveCopilotModel?.options?.[ModelPropertyKey.CONTEXT_SIZE])
 }

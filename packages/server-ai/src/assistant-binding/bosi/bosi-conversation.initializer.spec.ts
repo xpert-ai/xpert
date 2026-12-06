@@ -10,7 +10,7 @@ jest.mock('../assistant-binding.entity', () => ({ AssistantBinding: class {} }))
 jest.mock('../../chat-conversation/conversation.entity', () => ({ ChatConversation: class {} }))
 jest.mock('../../xpert/xpert.entity', () => ({ Xpert: class {} }))
 jest.mock('../../connector/connector.service', () => ({ ConnectorService: class {} }))
-jest.mock('../../agent-plugin/runtime-resource.service', () => ({ RuntimeResourceService: class {} }))
+jest.mock('../../agent-plugin/runtime/runtime-resource.service', () => ({ RuntimeResourceService: class {} }))
 import { BosiConversationInitializer } from './bosi-conversation.initializer'
 import { AssistantBinding } from '../assistant-binding.entity'
 import { ConnectorService } from '../../connector/connector.service'

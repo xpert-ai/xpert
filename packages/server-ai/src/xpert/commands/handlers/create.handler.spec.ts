@@ -56,7 +56,7 @@ describe('XpertCreateHandler', () => {
         }
     }
 
-    it('syncs the selected team model into the primary agent when the agent has no valid copilotId', async () => {
+    it('preserves primary Agent inheritance when creating an Assistant with a selected model', async () => {
         const { handler, roleService, queryBus } = buildHandler()
 
         await handler.execute(
@@ -80,17 +80,7 @@ describe('XpertCreateHandler', () => {
         expect(queryBus.execute.mock.calls[0][0].type).toBe(AiModelTypeEnum.LLM)
         expect(roleService.create).toHaveBeenCalledWith(
             expect.objectContaining({
-                agent: expect.objectContaining({
-                    key: 'Agent_draft',
-                    copilotModel: expect.objectContaining({
-                        copilotId: 'copilot-glm',
-                        modelType: AiModelTypeEnum.LLM,
-                        model: 'glm-5',
-                        options: {
-                            temperature: 0.2
-                        }
-                    })
-                })
+                agent: { key: 'Agent_draft' }
             })
         )
     })

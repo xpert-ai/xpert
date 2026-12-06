@@ -1,3 +1,4 @@
+import { TaskControlModule, TaskControlStore } from '@xpert-ai/server-core'
 import { ExecutionControlModule } from '../execution-control/execution-control.module'
 import { ExecutionControlEvidenceService } from '../execution-control/execution-control-evidence.service'
 import { GroupProjectService } from './group-project/group-project.service'
@@ -5,7 +6,7 @@ import { ArtifactGroupReferenceService } from '../artifacts/group-references/art
 import { ArtifactGroupViewService } from '../artifacts/group-references/artifact-group-view.service'
 import { XpertWorkspaceModule } from '../xpert-workspace/workspace.module'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
-import { RuntimeResourceService } from '../agent-plugin/runtime-resource.service'
+import { RuntimeResourceService } from '../agent-plugin/runtime/runtime-resource.service'
 import { XpertProjectFeatureGuard } from '../xpert-project/guards/project-feature.guard'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { XpertProjectWorkspaceFilesService } from '../xpert-project/services/project-workspace-files.service'
@@ -72,6 +73,8 @@ const capabilities = {
     exports: [DataSource]
 })
 class DatabaseStubModule {}
+@Module({ providers: [{ provide: TaskControlStore, useValue: {} }], exports: [TaskControlStore] })
+class TaskControlStubModule {}
 
 @Module({
     imports: [CqrsModule],
@@ -190,6 +193,8 @@ describe('ChatGroupModule integration boundary', () => {
             .useValue({ canActivate: () => true })
             .overrideGuard(GroupScopeGuard)
             .useValue({ canActivate: () => true })
+            .overrideModule(TaskControlModule)
+            .useModule(TaskControlStubModule)
             .overrideModule(ExecutionControlModule)
             .useModule(ControlStubModule)
             .overrideModule(ViewExtensionModule)

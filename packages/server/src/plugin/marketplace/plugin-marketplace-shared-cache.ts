@@ -26,6 +26,7 @@ export interface SharedCacheOptions {
 	ttl?: number
 	failureTtl?: number
 	retention?: number
+	retainStale?: boolean
 	waitMs?: number
 	leaseMs?: number
 }
@@ -38,9 +39,16 @@ interface CacheEntry<T> {
 
 const PUBLISH = `
 if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
-redis.call('set', KEYS[2], ARGV[2], 'PX', ARGV[3])
+if ARGV[3] == '' then
+  redis.call('set', KEYS[2], ARGV[2])
+else
+  redis.call('set', KEYS[2], ARGV[2], 'PX', ARGV[3])
+end
 redis.call('del', KEYS[3])
 return 1`
+const RETAIN = `
+if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('persist', KEYS[1])`
 const FAIL = `
 if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
 redis.call('set', KEYS[2], '1', 'PX', ARGV[2])
@@ -141,14 +149,17 @@ export class PluginMarketplaceSharedCache {
 		}
 	}
 
-	async publish(key: string, token: string, value: string, ttl: number) {
+	async publish(key: string, token: string, value: string, ttl: number | null) {
 		const published = await this.io(() =>
 			this.redis.eval(PUBLISH, {
 				keys: [`${key}:lock`, `${key}:data`, `${key}:failure`],
-				arguments: [token, value, String(ttl)]
+				arguments: [token, value, ttl === null ? '' : String(ttl)]
 			})
 		)
 		if (published !== 1) throw marketplaceCacheUnavailable()
+	}
+	async retain(key: string, value: string) {
+		await this.io(() => this.redis.eval(RETAIN, { keys: [`${key}:data`], arguments: [value] }))
 	}
 	async fail(key: string, token: string, ttl: number) {
 		await this.io(() =>
@@ -166,6 +177,7 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 	private readonly ttl: number
 	private readonly failureTtl: number
 	private readonly retention: number
+	private readonly retainStale: boolean
 	private readonly waitMs: number
 	private readonly leaseMs: number
 	constructor(
@@ -177,6 +189,7 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 		this.ttl = options.ttl ?? 600_000
 		this.failureTtl = options.failureTtl ?? 60_000
 		this.retention = Math.max(this.ttl, options.retention ?? 86_400_000)
+		this.retainStale = options.retainStale ?? false
 		this.waitMs = options.waitMs ?? 30_000
 		this.leaseMs = options.leaseMs ?? 30_000
 		this.jobs = new MarketplaceJobs(0)
@@ -196,12 +209,11 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 				!('freshUntil' in value) ||
 				typeof value.freshUntil !== 'number' ||
 				!('expiresAt' in value) ||
-				typeof value.expiresAt !== 'number' ||
-				value.expiresAt <= Date.now()
+				typeof value.expiresAt !== 'number'
 			)
 				return undefined
 			const decoded = this.decode(value.value)
-			if (decoded === undefined) return undefined
+			if (decoded === undefined || (!this.retains(decoded) && value.expiresAt <= Date.now())) return undefined
 			const entry = {
 				value: decoded,
 				version: value.version,
@@ -209,10 +221,14 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 				expiresAt: value.expiresAt
 			}
 			this.remember(key, entry)
+			if (this.retains(decoded)) await this.shared.retain(key, raw).catch(() => undefined)
 			return entry
 		} catch {
 			return undefined
 		}
+	}
+	private retains(value: T) {
+		return this.retainStale && value !== null
 	}
 	private remember(key: string, entry: CacheEntry<T>) {
 		this.local.delete(key)
@@ -221,7 +237,7 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 	}
 	private fallback(key: string) {
 		const entry = this.local.get(key)
-		return entry && entry.expiresAt > Date.now() ? entry : undefined
+		return entry && (this.retains(entry.value) || entry.expiresAt > Date.now()) ? entry : undefined
 	}
 
 	async read(identity: string, fallback: T, loader: MarketplaceLoader<T>, onError: (error: unknown) => void) {
@@ -281,9 +297,15 @@ class SharedMarketplaceValueCache<T> implements MarketplaceValueCache<T> {
 							value,
 							version: token,
 							freshUntil: Date.now() + (value === null ? this.failureTtl : this.ttl),
+							// Older replicas still read this deadline; retained successes ignore it after upgrade.
 							expiresAt: Date.now() + (value === null ? this.failureTtl : this.retention)
 						}
-						await this.shared.publish(key, token, JSON.stringify(entry), entry.expiresAt - Date.now())
+						await this.shared.publish(
+							key,
+							token,
+							JSON.stringify(entry),
+							this.retains(value) ? null : entry.expiresAt - Date.now()
+						)
 						this.remember(key, entry)
 						return value
 					} catch (error) {

@@ -13,9 +13,9 @@ import { authorizeAgentInvocation } from '../../../agent-invocation/invocation-e
 import {
     RUNTIME_RESOURCE_SKILLS,
     RuntimeResourceMiddlewareContext
-} from '../../../agent-plugin/runtime-resource-context'
-import { applyRuntimeResourceGraph } from '../../../agent-plugin/runtime-resource-graph'
-import type { RuntimeResourceService } from '../../../agent-plugin/runtime-resource.service'
+} from '../../../agent-plugin/runtime/runtime-resource-context'
+import { applyRuntimeResourceGraph } from '../../../agent-plugin/runtime/runtime-resource-graph'
+import type { RuntimeResourceService } from '../../../agent-plugin/runtime/runtime-resource.service'
 import { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { get_lc_unique_name, Serializable } from '@langchain/core/load/serializable'
 import {

@@ -169,6 +169,7 @@ integration('durable pipeline operation outbox', () => {
             { resolverRef: 'neutral.subject@1', objectKey: 'document-1', version: '1', digest: 'a'.repeat(64) }
         ]
         input = {
+            context: {},
             work: { instanceId, runId, roundId, nodeInstanceId, generation: 1, inputDigest: 'a'.repeat(64) },
             attempt: 1,
             kind: 'operation',
@@ -176,6 +177,7 @@ integration('durable pipeline operation outbox', () => {
             completionRef: 'neutral.accept@1',
             inputs: { subject: { kind: 'subjects', value: subjects } },
             subjects,
+            context: {},
             parameters: {}
         }
         await db.transaction(async (manager) => {
@@ -862,6 +864,9 @@ integration('durable pipeline operation outbox', () => {
         expect((await store.due()).some((operation) => operation.id === first.id)).toBe(true)
         await expect(
             db.transaction((manager) => store.reserve(manager, context, { ...input, parameters: { changed: true } }))
+        ).rejects.toMatchObject({ response: { code: 'OPERATION_INPUT_IMMUTABLE' } })
+        await expect(
+            db.transaction((manager) => store.reserve(manager, context, { ...input, context: { changed: true } }))
         ).rejects.toMatchObject({ response: { code: 'OPERATION_INPUT_IMMUTABLE' } })
     })
     it('grants one concurrent execute lease, then recovers an expired lease only through inspect', async () => {

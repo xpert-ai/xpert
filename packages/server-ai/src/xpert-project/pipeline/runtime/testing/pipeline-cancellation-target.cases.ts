@@ -49,7 +49,7 @@ export function registerCancellationTargetCases(fixture: ReturnType<typeof manag
             requestId: randomUUID(),
             configuration: fixture.configuration
         })
-        const startInput = { bindingId, objectKey: 'document', title: 'Cancellation boundary' }
+        const startInput = { bindingId, context: 'document', title: 'Cancellation boundary' }
         const first = await fixture.start.start(fixture.context, { ...startInput, triggerKey: 'first' })
         const staleInput = await fixture.cancelInput(first.instanceId)
         const acceptedInput = await fixture.cancelInput(first.instanceId)
@@ -132,7 +132,7 @@ export function registerCancellationTargetCases(fixture: ReturnType<typeof manag
         })
         const other = await fixture.start.start(fixture.context, {
             bindingId,
-            objectKey: 'other-document',
+            context: 'other-document',
             triggerKey: 'other',
             title: 'Other instance'
         })

@@ -1,4 +1,6 @@
 import { groupDisplayContent } from './group-display'
+import { TaskControlStore } from '@xpert-ai/server-core'
+import { admitGroupRuntimeEvent } from './group-project/group-runtime-event'
 import { GroupResourceToolsService } from './group-resource-tools.service'
 import { legacyThreadGraphRevision } from '../chat-conversation/thread-graph-revision'
 // Invariants: reserve exactly one writer per Assistant runtime; never re-execute an ambiguous started run.
@@ -43,7 +45,8 @@ export class GroupRuntimeService {
         private readonly interactions: GroupInteractionsService,
         private readonly outbox: GroupOutboxService,
         private readonly composer: GroupComposerService,
-        private readonly resourceTools: GroupResourceToolsService
+        private readonly resourceTools: GroupResourceToolsService,
+        private readonly tasks: TaskControlStore
     ) {}
 
     /**
@@ -83,7 +86,10 @@ export class GroupRuntimeService {
             await this.access.withRootUser(group, initiatorUserId, async () => {
                 await this.access.assistant(member.subjectId)
                 if (communication.composer) await this.composer.validate(member, communication.composer)
-                const taskProjectId = communication.projectTask?.projectId ?? communication.runtimeResult?.projectId
+                const taskProjectId =
+                    communication.projectTask?.projectId ??
+                    communication.runtimeResult?.projectId ??
+                    communication.runtimeEvent?.projectId
                 if (taskProjectId) {
                     const runtime = await this.db
                         .getRepository(ChatConversation)
@@ -194,15 +200,38 @@ export class GroupRuntimeService {
                 runtime.projectId = projectId
                 await manager.save(runtime)
             }
-            const busy = thread.status === 'busy'
+            let runtimeAgentKey: string | undefined
+            if (communication.runtimeEvent) {
+                const admission = await admitGroupRuntimeEvent(
+                    manager,
+                    this.tasks,
+                    communication.runtimeEvent,
+                    member,
+                    thread,
+                    initiatorUserId
+                )
+                if (admission.state === 'pending') return null
+                if (admission.state === 'blocked' || admission.state === 'superseded') {
+                    row.status = admission.state === 'blocked' ? 'blocked' : 'consumed'
+                    row.phase = 'finalized'
+                    row.error = admission.state === 'blocked' ? admission.error : 'superseded'
+                    await manager.save(row)
+                    await manager.increment(ChatConversation, { id: group.id }, 'revision', 1)
+                    return null
+                }
+                runtimeAgentKey = admission.agentKey
+            }
+            const busy = !communication.runtimeEvent && thread.status === 'busy'
             // A task attempt owns a complete run and must never become a steer into another task.
             if (busy && (communication.projectTask || communication.runtimeResult)) return null
             const realtime =
                 job.headers?.handoffQueue === 'realtime' || job.headers?.handoffQueue === 'handoff:realtime'
-            if (busy !== realtime || (busy && !thread.runControl)) return null
+            if ((!communication.runtimeEvent && busy !== realtime) || (busy && !thread.runControl)) return null
             receipt.executionId = busy
                 ? thread.runControl.executionId
-                : (communication.runtimeResult?.consumerExecutionId ?? randomUUID())
+                : (communication.runtimeEvent?.consumerExecutionId ??
+                  communication.runtimeResult?.consumerExecutionId ??
+                  randomUUID())
             receipt.status = busy ? 'steering' : 'starting'
             row.executionId = receipt.executionId
             row.status = receipt.status
@@ -232,8 +261,11 @@ export class GroupRuntimeService {
                         createdById: initiatorUserId,
                         threadId: member.runtimeThreadId,
                         xpertId: member.subjectId,
-                        agentKey: 'general_agent',
+                        agentKey: runtimeAgentKey ?? 'general_agent',
                         type: 'agent',
+                        ...(communication.runtimeEvent
+                            ? { metadata: { runtimeContinuation: { inboxId: communication.runtimeEvent.inboxId } } }
+                            : {}),
                         status: XpertAgentExecutionStatusEnum.RUNNING
                     })
                 )

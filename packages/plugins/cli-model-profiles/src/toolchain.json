@@ -1,7 +1,7 @@
 [
   {
     "id": "codex",
-    "version": "0.159.2",
+    "version": "0.174.0",
     "executable": "/usr/local/bin/codex",
     "installer": "npm",
     "package": "@openai/codex"

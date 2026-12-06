@@ -35,6 +35,7 @@
       "@xpert-ai/shadcn-ui": ["packages/shadcn-ui/src/index.ts"],
       "@xpert-ai/plugin-execution-observability": ["packages/plugins/execution-observability/src/index.ts"],
       "@xpert-ai/plugin-coding-project": ["packages/plugins/coding-project/src/index.ts"],
+      "@xpert-ai/plugin-skill-engineering": ["packages/plugins/skill-engineering/src/index.ts"],
       "@xpert-ai/plugin-github-integration": ["packages/plugins/github-integration/src/index.ts"],
       "@xpert-ai/plugin-draft": ["packages/plugins/draft/src/index.ts"],
       "@xpert-ai/plugin-sdk": ["packages/plugin-sdk/src/index.ts"],

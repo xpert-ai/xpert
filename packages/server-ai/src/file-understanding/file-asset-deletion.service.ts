@@ -10,6 +10,7 @@ import { readPageImageStorageKey } from './domain/page-image-artifact'
 import { ConversationFileLink, FileArtifact, FileAsset, FileChunk, FileCitationAnchor, FileEmbedding } from './entities'
 import { FileUnderstandingVectorService } from './file-understanding-vector.service'
 import { FileAssetAccessService } from './file-asset-access.service'
+import { FileAssetMutationLocks, type FileAssetMutationLease } from './file-asset-mutation-locks'
 import { normalizeRelativePath } from '../shared/file-upload-targets/utils'
 
 @Injectable()
@@ -30,7 +31,8 @@ export class FileAssetDeletionService {
         private readonly storageFileService: StorageFileService,
         private readonly fileVectorService: FileUnderstandingVectorService,
         private readonly fileAssetAccessService: FileAssetAccessService,
-        private readonly projectAccessService: XpertProjectAccessService
+        private readonly projectAccessService: XpertProjectAccessService,
+        private readonly mutations: FileAssetMutationLocks
     ) {}
 
     async delete(fileAssetId: string): Promise<void> {
@@ -39,7 +41,7 @@ export class FileAssetDeletionService {
             authority: { kind: 'current-owner' },
             operation: 'delete'
         })
-        await this.cleanup(asset)
+        await this.mutations.run(fileAssetId, (lease) => this.cleanup(asset, lease))
     }
 
     /** Dedicated project lifecycle entry; never trusts the supplied project ID as authority. */
@@ -57,10 +59,14 @@ export class FileAssetDeletionService {
                 })
             )
         }
-        await this.cleanup(asset, 'purge')
+        await this.mutations.run(fileAssetId, (lease) => this.cleanup(asset, lease, 'purge'))
     }
 
-    private async cleanup(asset: FileAsset, mode: 'ordinary' | 'purge' = 'ordinary'): Promise<void> {
+    private async cleanup(
+        asset: FileAsset,
+        lease: FileAssetMutationLease,
+        mode: 'ordinary' | 'purge' = 'ordinary'
+    ): Promise<void> {
         const fileAssetId = asset.id
         const pageImageStorageKeys = await this.listPageImageStorageKeys(fileAssetId)
         const storageProvider =
@@ -68,12 +74,14 @@ export class FileAssetDeletionService {
                 ? (await this.storageFileService.findOne(asset.storageFileId))?.storageProvider
                 : await this.resolveStorageProvider(asset)
 
+        await lease.assertActive()
         // Keep keys and vector IDs until external deletion succeeds, so a retry can find the remaining objects.
         if (mode === 'purge') {
             await this.deletePageImageStorageKeys(storageProvider, pageImageStorageKeys, mode)
             await this.deleteDerivedRootIfLocal(storageProvider, asset)
         }
         await this.fileVectorService.deleteFileVectors(fileAssetId, asset, mode === 'purge' ? 'throw' : 'warn')
+        await lease.assertActive()
         await this.fileCitationAnchorRepository.delete({ fileAssetId: fileAssetId })
         await this.fileEmbeddingRepository.delete({ fileAssetId: fileAssetId })
         await this.fileChunkRepository.delete({ fileAssetId: fileAssetId })

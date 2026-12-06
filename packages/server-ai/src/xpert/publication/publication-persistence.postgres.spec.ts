@@ -66,6 +66,7 @@ postgres('publication atomicity on PostgreSQL', () => {
                         slug: { type: 'varchar', nullable: true },
                         type: { type: 'varchar', nullable: true },
                         latest: { type: 'boolean', nullable: true },
+                        active: { type: 'boolean', nullable: true },
                         publishAt: { type: 'timestamptz', nullable: true },
                         version: { type: 'varchar', nullable: true },
                         draft: { type: 'json', nullable: true },

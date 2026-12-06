@@ -289,7 +289,9 @@ function parseHealthResult(value: unknown): NsjailRunnerHealth {
             projectContentReadOnly,
             appDataProtection:
                 isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'appDataProtection') === true,
-            storageBudget: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'storageBudget') === true
+            storageBudget: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'storageBudget') === true,
+            atomicWorkspaceFiles:
+                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'atomicWorkspaceFiles') === true
         },
         protocolVersion
     }
@@ -299,7 +301,8 @@ export class NsjailRunnerRequestError extends Error {
     constructor(
         message: string,
         readonly status: number,
-        readonly runnerMessage?: string
+        readonly runnerMessage?: string,
+        readonly code?: string
     ) {
         super(message)
         this.name = 'NsjailRunnerRequestError'
@@ -311,6 +314,14 @@ class NsjailRunnerTimeoutError extends Error {
         super(message)
         this.name = 'NsjailRunnerTimeoutError'
     }
+}
+
+export function isNsjailWorkspaceSnapshotConflict(error: unknown): boolean {
+    return (
+        error instanceof NsjailRunnerRequestError &&
+        error.status === 409 &&
+        error.code === 'workspace_snapshot_unstable'
+    )
 }
 
 export function isNsjailRuntimeNotFoundError(error: unknown): boolean {
@@ -447,7 +458,8 @@ export class NsjailRunnerClient {
                 throw new NsjailRunnerRequestError(
                     'Sandbox execution failed',
                     status ?? 500,
-                    readString(event, 'error') ?? undefined
+                    readString(event, 'error') ?? undefined,
+                    readString(event, 'code') ?? undefined
                 )
             }
         }
@@ -481,10 +493,11 @@ export class NsjailRunnerClient {
     async uploadFiles(
         runtimeId: string,
         files: NsjailFileUpload[],
-        storageBudget?: SandboxStorageAllowance
+        storageBudget?: SandboxStorageAllowance,
+        atomic = false
     ): Promise<NsjailFileUploadResult[]> {
         const value = await this.requestJson(`/v1/runtimes/${encodeURIComponent(runtimeId)}/files/upload`, {
-            body: { files, ...(storageBudget ? { storageBudget } : {}) },
+            body: { files, ...(storageBudget ? { storageBudget } : {}), ...(atomic ? { atomic: true } : {}) },
             method: 'POST',
             // Uploads under a storage budget snapshot and commit the entire workspace.
             timeoutMs: storageBudget ? 120_000 : DEFAULT_REQUEST_TIMEOUT_MS
@@ -622,9 +635,11 @@ export class NsjailRunnerClient {
                 options.acceptAnyStatus && response.headers.get(NSJAIL_PROXY_RESPONSE_HEADER) === '1'
             if (!isProxyResponse && !response.ok) {
                 let runnerMessage: string | undefined
+                let runnerCode: string | undefined
                 try {
                     const payload: unknown = await response.json()
                     if (isObjectLike(payload)) {
+                        runnerCode = readString(payload, 'code') ?? undefined
                         const error = readString(payload, 'error')
                         if (error) {
                             runnerMessage = error
@@ -640,7 +655,8 @@ export class NsjailRunnerClient {
                         status: response.status
                     }),
                     response.status,
-                    runnerMessage
+                    runnerMessage,
+                    runnerCode
                 )
             }
             return response

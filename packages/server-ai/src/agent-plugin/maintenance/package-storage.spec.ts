@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { packageIntact, packageScopeDirectory, removePackageFiles, stagePackageFiles } from './package-storage'
-import { portablePackageDigest } from '../agent-plugin-source'
+import { portablePackageDigest } from '../packages/agent-plugin-source'
 
 let mockDataPath = '/var/lib/xpert/data/'
 let mockAgentPluginPath: string | undefined

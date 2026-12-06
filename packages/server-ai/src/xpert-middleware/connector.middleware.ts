@@ -8,6 +8,7 @@ import {
     PromiseOrValue
 } from '@xpert-ai/plugin-sdk'
 import { Injectable } from '@nestjs/common'
+import { connectorTemplatePolicy } from './connector-template-policy'
 
 export const CONNECTOR_MIDDLEWARE_NAME = 'ConnectorMiddleware'
 export const CONNECTOR_RUNTIME_MIDDLEWARE_PREFIX = 'ConnectorRuntime:'
@@ -18,7 +19,7 @@ type ConnectorMiddlewareConfig = {
 }
 
 @Injectable()
-@AgentMiddlewareStrategy(CONNECTOR_MIDDLEWARE_NAME)
+@AgentMiddlewareStrategy(CONNECTOR_MIDDLEWARE_NAME, { template: connectorTemplatePolicy })
 export class ConnectorMiddleware implements IAgentMiddlewareStrategy<ConnectorMiddlewareConfig> {
     readonly meta: TAgentMiddlewareMeta = {
         name: CONNECTOR_MIDDLEWARE_NAME,

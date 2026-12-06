@@ -89,7 +89,7 @@ export interface PluginMarketplaceAppAssistantSuite {
   coordinatorRoleKeys?: string[]
   /** Published roles, with explicit nested delegation through externalRoleKeys. */
   roles: PluginMarketplaceAppAssistantDefinition[]
-  /** Published in the same workspace without granting coordinator delegation. */
+  /** Independently published members; explicit instance associations retain their workspace and grant no delegation. */
   standaloneAssistants?: PluginMarketplaceAppAssistantDefinition[]
 }
 
@@ -162,7 +162,7 @@ export interface ProjectApplicationBindings {
 
 /**
  * Declarative, host-owned initialization contract for a trusted plugin App.
- * The host only executes this contract from a loaded plugin contribution.
+ * The host executes this contract from a loaded native contribution or a verified installed Agent Plugin.
  */
 export interface PluginMarketplaceAppConfig {
   /** Explicit public binding contract; the owning App retains shared resource lifecycle. */
@@ -204,7 +204,7 @@ export interface PluginMarketplaceAppConfig {
 
 /**
  * Trusted application metadata attached to an Assistant template after the
- * host resolves an explicit `assistantTemplateKey` link from a loaded plugin.
+ * host resolves an explicit `assistantTemplateKey` link from an authorized plugin.
  */
 export interface PluginTemplateApplicationSummary {
   id: string
@@ -216,6 +216,8 @@ export interface PluginTemplateApplicationSummary {
   color?: string
   scope: PluginApplicationScope
   assistantTemplateKey: string
+  /** Canonical host-resolved entry template ID when it differs from the native plugin namespace. */
+  templateId?: string
   config: PluginMarketplaceAppConfig
 }
 
@@ -329,14 +331,18 @@ export interface PluginApplicationPreflight {
     | 'speech_to_text_model_required'
     | 'toolset_provider_required'
     | 'toolset_configuration_required'
+  primaryModels: PluginApplicationModelOption[]
   embeddingModels: PluginApplicationModelOption[]
   visionModels: PluginApplicationModelOption[]
   speechToTextModels?: PluginApplicationModelOption[]
+  /** Governed Primary-role default when it is present in primaryModels. */
+  defaultPrimaryModelId?: string | null
   /** Organization Embedding-role default when it is present in embeddingModels. */
   defaultEmbeddingModelId?: string | null
   /** Organization Primary-role default when it is vision-capable and present in visionModels. */
   defaultVisionModelId?: string | null
   primaryModelAvailable: boolean
+  /** Requirements for the remaining initialization work. */
   modelRequirements: PluginMarketplaceAppModelRequirements
   toolsetRequirements?: PluginApplicationToolsetRequirement[]
 }
@@ -368,6 +374,7 @@ export interface PluginApplicationInitializeInput {
   installationScope?: PluginApplicationScope
   pluginName: string
   appName: string
+  primaryModelId?: string
   embeddingModelId?: string
   visionModelId?: string
   speechToTextModelId?: string

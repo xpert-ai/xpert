@@ -1,0 +1,27 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "strict": true,
+    "strictNullChecks": true,
+    "strictPropertyInitialization": false,
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "rootDir": "../../..",
+    "baseUrl": "../../..",
+    "noEmit": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@xpert-ai/contracts": ["packages/contracts/dist/index.d.ts"],
+      "lucide-react": ["packages/shadcn-ui/node_modules/lucide-react"],
+      "@xpert-ai/shadcn-ui": ["packages/shadcn-ui/src/index.ts"],
+      "@/*": ["packages/shadcn-ui/src/*"],
+      "@xpert-ai/plugin-sdk/browser": ["packages/plugin-sdk/dist/browser.d.ts"],
+      "@xpert-ai/plugin-sdk/remote-component": ["packages/plugin-sdk/dist/remote-component.d.ts"]
+    },
+    "types": ["node", "react", "react-dom"],
+    "lib": ["es2022", "dom", "dom.iterable"]
+  },
+  "include": ["remote-components/workbench/src/**/*.ts", "remote-components/workbench/src/**/*.tsx"]
+}

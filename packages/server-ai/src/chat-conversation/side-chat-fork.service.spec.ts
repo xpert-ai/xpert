@@ -113,6 +113,8 @@ function fixture() {
         })
     }
     const messageRepository = {
+        query: async () => messages,
+        find: async () => messages,
         findOne: async ({ where }: { where: { id: string } }) => messages.find((message) => message.id === where.id)
     }
     const manager = {
@@ -121,8 +123,7 @@ function fixture() {
             if (entity === ChatMessage) return messageRepository
             if (entity === CopilotCheckpoint) return checkpointRepository
             throw new Error('A sealed fork must not read live Goals, writes or run state')
-        },
-        getTreeRepository: () => ({ findAncestors: async () => messages })
+        }
     } as unknown as EntityManager
     let tail = Promise.resolve()
     const dataSource = {

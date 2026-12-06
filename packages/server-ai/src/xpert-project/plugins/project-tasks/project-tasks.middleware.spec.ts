@@ -1,6 +1,9 @@
+jest.mock('../../project.service', () => ({ XpertProjectService: class {} }))
+jest.mock('../../services/project-task.service', () => ({ XpertProjectTaskService: class {} }))
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 jest.mock('@langchain/core/callbacks/dispatch', () => ({ dispatchCustomEvent: jest.fn() }))
 import { CommandBus } from '@nestjs/cqrs'
+import { Test } from '@nestjs/testing'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import { ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common'
 import { GraphInterrupt } from '@langchain/langgraph'
@@ -23,6 +26,8 @@ import { DispatchProjectTaskCommand, GetProjectRuntimeTaskCommand } from '../../
 import { ProjectTasksMiddleware } from './project-tasks.middleware'
 import { ProjectTaskResultUnavailable } from '../../runtime/project-task-result-unavailable'
 import { PROJECT_TASKS_ICON, PROJECT_TASKS_MIDDLEWARE, ProjectToolEnum } from './constants'
+import { ProjectPipelineBindingsService } from '../../pipeline/configuration/pipeline-bindings.service'
+import { ProjectPipelineManagedStartService } from '../../pipeline/runtime/pipeline-managed-start.service'
 
 function fixture() {
     const execute = jest.fn(async (_command: object) => ({ status: 'queued' }))
@@ -41,7 +46,20 @@ function fixture() {
         updateExecution: jest.fn(),
         translate: jest.fn(async () => 'Update tasks')
     })
-    const strategy = new ProjectTasksMiddleware(commands, projects, tasks)
+    const pipelineBindings = Object.assign(
+        Object.create(ProjectPipelineBindingsService.prototype) as ProjectPipelineBindingsService,
+        {
+            list: jest.fn().mockResolvedValue({ items: [], next: null }),
+            get: jest.fn()
+        }
+    )
+    const pipelineLaunch = Object.assign(
+        Object.create(ProjectPipelineManagedStartService.prototype) as ProjectPipelineManagedStartService,
+        {
+            start: jest.fn()
+        }
+    )
+    const strategy = new ProjectTasksMiddleware(commands, projects, tasks, pipelineBindings, pipelineLaunch)
     const registry = new AgentMiddlewareRegistry(
         Object.create(DiscoveryService.prototype) as DiscoveryService,
         new Reflector()
@@ -74,8 +92,44 @@ function fixture() {
             }
         }
     }
-    return { strategy, registry, context, execute, permission, tasks }
+    return {
+        strategy,
+        registry,
+        context,
+        execute,
+        permission,
+        tasks,
+        commands,
+        projects,
+        pipelineBindings,
+        pipelineLaunch
+    }
 }
+
+it('registers Pipeline launch through injected Project services without a runtime capability registry', async () => {
+    const f = fixture()
+    const module = await Test.createTestingModule({
+        providers: [
+            ProjectTasksMiddleware,
+            { provide: CommandBus, useValue: f.commands },
+            { provide: XpertProjectService, useValue: f.projects },
+            { provide: XpertProjectTaskService, useValue: f.tasks },
+            { provide: ProjectPipelineBindingsService, useValue: f.pipelineBindings },
+            { provide: ProjectPipelineManagedStartService, useValue: f.pipelineLaunch }
+        ]
+    }).compile()
+    try {
+        const tools = module.get(ProjectTasksMiddleware).createMiddleware({}, f.context).tools
+        const start = tools.find((tool) => tool.name === ProjectToolEnum.StartPipeline)
+        expect(start).toBeDefined()
+        await expect(start.invoke({})).resolves.toMatchObject({ started: false, code: 'PIPELINE_BINDING_REQUIRED' })
+        expect(f.permission).toHaveBeenCalledWith(f.context.projectId, 'edit')
+        expect(f.pipelineBindings.list).toHaveBeenCalledTimes(1)
+        expect(f.pipelineLaunch.start).not.toHaveBeenCalled()
+    } finally {
+        await module.close()
+    }
+})
 
 const dispatchInput = () => ({
     taskId: randomUUID(),
@@ -437,7 +491,14 @@ describe('built-in Project Tasks Plugin', () => {
         const { strategy, context, permission, execute, tasks } = fixture()
         const middleware = strategy.createMiddleware({}, { ...context, projectId: undefined })
         const inputs = {
+            [ProjectToolEnum.StartPipeline]: {},
             [ProjectToolEnum.ListTasks]: {},
+            [ProjectToolEnum.ControlExecution]: {
+                taskId: randomUUID(),
+                executionId: randomUUID(),
+                action: 'cancel',
+                reason: 'No useful progress'
+            },
             [ProjectToolEnum.RecoverDelivery]: { taskId: randomUUID(), executionId: randomUUID(), expectedRevision: 1 },
             [ProjectToolEnum.CreateTasks]: createInput(),
             [ProjectToolEnum.UpdateTasks]: { tasks: [{ id: randomUUID(), steps: [] }] },

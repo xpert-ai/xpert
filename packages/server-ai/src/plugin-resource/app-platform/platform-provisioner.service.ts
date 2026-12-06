@@ -54,7 +54,14 @@ export class PlatformProvisionerService {
                 tenantId: delivery.tenantId,
                 userId: delivery.userId
             })
-            if (!membership) throw platformFailure('application_trial_unavailable')
+            if (!membership) {
+                const access = await this.memberships.findModelAccess({
+                    tenantId: delivery.tenantId,
+                    organizationId: delivery.organizationId,
+                    userId: delivery.userId
+                })
+                if (!access?.personalPointsOnly) throw platformFailure('application_trial_unavailable')
+            }
             const actor = await this.actors.ensure(delivery)
             const definition = delivery.configuration.definition
             for (const app of appPlatformAppOrder(definition)) {
@@ -109,6 +116,7 @@ export class PlatformProvisionerService {
                     })
                     const installOptions = {
                         primaryModel: model.primary,
+                        visionModel: model.visionModel,
                         knowledgebaseBindings: bindings,
                         toolsetSourceIds
                     }
@@ -150,7 +158,7 @@ export class PlatformProvisionerService {
                                     )
                                         throw platformFailure('application_model_binding_unavailable')
                                 }
-                                const { primary, auxiliary, billingModels, ...choices } = model
+                                const { primary, auxiliary, billingModels, visionModel, ...choices } = model
                                 const toolsets = detail.preflight.toolsetRequirements.map((requirement) => {
                                     const toolsetId =
                                         requirement.configuredToolsetId ??
@@ -260,7 +268,7 @@ export class PlatformProvisionerService {
                 organizationId: delivery.organizationId,
                 status: 'ready'
             })
-            const definition = this.applications.getDefinition(
+            const definition = await this.applications.getDefinition(
                 installation.pluginName,
                 installation.appName,
                 'organization'

@@ -1,3 +1,4 @@
+import { ControlProjectTaskExecutionCommand } from '../commands/control-project-task-execution.command'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { CommandBus } from '@nestjs/cqrs'
 import i18next from 'i18next'
@@ -40,6 +41,7 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
     const assertCanRead = jest.fn()
     const assertCanEdit = jest.fn()
     const recoverDelivery = jest.fn().mockImplementation(async () => ({ ...invocation, revision: 5 }))
+    const execute = jest.fn()
     const start = jest.fn()
     const findOneBy = jest.fn().mockResolvedValue({ id: invocationId, invocation })
     const repository = Object.assign(Object.create(Repository.prototype) as Repository<XpertProjectTask>, {
@@ -73,9 +75,20 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
         Object.assign(Object.create(AgentInvocationFactoryService.prototype) as AgentInvocationFactoryService, {
             createCapturedApi: () => ({ inspect, recoverDelivery, start })
         }),
-        Object.create(CommandBus.prototype) as CommandBus
+        Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })
     )
-    return { service, inspect, assertCanRead, assertCanEdit, recoverDelivery, start, findOneBy, invocation, repository }
+    return {
+        service,
+        execute,
+        inspect,
+        assertCanRead,
+        assertCanEdit,
+        recoverDelivery,
+        start,
+        findOneBy,
+        invocation,
+        repository
+    }
 }
 
 beforeAll(async () => {
@@ -478,5 +491,32 @@ it('loads only the selected execution for view details after project authorizati
         where: { id: attemptId, taskId, projectId, tenantId: 'tenant', organizationId: 'organization' },
         loadEagerRelations: false
     })
+    expect(f.inspect).not.toHaveBeenCalled()
+})
+
+it('includes live CLI diagnostics in model-readable task observations', async () => {
+    const f = fixture('running')
+    const progress = {
+        source: 'executor',
+        observedAt: '2026-12-03T14:36:02Z',
+        phase: 'cli_error',
+        summary: 'Reconnecting... waiting for network'
+    }
+    f.inspect.mockResolvedValueOnce({ ...f.invocation, progress })
+    expect((await f.service.get(projectId, taskId)).executions[0]).toMatchObject({
+        invocationStatus: 'running',
+        progress
+    })
+})
+
+it.each([
+    ['cancel', 'cancel'],
+    ['request-check', 'retry-result-delivery']
+] as const)('preserves the Workbench %s action through the shared authorized command', async (viewAction, action) => {
+    const f = fixture('running')
+    const receipt = { invocationId, action }
+    f.execute.mockResolvedValueOnce(receipt)
+    expect(await f.service.control(projectId, taskId, attemptId, viewAction)).toBe(receipt)
+    expect(f.execute).toHaveBeenCalledWith(new ControlProjectTaskExecutionCommand(projectId, taskId, attemptId, action))
     expect(f.inspect).not.toHaveBeenCalled()
 })

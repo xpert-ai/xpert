@@ -31,6 +31,7 @@ export const isControlNode = (kind: PipelineNode['projection']['kind']) =>
     kind === 'fork' || kind === 'join' || kind === 'router' || kind === 'terminal'
 
 type LayoutGraph = {
+    responsibilities?: PipelineGraph['responsibilities']
     definition: Pick<PipelineGraph['definition'], 'lanes' | 'stages'>
     nodes: Array<{ projection: Pick<PipelineNode['projection'], 'key' | 'title' | 'kind' | 'laneKey' | 'stageKey'> }>
     edges: Array<Pick<PipelineGraph['edges'][number], 'from' | 'to' | 'label'>>
@@ -79,11 +80,15 @@ function presentationLanes(graph: LayoutGraph, lanes: LayoutGraph['definition'][
 
 /** Business stages group columns; dependencies, not names, order sequential steps within each stage. */
 export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
+    // Reserve participant space in canvas coordinates; the viewport scales the whole lane together.
+    const minimumRowHeight = graph.responsibilities ? 220 : 0
     const lanes = [...graph.definition.lanes].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key))
     // Resolve against the full graph before filtering, so controls never jump to another role.
     // In the overview, human gates sit beside the work they review. Role filtering
     // still uses declared ownership, so the human lane remains independently inspectable.
-    const displayLanes = presentationLanes(graph, lanes, !laneFilter)
+    // Typed responsibilities retain their declared lane, including human-only lanes.
+    // Legacy graphs keep the compact overview with inline human gates.
+    const displayLanes = presentationLanes(graph, lanes, !laneFilter && !graph.responsibilities)
     const relocatedHumanRows = new Set(
         lanes
             .filter((lane) => {
@@ -195,7 +200,7 @@ export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
                 })
             })
         }
-        const height = count * (nodeHeight + nodeGap) + topPadding
+        const height = Math.max(minimumRowHeight, count * (nodeHeight + nodeGap) + topPadding)
         rows.push({ key: lane.key, label: lane.label, y, height })
         y += height
     }

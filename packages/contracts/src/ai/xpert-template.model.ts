@@ -138,6 +138,14 @@ export type TXpertTemplateSummary = Omit<TXpertTemplate, 'export_data' | 'manife
   hasApplication?: boolean
 }
 
+/** Presentation and toolset requirements for a recommended plugin template card. */
+export type PluginTemplateSummary = Pick<
+  TXpertTemplate,
+  'id' | 'name' | 'title' | 'description' | 'category' | 'pluginName' | 'pluginDisplayName'
+> & {
+  dependencies?: Pick<NonNullable<TXpertTemplate['dependencies']>, 'toolsets'>
+}
+
 /** Opt-in capabilities offered by the serving distribution for a template. */
 export type XpertTemplateCapability = string
 

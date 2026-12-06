@@ -109,7 +109,10 @@ describe('application user presentation boundary', () => {
             resources: {
                 en: {
                     'server-ai': {
-                        Error: { application_credit_limit: 'Your available credits are insufficient.' }
+                        Error: {
+                            application_credit_limit: 'Your available credits are insufficient.',
+                            application_skill_sync_conflict: 'Retry after workspace file updates finish.'
+                        }
                     }
                 }
             }
@@ -359,6 +362,19 @@ describe('application user presentation boundary', () => {
             )
         )
         expect(caught.data).toEqual({ type: 'event', event: 'on_error', data: message })
+    })
+
+    it('shows the skill sync message in live and replayed conversation errors', async () => {
+        const failure = platformFailure('application_skill_sync_conflict', 409)
+        const event = {
+            type: 'event',
+            event: 'on_conversation_end',
+            data: { status: 'error', error: failure.message }
+        }
+        const visible = { ...event, data: { status: 'error', error: 'Retry after workspace file updates finish.' } }
+        expect(runtimeStreamPayload(event)).toEqual(visible)
+        const replay = await lastValueFrom(runtimeStream(of({ data: JSON.stringify(event) }), true))
+        expect(replay.data).toEqual(visible)
     })
 
     it.each([

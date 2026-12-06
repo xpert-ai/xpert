@@ -1,11 +1,16 @@
-import { IWFNMiddleware, TemplateUpgradeInput, TXpertTeamDraft, SKILLS_MIDDLEWARE_NAME } from '@xpert-ai/contracts'
+import {
+    MiddlewareTemplateResolver,
+    restoreTemplateMiddleware
+} from '../../xpert-template/lifecycle/portable-middleware'
+import { IWFNMiddleware, TemplateUpgradeInput, TXpertTeamDraft } from '@xpert-ai/contracts'
 import { portableDraft, PortableTemplate } from '../../xpert-template/lifecycle/portable-template'
 
 /** Keeps local identity/models/bindings. Imported runtime nodes contain only portable adapter fields. */
 export function mergeTemplateUpgrade(
     current: TXpertTeamDraft,
     incoming: PortableTemplate,
-    input: TemplateUpgradeInput
+    input: TemplateUpgradeInput,
+    resolve: MiddlewareTemplateResolver
 ): TXpertTeamDraft {
     const draft = structuredClone(current)
     const source = portableDraft(incoming)
@@ -31,44 +36,21 @@ export function mergeTemplateUpgrade(
     if (input.choices.runtime === 'replace') {
         const primary = draft.team.agent?.key
         const keyFor = (key: string) => (key === incoming.instructions.primary ? primary : key)
-        // Installed skill references are generated from the declarative dependencies, never portable IDs.
-        const skills = current.nodes.filter(
+        // Provider-declared dependency nodes are reconciled by the installer, never copied from another instance.
+        const dependencyNodes = current.nodes.filter(
             (node) =>
                 node.type === 'workflow' &&
                 node.entity.type === 'middleware' &&
-                (node.entity as IWFNMiddleware).provider === SKILLS_MIDDLEWARE_NAME
+                resolve((node.entity as IWFNMiddleware).provider)?.template?.kind === 'dependencies'
         )
-        const skillKeys = new Set(skills.map((node) => node.key))
-        const runtime = source.nodes
-            .filter((node) => node.type !== 'agent')
-            .map((node) => {
-                if (node.type !== 'workflow' || node.entity.type !== 'middleware') return node
-                const incomingMiddleware = node.entity as IWFNMiddleware
-                const previous = current.nodes.find((item) => item.key === node.key && item.type === 'workflow')
-                if (
-                    incomingMiddleware.provider !== 'ConnectorMiddleware' ||
-                    previous?.type !== 'workflow' ||
-                    previous.entity.type !== 'middleware'
-                )
-                    return node
-                const old = previous.entity as IWFNMiddleware
-                if (
-                    old.provider !== incomingMiddleware.provider ||
-                    old.options?.provider !== incomingMiddleware.options?.provider
-                )
-                    return node
-                return {
-                    ...node,
-                    entity: {
-                        ...incomingMiddleware,
-                        options: { ...incomingMiddleware.options, connectorId: old.options?.connectorId }
-                    }
-                }
-            })
-        draft.nodes = [...draft.nodes.filter((node) => node.type === 'agent'), ...runtime, ...skills]
+        const dependencyKeys = new Set(dependencyNodes.map((node) => node.key))
+        const runtime = restoreTemplateMiddleware(source, resolve, current).nodes.filter(
+            (node) => node.type !== 'agent'
+        )
+        draft.nodes = [...draft.nodes.filter((node) => node.type === 'agent'), ...runtime, ...dependencyNodes]
         draft.connections = [
             ...source.connections.map((edge) => ({ ...edge, from: keyFor(edge.from), to: keyFor(edge.to) })),
-            ...current.connections.filter((edge) => skillKeys.has(edge.to))
+            ...current.connections.filter((edge) => dependencyKeys.has(edge.to))
         ]
         draft.team.features = {
             ...draft.team.features,

@@ -3,8 +3,8 @@ import { TenantSetting } from '@xpert-ai/server-core'
 import { v5 as uuid } from 'uuid'
 import { z } from 'zod/v3'
 import type { EntityManager } from 'typeorm'
-import type { AgentPluginScope } from '../agent-plugin-scope'
-import { AgentPluginPackage } from '../agent-plugin.entity'
+import type { AgentPluginScope } from '../shared/agent-plugin-scope'
+import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
 import { removePackageFiles } from './package-storage'
 
 const queueSchema = z.array(z.string().min(1)).max(10000)

@@ -53,7 +53,7 @@ export interface AgentInvocationAccess {
     scope: AgentInvocationScope
     capabilities: RuntimeCapabilityRegistry
     signal?: AbortSignal
-    authorize(target: Readonly<AgentTarget>): Promise<void>
+    authorize(target: Readonly<AgentTarget>, control?: 'inspect' | 'cancel'): Promise<void>
     /** Only the host-native adapter can recognize/rethrow graph checkpoint interrupts. */
     isSuspension?(error: unknown): boolean
 }
@@ -383,7 +383,10 @@ export class AgentInvocationRuntime {
                 access,
                 {
                     status: suspended ? 'waiting' : 'unknown',
-                    ...(suspended ? {} : { error: invocationError('DispatchUnknown').message })
+                    // Prefer the adapter's persisted public diagnostic over a generic transport failure.
+                    ...(suspended
+                        ? {}
+                        : { error: latest?.invocation.error ?? invocationError('DispatchUnknown').message })
                 },
                 record.invocation,
                 true
@@ -398,7 +401,7 @@ export class AgentInvocationRuntime {
     }
 
     /**
-     * Inspect, cancel or answer an existing invocation through its pinned strategy and execution target.
+     * Read an authorized settled receipt or operate an existing invocation through its pinned strategy.
      * Persist stop/response intent before delivery; observation alone never authorizes a replacement launch.
      */
     private async control(
@@ -421,9 +424,14 @@ export class AgentInvocationRuntime {
             executionRuntimeTargetsEqual(registered.target, record.invocation.executionTarget)
         // A trusted original host may finish an already-authorized termination after membership revocation.
         // This path cannot start, approve, resume, or read another invocation.
-        if (!stopOnly) await authorizeAgentInvocation(() => access.authorize(record.invocation.request.target))
+        if (!stopOnly)
+            await authorizeAgentInvocation(() =>
+                access.authorize(record.invocation.request.target, operation === 'respond' ? undefined : operation)
+            )
         if (invocationCanRelease(record.invocation)) {
-            this.pinned(record)
+            // Reading an authorized, settled receipt does not call an adapter. A plugin
+            // upgrade must not hide historical results; executor operations stay pinned.
+            if (operation !== 'inspect') this.pinned(record)
             return record.invocation
         }
         // The original supervisor owns this durable stop; ordinary reads still require authorization above.
@@ -446,7 +454,6 @@ export class AgentInvocationRuntime {
             record = claimed
             if (invocationCanRelease(record.invocation)) return record.invocation
         }
-        const strategy = this.pinned(record)
         const target = record.invocation.executionTarget
         if (target?.kind === 'host' && target.hostId !== this.hostId) {
             if (operation === 'respond' && !record.invocation.control && input) {
@@ -462,11 +469,14 @@ export class AgentInvocationRuntime {
                 return (await this.store.read(id, access.scope)).invocation
             }
             // The original host scans the same persisted intent. Never call a different host's adapter.
-            return record.invocation.control || Date.now() - Date.parse(record.invocation.updatedAt) < 15_000
+            // A stale owner is unknown even with a stop pending; absence of an acknowledgement is not progress.
+            return Date.now() - Date.parse(record.invocation.updatedAt) < 15_000
                 ? record.invocation
                 : { ...record.invocation, status: 'unknown' }
         }
         if (target?.kind === 'host' && !this.owned.has(id)) return { ...record.invocation, status: 'unknown' }
+        // Only the owning host invokes the pinned adapter; another replica may retain stop intent across upgrades.
+        const strategy = this.pinned(record)
         if (
             operation === 'inspect' &&
             record.invocation.status === 'running' &&
@@ -500,7 +510,11 @@ export class AgentInvocationRuntime {
             if (!strategy.capabilities.cancellation || !strategy.cancel) throw invocationError('Unsupported')
             const control = record.invocation.control
             if (Date.parse(control.deliveryUntil ?? '') > Date.now()) return record.invocation
-            if (control.attempted && !strategy.capabilities.idempotentCancellation) {
+            // A saved outcome needs exit reconciliation, not another cancellation of completed work.
+            if (
+                record.invocation.reportedOutcome ||
+                (control.attempted && !strategy.capabilities.idempotentCancellation)
+            ) {
                 observation = await strategy.inspect(handle, context)
             } else {
                 const token = randomUUID()
@@ -704,14 +718,17 @@ export class AgentInvocationRuntime {
                 !isAgentInvocationTerminal(checked.status)
             )
                 return latest
-            // A late progress event cannot undo an accepted cancellation request.
+            // A late progress event cannot undo an accepted cancellation request. An unknown observation
+            // must remain visible so callers can report uncertainty without clearing the durable stop intent.
             const next: AgentRuntimeObservation & Pick<Partial<AgentInvocation>, 'control'> = staleOutcome
                 ? {
                       status: checked.status,
                       controlEvidence: checked.controlEvidence,
                       result: latest.invocation.result
                   }
-                : latest.invocation.control && !isAgentInvocationTerminal(checked.status)
+                : latest.invocation.control &&
+                    checked.status !== 'unknown' &&
+                    !isAgentInvocationTerminal(checked.status)
                   ? { ...observation, ...checked, status: 'cancelling' }
                   : { ...observation, ...checked }
             if (latest.invocation.reportedOutcome && !latest.invocation.control && !staleOutcome) {

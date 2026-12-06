@@ -1,8 +1,11 @@
+import { nodeBusinessResult, BusinessResult, ParticipantConfiguration } from './participants'
 import { OperationActions } from './operation-actions'
 import type { ApprovalStep } from './approval-steps'
 import { ApprovalResult, type NodeDetailTab } from './approval-result'
 import { NodeStateLabel } from './node-state-label'
 import { pipelineExecutions } from './executions'
+import { DelegatedExecutionList } from '../delegated-executions'
+import { executionProviderLabel } from '../execution-provider'
 import { executionSummary, executionDuration, formatExecutionDuration } from '../execution-summary'
 import { attemptTimes, isRunning } from '../model'
 import { texts, dateTime } from '../i18n'
@@ -49,6 +52,7 @@ export function PipelineNodeDialog({
     projectId,
     t,
     reload,
+    reloadResponsibilities = reload,
     close,
     onTask,
     now = Date.now()
@@ -63,6 +67,7 @@ export function PipelineNodeDialog({
     t: PipelineTexts
     now?: number
     reload: () => Promise<void>
+    reloadResponsibilities?: () => Promise<void>
     close: () => void
     onTask: (task: Node, graph: Graph) => void
 }) {
@@ -128,6 +133,21 @@ export function PipelineNodeDialog({
                             )}
                             {!!approvalSteps?.length && (
                                 <ApprovalResult steps={approvalSteps} t={t} openNode={openNode} />
+                            )}
+                            {nodeBusinessResult(graph, node) && (
+                                <BusinessResult result={nodeBusinessResult(graph, node)!} locale={locale} />
+                            )}
+                            {graph.responsibilities?.participants.some((item) =>
+                                item.nodeKeys.includes(node.projection.nodeKey)
+                            ) && (
+                                <ParticipantConfiguration
+                                    graph={graph}
+                                    items={graph.responsibilities.participants.filter((item) =>
+                                        item.nodeKeys.includes(node.projection.nodeKey)
+                                    )}
+                                    locale={locale}
+                                    reload={reloadResponsibilities}
+                                />
                             )}
                             <section aria-label={t.basicInformation}>
                                 <h3 className="mb-4 text-sm font-semibold">{t.basicInformation}</h3>
@@ -246,7 +266,11 @@ export function PipelineNodeDialog({
                                                         summary.failed ? 'text-destructive' : 'text-muted-foreground'
                                                     }
                                                 >
-                                                    {summary.label}
+                                                    {executionProviderLabel(attempt) ??
+                                                        (attempt.agentExecutionId
+                                                            ? 'Assistant'
+                                                            : taskTexts.execution)}{' '}
+                                                    · {summary.label}
                                                     {summary.businessResult
                                                         ? ` · ${taskTexts.outcome}: ${summary.businessResult}`
                                                         : ''}
@@ -288,6 +312,19 @@ export function PipelineNodeDialog({
                                                 </dd>
                                             </div>
                                         </dl>
+                                        {attempt.error && (
+                                            <p className="whitespace-pre-wrap break-words text-destructive">
+                                                {attempt.error}
+                                            </p>
+                                        )}
+                                        <DelegatedExecutionList
+                                            attempts={[attempt]}
+                                            locale={locale}
+                                            onError={setError}
+                                            returnPosition={(child) =>
+                                                pipelineReturnPosition(graph, child.id, node.id, true)
+                                            }
+                                        />
                                     </article>
                                 )
                             })}

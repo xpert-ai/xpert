@@ -41,7 +41,7 @@ export function registerManagedCases1(fixture: ReturnType<typeof managedPipeline
             await expect(
                 fixture.start.start(fixture.context, {
                     bindingId,
-                    objectKey: 'document',
+                    context: 'document',
                     triggerKey: 'compatibility',
                     title: 'Compatibility'
                 })
@@ -160,7 +160,7 @@ export function registerManagedCases1(fixture: ReturnType<typeof managedPipeline
             requestId: randomUUID(),
             configuration: fixture.configuration
         })
-        const request = { bindingId, objectKey: 'document', triggerKey: 'drain-check', title: 'Drain check' }
+        const request = { bindingId, context: 'document', triggerKey: 'drain-check', title: 'Drain check' }
         const launched = await fixture.start.start(fixture.context, request)
         process.env.XPERT_PIPELINE_DISPATCH_ENABLED = 'false'
         expect(await fixture.start.start(fixture.context, request)).toEqual(launched)
@@ -204,7 +204,7 @@ export function registerManagedCases1(fixture: ReturnType<typeof managedPipeline
         const first = await fixture.start.configure(fixture.context, { requestId: randomUUID(), configuration: source })
         const run = await fixture.start.start(fixture.context, {
             bindingId: first.bindingId,
-            objectKey: 'document',
+            context: 'document',
             triggerKey: 'budget-one',
             title: 'Budget'
         })
@@ -220,7 +220,7 @@ export function registerManagedCases1(fixture: ReturnType<typeof managedPipeline
             await expect(
                 fixture.start.start(fixture.context, {
                     bindingId: saved.bindingId,
-                    objectKey: 'document',
+                    context: 'document',
                     triggerKey: 'budget-two',
                     title: 'Budget'
                 })
@@ -395,7 +395,7 @@ export function registerManagedCases1(fixture: ReturnType<typeof managedPipeline
         expect(fixture.nativeStart).not.toHaveBeenCalled()
         expect(
             await fixture.db.getRepository(ProjectPipelineOperationEntity).findOneByOrFail({ id: operation.id })
-        ).toMatchObject({ state: 'unknown' })
+        ).toMatchObject({ state: 'failed', dispatchStartedAt: null })
     })
     it('resolves a lost dispatch response by inspection with no replay and resolves its attention', async () => {
         await fixture.launch()

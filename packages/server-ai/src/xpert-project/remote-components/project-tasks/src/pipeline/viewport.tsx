@@ -18,6 +18,7 @@ export function PipelineViewport({
     t,
     initialScroll,
     focusNode,
+    onScale,
     children
 }: {
     status?: ReactNode
@@ -27,10 +28,14 @@ export function PipelineViewport({
     t: PipelineTexts
     initialScroll?: PipelineFocus
     focusNode?: string | null
+    onScale?: (scale: number) => void
     children: ReactNode
 }) {
     const [scale, setScale] = useState(() => clamp(initialScroll?.pipelineScale ?? 1))
     const [fitting, setFitting] = useState(false)
+    useLayoutEffect(() => {
+        onScale?.(scale)
+    }, [scale, onScale])
     const position = useRef<{ left: number; top: number } | null>(null)
     useDragScroll(viewport)
     useLayoutEffect(() => {

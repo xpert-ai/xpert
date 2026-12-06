@@ -8,17 +8,20 @@ import {
     ResolveAgentPluginTemplateDependencyCommand,
     AssertAgentPluginTemplateDependencyCommand
 } from './agent-plugin-template.command'
-import { AgentPluginInstallationsService } from '../agent-plugin-installations.service'
-import { AgentPluginPackage } from '../agent-plugin.entity'
-import { importedPluginBinding } from '../installed-plugin-catalog'
-import { parseAgentPlugin } from '../agent-plugin-parser'
-import { portablePackageDigest } from '../agent-plugin-source'
+import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
+import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
+import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
+import { parseAgentPlugin } from '../packages/agent-plugin-parser'
+import { portablePackageDigest } from '../packages/agent-plugin-source'
 import * as yaml from 'yaml'
 import * as templateNormalizer from '../../xpert-template/definition/normalize-assistant-template'
 import { paginateTemplateCatalog } from '../../xpert-template/template-catalog'
 
-jest.mock('../agent-plugin.entity', () => ({ AgentPluginPackage: class {}, AgentResourceBinding: class {} }))
-jest.mock('../agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
+jest.mock('../persistence/agent-plugin.entity', () => ({
+    AgentPluginPackage: class {},
+    AgentResourceBinding: class {}
+}))
+jest.mock('../connectors/agent-plugin-connector.service', () => ({ AgentPluginConnectorService: class {} }))
 jest.mock('../../plugin-resource/installation/plugin-resource-installer.service', () => ({
     PluginResourceInstallerService: class {}
 }))
@@ -34,7 +37,7 @@ describe('Agent Plugin Assistant template adapter', () => {
     const packages = {
         installedCatalog: jest.fn(),
         templatePackage: jest.fn(),
-        retainTemplateReference: jest.fn().mockResolvedValue(undefined),
+        retainReference: jest.fn().mockResolvedValue(undefined),
         reference: jest.fn(),
         saveTemplateCatalog: jest.fn()
     }

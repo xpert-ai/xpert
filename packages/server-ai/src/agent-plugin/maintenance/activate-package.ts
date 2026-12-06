@@ -1,9 +1,9 @@
 // Explicit updates choose a new catalog default without rewriting or superseding pinned references.
 import { createHash, randomUUID } from 'node:crypto'
 import type { EntityManager } from 'typeorm'
-import { AgentPluginPackage, AgentResourceBinding } from '../agent-plugin.entity'
-import { agentPluginScopeWhere, type AgentPluginScope } from '../agent-plugin-scope'
-import { importedPluginBinding, installedPluginBindings } from '../installed-plugin-catalog'
+import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
+import { agentPluginScopeWhere, type AgentPluginScope } from '../shared/agent-plugin-scope'
+import { importedPluginBinding, installedPluginBindings } from '../catalog/installed-plugin-catalog'
 
 export async function activatePackage(
     manager: EntityManager,

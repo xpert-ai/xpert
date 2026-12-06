@@ -128,10 +128,26 @@ describe('SetupPluginsService', () => {
 	})
 
 	it('allows skipping the entire final step', async () => {
-		await service.start([], false)
+		const response = await service.start([], false)
+		expect(response.progress.phase).toBe('completed')
 		await finished
 		expect(progress.phase).toBe('completed')
+		expect(plugins.installPlugin).not.toHaveBeenCalled()
 		expect(commands.execute).not.toHaveBeenCalled()
+		expect(runtime.activateStagedPlugins).not.toHaveBeenCalled()
+	})
+
+	it('imports default resources when no native plugins are selected', async () => {
+		const response = await service.start([], true)
+		expect(response.progress.phase).toBe('installing')
+		await finished
+		expect(commands.execute).toHaveBeenCalledTimes(1)
+		expect(progress.defaultAgentPlugins).toEqual({
+			status: 'completed',
+			result: { commit: 'abc', items: [{ id: 'documents', status: 'imported' }] }
+		})
+		expect(progress.phase).toBe('completed')
+		expect(plugins.installPlugin).not.toHaveBeenCalled()
 		expect(runtime.activateStagedPlugins).not.toHaveBeenCalled()
 	})
 
@@ -185,7 +201,7 @@ describe('SetupPluginsService', () => {
 		})
 	})
 
-	it('resumes persisted progress without reinstalling successful or failed items', async () => {
+	it('resumes persisted progress on an empty request without reinstalling successful or failed items', async () => {
 		progress.phase = 'installing'
 		progress.items = available.map((choice, index) => ({
 			packageName: choice.packageName,
@@ -193,7 +209,7 @@ describe('SetupPluginsService', () => {
 			status: index === 0 ? 'installed' : index === 1 ? 'failed' : 'installing',
 			runtimeRequirements: []
 		}))
-		await service.start(choices)
+		await service.start([], false)
 		await finished
 		expect(plugins.installPlugin).toHaveBeenCalledTimes(1)
 		expect(plugins.installPlugin.mock.calls[0][0].pluginName).toBe(choices[2])

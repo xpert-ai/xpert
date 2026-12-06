@@ -29,6 +29,8 @@
     "src/ai/project-task-runtime.model.ts",
     "src/ai/project-pipeline/statistics.ts",
     "src/ai/project-pipeline/configuration-form.ts",
-    "src/ai/project-pipeline/provider-actions.schema.ts"
+    "src/ai/project-pipeline/provider-actions.schema.ts",
+    "src/ai/skill-governance.model.ts",
+    "src/ai/skill-pipeline.model.ts"
   ]
 }

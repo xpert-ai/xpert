@@ -3,6 +3,7 @@ import { QueryBus } from '@nestjs/cqrs'
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { z } from 'zod'
 import type { FilePageImageResult } from '../queries'
+import { parsedFileChangeSummary, parsedFileToolMetadata } from './file-understanding-tool-display'
 import {
     GetFilePreviewQuery,
     ListConversationFilesQuery,
@@ -95,10 +96,12 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         async ({ fileIds, query, limit }) => JSON.stringify(await searchConversationFiles(fileIds, query, limit)),
         {
             name: 'parsed_file_search',
+            metadata: parsedFileToolMetadata.parsed_file_search,
             description:
                 'Search parsed files visible in the current workspace by query. Returns matching parsed chunks with page, sheet, slide, path, or chunk anchors for citation.',
             schema: z
                 .object({
+                    changeSummary: parsedFileChangeSummary,
                     fileIds: z.array(z.string().uuid()).min(1).max(12).optional(),
                     query: z
                         .string()
@@ -130,10 +133,12 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         },
         {
             name: 'parsed_file_read',
+            metadata: parsedFileToolMetadata.parsed_file_read,
             description:
                 'Read exactly one parsed file chunk by a chunkId or orderNo returned by parsed_file_search. Never enumerate or increment orderNo to scan a file; a missing chunk is a terminal not-found error.',
             schema: z
                 .object({
+                    changeSummary: parsedFileChangeSummary,
                     fileId: z.string().uuid(),
                     chunkId: z.string().uuid().optional(),
                     orderNo: z.number().int().nonnegative().optional()
@@ -162,8 +167,9 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         },
         {
             name: 'parsed_file_preview',
+            metadata: parsedFileToolMetadata.parsed_file_preview,
             description: 'Return compact parsed-file status, summary and statistics. It never returns parsed chunks.',
-            schema: z.object({ fileId: z.string().uuid() }).strict(),
+            schema: z.object({ fileId: z.string().uuid(), changeSummary: parsedFileChangeSummary }).strict(),
             verboseParsingErrors: true
         }
     )
@@ -185,10 +191,12 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         },
         {
             name: 'parsed_file_page_images',
+            metadata: parsedFileToolMetadata.parsed_file_page_images,
             description:
                 'List rendered PDF page images for a parsed file. Use this before view_image when a parsed PDF page must be inspected visually. Each workspacePath is a POSIX file path relative to the current workspace root, never an absolute path. Pass it unchanged to view_image; do not prepend a host or /workspace directory.',
             schema: z
                 .object({
+                    changeSummary: parsedFileChangeSummary,
                     fileId: z.string().uuid(),
                     pageStart: z.number().int().positive().optional(),
                     pageEnd: z.number().int().positive().optional(),
@@ -217,10 +225,12 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         },
         {
             name: 'parsed_file_table_query',
+            metadata: parsedFileToolMetadata.parsed_file_table_query,
             description:
                 'Query parsed spreadsheet or CSV table artifacts. Returns parsed sheet/table chunks and anchors that can be cited.',
             schema: z
                 .object({
+                    changeSummary: parsedFileChangeSummary,
                     fileId: z.string().uuid(),
                     query: z.string().trim().min(1).max(500),
                     limit: z.number().int().positive().max(SEARCH_RESULT_LIMIT).optional()
@@ -245,9 +255,10 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         },
         {
             name: 'parsed_file_list',
+            metadata: parsedFileToolMetadata.parsed_file_list,
             description:
                 'List parsed attachments visible in this Project or conversation. This does not list Computer filesystem paths or Coding Agent output files. An empty array means no parsed attachments; do not repeat this call to wait for task completion or locate generated files. Use task execution results and their artifact references for generated deliverables. Use dedicated parsed-file tools to search, read, or list page images.',
-            schema: z.object({}).strict(),
+            schema: z.object({ changeSummary: parsedFileChangeSummary }).strict(),
             verboseParsingErrors: true
         }
     )
@@ -278,10 +289,12 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         },
         {
             name: 'parsed_file_read_by_path',
+            metadata: parsedFileToolMetadata.parsed_file_read_by_path,
             description:
                 'Read exactly one parsed chunk from the current workspace index by fileId or workspacePath, using a chunkId or orderNo returned by parsed_file_search. Never enumerate orderNo; a missing file or chunk is a terminal not-found error. This does not read raw file bytes.',
             schema: z
                 .object({
+                    changeSummary: parsedFileChangeSummary,
                     fileId: z.string().uuid().optional(),
                     path: z
                         .string()
@@ -308,9 +321,11 @@ export function createFileUnderstandingTools(queryBus: QueryBus, options?: Creat
         async ({ query, limit }) => JSON.stringify(await searchConversationFiles(undefined, query, limit)),
         {
             name: 'parsed_file_search_all',
+            metadata: parsedFileToolMetadata.parsed_file_search_all,
             description: 'Search every parsed file visible in the current workspace.',
             schema: z
                 .object({
+                    changeSummary: parsedFileChangeSummary,
                     query: z.string().trim().min(1).max(500),
                     limit: z.number().int().positive().max(SEARCH_RESULT_LIMIT).optional()
                 })

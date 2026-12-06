@@ -1,3 +1,4 @@
+import { supportsCliVersion } from '../shared/cli-version-compatibility'
 import type {
     ModelExecutionContext,
     ModelExecutionModel,
@@ -33,7 +34,8 @@ export function executionToolModels(
             protocol !== 'openai_chat' &&
             !protocols.includes(protocol) &&
             policy.chatBridgeProtocols?.includes(protocol) &&
-            profile.chatBridge?.versions.includes(tool.version) &&
+            profile.chatBridge &&
+            supportsCliVersion(profile.chatBridge.versions, tool.version) &&
             protocols.includes('openai_chat') &&
             profile.chatBridge.requiredCapabilities.every((capability) => model.capabilities.includes(capability))
         ) {

@@ -1,3 +1,5 @@
+import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
+import { loadedApplications } from './loaded-applications'
 import {
     AiModelTypeEnum,
     AiProviderRole,
@@ -9,11 +11,20 @@ import {
 import { RequestContext, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import { NotFoundException } from '@nestjs/common'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
+import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { PluginApplicationService } from './plugin-application.service'
 import { CopilotOneByRoleQuery, FindCopilotModelsQuery } from '../../copilot/queries'
 
 function withToolsets(service: PluginApplicationService) {
     Object.assign(service, {
+        assistantModels: new ApplicationAssistantModelsService(
+            service['xpertRepo'],
+            service['workspaceRepo'],
+            { getTemplateDetail: jest.fn().mockResolvedValue({}) } as never,
+            { modelSetup: jest.fn().mockResolvedValue({ requiresModel: false }) } as never,
+            service['assistantSuites'],
+            service['queryBus']
+        ),
         initializationLocks: { run: async (_key: string, action: () => Promise<unknown>) => action() },
         applicationAccess: {
             assertMembership: jest.fn().mockResolvedValue(undefined),
@@ -38,7 +49,7 @@ describe('PluginApplicationService', () => {
     function createService(
         contents: unknown[],
         scopeKey = SYSTEM_GLOBAL_SCOPE,
-        queryBus: object = {},
+        queryBus: { execute?: (query: object) => Promise<unknown> } = {},
         marketplace: object = {}
     ) {
         return withToolsets(
@@ -52,7 +63,13 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 {} as never,
                 {} as never,
-                queryBus as never,
+                {
+                    execute: (query: object) =>
+                        query instanceof ListAgentPluginApplicationsQuery
+                            ? Promise.resolve([])
+                            : queryBus.execute?.(query)
+                } as never,
+                {} as never,
                 [
                     {
                         name: '@acme/plugin-example-app',
@@ -125,7 +142,7 @@ describe('PluginApplicationService', () => {
         expect(JSON.stringify(models)).not.toContain('never-expose')
     })
 
-    it.each(['private', 'organization', undefined])('normalizes %s sharing to private', (sharing) => {
+    it.each(['private', 'organization', undefined])('normalizes %s sharing to private', async (sharing) => {
         const workspace = Object.freeze({ mode: 'dedicated', name: 'Example App Workspace', sharing })
         const service = createService([
             {
@@ -145,7 +162,7 @@ describe('PluginApplicationService', () => {
             }
         ])
 
-        expect(service['resolveApplication']('@acme/plugin-example-app', 'example-app')).toMatchObject({
+        expect(await service['resolveApplication']('@acme/plugin-example-app', 'example-app')).toMatchObject({
             pluginVersion: '0.2.2',
             templateId: '@acme/plugin-example-app:example-assistant',
             templateVersion: '0.2.2',
@@ -270,7 +287,7 @@ describe('PluginApplicationService', () => {
         expect(detail.application.config.presentation?.screenshots).toEqual(expected)
     })
 
-    it('does not infer an App configuration from names or an Assistant template alone', () => {
+    it('does not infer an App configuration from names or an Assistant template alone', async () => {
         const service = createService([
             {
                 type: 'assistant-template',
@@ -284,12 +301,12 @@ describe('PluginApplicationService', () => {
             }
         ])
 
-        expect(() => service['resolveApplication']('@acme/plugin-example-app', 'example-app')).toThrow(
+        await expect(service['resolveApplication']('@acme/plugin-example-app', 'example-app')).rejects.toThrow(
             NotFoundException
         )
     })
 
-    it('does not resolve an App contribution loaded for another organization', () => {
+    it('does not resolve an App contribution loaded for another organization', async () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org-1')
         const service = createService(
@@ -307,7 +324,7 @@ describe('PluginApplicationService', () => {
             'org-2'
         )
 
-        expect(() => service['resolveApplication']('@acme/plugin-example-app', 'example-app')).toThrow(
+        await expect(service['resolveApplication']('@acme/plugin-example-app', 'example-app')).rejects.toThrow(
             NotFoundException
         )
     })
@@ -331,7 +348,7 @@ describe('PluginApplicationService', () => {
                 }
             }
         ])
-        const application = service['resolveApplication']('@acme/plugin-example-app', 'example-app').application
+        const application = (await service['resolveApplication']('@acme/plugin-example-app', 'example-app')).application
 
         await expect(service['getPreflightForApplication'](application)).resolves.toMatchObject({
             canInitialize: false,
@@ -420,7 +437,7 @@ describe('PluginApplicationService', () => {
             SYSTEM_GLOBAL_SCOPE,
             queryBus
         )
-        const application = service['resolveApplication']('@acme/plugin-example-app', 'example-app').application
+        const application = (await service['resolveApplication']('@acme/plugin-example-app', 'example-app')).application
 
         await expect(service['getPreflightForApplication'](application)).resolves.toMatchObject({
             canInitialize: true,
@@ -514,6 +531,7 @@ describe('PluginApplicationService', () => {
                 {} as never,
                 {} as never,
                 queryBus as never,
+                {} as never,
                 [
                     {
                         name: '@acme/plugin-example-app',
@@ -565,6 +583,7 @@ describe('PluginApplicationService', () => {
 
     const initializationCases = [
         'new',
+        'agent-plugin',
         'personal',
         'repair-missing-workspace',
         'repair-existing-workspace',
@@ -576,8 +595,14 @@ describe('PluginApplicationService', () => {
         'suite-failed'
     ]
     it.each(initializationCases)('initializes %s without opening workspace access', async (scenario) => {
+        const pluginName = scenario === 'agent-plugin' ? 'agent-plugin/example-app' : '@acme/plugin-example-app'
         const personal = scenario === 'personal'
-        const isNew = personal || scenario === 'new' || scenario === 'failed-template' || scenario === 'suite-failed'
+        const isNew =
+            personal ||
+            scenario === 'agent-plugin' ||
+            scenario === 'new' ||
+            scenario === 'failed-template' ||
+            scenario === 'suite-failed'
         const configured = scenario.startsWith('configured')
         const repairsKnowledgebases = scenario.startsWith('repair-knowledgebases')
         const missingMiddle = scenario === 'repair-knowledgebases-missing-middle'
@@ -592,7 +617,7 @@ describe('PluginApplicationService', () => {
             id: 'installation-1',
             tenantId: 'tenant-1',
             organizationId: 'org-1',
-            pluginName: '@acme/plugin-example-app',
+            pluginName,
             appName: 'example-app',
             declaredScope: personal ? 'personal' : 'organization',
             ownerUserId: personal ? 'installer-1' : null,
@@ -654,6 +679,7 @@ describe('PluginApplicationService', () => {
                 { validateName: jest.fn().mockResolvedValue(true) } as never,
                 commandBus as never,
                 { execute: jest.fn() } as never,
+                {} as never,
                 [
                     {
                         name: '@acme/plugin-example-app',
@@ -720,6 +746,34 @@ describe('PluginApplicationService', () => {
             )
         )
 
+        if (scenario === 'agent-plugin') {
+            const native = loadedApplications(service['loadedPlugins'])[0]
+            const application = {
+                ...native.application,
+                pluginName,
+                id: `${pluginName}:example-app`,
+                templateId: `${pluginName}/example-assistant`
+            }
+            Object.assign(service, {
+                loadedPlugins: [],
+                queryBus: {
+                    execute: jest.fn(async (query: object) => {
+                        if (query instanceof ListAgentPluginApplicationsQuery)
+                            return [
+                                {
+                                    source: 'agent-plugin',
+                                    application,
+                                    marketplace: { tags: [] },
+                                    pluginVersion: 'package-digest',
+                                    templateId: application.templateId,
+                                    templateVersion: 'package-digest'
+                                }
+                            ]
+                        return []
+                    })
+                }
+            })
+        }
         const ensureToolsets = jest
             .spyOn(service['applicationToolsets'], 'ensure')
             .mockImplementation(async (_prepared, installation, createdIds) => {
@@ -739,7 +793,7 @@ describe('PluginApplicationService', () => {
             })
             await expect(
                 service.initialize({
-                    pluginName: '@acme/plugin-example-app',
+                    pluginName,
                     appName: 'example-app',
                     operationId: 'fail-suite'
                 })
@@ -758,7 +812,7 @@ describe('PluginApplicationService', () => {
             commandBus.execute.mockRejectedValueOnce(new Error('template failed'))
             await expect(
                 service.initialize({
-                    pluginName: '@acme/plugin-example-app',
+                    pluginName,
                     appName: 'example-app',
                     operationId: 'fail'
                 })
@@ -790,7 +844,7 @@ describe('PluginApplicationService', () => {
         await expect(
             service.initialize(
                 {
-                    pluginName: '@acme/plugin-example-app',
+                    pluginName,
                     appName: 'example-app',
                     operationId: 'repair-1',
                     installationScope: personal ? 'personal' : undefined
@@ -798,6 +852,12 @@ describe('PluginApplicationService', () => {
                 installOptions
             )
         ).resolves.toMatchObject({ status: 'ready', xpertId: 'xpert-1', assistantSlug: 'example-app' })
+        if (scenario === 'agent-plugin') {
+            expect(commandBus.execute).toHaveBeenCalledWith(
+                expect.objectContaining({ templateId: `${pluginName}/example-assistant` })
+            )
+            expect(service['loadedPlugins']).toEqual([])
+        }
         if (personal) {
             expect(installationRepo.create).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -848,7 +908,7 @@ describe('PluginApplicationService', () => {
                         system: {
                             kind: 'plugin-app',
                             applicationInstallationId: 'installation-1',
-                            pluginName: '@acme/plugin-example-app',
+                            pluginName,
                             appName: 'example-app'
                         }
                     }

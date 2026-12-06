@@ -1,22 +1,109 @@
 /** @jest-environment jsdom */
-import React from 'react'
+import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { act } from 'react-dom/test-utils'
 import { ExecutionIndicators } from '../execution-indicators'
 import { pipelineExecutions } from './executions'
 import { texts } from '../i18n'
 import { request } from '../bridge'
 import type { Attempt } from '../model'
 jest.mock('../bridge', () => ({ request: jest.fn() }))
+beforeEach(() => {
+    jest.mocked(request).mockReset()
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+})
 jest.mock('../../../../../shared/coding-tools/coding-tool-icon', () => ({ CodingToolIcon: () => null }))
 jest.mock('@xpert-ai/shadcn-ui', () => {
     const React = jest.requireActual<typeof import('react')>('react')
     const box = ({ children }: { children?: React.ReactNode }) => React.createElement('div', null, children)
     return {
+        Popover: box,
+        PopoverContent: box,
+        PopoverTrigger: box,
+        Button: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => React.createElement('button', props),
         Tooltip: box,
         TooltipContent: box,
         TooltipTrigger: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => React.createElement('button', props),
         cn: (...items: string[]) => items.filter(Boolean).join(' ')
+    }
+})
+
+it('separates successful Assistant and failed CLI retries and opens the selected delegated attempt', async () => {
+    const send = jest.mocked(request)
+    send.mockClear()
+    send.mockImplementation(async (method) =>
+        method === 'executeAction'
+            ? {
+                  success: true,
+                  data: {
+                      target: 'workbench.view',
+                      viewKey: 'platform.coding-execution__execution',
+                      selectionId: 'invocation-2',
+                      projectId: 'project'
+                  }
+              }
+            : { success: true }
+    )
+    const parent: Attempt = {
+        id: 'parent',
+        taskId: 'task',
+        attempt: 1,
+        status: 'succeeded',
+        runtimeProvider: 'xpert-task',
+        agentExecutionId: 'native',
+        delegations: [1, 2, 3, 4].map((number) => ({
+            id: `child-${number}`,
+            taskId: 'coding-task',
+            taskTitle: 'Implement health check',
+            attempt: number,
+            status: 'failed',
+            invocationStatus: 'failed',
+            invocationId: `invocation-${number}`,
+            runtimeProvider: number === 4 ? 'claude-computer' : 'codex-computer',
+            runtimeToolId: number === 4 ? 'claude' : 'codex',
+            error: `network-${number}`
+        }))
+    }
+    const container = document.createElement('div'),
+        root = createRoot(container),
+        onError = jest.fn()
+    document.body.append(container)
+    try {
+        await act(async () =>
+            root.render(
+                React.createElement(ExecutionIndicators, {
+                    title: 'Development',
+                    attempts: [parent],
+                    locale: 'zh-Hans',
+                    t: texts('zh-Hans'),
+                    onError
+                })
+            )
+        )
+        expect(container.textContent).toContain('Assistant')
+        expect(container.querySelectorAll('[data-delegated-execution]')).toHaveLength(4)
+        expect(container.querySelector('button span')!.className).toContain('bg-[var(--success)]')
+        expect(container.querySelector('[data-delegated-execution="child-2"]')!.textContent).toContain('network-2')
+        await act(async () =>
+            container.querySelector<HTMLButtonElement>('[data-delegated-execution="child-2"] button')!.click()
+        )
+        expect(send).toHaveBeenNthCalledWith(1, 'executeAction', {
+            actionKey: 'execution-target',
+            input: { taskExecutionId: 'child-2', destination: 'execution' }
+        })
+        expect(send).toHaveBeenNthCalledWith(
+            2,
+            'invokeClientCommand',
+            expect.objectContaining({
+                payload: expect.objectContaining({
+                    viewKey: 'platform.coding-execution__execution',
+                    selectionId: 'invocation-2'
+                })
+            })
+        )
+        expect(onError).not.toHaveBeenCalled()
+    } finally {
+        await act(async () => root.unmount())
+        container.remove()
     }
 })
 it('opens the precise visible attempt after lane deduplication and after switching rounds', async () => {

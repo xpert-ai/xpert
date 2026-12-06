@@ -30,12 +30,108 @@ jest.mock('../../../sandbox', () => ({
     }
 }))
 
-import { AIMessage, SystemMessage } from '@langchain/core/messages'
+import { AIMessage, SystemMessage, isToolMessage } from '@langchain/core/messages'
 import { createRuntimeSkillCapabilityId } from '@xpert-ai/contracts'
+import { ResolveManagedProjectSkillsCommand } from '../../../xpert-project/commands/resolve-managed-project-skills.command'
+import { SandboxCopyTreeCommand } from '../../../sandbox'
+import { readSkillUsageArtifact } from './skill-usage'
 import { SkillsMiddleware } from './index'
 import { externalAssistantState } from '../../../shared/agent/external-assistant-state'
+import { NsjailRunnerRequestError } from '../../../sandbox/nsjail/nsjail-runner.client'
 
 describe('SkillsMiddleware Project Content', () => {
+    it.each([false, true])(
+        'reads managed current files without extra tool steps and refuses a changed version=%s',
+        async (changesDuringRead) => {
+            const middleware = new SkillsMiddleware(
+                { find: jest.fn().mockResolvedValue([]) } as never,
+                {} as never,
+                {} as never,
+                {} as never
+            )
+            let currentVersion = 'release-1'
+            const execute = jest.fn(async (command) => {
+                if (command instanceof ResolveManagedProjectSkillsCommand) {
+                    expect(command.executionId).toBe('execution-1')
+                    expect(command.skillIds).toEqual(['managed'])
+                    return [{ id: 'managed', managedVersion: { versionId: currentVersion } }]
+                }
+                return undefined
+            })
+            Reflect.set(middleware, 'commandBus', { execute })
+            Reflect.set(
+                middleware,
+                'loadProjectSkillMetadata',
+                jest.fn().mockResolvedValue([
+                    {
+                        id: 'managed',
+                        name: 'Current skill',
+                        version: 'release-1',
+                        source: 'project',
+                        runtimeSource: 'project',
+                        workspaceId: 'project:project-1',
+                        path: '/runtime/skills/managed/SKILL.md',
+                        projectPath: 'skills/managed',
+                        packagePath: 'managed',
+                        localPath: '/project/skills/managed'
+                    }
+                ])
+            )
+            const backend = {
+                id: 'sandbox-1',
+                execute: jest.fn(async () => {
+                    if (changesDuringRead) currentVersion = 'release-2'
+                    return { exitCode: 0, output: 'current instructions' }
+                })
+            }
+            const instance = await middleware.createMiddleware(
+                {},
+                {
+                    tenantId: 'tenant-1',
+                    userId: 'user-1',
+                    projectId: 'project-1',
+                    node: {} as never,
+                    tools: new Map(),
+                    runtime: {} as never
+                }
+            )
+            await instance.wrapModelCall(
+                {
+                    runtime: {
+                        configurable: { executionId: 'execution-1', sandbox: { backend, workingDirectory: '/runtime' } }
+                    },
+                    state: {},
+                    systemMessage: new SystemMessage('base')
+                } as never,
+                jest.fn(async () => new AIMessage('ok'))
+            )
+            const copy = execute.mock.calls
+                .map(([command]) => command)
+                .find((command) => command instanceof SandboxCopyTreeCommand)
+            expect(copy.copyTree.containerPath).toBe('/runtime/skills/managed')
+            const read = instance.tools.find((item) => item.name === 'read_skill_file')
+            const result = read.invoke(
+                {
+                    type: 'tool_call',
+                    id: 'read-1',
+                    name: read.name,
+                    args: { path: '/runtime/skills/managed/SKILL.md' }
+                },
+                { configurable: { executionId: 'execution-1' } }
+            )
+            if (changesDuringRead) {
+                await expect(result).rejects.toMatchObject({ response: { code: 'skill_execution_version_changed' } })
+            } else {
+                const message = await result
+                expect(isToolMessage(message)).toBe(true)
+                if (!isToolMessage(message)) throw new Error('Expected native ToolMessage')
+                expect(message.content).toBe('current instructions')
+                expect(readSkillUsageArtifact(message.artifact)).toBeDefined()
+            }
+            expect(backend.execute).toHaveBeenCalledTimes(1)
+        }
+    )
+
     it('exposes the same scope-bound discovery tools in a Project run', async () => {
         const middleware = new SkillsMiddleware(
             { find: jest.fn().mockResolvedValue([]) } as never,
@@ -272,14 +368,13 @@ describe('SkillsMiddleware Project Content', () => {
         expect(loadSkillMetadata).not.toHaveBeenCalled()
     })
 
-    it('fails before model execution when a Project skill cannot be projected', async () => {
+    async function prepareFailingProjectSkill(copyError: Error) {
         const middleware = new SkillsMiddleware(
             { find: jest.fn().mockResolvedValue([]) } as never,
             { assertCanRun: jest.fn() } as never,
             { ensureInstalledSkillPackage: jest.fn() } as never,
             { findMarketplace: jest.fn() } as never
         )
-        const copyError = new Error('project skill copy failed')
         Reflect.set(middleware, 'commandBus', { execute: jest.fn().mockRejectedValue(copyError) })
         jest.spyOn(
             middleware as unknown as {
@@ -320,8 +415,9 @@ describe('SkillsMiddleware Project Content', () => {
         )
         const handler = jest.fn(async (request) => request)
 
-        await expect(
-            instance.wrapModelCall(
+        return {
+            handler,
+            run: instance.wrapModelCall(
                 {
                     runtime: {
                         configurable: {
@@ -336,7 +432,34 @@ describe('SkillsMiddleware Project Content', () => {
                 } as never,
                 handler
             )
-        ).rejects.toThrow()
+        }
+    }
+
+    it('reports the typed workspace conflict before model execution', async () => {
+        const { run, handler } = await prepareFailingProjectSkill(
+            new NsjailRunnerRequestError(
+                'copy failed: /workspace/private',
+                409,
+                undefined,
+                'workspace_snapshot_unstable'
+            )
+        )
+        await expect(run).rejects.toMatchObject({
+            status: 409,
+            response: { code: 'application_skill_sync_conflict' },
+            message: 'APP_PLATFORM_FAILURE:application_skill_sync_conflict'
+        })
+        expect(handler).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        new Error('workspace_snapshot_unstable'),
+        new NsjailRunnerRequestError('workspace_snapshot_unstable', 409),
+        new NsjailRunnerRequestError('copy failed', 503, undefined, 'workspace_snapshot_unstable')
+    ])('keeps other projection errors on the existing failure path', async (failure) => {
+        const { run, handler } = await prepareFailingProjectSkill(failure)
+        await expect(run).rejects.toThrow()
+        await expect(run).rejects.not.toMatchObject({ response: { code: 'application_skill_sync_conflict' } })
         expect(handler).not.toHaveBeenCalled()
     })
 })

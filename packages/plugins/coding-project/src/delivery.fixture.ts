@@ -146,6 +146,7 @@ export async function deliveryFixture(deployment: 'cli' | 'current-instance' = '
     },
     idempotencyKey: randomUUID(),
     inputs: {},
+    context: row.id,
     parameters: {},
     subjects: [store.version(row)],
     executor: {

@@ -90,8 +90,17 @@ export class ConversationSharingService {
         const source = await this.owner(id)
         const thread = await this.threads.requireByThreadId(threadId)
         if (thread.conversationId !== source.id || !thread.headMessageId) throw invalidShare()
-        const messages = this.data.getTreeRepository(ChatMessage)
-        const rows = await shareMessageQuery(messages, source.id, thread.headMessageId).getMany()
+        const messages = this.data.getRepository(ChatMessage)
+        const query = await shareMessageQuery(
+            messages,
+            {
+                tenantId: source.tenantId,
+                organizationId: source.organizationId,
+                conversationId: source.id
+            },
+            thread.headMessageId
+        )
+        const rows = await query.getMany()
         if (rows.length > 1000) throw invalidShare()
         const snapshot = shareSnapshot(source.title, messageAncestorPath(rows, thread.headMessageId))
         const clientBaseUrl = getConfig().clientBaseUrl

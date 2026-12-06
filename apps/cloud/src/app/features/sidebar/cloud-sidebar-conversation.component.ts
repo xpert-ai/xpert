@@ -3,6 +3,7 @@ import { Dialog, DialogModule } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core'
 import { Router, RouterModule } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { ChatConversationService, IChatConversation, getErrorMessage } from '../../@core'
 import { formatConversationUpdatedAt } from './cloud-sidebar-assistants.utils'
@@ -10,7 +11,7 @@ import { formatConversationUpdatedAt } from './cloud-sidebar-assistants.utils'
 @Component({
   standalone: true,
   selector: 'xp-sidebar-conversation',
-  imports: [CdkMenuModule, DialogModule, RouterModule, TranslateModule],
+  imports: [CdkMenuModule, DialogModule, RouterModule, TranslateModule, ZardIconComponent],
   templateUrl: './cloud-sidebar-conversation.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' }
@@ -19,6 +20,8 @@ export class CloudSidebarConversationComponent {
   readonly conversation = input.required<IChatConversation>()
   readonly route = input.required<string[]>()
   readonly active = input(false)
+  readonly running = input<boolean>()
+  readonly isRunning = computed(() => this.running() ?? ['busy', 'pausing'].includes(this.conversation().status))
   readonly compact = input(false)
   readonly preserveQueryParams = input(false)
   readonly selected = output<void>()

@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common'
 import { z } from 'zod/v3'
-import { UserType, SecretTokenBindingType, projectPipelineSubjectVersionSchema } from '@xpert-ai/contracts'
+import {
+  UserType,
+  SecretTokenBindingType,
+  projectPipelineSubjectVersionSchema,
+  type ProjectPipelineJsonValue
+} from '@xpert-ai/contracts'
 import {
   ProjectPipelineRuntimeAdapterProvider as Adapter,
   ProjectPipelineEvidenceRuntimeCapability,
@@ -25,7 +30,7 @@ export class CodingSubject {
   readonly kind = 'subject'
   readonly ref = refs.subject
   constructor(private readonly store: CodingDeliveryStore) {}
-  async resolve(c: ProjectPipelineContext, key: string) {
+  async resolve(c: ProjectPipelineContext, key: ProjectPipelineJsonValue) {
     const row = await this.store.get(c, z.string().uuid().parse(key))
     await this.store.authorizeRequirement(c, row.requirement)
     return this.store.version(row)

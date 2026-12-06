@@ -29,7 +29,10 @@ const commandResultSchema = z.object({
 })
 
 export function pipelineReturnPosition(graph: PipelineGraph, attemptId: string, nodeId?: string, detail = false) {
-    const owner = nodeId ?? graph.nodes.find((node) => node.executionIds?.includes(attemptId))?.id
+    const parentId = graph.tasks.executions.find((attempt) =>
+        attempt.delegations?.some((child) => child.id === attemptId)
+    )?.id
+    const owner = nodeId ?? graph.nodes.find((node) => node.executionIds?.includes(parentId ?? attemptId))?.id
     if (!owner || !graph.roundId) return undefined
     return {
         ...getTaskViewState(),

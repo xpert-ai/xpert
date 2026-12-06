@@ -1,4 +1,5 @@
 export * from './conversation-find.query'
+export * from './project-conversations.query'
 export * from './conversation-assert-access.query'
 export * from './conversation-get.query'
 export * from './conversation-logs.query'
@@ -11,3 +12,5 @@ export * from './statistics-models.query'
 export * from './statistics-token-cost.query'
 export * from './statistics-tokens-per-second.query'
 export * from './statistics-user-satisfaction-rate.query'
+
+export * from './conversation-tree.query'

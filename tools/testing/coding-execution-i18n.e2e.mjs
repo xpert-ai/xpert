@@ -92,6 +92,8 @@ test('built Coding Execution localizes all three languages on desktop and narrow
           const frame = page.frameLocator('#remote-view')
           await expect(frame.locator('html')).toHaveAttribute('lang', locale.lang)
           await expect(frame.getByRole('heading', { level: 1 })).toHaveText(locale.title)
+          await expect(frame.locator('.tool-record[open]')).toHaveCount(0)
+          await frame.locator('.tool-record:not([hidden]) > summary').first().click()
           await expect(frame.getByRole('button', { name: locale.copy, exact: true }).first()).toBeVisible()
           const theme = frame.getByRole('combobox', { name: locale.theme, exact: true })
           await theme.click()

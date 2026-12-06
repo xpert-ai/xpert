@@ -54,11 +54,39 @@ function createController(
         {
             getModels: jest.fn(),
             setPreference: jest.fn()
-        } as unknown as ConstructorParameters<typeof AssistantsController>[2]
+        } as unknown as ConstructorParameters<typeof AssistantsController>[2],
+        { execute: jest.fn() } as never
     )
 }
 
 describe('AssistantsController', () => {
+    it('exposes resolved primary model capacity to both ChatKit metadata locations', async () => {
+        const primary = { copilotId: 'provider', model: 'primary', modelType: 'llm' }
+        const assistant = {
+            id: 'assistant',
+            tenantId: 'tenant',
+            agent: { key: 'agent', copilotModel: primary },
+            createdAt: new Date(),
+            updatedAt: new Date()
+        }
+        const access = {
+            getAccessiblePublishedXpert: jest.fn().mockResolvedValue(assistant),
+            findAccessiblePublishedXperts: jest.fn().mockResolvedValue([assistant])
+        }
+        const queryBus = { execute: jest.fn().mockResolvedValue(1000000) }
+        const controller = new AssistantsController(access as never, {} as never, {} as never, queryBus as never)
+        expect(await controller.getOne('assistant')).toMatchObject({
+            metadata: { context_size: 1000000 },
+            config: { configurable: { context_size: 1000000 } }
+        })
+        expect(await controller.search({ limit: 10, offset: 0 })).toEqual([
+            expect.objectContaining({
+                metadata: expect.objectContaining({ context_size: 1000000 })
+            })
+        ])
+        expect(queryBus.execute).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant', model: primary }))
+        expect(primary).not.toHaveProperty('options')
+    })
     it('keeps technical credentials on published presentation even with authoring role permissions', async () => {
         const principal: IApiPrincipal = {
             id: 'technical',
@@ -80,7 +108,12 @@ describe('AssistantsController', () => {
             })
         }
         const commands = { execute: jest.fn() }
-        const controller = new AssistantsController(access as never, commands as never, {} as never)
+        const controller = new AssistantsController(
+            access as never,
+            commands as never,
+            {} as never,
+            { execute: jest.fn() } as never
+        )
         await expect(controller.getRuntimeCapabilities('assistant', true)).rejects.toMatchObject({ status: 403 })
         expect(commands.execute).not.toHaveBeenCalled()
         expect(JSON.stringify(await controller.getOne('assistant'))).not.toContain('configuration')
@@ -93,7 +126,12 @@ describe('AssistantsController', () => {
                 .mockResolvedValue({ id: 'assistant', graph: { nodes: [], connections: [] } })
         }
         const commands = { execute: jest.fn().mockResolvedValue({ skills: [], plugins: [] }) }
-        const controller = new AssistantsController(access as never, commands as never, {} as never)
+        const controller = new AssistantsController(
+            access as never,
+            commands as never,
+            {} as never,
+            { execute: jest.fn() } as never
+        )
         await expect(controller.getRuntimeCapabilities('assistant', true)).rejects.toMatchObject({ status: 403 })
         expect(commands.execute).not.toHaveBeenCalled()
         await expect(controller.getRuntimeCapabilities('assistant', false)).resolves.toEqual({
@@ -117,7 +155,8 @@ describe('AssistantsController', () => {
             commandBus as unknown as ConstructorParameters<typeof AssistantsController>[1],
             { getModels: jest.fn(), setPreference: jest.fn() } as unknown as ConstructorParameters<
                 typeof AssistantsController
-            >[2]
+            >[2],
+            { execute: jest.fn() } as never
         )
 
         await controller.getRuntimeCapabilities('assistant-1', undefined, 'project-1')
