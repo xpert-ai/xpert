@@ -17,6 +17,7 @@ function createMenuActions({ ipcMain, isTrusted, showWindow }) {
     },
     send(action) {
       const window = showWindow()
+      if (!window) return
       if (readyContents === window.webContents) window.webContents.send('xpert:menu-action', action)
       else pending = action
     }

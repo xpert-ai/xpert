@@ -527,6 +527,7 @@ function installAgentDock({ BrowserWindow, ipcMain, screen, service, trusted, ge
   activity.on('change', activityChanged)
   return {
     sync,
+    suspend: panels.suspend,
     groupsRead(items, binding, version) {
       if (binding !== account(service) || version !== service.generation || !Array.isArray(items)) return
       syncScope()

@@ -57,6 +57,23 @@ test('menu actions wait for the main renderer after window recreation and reject
   assert.equal(sent.at(-1)[1], 'settings')
 })
 
+test('menu actions cannot reopen a window or queue sign-out while an update is closing it', () => {
+  const ipcMain = new EventEmitter()
+  const sent = []
+  let window
+  const actions = createMenuActions({
+    ipcMain,
+    isTrusted: (event) => event.sender === window?.webContents,
+    showWindow: () => window
+  })
+  actions.send('sign-out')
+  window = { webContents: { send: (...args) => sent.push(args) } }
+  ipcMain.emit('xpert:menu-ready', { sender: window.webContents })
+  assert.deepEqual(sent, [])
+  actions.send('settings')
+  assert.deepEqual(sent, [['xpert:menu-action', 'settings']])
+})
+
 function updaterFixture(t, { enabled = true, available = false, fail = false } = {}) {
   const updater = new EventEmitter()
   const calls = []

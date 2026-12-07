@@ -34,6 +34,7 @@ const { installWindowActivation } = require('./window-activation.cjs')
 const { installUserNotifications } = require('./user-notifications.cjs')
 const { installAssistantActivity } = require('./assistant-activity.cjs')
 const { DesktopUpdater, registerUpdateIpc } = require('./updates/controller.cjs')
+const { createUpdateWindows } = require('./updates/windows.cjs')
 const { getReleaseSources } = require('./updates/release.cjs')
 const { isWorkspaceFileDownload, downloadWorkspaceFile } = require('./workspace-file-download.cjs')
 const { AudioCaptureController } = require('./audio-capture/controller.cjs')
@@ -73,9 +74,11 @@ let connectionSession
 let connectionReloadPending = false
 let audioCaptureTray
 let checkForUpdates
+let updateWindows
 const menuActions = createMenuActions({ ipcMain, isTrusted: trusted, showWindow })
 
 function showWindow() {
+  if (updateWindows?.suspended) return
   if (!window || window.isDestroyed()) createWindow()
   if (window.isMinimized()) window.restore()
   window.show()
@@ -188,6 +191,7 @@ function resetConnectionSession() {
 }
 
 function createWindow(bounds = {}) {
+  if (updateWindows?.suspended) return
   window = new BrowserWindow({
     width: 1440,
     height: 1024,
@@ -413,6 +417,8 @@ else {
       require('../package.json').desktopUpdates === true &&
       (process.platform !== 'linux' || Boolean(process.env.APPIMAGE))
     const updater = updatesEnabled ? require('electron-updater').autoUpdater : null
+    updateWindows = createUpdateWindows({ overlays: [agentDock, island], showWindow })
+    app.once('before-quit', () => updateWindows.dispose())
     const updates = new DesktopUpdater({
       updater,
       enabled: updatesEnabled,
@@ -428,6 +434,8 @@ else {
         // Drain local tools before the updater takes ownership of quitting/restarting.
         await service.audioCapture.shutdown('quit')
         await service.shell.disable()
+        updateWindows.suspend()
+        windowControl.stop()
         shellShutdownComplete = true
       }
     })
@@ -438,7 +446,10 @@ else {
     })
     registerUpdateIpc(ipcMain, updates, trusted)
     updates.on('state', (state) => {
-      if (state.status === 'error' && state.operation === 'install') shellShutdownComplete = false
+      if (state.status === 'error' && state.operation === 'install') {
+        shellShutdownComplete = false
+        updateWindows.recover()
+      }
       if (window && !window.isDestroyed()) window.webContents.send('xpert:update-state', state)
     })
     updates.start()

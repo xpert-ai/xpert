@@ -2,9 +2,10 @@
 function displayPanels({ ipcMain, channel, page, targets, create }) {
   const panels = new Map()
   let disposed = false
+  let suspended = false
   function sync() {
     if (disposed) return
-    const screens = targets()
+    const screens = suspended ? [] : targets()
     for (const [id, panel] of panels) {
       if (!screens.some((d) => d.id === id)) {
         panels.delete(id)
@@ -19,6 +20,7 @@ function displayPanels({ ipcMain, channel, page, targets, create }) {
   ipcMain.handle(channel, (event, ...args) => {
     if (
       disposed ||
+      suspended ||
       !event.senderFrame ||
       event.senderFrame !== event.sender.mainFrame ||
       event.senderFrame.url !== page
@@ -31,6 +33,10 @@ function displayPanels({ ipcMain, channel, page, targets, create }) {
   })
   return {
     sync,
+    suspend(value) {
+      suspended = value
+      sync()
+    },
     each(callback) {
       for (const panel of panels.values()) callback(panel)
     },
