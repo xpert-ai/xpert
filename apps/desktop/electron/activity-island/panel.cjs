@@ -91,6 +91,7 @@ function installActivityIsland({ BrowserWindow, ipcMain, screen, service, contro
   void readDisplays()
   return {
     sync: panels.sync,
+    suspend: panels.suspend,
     mainGone() {
       readyMain = undefined
     },
@@ -411,7 +412,7 @@ function installActivityIsland({ BrowserWindow, ipcMain, screen, service, contro
       sync()
       pendingOpen = id
       const main = showWindow()
-      if (main.webContents === readyMain) deliver()
+      if (main?.webContents === readyMain) deliver()
       return true
     }
     return {
