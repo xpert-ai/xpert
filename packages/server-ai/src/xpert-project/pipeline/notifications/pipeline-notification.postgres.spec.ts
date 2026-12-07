@@ -1,3 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ActionDecisionService } from '../../../user-notification/channels/action-decision.service'
+import { ActionNotificationDelivery } from '../../../user-notification/channels/notification-delivery.entity'
+import { AgentOutputPreference } from '../../../user-notification/notification.entities'
+import { PluginApplicationInstallation } from '../../../plugin-resource/plugin-application-installation.entity'
+import { type PrivateDecisionReply } from '@xpert-ai/contracts'
+import { ActionDeliveryService } from '../../../user-notification/channels/action-delivery.service'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
 import { Table } from 'typeorm'
@@ -35,22 +43,53 @@ integration('pipeline attention notification recovery and current recipients', (
     let managerId: string
     beforeAll(async () => {
         const runner = fixture.db.createQueryRunner()
-        for (const entity of [User, UserOrganization, UserGroup, UserNotificationEntity, NotificationOutbox])
+        for (const entity of [
+            User,
+            UserOrganization,
+            UserGroup,
+            UserNotificationEntity,
+            NotificationOutbox,
+            AgentOutputPreference,
+            PluginApplicationInstallation
+        ])
             await runner.createTable(Table.create(fixture.db.getMetadata(entity), fixture.db.driver))
         const members = fixture.db
             .getMetadata(UserGroup)
             .relations.find((relation) => relation.propertyName === 'members')!
         await runner.createTable(Table.create(members.junctionEntityMetadata!, fixture.db.driver))
         await runner.release()
+        await fixture.db.query(
+            readFileSync(
+                join(__dirname, '../../../user-notification/migrations/20261206010000-external-actions.sql'),
+                'utf8'
+            )
+        )
+        expect(
+            await fixture.db.query(
+                readFileSync(
+                    join(__dirname, '../../../user-notification/migrations/checks/20261206010000-external-actions.sql'),
+                    'utf8'
+                )
+            )
+        ).toEqual([])
     })
     beforeEach(async () => {
-        await fixture.db.query('TRUNCATE user_notification, notification_outbox, user_organization, "user" CASCADE')
+        await fixture.db.query(
+            'TRUNCATE action_notification_delivery, plugin_application_installation, agent_output_preference, user_notification, notification_outbox, user_organization, "user" CASCADE'
+        )
         const { tenantId, organizationId, userId } = fixture.context.actor
         const registry = fixture.module.get(ProjectPipelineRuntimeAdapterRegistry)
         registry.resolve('policy', 'neutral.route@1', fixture.context.actor).decisionRecipientRoles = (key) =>
             key === 'authorized_owners' ? ['owner', 'manager'] : []
-        source = new ProjectPipelineNotificationSource(fixture.db, registry, new ActionNotificationSources())
-        publisher = new PublishActionNotificationHandler(fixture.db)
+        source = new ProjectPipelineNotificationSource(
+            fixture.db,
+            registry,
+            new ActionNotificationSources(),
+            fixture.decisions
+        )
+        publisher = new PublishActionNotificationHandler(fixture.db, {
+            collect: jest.fn()
+        } as unknown as ActionDeliveryService)
         commands = new CommandBus(fixture.module.get(ModuleRef))
         queries = new QueryBus(fixture.module.get(ModuleRef))
         const pending = new PendingActionNotificationsHandler(fixture.db)
@@ -96,6 +135,105 @@ integration('pipeline attention notification recovery and current recipients', (
             .findOneByOrFail({ projectId: fixture.context.projectId, kind: 'human' })
     }
     const recover = () => new ProjectPipelineNotificationWorker(fixture.db, source, commands, queries).recover()
+    it('delivers one private card and email, queues duplicate callbacks once and uses the native gate decision', async () => {
+        const { tenantId, organizationId, userId } = fixture.context.actor
+        const integrationId = randomUUID()
+        const installation = await fixture.db.getRepository(PluginApplicationInstallation).save({
+            tenantId,
+            organizationId,
+            pluginName: 'fixture',
+            appName: 'fixture',
+            scopeKey: organizationId,
+            declaredScope: 'organization',
+            status: 'ready',
+            notifications: {
+                schemaVersion: 2,
+                revision: 1,
+                channels: {
+                    'fixture.push': { enabled: true, configVersion: 1, config: { integrationId } },
+                    email: { enabled: true, configVersion: 1, config: {} }
+                }
+            }
+        })
+        await fixture.db
+            .getRepository(XpertProject)
+            .update(fixture.context.projectId, { applicationInstallationId: installation.id })
+        const attention = await launch({ userIds: [userId] })
+        const sources = new ActionNotificationSources()
+        sources.register(source)
+        const cardSend = jest.fn().mockResolvedValue({ status: 'accepted', messageId: 'card', chatId: 'chat' })
+        const emailSend = jest.fn().mockResolvedValue({ status: 'accepted', messageId: 'email' })
+        const channels = {
+            asRecipient: (_: unknown, work: () => Promise<unknown>) => work(),
+            link: () => 'https://host/chat?notification=fixture',
+            resolve: async (_scope: unknown, channel: string) =>
+                channel === 'fixture.push'
+                    ? {
+                          fingerprint: 'identity',
+                          connectionId: integrationId,
+                          acceptsReply: (reply: PrivateDecisionReply) =>
+                              reply.sender.recipientId === 'open-id' && reply.sender.subjectId === 'union-id',
+                          sendDecision: cardSend,
+                          updateDecision: jest.fn()
+                      }
+                    : { fingerprint: 'mail', connectionId: null, send: emailSend }
+        }
+        const deliveries = new ActionDeliveryService(fixture.db, sources, channels as never)
+        publisher = new PublishActionNotificationHandler(fixture.db, deliveries)
+        await Promise.all([recover(), recover()])
+        await recover()
+        const store = fixture.db.getRepository(ActionNotificationDelivery)
+        expect(await store.count()).toBe(2)
+        const outbox = fixture.db.getRepository(NotificationOutbox)
+        for (const row of await outbox.find())
+            if (row.payload.type === 'action.notification.dispatch') {
+                row.leaseId = randomUUID()
+                row.leaseUntil = new Date(Date.now() + 30000)
+                await outbox.save(row)
+                const id = row.payload.deliveryId
+                await Promise.all([deliveries.dispatch(row, id), deliveries.dispatch(row, id)])
+            }
+        expect(cardSend).toHaveBeenCalledTimes(1)
+        expect(emailSend).toHaveBeenCalledTimes(1)
+        const sent = await store.findOneByOrFail({ channel: 'fixture.push' })
+        expect(sent.state).toBe('accepted')
+        expect(sent.decision).not.toBeNull()
+        const reply: PrivateDecisionReply = {
+            parentId: 'card',
+            chatId: 'chat',
+            sender: { recipientId: 'open-id', subjectId: 'union-id' },
+            input: { type: 'button', interactionId: sent.attemptId!, choice: 'accept' }
+        }
+        const decisions = new ActionDecisionService(fixture.db, channels as never, sources)
+        await Promise.all([
+            decisions.capture(
+                { tenantId, organizationId: organizationId!, integrationId, channel: 'fixture.push' },
+                reply,
+                'event-1'
+            ),
+            decisions.capture(
+                { tenantId, organizationId: organizationId!, integrationId, channel: 'fixture.push' },
+                reply,
+                'event-1'
+            )
+        ])
+        const callbacks = (await outbox.find()).filter((row) => row.payload.type === 'action.decision.submit')
+        expect(callbacks).toHaveLength(1)
+        const scope = { tenantId, organizationId: organizationId!, integrationId, channel: 'fixture.push' }
+        expect(
+            await decisions.submit(
+                scope,
+                { ...reply, sender: { ...reply.sender, recipientId: 'another-person' } },
+                randomUUID()
+            )
+        ).toEqual({ status: 'forbidden' })
+        const result = await decisions.submit(scope, reply, callbacks[0].id)
+        expect(result.status).toBe('recorded')
+        expect((await decisions.submit(scope, reply, callbacks[0].id)).status).toBe('already_recorded')
+        expect(
+            await fixture.db.getRepository(ProjectPipelineDecisionEntity).countBy({ projectId: attention.projectId })
+        ).toBe(1)
+    })
     it('uses a scoped group for both delivery and decisions and rechecks membership on every scan', async () => {
         const { tenantId, organizationId, userId } = fixture.context.actor
         const groups = fixture.db.getRepository(UserGroup)

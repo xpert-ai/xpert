@@ -1,3 +1,5 @@
+import { notificationChannelSchema } from './notification-delivery.model'
+import { privateDecisionReplySchema } from './always-on/human-decision.model'
 import type { AgentOutputItem } from './always-on/agent-output.model'
 import { outputFieldSchema, outputWorkbenchTargetSchema } from './always-on/output-workbench.schema'
 import { z } from 'zod/v3'
@@ -200,7 +202,17 @@ export const notificationChangeSchema = z
   })
   .strict()
 export const notificationOutboxPayloadSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('action.decision.submit'),
+      channel: notificationChannelSchema,
+      integrationId: z.string().uuid(),
+      organizationId: z.string().uuid(),
+      reply: privateDecisionReplySchema
+    })
+    .strict(),
   z.object({ type: z.literal('changed') }).strict(),
+  z.object({ type: z.literal('action.notification.dispatch'), deliveryId: z.string().uuid() }).strict(),
   z.object({ type: z.literal('agent.output.dispatch'), deliveryId: z.string().uuid() }).strict(),
   z
     .object({

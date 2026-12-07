@@ -46,6 +46,7 @@ export interface TemplateItem extends CatalogBase {
 }
 export type CatalogItem = ExpertItem | ApplicationItem | TemplateItem
 export interface ApplicationSetup {
+  notificationChannels?: import('@xpert-ai/contracts').NotificationChannel[]
   application: ApplicationItem
   canInitialize: boolean
   reason: string
@@ -130,6 +131,7 @@ export interface OrganizationSettingsTarget extends ApplicationInput {
   installationScope: 'organization'
 }
 export interface InitializeApplicationInput extends ApplicationInput {
+  notifications?: import('@xpert-ai/contracts').ApplicationNotificationSettings
   operationId: string
   organizationId?: string
   organizationSettings?: OrganizationSettings

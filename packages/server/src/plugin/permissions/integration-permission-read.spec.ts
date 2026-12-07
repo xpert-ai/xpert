@@ -83,7 +83,8 @@ describe('host-bound integration configuration reads', () => {
 				{ provide: CommandBus, useValue: {} },
 				{ provide: IntegrationStrategyRegistry, useValue: {} },
 				{ provide: UserService, useValue: {} },
-				{ provide: INTEGRATION_PERMISSION_SERVICE_TOKEN, useExisting: PluginIntegrationPermissionService },
+				// Reproduce a plugin's local adapter shadowing the public string token.
+				{ provide: INTEGRATION_PERMISSION_SERVICE_TOKEN, useValue: { readForConnector: jest.fn() } },
 				{ provide: getRepositoryToken(Integration), useValue: repository },
 				{
 					provide: QueryBus,
@@ -113,6 +114,15 @@ describe('host-bound integration configuration reads', () => {
 	function tenantWhere(tenantId: string) {
 		return { id: row.id, tenantId, provider: In(['github']), organizationId: IsNull() }
 	}
+	it('resolves the host service even when a plugin shadows the public token', async () => {
+		expect(module.get(INTEGRATION_PERMISSION_SERVICE_TOKEN)).not.toBe(
+			module.get(PluginIntegrationPermissionService)
+		)
+		const service = reader()
+		expect(typeof service.findAll).toBe('function')
+		await expect(service.read(row.id)).resolves.toEqual(row)
+		await expect(service.readConfiguration(row.id)).resolves.toEqual(row)
+	})
 	it('enforces plugin provider grants, usage, tenant isolation and revocation on each runtime read', async () => {
 		const runtimeScope = { tenantId: 'default-tenant', organizationId: 'org' }
 		const shared = { ...row, sharing: { visibility: 'all-organizations', organizationIds: [], usages: ['invoke'] } }

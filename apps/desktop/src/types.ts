@@ -133,12 +133,9 @@ export interface WorkbenchSession {
 export interface HostMethods {
   notificationPreferences: {
     input: void
-    output: {
-      preferences: import('@xpert-ai/contracts').OutputPreference[]
-      integrations: { id: string; name: string }[]
-      kinds: { key: string; label: { en_US: string; zh_Hans: string } }[]
-    }
+    output: import('@xpert-ai/contracts').OutputPreferenceForm
   }
+
   notificationSavePreference: { input: import('@xpert-ai/contracts').OutputPreference; output: { saved: boolean } }
   notificationSnapshot: { input: void; output: NotificationSnapshot | null }
   notificationRefresh: { input: void; output: NotificationSnapshot | null }
@@ -432,6 +429,14 @@ export interface HostMethods {
   listCatalog: { input: CatalogItem['kind']; output: CatalogItem[] }
   requestExpertAccess: { input: { id: string; reason: string }; output: ExpertItem }
   applicationSetup: { input: ApplicationInput; output: ApplicationSetup }
+  applicationNotificationSettings: {
+    input: ApplicationInput
+    output: import('@xpert-ai/contracts').ApplicationNotificationForm
+  }
+  saveApplicationNotificationSettings: {
+    input: ApplicationInput & { notifications: import('@xpert-ai/contracts').ApplicationNotificationSettings }
+    output: import('@xpert-ai/contracts').ApplicationNotificationForm
+  }
   applicationOrganizationSettings: { input: OrganizationSettingsTarget; output: OrganizationSettingsForm }
   applicationOrganizationModelSetup: {
     input: OrganizationSettingsTarget & { operation: import('./catalog-types').OrganizationModelStep }

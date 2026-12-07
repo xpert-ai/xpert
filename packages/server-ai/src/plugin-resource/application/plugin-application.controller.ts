@@ -1,3 +1,5 @@
+import { applicationNotificationSettingsSchema, type ApplicationNotificationSettings } from '@xpert-ai/contracts'
+import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Permissions } from '@xpert-ai/server-core'
 import { applicationUpdateSchema, ApplicationUpdateInput } from '../application-update/application-update.schema'
@@ -35,8 +37,38 @@ import {
 export class PluginApplicationController {
     constructor(
         private readonly applications: PluginApplicationService,
-        private readonly organizationSettings: OrganizationSettingsService
+        private readonly organizationSettings: OrganizationSettingsService,
+        private readonly notificationSettings: ApplicationNotificationsService
     ) {}
+
+    @Get('notification-settings')
+    async notifications(
+        @Query(new ZodValidationPipe(applicationDetailQuerySchema, invalidApplicationInitializeRequest))
+        query: ApplicationDetailQuery
+    ) {
+        return this.notificationSettings.form(
+            await this.applications.getDefinition(query.pluginName, query.appName, query.installationScope)
+        )
+    }
+
+    @Put('notification-settings')
+    async saveNotifications(
+        @Body(
+            new ZodValidationPipe(
+                applicationSetupSchema
+                    .innerType()
+                    .extend({ notifications: applicationNotificationSettingsSchema })
+                    .strict(),
+                invalidApplicationInitializeRequest
+            )
+        )
+        input: ApplicationSetupInput & { notifications: ApplicationNotificationSettings }
+    ) {
+        return this.notificationSettings.save(
+            await this.applications.getDefinition(input.pluginName, input.appName, input.installationScope),
+            input.notifications
+        )
+    }
 
     @Get('organization-settings')
     async settings(

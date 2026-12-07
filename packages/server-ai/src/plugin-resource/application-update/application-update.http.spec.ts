@@ -1,3 +1,4 @@
+import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { INestApplication, ForbiddenException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { OrganizationSettingsService } from '../application-setup/organization-settings.service'
@@ -13,6 +14,13 @@ describe('application update HTTP boundary', () => {
         const module = await Test.createTestingModule({
             controllers: [PluginApplicationController],
             providers: [
+                {
+                    provide: ApplicationNotificationsService,
+                    useValue: {
+                        form: () => ({ settings: { revision: 0 } }),
+                        save: (_: unknown, settings: unknown) => ({ settings })
+                    }
+                },
                 { provide: PluginApplicationService, useValue: service },
                 {
                     provide: OrganizationSettingsService,

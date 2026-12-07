@@ -1,4 +1,8 @@
 {
+    "Notification": {
+        "Email": "邮件",
+        "OrganizationEmailService": "使用组织邮件服务"
+    },
     "Participant": {
         "HistoryUnrecorded": "此历史轮次未记录责任人配置，请以实际操作记录为准。",
         "Unavailable": "暂时无法确认责任分工，请刷新重试。",
@@ -1714,7 +1718,11 @@
         "project_delivery_work_inactive": "此交付任务已失效，或与当前调用不匹配。",
         "ComputerRuntimeToolMismatch": "未找到兼容的 Computer CLI。当前配置：{{configured}}；执行器支持：{{supported}}。请先对齐 CLI 版本与执行器兼容范围再重试，尚未启动任务。",
         "ComputerRuntimeToolAmbiguous": "多个 Computer CLI 同时匹配此执行器。请先配置唯一兼容工具再重试，尚未启动任务。",
-        "ComputerRuntimeToolUnavailable": "编码工具未安装或与配置版本不符，尚未启动任务。"
+        "ComputerRuntimeToolUnavailable": "编码工具未安装或与配置版本不符，尚未启动任务。",
+        "APPLICATION_NOTIFICATIONS_UNAVAILABLE": "此应用未声明外部通知。",
+        "APPLICATION_NOTIFICATIONS_CHANGED": "通知配置已变更，请重新加载后保存。",
+        "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "此应用未声明该通知渠道。",
+        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。"
     },
     "Mcp": {
         "Test": {

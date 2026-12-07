@@ -1,3 +1,4 @@
+import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { INestApplication, ForbiddenException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { init } from 'i18next'
@@ -29,6 +30,13 @@ describe('application initialize HTTP validation', () => {
         const module = await Test.createTestingModule({
             controllers: [PluginApplicationController],
             providers: [
+                {
+                    provide: ApplicationNotificationsService,
+                    useValue: {
+                        form: () => ({ settings: { revision: 0 } }),
+                        save: (_: unknown, settings: unknown) => ({ settings })
+                    }
+                },
                 { provide: PluginApplicationService, useValue: service },
                 {
                     provide: OrganizationSettingsService,
@@ -53,6 +61,58 @@ describe('application initialize HTTP validation', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         })
+
+    it('validates notification settings on HTTP and never accepts recipient identities or credentials', async () => {
+        const body = {
+            pluginName: input.pluginName,
+            appName: input.appName,
+            installationScope: 'organization',
+            notifications: {
+                schemaVersion: 2,
+                revision: 0,
+                channels: {
+                    'fixture.push': { enabled: true, configVersion: 1, config: { integrationId: selection.toolsetId } }
+                }
+            }
+        }
+        const save = (value: unknown) =>
+            fetch(origin + '/plugin-applications/notification-settings', {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(value)
+            })
+        expect((await save(body)).status).toBe(200)
+        expect((await save({ ...body, organizationId: 'foreign' })).status).toBe(400)
+        expect(
+            (await save({ ...body, notifications: { ...body.notifications, to: 'injected@example.invalid' } })).status
+        ).toBe(400)
+        expect(
+            (
+                await save({
+                    ...body,
+                    notifications: {
+                        ...body.notifications,
+                        channels: {
+                            'fixture.push': { enabled: true, configVersion: 1, config: { integrationId: null } }
+                        }
+                    }
+                })
+            ).status
+        ).toBe(400)
+        expect((await save({ ...body, notifications: { ...body.notifications, password: 'injected' } })).status).toBe(
+            400
+        )
+        expect(
+            (
+                await fetch(
+                    origin +
+                        '/plugin-applications/notification-settings?pluginName=example&appName=example&tenantId=foreign'
+                )
+            ).status
+        ).toBe(400)
+        expect((await request({ ...input, notifications: body.notifications })).status).toBe(201)
+        expect(service.initialize).toHaveBeenCalledWith(expect.objectContaining({ notifications: body.notifications }))
+    })
 
     it('validates configuration updates and forbids client-supplied organization and Assistant IDs', async () => {
         const body = {

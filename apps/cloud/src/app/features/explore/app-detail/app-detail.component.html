@@ -308,6 +308,14 @@
       </section>
     </div>
 
+    @if (isReady() && appDetail.application.config.notifications; as notificationConfig) {
+      <xp-app-notifications
+        class="block px-6"
+        [app]="applicationInput()"
+        [channels]="notificationConfig.channels"
+        [installed]="true"
+      />
+    }
     @if (setupOpen()) {
       <div class="fixed inset-0 z-50 bg-foreground/20 backdrop-blur-[1px]" (click)="closeSetup()"></div>
       <aside
@@ -330,6 +338,14 @@
           </button>
         </header>
         <div class="flex-1 overflow-y-auto px-6 py-7">
+          @if (appDetail.application.config.notifications; as notificationConfig) {
+            <xp-app-notifications
+              [app]="applicationInput()"
+              [channels]="notificationConfig.channels"
+              [disabled]="initializing()"
+              [(value)]="notifications"
+            />
+          }
           @if (
             needsSettings() && appDetail.status.initializationAccess === 'allowed' && (settingsOnly() || !isReady())
           ) {

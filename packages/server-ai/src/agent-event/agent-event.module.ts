@@ -1,3 +1,5 @@
+import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
+import { ActionNotificationModule } from '../user-notification/actions/action-notification.module'
 import { OutputStore } from '../user-notification/output/output-store'
 import { FollowUpTimerSource } from './follow-up-timer.source'
 import { FollowUpTimer } from './follow-up-timer.entity'
@@ -8,7 +10,6 @@ import { DiscoveryModule } from '@nestjs/core'
 import { CqrsModule } from '@nestjs/cqrs'
 import { PrivateDecisionRouter } from '../user-notification/output/private-decision-router'
 import { OutputPreferences } from '../user-notification/output/output-preferences'
-import { ChatChannelRegistry } from '@xpert-ai/plugin-sdk'
 import { ManagedQueueModule, IntegrationModule } from '@xpert-ai/server-core'
 import { HandoffQueueModule } from '../handoff/message-queue.module'
 import { AgentInvocationModule } from '../agent-invocation/agent-invocation.module'
@@ -29,6 +30,8 @@ import { UserInboxHostDefinition } from './views/user-inbox-host.definition'
 
 @Module({
     imports: [
+        NotificationChannelsModule,
+        ActionNotificationModule,
         TypeOrmModule.forFeature([...AGENT_EVENT_ENTITIES, FollowUpTimer]),
         DiscoveryModule,
         IntegrationModule,
@@ -44,7 +47,6 @@ import { UserInboxHostDefinition } from './views/user-inbox-host.definition'
     controllers: [AgentEventController],
     providers: [
         OutputStore,
-        ChatChannelRegistry,
         OutputPreferences,
         PrivateDecisionRouter,
         WorkbenchDecisionService,

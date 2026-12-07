@@ -5,6 +5,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { Announcement, UserNotification } from '@xpert-ai/contracts'
 import {
   XpDialogFrameImports,
+  XpI18nPipe,
   ZardButtonComponent,
   ZardIconComponent,
   ZardAlertComponent,
@@ -24,6 +25,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
   selector: 'xp-notification-center',
   imports: [
     OutputPreferencesComponent,
+    XpI18nPipe,
     TranslateModule,
     ...XpDialogFrameImports,
     ZardButtonComponent,
@@ -174,7 +176,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
                 @if (entry.fields?.length) {
                   <dl>
                     @for (field of entry.fields; track $index) {
-                      <dt>{{ language.currentLang?.startsWith('zh') ? field.label.zh_Hans : field.label.en_US }}</dt>
+                      <dt>{{ field.label | i18n }}</dt>
                       <dd class="whitespace-pre-wrap">{{ field.value }}</dd>
                     }
                   </dl>

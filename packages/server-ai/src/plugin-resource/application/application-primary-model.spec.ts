@@ -169,6 +169,7 @@ describe('application primary model selection', () => {
         )
         const service = new PluginApplicationService(
             {} as never,
+            { validate: jest.fn(), save: jest.fn() } as never,
             installationRepo as never,
             workspaceRepo as never,
             {} as never,

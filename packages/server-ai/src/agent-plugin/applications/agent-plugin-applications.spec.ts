@@ -72,6 +72,17 @@ describe('file-package App discovery', () => {
     })
     afterEach(() => rm(root, { recursive: true, force: true }))
 
+    it('accepts portable notification channels and rejects embedded credentials', async () => {
+        await manifest({ ...config, notifications: { channels: ['lark', 'email', 'acme.webhook'] } })
+        const { pkg } = await fixture()
+        expect(pkg.descriptor.appConfig?.notifications?.channels).toEqual(['lark', 'email', 'acme.webhook'])
+        await manifest({
+            ...config,
+            notifications: { channels: ['lark'], integrationId: 'deployment-id', secret: 'forbidden' }
+        })
+        expect((await parseAgentPlugin(root)).appConfig).toBeUndefined()
+    })
+
     it('exposes an App without any Project, Pipeline or native module and attaches it to its template', async () => {
         const { handler, installations, pkg } = await fixture()
         expect(pkg.descriptor.diagnostics).toEqual([])

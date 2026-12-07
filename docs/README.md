@@ -217,4 +217,4 @@ reintroduce the retired standalone Space Volume and migration design.
 - [Announcements and notifications](./en/guides/notifications.mdx) · [公告与通知中心](./zh-Hans/guides/notifications.mdx)
 - [Agent Outbox](./en/guides/agent-outbox.mdx) · [助手发件箱](./zh-Hans/guides/agent-outbox.mdx)
 - [Human decisions on supplier delays](./en/guides/human-decisions.mdx) · [人工决定：确认供应商延期](./zh-Hans/guides/human-decisions.mdx)
-- [Notification delivery and operations](./operations/notification-delivery.md) covers the plugin handoff, delivery states, API, migrations and recovery.
+- Delivery states, API access, troubleshooting and upgrades are covered in the notification guides above. Plugin authors use the bilingual [notification channel SDK guide](../packages/plugin-sdk/docs/notification-channels.md).
