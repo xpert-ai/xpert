@@ -36,12 +36,10 @@ export class CodingSubject {
     return this.store.version(row)
   }
   async checkCurrent(c: ProjectPipelineContext, value: z.output<typeof projectPipelineSubjectVersionSchema>) {
-    try {
-      await this.store.current(c, value)
-      return true
-    } catch {
-      return false
-    }
+    const current = await this.resolve(c, value.objectKey)
+    return (
+      current.resolverRef === value.resolverRef && current.version === value.version && current.digest === value.digest
+    )
   }
 }
 @Injectable()

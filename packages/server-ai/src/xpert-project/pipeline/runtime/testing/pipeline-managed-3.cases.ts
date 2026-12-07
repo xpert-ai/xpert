@@ -61,7 +61,7 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             })
         }
     })
-    it('executes a Project-bound Assistant with its own account while retaining the root business actor', async () => {
+    it('executes and reads Assistant outputs with its own account while retaining the durable root actor', async () => {
         await fixture.launchAssistant()
         const [operation] = await fixture.operations()
         const root = fixture.context.actor,
@@ -97,8 +97,12 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
         await fixture.readyAgain(operation.id)
         await runWithExecutionIdentity(identity, () => fixture.runner.run(fixture.context, operation.id))
         expect(fixture.collect).toHaveBeenCalledWith(
-            expect.objectContaining({ actor: root, executor: expect.objectContaining({ userId: executorId }) })
+            expect.objectContaining({
+                actor: { ...root, userId: executorId },
+                executor: expect.objectContaining({ userId: executorId })
+            })
         )
+        expect((await fixture.operations()).find((item) => item.id === operation.id).context.actor).toEqual(root)
     })
 
     it('uses the explicitly selected multi-workspace grant for dispatch and blocks removal before observation', async () => {
@@ -559,14 +563,20 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             try {
                 await queue.recover()
                 const first = queue.startWorker()
-                await untilPipeline(
-                    async () =>
+                await untilPipeline(async () => {
+                    if (!(await queue.idle())) return false
+                    const done =
                         (await fixture.operations()).filter(
                             (operation) => operation.kind === 'operation' && operation.state === 'accepted'
                         ).length === 2
-                )
+                    // Busy Project claims deliberately leave the SQL outbox untouched. Drive the
+                    // production recovery interval, after each batch, without consuming the new policy.
+                    if (!done) await queue.recover()
+                    return done
+                })
                 await first.close()
                 // The next policy intent exists only in PostgreSQL until a fresh recovery instance scans it.
+                expect(fixture.evaluate).not.toHaveBeenCalled()
                 await queue.recover()
                 queue.startWorker()
                 await untilPipeline(

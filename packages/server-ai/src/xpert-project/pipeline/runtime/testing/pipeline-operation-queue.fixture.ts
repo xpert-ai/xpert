@@ -37,6 +37,10 @@ export function operationQueueFixture(
     const workers: Worker<ManagedQueueEnvelope>[] = []
     return {
         recover: () => service().recover(),
+        idle: async () => {
+            const counts = await queue.getJobCounts('active', 'waiting', 'delayed')
+            return Object.values(counts).every((count) => count === 0)
+        },
         startWorker: () => {
             const handlers = new ManagedQueueHandlerRegistryService(),
                 observer = service()
