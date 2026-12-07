@@ -1,4 +1,8 @@
-import { AiModelTypeEnum, type AgentPluginAppConfig } from '@xpert-ai/contracts'
+import {
+    applicationNotificationDeclarationSchema,
+    AiModelTypeEnum,
+    type AgentPluginAppConfig
+} from '@xpert-ai/contracts'
 import { z } from 'zod/v3'
 
 const text = z.union([
@@ -40,6 +44,7 @@ export const agentPluginAppConfigSchema = z
                 .max(2)
                 .refine((values) => new Set(values).size === values.length)
         ]),
+        notifications: applicationNotificationDeclarationSchema.optional(),
         assistantTemplateKey: key,
         workspace: z
             .object({

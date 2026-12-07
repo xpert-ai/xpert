@@ -2,7 +2,12 @@ import { Logger } from '@nestjs/common'
 import { BaseStrategyRegistry, resolveStrategyMetadataTarget, type StrategySource } from '../strategy'
 import { assertPluginRegistrationOwner } from './provider-registration'
 
-/** Opt-in registry for validated, owner-qualified providers that cannot replace a different live instance. */
+/**
+ * Invariants: plugin registration names are owner-qualified; built-ins use unqualified names.
+ * Owner qualification is part of this contract and must not be made optional.
+ * Categories with package-independent identifiers belong on BaseStrategyRegistry.
+ * A different live instance cannot replace an existing registration in the same scope.
+ */
 export abstract class NamedProviderRegistry<T extends object> extends BaseStrategyRegistry<T> {
   private readonly providerLogger = new Logger(this.constructor.name)
 

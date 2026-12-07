@@ -139,6 +139,8 @@ const methods = new Set([
   'applicationSetup',
   'initializeApplication',
   'applicationOrganizationSettings',
+  'applicationNotificationSettings',
+  'saveApplicationNotificationSettings',
   'applicationOrganizationModelSetup',
   'saveApplicationOrganizationSettings',
   'applicationToolsetSetup',

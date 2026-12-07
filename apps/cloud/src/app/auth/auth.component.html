@@ -5,7 +5,7 @@
         <img class="h-7 w-7 rounded-lg" [src]="branding()?.logo || appConfig()?.app_logo || 'assets/logo.png'" alt="" />
       </span>
       <span class="xp-auth-brand__name">
-        {{ title() || appConfig()?.app_name || ('Auth.AppName' | translate: { Default: 'Xpert AI Cloud' }) }}
+        {{ title() || appConfig()?.app_name || ('Auth.AppName' | translate: { Default: 'XpertAI Cloud' }) }}
       </span>
     </div>
 
@@ -81,8 +81,7 @@
             alt=""
           />
           <div>
-            <p>{{ title() || appConfig()?.app_name || ('Auth.AppName' | translate: { Default: 'Xpert AI Cloud' }) }}</p>
-            <span>{{ 'Auth.WorkspaceAccess' | translate: { Default: 'Workspace access' } }}</span>
+            <p>{{ title() || appConfig()?.app_name || ('Auth.AppName' | translate: { Default: 'XpertAI Cloud' }) }}</p>
           </div>
         </header>
 

@@ -12872,7 +12872,16 @@
         "edit": "编辑",
         "publish": "发布",
         "withdraw": "撤回"
-      }
+      },
+      "ChannelUnavailable": "渠道不可用，请检查已安装插件和集成权限。",
+      "ApplicationTitle": "审批通知",
+      "ApplicationHint": "站内审批始终可用。可选外部通知渠道；收件人使用本人绑定的身份和通知偏好。",
+      "Email": "邮件",
+      "InheritMail": "使用组织邮件服务",
+      "OpenToApprove": "打开 Xpert 审批",
+      "ApproveInLark": "在飞书卡片中审批",
+      "SaveApplication": "保存通知设置",
+      "SettingsSaved": "通知设置已保存。"
     }
   },
   "ViewExtension": {

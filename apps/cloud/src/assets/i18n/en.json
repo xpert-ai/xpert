@@ -9158,7 +9158,16 @@
         "edit": "Edited",
         "publish": "Published",
         "withdraw": "Withdrawn"
-      }
+      },
+      "ChannelUnavailable": "Channel unavailable. Check the installed plugin and integration permissions.",
+      "ApplicationTitle": "Approval notifications",
+      "ApplicationHint": "In-app approvals remain available. Select optional external channels; recipients use their linked account identities and notification preferences.",
+      "Email": "Email",
+      "InheritMail": "Use organization email service",
+      "OpenToApprove": "Open Xpert to approve",
+      "ApproveInLark": "Approve in Feishu card",
+      "SaveApplication": "Save notification settings",
+      "SettingsSaved": "Notification settings saved."
     }
   },
   "ViewExtension": {

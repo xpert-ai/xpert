@@ -1,0 +1,40 @@
+import 'reflect-metadata'
+import { Global, Module } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import { DataSource } from 'typeorm'
+import { IntegrationModule, IntegrationService } from '@xpert-ai/server-core'
+import {
+    StrategyBus,
+    ChannelActionDecisionsCapability,
+    type RuntimeCapabilityRegistry,
+    XPERT_RUNTIME_CAPABILITIES_TOKEN,
+    createRuntimeCapability
+} from '@xpert-ai/plugin-sdk'
+import { RuntimeCapabilityModule } from '../../shared/runtime'
+import { ActionNotificationModule } from '../actions/action-notification.module'
+import { ActionDeliveryService } from './action-delivery.service'
+import { ActionDecisionService } from './action-decision.service'
+
+@Module({ providers: [{ provide: IntegrationService, useValue: {} }], exports: [IntegrationService] })
+class IntegrationsFixture {}
+@Global()
+@Module({ providers: [StrategyBus, { provide: DataSource, useValue: {} }], exports: [DataSource, StrategyBus] })
+class DatabaseFixture {}
+
+it('loads the real action notification module and exposes its host API across capability key copies', async () => {
+    const module = await Test.createTestingModule({
+        imports: [DatabaseFixture, RuntimeCapabilityModule, ActionNotificationModule]
+    })
+        .overrideModule(IntegrationModule)
+        .useModule(IntegrationsFixture)
+        .compile()
+    try {
+        await module.init()
+        expect(module.get(ActionDeliveryService)).toBeInstanceOf(ActionDeliveryService)
+        const registry = module.get<RuntimeCapabilityRegistry>(XPERT_RUNTIME_CAPABILITIES_TOKEN)
+        const independentlyCreatedKey = createRuntimeCapability<unknown>(ChannelActionDecisionsCapability.id)
+        expect(registry.get(independentlyCreatedKey)).toBe(module.get(ActionDecisionService))
+    } finally {
+        await module.close()
+    }
+})

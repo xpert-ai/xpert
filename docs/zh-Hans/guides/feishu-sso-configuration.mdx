@@ -1,0 +1,99 @@
+---
+title: '飞书 SSO 配置（Web 与 Bosi）'
+description: '配置飞书 SSO 插件、授权回调与 Bosi 服务连接，排查重定向 URL 错误 20029。'
+---
+
+[English](/en/guides/feishu-sso-configuration)
+
+本文面向自行部署 Xpert 的管理员，适用于 `@xpert-ai/plugin-lark-sso` 提供的飞书登录。Web 登录页与 Bosi 桌面端使用宿主发现的同一个 SSO provider；飞书应用凭证在服务端插件中配置。
+
+当前插件的 OAuth 回调路径是 `/api/lark-identity/callback`。仓库中的遗留 `/api/auth/feishu/callback` 和 Pro 的 OIDC / Keycloak 是其他登录机制，不要混用其配置。实现边界见 [SSO 架构说明](/zh-Hans/guides/sso-architecture)。
+
+## 1. 配置服务端插件
+
+由具有系统插件管理权限的管理员安装并启用 `@xpert-ai/plugin-lark-sso`，按 `system` 级插件配置以下字段：
+
+| 配置项                          | 填写内容                                                                            |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `appId`（应用 ID）              | 飞书开发者后台中用于本次 SSO 的应用 App ID                                          |
+| `appSecret`（应用密钥）         | 同一个飞书应用的 App Secret，填写在服务端插件配置中                                 |
+| `publicBaseUrl`（公开访问地址） | 用户实际访问 Xpert Web 的根地址，例如 `https://xpert.example.com`；不要附加回调路径 |
+
+`publicBaseUrl` 用于生成 OAuth 回调地址，也用于校验绝对 `returnTo` 地址是否同源。留空时插件从请求推导根地址；经过反向代理或同时使用 Web、Bosi 时，建议显式设置为统一的 Web 入口。
+
+这个入口需要同时提供 Xpert 认证页面，并把 `/api` 转发到 API 服务。容器内部地址或只提供 API 的内部监听地址，不能替代这个入口。保存配置后，以登录请求实际生成的 `redirect_uri` 为准核对生效结果。
+
+## 2. 配置飞书后台重定向 URL
+
+1. 打开[飞书开发者后台](https://open.feishu.cn/app)，进入与插件 `appId` 相同的应用。
+2. 进入 **开发配置 → 安全设置 → 重定向 URL**。
+3. 添加由 `publicBaseUrl` 生成的完整回调地址，并保存。保留其他环境仍在使用的地址。
+
+例如，`publicBaseUrl` 为 `https://xpert.example.com` 时，填写：
+
+```text
+https://xpert.example.com/api/lark-identity/callback
+```
+
+核对协议、主机名、端口和完整路径，不要只填写域名，也不要填写 Bosi 的桌面渲染地址。飞书后台登记的应用必须与授权请求中的 `app_id` 或 `client_id` 对应。参见[飞书重定向 URL 配置说明](https://open.feishu.cn/document/develop-web-apps/configure-redirect-urls)。
+
+## 3. 配置 Bosi 服务连接
+
+在 Bosi 登录页打开 **连接设置**，或在已登录状态打开 **用户菜单 → 设置 → 服务连接**：
+
+- **API 服务**：填写该部署的 API 入口，可以包含 `/api`。
+- **Xpert Web**：填写同一部署的 Web 根地址，与上述公开入口保持一致。
+- **ChatKit**：填写该部署实际提供的 ChatKit 页面地址。
+
+Bosi 从 `GET /api/auth/sso/providers` 发现可用 provider，再打开它返回的 `startUrl`。当前飞书插件的入口为 `/api/lark-identity/login/start`；完成飞书回调后，宿主会继续绑定流程或跳转到 `/sign-in/success`。Bosi 只接收与其 Xpert Web 地址及本次登录尝试匹配的成功回调。
+
+因此，飞书后台登记的是 `/api/lark-identity/callback`，而不是 `/sign-in/success`；后者是 Xpert 登录完成后交给 Bosi 的页面。Bosi 中不需要填写飞书 App Secret。
+
+## 4. 本地开发示例：3000、4200 与 4390
+
+以下示例假设 API、Cloud 和 Bosi 都运行在同一台开发电脑上，Cloud 已将 `/api` 代理到 API。端口是示例值，修改端口后应同步调整对应配置。
+
+| 用途                                | 示例地址                                           |
+| ----------------------------------- | -------------------------------------------------- |
+| API 服务 / Bosi 的 API 配置         | `http://localhost:3000/api`                        |
+| Cloud 页面 / Bosi 的 Xpert Web 配置 | `http://localhost:4200`                            |
+| Bosi 的 ChatKit 配置                | `http://localhost:4200/chatkit`                    |
+| SSO 插件 `publicBaseUrl`            | `http://localhost:4200`                            |
+| 飞书后台重定向 URL                  | `http://localhost:4200/api/lark-identity/callback` |
+| Bosi 源码开发渲染页面               | `http://127.0.0.1:4390/`                           |
+
+在这套配置中，飞书先回到 `4200`，Cloud 将回调请求代理到 `3000`，后续认证页面仍位于 `4200`。`4390` 仅用于桌面开发渲染，不接收插件的 OAuth 回调；打包后的 Bosi 不依赖这个开发端口。
+
+请在飞书后台添加：
+
+```text
+http://localhost:4200/api/lark-identity/callback
+```
+
+`localhost` 与 `127.0.0.1` 是不同主机名，应按实际授权请求中的地址填写。此示例仅适用于同机测试；其他电脑上的 Bosi 需要使用它能够访问的部署地址，远程部署使用 HTTPS。
+
+## 5. 排查“重定向 URL 有误”（20029）
+
+错误出现在飞书授权页面时，先核对应用与回调白名单：
+
+1. 从授权请求中确认 `app_id` 或 `client_id`，并将 `redirect_uri` URL 解码为普通地址。管理员也可检查登录入口返回的 HTTP 302 `Location`；只记录应用 ID 和解码后的回调地址，不复制完整授权链接中的 `state`。
+2. 打开与该应用 ID 对应的飞书应用，在 **开发配置 → 安全设置 → 重定向 URL** 中登记同一条完整地址。不要把地址添加到其他机器人或测试应用下。
+3. 如果请求生成的地址本身错误，先修正 Xpert 飞书 SSO 插件的 `publicBaseUrl`，确认新请求使用正确地址，再同步飞书白名单。
+4. 保存后关闭错误授权窗口，在 Bosi 中取消本次登录，再重新点击 **使用 Feishu 登录**，发起新的授权请求。
+
+这对应飞书官方列出的两类常见原因：未配置重定向地址，或配置地址的应用与实际授权应用不一致。参见[飞书 20029 排查说明](https://open.feishu.cn/document/faq/trouble-shooting/how-to-resolve-the-authorization-page-20029-error)。
+
+| 后续现象                                   | 检查位置                                                                                                 |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| 登录页没有 Feishu 按钮                     | 插件是否已启用、配置是否完整，以及当前租户的 provider 发现结果；修改白名单不会使缺失的 provider 自动出现 |
+| 飞书授权通过，回调出现 404 或连接失败      | 公开入口是否可访问、`/api/lark-identity/callback` 是否转发到 API、插件路由是否已加载                     |
+| 授权完成但 Bosi 未登录，或提示登录响应无效 | Bosi 的 Xpert Web 地址、认证页面所在入口及当前登录尝试是否一致；取消后重新发起登录                       |
+| 进入首次绑定页                             | 按宿主页完成飞书身份与 Xpert 账号的绑定；OAuth 授权成功本身不代表本地账号绑定已完成                      |
+
+## 6. 完成一次登录验证
+
+1. 确认 Web 登录页和 Bosi 能发现 Feishu 登录入口。
+2. 在授权窗口完成飞书登录；首次使用按提示完成账号绑定。
+3. 确认授权窗口关闭，Bosi 显示正确账号，并可选择有权访问的组织。
+
+看见登录按钮只证明 provider 已被发现，完整登录成功才证明回调配置与账号链路可用。个人助手初始化见 [Bosi 首次设置](/zh-Hans/guides/bosi-desktop-onboarding)。

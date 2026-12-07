@@ -240,7 +240,8 @@ export function registerManagedCases3(fixture: ReturnType<typeof managedPipeline
             saved,
             fixture.runtimeFixture.bridge,
             fixture.module.get(QueryBus),
-            fixture.module.get(CommandBus)
+            fixture.module.get(CommandBus),
+            { installationFor: jest.fn().mockResolvedValue(null) } as never
         )
         const input = {
             contributionKey: 'neutral',

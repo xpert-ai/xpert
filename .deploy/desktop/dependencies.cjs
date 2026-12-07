@@ -29,7 +29,7 @@ function prepare(destination, sources = false, sourceRoot = root) {
   fs.cpSync(path.join(sourceRoot, 'patches'), path.join(destination, 'patches'), { recursive: true })
   // Desktop deliberately excludes backend packages covered by the shared patch catalog.
   fs.appendFileSync(path.join(destination, 'pnpm-workspace.yaml'), '\nallowUnusedPatches: true\n')
-  for (const dir of sources ? [...packages, 'libs/template-installation'] : packages) {
+  for (const dir of sources ? [...packages, 'libs/template-installation', 'libs/utils'] : packages) {
     if (sources) {
       fs.cpSync(path.join(sourceRoot, dir), path.join(destination, dir), {
         recursive: true,

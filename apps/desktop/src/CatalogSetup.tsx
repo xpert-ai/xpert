@@ -1,3 +1,5 @@
+import { ApplicationNotifications } from './catalog/ApplicationNotifications'
+import type { ApplicationNotificationSettings } from '@xpert-ai/contracts'
 import type { PluginApplicationScope } from '@xpert-ai/contracts'
 import { TemplateManifestDetails } from './catalog/TemplateManifestDetails'
 import { platformCommandUrl } from '../electron/workbench-platform.mjs'
@@ -68,6 +70,7 @@ export function CatalogSetup({
   const [embedding, setEmbedding] = useState('')
   const [vision, setVision] = useState('')
   const [toolsets, setToolsets] = useState<ApplicationToolsetSelection[]>([])
+  const [notifications, setNotifications] = useState<ApplicationNotificationSettings | null>(null)
   const [organizationSettings, setOrganizationSettings] = useState<OrganizationSettings | null>(null)
   const [editingSettings, setEditingSettings] = useState(false)
   const [savedSettings, setSavedSettings] = useState(false)
@@ -189,6 +192,7 @@ export function CatalogSetup({
                 ? preflight.models.some((model) => model.id === templateModel)
                 : hasPrimaryLanguageModel === true)
             : setup?.canInitialize &&
+              (!setup?.notificationChannels?.length || !!notifications) &&
               (!requiresSettings || !!organizationSettings) &&
               !initializing &&
               (!setup.requirePrimary || setup.primaryModels.some((model) => model.id === primary)) &&
@@ -248,6 +252,7 @@ export function CatalogSetup({
         installationScope: setup?.application.installationScope ?? appScope,
         ...(requiresSettings && organizationSettings ? { organizationId, organizationSettings } : {}),
         operationId,
+        ...(notifications ? { notifications } : {}),
         toolsets,
         ...(primary ? { primaryModelId: primary } : {}),
         ...(embedding ? { embeddingModelId: embedding } : {}),
@@ -511,6 +516,19 @@ export function CatalogSetup({
                       fields={setup.organizationFields}
                       disabled={busy}
                       onChange={setOrganizationSettings}
+                    />
+                  )}
+                  {!!setup.notificationChannels?.length && setup.canConfigure && (
+                    <ApplicationNotifications
+                      app={{
+                        pluginName: item.pluginName,
+                        appName: item.appName,
+                        installationScope: setup.application.installationScope ?? appScope
+                      }}
+                      channels={setup.notificationChannels}
+                      installed={!!installed}
+                      disabled={busy}
+                      onChange={setNotifications}
                     />
                   )}
                   {!!setup.application.composition?.length && (

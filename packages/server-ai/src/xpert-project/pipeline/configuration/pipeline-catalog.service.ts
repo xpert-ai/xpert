@@ -1,3 +1,6 @@
+import type { IXpert } from '@xpert-ai/contracts'
+import type { XpertProject } from '../../entities/project.entity'
+import { XpertProjectTypeService } from '../../services/project-type.service'
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../../agent-plugin/projects/queries/index'
@@ -30,6 +33,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { pipelineHostCapabilities } from './pipeline-host-capabilities'
 import { pipelineCommandCapability } from '../runtime/pipeline-command-authority'
 import { pipelineConfigurationDefaults } from './pipeline-configuration-defaults'
+import { pipelineIdentity } from '../persistence/pipeline-identity'
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineCatalogRuntimeCapability)
@@ -42,7 +46,8 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         private readonly saved: ProjectPipelineBindingsService,
         private readonly runtimes: ProjectPipelineRuntimeBridgeService,
         private readonly queryBus: QueryBus,
-        private readonly commandBus: CommandBus
+        private readonly commandBus: CommandBus,
+        private readonly types: XpertProjectTypeService
     ) {}
 
     private async catalog(context: ProjectPipelineContext) {
@@ -113,7 +118,70 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         }
     }
 
-    async configure(context: ProjectPipelineContext, request: ProjectPipelineCatalogConfigure) {
+    /** Configure declared defaults during Project creation; existing Projects use explicit configuration. */
+    async configureApplicationDefaults(
+        project: Pick<XpertProject, 'id' | 'applicationInstallationId' | 'applicationKey' | 'projectTypeKey'>,
+        initialAssistants: readonly Pick<IXpert, 'id'>[]
+    ) {
+        if (
+            !project.applicationInstallationId ||
+            !project.applicationKey ||
+            !project.projectTypeKey ||
+            initialAssistants.length !== 1
+        )
+            return { status: 'unchanged' }
+        const context: ProjectPipelineContext = {
+            projectId: project.id,
+            actor: {
+                tenantId: RequestContext.currentTenantId(),
+                organizationId: RequestContext.getOrganizationId(),
+                userId: RequestContext.currentUserId()
+            }
+        }
+        const xpertId = initialAssistants[0].id
+        const installation = await this.types.installationFor(
+            { applicationKey: project.applicationKey, projectTypeKey: project.projectTypeKey },
+            xpertId
+        )
+        if (!installation || installation.id !== project.applicationInstallationId) return { status: 'unchanged' }
+        if ((await this.saved.list(context, { protocol: 3, limit: 1 })).items.length) return { status: 'configured' }
+        const access = await this.access.assertManage(context)
+        const apps = await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
+            new ListAgentProjectAppsQuery()
+        )
+        const candidates = apps.filter(
+            ({ packageName, app }) =>
+                installation.pluginName === `agent-plugin/${packageName}` &&
+                installation.templateId === `agent-plugin/${packageName}/${app.declaration.assistantTemplateKey}` &&
+                isProjectPipelineApplicable(app.configuration.template, access)
+        )
+        if (candidates.length !== 1) return { status: 'configuration_required' }
+        const selected = candidates[0]
+        const contribution = projectAppContribution(selected)
+        const defaults = pipelineConfigurationDefaults(contribution.configurations[0], selected.app.form)
+        const { configuration, form } = defaults
+        if (form.assistantSlots.length !== 1 || form.runtimeSlots?.length) return { status: 'configuration_required' }
+        const input = {
+            requestId: pipelineIdentity(context, 'application-default', configuration.template.key),
+            contributionKey: contribution.key,
+            templateRef: configuration.binding.templateRef,
+            assistants: { [form.assistantSlots[0].slot]: xpertId },
+            parameters: Object.fromEntries(
+                form.parameters.map(({ key }) => [key, configuration.binding.parameters?.[key]])
+            ),
+            ...(form.nativeModelBudget ? { nativeModelBudget: configuration.binding.limits?.nativeModelBudget } : {})
+        }
+        // A missing business choice remains an explicit configuration requirement; never invent values.
+        try {
+            configureProjectPipelineFromForm(configuration, form, input)
+        } catch {
+            return { status: 'configuration_required' }
+        }
+        const receipt = await this.configure(context, input, true)
+        return { status: 'configured', ...receipt }
+    }
+
+    async configure(context: ProjectPipelineContext, request: ProjectPipelineCatalogConfigure, onlyIfEmpty = false) {
         const input = projectPipelineCatalogConfigureSchema.parse(request)
         const access = await this.access.assertManage(context)
         if (access.role === 'assistant') throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
@@ -138,6 +206,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
             await this.runtimes.resolve(context, selection.bindingId, selection.workspaceId)
         if (selected.appReference)
             await this.commandBus.execute(new RetainAgentProjectAppCommand(selected.appReference))
-        return this.launch.configure(context, { requestId: input.requestId, configuration })
+        const prepared = { requestId: input.requestId, configuration }
+        return onlyIfEmpty ? this.launch.configure(context, prepared, true) : this.launch.configure(context, prepared)
     }
 }

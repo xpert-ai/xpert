@@ -1,3 +1,4 @@
+import { NotificationChannels } from '../channels/notification-channels.service'
 import 'reflect-metadata'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
@@ -5,7 +6,6 @@ import { ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { parseOpenConversationAction } from '@xpert-ai/contracts'
 import {
-    ChatChannelRegistry,
     RequestContextMiddleware,
     type RuntimeCapabilityRegistry,
     WorkbenchDecisionCapability,
@@ -15,8 +15,8 @@ import { withPluginViewAction } from '../../../../server/src/view-extension/view
 import { WorkbenchDecisionService } from '../../agent-event/workbench-decision.service'
 import { RuntimeCapabilityModule } from '../../shared/runtime/runtime-capability.module'
 import { PrivateDecisionRouter } from './private-decision-router'
-import { digest } from './output-store'
-import { ExternalIdentityBinding, IntegrationService } from '@xpert-ai/server-core'
+import { digest } from '../notification-delivery.utils'
+import { ExternalIdentityBinding } from '@xpert-ai/server-core'
 import { AnnouncementService } from '../../announcement/announcement.service'
 import { UserNotificationService } from '../notification.service'
 import { ActionNotificationSources } from '../actions/action-notification.sources'
@@ -40,21 +40,15 @@ import {
     UserNotificationEntity
 } from '../notification.entities'
 import { OutputDispatch } from './output-dispatch'
-import { OutputPreferences, verifiedLarkRecipient } from './output-preferences'
-import { OutputStore, quietUntil } from './output-store'
+import { OutputPreferences } from './output-preferences'
+import { OutputStore } from './output-store'
+import { quietUntil } from '../notification-delivery.utils'
 
 test('quiet hours end on the local clock across both DST changes', () => {
     const quiet = { zone: 'America/New_York', start: '22:00', end: '07:00' }
     expect(quietUntil(new Date('2026-03-08T04:30:00Z'), quiet)?.toISOString()).toBe('2026-03-08T11:00:00.000Z')
     expect(quietUntil(new Date('2026-11-01T03:30:00Z'), quiet)?.toISOString()).toBe('2026-11-01T12:00:00.000Z')
     expect(quietUntil(new Date('2026-11-01T12:00:00Z'), quiet)).toBeNull()
-})
-
-test('confirmed OAuth identity is usable only for the same Feishu application and subject', () => {
-    const binding = { subjectId: 'union-1', profile: { unionId: 'union-1', appId: 'app-1', openId: 'open-1' } }
-    expect(verifiedLarkRecipient(binding, 'app-1')).toEqual({ appId: 'app-1', recipient: 'open-1' })
-    expect(verifiedLarkRecipient(binding, 'app-2')).toBeNull()
-    expect(verifiedLarkRecipient({ ...binding, subjectId: 'union-2' }, 'app-1')).toBeNull()
 })
 
 const integration = process.env.NOTIFICATIONS_PG_URL ? describe : describe.skip
@@ -65,8 +59,12 @@ integration('agent output with separate PostgreSQL transactions and worker lease
     let db: DataSource, dispatch: OutputDispatch, binding: AgentEventBinding, store: OutputStore
     const kind = 'fixture.output',
         quietKind = 'fixture.quiet'
-    const send = jest.fn(async () => ({ status: 'accepted', messageId: 'channel-message' }))
-    const target = jest.fn(async () => ({ fingerprint: 'verified', send }))
+    const send = jest.fn(async () => ({ status: 'accepted' as const, messageId: 'channel-message' }))
+    const target = jest.fn<Promise<import('@xpert-ai/plugin-sdk').NotificationDestination | null>, []>(async () => ({
+        fingerprint: 'verified',
+        connectionId: null,
+        send
+    }))
     let notifications: UserNotificationService,
         preferences: OutputPreferences,
         router: PrivateDecisionRouter,
@@ -109,7 +107,8 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                         tenantId: { type: 'uuid' },
                         userId: { type: 'uuid' },
                         provider: { type: 'varchar' },
-                        subjectId: { type: 'varchar' }
+                        subjectId: { type: 'varchar' },
+                        updatedAt: { type: 'timestamptz', default: () => 'now()' }
                     }
                 }),
                 new EntitySchema<AgentEventBinding>({
@@ -142,7 +141,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
             CREATE TABLE role_permission (id uuid PRIMARY KEY, "createdAt" timestamptz, "updatedAt" timestamptz,
                 "tenantId" uuid, "roleId" uuid, permission varchar, enabled boolean)`)
         await db.query(
-            'CREATE TABLE external_identity_binding (id uuid PRIMARY KEY,"tenantId" uuid,"userId" uuid,provider varchar,"subjectId" varchar)'
+            'CREATE TABLE external_identity_binding (id uuid PRIMARY KEY,"tenantId" uuid,"userId" uuid,provider varchar,"subjectId" varchar,"updatedAt" timestamptz default now())'
         )
         for (const migration of [
             '20261031010000-user-notifications',
@@ -152,6 +151,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         ]) {
             await db.query(readFileSync(join(__dirname, '../migrations', migration + '.sql'), 'utf8'))
         }
+        await db.query('ALTER TABLE agent_output_preference ADD COLUMN delivery jsonb')
         await db.query('INSERT INTO tenant VALUES ($1)', [scope.tenantId])
         await db.query('INSERT INTO "user" VALUES ($1)', [scope.userId])
         binding = await db.manager.save(AgentEventBinding, {
@@ -180,8 +180,14 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                     useValue: { list: async () => ({ items: [{ title: 'Maintenance' }], total: 1 }) }
                 },
                 { provide: QueryBus, useValue: {} },
-                { provide: IntegrationService, useValue: {} },
-                { provide: ChatChannelRegistry, useValue: {} },
+                {
+                    provide: NotificationChannels,
+                    useValue: {
+                        forms: async () => [],
+                        resolve: target,
+                        normalize: async (_scope: unknown, _channel: unknown, value: unknown) => value
+                    }
+                },
                 { provide: DataSource, useValue: db },
                 { provide: AgentEventSources, useValue: { resolve: () => ({ outputs: source }) } },
                 {
@@ -192,7 +198,20 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                     provide: RuntimeMessageAccessService,
                     useValue: { withControlActor: (_: unknown, work: () => Promise<unknown>) => work() }
                 },
-                { provide: OutputPreferences, useValue: { target } }
+                {
+                    provide: OutputPreferences,
+                    useValue: {
+                        target,
+                        inbound: (
+                            _scope: unknown,
+                            evidence: import('@xpert-ai/plugin-sdk').NotificationInboundEvidence,
+                            reply: import('@xpert-ai/contracts').PrivateDecisionReply
+                        ) =>
+                            evidence.plugin === '@acme/push' && evidence.subject.key === reply.chatId
+                                ? 'fixture.push'
+                                : null
+                    }
+                }
             ]
         }).compile()
         await mod.init()
@@ -328,18 +347,18 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         const pref = await db.manager.save(AgentOutputPreference, {
             ...scope,
             kind,
-            channel: 'lark',
+            channel: 'fixture.push',
             enabled: true,
             enabledSince: new Date(0),
             revision: 1,
-            integrationId: randomUUID(),
+            delivery: { enabled: true, configVersion: 1, config: {} },
             targetDigest: 'verified'
         })
         pending = [reference()]
         await collect()
         const first = await db.manager.findOneByOrFail(AgentOutputDelivery, {
             ...scope,
-            channel: 'lark',
+            channel: 'fixture.push',
             state: 'pending'
         })
         await db.manager.update(AgentOutputPreference, pref.id, { revision: 2 })
@@ -350,7 +369,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         await collect()
         const second = await db.manager.findOneByOrFail(AgentOutputDelivery, {
             ...scope,
-            channel: 'lark',
+            channel: 'fixture.push',
             state: 'pending'
         })
         await db.manager.update(AgentOutputDelivery, second.id, { attemptId: randomUUID(), attemptedAt: new Date() })
@@ -509,7 +528,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                     kind: quietKind,
                     channel: 'in_app',
                     enabled: true,
-                    integrationId: null,
+                    delivery: null,
                     quiet: end === null ? null : { zone: 'UTC', start: time(-10), end: time(end) }
                 })
             )
@@ -564,18 +583,18 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         }
         const pref = await db.manager.save(AgentOutputPreference, {
             ...scope,
-            channel: 'lark',
+            channel: 'fixture.push',
             kind: ref.kind,
             revision: 1,
             enabled: true,
             enabledSince: new Date(0),
-            integrationId,
+            delivery: { enabled: true, configVersion: 1, config: { integrationId } },
             targetDigest: 'verified'
         })
         const identity = await db.manager.save(ExternalIdentityBinding, {
             ...scope,
             id: randomUUID(),
-            provider: 'lark',
+            provider: 'fixture.push',
             subjectId: 'bound-union'
         })
         const { id: messageId } = await db.manager.save(AgentOutputMessage, {
@@ -589,7 +608,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         })
         const d = await db.manager.save(AgentOutputDelivery, {
             ...scope,
-            channel: 'lark',
+            channel: 'fixture.push',
             kind: ref.kind,
             groupKey: randomUUID(),
             preferenceRevision: 1,
@@ -604,7 +623,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
             tenantId: scope.tenantId,
             deliveryId: d.id,
             messageId,
-            channel: 'lark',
+            channel: 'fixture.push',
             included: true
         })
         await db.manager.update(AgentOutputDelivery, d.id, {
@@ -612,19 +631,18 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         })
         const channel = {
             ...binding,
-            plugin: '@xpert-ai/plugin-lark',
-            adapter: 'lark.inbound',
+            plugin: '@acme/push',
+            adapter: 'fixture.inbound',
             sourceBindingRef: integrationId
         }
         const event = {
-            type: 'lark.message.received',
-            subject: { kind: 'lark-chat', key: chatId }
+            type: 'fixture.message',
+            subject: { kind: 'fixture-chat', key: chatId }
         } as import('@xpert-ai/plugin-sdk').PluginAgentEvent
         const reply = {
             parentId,
             chatId,
-            openId: 'buyer-open',
-            unionId: 'bound-union',
+            sender: { recipientId: 'buyer-open', subjectId: 'bound-union' },
             input: { type: 'quoted_text' as const, text: '确认' }
         }
         const run = (overrides: Partial<typeof reply> = {}, channelOverride = {}) =>
@@ -645,15 +663,20 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         source.submitDecision = submit
         target.mockReset().mockImplementation(async () => ({
             fingerprint: 'verified',
-            appId: 'verified-app',
-            recipient: 'buyer-open',
-            subject: 'bound-union',
+            connectionId: integrationId,
+            identity: { id: identity.id, updatedAt: identity.updatedAt },
+            acceptsReply: (reply) =>
+                reply.sender.recipientId === 'buyer-open' && reply.sender.subjectId === 'bound-union',
             updateDecision,
             send
         }))
         try {
-            expect(await run({ openId: 'other-person' })).toEqual({ status: 'forbidden' })
-            expect(await run({ unionId: 'other-union' })).toEqual({ status: 'forbidden' })
+            expect(await run({ sender: { ...reply.sender, recipientId: 'other-person' } })).toEqual({
+                status: 'forbidden'
+            })
+            expect(await run({ sender: { ...reply.sender, subjectId: 'other-union' } })).toEqual({
+                status: 'forbidden'
+            })
             expect(await run({ parentId: 'forward' })).toEqual({ status: 'unrelated' })
             expect(await run({ chatId: 'other-dm' })).toEqual({ status: 'forbidden' })
             expect(await run({ input: { type: 'quoted_text', text: chosen.label.zh_Hans } })).toEqual({
@@ -666,8 +689,8 @@ integration('agent output with separate PostgreSQL transactions and worker lease
             await expect(run()).rejects.toBe(patchError)
             expect(await run()).toEqual({ status: 'recorded', decisionId })
             expect(updateDecision.mock.calls).toEqual([
-                [parentId, 'recorded', chosen.label.zh_Hans],
-                [parentId, 'recorded', chosen.label.zh_Hans]
+                [parentId, 'recorded', chosen.label],
+                [parentId, 'recorded', chosen.label]
             ])
             expect(submit.mock.calls.map(([, input]) => input.commandId)).toEqual([receiptId, receiptId])
             expect(submit).toHaveBeenCalledWith(
@@ -680,12 +703,12 @@ integration('agent output with separate PostgreSQL transactions and worker lease
                     choice: 'accept',
                     commandId: receiptId
                 },
-                'lark'
+                'fixture.push'
             )
             for (const status of ['already_recorded', 'stale', 'closed'] as const) {
                 submit.mockResolvedValueOnce({ status })
                 expect(await run()).toEqual({ status })
-                expect(updateDecision).toHaveBeenLastCalledWith(parentId, status, chosen.label.zh_Hans)
+                expect(updateDecision).toHaveBeenLastCalledWith(parentId, status, chosen.label)
             }
             updateDecision.mockClear()
             for (const status of ['conflicting_choice', 'forbidden'] as const) {
@@ -718,7 +741,7 @@ integration('agent output with separate PostgreSQL transactions and worker lease
         } finally {
             delete source.submitDecision
             await db.manager.update(AgentEventBinding, binding.id, { state: 'enabled', revision: 1 })
-            target.mockImplementation(async () => ({ fingerprint: 'verified', send }))
+            target.mockImplementation(async () => ({ fingerprint: 'verified', connectionId: null, send }))
         }
     })
 

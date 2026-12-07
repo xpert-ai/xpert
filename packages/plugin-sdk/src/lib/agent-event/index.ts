@@ -62,11 +62,7 @@ export interface AgentEventFollowUp {
 
 /** A bound source hands off committed domain outputs and resolves them for the original recipient. */
 export interface AgentOutputSource {
-  submitDecision?(
-    context: AgentEventContext,
-    input: HumanDecisionInput,
-    origin: 'workbench' | 'lark'
-  ): Promise<HumanDecisionResult>
+  submitDecision?(context: AgentEventContext, input: HumanDecisionInput, origin: string): Promise<HumanDecisionResult>
   readonly kinds: readonly { key: string; label: { en_US: string; zh_Hans: string } }[]
   /** Return due, unacknowledged references belonging to this binding and recipient, up to the requested limit. */
   listPending(context: AgentEventContext, limit: number): Promise<AgentOutputReference[]>

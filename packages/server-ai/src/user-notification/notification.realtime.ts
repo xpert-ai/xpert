@@ -66,9 +66,7 @@ export class NotificationRealtime implements OnModuleInit, OnModuleDestroy {
                 throw new HttpException(
                     {
                         code: 'NOTIFICATION_BUSY',
-                        message: t('server-ai:Error.Notification_busy', {
-                            defaultValue: 'Too many notification connections. Retry shortly.'
-                        })
+                        message: t('server-ai:Error.Notification_busy')
                     },
                     429
                 )

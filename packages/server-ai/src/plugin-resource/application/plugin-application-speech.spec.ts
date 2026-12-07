@@ -99,6 +99,7 @@ function fixture(existing = false) {
     const workspaceService = { create: jest.fn(async () => ({ id: 'workspace' })), delete: jest.fn() }
     const service = new PluginApplicationService(
         {} as never,
+        { validate: jest.fn(), save: jest.fn() } as never,
         installationRepo as never,
         { findOne: jest.fn(async () => ({ id: 'workspace' })), exists: jest.fn(async () => true) } as never,
         {} as never,

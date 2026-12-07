@@ -19,6 +19,72 @@ jest.mock('./output/output-dispatch', () => ({ OutputDispatch: class {} }))
 jest.mock('./notification.scope', () => ({ notificationScope: jest.fn() }))
 jest.mock('./notification.outbox', () => ({ enqueueNotification: jest.fn() }))
 
+it.each([
+    { state: 'handled', storedState: 'handled', recorded: true, visible: true },
+    { state: 'closed', storedState: 'closed', recorded: true, visible: true },
+    { state: 'handled', storedState: 'handled', recorded: false, visible: false },
+    { state: 'pending', storedState: 'handled', recorded: true, visible: false },
+    { state: 'closed', storedState: 'handled', recorded: true, visible: false }
+] as const)('returns the recorded action time only for the matching terminal state: %j', async (testCase) => {
+    const scope = { tenantId: randomUUID(), userId: randomUUID() }
+    jest.mocked(notificationScope).mockReturnValue(scope)
+    const resolvedAt = new Date('2026-12-06T07:30:00Z')
+    const row = Object.assign(new UserNotificationEntity(), {
+        ...scope,
+        id: randomUUID(),
+        kind: 'action.required',
+        actionState: testCase.storedState,
+        resolvedAt: testCase.recorded ? resolvedAt : null,
+        createdAt: new Date('2026-12-06T06:00:00Z'),
+        readAt: new Date('2026-12-06T08:00:00Z'),
+        source: { type: 'action', provider: 'approval', key: randomUUID(), version: '1' }
+    })
+    const presentation: ActionNotificationPresentation = {
+        title: 'Approve plan',
+        state: testCase.state,
+        workbench: {
+            target: 'project.pipelines',
+            organizationId: null,
+            projectId: randomUUID(),
+            pipelineInstanceId: randomUUID(),
+            pipelineRoundId: randomUUID(),
+            pipelineNodeId: randomUUID()
+        }
+    }
+    const query = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        addOrderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn(async () => [[row], 1])
+    }
+    const module = await Test.createTestingModule({
+        providers: [
+            UserNotificationService,
+            { provide: DataSource, useValue: { getRepository: () => ({ createQueryBuilder: () => query }) } },
+            { provide: ActionNotificationSources, useValue: { resolve: async () => presentation } },
+            { provide: AnnouncementService, useValue: {} },
+            { provide: QueryBus, useValue: {} },
+            { provide: OutputDispatch, useValue: {} }
+        ]
+    }).compile()
+    try {
+        const result = await module.get(UserNotificationService).list(0, 30, true, false, true)
+        expect(result.items).toMatchObject([
+            {
+                presentation: { state: testCase.state },
+                createdAt: row.createdAt.toISOString(),
+                readAt: row.readAt.toISOString(),
+                resolvedAt: testCase.visible ? resolvedAt.toISOString() : null
+            }
+        ])
+    } finally {
+        await module.close()
+    }
+})
+
 it('isolates failed action presentations across list, snapshot, count and click without changing pending state', async () => {
     const scope = { tenantId: randomUUID(), userId: randomUUID() }
     jest.mocked(notificationScope).mockReturnValue(scope)

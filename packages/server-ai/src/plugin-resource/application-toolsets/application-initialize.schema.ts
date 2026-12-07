@@ -1,3 +1,4 @@
+import { applicationNotificationSettingsSchema } from '@xpert-ai/contracts'
 import { applicationInstallationScopeSchema } from '../application/application-scope.schema'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
@@ -18,6 +19,7 @@ export const applicationInitializeSchema = z
         visionModelId: identifier.optional(),
         speechToTextModelId: identifier.optional(),
         organizationSettings: organizationSettingsSchema.optional(),
+        notifications: applicationNotificationSettingsSchema.optional(),
         toolsets: z
             .array(z.object({ key: identifier, toolsetId: z.string().uuid() }).strict())
             .max(100)
@@ -28,6 +30,7 @@ export const applicationInitializeSchema = z
     // Explicit output properties retain required fields even in host builds without strictNullChecks.
     .transform((input) => ({
         ...(input.installationScope ? { installationScope: input.installationScope } : {}),
+        ...(input.notifications ? { notifications: input.notifications } : {}),
         pluginName: input.pluginName,
         appName: input.appName,
         operationId: input.operationId,

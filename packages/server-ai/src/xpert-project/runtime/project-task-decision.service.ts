@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { ProjectReviewEnvironment } from '../review/project-review.environment'
 // Invariants: only the responsible caller or an authorized human can decide business completion.
+// Execution must be settled, but its exit status does not decide business acceptance.
 // A decision, its evidence and the task CAS commit together; retries return the original decision.
 // Runtime inspection runs before the project lock; persisted revisions are rechecked under that lock.
 import { Injectable } from '@nestjs/common'
@@ -185,6 +186,8 @@ export class ProjectTaskDecisionService {
                 throw projectTaskRuntimeError('Scope')
             const observed = await this.factory.createCapturedApi(row.invocation.scope).inspect(row.id)
             inspected.set(row.id, observed.revision)
+            if (id === input.implementationExecutionId && !invocationCanRelease(observed))
+                throw new ProjectTaskDecisionReferenceError('CandidatePending', input.taskId)
             if (
                 input.outcome === 'accept' &&
                 attempt.purpose?.type === 'review' &&
@@ -257,8 +260,8 @@ export class ProjectTaskDecisionService {
                 throw projectTaskRuntimeError('Scope')
             // Inspection does not lock an invocation; reject a different revision on the transactional read.
             if (inspected.get(invocation.id) !== invocation.revision) throw projectTaskRuntimeError('Conflict')
-            if (!invocationCanRelease(invocation) || (input.outcome === 'accept' && invocation.status !== 'succeeded'))
-                throw projectTaskRuntimeError('State')
+            if (!invocationCanRelease(invocation))
+                throw new ProjectTaskDecisionReferenceError('CandidatePending', task.id)
             // Children can be accepted independently without accepting their summary. Recheck the
             // host-pinned parent so reparenting or changed parent requirements cannot reuse old evidence.
             if (
