@@ -158,6 +158,10 @@ export class UserNotificationService {
                           kind: row.kind,
                           source,
                           presentation,
+                          resolvedAt:
+                              presentation.state !== 'pending' && presentation.state === row.actionState
+                                  ? (row.resolvedAt?.toISOString() ?? null)
+                                  : null,
                           action: null,
                           createdAt: row.createdAt.toISOString(),
                           readAt: row.readAt?.toISOString() ?? null

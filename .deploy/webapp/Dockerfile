@@ -48,6 +48,7 @@ COPY --chown=node:node packages/desktop-protocol ./packages/desktop-protocol
 COPY --chown=node:node packages/ui ./packages/ui
 COPY --chown=node:node libs/formly ./libs/formly
 COPY --chown=node:node libs/template-installation ./libs/template-installation
+COPY --chown=node:node libs/utils ./libs/utils
 # Browser utilities and connector contracts do not require the server SDK.
 COPY --chown=node:node packages/plugin-sdk/src/browser.ts ./packages/plugin-sdk/src/
 COPY --chown=node:node packages/plugin-sdk/src/connector.ts ./packages/plugin-sdk/src/
