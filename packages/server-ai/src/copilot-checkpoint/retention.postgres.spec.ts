@@ -7,6 +7,7 @@ import {
 import { setDefaultTenantId } from '@xpert-ai/plugin-sdk'
 import { CopilotCheckpoint } from './copilot-checkpoint.entity'
 import { CopilotCheckpointRetentionService } from './retention.service'
+import { buildCandidatePayloadSizesSql } from './retention.sql'
 
 const connectionString = process.env.RETENTION_TEST_DATABASE_URL
 const postgres = connectionString ? describe : describe.skip
@@ -30,11 +31,11 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
                 id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, "createdAt" timestamptz,
                 thread_id text, checkpoint_ns text, checkpoint_id text, parent_id text
             );
-            ALTER TABLE copilot_checkpoint ADD COLUMN type text DEFAULT 'json', ADD COLUMN metadata bytea DEFAULT '{"parents":{}}';
+            ALTER TABLE copilot_checkpoint ADD COLUMN type text DEFAULT 'json', ADD COLUMN metadata bytea DEFAULT '{"parents":{}}', ADD COLUMN checkpoint bytea;
             CREATE TEMP TABLE copilot_checkpoint_writes (
                 "tenantId" uuid, "organizationId" uuid, thread_id text, checkpoint_ns text, checkpoint_id text
             );
-            ALTER TABLE copilot_checkpoint_writes ADD COLUMN "createdAt" timestamptz DEFAULT '2020-01-10';
+            ALTER TABLE copilot_checkpoint_writes ADD COLUMN "createdAt" timestamptz DEFAULT '2020-01-10', ADD COLUMN value bytea;
             CREATE TEMP TABLE chat_message (
                 "tenantId" uuid, "organizationId" uuid, "deletedAt" timestamptz,
                 "createdInThreadId" text, "inputCheckpoint" jsonb, "outputCheckpoint" jsonb
@@ -224,5 +225,73 @@ postgres('default tenant checkpoint retention (PostgreSQL)', () => {
         expect(await runner.query("SELECT id FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toEqual([
             { id: failed.id }
         ])
+    })
+
+    it('recovers from a real PostgreSQL statement timeout without losing rolled-back writes', async () => {
+        await settings(defaultTenantId, 'true', '5')
+        for (let index = 0; index < 4; index++) await checkpoint(otherTenantId)
+        await runner.query(`CREATE FUNCTION pg_temp.slow_checkpoint_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN PERFORM pg_sleep(0.06); RETURN OLD; END $$;
+            CREATE TRIGGER slow_checkpoint_delete BEFORE DELETE ON copilot_checkpoint
+            FOR EACH ROW EXECUTE FUNCTION pg_temp.slow_checkpoint_delete()`)
+        const originalQuery = runner.query.bind(runner)
+        const query = jest
+            .spyOn(runner, 'query')
+            .mockImplementation((sql, params) =>
+                originalQuery(
+                    sql === "SET LOCAL statement_timeout = '10s'" ? "SET LOCAL statement_timeout = '200ms'" : sql,
+                    params
+                )
+            )
+        const rollback = runner.rollbackTransaction.bind(runner)
+        const writesAfterRollback: number[] = []
+        const rollbackSpy = jest.spyOn(runner, 'rollbackTransaction').mockImplementation(async () => {
+            await rollback()
+            const [{ count }] = await originalQuery('SELECT count(*)::int AS count FROM copilot_checkpoint_writes')
+            writesAfterRollback.push(count)
+        })
+        try {
+            expect(await service.execute({ batchSize: 4 })).toMatchObject({
+                deletedCheckpointCount: 4,
+                deletedWriteCount: 4,
+                batches: 2,
+                timeoutRetries: 1
+            })
+            expect(writesAfterRollback).toEqual([4])
+            expect(await runner.query('SELECT 1 FROM copilot_checkpoint_writes')).toHaveLength(0)
+            expect(await runner.query("SELECT 1 FROM copilot_checkpoint WHERE checkpoint_id='~head'")).toHaveLength(4)
+        } finally {
+            query.mockRestore()
+            rollbackSpy.mockRestore()
+            await runner.query(
+                'DROP TRIGGER slow_checkpoint_delete ON copilot_checkpoint; DROP FUNCTION pg_temp.slow_checkpoint_delete()'
+            )
+        }
+    })
+
+    it('includes pending-write storage in the batch budget without counting another tenant', async () => {
+        await settings(defaultTenantId, 'true', '5')
+        const first = await checkpoint(otherTenantId)
+        await checkpoint(otherTenantId)
+        await runner.query('ALTER TABLE copilot_checkpoint_writes ALTER COLUMN value SET STORAGE EXTERNAL')
+        await runner.query("UPDATE copilot_checkpoint_writes SET value=repeat('x',40*1024*1024)::bytea")
+        await runner.query(
+            `INSERT INTO copilot_checkpoint_writes
+            ("tenantId","organizationId",thread_id,checkpoint_ns,checkpoint_id,value)
+            VALUES ($1,$2,$3,'',$4,repeat('y',1024*1024)::bytea)`,
+            [defaultTenantId, organizationId, first.threadId, first.id]
+        )
+        const [size] = await runner.query(buildCandidatePayloadSizesSql(), [[first.id]])
+        expect(Number(size.payloadBytes)).toBeGreaterThanOrEqual(40 * 1024 * 1024)
+        expect(Number(size.payloadBytes)).toBeLessThan(41 * 1024 * 1024)
+        expect(await service.execute({ maxBatchesPerRun: 1 })).toMatchObject({
+            deletedCheckpointCount: 1,
+            deletedWriteCount: 1,
+            batchLimitReached: true
+        })
+        expect(await runner.query("SELECT 1 FROM copilot_checkpoint WHERE checkpoint_id <> '~head'")).toHaveLength(1)
+        expect(
+            await runner.query('SELECT 1 FROM copilot_checkpoint_writes WHERE "tenantId"=$1', [defaultTenantId])
+        ).toHaveLength(1)
     })
 })

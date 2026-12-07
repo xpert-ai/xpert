@@ -1,5 +1,6 @@
 import {
     buildCandidateBatchSql,
+    buildCandidatePayloadSizesSql,
     checkpointRetentionLocks,
     buildDeleteWritesByCheckpointIdsSql,
     buildDeleteCheckpointsByIdsSql
@@ -16,7 +17,9 @@ import { Cron } from '@nestjs/schedule'
 import { InjectRepository } from '@nestjs/typeorm'
 import { getDefaultTenantId } from '@xpert-ai/plugin-sdk'
 import { QueryRunner, Repository } from 'typeorm'
+import { t } from 'i18next'
 import { CopilotCheckpoint } from './copilot-checkpoint.entity'
+import { CheckpointRetentionPayloadSize, isRetentionStatementTimeout, selectRetentionBatch } from './retention.batch'
 
 const DEFAULT_BATCH_SIZE = 1000
 const DEFAULT_MAX_BATCHES_PER_RUN = 20
@@ -34,6 +37,7 @@ export interface CopilotCheckpointRetentionExecuteResult {
     batches: number
     elapsedMs: number
     batchLimitReached: boolean
+    timeoutRetries: number
 }
 
 @Injectable()
@@ -54,27 +58,33 @@ export class CopilotCheckpointRetentionService {
         let deletedCheckpointCount = 0
         let deletedWriteCount = 0
         let batches = 0
+        let timeoutRetries = 0
+        let batchSize = config.batchSize
 
         while (defaultTenantId && batches < config.maxBatchesPerRun) {
-            const params = [...buildCandidateParams(config), config.batchSize, defaultTenantId]
+            const params = [...buildCandidateParams(config), batchSize, defaultTenantId]
             const rows = await this.checkpointRepository.manager.query(buildCandidateBatchSql(), params)
-            const selected = rows.map((row) => readString(row, 'id')).filter(Boolean)
+            const candidates = rows.map((row) => readString(row, 'id')).filter(Boolean)
+            if (!candidates.length) break
+            const sizes: CheckpointRetentionPayloadSize[] = await this.checkpointRepository.manager.query(
+                buildCandidatePayloadSizesSql(),
+                [candidates]
+            )
+            const selected = selectRetentionBatch(candidates, sizes)
             if (!selected.length) break
-            const batchResult = await this.checkpointRepository.manager.transaction(async (manager) => {
-                await manager.query("SET LOCAL lock_timeout = '2s'")
-                await manager.query("SET LOCAL statement_timeout = '10s'")
-                for (const lock of checkpointRetentionLocks) await manager.query(lock)
-                // References and namespace heads may have changed since discovery. Only recheck selected threads.
-                const confirmed = await manager.query(buildCandidateBatchSql(true), [...params, selected])
-                const ids = confirmed.map((row) => readString(row, 'id')).filter(Boolean)
-                if (!ids.length) return null
-                const [writesResult] = await manager.query(buildDeleteWritesByCheckpointIdsSql(), [ids])
-                const [checkpointResult] = await manager.query(buildDeleteCheckpointsByIdsSql(), [ids])
-                return {
-                    deletedWriteCount: readNumber(writesResult, 'count'),
-                    deletedCheckpointCount: readNumber(checkpointResult, 'count')
-                }
-            })
+            const batchResult = await this.deleteBatch(params, selected)
+            if (batchResult === 'retry') {
+                batchSize = Math.max(1, Math.floor(selected.length / 2))
+                timeoutRetries++
+                this.#logger.warn(
+                    t('server-ai:Error.CheckpointRetentionBatchRetry', {
+                        defaultValue:
+                            'Checkpoint retention batch rolled back after statement timeout; retrying with at most {{batchSize}} checkpoints',
+                        batchSize
+                    })
+                )
+                continue
+            }
             if (!batchResult) break
             deletedWriteCount += batchResult.deletedWriteCount
             deletedCheckpointCount += batchResult.deletedCheckpointCount
@@ -86,14 +96,54 @@ export class CopilotCheckpointRetentionService {
             deletedWriteCount,
             batches,
             elapsedMs: Date.now() - startedAt,
-            batchLimitReached: batches >= config.maxBatchesPerRun
+            batchLimitReached: batches >= config.maxBatchesPerRun,
+            timeoutRetries
         }
 
         this.#logger.log(
-            `checkpoint retention execute: checkpoints=${result.deletedCheckpointCount}, writes=${result.deletedWriteCount}, batches=${result.batches}, batchLimitReached=${result.batchLimitReached}, elapsedMs=${result.elapsedMs}`
+            `checkpoint retention execute: checkpoints=${result.deletedCheckpointCount}, writes=${result.deletedWriteCount}, batches=${result.batches}, timeoutRetries=${result.timeoutRetries}, batchLimitReached=${result.batchLimitReached}, elapsedMs=${result.elapsedMs}`
         )
 
         return result
+    }
+
+    private async deleteBatch(params: (string | number)[], selected: string[]) {
+        const manager = this.checkpointRepository.manager
+        const runner = manager.queryRunner ?? manager.connection.createQueryRunner()
+        const ownsRunner = !manager.queryRunner
+        let phase: 'start' | 'delete' | 'commit' = 'start'
+        try {
+            if (ownsRunner) await runner.connect()
+            await runner.startTransaction()
+            phase = 'delete'
+            await runner.query("SET LOCAL lock_timeout = '2s'")
+            await runner.query("SET LOCAL statement_timeout = '10s'")
+            for (const lock of checkpointRetentionLocks) await runner.query(lock)
+            // Every retry rechecks references under the same locks as ordinary collection.
+            const confirmed = await runner.query(buildCandidateBatchSql(true), [...params, selected])
+            const ids = confirmed.map((row) => readString(row, 'id')).filter(Boolean)
+            let result: { deletedWriteCount: number; deletedCheckpointCount: number } | null = null
+            if (ids.length) {
+                const [writes] = await runner.query(buildDeleteWritesByCheckpointIdsSql(), [ids])
+                const [checkpoints] = await runner.query(buildDeleteCheckpointsByIdsSql(), [ids])
+                result = {
+                    deletedWriteCount: readNumber(writes, 'count'),
+                    deletedCheckpointCount: readNumber(checkpoints, 'count')
+                }
+            }
+            phase = 'commit'
+            await runner.commitTransaction()
+            return result
+        } catch (error) {
+            if (runner.isTransactionActive) {
+                // TypeORM's transaction helper hides rollback failures. Retry only after an acknowledged rollback.
+                await runner.rollbackTransaction()
+                if (phase === 'delete' && selected.length > 1 && isRetentionStatementTimeout(error)) return 'retry'
+            }
+            throw error
+        } finally {
+            if (ownsRunner) await runner.release()
+        }
     }
 
     @Cron('0 0 3 * * *')
