@@ -185,16 +185,9 @@ export class XpertProjectTypeService {
     }
 
     /** Capture validated type metadata and optional installation provenance for a new Project. */
-    async classification(ref: XpertProjectTypeRef): Promise<XpertProjectClassification> {
+    async classification(ref: XpertProjectTypeRef, xpertId?: string): Promise<XpertProjectClassification> {
         const type = await this.resolve(ref)
-        const installation = type.pluginName
-            ? await this.installations.findOneBy({
-                  tenantId: RequestContext.currentTenantId(),
-                  organizationId: RequestContext.getOrganizationId() ?? IsNull(),
-                  pluginName: type.pluginName,
-                  appName: type.appName
-              })
-            : null
+        const installation = await this.installationFor(type, xpertId)
         return {
             applicationKey: type.applicationKey,
             projectTypeKey: type.projectTypeKey,
@@ -203,11 +196,31 @@ export class XpertProjectTypeService {
         }
     }
 
+    /** Match the actual App Assistant and installation scope, never another user's personal App. */
+    async installationFor(ref: XpertProjectTypeRef, xpertId?: string) {
+        const type = await this.resolve(ref)
+        if (!type.pluginName || !type.appName) return null
+        const where = {
+            tenantId: RequestContext.currentTenantId(),
+            organizationId: RequestContext.getOrganizationId() ?? IsNull(),
+            pluginName: type.pluginName,
+            appName: type.appName,
+            status: 'ready' as const,
+            ...(xpertId ? { xpertId } : {})
+        }
+        return this.installations.findOneBy([
+            { ...where, declaredScope: 'organization' },
+            ...(xpertId && RequestContext.currentUserId()
+                ? [{ ...where, declaredScope: 'personal' as const, ownerUserId: RequestContext.currentUserId() }]
+                : [])
+        ])
+    }
+
     /** Allow ordinary creation only for direct Project types; entity types require their business workflow. */
-    async forCreate(ref = GENERAL_PROJECT_TYPE) {
+    async forCreate(ref = GENERAL_PROJECT_TYPE, xpertId?: string) {
         if ((await this.resolve(ref)).binding.kind !== 'project')
             throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
-        return this.classification(ref)
+        return this.classification(ref, xpertId)
     }
 
     /**
@@ -221,7 +234,7 @@ export class XpertProjectTypeService {
         input: ConversationProjectCreation
     ) {
         const type = await this.resolve(ref)
-        const classification = await this.classification(ref)
+        const classification = await this.classification(ref, xpert.id)
         if (type.binding.kind === 'project') return { classification, name: input.name }
         const provider = this.provider(type)
         if (!provider.createForConversation) {
@@ -291,7 +304,7 @@ export class XpertProjectTypeService {
             // Direct application projects use ordinary platform lifecycle endpoints.
             throw new BadRequestException(t('server-ai:Error.ProjectApplicationWorkflowRequired'))
         }
-        return project ? {} : this.classification(ref)
+        return project ? {} : this.classification(ref, xpert.id)
     }
 
     /** Validate the application-owned purge path without opening generic lifecycle APIs. */

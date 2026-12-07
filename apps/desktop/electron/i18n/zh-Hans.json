@@ -1644,5 +1644,8 @@
   "Approve in Feishu card": "在飞书卡片中审批",
   "Use organization email service": "使用组织邮件服务",
   "Save notification settings": "保存通知设置",
-  "Notification settings saved.": "通知设置已保存。"
+  "Notification settings saved.": "通知设置已保存。",
+  "Application": "应用",
+  "Project application": "项目应用",
+  "Project type": "项目类型"
 }

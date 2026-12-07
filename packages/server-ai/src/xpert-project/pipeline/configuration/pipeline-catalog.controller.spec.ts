@@ -1,3 +1,4 @@
+import { XpertProjectTypeService } from '../../services/project-type.service'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -41,6 +42,8 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     const assistants = { resolve: jest.fn(), candidate: jest.fn() },
         launch = { configure: jest.fn() }
     const runtimes = { resolve: jest.fn(), candidates: jest.fn() }
+    const saved = { list: jest.fn() }
+    const types = { installationFor: jest.fn() }
     const actor = { userId: 'user', tenantId: 'tenant', organizationId: 'organization' }
     const assistantId = randomUUID()
     const runtimeSelection = { bindingId: randomUUID(), workspaceId: randomUUID() }
@@ -110,7 +113,8 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                 { provide: ProjectPipelineManagedStartService, useValue: launch },
                 { provide: ProjectPipelineAssistantBridgeService, useValue: assistants },
                 { provide: ProjectPipelineRuntimeBridgeService, useValue: runtimes },
-                { provide: ProjectPipelineBindingsService, useValue: {} }
+                { provide: ProjectPipelineBindingsService, useValue: saved },
+                { provide: XpertProjectTypeService, useValue: types }
             ]
         }).compile()
         app = module.createNestApplication({ logger: false })
@@ -124,6 +128,12 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     beforeEach(() => {
         jest.resetAllMocks()
         queries.execute.mockResolvedValue([])
+        saved.list.mockResolvedValue({ items: [], next: null })
+        types.installationFor.mockResolvedValue({
+            id: 'installation',
+            pluginName: 'agent-plugin/example',
+            templateId: 'agent-plugin/example/assistant'
+        })
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'user', tenantId: 'tenant' } as IUser)
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(actor.userId)
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(actor.tenantId)
@@ -142,6 +152,95 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         jest.restoreAllMocks()
     })
     afterAll(() => app.close())
+
+    const newProject = () => ({
+        id: 'project',
+        applicationInstallationId: 'installation',
+        ...installed.app.configuration.template.projectTypes[0]
+    })
+    const initialize = () =>
+        app.get(ProjectPipelineCatalogService).configureApplicationDefaults(newProject(), [{ id: assistantId }])
+    const selectApp = () => {
+        queries.execute.mockResolvedValue([installed])
+        access.assertManage.mockResolvedValue({
+            ...installed.app.configuration.template.projectTypes[0],
+            canManage: true
+        })
+    }
+    it('does not infer missing provenance or choose among initial Assistants', async () => {
+        const catalog = app.get(ProjectPipelineCatalogService)
+        await expect(
+            catalog.configureApplicationDefaults({ ...newProject(), applicationInstallationId: null }, [
+                { id: assistantId }
+            ])
+        ).resolves.toEqual({ status: 'unchanged' })
+        await expect(
+            catalog.configureApplicationDefaults(newProject(), [{ id: assistantId }, { id: 'other' }])
+        ).resolves.toEqual({ status: 'unchanged' })
+        expect(types.installationFor).not.toHaveBeenCalled()
+        expect(launch.configure).not.toHaveBeenCalled()
+    })
+    it('requires the captured installation to match the current Assistant and owner scope', async () => {
+        types.installationFor.mockResolvedValueOnce({ id: 'another-installation' })
+        await expect(initialize()).resolves.toEqual({ status: 'unchanged' })
+        expect(types.installationFor).toHaveBeenCalledWith(
+            installed.app.configuration.template.projectTypes[0],
+            assistantId
+        )
+        expect(launch.configure).not.toHaveBeenCalled()
+    })
+    it('initializes the sole App pipeline with its Assistant and stable idempotency key', async () => {
+        selectApp()
+        await expect(initialize()).resolves.toMatchObject({ status: 'configured' })
+        const first = launch.configure.mock.calls[0]
+        expect(first[1].configuration.binding.executorBindings.assistant.selectionKey).toBe(assistantId)
+        expect(first[2]).toBe(true)
+        expect(commands.execute).toHaveBeenCalledWith(new RetainAgentProjectAppCommand(installed.reference))
+        await initialize()
+        expect(launch.configure.mock.calls[1][1].requestId).toBe(first[1].requestId)
+        expect(first[1].configuration.template).toEqual(installed.app.configuration.template)
+    })
+    it('keeps any existing configuration without looking up newer package defaults', async () => {
+        saved.list.mockResolvedValue({ items: [{ id: 'manual-binding' }], next: null })
+        await expect(initialize()).resolves.toEqual({ status: 'configured' })
+        expect(queries.execute).not.toHaveBeenCalled()
+        expect(launch.configure).not.toHaveBeenCalled()
+    })
+    it('leaves ambiguous pipelines, unmatched templates and missing parameters for explicit configuration', async () => {
+        selectApp()
+        queries.execute.mockResolvedValue([installed, installed])
+        await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
+        queries.execute.mockResolvedValue([
+            {
+                ...installed,
+                app: {
+                    ...installed.app,
+                    declaration: { ...installed.app.declaration, assistantTemplateKey: 'different' }
+                }
+            }
+        ])
+        await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
+        queries.execute.mockResolvedValue([
+            {
+                ...installed,
+                app: {
+                    ...installed.app,
+                    form: {
+                        ...installed.app.form,
+                        parameters: [{ key: 'required-choice', type: 'boolean', label: { en_US: 'Choice' } }]
+                    }
+                }
+            }
+        ])
+        await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
+        expect(launch.configure).not.toHaveBeenCalled()
+    })
+    it('does not suppress executor authorization failures during automatic setup', async () => {
+        selectApp()
+        assistants.resolve.mockRejectedValueOnce(new ForbiddenException())
+        await expect(initialize()).rejects.toBeInstanceOf(ForbiddenException)
+        expect(launch.configure).not.toHaveBeenCalled()
+    })
     it('filters by persisted project type and rejects a mismatched save before resolving executors', async () => {
         const project = { applicationKey: 'sample:bom', projectTypeKey: 'case', canManage: true, assistantIds: [] }
         access.listReadable.mockResolvedValue([project])

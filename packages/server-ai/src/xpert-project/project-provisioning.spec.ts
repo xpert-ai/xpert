@@ -1,3 +1,5 @@
+import { AppPlatformDelivery } from '../plugin-resource/app-platform/app-platform-delivery.entity'
+import { ProjectPipelineCatalogService } from './pipeline/configuration/pipeline-catalog.service'
 import { RequestContext, ProjectTypeProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { PluginApplicationInstallation } from '../plugin-resource/plugin-application-installation.entity'
 import { XpertProjectTypeService } from './services/project-type.service'
@@ -34,7 +36,7 @@ describe('XpertProjectService direct and managed provisioning', () => {
         const requester = buildRequester([])
         const harness = buildHarness({ requester })
         const projectType = { applicationKey: 'test:dashboard', projectTypeKey: 'dashboard' }
-        jest.spyOn(harness.types, 'catalog').mockReturnValue([
+        jest.spyOn(harness.types, 'catalog').mockResolvedValue([
             {
                 ...projectType,
                 applicationTitle: 'Dashboards',
@@ -64,6 +66,7 @@ describe('XpertProjectService direct and managed provisioning', () => {
         expect(harness.repository.insert).toHaveBeenCalledTimes(1)
         expect(harness.repository.save).not.toHaveBeenCalled()
         expect(harness.content.initialize).toHaveBeenCalledTimes(2)
+        expect(harness.pipelines.configureApplicationDefaults).toHaveBeenCalledTimes(1)
         harness.createdProject.ownerId = 'another-owner'
         await expect(harness.service.ensureDirectProject(input)).rejects.toMatchObject({ status: 403 })
     })
@@ -73,7 +76,7 @@ describe('XpertProjectService direct and managed provisioning', () => {
         const harness = buildHarness({ requester })
         const input = { projectId: 'project-1', xpertId: requester.id, name: 'Review', status: 'active' as const }
         const entity = { applicationKey: 'test:case', projectTypeKey: 'case' }
-        const catalog = jest.spyOn(harness.types, 'catalog').mockReturnValue([
+        const catalog = jest.spyOn(harness.types, 'catalog').mockResolvedValue([
             {
                 ...entity,
                 applicationTitle: 'Cases',
@@ -324,6 +327,7 @@ describe('XpertProjectService direct and managed provisioning', () => {
                 xperts: [{ id: root.id }, { id: child.id }]
             })
         )
+        expect(harness.pipelines.configureApplicationDefaults).toHaveBeenCalledWith(project, [root])
     })
 
     it('expands initial members when copying a Project', async () => {
@@ -591,13 +595,15 @@ function buildHarness(input: { requester: IXpert; roles?: IXpert[] }) {
     )
     Object.assign(repository.manager, {
         transaction,
-        getRepository: () => ({ findOneBy: async () => null })
+        getRepository: (entity: unknown) =>
+            entity === AppPlatformDelivery ? { find: async () => [] } : { findOneBy: async () => null }
     })
     const content = {
         initialize: jest.fn<Promise<void>, [XpertProject]>().mockResolvedValue(undefined),
         readInstructions: jest.fn().mockResolvedValue({ content: 'Instructions' })
     }
     const types = projectTypeTestService()
+    const pipelines = { configureApplicationDefaults: jest.fn().mockResolvedValue({ status: 'configured' }) }
     const service = new XpertProjectService(
         repository as unknown as Repository<XpertProject>,
         {} as CommandBus,
@@ -610,7 +616,8 @@ function buildHarness(input: { requester: IXpert; roles?: IXpert[] }) {
         publishedXpertAccess as unknown as PublishedXpertAccessService,
         {} as ConnectorService,
         bindingService as unknown as XpertProjectXpertBindingService,
-        types
+        types,
+        pipelines as unknown as ProjectPipelineCatalogService
     )
     return {
         service,
@@ -621,7 +628,8 @@ function buildHarness(input: { requester: IXpert; roles?: IXpert[] }) {
         bindingService,
         transaction,
         relation,
-        types
+        types,
+        pipelines
     }
 }
 

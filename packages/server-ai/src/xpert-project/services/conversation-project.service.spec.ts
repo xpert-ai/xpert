@@ -1,3 +1,4 @@
+import { ProjectPipelineCatalogService } from '../pipeline/configuration/pipeline-catalog.service'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { getRepositoryToken } from '@nestjs/typeorm'
@@ -44,6 +45,7 @@ describe('first-send Project creation', () => {
     const attach = jest.fn()
     const saveConversation = jest.fn(async (value) => value)
     const initialize = jest.fn()
+    const configureApplicationDefaults = jest.fn()
     const access = jest.fn()
     const feature = jest.fn()
     const classification = jest.fn()
@@ -70,6 +72,7 @@ describe('first-send Project creation', () => {
         locked.mockResolvedValue(conversation)
         bound.mockResolvedValue({ ...conversation, projectId: 'project' })
         initialize.mockResolvedValue(undefined)
+        configureApplicationDefaults.mockResolvedValue({ status: 'configured' })
         feature.mockResolvedValue(true)
         access.mockResolvedValue(xpert)
         classification.mockResolvedValue({
@@ -116,7 +119,8 @@ describe('first-send Project creation', () => {
                     )
                 },
                 { provide: PublishedXpertAccessService, useValue: { getAccessiblePublishedXpert: access } },
-                { provide: XpertProjectContentService, useValue: { initialize } }
+                { provide: XpertProjectContentService, useValue: { initialize } },
+                { provide: ProjectPipelineCatalogService, useValue: { configureApplicationDefaults } }
             ]
         }).compile()
         service = module.get(ConversationProjectService)
@@ -141,6 +145,7 @@ describe('first-send Project creation', () => {
         )
         expect(query).toHaveBeenCalledWith(expect.stringContaining('NOT EXISTS'), ['conversation', 'project'])
         expect(initialize).toHaveBeenCalledTimes(1)
+        expect(configureApplicationDefaults).toHaveBeenCalledWith(expect.objectContaining({ id: 'project' }), [xpert])
     })
 
     it.each(['create', 'confirm'] as const)('initializes recursive optional members through %s', async (mode) => {
@@ -200,6 +205,7 @@ describe('first-send Project creation', () => {
         expect(save).not.toHaveBeenCalled()
         expect(query).not.toHaveBeenCalled()
         expect(classification).not.toHaveBeenCalled()
+        expect(configureApplicationDefaults).not.toHaveBeenCalled()
     })
 
     it('shares the generated Project identity and transaction with the business provider', async () => {
@@ -294,10 +300,11 @@ describe('first-send Project creation', () => {
         await expect(service.selectNone(conversation)).rejects.toThrow()
     })
 
-    it('does not create for existing Projects or Assistants that did not opt in', async () => {
+    it('does not initialize existing Projects or Assistants that did not opt in', async () => {
         await service.prepare({ ...conversation, projectId: 'existing' }, xpert)
         await service.prepare(conversation, { ...xpert, options: { workspaceScope: { mode: 'project-required' } } })
         expect(transaction).not.toHaveBeenCalled()
+        expect(configureApplicationDefaults).not.toHaveBeenCalled()
     })
 
     it('rejects missing creation permission before writes', async () => {
@@ -401,6 +408,7 @@ describe('first-send Project creation', () => {
             await expect(service.confirm(input)).resolves.toEqual({ projectId: 'project' })
             expect(save).toHaveBeenCalledTimes(1)
             expect(initialize).toHaveBeenCalledTimes(2)
+            expect(configureApplicationDefaults).toHaveBeenCalledTimes(1)
             await expect(service.confirm({ ...input, confirmationId: 'different-form' })).rejects.toThrow()
             expect(save).toHaveBeenCalledTimes(1)
         }

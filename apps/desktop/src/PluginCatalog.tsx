@@ -13,6 +13,9 @@ const statuses = {
   disabled: 'Disabled'
 }
 const components: Record<PluginLibraryItem['components'][number]['kind'], string> = {
+  application: 'Application',
+  project_app: 'Project application',
+  project_type: 'Project type',
   skill: 'Skill',
   mcp: 'Tools',
   middleware: 'Middleware',
