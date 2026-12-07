@@ -5,6 +5,7 @@ import { t } from 'i18next'
 import { z } from 'zod/v3'
 import {
     executionObservationQuerySchema,
+    assessExecutionActivity,
     executionObservationDetailQuerySchema,
     executionObservationCompareSchema,
     executionObservationAvatarSchema,
@@ -28,7 +29,13 @@ import {
     observationRowSchema,
     type ObservationScope
 } from './observation-query'
-import { observationOverlap, summarizeObservations, type ObservationFact } from './observation-metrics'
+import { selectObservationActivity } from './observation-activity'
+import {
+    observationOverlap,
+    summarizeObservations,
+    observationDisplayCounts,
+    type ObservationFact
+} from './observation-metrics'
 
 const MAX_FACTS = 20000
 const factSchema = observationRowSchema.pick({
@@ -38,7 +45,8 @@ const factSchema = observationRowSchema.pick({
     status: true,
     createdAt: true,
     completedAt: true,
-    elapsedTimeMs: true
+    elapsedTimeMs: true,
+    activity: true
 })
 
 @Injectable()
@@ -106,20 +114,25 @@ export class ExecutionObservationService {
         }
     }
 
-    private async facts(qb: SelectQueryBuilder<XpertAgentExecution>): Promise<ObservationFact[]> {
-        const rows = await qb
-            .clone()
-            .select('e.id', 'id')
-            .addSelect('e.xpertId', 'assistantId')
-            .addSelect('conversation.id', 'conversationId')
-            .addSelect('e.status', 'status')
-            .addSelect('e.createdAt', 'createdAt')
-            .addSelect('e.completedAt', 'completedAt')
-            .addSelect('e.elapsedTime', 'elapsedTimeMs')
+    private async facts(qb: SelectQueryBuilder<XpertAgentExecution>, asOf: Date): Promise<ObservationFact[]> {
+        const rows = await selectObservationActivity(
+            qb
+                .clone()
+                .select('e.id', 'id')
+                .addSelect('e.xpertId', 'assistantId')
+                .addSelect('conversation.id', 'conversationId')
+                .addSelect('e.status', 'status')
+                .addSelect('e.createdAt', 'createdAt')
+                .addSelect('e.completedAt', 'completedAt')
+                .addSelect('e.elapsedTime', 'elapsedTimeMs')
+        )
             .limit(MAX_FACTS + 1)
             .getRawMany<object>()
         if (rows.length > MAX_FACTS) throw new BadRequestException(t('server-ai:ExecutionObservability.NarrowRange'))
-        return rows.map((row) => factSchema.parse(row))
+        return rows.map((row) => {
+            const fact = factSchema.parse(row)
+            return { ...fact, assessment: assessExecutionActivity(fact, asOf.getTime()) }
+        })
     }
 
     private async query(scope: ObservationScope, input: Parameters<ExecutionObservabilityApi['query']>[0]) {
@@ -134,7 +147,7 @@ export class ExecutionObservationService {
             qb.getCount()
         ])
         return {
-            items: rows.map(toObservationRow),
+            items: rows.map((row) => toObservationRow(row, asOf.getTime())),
             total,
             page: query.page,
             pageSize: query.pageSize,
@@ -151,18 +164,20 @@ export class ExecutionObservationService {
         // The View expands one Assistant at a time. Keep the grouped read bounded too.
         if (!query.assistantId && !query.unknownAssistantOnly)
             throw new BadRequestException(t('server-ai:ExecutionObservability.InvalidQuery'))
-        const rows = await qb
-            .select('e.id', 'id')
-            .addSelect('e.xpertId', 'assistantId')
-            .addSelect('conversation.id', 'conversationId')
-            .addSelect('e.status', 'status')
-            .addSelect('e.createdAt', 'createdAt')
-            .addSelect('e.completedAt', 'completedAt')
-            .addSelect('e.elapsedTime', 'elapsedTimeMs')
-            .addSelect('e.threadId', 'threadId')
-            .addSelect('e.parentId', 'parentId')
-            .addSelect('thread.parentThreadId', 'parentThreadId')
-            .addSelect('thread.forkedFromMessageId', 'forkedFromMessageId')
+        const rows = await selectObservationActivity(
+            qb
+                .select('e.id', 'id')
+                .addSelect('e.xpertId', 'assistantId')
+                .addSelect('conversation.id', 'conversationId')
+                .addSelect('e.status', 'status')
+                .addSelect('e.createdAt', 'createdAt')
+                .addSelect('e.completedAt', 'completedAt')
+                .addSelect('e.elapsedTime', 'elapsedTimeMs')
+                .addSelect('e.threadId', 'threadId')
+                .addSelect('e.parentId', 'parentId')
+                .addSelect('thread.parentThreadId', 'parentThreadId')
+                .addSelect('thread.forkedFromMessageId', 'forkedFromMessageId')
+        )
             .limit(MAX_FACTS + 1)
             .getRawMany<object>()
         if (rows.length > MAX_FACTS) throw new BadRequestException(t('server-ai:ExecutionObservability.NarrowRange'))
@@ -179,6 +194,7 @@ export class ExecutionObservationService {
                 const value = schema.parse(row)
                 return {
                     ...value,
+                    assessment: assessExecutionActivity(value, asOf.getTime()),
                     threadId: value.threadId,
                     parentId: value.parentId,
                     parentThreadId: value.parentThreadId,
@@ -201,7 +217,7 @@ export class ExecutionObservationService {
         input: Parameters<ExecutionObservabilityApi['summary']>[0]
     ): Promise<ExecutionObservationSummary> {
         const { query, qb, asOf, observedAt } = await this.prepare(scope, input)
-        const facts = await this.facts(qb)
+        const facts = await this.facts(qb, asOf)
         const summary = summarizeObservations(
             facts,
             Date.parse(query.from),
@@ -221,7 +237,7 @@ export class ExecutionObservationService {
         // No ledger or detailed execution query on initial load. Hidden conversation rows
         // use the same scoped, paginated query capability only when expanded.
         const [facts, groups] = await Promise.all([
-            this.facts(qb),
+            this.facts(qb, asOf),
             qb
                 .clone()
                 .select('e.xpertId', 'id')
@@ -288,6 +304,7 @@ export class ExecutionObservationService {
                 avatar: staticAvatar ?? null,
                 total: own.length,
                 running: own.filter((f) => f.status === 'running').length,
+                displayStatuses: observationDisplayCounts(own, asOf.getTime()),
                 failed: own.filter((f) => f.status === 'error' || f.status === 'timeout').length,
                 pending: own.filter((f) => f.status === 'pending').length,
                 interrupted: own.filter((f) => f.status === 'interrupted').length,
@@ -313,6 +330,7 @@ export class ExecutionObservationService {
     private async get(scope: ObservationScope, input: Parameters<ExecutionObservabilityApi['get']>[0]) {
         await this.access.assert(scope)
         const { executionId, childPage } = executionObservationDetailQuerySchema.parse(input)
+        const observedAt = new Date()
         const base = observationBase(this.executions, scope)
         const selected = base.clone().andWhere('e.id = :executionId', { executionId })
         const row = await selectObservations(selected.clone()).getRawOne<object>()
@@ -326,15 +344,15 @@ export class ExecutionObservationService {
                 .limit(20)
                 .getRawMany<object>(),
             children.getCount(),
-            this.usage.summarize(scope, selected, new Date())
+            this.usage.summarize(scope, selected, observedAt)
         ])
         return {
-            item: toObservationRow(row),
-            children: rows.map(toObservationRow),
+            item: toObservationRow(row, observedAt.getTime()),
+            children: rows.map((row) => toObservationRow(row, observedAt.getTime())),
             childTotal,
             childPage,
             usage,
-            observedAt: new Date().toISOString()
+            observedAt: observedAt.toISOString()
         }
     }
 
@@ -363,7 +381,7 @@ export class ExecutionObservationService {
         input: Parameters<ExecutionObservabilityApi['findAnomalies']>[0]
     ) {
         const parsed = executionObservationAnomalySchema.parse(input)
-        const { qb, asOf, observedAt } = await this.prepare(scope, parsed.query)
+        const { query, qb, asOf, observedAt } = await this.prepare(scope, parsed.query)
         if (parsed.rule === 'failed') qb.andWhere("e.status IN ('error', 'timeout')")
         else if (parsed.rule === 'long_running')
             qb.andWhere("e.status = 'running' AND e.createdAt <= :threshold", {
@@ -384,7 +402,7 @@ export class ExecutionObservationService {
         return {
             rule: parsed.rule,
             thresholdMs: parsed.thresholdMs,
-            items: rows.map(toObservationRow),
+            items: rows.map((row) => toObservationRow(row, asOf.getTime())),
             total,
             asOf: asOf.toISOString(),
             observedAt

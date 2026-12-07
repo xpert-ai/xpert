@@ -1,4 +1,9 @@
 import { z } from 'zod/v3'
+import {
+  executionObservationActivitySchema,
+  executionObservationAssessmentSchema,
+  executionObservationDisplayCountsSchema
+} from './execution-observation-activity'
 
 export const executionObservationStatusSchema = z.enum([
   'running',
@@ -80,6 +85,8 @@ export const executionObservationRecordSchema = z.object({
   source: z.string().nullable(),
   recordedById: z.string().nullable(),
   status: executionObservationStatusSchema,
+  activity: executionObservationActivitySchema.optional(),
+  assessment: executionObservationAssessmentSchema.optional(),
   createdAt: z.string(),
   completedAt: z.string().nullable(),
   elapsedTimeMs: z.number().nullable(),
@@ -93,7 +100,8 @@ export type ExecutionObservationRecord = z.infer<typeof executionObservationReco
 export const executionObservationSegmentSchema = z.object({
   start: z.string(),
   end: z.string(),
-  count: z.number().int().positive()
+  count: z.number().int().positive(),
+  displayStatuses: executionObservationDisplayCountsSchema.optional()
 })
 export type ExecutionObservationSegment = z.infer<typeof executionObservationSegmentSchema>
 export const executionObservationSummarySchema = z.object({
@@ -109,6 +117,7 @@ export const executionObservationSummarySchema = z.object({
     interrupted: z.number(),
     unknown: z.number()
   }),
+  displayStatuses: executionObservationDisplayCountsSchema.optional(),
   successRate: z.number().nullable(),
   p50ElapsedMs: z.number().nullable(),
   p95ElapsedMs: z.number().nullable(),
@@ -145,6 +154,7 @@ export const executionObservationAssistantSchema = z.object({
   avatar: executionObservationAvatarSchema.nullable(),
   total: z.number(),
   running: z.number(),
+  displayStatuses: executionObservationDisplayCountsSchema.optional(),
   pending: z.number(),
   interrupted: z.number(),
   failed: z.number(),
@@ -235,6 +245,7 @@ export const executionObservationConversationSchema = z.object({
   threads: z.number(),
   branches: z.number(),
   childExecutions: z.number(),
+  displayStatuses: executionObservationDisplayCountsSchema.optional(),
   failed: z.number(),
   unknownEnds: z.number(),
   overlap: z.array(executionObservationSegmentSchema),

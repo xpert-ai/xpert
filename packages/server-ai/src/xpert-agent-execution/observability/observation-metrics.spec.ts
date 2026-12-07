@@ -15,6 +15,18 @@ function fact(
         createdAt: stamp(from),
         completedAt: to === null ? null : stamp(to),
         status,
+        ...(status === 'running'
+            ? {
+                  activity: {
+                      lastActivityAt: stamp(from),
+                      lastToolStartedAt: null,
+                      lastToolCompletedAt: null,
+                      openToolCalls: 0,
+                      waitState: null,
+                      coverage: 'partial' as const
+                  }
+              }
+            : {}),
         elapsedTimeMs: to === null ? null : (to - from) * 60000
     }
 }
@@ -22,7 +34,13 @@ function fact(
 describe('execution record analytics', () => {
     it('preserves idle gaps, clips window edges and merges equal adjacent counts without a false tie peak', () => {
         const rows = [fact('a', -10, 5), fact('b', 5, 10), fact('c', 8, 12), fact('d', 20, null, 'running')]
-        expect(observationOverlap(rows, start, start + 30 * 60000, start + 25 * 60000)).toEqual([
+        expect(
+            observationOverlap(rows, start, start + 30 * 60000, start + 25 * 60000).map(({ start, end, count }) => ({
+                start,
+                end,
+                count
+            }))
+        ).toEqual([
             { start: stamp(0), end: stamp(8), count: 1 },
             { start: stamp(8), end: stamp(10), count: 2 },
             { start: stamp(10), end: stamp(12), count: 1 },

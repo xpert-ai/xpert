@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@xpert-ai/shadcn-ui'
 import { Info } from 'lucide-react'
-import type { ExecutionObservationOverview } from '@xpert-ai/contracts'
+import { EXECUTION_OBSERVATION_INACTIVITY_MINUTES, type ExecutionObservationOverview } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 
 export function ObservationNotes({ data }: { data: ExecutionObservationOverview }) {
@@ -18,22 +18,29 @@ export function ObservationNotes({ data }: { data: ExecutionObservationOverview 
         align="start"
         sideOffset={8}
         aria-labelledby={titleId}
-        className="max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto p-3"
+        className="max-h-[var(--radix-popover-content-available-height)] w-96 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto p-3"
       >
         <h2 id={titleId} className="text-sm font-medium">
           {t('dataNotes')}
         </h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">{t('timingNote')}</p>
-        {data.summary.unknownEnds > 0 && (
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {t(data.summary.unknownEnds === 1 ? 'unknownEndSingle' : 'unknownEnds', {
-              count: data.summary.unknownEnds
-            })}
-          </p>
-        )}
-        <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-          {date(data.query.from, data.query.timeZone)} — {date(data.query.to, data.query.timeZone)}
-        </p>
+        <dl className="space-y-3 text-xs leading-relaxed">
+          {[
+            [t('scopeLabel'), t('scopeNote')],
+            [t('intervalLabel'), t('intervalNote')],
+            [t('suspected_stale'), t('activityPolicy', { count: EXECUTION_OBSERVATION_INACTIVITY_MINUTES })],
+            [t('unverified'), t('unverifiedCompactNote')],
+            [
+              t('aggregateLabel'),
+              t(data.summary.displayStatuses ? 'aggregateActivityNote' : 'aggregateVerificationNote')
+            ],
+            [t('range'), `${date(data.query.from, data.query.timeZone)} — ${date(data.query.to, data.query.timeZone)}`]
+          ].map(([label, value]) => (
+            <div key={label} className="space-y-1">
+              <dt className="font-medium">{label}</dt>
+              <dd className="text-muted-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </PopoverContent>
     </Popover>
   )

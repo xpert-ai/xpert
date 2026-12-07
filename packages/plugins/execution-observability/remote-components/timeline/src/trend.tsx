@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Badge } from '@xpert-ai/shadcn-ui'
 import type { ExecutionObservationOverview } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { position, type TimelineViewport } from './timeline-layout'
@@ -25,6 +24,22 @@ export function OverlapOverview({ data, view }: { data: ExecutionObservationOver
     ].join(' ')
   }, [segments, peak, view.from, view.to])
   useEffect(() => setHover(null), [view.visibleFrom, view.visibleTo, segments])
+  // Older hosts include unfinished lifecycles in this aggregate. Without activity
+  // evidence it cannot be corrected by subtracting the running record count.
+  if (!data.summary.displayStatuses && data.summary.statuses.running > 0)
+    return (
+      <section
+        aria-label={t('overlap')}
+        className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border bg-background"
+      >
+        <h2 className="sticky left-0 z-40 flex items-center border-r border-border bg-background px-3 text-xs font-medium">
+          {t('overlap')}
+        </h2>
+        <div className="sticky left-[288px] flex h-12 w-max items-center px-3 text-xs text-muted-foreground">
+          {t('activitySummaryUnavailable')}
+        </div>
+      </section>
+    )
   const count = hover === null ? 0 : overlapCountAt(segments, hover)
   const flip = hover !== null && hover > (view.visibleFrom + view.visibleTo) / 2
   return (
@@ -37,7 +52,9 @@ export function OverlapOverview({ data, view }: { data: ExecutionObservationOver
         title={`${date(view.from, view.timeZone)} — ${date(view.to, view.timeZone)}`}
       >
         <h2 className="text-xs font-medium">{t('overlap')}</h2>
-        <Badge variant="secondary">{t('peak', { count: data.summary.peakOverlap })}</Badge>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {t('peak', { count: data.summary.peakOverlap })}
+        </span>
       </div>
       <div
         tabIndex={0}

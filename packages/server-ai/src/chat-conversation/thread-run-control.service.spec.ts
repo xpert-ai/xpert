@@ -4,7 +4,7 @@ import { ExecutionControlStore } from '../execution-control/execution-control.st
 jest.mock('i18next', () => ({ t: (_key: string, options?: { defaultValue: string }) => options?.defaultValue ?? _key }))
 import { ThreadDTO } from '../ai/dto/thread.dto'
 import { ChatConversation } from './conversation.entity'
-import { RUN_LEASE_KEY } from './thread-run-lease'
+import { RUN_LEASE_KEY, RUN_LEASE_MS, readRunLease } from './thread-run-lease'
 import { ExecutionCancelService } from '../execution-control/execution-cancel.service'
 import { readThreadDisplayPause } from './thread-display-pause'
 import { ConflictException } from '@nestjs/common'
@@ -138,6 +138,9 @@ describe('ThreadRunControlService', () => {
         expect(thread.status).toBe('busy')
         expect(thread.runControl.executionId).toBe('run')
         expect(thread.operation).toBeNull()
+        const lease = readRunLease(thread.metadata)!
+        expect(lease.renewedAt).toBeDefined()
+        expect(Date.parse(lease.expiresAt) - Date.parse(lease.renewedAt!)).toBe(RUN_LEASE_MS)
         const writes = jest.mocked(manager.save).mock.calls.length
         await expect(service.start('thread', 'run', {}, true)).rejects.toBeInstanceOf(ConflictException)
         expect(jest.mocked(manager.save).mock.calls).toHaveLength(writes)

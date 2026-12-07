@@ -81,12 +81,14 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
     }
 
     private assignLease(thread: ChatConversationThread, executionId: string) {
+        const renewedAt = new Date()
         thread.metadata = {
             ...thread.metadata,
             [RUN_LEASE_KEY]: {
                 owner: this.owner,
                 executionId,
-                expiresAt: new Date(Date.now() + RUN_LEASE_MS).toISOString()
+                renewedAt: renewedAt.toISOString(),
+                expiresAt: new Date(renewedAt.getTime() + RUN_LEASE_MS).toISOString()
             }
         }
     }

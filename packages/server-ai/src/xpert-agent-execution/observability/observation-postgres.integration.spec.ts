@@ -1,6 +1,7 @@
 import { DataSource, EntitySchema, type QueryRunner } from 'typeorm'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { MembershipLedgerSourceEnum, executionObservationQuerySchema } from '@xpert-ai/contracts'
+import { ExecutionControl } from '../../execution-control/execution-control.entity'
 import { XpertAgentExecution } from '../agent-execution.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
@@ -14,6 +15,20 @@ import { ObservationUsageService } from './observation-usage.service'
 const postgres = process.env.EXECUTION_OBSERVABILITY_PG_E2E === '1' ? describe : describe.skip
 const shared = { tenantId: { type: 'uuid' as const }, organizationId: { type: 'uuid' as const } }
 const schemas = [
+    new EntitySchema<ExecutionControl>({
+        name: 'ObservationControlFixture',
+        target: ExecutionControl,
+        tableName: 'observation_control_fixture',
+        columns: {
+            ...shared,
+            id: { type: 'uuid', primary: true },
+            executionId: { type: 'uuid' },
+            rootExecutionId: { type: 'uuid' },
+            createdAt: { type: 'timestamptz' },
+            ancestors: { type: 'jsonb' },
+            work: { type: 'jsonb' }
+        }
+    }),
     new EntitySchema<XpertAgentExecution>({
         name: 'ObservationExecutionFixture',
         target: XpertAgentExecution,
@@ -70,6 +85,8 @@ const schemas = [
             threadId: { type: String },
             conversationId: { type: 'uuid' },
             parentThreadId: { type: String, nullable: true },
+            runControl: { type: 'jsonb', nullable: true },
+            metadata: { type: 'jsonb', nullable: true },
             forkedFromMessageId: { type: 'uuid', nullable: true }
         }
     }),
@@ -122,6 +139,8 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
         runner = db.createQueryRunner()
         await runner.connect()
         // TEMP tables disappear with this connection. No stored platform table is created, modified or cleared.
+        await runner.query(`CREATE TEMP TABLE observation_control_fixture (id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid,
+            "executionId" uuid UNIQUE, "rootExecutionId" uuid, "createdAt" timestamptz, ancestors jsonb, work jsonb)`)
         const common = '"tenantId" uuid, "organizationId" uuid'
         await runner.query(
             `CREATE TEMP TABLE observation_execution_fixture (id uuid PRIMARY KEY, ${common}, "xpertId" uuid, "parentId" uuid, "threadId" text, title text, status text, metadata jsonb, "createdById" uuid, "createdAt" timestamptz, "completedAt" timestamptz, "elapsedTime" double precision, error text)`
@@ -136,7 +155,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             `CREATE TEMP TABLE observation_conversation_fixture (id uuid PRIMARY KEY, ${common}, "from" text)`
         )
         await runner.query(
-            `CREATE TEMP TABLE observation_thread_fixture (id uuid PRIMARY KEY, ${common}, "threadId" text UNIQUE, "conversationId" uuid, "parentThreadId" text, "forkedFromMessageId" uuid)`
+            `CREATE TEMP TABLE observation_thread_fixture (id uuid PRIMARY KEY, ${common}, "threadId" text UNIQUE, "conversationId" uuid, "parentThreadId" text, "forkedFromMessageId" uuid, "runControl" jsonb, metadata jsonb)`
         )
         await runner.query(
             `CREATE TEMP TABLE observation_ledger_fixture (id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" varchar, "originExecutionId" uuid, source text, "recordedAt" timestamptz, "totalTokens" bigint, "pricingStatus" text, "priceCurrency" text, "priceAmount" numeric)`
@@ -269,7 +288,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
         const summary = await api.summary({ ...input, page: 9, pageSize: 1 })
         expect(summary.total).toBe(8)
         expect(summary.peakOverlap).toBe(2)
-        expect(summary.unknownEnds).toBe(3)
+        expect(summary.unknownEnds).toBe(4)
         expect(summary.conversations).toBe(1)
         expect(summary.durationSamples).toBe(4)
         expect(summary.usage).toMatchObject({
@@ -365,6 +384,174 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
         expect(detail.item).not.toHaveProperty('error')
         expect(detail.children.map((row) => row.id)).toEqual([uuid(17)])
         await expect(api.get({ executionId: uuid(16) })).rejects.toThrow()
+    })
+    it('clips inactivity consistently and reads only receipts owned by the scoped execution tree', async () => {
+        const control = async (
+            id: number,
+            executionId: number,
+            rootId: number,
+            org: string,
+            ancestors: number[],
+            work: object[]
+        ) =>
+            runner.query('INSERT INTO observation_control_fixture VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [
+                uuid(id),
+                tenant,
+                org,
+                uuid(executionId),
+                uuid(rootId),
+                at(20),
+                JSON.stringify(ancestors.map(uuid)),
+                JSON.stringify(work)
+            ])
+        try {
+            await control(
+                301,
+                12,
+                12,
+                organization,
+                [12],
+                [
+                    { id: 'own', executionId: uuid(12), startedAt: at(21), settledAt: at(22), settled: true },
+                    { id: 'foreign', executionId: uuid(16), startedAt: at(44), settled: false }
+                ]
+            )
+            await control(302, 16, 12, uuid(99), [12, 16], [])
+            // Only freeze the observation clock; PostgreSQL I/O and timeout scheduling stay real.
+            jest.useFakeTimers({
+                now: new Date(at(45)),
+                doNotFake: [
+                    'hrtime',
+                    'nextTick',
+                    'performance',
+                    'queueMicrotask',
+                    'setImmediate',
+                    'clearImmediate',
+                    'setInterval',
+                    'clearInterval',
+                    'setTimeout',
+                    'clearTimeout'
+                ]
+            })
+            const query = {
+                ...input,
+                threadId: 'branch-a',
+                statuses: ['running' as const]
+            }
+            const result = await api.query(query)
+            expect(result.items[0]).toMatchObject({
+                status: 'running',
+                completedAt: null,
+                activity: {
+                    lastToolStartedAt: at(21),
+                    lastToolCompletedAt: at(22),
+                    lastActivityAt: at(22),
+                    openToolCalls: 0
+                },
+                assessment: { state: 'suspected_stale', endAt: at(22) }
+            })
+            expect(result.items[0].activity).not.toHaveProperty('receipts')
+            const overview = await api.overview(query)
+            expect(overview.summary.displayStatuses).toMatchObject({ running: 0, suspected_stale: 1 })
+            expect(overview.summary.overlap).toMatchObject([
+                { start: at(20), end: at(22), count: 1, displayStatuses: { suspected_stale: 1, running: 0 } }
+            ])
+            expect(overview.assistants[0].overlap).toEqual(overview.summary.overlap)
+            const conversations = await api.conversations({ ...query, assistantId: assistant })
+            expect(conversations.items[0].overlap).toEqual(overview.summary.overlap)
+            expect((await api.get({ executionId: uuid(12) })).item.assessment?.state).toBe('suspected_stale')
+            const successBefore = (await api.overview({ ...query, statuses: undefined })).summary.displayStatuses
+                .success
+            // A new receipt on the same execution restores every presentation, without a status rewrite.
+            await runner.query('UPDATE observation_control_fixture SET work = work || $1::jsonb WHERE id = $2', [
+                JSON.stringify([
+                    { id: 'resumed', executionId: uuid(12), startedAt: at(43), settledAt: at(44), settled: true }
+                ]),
+                uuid(301)
+            ])
+            expect((await api.query(query)).items[0].assessment).toMatchObject({ state: 'running', endAt: at(45) })
+            expect((await api.overview(query)).summary.displayStatuses).toMatchObject({
+                running: 1,
+                suspected_stale: 0
+            })
+            expect(
+                (await api.conversations({ ...query, assistantId: assistant })).items[0].displayStatuses
+            ).toMatchObject({ running: 1, suspected_stale: 0 })
+            expect((await api.get({ executionId: uuid(12) })).item.assessment?.state).toBe('running')
+            await runner.query(
+                'UPDATE observation_execution_fixture SET status = $1, "completedAt" = $2 WHERE id = $3',
+                ['success', at(45), uuid(12)]
+            )
+            expect((await api.get({ executionId: uuid(12) })).item.assessment).toMatchObject({
+                state: 'success',
+                endAt: at(45)
+            })
+            expect((await api.overview({ ...query, statuses: undefined })).summary.displayStatuses).toMatchObject({
+                running: 0,
+                suspected_stale: 0,
+                success: successBefore + 1
+            })
+            await runner.query(
+                'UPDATE observation_execution_fixture SET status = $1, "completedAt" = NULL WHERE id = $2',
+                ['running', uuid(12)]
+            )
+            await runner.query('UPDATE observation_control_fixture SET work = work - 2 WHERE id = $1', [uuid(301)])
+            await runner.query(
+                'UPDATE observation_thread_fixture SET metadata = $1, "runControl" = $2 WHERE "threadId" = $3',
+                [
+                    JSON.stringify({
+                        chatkitRunLease: {
+                            owner: 'private-owner',
+                            executionId: uuid(12),
+                            renewedAt: at(44),
+                            expiresAt: at(46)
+                        }
+                    }),
+                    JSON.stringify({ executionId: uuid(12), state: 'running' }),
+                    'branch-a'
+                ]
+            )
+            const leased = (await api.query(query)).items[0]
+            expect(leased.assessment).toMatchObject({ state: 'running', endAt: at(45) })
+            expect(leased.activity).toMatchObject({ ownerLeaseRenewedAt: at(44), lastActivityAt: at(44) })
+            expect(JSON.stringify(leased)).not.toContain('private-owner')
+            jest.setSystemTime(new Date(at(60)))
+            expect((await api.query({ ...query, asOf: at(60) })).items[0].assessment).toMatchObject({
+                state: 'suspected_stale',
+                endAt: at(44)
+            })
+            await runner.query('UPDATE observation_thread_fixture SET metadata = $1 WHERE "threadId" = $2', [
+                JSON.stringify({
+                    chatkitRunLease: {
+                        owner: 'foreign-owner',
+                        executionId: uuid(16),
+                        renewedAt: at(44),
+                        expiresAt: at(46)
+                    }
+                }),
+                'branch-a'
+            ])
+            expect((await api.query(query)).items[0].activity?.ownerLeaseRenewedAt).toBeNull()
+            await runner.query('UPDATE observation_thread_fixture SET metadata = NULL')
+            await runner.query('UPDATE observation_thread_fixture SET "runControl" = $1 WHERE "threadId" = $2', [
+                JSON.stringify({ executionId: uuid(12), state: 'input_wait' }),
+                'branch-a'
+            ])
+            expect((await api.query(query)).items[0].assessment).toMatchObject({ state: 'waiting', endAt: at(22) })
+            await runner.query('UPDATE observation_thread_fixture SET "runControl" = $1 WHERE "threadId" = $2', [
+                JSON.stringify({ executionId: uuid(11), state: 'input_wait' }),
+                'branch-a'
+            ])
+            expect((await api.query(query)).items[0].assessment?.state).toBe('suspected_stale')
+        } finally {
+            jest.useRealTimers()
+            await runner.query(
+                'UPDATE observation_execution_fixture SET status = $1, "completedAt" = NULL WHERE id = $2',
+                ['running', uuid(12)]
+            )
+            await runner.query('DELETE FROM observation_control_fixture')
+            await runner.query('UPDATE observation_thread_fixture SET "runControl" = NULL, metadata = NULL')
+        }
     })
     it('bounds anomaly rules and applies exact source/workspace filters', async () => {
         const result = await api.findAnomalies({ query: input, rule: 'failed', limit: 1 })

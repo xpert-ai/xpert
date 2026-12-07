@@ -4,7 +4,12 @@ import z from 'zod'
 
 export const RUN_LEASE_KEY = 'chatkitRunLease'
 export const RUN_LEASE_MS = 90_000
-const leaseSchema = z.object({ owner: z.string(), executionId: z.string(), expiresAt: z.string().datetime() })
+const leaseSchema = z.object({
+    owner: z.string(),
+    executionId: z.string(),
+    expiresAt: z.string().datetime(),
+    renewedAt: z.string().datetime().optional()
+})
 export type ThreadRunLease = z.infer<typeof leaseSchema>
 
 export function readRunLease(metadata?: Record<string, unknown>): ThreadRunLease | null {

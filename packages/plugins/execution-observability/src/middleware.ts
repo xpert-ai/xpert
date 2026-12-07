@@ -56,7 +56,7 @@ export class ExecutionObservationMiddleware implements IAgentMiddlewareStrategy<
           schema: executionObservationQuerySchema,
           verboseParsingErrors: true,
           description:
-            'Summarize all matching records, independent of pagination: statuses, observed lifecycle overlap, duration samples and direct execution ledger usage by currency. Missing phase data cannot prove running concurrency or congestion; usage excludes unlinked descendant charges. Large ranges must be narrowed.',
+            'Summarize all matching records, independent of pagination: stored statuses, displayStatuses (recently active / suspected stale / waiting / unverified), observed interval overlap, duration samples and direct execution ledger usage by currency. Use displayStatuses.running for observed running counts; stored statuses.running includes unclosed historical records. Missing phase data cannot prove running concurrency or congestion; usage excludes unlinked descendant charges. Large ranges must be narrowed.',
           metadata: { toolName: label('Summarize executions', '汇总执行情况') }
         }),
         tool(async (input) => JSON.stringify(await api.get(input)), {
