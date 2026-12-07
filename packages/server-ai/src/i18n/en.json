@@ -146,6 +146,8 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "InvalidCheckpointRetentionPayloadSize": "Invalid checkpoint retention payload size",
+        "CheckpointRetentionBatchRetry": "Checkpoint retention batch rolled back after statement timeout; retrying with at most {{batchSize}} checkpoints",
         "AssistantArchiveInvalid": "Invalid assistant archive request.",
         "AssistantRestoreLatestOnly": "Restore the latest Assistant definition, not a historical version.",
         "AssistantRestoreInvalid": "Invalid assistant restore request.",

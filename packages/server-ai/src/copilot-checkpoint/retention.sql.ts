@@ -100,6 +100,23 @@ export const checkpointRetentionLocks = [
     'LOCK TABLE copilot_checkpoint, copilot_checkpoint_writes IN SHARE ROW EXCLUSIVE MODE'
 ]
 
+// Inspect stored sizes only for the bounded candidate set; never deserialize channel state.
+export function buildCandidatePayloadSizesSql() {
+    return `WITH candidates AS MATERIALIZED (
+        SELECT c.id, c."tenantId", c."organizationId", c.thread_id, c.checkpoint_ns, c.checkpoint_id,
+            COALESCE(pg_column_size(c.checkpoint), 0)::bigint + COALESCE(pg_column_size(c.metadata), 0)::bigint AS bytes
+        FROM copilot_checkpoint c WHERE c.id = ANY($1::uuid[])
+    )
+    SELECT c.id, (c.bytes + COALESCE(sum(pg_column_size(w.value)::bigint), 0))::text AS "payloadBytes"
+    FROM candidates c LEFT JOIN copilot_checkpoint_writes w
+        ON w."tenantId" IS NOT DISTINCT FROM c."tenantId"
+        AND w."organizationId" IS NOT DISTINCT FROM c."organizationId"
+        AND w.thread_id = c.thread_id
+        AND w.checkpoint_ns IS NOT DISTINCT FROM c.checkpoint_ns
+        AND w.checkpoint_id = c.checkpoint_id
+    GROUP BY c.id, c.bytes`
+}
+
 export function buildDeleteWritesByCheckpointIdsSql() {
     return `
 WITH candidates AS (

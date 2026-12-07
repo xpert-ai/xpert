@@ -5,7 +5,7 @@ import {
     MAX_COPILOT_CHECKPOINT_RETENTION_DAYS
 } from '@xpert-ai/contracts'
 import { setDefaultTenantId } from '@xpert-ai/plugin-sdk'
-import { Repository } from 'typeorm'
+import { QueryFailedError, Repository } from 'typeorm'
 import { CopilotCheckpoint } from './copilot-checkpoint.entity'
 import { CopilotCheckpointRetentionService } from './retention.service'
 
@@ -13,7 +13,6 @@ type QueryMock = jest.Mock<Promise<unknown[]>, [string, unknown[]?]>
 
 type ManagerMock = {
     query: QueryMock
-    transaction: jest.Mock<Promise<unknown>, [(manager: ManagerMock) => Promise<unknown>]>
     connection: {
         createQueryRunner: jest.Mock<QueryRunnerMock, []>
     }
@@ -23,20 +22,34 @@ type QueryRunnerMock = {
     query: QueryMock
     connect: jest.Mock<Promise<void>, []>
     release: jest.Mock<Promise<void>, []>
+    isTransactionActive: boolean
+    startTransaction: jest.Mock<Promise<void>, []>
+    commitTransaction: jest.Mock<Promise<void>, []>
+    rollbackTransaction: jest.Mock<Promise<void>, []>
 }
 
 function createQueryRunner(): QueryRunnerMock {
-    return {
+    const runner: QueryRunnerMock = {
         query: jest.fn(),
         connect: jest.fn().mockResolvedValue(undefined),
-        release: jest.fn().mockResolvedValue(undefined)
+        release: jest.fn().mockResolvedValue(undefined),
+        isTransactionActive: false,
+        startTransaction: jest.fn(async () => {
+            runner.isTransactionActive = true
+        }),
+        commitTransaction: jest.fn(async () => {
+            runner.isTransactionActive = false
+        }),
+        rollbackTransaction: jest.fn(async () => {
+            runner.isTransactionActive = false
+        })
     }
+    return runner
 }
 
 function createManager(queryRunner = createQueryRunner()): ManagerMock {
     return {
         query: jest.fn(),
-        transaction: jest.fn(),
         connection: {
             createQueryRunner: jest.fn(() => queryRunner)
         }
@@ -46,21 +59,24 @@ function createManager(queryRunner = createQueryRunner()): ManagerMock {
 function createService(manager = createManager(), transactionalManager = createManager()) {
     const deleteQuery = transactionalManager.query
     const recheck = jest.fn(async (ids: string[]) => ids.map((id) => ({ id })))
-    manager.transaction.mockImplementation((run) =>
-        run({
-            ...transactionalManager,
-            query: jest.fn((sql: string, params?: unknown[]) =>
-                sql.startsWith('WITH RECURSIVE')
-                    ? recheck(params?.[6] as string[])
-                    : sql.includes('DELETE FROM')
-                      ? deleteQuery(sql, params)
-                      : Promise.resolve([])
-            )
-        })
+    const sizes = jest.fn(async (ids: string[]) => ids.map((id) => ({ id, payloadBytes: '0' })))
+    const queryRunner = manager.connection.createQueryRunner()
+    queryRunner.query.mockImplementation((sql: string, params?: unknown[]) =>
+        sql.startsWith('WITH RECURSIVE')
+            ? recheck(params?.[6] as string[])
+            : sql.includes('DELETE FROM')
+              ? deleteQuery(sql, params)
+              : Promise.resolve([])
     )
 
     const repository = {
-        manager
+        manager: {
+            ...manager,
+            query: (sql: string, params?: unknown[]) =>
+                sql.startsWith('WITH candidates AS MATERIALIZED')
+                    ? sizes(params?.[0] as string[])
+                    : manager.query(sql, params)
+        }
     }
 
     const service = new CopilotCheckpointRetentionService(repository as unknown as Repository<CopilotCheckpoint>)
@@ -68,13 +84,20 @@ function createService(manager = createManager(), transactionalManager = createM
     return {
         service,
         recheck,
+        sizes,
         manager,
         transactionalManager,
-        queryRunner: manager.connection.createQueryRunner()
+        queryRunner
     }
 }
 
 const defaultTenantId = '00000000-0000-0000-0000-000000000100'
+const statementTimeout = () =>
+    new QueryFailedError(
+        'DELETE',
+        [],
+        Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' })
+    )
 
 describe('CopilotCheckpointRetentionService', () => {
     beforeEach(() => {
@@ -103,7 +126,8 @@ describe('CopilotCheckpointRetentionService', () => {
             deletedWriteCount: 0,
             batches: 0,
             elapsedMs: 0,
-            batchLimitReached: false
+            batchLimitReached: false,
+            timeoutRetries: 0
         })
 
         const runScheduledCleanup = Reflect.get(service, 'runScheduledCleanup')
@@ -136,7 +160,8 @@ describe('CopilotCheckpointRetentionService', () => {
             deletedWriteCount: 0,
             batches: 0,
             elapsedMs: 0,
-            batchLimitReached: false
+            batchLimitReached: false,
+            timeoutRetries: 0
         })
         queryRunner.query.mockResolvedValueOnce([{ locked: true }]).mockResolvedValueOnce([{ unlocked: true }])
 
@@ -162,9 +187,10 @@ describe('CopilotCheckpointRetentionService', () => {
             deletedWriteCount: 0,
             batches: 0,
             elapsedMs: 0,
-            batchLimitReached: false
+            batchLimitReached: false,
+            timeoutRetries: 0
         })
-        expect(manager.transaction).not.toHaveBeenCalled()
+        expect(manager.connection.createQueryRunner().startTransaction).not.toHaveBeenCalled()
         expect(Reflect.get(service, 'dryRun')).toBeUndefined()
     })
 
@@ -185,7 +211,8 @@ describe('CopilotCheckpointRetentionService', () => {
             deletedWriteCount: 3,
             batches: 1,
             elapsedMs: 0,
-            batchLimitReached: false
+            batchLimitReached: false,
+            timeoutRetries: 0
         })
         expect(manager.query.mock.calls[0][0]).toContain('ORDER BY c."createdAt", c.id')
         expect(manager.query.mock.calls[0][0]).toContain('LIMIT $5::int')
@@ -202,7 +229,7 @@ describe('CopilotCheckpointRetentionService', () => {
             2,
             defaultTenantId
         ])
-        expect(manager.transaction).toHaveBeenCalledTimes(1)
+        expect(manager.connection.createQueryRunner().startTransaction).toHaveBeenCalledTimes(1)
         expect(transactionalManager.query.mock.calls[0][0]).toContain('DELETE FROM copilot_checkpoint_writes')
         expect(transactionalManager.query.mock.calls[1][0]).toContain('DELETE FROM copilot_checkpoint')
         expect(manager.query.mock.calls[0][0]).toContain('thread."runControl" IS NOT NULL')
@@ -251,9 +278,10 @@ describe('CopilotCheckpointRetentionService', () => {
             deletedWriteCount: 1,
             batches: 1,
             elapsedMs: 0,
-            batchLimitReached: true
+            batchLimitReached: true,
+            timeoutRetries: 0
         })
-        expect(manager.transaction).toHaveBeenCalledTimes(1)
+        expect(manager.connection.createQueryRunner().startTransaction).toHaveBeenCalledTimes(1)
         expect(manager.query).toHaveBeenCalledTimes(1)
     })
 
@@ -269,7 +297,8 @@ describe('CopilotCheckpointRetentionService', () => {
             deletedWriteCount: 20,
             batches: 20,
             elapsedMs: 0,
-            batchLimitReached: true
+            batchLimitReached: true,
+            timeoutRetries: 0
         })
         expect(manager.query).toHaveBeenCalledTimes(20)
         expect(manager.query.mock.calls[0][1]).toEqual([
@@ -287,7 +316,7 @@ describe('CopilotCheckpointRetentionService', () => {
         const { service, manager } = createService()
         expect(await service.execute()).toMatchObject({ deletedCheckpointCount: 0, batches: 0 })
         expect(manager.query).not.toHaveBeenCalled()
-        expect(manager.transaction).not.toHaveBeenCalled()
+        expect(manager.connection.createQueryRunner().startTransaction).not.toHaveBeenCalled()
     })
 
     it('does not report success when a batch transaction fails', async () => {
@@ -297,5 +326,85 @@ describe('CopilotCheckpointRetentionService', () => {
         transactionalManager.query.mockRejectedValueOnce(new Error('delete failed'))
 
         await expect(service.execute({ batchSize: 1 })).rejects.toThrow('delete failed')
+    })
+
+    it('bounds the actual transaction by payload size', async () => {
+        const { service, manager, sizes, recheck, transactionalManager } = createService()
+        manager.query.mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+        sizes.mockImplementation(async (ids) => ids.map((id) => ({ id, payloadBytes: String(32 * 1024 * 1024) })))
+        transactionalManager.query.mockResolvedValue([{ count: '2' }])
+        expect(await service.execute({ maxBatchesPerRun: 1 })).toMatchObject({ deletedCheckpointCount: 2 })
+        expect(recheck).toHaveBeenCalledWith(['a', 'b'])
+    })
+
+    it('rolls back before rediscovering a smaller batch and counts only committed deletes', async () => {
+        const { service, manager, transactionalManager, queryRunner } = createService()
+        manager.query
+            .mockResolvedValueOnce(['a', 'b', 'c', 'd'].map((id) => ({ id })))
+            .mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }])
+        transactionalManager.query
+            .mockResolvedValueOnce([{ count: '9' }])
+            .mockRejectedValueOnce(statementTimeout())
+            .mockResolvedValueOnce([{ count: '3' }])
+            .mockResolvedValueOnce([{ count: '2' }])
+        expect(await service.execute({ batchSize: 4, maxBatchesPerRun: 1 })).toMatchObject({
+            deletedCheckpointCount: 2,
+            deletedWriteCount: 3,
+            batches: 1,
+            timeoutRetries: 1,
+            batchLimitReached: true
+        })
+        expect(manager.query.mock.calls[1][1]?.[4]).toBe(2)
+        expect(queryRunner.rollbackTransaction).toHaveBeenCalledTimes(1)
+        expect(queryRunner.rollbackTransaction.mock.invocationCallOrder[0]).toBeLessThan(
+            manager.query.mock.invocationCallOrder[1]
+        )
+        expect(queryRunner.commitTransaction).toHaveBeenCalledTimes(1)
+        expect(queryRunner.release).toHaveBeenCalledTimes(2)
+    })
+
+    it('rechecks references after rollback and does not delete newly protected rows', async () => {
+        const { service, manager, recheck, transactionalManager, queryRunner } = createService()
+        manager.query.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
+        recheck.mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }]).mockResolvedValueOnce([])
+        transactionalManager.query.mockRejectedValueOnce(statementTimeout())
+        expect(await service.execute()).toMatchObject({
+            deletedCheckpointCount: 0,
+            deletedWriteCount: 0,
+            timeoutRetries: 1
+        })
+        expect(recheck).toHaveBeenCalledTimes(2)
+        expect(transactionalManager.query).toHaveBeenCalledTimes(1)
+        expect(queryRunner.rollbackTransaction).toHaveBeenCalledTimes(1)
+    })
+
+    it('stops shrinking at one checkpoint', async () => {
+        const { service, manager, transactionalManager, queryRunner } = createService()
+        manager.query.mockImplementation(async (_sql, params) =>
+            ['a', 'b', 'c', 'd'].slice(0, Number(params?.[4])).map((id) => ({ id }))
+        )
+        transactionalManager.query.mockRejectedValue(statementTimeout())
+        await expect(service.execute({ batchSize: 4 })).rejects.toThrow('statement timeout')
+        expect(manager.query.mock.calls.map((call) => call[1]?.[4])).toEqual([4, 2, 1])
+        expect(queryRunner.rollbackTransaction).toHaveBeenCalledTimes(3)
+    })
+
+    it('does not retry when rollback fails', async () => {
+        const { service, manager, transactionalManager, queryRunner } = createService()
+        manager.query.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
+        transactionalManager.query.mockRejectedValue(statementTimeout())
+        queryRunner.rollbackTransaction.mockRejectedValue(new Error('rollback unavailable'))
+        await expect(service.execute()).rejects.toThrow('rollback unavailable')
+        expect(manager.query).toHaveBeenCalledTimes(1)
+        expect(queryRunner.release).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not replay an uncertain commit, even if its error resembles a timeout', async () => {
+        const { service, manager, transactionalManager, queryRunner } = createService()
+        manager.query.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
+        transactionalManager.query.mockResolvedValue([{ count: 2 }])
+        queryRunner.commitTransaction.mockRejectedValue(statementTimeout())
+        await expect(service.execute()).rejects.toThrow('statement timeout')
+        expect(manager.query).toHaveBeenCalledTimes(1)
     })
 })

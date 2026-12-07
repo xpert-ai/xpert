@@ -146,6 +146,8 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "InvalidCheckpointRetentionPayloadSize": "检查点清理载荷大小无效",
+        "CheckpointRetentionBatchRetry": "检查点清理批次因语句超时已回滚，将以最多 {{batchSize}} 条检查点重试",
         "AssistantArchiveInvalid": "专家归档请求无效。",
         "AssistantRestoreLatestOnly": "请恢复专家的最新定义，不能直接恢复历史版本。",
         "AssistantRestoreInvalid": "专家恢复请求无效。",
