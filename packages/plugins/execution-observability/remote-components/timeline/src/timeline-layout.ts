@@ -32,6 +32,7 @@ export type TimelineViewport = {
   from: number
   to: number
   asOf: number
+  observedAt: number
   plotWidth: number
   visibleFrom: number
   visibleTo: number
@@ -46,7 +47,8 @@ export function makeViewport(
   width: number,
   left: number,
   viewportWidth: number,
-  timeZone: string
+  timeZone: string,
+  observedAt = asOf
 ): TimelineViewport {
   const span = to - from,
     visible = Math.max(1, viewportWidth - LABEL_WIDTH - SCROLL_GUTTER)
@@ -62,7 +64,7 @@ export function makeViewport(
     { length: Math.max(0, Math.floor((Math.min(to, visibleTo + step) - start) / step) + 1) },
     (_, index) => start + index * step
   )
-  return { from, to, asOf, plotWidth: width, visibleFrom, visibleTo, timeZone, ticks, step }
+  return { from, to, asOf, observedAt, plotWidth: width, visibleFrom, visibleTo, timeZone, ticks, step }
 }
 export const position = (time: number, view: TimelineViewport) =>
   Math.max(0, Math.min(100, ((time - view.from) / (view.to - view.from)) * 100))
@@ -70,13 +72,13 @@ export const inViewport = (start: number, end: number, view: TimelineViewport) =
   end >= view.visibleFrom && start <= view.visibleTo
 export function packExecutions(
   records: ExecutionObservationRecord[],
-  view: Pick<TimelineViewport, 'from' | 'to' | 'asOf'>
+  view: Pick<TimelineViewport, 'from' | 'to' | 'asOf'> & Partial<Pick<TimelineViewport, 'observedAt'>>
 ) {
   const ends: number[] = []
   return [...records]
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
     .map((record) => {
-      const endAt = assessmentFor(record, view.asOf).endAt
+      const endAt = assessmentFor(record, view.observedAt ?? view.asOf).endAt
       const rawStart = Date.parse(record.createdAt),
         rawEnd = endAt ? Date.parse(endAt) : null
       const interval =

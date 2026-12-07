@@ -50,7 +50,7 @@ export function LegacyTrack({
   return (
     <div className="relative min-h-12">
       {enabled && data?.items.length ? (
-        <ExecutionTrack records={data.items} view={view} open={open} />
+        <ExecutionTrack records={data.items} view={{ ...view, observedAt: Date.parse(data.observedAt) }} open={open} />
       ) : (
         <TimeGrid view={view} />
       )}

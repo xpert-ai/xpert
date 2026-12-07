@@ -4,7 +4,7 @@ import type { ExecutionObservationRecord, ExecutionObservationSegment } from '@x
 import { useI18n } from './i18n'
 import { executionKind, inViewport, packExecutions, position, type TimelineViewport } from './timeline-layout'
 import { statusClass } from './timeline-status'
-import { assessmentFor, needsVerification, unverifiedPattern } from './unverified-status'
+import { assessmentFor, unverifiedPattern } from './unverified-status'
 
 export function TimeGrid({ view }: { view: TimelineViewport }) {
   return (
@@ -112,8 +112,8 @@ export function ExecutionTrack({
           const labelInset = interval
             ? Math.max(0, ((view.visibleFrom - interval.start) / (view.to - view.from)) * view.plotWidth)
             : 0
-          const assessment = assessmentFor(record, view.asOf)
-          const unverified = needsVerification(record)
+          const assessment = assessmentFor(record, view.observedAt)
+          const unverified = assessment.state === 'unverified'
           const statusLabel = t(assessment.state)
           const endLabel = record.completedAt
             ? time(record.completedAt, view.timeZone)

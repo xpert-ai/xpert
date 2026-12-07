@@ -11,6 +11,8 @@ import { MembershipPointLedger } from '../../membership/membership-point-ledger.
 import { ExecutionObservationService } from './observation.service'
 import { ObservationAccessService } from './observation-access.service'
 import { ObservationUsageService } from './observation-usage.service'
+import { observationBase, selectObservations } from './observation-query'
+import { selectObservationActivity } from './observation-activity'
 
 const postgres = process.env.EXECUTION_OBSERVABILITY_PG_E2E === '1' ? describe : describe.skip
 const shared = { tenantId: { type: 'uuid' as const }, organizationId: { type: 'uuid' as const } }
@@ -478,6 +480,17 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
                 (await api.conversations({ ...query, assistantId: assistant })).items[0].displayStatuses
             ).toMatchObject({ running: 1, suspected_stale: 0 })
             expect((await api.get({ executionId: uuid(12) })).item.assessment?.state).toBe('running')
+            // Keep the display cutoff fixed before the resumed receipt: all APIs still assess current evidence.
+            const fixed = { ...query, asOf: at(30), search: 'Task 12' }
+            const resumed = (await api.query(fixed)).items[0]
+            expect(resumed.assessment).toEqual((await api.get({ executionId: uuid(12) })).item.assessment)
+            const fixedSummary = await api.summary(fixed)
+            expect(fixedSummary.displayStatuses.running).toBe(1)
+            expect(fixedSummary.overlap).toMatchObject([{ start: at(20), end: at(30), count: 1 }])
+            expect((await api.overview(fixed)).assistants[0].overlap).toEqual(fixedSummary.overlap)
+            expect((await api.conversations({ ...fixed, assistantId: assistant })).items[0].overlap).toEqual(
+                fixedSummary.overlap
+            )
             await runner.query(
                 'UPDATE observation_execution_fixture SET status = $1, "completedAt" = $2 WHERE id = $3',
                 ['success', at(45), uuid(12)]
@@ -491,6 +504,20 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
                 suspected_stale: 0,
                 success: successBefore + 1
             })
+            const finishedQuery = { ...fixed, statuses: undefined }
+            expect((await api.query(finishedQuery)).items[0].assessment).toMatchObject({
+                state: 'success',
+                endAt: at(45)
+            })
+            const finishedSummary = await api.summary(finishedQuery)
+            expect(finishedSummary.unknownEnds).toBe(0)
+            expect(finishedSummary.overlap).toMatchObject([
+                { start: at(20), end: at(30), displayStatuses: { success: 1 } }
+            ])
+            expect((await api.overview(finishedQuery)).assistants[0].overlap).toEqual(finishedSummary.overlap)
+            expect((await api.conversations({ ...finishedQuery, assistantId: assistant })).items[0].overlap).toEqual(
+                finishedSummary.overlap
+            )
             await runner.query(
                 'UPDATE observation_execution_fixture SET status = $1, "completedAt" = NULL WHERE id = $2',
                 ['running', uuid(12)]
@@ -515,6 +542,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             expect(leased.assessment).toMatchObject({ state: 'running', endAt: at(45) })
             expect(leased.activity).toMatchObject({ ownerLeaseRenewedAt: at(44), lastActivityAt: at(44) })
             expect(JSON.stringify(leased)).not.toContain('private-owner')
+            expect((await api.query(fixed)).items[0].assessment).toEqual(leased.assessment)
             jest.setSystemTime(new Date(at(60)))
             expect((await api.query({ ...query, asOf: at(60) })).items[0].assessment).toMatchObject({
                 state: 'suspected_stale',
@@ -553,6 +581,141 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             await runner.query('UPDATE observation_thread_fixture SET "runControl" = NULL, metadata = NULL')
         }
     })
+    it('rolls up descendants but excludes sibling, detached, foreign-tenant and foreign-organization receipts', async () => {
+        const receipts = [12, 13, 14, 16, 20, 10, 999].map((id) => ({
+            id: String(id),
+            executionId: uuid(id),
+            startedAt: at(id === 12 ? 21 : id === 13 ? 37 : id === 14 ? 40 : 44),
+            settledAt: id === 13 ? undefined : at(id === 12 ? 22 : id === 14 ? 40 : 44),
+            settled: id !== 13
+        }))
+        try {
+            for (const [executionId, rootId, ownTenant, ownOrg, ancestors] of [
+                [12, 12, tenant, organization, [12]],
+                [13, 12, tenant, organization, [12, 13]],
+                [14, 12, tenant, organization, [12, 14]],
+                [16, 12, tenant, uuid(99), [12, 16]],
+                [20, 20, tenant, organization, [12, 20]],
+                [10, 12, uuid(99), organization, [12, 10]]
+            ] as const) {
+                await runner.query('INSERT INTO observation_control_fixture VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [
+                    uuid(800 + executionId),
+                    ownTenant,
+                    ownOrg,
+                    uuid(executionId),
+                    uuid(rootId),
+                    at(20),
+                    JSON.stringify(ancestors.map(uuid)),
+                    JSON.stringify(executionId === 12 ? receipts : [])
+                ])
+            }
+            // A root-only read must still include admitted child work, without exposing unrelated receipt contents.
+            const root = (await api.query({ ...input, search: 'Task 12' })).items[0]
+            expect(root.activity).toMatchObject({
+                lastToolStartedAt: at(40),
+                lastToolCompletedAt: at(40),
+                openToolCalls: 1
+            })
+            const child = (await api.get({ executionId: uuid(13) })).item
+            expect(child.activity).toMatchObject({
+                lastToolStartedAt: at(37),
+                lastToolCompletedAt: null,
+                openToolCalls: 1
+            })
+            const sibling = (await api.get({ executionId: uuid(14) })).item
+            expect(sibling.activity).toMatchObject({
+                lastToolStartedAt: at(40),
+                lastToolCompletedAt: at(40),
+                openToolCalls: 0
+            })
+        } finally {
+            await runner.query('DELETE FROM observation_control_fixture')
+        }
+    })
+    it('expands a shared receipt array once for 2,000 executions and 10,000 receipts', async () => {
+        const fixtureId = (expression: string) =>
+            `('00000000-0000-4000-8000-' || lpad((${expression})::text, 12, '0'))::uuid`
+        try {
+            await runner.query(
+                `INSERT INTO observation_execution_fixture (id, "tenantId", "organizationId", "xpertId", status, "createdAt")
+                SELECT ${fixtureId('n')}, $1, $2, $3, 'running', $4 FROM generate_series(5000,6999) n`,
+                [tenant, organization, assistant, at(0)]
+            )
+            await runner.query(
+                `INSERT INTO observation_control_fixture
+                SELECT ${fixtureId('n + 10000')}, $1, $2, ${fixtureId('n')}, $3::uuid, $4,
+                    CASE WHEN n = 5000 THEN jsonb_build_array($3::uuid::text)
+                        ELSE jsonb_build_array($3::uuid::text, ${fixtureId('n')}::text) END, '[]'::jsonb
+                FROM generate_series(5000,6999) n`,
+                [tenant, organization, uuid(5000), at(0)]
+            )
+            await runner.query(
+                `UPDATE observation_control_fixture SET work = (
+                SELECT jsonb_agg(jsonb_build_object('id', n::text, 'executionId', ${fixtureId('5000 + (n - 1) / 5')},
+                    'startedAt', $1::text, 'settledAt', $2::text, 'settled', true)) FROM generate_series(1,10000) n
+                ) WHERE "executionId" = $3`,
+                [at(21), at(22), uuid(5000)]
+            )
+            await runner.query('ANALYZE observation_control_fixture')
+            await runner.query('ANALYZE observation_execution_fixture')
+            const selected = selectObservations(
+                observationBase(runner.manager.getRepository(XpertAgentExecution), {
+                    tenantId: tenant,
+                    organizationId: organization,
+                    userId: user,
+                    restricted: false
+                })
+            )
+                .andWhere('e.id >= :first AND e.id <= :last', { first: uuid(5000), last: uuid(6999) })
+                .orderBy('e.id', 'ASC')
+            const query = selectObservationActivity(selected.clone().limit(2000))
+            const rows = await query.getRawMany<{
+                id: string
+                activity: { receipts: { lastToolCompletedAt: string; openToolCalls: number } }
+            }>()
+            expect(rows).toHaveLength(2000)
+            expect(rows.every((row, index) => row.id === uuid(5000 + index))).toBe(true)
+            expect(rows.every((row) => row.activity.receipts.lastToolCompletedAt === at(22))).toBe(true)
+            expect(rows.every((row) => row.activity.receipts.openToolCalls === 0)).toBe(true)
+            const page = await selectObservationActivity(selected.clone().offset(1990).limit(10)).getRawMany<{
+                id: string
+            }>()
+            expect(page.map((row) => row.id)).toEqual(rows.slice(1990).map((row) => row.id))
+            const [sql, parameters] = query.getQueryAndParameters()
+            type Plan = { 'Function Name'?: string; 'Actual Loops'?: number; 'Actual Rows'?: number; Plans?: Plan[] }
+            const plans: Array<{ 'QUERY PLAN': Array<{ Plan: Plan; 'Execution Time': number }> }> = await runner.query(
+                `EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`,
+                parameters
+            )
+            const expanded: Plan[] = [],
+                recordScans: Plan[] = []
+            const visit = (plan: Plan) => {
+                if (plan['Function Name'] === 'jsonb_array_elements') expanded.push(plan)
+                if (plan['CTE Name'] === 'observation_records') recordScans.push(plan)
+                plan.Plans?.forEach(visit)
+            }
+            visit(plans[0]['QUERY PLAN'][0].Plan)
+            expect(recordScans.length).toBeGreaterThan(0)
+            expect(recordScans.every((scan) => scan['Actual Loops'] === 1)).toBe(true)
+            expect(expanded).toHaveLength(1)
+            expect(expanded[0]).toMatchObject({ 'Actual Loops': 1, 'Actual Rows': 10000 })
+            console.info(
+                'Shared receipt query (2,000 executions / 10,000 receipts):',
+                plans[0]['QUERY PLAN'][0]['Execution Time'],
+                'ms; receipt expansions:',
+                expanded[0]['Actual Loops']
+            )
+        } finally {
+            await runner.query(
+                'DELETE FROM observation_control_fixture WHERE "executionId" >= $1 AND "executionId" <= $2',
+                [uuid(5000), uuid(6999)]
+            )
+            await runner.query('DELETE FROM observation_execution_fixture WHERE id >= $1 AND id <= $2', [
+                uuid(5000),
+                uuid(6999)
+            ])
+        }
+    }, 15000)
     it('bounds anomaly rules and applies exact source/workspace filters', async () => {
         const result = await api.findAnomalies({ query: input, rule: 'failed', limit: 1 })
         expect(result.total).toBe(1)

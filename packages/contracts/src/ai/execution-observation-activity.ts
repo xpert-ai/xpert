@@ -73,15 +73,15 @@ export const emptyObservationDisplayCounts = () =>
     unknown: 0
   })
 
-/** Missing evidence never creates an interval extending to the observation clock. */
+/** Assess mutable evidence at the sampling time; consumers clip intervals separately. */
 export function assessExecutionActivity(
   record: Pick<ExecutionObservationRecord, 'status' | 'createdAt' | 'completedAt' | 'activity'>,
-  asOf: number
+  observedAt: number
 ): ExecutionObservationAssessment {
   const started = Date.parse(record.createdAt)
   const validTime = (value: string | null | undefined) => {
     const time = value ? Date.parse(value) : NaN
-    return Number.isFinite(time) && time >= started && time <= asOf ? time : null
+    return Number.isFinite(time) && time >= started && time <= observedAt ? time : null
   }
   const ended = validTime(record.completedAt)
   const last = validTime(record.activity?.lastActivityAt)
@@ -98,9 +98,9 @@ export function assessExecutionActivity(
   if (record.activity?.waitState) return result('waiting', last)
   const renewed = validTime(record.activity?.ownerLeaseRenewedAt)
   const expires = Date.parse(record.activity?.ownerLeaseExpiresAt ?? '')
-  if (renewed !== null && expires > asOf && expires > renewed) return result('running', asOf)
+  if (renewed !== null && expires > observedAt && expires > renewed) return result('running', observedAt)
   if (last === null) return result('unverified', null)
-  return asOf - last >= EXECUTION_OBSERVATION_INACTIVITY_MINUTES * 60000
+  return observedAt - last >= EXECUTION_OBSERVATION_INACTIVITY_MINUTES * 60000
     ? result('suspected_stale', last)
-    : result('running', asOf)
+    : result('running', observedAt)
 }

@@ -11,7 +11,7 @@ import { ChatConversationThread } from '../../chat-conversation/conversation-thr
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
-import { joinObservationActivity, selectObservationActivity, observationActivity } from './observation-activity'
+import { joinObservationActivity, observationActivity } from './observation-activity'
 
 export type ObservationScope = Readonly<{
     tenantId: string
@@ -126,35 +126,33 @@ export function filterObservations(
 }
 
 export function selectObservations(qb: SelectQueryBuilder<XpertAgentExecution>) {
-    return selectObservationActivity(
-        qb
-            .select('e.id', 'id')
-            .addSelect('e.xpertId', 'assistantId')
-            .addSelect(ASSISTANT_DISPLAY_NAME, 'assistantName')
-            .addSelect('assistant.workspaceId', 'workspaceId')
-            .addSelect('workspace.name', 'workspaceName')
-            .addSelect('conversation.id', 'conversationId')
-            .addSelect('e.threadId', 'threadId')
-            .addSelect('e.parentId', 'parentId')
-            .addSelect('thread.parentThreadId', 'parentThreadId')
-            .addSelect('thread.forkedFromMessageId', 'forkedFromMessageId')
-            .addSelect('e.title', 'title')
-            .addSelect(`COALESCE(e.metadata->>'triggerSource', conversation."from")`, 'source')
-            .addSelect('e.createdById', 'recordedById')
-            .addSelect('e.status', 'status')
-            .addSelect('e.createdAt', 'createdAt')
-            .addSelect('e.completedAt', 'completedAt')
-            .addSelect('e.elapsedTime', 'elapsedTimeMs')
-            .addSelect(`e.metadata->>'invocationKind'`, 'invocationKind')
-            .addSelect("e.error IS NOT NULL AND e.error <> ''", 'hasError')
-    )
+    return qb
+        .select('e.id', 'id')
+        .addSelect('e.xpertId', 'assistantId')
+        .addSelect(ASSISTANT_DISPLAY_NAME, 'assistantName')
+        .addSelect('assistant.workspaceId', 'workspaceId')
+        .addSelect('workspace.name', 'workspaceName')
+        .addSelect('conversation.id', 'conversationId')
+        .addSelect('e.threadId', 'threadId')
+        .addSelect('e.parentId', 'parentId')
+        .addSelect('thread.parentThreadId', 'parentThreadId')
+        .addSelect('thread.forkedFromMessageId', 'forkedFromMessageId')
+        .addSelect('e.title', 'title')
+        .addSelect(`COALESCE(e.metadata->>'triggerSource', conversation."from")`, 'source')
+        .addSelect('e.createdById', 'recordedById')
+        .addSelect('e.status', 'status')
+        .addSelect('e.createdAt', 'createdAt')
+        .addSelect('e.completedAt', 'completedAt')
+        .addSelect('e.elapsedTime', 'elapsedTimeMs')
+        .addSelect(`e.metadata->>'invocationKind'`, 'invocationKind')
+        .addSelect("e.error IS NOT NULL AND e.error <> ''", 'hasError')
 }
 
-export function toObservationRow(row: object, asOf = Date.now()): ExecutionObservationRecord {
+export function toObservationRow(row: object, observedAt = Date.now()): ExecutionObservationRecord {
     const item = observationRowSchema.parse(row)
     return {
         ...item,
-        assessment: assessExecutionActivity(item, asOf),
+        assessment: assessExecutionActivity(item, observedAt),
         endKnown: item.completedAt !== null,
         timingBasis: 'record_lifecycle',
         phasesAvailable: false

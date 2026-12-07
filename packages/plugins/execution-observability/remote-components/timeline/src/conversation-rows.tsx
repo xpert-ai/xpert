@@ -9,7 +9,7 @@ import {
 } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { shortId, type TimelineViewport } from './timeline-layout'
-import { ExecutionTrack, SummaryTrack } from './timeline-track'
+import { ExecutionTrack, SummaryTrack, TimeGrid } from './timeline-track'
 import { LegacyTrack } from './legacy-track'
 import { useObservationPage } from './lazy-executions'
 import type { ReadQueue } from './read-queue'
@@ -77,7 +77,16 @@ export function ConversationRows({
             </span>
           </div>
         </div>
-        {!item.displayStatuses ? (
+        {!item.displayStatuses && item.executionId ? (
+          <div className="relative min-h-[52px]">
+            <TimeGrid view={view} />
+            <div className="sticky left-[288px] flex min-h-[52px] w-max items-center px-2">
+              <Button variant="ghost" size="sm" onClick={() => open(item.executionId!)}>
+                {t('viewRecords', { count: 1 })}
+              </Button>
+            </div>
+          </div>
+        ) : !item.displayStatuses ? (
           <LegacyTrack
             query={detailQuery}
             refreshScope={refreshScope}
@@ -184,7 +193,7 @@ function ThreadRows({
                 </span>
               </div>
             </div>
-            <ExecutionTrack records={records} view={view} open={open} />
+            <ExecutionTrack records={records} view={{ ...view, observedAt: Date.parse(data.observedAt) }} open={open} />
           </div>
         )
       })}

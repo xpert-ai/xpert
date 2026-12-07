@@ -68,6 +68,8 @@ describe('timeline time density and execution lanes', () => {
       ['child', 1],
       ['next', 0]
     ])
+    const fixed = makeViewport(from, to, from + 50, 1000, 0, 1304, 'UTC', from + 300)
+    expect(packExecutions([root], fixed)[0].interval).toEqual({ start: from, end: from + 50 })
     expect(executionKind(root)).toBe('rootExecution')
     expect(executionKind(child)).toBe('subAgent')
     expect(child.parentThreadId).toBeNull()

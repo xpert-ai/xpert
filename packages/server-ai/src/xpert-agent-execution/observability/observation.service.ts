@@ -114,7 +114,7 @@ export class ExecutionObservationService {
         }
     }
 
-    private async facts(qb: SelectQueryBuilder<XpertAgentExecution>, asOf: Date): Promise<ObservationFact[]> {
+    private async facts(qb: SelectQueryBuilder<XpertAgentExecution>, observedAt: string): Promise<ObservationFact[]> {
         const rows = await selectObservationActivity(
             qb
                 .clone()
@@ -125,29 +125,29 @@ export class ExecutionObservationService {
                 .addSelect('e.createdAt', 'createdAt')
                 .addSelect('e.completedAt', 'completedAt')
                 .addSelect('e.elapsedTime', 'elapsedTimeMs')
-        )
-            .limit(MAX_FACTS + 1)
-            .getRawMany<object>()
+                .limit(MAX_FACTS + 1)
+        ).getRawMany<object>()
         if (rows.length > MAX_FACTS) throw new BadRequestException(t('server-ai:ExecutionObservability.NarrowRange'))
         return rows.map((row) => {
             const fact = factSchema.parse(row)
-            return { ...fact, assessment: assessExecutionActivity(fact, asOf.getTime()) }
+            return { ...fact, assessment: assessExecutionActivity(fact, Date.parse(observedAt)) }
         })
     }
 
     private async query(scope: ObservationScope, input: Parameters<ExecutionObservabilityApi['query']>[0]) {
         const { query, qb, asOf, observedAt } = await this.prepare(scope, input)
         const [rows, total] = await Promise.all([
-            selectObservations(qb.clone())
-                .orderBy('e.createdAt', 'DESC')
-                .addOrderBy('e.id', 'DESC')
-                .offset((query.page - 1) * query.pageSize)
-                .limit(query.pageSize)
-                .getRawMany<object>(),
+            selectObservationActivity(
+                selectObservations(qb.clone())
+                    .orderBy('e.createdAt', 'DESC')
+                    .addOrderBy('e.id', 'DESC')
+                    .offset((query.page - 1) * query.pageSize)
+                    .limit(query.pageSize)
+            ).getRawMany<object>(),
             qb.getCount()
         ])
         return {
-            items: rows.map((row) => toObservationRow(row, asOf.getTime())),
+            items: rows.map((row) => toObservationRow(row, Date.parse(observedAt))),
             total,
             page: query.page,
             pageSize: query.pageSize,
@@ -177,9 +177,8 @@ export class ExecutionObservationService {
                 .addSelect('e.parentId', 'parentId')
                 .addSelect('thread.parentThreadId', 'parentThreadId')
                 .addSelect('thread.forkedFromMessageId', 'forkedFromMessageId')
-        )
-            .limit(MAX_FACTS + 1)
-            .getRawMany<object>()
+                .limit(MAX_FACTS + 1)
+        ).getRawMany<object>()
         if (rows.length > MAX_FACTS) throw new BadRequestException(t('server-ai:ExecutionObservability.NarrowRange'))
         const schema = factSchema.extend(
             observationRowSchema.pick({
@@ -194,7 +193,7 @@ export class ExecutionObservationService {
                 const value = schema.parse(row)
                 return {
                     ...value,
-                    assessment: assessExecutionActivity(value, asOf.getTime()),
+                    assessment: assessExecutionActivity(value, Date.parse(observedAt)),
                     threadId: value.threadId,
                     parentId: value.parentId,
                     parentThreadId: value.parentThreadId,
@@ -217,7 +216,7 @@ export class ExecutionObservationService {
         input: Parameters<ExecutionObservabilityApi['summary']>[0]
     ): Promise<ExecutionObservationSummary> {
         const { query, qb, asOf, observedAt } = await this.prepare(scope, input)
-        const facts = await this.facts(qb, asOf)
+        const facts = await this.facts(qb, observedAt)
         const summary = summarizeObservations(
             facts,
             Date.parse(query.from),
@@ -237,7 +236,7 @@ export class ExecutionObservationService {
         // No ledger or detailed execution query on initial load. Hidden conversation rows
         // use the same scoped, paginated query capability only when expanded.
         const [facts, groups] = await Promise.all([
-            this.facts(qb, asOf),
+            this.facts(qb, observedAt),
             qb
                 .clone()
                 .select('e.xpertId', 'id')
@@ -333,16 +332,17 @@ export class ExecutionObservationService {
         const observedAt = new Date()
         const base = observationBase(this.executions, scope)
         const selected = base.clone().andWhere('e.id = :executionId', { executionId })
-        const row = await selectObservations(selected.clone()).getRawOne<object>()
+        const row = await selectObservationActivity(selectObservations(selected.clone())).getRawOne<object>()
         if (!row) throw new NotFoundException(t('server-ai:ExecutionObservability.NotFound'))
         const children = base.clone().andWhere('e.parentId = :executionId', { executionId })
         const [rows, childTotal, usage] = await Promise.all([
-            selectObservations(children.clone())
-                .orderBy('e.createdAt', 'ASC')
-                .addOrderBy('e.id', 'ASC')
-                .offset((childPage - 1) * 20)
-                .limit(20)
-                .getRawMany<object>(),
+            selectObservationActivity(
+                selectObservations(children.clone())
+                    .orderBy('e.createdAt', 'ASC')
+                    .addOrderBy('e.id', 'ASC')
+                    .offset((childPage - 1) * 20)
+                    .limit(20)
+            ).getRawMany<object>(),
             children.getCount(),
             this.usage.summarize(scope, selected, observedAt)
         ])
@@ -392,17 +392,18 @@ export class ExecutionObservationService {
                 thresholdMs: parsed.thresholdMs
             })
         const [rows, total] = await Promise.all([
-            selectObservations(qb.clone())
-                .orderBy('e.createdAt', 'DESC')
-                .addOrderBy('e.id', 'DESC')
-                .limit(parsed.limit)
-                .getRawMany<object>(),
+            selectObservationActivity(
+                selectObservations(qb.clone())
+                    .orderBy('e.createdAt', 'DESC')
+                    .addOrderBy('e.id', 'DESC')
+                    .limit(parsed.limit)
+            ).getRawMany<object>(),
             qb.getCount()
         ])
         return {
             rule: parsed.rule,
             thresholdMs: parsed.thresholdMs,
-            items: rows.map((row) => toObservationRow(row, asOf.getTime())),
+            items: rows.map((row) => toObservationRow(row, Date.parse(observedAt))),
             total,
             asOf: asOf.toISOString(),
             observedAt

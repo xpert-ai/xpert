@@ -93,6 +93,10 @@ export function summarizeObservations(
     asOf: number,
     observedAt: string
 ): ExecutionObservationSummary {
+    records = records.map((record) => ({
+        ...record,
+        assessment: record.assessment ?? assessExecutionActivity(record, Date.parse(observedAt))
+    }))
     const statuses: ExecutionObservationSummary['statuses'] = {
         running: 0,
         success: 0,

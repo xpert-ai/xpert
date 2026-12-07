@@ -108,6 +108,21 @@ describe('execution activity observation', () => {
                 endAt: null
             })
     })
+    it('assesses newer evidence at sampling time while clipping a fixed historical window', () => {
+        const asOf = epoch + 10 * 60000
+        const observedAt = epoch + 30 * 60000
+        const resumed = { ...record, activity: activity(29) }
+        const completed = { ...record, id: 'done', status: 'success' as const, completedAt: at(20) }
+        const summary = summarizeObservations([resumed, completed], epoch, epoch + 60 * 60000, asOf, at(30))
+        expect(summary.displayStatuses).toMatchObject({ running: 1, success: 1, unverified: 0 })
+        expect(summary.unknownEnds).toBe(0)
+        expect(summary.overlap).toEqual([expect.objectContaining({ start: at(0), end: at(10), count: 2 })])
+        expect(assessExecutionActivity(completed, observedAt)).toMatchObject({ state: 'success', endAt: at(20) })
+        expect(assessExecutionActivity({ ...record, activity: activity(31) }, observedAt)).toMatchObject({
+            state: 'unverified',
+            endAt: null
+        })
+    })
     it('allowlists receipt facts and preserves unknown historical coverage', () => {
         expect(observationActivity(undefined).coverage).toBe('unavailable')
         expect(

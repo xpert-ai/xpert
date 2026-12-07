@@ -59,7 +59,8 @@ export function ExecutionTimeline({
     timeScale,
     data.query.timeZone,
     setTimeScale,
-    refreshScope
+    refreshScope,
+    Date.parse(data.summary.observedAt)
   )
   const tickLabel = (tick: number) =>
     view.step >= 86400000

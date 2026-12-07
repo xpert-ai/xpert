@@ -1,7 +1,12 @@
 /** @jest-environment jsdom */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { executionObservationQuerySchema, executionObservationRecordSchema } from '@xpert-ai/contracts'
+import {
+  executionObservationQuerySchema,
+  executionObservationRecordSchema,
+  executionObservationConversationSchema
+} from '@xpert-ai/contracts'
+import { ConversationRows } from '../remote-components/timeline/src/conversation-rows'
 import { LegacyTrack } from '../remote-components/timeline/src/legacy-track'
 import { request } from '../remote-components/timeline/src/bridge'
 import { createReadQueue } from '../remote-components/timeline/src/read-queue'
@@ -24,7 +29,17 @@ jest.mock(
   },
   { virtual: true }
 )
-jest.mock('lucide-react', () => ({ CircleHelp: () => null }), { virtual: true })
+jest.mock(
+  'lucide-react',
+  () => ({
+    CircleHelp: () => null,
+    ChevronDown: () => null,
+    ChevronRight: () => null,
+    GitBranch: () => null,
+    MessageSquare: () => null
+  }),
+  { virtual: true }
+)
 const from = '2026-12-01T00:00:00Z',
   to = '2026-12-08T00:00:00Z'
 const query = executionObservationQuerySchema.parse({
@@ -78,7 +93,7 @@ describe('legacy timeline with incomplete activity evidence', () => {
     await act(async () => root.unmount())
     container.remove()
   })
-  const render = async (knownCount: number, filter = query) => {
+  const render = async (knownCount: number, filter = query, viewport = view) => {
     await act(async () =>
       root.render(
         createElement(
@@ -88,7 +103,7 @@ describe('legacy timeline with incomplete activity evidence', () => {
             query: filter,
             refreshScope: 'same-window',
             queued: createReadQueue(1),
-            view,
+            view: viewport,
             total: 48,
             knownCount,
             inspect,
@@ -125,6 +140,16 @@ describe('legacy timeline with incomplete activity evidence', () => {
     await act(async () => records.click())
     expect(inspect).toHaveBeenCalledWith(query)
   })
+  it('uses the lazy response sampling time for completion after a fixed display cutoff', async () => {
+    const cutoff = Date.parse(from) + 60000
+    await render(1, query, makeViewport(Date.parse(from), Date.parse(to), cutoff, 1000, 0, 1304, 'UTC', cutoff))
+    const bar = container.querySelector<HTMLButtonElement>('button[aria-label*="Completed task"]')!
+    expect(bar).not.toBeNull()
+    expect(bar.style.width).not.toBe('')
+    expect(parseFloat(bar.style.width)).toBeCloseTo((60000 / (Date.parse(to) - Date.parse(from))) * 100)
+    await act(async () => bar.click())
+    expect(open).toHaveBeenCalledWith('done')
+  })
   it('keeps evidence-free groups accessible without inventing an interval or requesting terminal data', async () => {
     await render(0)
     expect(request).not.toHaveBeenCalled()
@@ -133,6 +158,50 @@ describe('legacy timeline with incomplete activity evidence', () => {
     expect(records.textContent).toContain('查看 48 条记录')
     await act(async () => records.click())
     expect(inspect).toHaveBeenCalledWith(query)
+  })
+  it('opens a legacy orphan by execution ID without broadening the query to all Assistant records', async () => {
+    const item = executionObservationConversationSchema.parse({
+      key: 'orphan',
+      conversationId: null,
+      threadId: null,
+      executionId: 'orphan',
+      total: 1,
+      threads: 0,
+      branches: 0,
+      childExecutions: 0,
+      failed: 1,
+      unknownEnds: 0,
+      overlap: [{ start: from, end: to, count: 1 }],
+      failures: []
+    })
+    await act(async () =>
+      root.render(
+        createElement(
+          I18nContext.Provider,
+          { value: i18n('zh-Hans') },
+          createElement(ConversationRows, {
+            item,
+            query: { ...query, conversationId: undefined },
+            refreshScope: 'same-window',
+            view,
+            expanded: true,
+            toggle: jest.fn(),
+            queued: createReadQueue(1),
+            open,
+            segment: inspect
+          })
+        )
+      )
+    )
+    expect(request).not.toHaveBeenCalled()
+    const records = Array.from(container.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('查看 1 条记录')
+    )!
+    expect(records).toBeDefined()
+    await act(async () => records.click())
+    expect(open).toHaveBeenCalledWith('orphan')
+    expect(inspect).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
   })
   it('honors an explicit running-only filter', async () => {
     await render(1, { ...query, statuses: ['running'] })
