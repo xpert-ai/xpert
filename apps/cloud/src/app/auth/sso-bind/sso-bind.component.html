@@ -19,6 +19,17 @@
   </div>
 } @else if (challenge) {
   <div class="flex w-full max-w-md flex-col gap-5 px-2 py-4">
+    <div class="text-center">
+      <h2 class="text-xl font-semibold text-text-primary">
+        {{ 'Auth.SSO_BIND.TITLE' | translate: { Default: 'Link your XpertAI account' } }}
+      </h2>
+      <p class="mt-2 text-sm leading-6 text-text-secondary">
+        {{
+          'Auth.SSO_BIND.DESCRIPTION'
+            | translate: { Default: 'Once linked, you can sign in with this third-party account.' }
+        }}
+      </p>
+    </div>
     <div class="flex flex-col items-center gap-3 px-5 py-3 text-center">
       @if (challenge.avatarUrl) {
         <img
@@ -42,7 +53,7 @@
     @if (mode === 'choice') {
       <div class="flex flex-col gap-3">
         <button z-button zFull type="button" class="h-10 text-sm font-medium" (click)="openExistingAccountForm()">
-          {{ 'Auth.SSO_BIND.LOGIN_EXISTING' | translate: { Default: 'Sign In to Existing Account' } }}
+          {{ 'Auth.SSO_BIND.LOGIN_EXISTING' | translate: { Default: 'Link Existing Account' } }}
         </button>
 
         <button
@@ -60,7 +71,7 @@
       <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
         <div>
           <label for="sso-bind-user-name" class="mb-2 block text-base font-medium text-text-primary">
-            {{ 'Auth.SSO_BIND.ACCOUNT' | translate: { Default: 'Xpert account' } }}
+            {{ 'Auth.SSO_BIND.ACCOUNT' | translate: { Default: 'Account' } }}
           </label>
           <input
             z-input
@@ -69,13 +80,13 @@
             name="username"
             autocomplete="username"
             formControlName="userName"
-            [placeholder]="'Auth.SSO_BIND.ACCOUNT_PLACEHOLDER' | translate: { Default: 'Xpert username / email' }"
+            [placeholder]="'Auth.SSO_BIND.ACCOUNT_PLACEHOLDER' | translate: { Default: 'Username or email' }"
             [attr.aria-invalid]="userName.invalid && userName.dirty"
             required
           />
           @if (userName.invalid && userName.dirty) {
             <p class="mb-0 mt-1.5 text-sm text-text-destructive">
-              {{ 'Auth.SSO_BIND.ACCOUNT_REQUIRED' | translate: { Default: 'Enter your Xpert username or email.' } }}
+              {{ 'Auth.SSO_BIND.ACCOUNT_REQUIRED' | translate: { Default: 'Enter your username or email.' } }}
             </p>
           }
         </div>
@@ -91,13 +102,13 @@
             name="password"
             autocomplete="current-password"
             formControlName="password"
-            [placeholder]="'Auth.SSO_BIND.PASSWORD_PLACEHOLDER' | translate: { Default: 'Xpert account password' }"
+            [placeholder]="'Auth.SSO_BIND.PASSWORD_PLACEHOLDER' | translate: { Default: 'Enter your password' }"
             [attr.aria-invalid]="password.invalid && password.dirty"
             required
           />
           @if (password.invalid && password.dirty) {
             <p class="mb-0 mt-1.5 text-sm text-text-destructive">
-              {{ 'Auth.SSO_BIND.PASSWORD_REQUIRED' | translate: { Default: 'Enter your Xpert account password.' } }}
+              {{ 'Auth.SSO_BIND.PASSWORD_REQUIRED' | translate: { Default: 'Enter your password.' } }}
             </p>
           }
         </div>
