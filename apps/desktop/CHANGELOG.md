@@ -1,5 +1,12 @@
 # @xpert-ai/desktop
 
+## 0.5.9
+
+### Patch Changes
+
+- f28f4ca: Complete the plugin capability labels for applications, project applications and project types so Desktop builds against the shared contract and displays localized category names.
+- 8568772: Prevent the macOS Activity Island and Agent Dock from reopening during update installation. Restore the windows if installation fails so the update can be retried.
+
 ## 0.5.8
 
 ### Patch Changes
