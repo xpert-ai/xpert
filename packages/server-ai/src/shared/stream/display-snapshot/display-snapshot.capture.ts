@@ -8,7 +8,8 @@ import {
     TChatAgentRunSummary,
     TChatMessageStep,
     TMessageContentComplex,
-    TRunDisplayMessage
+    TRunDisplayMessage,
+    TRunDisplaySnapshot
 } from '@xpert-ai/contracts'
 import z from 'zod'
 import { executionDuration } from '../execution-duration'
@@ -72,7 +73,7 @@ const stepSchema = z.object({
     data: z.custom<TChatMessageStep>((value) => value !== null && typeof value === 'object')
 })
 
-export interface FrozenDisplay {
+export interface FrozenDisplay extends Pick<TRunDisplaySnapshot, 'lastEventAt'> {
     activeMessageId: string
     messages: TRunDisplayMessage[]
 }
@@ -82,11 +83,13 @@ export class DisplaySnapshotCapture {
     private readonly agents = new Map<string, Map<string, TChatAgentRunSummary>>()
     private readonly appendContext = createMessageAppendContextTracker()
     private activeMessageId: string | null = null
+    private lastEventAt: string | undefined
     private lastCapture = 0
     private dirty = false
     private frozen: FrozenDisplay | null = null
 
     capture(event: unknown): FrozenDisplay | null {
+        let receivedActivity = false
         const lifecycle = lifecycleSchema.safeParse(event)
         if (lifecycle.success) {
             const { data, event: name } = lifecycle.data
@@ -99,19 +102,21 @@ export class DisplaySnapshotCapture {
                     content: cloneContent(data.content ?? '')
                 })
                 this.dirty = true
+                receivedActivity = true
             } else if (name === 'on_message_end') {
                 const message = this.messages.get(data.id)
                 if (message) {
                     message.status = data.status ?? message.status
                     message.error = data.error
                     this.dirty = true
+                    receivedActivity = true
                 }
             }
         }
         const message = this.activeMessageId ? this.messages.get(this.activeMessageId) : null
         if (!message) return null
         const delta = deltaSchema.safeParse(event)
-        if (delta.success) {
+        if (delta.success && (typeof delta.data.data !== 'string' || delta.data.data.length > 0)) {
             const incoming = cloneContent(delta.data.data)
             const { messageContext } = this.appendContext.resolve({
                 incoming,
@@ -119,11 +124,13 @@ export class DisplaySnapshotCapture {
             })
             appendMessageContent(message, incoming, messageContext)
             this.dirty = true
+            receivedActivity = true
         }
         const step = stepSchema.safeParse(event)
         if (step.success) {
             appendMessageSteps(message, [cloneContent(step.data.data)])
             this.dirty = true
+            receivedActivity = true
         }
         const agent = agentEventSchema.safeParse(event)
         if (agent.success) {
@@ -132,7 +139,9 @@ export class DisplaySnapshotCapture {
             const value = agent.data.data
             runs.set(value.id, { ...runs.get(value.id), ...value })
             this.dirty = true
+            receivedActivity = true
         }
+        if (receivedActivity) this.lastEventAt = new Date(Date.now()).toISOString()
         const complete = typeof event === 'object' && event !== null && 'type' in event && event.type === 'complete'
         // Heartbeats and unrelated events do not change the display. Retrying a
         // quiet save reuses the same frozen value, including an oversized null.
@@ -144,6 +153,7 @@ export class DisplaySnapshotCapture {
         this.lastCapture = Date.now()
         const result: FrozenDisplay = {
             activeMessageId: message.id,
+            lastEventAt: this.lastEventAt,
             messages: [...this.messages.values()].map((item) => ({
                 id: item.id,
                 role: 'ai',

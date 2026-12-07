@@ -182,3 +182,5 @@ export * from './project-task-view.model'
 export { isLegacySkillUsageComponent } from './skill-usage-compatibility'
 
 export * from './skill-pipeline.model'
+
+export * from './execution-observation-activity'

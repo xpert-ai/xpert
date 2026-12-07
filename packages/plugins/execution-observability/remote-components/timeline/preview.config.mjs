@@ -6,25 +6,31 @@ const root = dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = resolve(root, '../../../../..')
 const require = createRequire(resolve(workspaceRoot, 'package.json'))
 const { buildSync } = require('esbuild')
-const { executionObservationQuerySchema, executionObservationOverviewSchema } = require(
+const { executionObservationQuerySchema, executionObservationOverviewSchema, assessExecutionActivity } = require(
   resolve(workspaceRoot, 'packages/contracts/dist/index.cjs.js')
 )
 const compiled = buildSync({
   entryPoints: [
     resolve(workspaceRoot, 'packages/server-ai/src/xpert-agent-execution/observability/observation-metrics.ts')
   ],
+  alias: {
+    '@xpert-ai/contracts': resolve(workspaceRoot, 'packages/contracts/src/ai/execution-observation-activity.ts')
+  },
   bundle: true,
   write: false,
   format: 'esm',
   platform: 'node'
 })
-const { summarizeObservations, observationOverlap, emptyObservationUsage } = await import(
+const { summarizeObservations, observationOverlap, emptyObservationUsage, observationDisplayCounts } = await import(
   `data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`
 )
 const compiledGroups = buildSync({
   entryPoints: [
     resolve(workspaceRoot, 'packages/server-ai/src/xpert-agent-execution/observability/observation-conversations.ts')
   ],
+  alias: {
+    '@xpert-ai/contracts': resolve(workspaceRoot, 'packages/contracts/src/ai/execution-observation-activity.ts')
+  },
   bundle: true,
   write: false,
   format: 'esm',
@@ -34,7 +40,7 @@ const { summarizeConversations } = await import(
   `data:text/javascript;base64,${Buffer.from(compiledGroups.outputFiles[0].text).toString('base64')}`
 )
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-const base = Date.parse('2026-10-26T10:00:00+08:00'),
+const base = Date.now() - 45 * 60000,
   at = (minute) => new Date(base + minute * 60000).toISOString()
 const assistants = ['代码审查助手', '数据巡检助手', '客户支持助手'].map((name, index) => ({
   id: uuid(10 + index),
@@ -49,11 +55,13 @@ const rows = [
   [3, 0, 101, 'PR #251', 38, null, 'running'],
   [4, 0, 102, 'PR #252', 36, null, 'running'],
   [5, 0, 103, 'PR #253 · 已中断，结束时间未知', 30, null, 'interrupted'],
-  [6, 1, 201, '数据质量扫描', 35, null, 'running'],
+  [6, 1, 201, '数据质量扫描 · 近期无活动示意', 0, null, 'running'],
   [7, 1, 202, 'API 请求 · 待处理', 41, null, 'pending'],
   [8, 2, 301, '工单分析', 39, null, 'running'],
   [9, 2, 302, '客户资料查询', 20, 32, 'success'],
-  [10, 2, 302, 'CRM 查询超时', 40, 44, 'timeout']
+  [10, 2, 302, 'CRM 查询超时', 40, 44, 'timeout'],
+  [13, 1, 203, '长时间无活动记录（合成）', -8640, null, 'running'],
+  [14, 1, 204, '无活动证据记录（合成）', -5760, null, 'running']
 ].map(([id, assistant, conversation, title, start, end, status]) => ({
   id: uuid(id + 1000),
   assistantId: assistants[assistant].id,
@@ -76,7 +84,27 @@ const rows = [
   endKnown: end !== null,
   hasError: status === 'error' || status === 'timeout',
   timingBasis: 'record_lifecycle',
-  phasesAvailable: false
+  phasesAvailable: false,
+  activity: {
+    lastToolStartedAt: null,
+    lastToolCompletedAt: null,
+    lastActivityAt: null,
+    lastEventAt: null,
+    coverage: 'unavailable',
+    waitState: null
+  },
+  ...([3, 6, 8, 13].includes(id)
+    ? {
+        activity: {
+          lastEventAt: null,
+          lastToolStartedAt: at(id === 3 ? 41 : id === 6 ? 10 : id === 8 ? 40 : -8639),
+          lastToolCompletedAt: at(id === 3 ? 42 : id === 6 ? 12 : id === 8 ? 41 : -8638),
+          lastActivityAt: at(id === 3 ? 42 : id === 6 ? 12 : id === 8 ? 41 : -8638),
+          coverage: 'partial',
+          waitState: id === 8 ? 'input_wait' : null
+        }
+      }
+    : {})
 }))
 // One real shape of parent/sub-agent overlap, and a separately persisted thread fork.
 rows.push({
@@ -117,7 +145,8 @@ const initial = executionObservationQuerySchema.parse({
   asOf: at(45),
   timeZone: 'Asia/Shanghai',
   countingUnit: 'assistant_invocation',
-  pageSize: 10
+  page: Number(process.env.PREVIEW_PAGE ?? 1),
+  pageSize: Number(process.env.PREVIEW_PAGE_SIZE ?? 10)
 })
 // The real host sends semantic tokens with its mode. Supply both in the fixture too.
 const dark = process.env.PREVIEW_THEME === 'dark'
@@ -150,21 +179,26 @@ const theme = {
     : {}
 }
 function matching(query) {
-  return rows.filter(
-    (row) =>
-      (!row.parentId || query.countingUnit === 'assistant_invocation') &&
-      (!query.conversationId || row.conversationId === query.conversationId) &&
-      (!query.threadId || row.threadId === query.threadId) &&
-      (!query.assistantId || row.assistantId === query.assistantId) &&
-      (!query.workspaceId || row.workspaceId === query.workspaceId) &&
-      (!query.statuses?.length || query.statuses.includes(row.status)) &&
-      (!query.source || query.source === row.source) &&
-      (!query.search || `${row.title} ${row.assistantName}`.includes(query.search)) &&
-      Date.parse(row.createdAt) < Date.parse(query.to) &&
-      (row.completedAt
-        ? Date.parse(row.completedAt) > Date.parse(query.from)
-        : row.status === 'running' || Date.parse(row.createdAt) >= Date.parse(query.from))
-  )
+  return rows
+    .map((row) => ({
+      ...row,
+      assessment: assessExecutionActivity(row, Date.parse(at(45)))
+    }))
+    .filter(
+      (row) =>
+        (!row.parentId || query.countingUnit === 'assistant_invocation') &&
+        (!query.conversationId || row.conversationId === query.conversationId) &&
+        (!query.threadId || row.threadId === query.threadId) &&
+        (!query.assistantId || row.assistantId === query.assistantId) &&
+        (!query.workspaceId || row.workspaceId === query.workspaceId) &&
+        (!query.statuses?.length || query.statuses.includes(row.status)) &&
+        (!query.source || query.source === row.source) &&
+        (!query.search || `${row.title} ${row.assistantName}`.includes(query.search)) &&
+        Date.parse(row.createdAt) < Date.parse(query.to) &&
+        (row.completedAt
+          ? Date.parse(row.completedAt) > Date.parse(query.from)
+          : row.status === 'running' || Date.parse(row.createdAt) >= Date.parse(query.from))
+    )
 }
 function overview(query) {
   const items = matching(query),
@@ -186,6 +220,7 @@ function overview(query) {
           .map(({ id, completedAt }) => ({ id, completedAt })),
         failureMarkersTruncated: false,
         total: own.length,
+        displayStatuses: observationDisplayCounts(own),
         failed: own.filter((row) => row.status === 'error' || row.status === 'timeout').length,
         running: own.filter((row) => row.status === 'running').length,
         pending: own.filter((row) => row.status === 'pending').length,
@@ -198,7 +233,7 @@ function overview(query) {
     pageSize: query.pageSize
   })
 }
-export default {
+const config = {
   title: '执行总览 · 合成数据预览',
   workspaceRoot,
   instanceId: 'execution-observation-preview',
@@ -207,7 +242,8 @@ export default {
     manifest: { key: 'execution-observation-preview/timeline' },
     locale: process.env.PREVIEW_LOCALE ?? 'zh-Hans',
     payload: { synthetic: true },
-    initialQuery: { parameters: { ...initial, following: false } },
+    // Reproduce ChatKit defaults alongside the saved navigation parameters.
+    initialQuery: { page: 1, pageSize: 20, parameters: { ...initial, following: false } },
     theme,
     debug: { enabled: false, production: true }
   },
@@ -221,14 +257,18 @@ export default {
     })
     if (message.type === 'requestData') {
       const q = message.query ?? {},
-        { operation, viewMode, expanded, expandedConversations, timeScale, following, ...filters } = q.parameters ?? {}
+        { operation, viewMode, expanded, expandedConversations, timeScale, following, rangePreset, ...filters } =
+          q.parameters ?? {}
       if (q.selectionId) {
         const item = rows.find((row) => row.id === q.selectionId)
         if (!item) throw Error('Execution unavailable')
         return {
           data: {
             item: {
-              item,
+              item: {
+                ...item,
+                assessment: assessExecutionActivity(item, Date.parse(at(45)))
+              },
               children: [],
               childTotal: 0,
               childPage: 1,
@@ -339,3 +379,5 @@ export default {
     throw Error('Unsupported preview request')
   }
 }
+
+export default config

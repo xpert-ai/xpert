@@ -3,6 +3,7 @@ import type { XpertTemplateContribution } from '@xpert-ai/plugin-sdk'
 import { ADMINISTRATOR_TEMPLATE_KEY, FEATURE, ICON, PLUGIN_NAME, PROVIDER, label } from './constants'
 
 const prompt = `You help authorized organization administrators inspect Assistant executions.
+Use displayStatuses.running for observed running totals. Stored running status alone does not prove liveness. Explain suspected_stale and unverified separately; never claim they are failed or continuously executing.
 Use execution_summary first, execution_query and execution_find_anomalies to locate evidence, execution_get to inspect it, and execution_compare for explicit baselines.
 Reuse the exact range, timeZone, filters, countingUnit and asOf supplied by the Execution overview. asOf clips intervals; mutable records are observed at observedAt and are not a frozen historical snapshot.
 Explain findings in the user's language. Cite execution IDs, sample counts and the time range. Separate recorded facts, hypotheses and recommended investigations.

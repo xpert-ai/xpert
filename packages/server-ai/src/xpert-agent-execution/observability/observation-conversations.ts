@@ -1,5 +1,5 @@
 import type { ExecutionObservationConversation } from '@xpert-ai/contracts'
-import { observationInterval, observationOverlap, type ObservationFact } from './observation-metrics'
+import { observationOverlap, observationDisplayCounts, type ObservationFact } from './observation-metrics'
 
 export type ConversationFact = ObservationFact & {
     threadId: string | null
@@ -36,6 +36,7 @@ export function summarizeConversations(
             threadId: own[0].conversationId ? null : own[0].threadId,
             executionId: !own[0].conversationId && !own[0].threadId ? own[0].id : null,
             total: own.length,
+            displayStatuses: observationDisplayCounts(own),
             threads: new Set(own.map((f) => f.threadId).filter(Boolean)).size,
             branches: new Set(
                 own
@@ -45,7 +46,7 @@ export function summarizeConversations(
             ).size,
             childExecutions: own.filter((f) => f.parentId).length,
             failed: own.filter((f) => f.status === 'error' || f.status === 'timeout').length,
-            unknownEnds: own.filter((f) => !observationInterval(f, from, to, asOf)).length,
+            unknownEnds: own.filter((f) => !f.assessment.endAt).length,
             overlap: observationOverlap(own, from, to, asOf),
             failures: own
                 .filter(

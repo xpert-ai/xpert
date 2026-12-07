@@ -15,6 +15,8 @@ export interface TRunDisplaySnapshot {
   revision: number
   cursor: string
   savedAt: string
+  /** Time of the last captured reply, tool or Agent event; absent in historical snapshots. */
+  lastEventAt?: string
   activeMessageId: string
   messages: TRunDisplayMessage[]
 }

@@ -16,7 +16,8 @@ export function useTimelineViewport(
   scale: number,
   timeZone: string,
   onScaleChange: (scale: number) => void,
-  refreshScope: string
+  refreshScope: string,
+  observedAt = asOf
 ) {
   const ref = useRef<HTMLDivElement>(null),
     previous = useRef<{ width: number; size: number; range: string } | null>(null)
@@ -93,5 +94,5 @@ export function useTimelineViewport(
         setLeft(element.scrollLeft)
       })
   }
-  return { ref, onScroll, viewport: makeViewport(from, to, asOf, width, left, size, timeZone) }
+  return { ref, onScroll, viewport: makeViewport(from, to, asOf, width, left, size, timeZone, observedAt) }
 }

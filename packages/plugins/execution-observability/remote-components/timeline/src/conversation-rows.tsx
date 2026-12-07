@@ -21,7 +21,8 @@ export function ConversationRows({
   expanded,
   toggle,
   queued,
-  open
+  open,
+  segment
 }: {
   item: ExecutionObservationConversation
   query: ExecutionObservationQuery
@@ -31,6 +32,7 @@ export function ConversationRows({
   toggle: () => void
   queued: ReadQueue
   open: (id: string) => void
+  segment: (query: ExecutionObservationQuery) => void
 }) {
   const { t } = useI18n()
   const name = item.conversationId
@@ -47,7 +49,7 @@ export function ConversationRows({
   return (
     <section aria-label={name}>
       <div className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border/70">
-        <div className="sticky left-0 z-20 flex h-[52px] items-center gap-1 border-r border-border bg-background py-1 pl-4 pr-2">
+        <div className="sticky left-0 z-20 flex min-h-[52px] items-center gap-1 border-r border-border bg-background py-1 pl-4 pr-2">
           <Button
             variant="ghost"
             size="icon"
@@ -59,22 +61,19 @@ export function ConversationRows({
             {expanded ? <ChevronDown /> : <ChevronRight />}
           </Button>
           <MessageSquare className="size-3 shrink-0 text-muted-foreground" />
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
             <p
               className="truncate text-xs font-medium"
-              title={item.conversationId ?? item.threadId ?? item.executionId ?? ''}
+              title={`${item.conversationId ?? item.threadId ?? item.executionId ?? ''} · ${t('conversationSummary', { threads: item.threads, count: item.total, children: item.childExecutions })}`}
             >
               {name}
             </p>
-            <p
-              className="truncate text-xs text-muted-foreground"
-              title={`${t('conversationSummary', { threads: item.threads, count: item.total, children: item.childExecutions })} · ${t('unknownEndCount', { count: item.unknownEnds })}`}
+            <span
+              className="shrink-0 text-xs tabular-nums text-muted-foreground"
+              aria-label={t('records', { count: item.total })}
             >
-              {t('threadCount', { count: item.threads })}
-              {item.branches > 0 && ` · ${t('branchCount', { count: item.branches })}`} ·{' '}
-              {t('records', { count: item.total })}
-              {item.childExecutions > 0 && ` · ${t('childCount', { count: item.childExecutions })}`}
-            </p>
+              {t('compactRecords', { count: item.total })}
+            </span>
           </div>
         </div>
         <div className="relative h-[52px]" data-testid="conversation-track">
@@ -82,10 +81,9 @@ export function ConversationRows({
             view={view}
             name={name}
             overlap={item.overlap}
-            failures={item.failures}
-            open={open}
-            select={() => {
-              if (!expanded) inspect()
+            select={(range) => {
+              if (item.executionId) open(item.executionId)
+              else segment({ ...detailQuery, from: range.start, to: range.end, page: 1 })
             }}
           />
         </div>
@@ -158,20 +156,22 @@ function ThreadRows({
           <div key={key} className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border/70">
             <div className="sticky left-0 z-20 flex items-center gap-2 border-r border-border bg-muted/40 py-1 pl-10 pr-2">
               <GitBranch className="size-3 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
+              <div className="flex min-w-0 flex-1 items-baseline gap-2">
                 <p
                   className="truncate text-xs font-medium"
-                  title={`${record.threadId ?? ''} · ${t('executionLanesNote')}`}
+                  title={`${record.threadId ?? ''}${branch && record.parentThreadId ? ` · ${t('branchedFrom')} ${record.parentThreadId}` : ''}`}
                 >
                   {t(branch ? 'branchThread' : 'thread')} {record.threadId ? shortId(record.threadId) : '—'}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {t('records', { count: records.length })}
-                  {branch && record.parentThreadId && ` · ${t('branchedFrom')} ${shortId(record.parentThreadId)}`}
-                </p>
+                <span
+                  className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                  aria-label={t('records', { count: records.length })}
+                >
+                  {t('compactRecords', { count: records.length })}
+                </span>
               </div>
             </div>
-            <ExecutionTrack records={records} view={view} open={open} />
+            <ExecutionTrack records={records} view={{ ...view, observedAt: Date.parse(data.observedAt) }} open={open} />
           </div>
         )
       })}
