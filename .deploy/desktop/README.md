@@ -40,6 +40,13 @@ Release tooling and workflow edits still run their existing tests. The standalon
 `Desktop validation` check retains all six native platforms on PRs targeting
 `develop` and `main`, independently of Changesets and installer decisions.
 
+Validation and packaging share download caches for the pnpm store and Electron,
+keyed by OS, architecture, Node/pnpm version, isolated lockfile and patches. Packaging
+tools have a separate cache so a validation job cannot save an incomplete tool cache.
+Cache hits never skip frozen dependency installation, installed-dependency checks,
+source tests or builds. No workspace `node_modules`, compiled outputs, installers or
+signing credentials are cached.
+
 - Routine PRs, develop pushes and non-versioning main pushes do not build installers,
   even when they add a Desktop Changeset. A version-only PR also skips installers.
 - PRs changing packaging inputs (builder configuration, dependencies, native helpers,

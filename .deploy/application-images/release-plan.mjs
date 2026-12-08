@@ -232,7 +232,10 @@ export function releasePlan({
   const validation = []
   for (const service of selectedServices) {
     const declaration = declarations.get(service.name)
-    if (!declaration && !affectsImage(service, changedFiles)) continue
+    const affected = affectsImage(service, changedFiles)
+    const validationOnly =
+      !declaration && !affected && affectsImage({ inputs: service.validationInputs ?? [] }, changedFiles)
+    if (!declaration && !affected && !validationOnly) continue
     const baseVersion = declaration?.baseVersion ?? read(after, service.manifest).version
     const image = {
       name: service.name,
@@ -243,7 +246,7 @@ export function releasePlan({
       target: service.image_name === 'xpert-nsjail-runner' ? '' : mainPush || !declaration ? 'production' : 'candidate',
       version: baseVersion
     }
-    if (!mainPush && !declaration) {
+    if (validationOnly || (!mainPush && !declaration)) {
       validation.push({ ...image, publish: false })
       continue
     }

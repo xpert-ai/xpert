@@ -20,8 +20,10 @@ function run(t, overrides = {}) {
       executable,
       `#!/bin/sh\nprintf '%s\\n' '${name}'" $*" >> "$TEST_COMMAND_LOG"\n` +
         (name === 'df'
-          ? `printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/test 99999999 1 %s 1%% /\\n' "$TEST_AVAILABLE_KIB"\n`
-          : '')
+          ? `available="$TEST_AVAILABLE_KIB"\n[ ! -f "$TEST_CLEANED" ] || available="$TEST_AFTER_AVAILABLE_KIB"\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/test 99999999 1 %s 1%% /\\n' "$available"\n`
+          : name === 'sudo'
+            ? `: > "$TEST_CLEANED"\n`
+            : '')
     )
     chmodSync(executable, 0o755)
   }
@@ -34,6 +36,8 @@ function run(t, overrides = {}) {
       RUNNER_ENVIRONMENT: 'github-hosted',
       RUNNER_OS: 'Linux',
       TEST_AVAILABLE_KIB: String(30 * 1024 * 1024),
+      TEST_AFTER_AVAILABLE_KIB: String(30 * 1024 * 1024),
+      TEST_CLEANED: join(root, 'cleaned'),
       TEST_COMMAND_LOG: log,
       ...overrides
     }
@@ -41,8 +45,17 @@ function run(t, overrides = {}) {
   return { ...result, commands: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) }
 }
 
-test('cleanup is limited to unused SDKs on a hosted runner', (t) => {
-  const result = run(t)
+test('sufficient capacity skips cleanup and Docker diagnostics, including the exact threshold', (t) => {
+  for (const capacity of [25, 30]) {
+    const result = run(t, { TEST_AVAILABLE_KIB: String(capacity * 1024 * 1024) })
+    assert.equal(result.status, 0, result.stderr)
+    assert.deepEqual(result.commands, ['df -Pk /var/lib/docker'])
+    assert.match(result.stdout, /skipping SDK cleanup/)
+  }
+})
+
+test('low capacity cleans only unused SDKs and rechecks the Docker filesystem', (t) => {
+  const result = run(t, { TEST_AVAILABLE_KIB: String(20 * 1024 * 1024) })
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(
     result.commands.filter((command) => command.startsWith('sudo ')),
@@ -51,7 +64,7 @@ test('cleanup is limited to unused SDKs on a hosted runner', (t) => {
       'sudo apt-get clean'
     ]
   )
-  assert.ok(result.commands.includes('df -Pk /var/lib/docker'))
+  assert.equal(result.commands.filter((command) => command === 'df -Pk /var/lib/docker').length, 2)
   assert.doesNotMatch(result.commands.join('\n'), /prune/)
 })
 
@@ -69,27 +82,36 @@ test('local, self-hosted and non-Linux environments fail before any cleanup', (t
   }
 })
 
-test('insufficient or unreadable Docker filesystem capacity stops the build early', (t) => {
+test('cleanup cannot authorize a build with insufficient or unreadable remaining capacity', (t) => {
   for (const available of [String(25 * 1024 * 1024 - 1), 'unknown']) {
-    const result = run(t, { TEST_AVAILABLE_KIB: available })
+    const result = run(t, { TEST_AVAILABLE_KIB: '1', TEST_AFTER_AVAILABLE_KIB: available })
     assert.notEqual(result.status, 0)
-    assert.match(result.stderr, /requires at least 25 GiB free/)
+    assert.match(result.stderr, /requires at least 25 GiB free|Cannot read available space/)
   }
-  assert.equal(run(t, { TEST_AVAILABLE_KIB: String(25 * 1024 * 1024) }).status, 0)
+  const unreadable = run(t, { TEST_AVAILABLE_KIB: 'unknown' })
+  assert.notEqual(unreadable.status, 0)
+  assert.deepEqual(unreadable.commands, ['df -Pk /var/lib/docker'])
 })
 
-test('workflow reserves space before building and retains isolation probes and diagnostics', () => {
-  const workflow = readFileSync(new URL('../workflows/nsjail-runner-validate.yml', import.meta.url), 'utf8')
+test('the single image build reserves space before building and retains all probes and diagnostics', () => {
+  const workflow = readFileSync(new URL('../workflows/build-application-images.yml', import.meta.url), 'utf8')
   const reserve = workflow.indexOf('run: bash .github/scripts/prepare-nsjail-disk.sh')
-  const build = workflow.indexOf('run: docker build --progress=plain')
-  const probe = workflow.indexOf('- name: Run Runner isolation probe')
+  const build = workflow.indexOf('uses: docker/build-push-action@v6')
+  const probe = workflow.indexOf('run: node "$HEALTH_CHECK" "$LOCAL_IMAGE"')
   assert.ok(reserve >= 0 && reserve < build && build < probe)
-  assert.match(workflow, /name: Reserve disk space[^\n]*\n\s+if: env.RUN_PRIVILEGED_PROBE == 'true'/)
+  assert.match(workflow, /name: Reserve disk space[^\n]*\n\s+if: matrix.image_name == 'xpert-nsjail-runner'/)
   assert.match(
     workflow,
-    /name: Report Runner build disk usage\n\s+if: always\(\) && env.RUN_PRIVILEGED_PROBE == 'true'/
+    /name: Report Runner build disk usage\n\s+if: always\(\) && matrix.image_name == 'xpert-nsjail-runner'/
   )
-  for (const file of ['poc_validate.py', 'verify_compute.py', 'verify_documents.py']) {
-    assert.ok(workflow.includes(`docker exec xpert-nsjail-runner-ci python3 /app/${file}`))
+  const probeScript = readFileSync(new URL('../../.deploy/nsjail-runner/check-image.cjs', import.meta.url), 'utf8')
+  for (const file of [
+    'poc_validate.py',
+    'test_workspace_identity.py',
+    'verify_app_data.py',
+    'verify_compute.py',
+    'verify_documents.py'
+  ]) {
+    assert.ok(probeScript.includes(`'exec', name, 'python3', '/app/${file}'`))
   }
 })
