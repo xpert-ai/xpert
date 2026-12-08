@@ -88,10 +88,9 @@ export class ProjectTaskDispatchService {
         if (input.reviewAsSubtask && purpose.type !== 'review') throw projectTaskRuntimeError('Invalid')
         if (purpose.type === 'implementation' && purpose.coordination) throw projectTaskRuntimeError('Owned')
         const inheritReviewer = purpose.type === 'implementation' && !purpose.reviewer
-        const nativeImplementation =
-            purpose.type === 'implementation' &&
-            ['codex-computer', 'qwen-computer', 'opencode'].includes(target.provider)
-        let checkProjectSkills = nativeImplementation && !inheritReviewer
+        // Skill prerequisites belong to the task purpose, regardless of its Runtime Provider.
+        const implementation = purpose.type === 'implementation'
+        let checkProjectSkills = implementation && !inheritReviewer
         let observedImplementationId: string | undefined
         if (inheritReviewer && purpose.type === 'implementation') {
             // Reuse the task's assignment, but reauthorize it before entering the Project transaction.
@@ -109,7 +108,7 @@ export class ProjectTaskDispatchService {
                 history.find(
                     (attempt) => attempt.dispatchRequestId === input.requestId && attempt.createdById === scope.userId
                 ) ?? history.find((attempt) => attempt.purpose?.type === 'implementation')
-            checkProjectSkills = nativeImplementation && !!previous && previous.dispatchRequestId !== input.requestId
+            checkProjectSkills = implementation && !!previous && previous.dispatchRequestId !== input.requestId
             observedImplementationId = previous?.id
             if (previous?.purpose?.type === 'implementation' && previous.purpose.reviewer)
                 purpose = { ...purpose, reviewer: previous.purpose.reviewer }
@@ -363,7 +362,7 @@ export class ProjectTaskDispatchService {
                 sameInvocationData(priorRun.request.target, target)
             const rework = decision?.outcome === 'rework' && decision.implementationExecutionId === previous?.id
             if (sameImplementation) {
-                const required = nativeImplementation
+                const required = implementation
                     ? reportedProjectSkills(priorRun.result?.text, rework ? decision.rationale : undefined)
                     : []
                 const missing = required.filter((name) => !enabledSkills.includes(name))

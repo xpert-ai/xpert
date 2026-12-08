@@ -28,7 +28,7 @@
     "start": "nx serve",
     "build": "nx build",
     "test": "nx test",
-    "build:plugins": "corepack pnpm exec nx run-many -t build -p cli-model-profiles,vlm-default,draft,github-integration --parallel=2 && corepack pnpm exec nx build execution-observability && corepack pnpm exec nx build coding-project && corepack pnpm exec nx build skill-engineering"
+    "build:plugins": "corepack pnpm exec nx run-many -t build -p cli-model-profiles,vlm-default,draft,github-integration --parallel=2 && corepack pnpm exec nx build execution-observability && corepack pnpm exec nx build skill-engineering"
   },
   "dependencies": {
     "@langchain/community": "0.3.53",

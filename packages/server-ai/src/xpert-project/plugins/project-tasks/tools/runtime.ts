@@ -239,13 +239,15 @@ export function createProjectRuntimeTools(
                         )
                     )
                 } catch (error) {
-                    // An unsupported mode is a correctable selection, not a revoked authorization.
+                    // Selection errors must describe the requested purpose, not infer a review from an empty catalog field.
                     if (error instanceof AgentInvocationError && error.code === 'Unsupported')
                         return {
                             error: 'Unsupported',
                             message: error.message,
                             recovery:
-                                'Read project_get_task and project_list_task_runtimes. Select an authorized binding whose reviewModes includes the requested mode; reuse the same task. Do not infer support from its name or create another task.'
+                                input.purpose?.type === 'review'
+                                    ? 'Read project_get_task and project_list_task_runtimes. Select an authorized binding whose reviewModes includes the requested mode; reuse the same task. Do not infer support from its name or create another task.'
+                                    : 'Read project_get_task and project_list_task_runtimes. The selected runtime does not support this background implementation dispatch; report the provider capability blocker and reuse the same task after it is resolved. Empty reviewModes does not block implementation by itself. Do not create a replacement task or automatically replay an uncertain execution.'
                         }
                     throw error
                 }

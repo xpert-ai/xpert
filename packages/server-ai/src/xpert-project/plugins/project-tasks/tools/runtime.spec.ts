@@ -15,6 +15,7 @@ import {
 } from '../../../runtime/project-task-dispatch.command'
 import {
     ConversationResourceCard,
+    type ProjectTaskDispatchInput,
     projectTaskDecisionToolInputSchema,
     projectTaskDispatchInputSchema
 } from '@xpert-ai/contracts'
@@ -264,18 +265,39 @@ describe('Recoverable runtime selection', () => {
         ).find((item) => item.name === 'project_dispatch_task')
         return {
             execute,
-            invoke: () =>
+            invoke: (purpose?: ProjectTaskDispatchInput['purpose']) =>
                 dispatch.invoke(
-                    { taskId: randomUUID(), bindingId: randomUUID(), expectedRevision: 1 },
+                    { taskId: randomUUID(), bindingId: randomUUID(), expectedRevision: 1, purpose },
                     { configurable: { thread_id: 'thread', tool_call_id: 'tool-call' } }
                 )
         }
     }
-    it('returns a correction for an unsupported reviewer without dispatching another task', async () => {
+    it.each([undefined, { type: 'implementation' as const }])(
+        'does not misdiagnose unsupported implementation as a missing review mode: %j',
+        async (purpose) => {
+            const f = fixture(new AgentInvocationError('Unsupported'))
+            await expect(f.invoke(purpose)).resolves.toMatchObject({
+                error: 'Unsupported',
+                recovery: expect.stringContaining('Empty reviewModes does not block implementation by itself')
+            })
+            expect(f.execute).toHaveBeenCalledTimes(1)
+        }
+    )
+    it('preserves review-mode guidance for an unsupported review without dispatching a replacement', async () => {
         const f = fixture(new AgentInvocationError('Unsupported'))
-        await expect(f.invoke()).resolves.toMatchObject({
+        const invocationId = randomUUID()
+        await expect(
+            f.invoke({
+                type: 'review',
+                implementationExecutionId: randomUUID(),
+                implementationInvocationId: invocationId,
+                specificationDigest: `sha256:${'a'.repeat(64)}`,
+                evidence: [{ type: 'invocation_result', invocationId, revision: 1 }],
+                mode: 'evidence_only'
+            })
+        ).resolves.toMatchObject({
             error: 'Unsupported',
-            recovery: expect.stringContaining('reviewModes')
+            recovery: expect.stringContaining('whose reviewModes includes the requested mode')
         })
         expect(f.execute).toHaveBeenCalledTimes(1)
     })
