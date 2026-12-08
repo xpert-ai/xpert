@@ -1,5 +1,6 @@
 // Invariants: pending application notes authorize candidates for relevant fixes.
-// Every main push publishes production aliases. Changesets govern numbered releases.
+// Main publishes production aliases only for affected or explicitly declared images.
+// Changesets govern numbered releases; untouched aliases retain their verified image.
 // Aggregated syncs must verify hidden note consumption at every source version commit.
 // Versions adopted from newly merged main histories are candidate baselines only.
 // Stable images require complete consumption on main with the exact version bump.
@@ -231,7 +232,7 @@ export function releasePlan({
   const validation = []
   for (const service of selectedServices) {
     const declaration = declarations.get(service.name)
-    if (!mainPush && !declaration && !affectsImage(service, changedFiles)) continue
+    if (!declaration && !affectsImage(service, changedFiles)) continue
     const baseVersion = declaration?.baseVersion ?? read(after, service.manifest).version
     const image = {
       name: service.name,

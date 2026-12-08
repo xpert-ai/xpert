@@ -126,7 +126,7 @@ test('upstream main baselines require explicit downstream candidate retention', 
   )
 })
 
-test('upstream CI validates the declared develop candidate and publishes all production images on main', (t) => {
+test('upstream CI validates the develop candidate and publishes only selected production images on main', (t) => {
   const f = fixture(t)
   f.note('api')
   const after = f.commit()
@@ -149,7 +149,7 @@ test('upstream CI validates the declared develop candidate and publishes all pro
     assert.equal(plan.publish, branch === 'main')
     assert.deepEqual(
       plan.validationMatrix.include.map((image) => image.image_name),
-      branch === 'main' ? ['xpert-api', 'xpert-webapp', 'xpert-nsjail-runner'] : ['xpert-api']
+      ['xpert-api']
     )
     assert.equal(plan.validationMatrix.include[0].target, branch === 'main' ? 'production' : 'candidate')
     assert.equal(plan.validationMatrix.include[0].publish, branch === 'main')
@@ -357,11 +357,8 @@ test('NsJail docs and unit tests do not require a release, and API/Web-only cons
     ref: 'refs/heads/main',
     applicationNames: [api.name, web.name]
   })
-  assert.equal(plan.publish, true)
-  assert.deepEqual(
-    plan.matrix.include.map((entry) => entry.name),
-    [api.name, web.name]
-  )
+  assert.equal(plan.publish, false)
+  assert.deepEqual(plan.matrix.include, [])
 })
 
 test('a pending-note repair publishes main aliases only after its PR merges', (t) => {
@@ -426,28 +423,15 @@ test('highest pending bump determines a newly requested candidate version', (t) 
   f.note('patch', [web.name])
   assert.equal(f.plan(before, f.commit()).matrix.include[0].baseVersion, '1.1.0')
 })
-test('a documentation-only main push publishes every production image without a Changeset', (t) => {
+test('a documentation-only main push skips production builds and preserves existing aliases', (t) => {
   const f = fixture(t)
   f.write('README.md', 'documentation only')
   const after = f.commit()
   const plan = f.plan(f.initial, after, 'push', 'refs/heads/main')
-  assert.equal(plan.publish, true)
-  assert.deepEqual(
-    plan.matrix.include.map((image) => [image.image_name, image.target]),
-    [
-      ['xpert-api', 'production'],
-      ['xpert-webapp', 'production'],
-      ['xpert-nsjail-runner', '']
-    ]
-  )
-  assert.deepEqual(
-    plan.validationMatrix.include,
-    plan.matrix.include.map((image) => ({ ...image, publish: true }))
-  )
-  for (const image of plan.matrix.include) {
-    assertUnversionedTags(image, 'main', after)
-    assert.deepEqual(image.changesets, [])
-  }
+  assert.equal(plan.publish, false)
+  assert.equal(plan.validate, false)
+  assert.deepEqual(plan.matrix.include, [])
+  assert.deepEqual(plan.validationMatrix.include, [])
 })
 test('only consumed notes and matching versions on main produce stable images', (t) => {
   const f = fixture(t)
@@ -696,10 +680,9 @@ test('matching application and shared releases pass the stable coverage check', 
     images.filter((image) => image.stable).map((image) => image.name),
     [api.name, web.name]
   )
-  assertUnversionedTags(
-    images.find((image) => image.name === jail.name),
-    'main',
-    after
+  assert.equal(
+    images.some((image) => image.name === jail.name),
+    false
   )
 })
 test('PR uses merge base and never grants publishing permissions', (t) => {

@@ -13,6 +13,7 @@ const nodeInputs = [
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
+  'patches/',
   '.npmrc',
   '.eslintrc.json',
   '.nxignore',
@@ -80,7 +81,8 @@ export const services = [
       'packages/plugin-sdk/src/browser.ts',
       'packages/plugin-sdk/src/connector.ts',
       'packages/plugin-sdk/src/lib/connector/strategy.interface.ts',
-      'packages/plugin-sdk/src/lib/connector/document-source.ts'
+      'packages/plugin-sdk/src/lib/connector/document-source.ts',
+      'packages/plugin-sdk/src/lib/connector/integration.interface.ts'
     ],
     shared: [...web.packages.filter((directory) => directory !== 'apps/cloud'), 'packages/plugin-sdk'].map(
       (directory) => `${directory}/package.json`

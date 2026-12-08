@@ -45,6 +45,9 @@ jobs:
   publish:
     needs: prepare
     runs-on: ubuntu-latest
+    concurrency:
+      group: application-image-publication-${{ matrix.image_name }}
+      queue: max
     environment: production
     timeout-minutes: 90
     permissions:
