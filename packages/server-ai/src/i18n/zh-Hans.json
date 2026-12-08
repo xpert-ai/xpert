@@ -142,6 +142,16 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "PluginOperationConflict": "插件操作发生冲突",
+        "PluginOperationCommandLimit": "插件操作命令超出长度限制",
+        "PluginOperationOwnerUnavailable": "插件操作的所属插件不可用",
+        "PluginOperationOwnershipMismatch": "插件操作归属不匹配",
+        "PluginOperationEnvironmentUnavailable": "插件操作原执行环境不可用",
+        "PluginOperationAttachmentOwnershipMismatch": "私有附件归属不匹配",
+        "PluginOperationProviderUnsupported": "执行提供方不支持插件操作",
+        "PluginOperationPrivateFilesUnavailable": "私有文件通道不可用",
+        "SandboxServiceConversationRequired": "必须提供会话标识",
+        "PluginOperationVolumeScopeRequired": "必须提供插件操作的存储范围",
         "NsJailPrivateAttachmentOwnershipMismatch": "私有附件归属不匹配",
         "NsJailPrivateFileResultInvalid": "私有文件响应校验失败",
         "NsjailProcessStartupUnsupported": "当前 Runner 不支持进程启动模式。请先升级 Runner，再启动此进程。",

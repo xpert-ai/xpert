@@ -22,7 +22,8 @@ export type TSandboxManagedServiceEnvEntry = {
 
 export interface ISandboxManagedService {
   id?: string
-  conversationId: string
+  /** Conversation owner; null for independently scoped managed operations. */
+  conversationId: string | null
   provider: string
   name: string
   command: string

@@ -13,14 +13,15 @@ import { ChatConversation } from '../chat-conversation/conversation.entity'
 @Index(['conversationId', 'name'], { unique: true })
 export class SandboxManagedServiceEntity extends TenantOrganizationBaseEntity implements ISandboxManagedService {
     @ManyToOne(() => ChatConversation, {
-        onDelete: 'CASCADE'
+        onDelete: 'CASCADE',
+        nullable: true
     })
     @JoinColumn({ name: 'conversationId' })
     conversation?: ChatConversation
 
     @RelationId((entity: SandboxManagedServiceEntity) => entity.conversation)
-    @Column()
-    conversationId: string
+    @Column({ type: 'uuid', nullable: true })
+    conversationId: string | null
 
     @Column({ type: 'varchar' })
     provider: string

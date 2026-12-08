@@ -4,6 +4,8 @@ import { SandboxToolsCapabilityProvider } from '../xpert-template/capabilities/b
 import { SandboxJobControlStore } from './sandbox-job/sandbox-job-control.store'
 import { SandboxJobControlService } from './sandbox-job/sandbox-job-control.service'
 import { TenantModule, TaskControlModule } from '@xpert-ai/server-core'
+import { PluginInstance } from '@xpert-ai/server-core'
+import { PluginSandboxOperationsService } from './plugin-operations/plugin-operations.service'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
@@ -54,6 +56,7 @@ const LOCAL_BROWSER_RUNTIME_PROVIDERS = isDevelopmentSandboxRuntimeEnvironment()
         CqrsModule,
         DiscoveryModule,
         TypeOrmModule.forFeature([
+            PluginInstance,
             SandboxManagedServiceEntity,
             SandboxJobEntity,
             ChatConversation,
@@ -67,6 +70,7 @@ const LOCAL_BROWSER_RUNTIME_PROVIDERS = isDevelopmentSandboxRuntimeEnvironment()
     ],
     controllers: [SandboxController],
     providers: [
+        PluginSandboxOperationsService,
         FileActivityStorage,
         SandboxService,
         SandboxToolsCapabilityProvider,

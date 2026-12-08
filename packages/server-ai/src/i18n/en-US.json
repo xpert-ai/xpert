@@ -142,6 +142,16 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "PluginOperationConflict": "Plugin operation conflict",
+        "PluginOperationCommandLimit": "Plugin operation command exceeds limit",
+        "PluginOperationOwnerUnavailable": "Plugin operation owner unavailable",
+        "PluginOperationOwnershipMismatch": "Plugin operation ownership mismatch",
+        "PluginOperationEnvironmentUnavailable": "Plugin operation environment unavailable",
+        "PluginOperationAttachmentOwnershipMismatch": "Private attachment ownership mismatch",
+        "PluginOperationProviderUnsupported": "Plugin operation provider unsupported",
+        "PluginOperationPrivateFilesUnavailable": "Private files unavailable",
+        "SandboxServiceConversationRequired": "Conversation is required",
+        "PluginOperationVolumeScopeRequired": "Plugin operation scope is required",
         "NsJailPrivateAttachmentOwnershipMismatch": "Private attachment ownership mismatch",
         "NsJailPrivateFileResultInvalid": "Invalid private file result",
         "NsjailProcessStartupUnsupported": "This Runner does not support observable process startup. Upgrade the Runner before starting this process.",
