@@ -485,6 +485,55 @@ export class AgentInvocationRuntime {
             return record.invocation
         const { handle } = record.invocation
         if (!handle) {
+            const lease = record.invocation.startPendingUntil
+            if (
+                operation !== 'respond' &&
+                strategy.inspectUnstarted &&
+                ['unknown', 'running', 'cancelling'].includes(record.invocation.status) &&
+                record.invocation.reportedOutcome === undefined &&
+                (lease === undefined || Date.parse(lease) <= Date.now())
+            ) {
+                const observation = await strategy.inspectUnstarted(
+                    {
+                        target: structuredClone(record.invocation.request.target),
+                        operationId: id,
+                        cancellationRequested: !!record.invocation.control
+                    },
+                    {
+                        invocationId: id,
+                        scope: structuredClone(access.scope),
+                        signal: AbortSignal.timeout(10_000),
+                        capabilities: { has: (key) => access.capabilities.has(key) }
+                    }
+                )
+                if (observation && observation.status !== 'unknown') {
+                    if (
+                        !['failed', 'cancelled'].includes(observation.status) ||
+                        !observation.handle ||
+                        observation.controlEvidence?.source !== 'provider' ||
+                        observation.controlEvidence.state !== 'settled'
+                    )
+                        throw invocationError('InvalidRequest')
+                    const checked = checkedControlObservation(
+                        record.invocation,
+                        {
+                            status: observation.status,
+                            handle: observation.handle,
+                            error: observation.error,
+                            controlEvidence: observation.controlEvidence
+                        },
+                        strategy,
+                        record.providerSource.kind === 'builtin'
+                    )
+                    if (!invocationCanRelease({ ...record.invocation, ...checked }))
+                        throw invocationError('InvalidRequest')
+                    if (record.invocation.completionEvidence === 2)
+                        record.invocation.reportedOutcome = observation.status === 'failed' ? 'failed' : 'cancelled'
+                    // An intervening launch/checkpoint invalidates this admission proof; never merge it into a newer revision.
+                    const saved = await this.save(record, checked, false, 'finish')
+                    return (saved ?? (await this.store.read(id, access.scope))).invocation
+                }
+            }
             if (
                 operation === 'inspect' &&
                 record.invocation.status === 'running' &&
