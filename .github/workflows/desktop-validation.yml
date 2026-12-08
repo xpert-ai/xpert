@@ -1,0 +1,113 @@
+name: Validate Bosi Desktop
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect Desktop changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      required: ${{ steps.changes.outputs.required }}
+    steps:
+      # Validate the proposed merge, including the target branch, rather than only the PR head.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install workflow test dependencies
+        run: npm ci --prefix .deploy/desktop/release-tools --ignore-scripts --no-audit --no-fund
+      - name: Verify Desktop workflow contracts
+        run: node --test .deploy/desktop/*.test.*
+      - name: Detect source impact without release metadata
+        id: changes
+        env:
+          DESKTOP_VALIDATION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          DESKTOP_VALIDATION_HEAD: ${{ github.sha }}
+        run: node .deploy/desktop/validation.mjs
+
+  validate:
+    name: Desktop tests (${{ matrix.id }})
+    needs: changes
+    if: needs.changes.outputs.required == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: linux-x64, runner: ubuntu-24.04 }
+          - { id: linux-arm64, runner: ubuntu-24.04-arm }
+          - { id: mac-arm64, runner: macos-26 }
+          - { id: mac-x64, runner: macos-15-intel }
+          - { id: win-x64, runner: windows-2025 }
+          - { id: win-arm64, runner: windows-11-arm }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.24.0
+          run_install: false
+      - name: Install Linux runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-0 libnss3 libasound2t64 libxss1 libgbm1 libx11-xcb1 libdrm2 libxtst6 libatk-bridge2.0-0 libnotify4 libsecret-1-0 xdg-utils
+      - name: Prepare isolated Desktop workspace
+        run: node .deploy/desktop/dependencies.cjs prepare .local/desktop-validation
+      - name: Install Desktop dependencies
+        working-directory: .local/desktop-validation
+        run: |
+          corepack pnpm install --frozen-lockfile --ignore-scripts
+          node .deploy/desktop/dependencies.cjs check-installed
+          node node_modules/electron/install.js
+      - name: Verify installed Desktop dependencies
+        working-directory: .local/desktop-validation
+        run: node --test .deploy/desktop/installed/*.test.mjs
+      - name: Typecheck, test and build renderer from source
+        working-directory: .local/desktop-validation
+        run: node .deploy/desktop/build.mjs
+
+  gate:
+    name: Desktop validation
+    if: ${{ always() }}
+    needs: [changes, validate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require the complete validation result
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          VALIDATION_REQUIRED: ${{ needs.changes.outputs.required }}
+          VALIDATION_RESULT: ${{ needs.validate.result }}
+        run: |
+          if [[ "$CHANGES_RESULT" != 'success' ]]; then
+            echo 'Desktop change detection did not succeed.' >&2
+            exit 1
+          fi
+          case "$VALIDATION_REQUIRED:$VALIDATION_RESULT" in
+            true:success) echo 'Desktop validation passed on every platform.' ;;
+            false:skipped) echo 'No Desktop inputs changed; workflow contracts passed.' ;;
+            *) echo 'Required Desktop validation did not succeed.' >&2; exit 1 ;;
+          esac
