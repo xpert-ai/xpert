@@ -12,6 +12,8 @@ import {
     AgentExecutionRunnerCapability,
     AgentExecutionRunnerFactoryCapability,
     AgentInvocationScope,
+    AgentSandboxProcess,
+    AgentSandboxProcessCapability,
     AgentTarget,
     AgentRunnerReceipt,
     AgentRuntimeRegistry,
@@ -70,12 +72,14 @@ function fixture() {
     }
     const capabilities = new DefaultRuntimeCapabilityRegistry().register(ProjectAccessRuntimeCapability, projects)
     const managed = { assertEnabled: jest.fn(), list: jest.fn(), resolve: jest.fn(), deployment: jest.fn() }
+    const sandboxProcesses = { forScope: jest.fn<AgentSandboxProcess, [Readonly<AgentInvocationScope>]>() }
     const factory = new AgentInvocationFactoryService(
         repository as unknown as Repository<AgentRuntimeBindingEntity>,
         query as unknown as QueryBus,
         runtime,
         capabilities,
-        managed as unknown as ManagedRuntimeService
+        managed as unknown as ManagedRuntimeService,
+        sandboxProcesses
     )
     const identity: RuntimeIdentityScope = {
         tenantId: 'tenant',
@@ -93,6 +97,7 @@ function fixture() {
         provider,
         factory,
         managed,
+        sandboxProcesses,
         projects,
         capabilities,
         identity,
@@ -175,6 +180,49 @@ describe('Runtime background target admission', () => {
 })
 
 describe('Agent invocation factory and controller boundaries', () => {
+    it('injects sandbox access only into the authorized call using its persisted execution identity', async () => {
+        const f = fixture()
+        const process: AgentSandboxProcess = {
+            prepare: jest.fn(),
+            start: jest.fn(),
+            inspect: jest.fn(),
+            stop: jest.fn(),
+            logs: jest.fn(),
+            readFile: jest.fn(),
+            writeFile: jest.fn()
+        }
+        f.binding.target.configuration.deploymentRevision = 'sandbox-revision'
+        f.sandboxProcesses.forScope.mockReturnValue(process)
+        jest.spyOn(f.runtime, 'resolveIdentityScope').mockImplementation(async (scope) => ({
+            ...scope,
+            parentExecutionId: 'original-attempt'
+        }))
+        jest.mocked(f.provider.start).mockImplementation(async (_request, context) => {
+            expect(context.capabilities.require(AgentSandboxProcessCapability)).toBe(process)
+            expect(f.sandboxProcesses.forScope).toHaveBeenLastCalledWith(context.scope)
+            expect(context.scope.parentExecutionId).toBe('original-attempt')
+            return { status: 'succeeded', result: { text: 'done' } }
+        })
+        await f.api.start({ target: await f.api.resolve(bindingId), callId: 'sandbox-call', input: { prompt: 'task' } })
+        expect(f.provider.start).toHaveBeenCalledTimes(1)
+        expect(f.capabilities.get(AgentSandboxProcessCapability)).toBeUndefined()
+        f.binding.enabled = false
+        f.sandboxProcesses.forScope.mockClear()
+        await expect(
+            f.api.start({ target: f.binding.target, callId: 'revoked', input: { prompt: 'task' } })
+        ).rejects.toThrow()
+        expect(f.sandboxProcesses.forScope).not.toHaveBeenCalled()
+    })
+    it('does not expose sandbox access to an unmanaged target', async () => {
+        const f = fixture()
+        jest.mocked(f.provider.start).mockImplementation(async (_request, context) => {
+            expect(context.capabilities.get(AgentSandboxProcessCapability)).toBeUndefined()
+            return { status: 'succeeded', result: { text: 'done' } }
+        })
+        await f.api.start({ target: await f.api.resolve(bindingId), callId: 'unmanaged', input: { prompt: 'task' } })
+        expect(f.provider.start).toHaveBeenCalledTimes(1)
+        expect(f.sandboxProcesses.forScope).not.toHaveBeenCalled()
+    })
     it('keeps observation and cancellation authorized after launch deployment drift without admitting new work', async () => {
         const f = fixture()
         jest.replaceProperty(f.provider, 'capabilities', { ...f.provider.capabilities, cancellation: true })
@@ -350,6 +398,7 @@ describe('Agent invocation factory and controller boundaries', () => {
             f.runtime,
             f.capabilities,
             f.managed as unknown as ManagedRuntimeService,
+            { forScope: jest.fn() },
             undefined,
             { execute } as unknown as CommandBus
         )
@@ -491,6 +540,7 @@ describe('Agent invocation factory and controller boundaries', () => {
             f.runtime,
             f.capabilities,
             f.managed as unknown as ManagedRuntimeService,
+            { forScope: jest.fn() },
             undefined,
             commands as unknown as CommandBus
         )
@@ -548,6 +598,7 @@ describe('Agent invocation factory and controller boundaries', () => {
             f.runtime,
             f.capabilities,
             f.managed as unknown as ManagedRuntimeService,
+            { forScope: jest.fn() },
             undefined,
             commands as unknown as CommandBus
         )

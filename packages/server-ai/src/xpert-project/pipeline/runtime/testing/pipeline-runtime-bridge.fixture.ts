@@ -55,6 +55,7 @@ export function pipelineRuntimeBridgeFixture(
         runtime,
         new DefaultRuntimeCapabilityRegistry().register(ProjectAccessRuntimeCapability, access),
         { assertEnabled: jest.fn() } as unknown as ManagedRuntimeService,
+        { forScope: jest.fn() },
         db.getRepository(AgentInvocationEntity),
         commands as unknown as CommandBus
     )
