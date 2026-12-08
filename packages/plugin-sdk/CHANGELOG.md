@@ -1,5 +1,25 @@
 # @xpert-ai/plugin-sdk
 
+## 3.42.0
+
+### Minor Changes
+
+- 67da3df: Add portable application notification channel declarations and installation-owned settings. Expose the string-keyed channel decision intake capability for authenticated transport adapters without requiring an Assistant event binding.
+
+  Keep host integration permission resolution independent of plugin-local adapters that reuse the public service token.
+
+- 67da3df: Add independently registered notification channel providers with host-bound recipient access and portable configuration forms. Use versioned channel settings and channel-neutral decision evidence; retain transport ownership in plugins. Deploy the host, clients and provider plugins together and apply the notification provider migration before enabling workers. The new action callback capability is `platform.notifications.channel-decisions.v2`.
+
+  Reuse BaseStrategyRegistry for notification discovery and lifecycle, preserving package-independent channel IDs. Keep NamedProviderRegistry's owner-qualified naming contract unchanged.
+
+### Patch Changes
+
+- Updated dependencies [67da3df]
+- Updated dependencies [782db84]
+- Updated dependencies [782db84]
+- Updated dependencies [67da3df]
+  - @xpert-ai/contracts@3.42.0
+
 ## 3.41.0
 
 ### Minor Changes

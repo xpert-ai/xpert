@@ -1,5 +1,13 @@
 # @xpert-ai/xpert-ui
 
+## 3.42.0
+
+### Patch Changes
+
+- 782db84: Expose scoped execution activity timestamps and a separate inactivity assessment without rewriting execution status. Record tool admission and captured reply-event times in existing receipts and display snapshot JSON. Assess 15 minutes without activity events as no recent activity; new replies/events update the display and preserve one continuous execution span. Share semantic state colors and keep unavailable timestamps explicit.
+- 782db84: Assess execution activity at sampling time independently of the timeline cutoff, preserving completed intervals and recovery after new activity. Batch scoped receipt and ancestry aggregation to avoid repeated scans, and open unlinked records by execution ID without broadening their query scope.
+- 67da3df: Release the API and Web application with extensible notification channels, application approval settings, localized configuration forms and channel decision delivery. Deploy compatible channel plugins and apply the notification configuration migrations before restoring external delivery.
+
 ## 3.41.0
 
 ### Patch Changes
