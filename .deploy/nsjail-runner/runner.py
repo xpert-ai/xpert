@@ -45,6 +45,7 @@ from network import EgressConfig, NetworkLease, NetworkManager
 from bounded_upload import upload_as_workspace_user
 from bounded_workspace import StorageBudget, StorageBudgetError, WorkspaceSnapshotUnstable, parse_budget, run_bounded
 from workspace_identity import WorkspaceIdentity
+from private_files import PrivateFiles, PrivateFilesError, clear_stale_mounts, handle_request as private_files_request, DIRECTORY as PRIVATE_DIRECTORY
 
 RUNNER_HOST = os.environ.get("XPERT_NSJAIL_RUNNER_HOST", "0.0.0.0")
 RUNNER_PORT = int(os.environ.get("XPERT_NSJAIL_RUNNER_PORT", "8090"))
@@ -122,7 +123,7 @@ def health_response() -> dict[str, Any]:
         "status": "ok",
         "protocolVersion": RUNNER_PROTOCOL_VERSION,
         "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True,
-                         "atomicWorkspaceFiles": True},
+                         "atomicWorkspaceFiles": True, "processPrivateFiles": True, "processStartup": True},
     }
 
 
@@ -132,7 +133,7 @@ class RunnerError(Exception):
         self.status = status
 
 
-def runner_error_payload(error: RunnerError | StorageBudgetError) -> dict[str, str]:
+def runner_error_payload(error: RunnerError | StorageBudgetError | PrivateFilesError) -> dict[str, str]:
     payload = {"error": str(error)}
     if isinstance(error, WorkspaceSnapshotUnstable):
         payload["code"] = "workspace_snapshot_unstable"
@@ -177,6 +178,7 @@ def initialize_state_root() -> None:
     else:
         marker.write_text(STATE_MARKER_CONTENT)
 
+    clear_stale_mounts(STATE_ROOT)
     for entry in STATE_ROOT.iterdir():
         if entry == marker:
             continue
@@ -527,6 +529,7 @@ def nsjail_args(
     network: NetworkLease | None = None,
     workspace_path: pathlib.Path | None = None,
     scratch_root: pathlib.Path | None = None,
+    private_root: pathlib.Path | None = None,
 ) -> list[str]:
     workspace_path = workspace_path or runtime.workspace_path
     args = [
@@ -585,6 +588,8 @@ def nsjail_args(
         args.extend(["--bindmount", f"{scratch_root / 'tmp'}:/tmp", "--bindmount", f"{scratch_root / 'run'}:/run"])
     else:
         args.extend(["--mount", f"none:/tmp:tmpfs:size={TMPFS_MB * 1024 * 1024},mode=1777", "--tmpfsmount", "/run"])
+    if private_root:
+        args.extend(["--bindmount", f"{private_root}:{PRIVATE_DIRECTORY}"])
     if interactive:
         args.append("--skip_setsid")
     if USE_CGROUP_V2:
@@ -1143,6 +1148,11 @@ class Runtime:
     last_activity_at: float = field(default_factory=time.monotonic)
     destroyed: bool = False
     lock: threading.RLock = field(default_factory=threading.RLock)
+    private_files: PrivateFiles = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.private_files = PrivateFiles(STATE_ROOT / self.runtime_id / "private", f"nsjail-{self.runtime_id}",
+                                          JAIL_UID, JAIL_GID, MAX_SERVICE_RECORDS_PER_RUNTIME)
 
     def ensure_active(self) -> None:
         with self.lock:
@@ -1201,6 +1211,7 @@ class Runtime:
             terminal.close()
         for service in services:
             service.stop()
+        self.private_files.destroy()
         shutil.rmtree(STATE_ROOT / self.runtime_id, ignore_errors=True)
 
 
@@ -1510,6 +1521,11 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
     ready_text = ready_pattern_value or None
     if ready_text and len(ready_text.encode()) > MAX_READY_TEXT_BYTES:
         raise RunnerError("readyPattern exceeds the Runner literal text limit")
+    startup_mode = payload.get("startupMode", "service")
+    if startup_mode not in ("service", "process"):
+        raise RunnerError("Invalid startupMode")
+    if startup_mode == "process" and (port is not None or ready_text):
+        raise RunnerError("Process startup excludes port and readyPattern")
     env = normalize_service_env(payload.get("env"))
 
     reserve_service_start(runtime, service_id)
@@ -1521,10 +1537,12 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
     log_threads: tuple[threading.Thread, ...] = ()
     network: NetworkLease | None = None
     try:
+        private_root = runtime.private_files.claim_for_start(payload.get("privateFiles"), service_id)
         stdout_path, stderr_path = prepare_service_logs(runtime, service_id)
         network = NETWORK.acquire()
         process = subprocess.Popen(
-            nsjail_args(runtime, command, cwd=cwd, env=env, time_limit_seconds=0, network=network),
+            nsjail_args(runtime, command, cwd=cwd, env=env, time_limit_seconds=0, network=network,
+                        private_root=private_root),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -1562,6 +1580,12 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
         raise
 
     try:
+        if startup_mode == "process":
+            assert service is not None
+            service.refresh()
+            if service.process.poll() is None:
+                service.status = "running"
+            return service
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             assert service is not None
@@ -1576,6 +1600,9 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
                 return service
             if not port and not ready_text:
                 time.sleep(0.3)
+                service.refresh()
+                if service.process.poll() is not None:
+                    raise RunnerError("Managed service exited before becoming ready")
                 service.status = "running"
                 return service
             time.sleep(0.1)
@@ -1647,7 +1674,7 @@ class RunnerHandler(BaseHTTPRequestHandler):
                 self._handle_runtime(method, runtime, parts[3:], parsed.query, payload)
                 return
             raise RunnerError("Route not found", HTTPStatus.NOT_FOUND)
-        except (RunnerError, StorageBudgetError) as error:
+        except (RunnerError, StorageBudgetError, PrivateFilesError) as error:
             self._write_json(runner_error_payload(error), error.status)
         except (BrokenPipeError, ConnectionResetError):
             return
@@ -1671,6 +1698,11 @@ class RunnerHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         runtime.ensure_active()
+        if len(parts) == 2 and parts[0] == "private-files" and method == "POST":
+            with runtime.lock:
+                runtime.ensure_active()
+                self._write_json(private_files_request(runtime, parts[1], payload))
+            return
         if parts == ["exec"] and method == "POST":
             command, timeout_ms, max_output_bytes = self._execution_request(payload)
             budget = parse_budget(payload.get('storageBudget'))

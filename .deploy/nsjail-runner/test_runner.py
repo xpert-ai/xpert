@@ -33,7 +33,7 @@ class RunnerHealthContractTest(unittest.TestCase):
                 "status": "ok",
                 "protocolVersion": 4,
                 "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True,
-                                 "atomicWorkspaceFiles": True},
+                                 "atomicWorkspaceFiles": True, "processPrivateFiles": True, "processStartup": True},
             },
         )
 
@@ -724,6 +724,25 @@ class RunnerManagedServiceSafetyTest(unittest.TestCase):
         service = runner.Service(service_id, process, stdout_path, stderr_path, None, runner.utc_now())
         self.runtime.services[service_id] = service
         return service
+
+    def test_private_mount_is_only_added_to_its_explicit_process(self) -> None:
+        private_root = self.root / "private"
+        mount = f"{private_root}:/run/xpert-private"
+        self.assertNotIn(mount, runner.nsjail_args(self.runtime, "true"))
+        self.assertIn(mount, runner.nsjail_args(self.runtime, "true", private_root=private_root))
+
+    def test_invalid_private_attachment_never_spawns_or_rewrites_logs(self) -> None:
+        stdout, _ = runner.prepare_service_logs(self.runtime, "service")
+        stdout.write_text("retained log")
+        with mock.patch.object(self.runtime.private_files, "claim_for_start",
+                               side_effect=runner.PrivateFilesError("wrong process", 409)), \
+             mock.patch.object(runner.subprocess, "Popen") as popen:
+            with self.assertRaises(runner.PrivateFilesError):
+                runner.start_service(self.runtime, {"command": "exit 0", "cwd": "/workspace", "env": [],
+                                                    "serviceId": "service", "privateFiles": {}})
+        popen.assert_not_called()
+        self.assertFalse(self.runtime.starting_service_ids)
+        self.assertEqual(stdout.read_text(), "retained log")
 
     def test_readiness_text_is_literal_and_not_a_python_regex(self) -> None:
         service = self.create_service()

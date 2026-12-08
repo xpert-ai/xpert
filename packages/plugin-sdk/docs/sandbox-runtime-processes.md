@@ -14,6 +14,17 @@ Resolve `AgentSandboxProcessCapability` from the invocation context's existing c
 
 Public `readFile` / `writeFile` paths are relative to the invocation execution directory. A null expected hash means create-only; a hash means compare-and-swap. These business files must not carry account credentials.
 
+## Explicit process startup
+
+Managed-service adapters distinguish startup semantics through `SandboxManagedServiceStartOptions.startupMode`.
+Omission or `service` retains the existing readiness contract. `process` observes the launched process immediately;
+a quick exit preserves its exit code instead of becoming a readiness error. Process mode excludes port and log
+readiness conditions. Its return value does not establish business success, even when the exit code is zero.
+Private attachments do not select or override either mode. Scoped invocation and trusted-plugin process APIs
+select `process` in the host, independently of whether files are attached. The NsJail host checks the Runner's
+separate `processStartup` capability before launching; an older Runner cannot silently ignore this mode.
+Deploy the paired host wiring before enabling process-mode consumers. Ordinary service callers keep their existing default.
+
 ## Optional private files
 
 Check `privateFiles` or use `resolveSandboxPrivateFiles` at the sandbox adapter boundary. Older backends without the complete interface remain unsupported. Resolution checks structural method availability, not authorization or the backend's isolation guarantees.

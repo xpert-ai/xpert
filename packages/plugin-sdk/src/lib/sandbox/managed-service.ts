@@ -21,7 +21,15 @@ export type SandboxManagedServiceStateChange = {
   transportMode?: TSandboxManagedServiceTransportMode | null
 }
 
+export type SandboxManagedServiceStartupMode =
+  /** A long-lived service whose configured readiness condition must be satisfied. */
+  | 'service'
+  /** An observable process whose termination is a result, not a readiness failure. */
+  | 'process'
+
 export type SandboxManagedServiceStartOptions = {
+  /** Defaults to service; process mode excludes port and log readiness conditions. */
+  startupMode?: SandboxManagedServiceStartupMode
   privateFiles?: SandboxPrivateFilesHandle
   command: string
   cwd: string

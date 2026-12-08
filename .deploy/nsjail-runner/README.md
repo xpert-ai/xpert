@@ -4,6 +4,26 @@ This directory contains the private Linux runtime used by the built-in `nsjail` 
 
 It also provides the independent, built-in `nsjail-compute` **Sandbox Jobs Runtime Provider** for `compute/node-python/v1`. Open-source Xpert can run the Workspace Script plugin's Python and JavaScript Actions through this provider without Xpert Pro or access to the Docker socket from the API.
 
+## Process-private file attachments
+
+Service startup uses an explicit `startupMode` contract, independent of file attachments. Omission or `service`
+retains readiness checks (port, literal log text, or the existing default grace period). A service that exits before
+readiness fails startup even when it has private files. `process` returns an observable running or exited process;
+zero and nonzero exit codes remain results for the caller to interpret. Process mode rejects port/log readiness
+conditions before reserving the process or claiming files. It never infers the mode from files, commands or plugin names.
+The separate `processStartup` health capability lets the paired host reject older Runners before launch. Upgrade
+the host and Runner together for process-mode consumers; ordinary service callers keep the default.
+
+The optional `processPrivateFiles` health capability supports a private tmpfs attachment for a managed process. Files live outside the business workspace and are mounted only into that process at `/run/xpert-private`; ordinary execs, terminals and other services do not receive the attachment. The process and its descendants can access their own attached files.
+
+- Each attachment has a 64 MiB tmpfs capacity, with `nodev,nosuid,noexec`; the file RPC accepts at most 4 MiB per file. Attachment records, including released tombstones, count toward the runtime's existing service-record limit.
+- Handles identify the original environment, generation, process and attachment. Preparation is idempotent before startup. Startup claims the exact handle once; it cannot be reused or subsequently written. Omitting the handle does not bypass the original process binding.
+- Relative paths, no-follow directory/file access, regular-file and single-link checks, bounded reads, SHA-256 and create-only/CAS writes protect file access. Read and release require a quiescent process tree once an attachment is claimed; a startup reservation also blocks collection. An uncertain launch must not unseal an attachment or trigger replay.
+- Only authenticated control-plane requests reach these operations. The paired host remains responsible for user, plugin, invocation and storage-quota authorization. The Runner does not interpret credentials, login success or Coding outcomes and must not log file contents.
+- Released handles remain tombstoned. A new Runner or runtime generation does not recover old handles. Startup unmounts only recognized private attachment mounts under its validated state root; a busy mount aborts cleanup. Existing namespace, network and resource policies remain in force.
+
+`test:nsjail-runner` includes private-file boundary tests. `check-image.cjs` runs `verify_private_files.py` against a disposable Runner with synthetic content to verify isolation, capacity, channel limits, child termination and generation loss. The capacity probe writes small files and checks `ENOSPC`, so a lower `RLIMIT_FSIZE` cannot be mistaken for the aggregate tmpfs limit. These probes do not prove host authorization or credential persistence, which belong to separate host/plugin tests.
+
 ## Open-source Compute Jobs
 
 Build/release **both the API and Runner from this revision**. The Runner image includes the same digest-pinned Node 20 and Python 3.12 base images, Runner Host and Compute manifest as Runtime Suite 1.3.0. No separately published Compute image is required. Configure `NSJAIL_RUNNER_URL` and `NSJAIL_RUNNER_TOKEN` on the API using the overlay below, install the Workspace Script plugin, and retain the normal Sandbox Jobs database/Redis configuration. Compute is discovered automatically; selecting the interactive `NsJail Sandbox` in an Assistant is not required.
