@@ -107,6 +107,9 @@ export interface ISandboxProvider<T extends SandboxBackendProtocol = SandboxBack
    * @param options
    */
   create(options?: SandboxProviderCreateOptions): Promise<T>
+  /** Connect an existing authorized environment without creating or restarting it.
+   * Null means confirmed absence; transport and authorization errors must propagate. */
+  findExisting?(options: SandboxProviderCreateOptions): Promise<T | null>
   /** Destroy an ephemeral sandbox by its stable work identity after process loss or cancellation. */
   destroy?(options: SandboxProviderCreateOptions & { containerRef?: string | null }): Promise<void>
   /** Provider-side image/runner readiness check used by profile health. */

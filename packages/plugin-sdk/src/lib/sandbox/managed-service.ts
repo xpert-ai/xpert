@@ -8,6 +8,7 @@ import type {
   TSandboxManagedServiceTransportMode
 } from '@xpert-ai/contracts'
 import type { MaybePromise } from './protocol'
+import type { SandboxPrivateFilesHandle } from './private-files'
 
 export type SandboxManagedServiceStateChange = {
   actualPort?: number | null
@@ -21,6 +22,7 @@ export type SandboxManagedServiceStateChange = {
 }
 
 export type SandboxManagedServiceStartOptions = {
+  privateFiles?: SandboxPrivateFilesHandle
   command: string
   cwd: string
   env?: TSandboxManagedServiceEnvEntry[]
