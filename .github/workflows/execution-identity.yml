@@ -11,6 +11,10 @@ on:
       - 'packages/server-ai/**'
       - 'tools/scripts/*execution-identit*'
       - '.github/workflows/execution-identity.yml'
+concurrency:
+  group: execution-identity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: ubuntu-latest

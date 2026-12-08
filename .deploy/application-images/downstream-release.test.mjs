@@ -146,7 +146,7 @@ test('a merge verifies upstream versioning notes absent from the main baseline a
 
   f.write('README.md', 'Source-only follow-up after the merge')
   const next = f.commit()
-  assert.equal(f.plan(after, next, 'push', 'refs/heads/main').build, true)
+  assert.equal(f.plan(after, next, 'push', 'refs/heads/main').build, false)
   f.remove('downstream-apps')
   f.version(api, '1.1.1')
   f.version(web, '1.1.1')
@@ -330,7 +330,10 @@ test('historical source versioning without remaining downstream notes cannot pro
   f.version(api, '1.1.0')
   const plan = f.plan(f.initial, f.commit(), 'push', 'refs/heads/main')
   assert.equal(plan.publish, true)
-  assert.equal(plan.matrix.include.length, 2)
+  assert.deepEqual(
+    plan.matrix.include.map((image) => image.name),
+    [api.name]
+  )
   for (const image of plan.matrix.include) assertUnversionedTags(image, 'main', plan.sha)
 })
 

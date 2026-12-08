@@ -1,4 +1,4 @@
-# Invariants: callers separate trusted cache writers from read-only PR and develop builds.
+# Invariants: every build may read the public main cache; only main can write it.
 # Application images are loaded and health-checked before the publication artifact is saved.
 name: Build application images
 
@@ -52,9 +52,7 @@ jobs:
           load: true
           push: false
           provenance: false
-          cache-from: |
-            ${{ inputs.write-cache && format('type=registry,ref=ghcr.io/{0}-buildcache:{1}-linux-amd64-develop', github.repository, matrix.image_name) || '' }}
-            ${{ inputs.write-cache && format('type=registry,ref=ghcr.io/{0}-buildcache:{1}-linux-amd64-main', github.repository, matrix.image_name) || '' }}
+          cache-from: ${{ format('type=registry,ref=ghcr.io/{0}-buildcache:{1}-linux-amd64-main', github.repository, matrix.image_name) }}
           cache-to: ${{ inputs.write-cache && github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=registry,ref=ghcr.io/{0}-buildcache:{1}-linux-amd64-{2},mode=max', github.repository, matrix.image_name, github.ref_name) || '' }}
           tags: ${{ env.LOCAL_IMAGE }}
           labels: |

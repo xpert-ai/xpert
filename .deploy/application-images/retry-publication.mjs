@@ -10,6 +10,8 @@ const images = ['xpert-api', 'xpert-webapp', 'xpert-nsjail-runner']
 const publicationFiles = new Set([
   '.deploy/application-images/publish-verified-image.mjs',
   '.deploy/application-images/publish-verified-image.test.mjs',
+  '.deploy/application-images/image-promotion.mjs',
+  '.deploy/application-images/image-promotion.test.mjs',
   '.deploy/application-images/docker-command.mjs',
   '.deploy/application-images/docker-command.test.mjs',
   '.deploy/application-images/retry-publication.mjs',

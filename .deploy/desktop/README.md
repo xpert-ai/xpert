@@ -19,7 +19,7 @@ Each target runs on its native architecture. Labels follow the
 The filenames include the version, OS and architecture, so assets cannot collide.
 All successful builds upload installers and checksums to Actions Artifacts for 30 days.
 
-## Request a build with a Changeset
+## Declare a release with a Changeset
 
 Add a **new** file such as `.changeset/bosi-my-feature.md`:
 
@@ -32,21 +32,22 @@ Describe the Desktop change.
 ```
 
 Use `patch`, `minor`, or `major` as appropriate. `corepack pnpm changeset` can also
-create the note. Source-only edits, existing/renamed notes, other package changesets,
-Git tags and dependency-only Desktop version bumps do not request an installer build.
+create the note. A note declares a future release; it does not request candidate installers.
 Shared UI, contracts or protocol changes intended for a Bosi release must include a
 Desktop changeset too.
 
-Release tooling and workflow edits also run the release checks on pushes. To retry
-installer builds after a repair, add a new Desktop Changeset; checking the pipeline
-alone does not authorize another candidate build.
+Release tooling and workflow edits still run their existing tests. The standalone
+`Desktop validation` check retains all six native platforms on PRs targeting
+`develop` and `main`, independently of Changesets and installer decisions.
 
-- PRs targeting `develop` skip the Desktop workflow. For other target branches,
-  PRs with a new Desktop note build candidate artifacts with no signing secrets
-  and no release-writing permission. Subsequent PR commits verify the complete diff
-  from the merge base, so source updates still rerun those candidate builds.
-- New Desktop notes pushed to `develop` or `main` build candidate artifacts such as
-  `0.1.1-candidate.develop.<commit>`; they do not create GitHub Releases.
+- Routine PRs, develop pushes and non-versioning main pushes do not build installers,
+  even when they add a Desktop Changeset. A version-only PR also skips installers.
+- PRs changing packaging inputs (builder configuration, dependencies, native helpers,
+  resources or packaging tooling) still build and smoke-test all six targets without
+  signing secrets, even with no Changeset. New PR revisions cancel obsolete builds.
+- For an explicit candidate, manually run **Build Bosi Desktop apps** on `develop`
+  or `main`. This builds unsigned/ad-hoc candidate artifacts for the selected commit,
+  without publishing a release or enabling stable updates.
 - First merge the pending note into `main`, then merge the Changesets version PR
   (or run `corepack pnpm changeset:version` on a branch from that `main`). The matching
   version increase and consumed note authorize the stable build. Keep these as separate
@@ -61,11 +62,11 @@ When `main` is merged back into `develop`, its Desktop version becomes the
 candidate baseline. The workflow passes the fetched main SHA as
 `DESKTOP_RELEASE_MAIN` (`mainSha` for API callers). The planner accepts only a
 matching version increase from a main ancestor newly included in the source SHA.
-New Desktop notes still request the candidate, while all pending notes determine
+New Desktop notes still declare the next release, while all pending notes determine
 its next version. Unmerged main versions, mismatched versions and main pushes keep
 the normal consumption checks; synchronization never authorizes a stable release.
 
-There is no manual-dispatch bypass. A partial upload left as a draft can be rerun
+Manual dispatch cannot authorize a stable release. A partial upload left as a draft can be rerun
 and published automatically: existing assets must have the same source commit and
 SHA-256 digests. Published releases, conflicting tags or assets are never overwritten.
 
