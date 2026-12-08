@@ -1,5 +1,13 @@
 # @xpert-ai/desktop
 
+## 0.5.10
+
+### Patch Changes
+
+- 99905fb: Repair Desktop catalog integration validation after adding application notification settings. Load real local renderer dependencies and cover scoped notification reads, saves, and failures so candidate builds validate the complete catalog flow.
+- bda34d8: Complete English, Traditional Chinese, and Japanese translations for approval notification settings and unavailable channels, keeping all desktop language catalogs aligned.
+  - @xpert-ai/desktop-protocol@0.5.11
+
 ## 0.5.9
 
 ### Patch Changes
