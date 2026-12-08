@@ -1636,5 +1636,16 @@
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.",
   "Application": "Application",
   "Project application": "Project application",
-  "Project type": "Project type"
+  "Project type": "Project type",
+  "Channel unavailable. Check the installed plugin and integration permissions.": "Channel unavailable. Check the installed plugin and integration permissions.",
+  "Approval notifications": "Approval notifications",
+  "In-app approvals remain available. External channels use recipients’ linked accounts and notification preferences.": "In-app approvals remain available. External channels use recipients’ linked accounts and notification preferences.",
+  "Could not load notification settings.": "Could not load notification settings.",
+  "Could not save notification settings. Reload and try again.": "Could not save notification settings. Reload and try again.",
+  "Approval method": "Approval method",
+  "Open Xpert to approve": "Open Xpert to approve",
+  "Approve in Feishu card": "Approve in Feishu card",
+  "Use organization email service": "Use organization email service",
+  "Save notification settings": "Save notification settings",
+  "Notification settings saved.": "Notification settings saved."
 }
