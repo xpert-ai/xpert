@@ -92,14 +92,24 @@ describe('RuntimeCapabilitiesService', () => {
 
             expect(result.skills).toEqual([
                 {
-                    id: 'documents-skill',
+                    id: createRuntimeSkillCapabilityId({
+                        type: 'xpert',
+                        ownerId: 'clawxpert',
+                        skillId: 'documents-skill'
+                    }),
                     workspaceId: 'workspace-1',
                     label,
                     description,
                     repositoryName: undefined,
                     provider: undefined,
                     meta: {
-                        color: '#2563EB'
+                        color: '#2563EB',
+                        skillSource: {
+                            type: 'xpert',
+                            ownerId: 'clawxpert',
+                            label: 'clawxpert',
+                            skillId: 'documents-skill'
+                        }
                     }
                 }
             ])
@@ -165,7 +175,11 @@ describe('RuntimeCapabilitiesService', () => {
             }
         } as unknown as Parameters<RuntimeCapabilitiesService['getRuntimeCapabilities']>[0])
 
-        expect(result.skills.map((skill) => skill.id)).toEqual(skillPackages.map((skill) => skill.id))
+        expect(result.skills.map((skill) => skill.id)).toEqual(
+            skillPackages.map((skill) =>
+                createRuntimeSkillCapabilityId({ type: 'xpert', ownerId: 'clawxpert', skillId: skill.id })
+            )
+        )
         const query = getAllByWorkspaceForRuntime.mock.calls[0]?.[1]
         expect(query).not.toHaveProperty('take')
         expect(query).not.toHaveProperty('skip')
@@ -232,7 +246,7 @@ describe('RuntimeCapabilitiesService', () => {
         async (projectId) => {
             const binding = 'plugin:bid:skill:writing'
             const disabled = 'plugin:bid:skill:disabled'
-            const ids = [binding, disabled, 'plugin:bid:skill:missing', binding]
+            const ids = [binding, 'installed', disabled, 'disabled', 'missing', 'plugin:bid:skill:missing', binding]
             const selection = { skills: { ids }, plugins: { nodeKeys: [] }, subAgents: { nodeKeys: [] } }
             const service = new RuntimeCapabilitiesService(
                 { get: jest.fn() } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[0],
@@ -296,9 +310,11 @@ describe('RuntimeCapabilitiesService', () => {
                 'assistant',
                 projectId
             )
-            const runtimeId = projectId
-                ? createRuntimeSkillCapabilityId({ type: 'xpert', ownerId: 'assistant', skillId: 'installed' })
-                : 'installed'
+            const runtimeId = createRuntimeSkillCapabilityId({
+                type: 'xpert',
+                ownerId: 'assistant',
+                skillId: 'installed'
+            })
             const skills = { workspaceId: 'workspace', ids: [runtimeId] }
             expect(result.commands.find((command) => command.name === 'prepare')?.action).toMatchObject({
                 type: 'insert_invocation',

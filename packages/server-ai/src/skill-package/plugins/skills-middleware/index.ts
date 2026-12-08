@@ -630,7 +630,11 @@ export class SkillsMiddleware
                     hasRuntimeSelection &&
                     runtimeSkillIds.length > 0
                 ) {
-                    this.appendWorkspaceSkills(workspaceSkillSelections, runtimeWorkspaceId, runtimeSkillIds)
+                    this.appendWorkspaceSkills(
+                        workspaceSkillSelections,
+                        runtimeWorkspaceId,
+                        this.resolveWorkspaceRuntimeSkillSelection(runtimeSkillIds, xpertId)
+                    )
                 }
                 if (runtimeSkillSelectionMode !== 'workspace_blacklist') {
                     const autoInstalledSkillIds = autoInstalledSkillSelections.get(runtimeWorkspaceId)
