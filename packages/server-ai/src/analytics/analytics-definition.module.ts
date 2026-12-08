@@ -10,6 +10,7 @@ import { AnalyticsModule, Integration, UserOrganizationModule } from '@xpert-ai/
 import { ArtifactsModule } from '../artifacts'
 import { AnalyticsDefinition, AnalyticsDefinitionVersion } from './analytics-definition.entity'
 import { AnalyticsDefinitionService } from './analytics-definition.service'
+import { AnalyticsDefinitionSharingService } from './analytics-definition-sharing.service'
 import { AnalyticsDefinitionController } from './analytics-definition.controller'
 import {
     AnalyticsArtifactSources,
@@ -28,6 +29,7 @@ import {
     providers: [
         GroupAnalysisDefinitionHandler,
         AnalyticsDefinitionService,
+        AnalyticsDefinitionSharingService,
         AnalyticsAuthoringService,
         AnalyticsArtifactSources,
         ListAnalyticsSourcesHandler,

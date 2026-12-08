@@ -12,6 +12,7 @@ import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
 import { AnalyticsAuthoringService } from './analytics-authoring.service'
 import { AnalyticsDefinitionService } from './analytics-definition.service'
+import { AnalyticsDefinitionSharingService } from './analytics-definition-sharing.service'
 
 const id = '11111111-1111-4111-8111-111111111111'
 const actor = { tenantId: id, organizationId: id, userId: id }
@@ -66,6 +67,7 @@ beforeEach(async () => {
     const module = await Test.createTestingModule({
         providers: [
             AnalyticsAuthoringService,
+            { provide: AnalyticsDefinitionSharingService, useValue: {} },
             { provide: AnalyticsDefinitionService, useValue: { authorize, create } },
             { provide: AnalyticsProviderRegistry, useValue: { list: () => providers } },
             { provide: XpertWorkspaceAccessService, useValue: { assertCanRead: access } },
