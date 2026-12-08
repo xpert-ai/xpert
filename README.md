@@ -196,3 +196,5 @@ If Xpert is useful to you, please consider giving the repository a star.
 ## License
 
 The Xpert AI Platform Community Edition is licensed under the [GNU Affero General Public License v3.0](LICENSES.md#xpert-ai-platform-community-edition-license). Small Business and Enterprise commercial licenses are also available. See [LICENSES.md](LICENSES.md) for the complete terms.
+
+<!-- Temporary documentation-only Desktop CI gate probe; do not merge. -->
