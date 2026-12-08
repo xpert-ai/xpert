@@ -3621,6 +3621,22 @@
           "publishing": "正在发布",
           "published": "已发布",
           "FailureHint": "已完成的步骤已保存。解决资源或权限问题后继续更新；若模板或草稿已变化，请先检查冲突。"
+        },
+        "Setup": {
+          "Resume": "继续准备",
+          "Progress": "应用使用引导",
+          "Scope": "选择范围",
+          "Prepare": "准备应用",
+          "Use": "开始使用",
+          "Ready": "应用已准备好",
+          "ReadyHint": "所需配置已完成，打开应用即可开始使用。",
+          "ModelTitle": "连接模型",
+          "ModelHint": "选择服务商和模型，验证连接后保存。",
+          "ConfigureModel": "配置模型服务商",
+          "SaveModel": "保存模型并继续",
+          "PreparingHint": "正在为你准备应用。离开后可从这里继续。",
+          "Complete": "准备完成",
+          "Later": "稍后再说"
         }
       },
       "AgentSquare": {

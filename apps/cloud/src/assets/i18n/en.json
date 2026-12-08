@@ -4263,6 +4263,22 @@
           "publishing": "Publishing",
           "published": "Published",
           "FailureHint": "Completed steps are saved. Resolve resource or permission issues before resuming. Changed templates or drafts require conflict review."
+        },
+        "Setup": {
+          "Resume": "Continue preparation",
+          "Progress": "Application setup",
+          "Scope": "Choose scope",
+          "Prepare": "Prepare application",
+          "Use": "Start using",
+          "Ready": "Your application is ready",
+          "ReadyHint": "Everything is set up. Open the application to get started.",
+          "ModelTitle": "Connect a model",
+          "ModelHint": "Choose a provider and model, verify the connection, then save.",
+          "ConfigureModel": "Configure model provider",
+          "SaveModel": "Save model and continue",
+          "PreparingHint": "Preparing your application. You can return here to continue.",
+          "Complete": "Setup complete",
+          "Later": "Not now"
         }
       },
       "AgentSquare": {

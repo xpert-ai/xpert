@@ -839,6 +839,22 @@
           "publishing": "正在發布",
           "published": "已發布",
           "FailureHint": "已完成的步驟已儲存。解決資源或權限問題後繼續更新；若範本或草稿已變更，請先檢查衝突。"
+        },
+        "Setup": {
+          "Resume": "繼續準備",
+          "Progress": "應用使用引導",
+          "Scope": "選擇範圍",
+          "Prepare": "準備應用",
+          "Use": "開始使用",
+          "Ready": "應用已準備好",
+          "ReadyHint": "所需設定已完成，開啟應用即可開始使用。",
+          "ModelTitle": "連接模型",
+          "ModelHint": "選擇服務商和模型，驗證連線後儲存。",
+          "ConfigureModel": "配置模型服務商",
+          "SaveModel": "儲存模型並繼續",
+          "PreparingHint": "正在為你準備應用。離開後可從這裡繼續。",
+          "Complete": "準備完成",
+          "Later": "稍後再說"
         }
       }
     },
