@@ -157,6 +157,44 @@ node --test .deploy/desktop/installed/*.test.mjs
 Root `lockfile:update` / `lockfile:check` also maintain this profile, including after
 Changesets versioning. CI does not rely on developer-built `dist` directories.
 
+### Validate a Desktop change before PR handoff
+
+Use Node 24 and Corepack with the committed pnpm version. From the repository root,
+prepare a fresh workspace and run the same validation entry point as CI:
+
+```bash
+git rev-parse HEAD
+git status --short
+desktop_verify_dir="$(mktemp -d "${TMPDIR:-/tmp}/xpert-desktop-verify.XXXXXX")"
+node .deploy/desktop/dependencies.cjs prepare "$desktop_verify_dir"
+(
+  cd "$desktop_verify_dir"
+  corepack pnpm install --frozen-lockfile --ignore-scripts
+  node .deploy/desktop/dependencies.cjs check-installed
+  node node_modules/electron/install.js
+  node --test .deploy/desktop/installed/*.test.mjs
+  node .deploy/desktop/build.mjs
+)
+```
+
+This rebuilds contracts from the copied source, runs the full host/renderer test
+suite, typechecks Desktop and builds the renderer. It does not publish or install
+the application. Native-platform checks still need the corresponding CI runners.
+Keep the source commit, uncommitted-file list, command and result with the PR;
+rerun affected validation if the source changes afterward.
+
+Focused i18n or component tests are useful during development, but they do not
+validate the complete renderer import graph. Running tests directly in a long-lived
+checkout can also load outdated `packages/contracts/dist` output. Catalog tests
+use `tests/helpers/catalog-renderer.cjs` to load real local components recursively;
+keep host I/O and presentation substitutes explicit, and exercise new host calls
+through the mounted feature instead of adding empty component stubs.
+
+Repository branch protection must separately require successful checks on the
+current PR head. A Changeset, a successful planning job, or an approval alone is
+not evidence that Desktop validation passed; this document does not configure
+GitHub rulesets.
+
 ## Connection defaults
 
 Official builds use `https://api.xpertai.cn/api/`, `https://app.xpertai.cn/` and
