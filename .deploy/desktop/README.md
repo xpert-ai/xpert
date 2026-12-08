@@ -159,6 +159,19 @@ Changesets versioning. CI does not rely on developer-built `dist` directories.
 
 ### Validate a Desktop change before PR handoff
 
+`desktop-validation.yml` validates every PR targeting `develop` or `main`, and
+merge-queue groups. It checks the proposed merge commit and always reports the
+fixed `Desktop validation` check. The workflow has no path filter: a local Git
+diff selects the six-platform source-validation matrix when Desktop or its shared
+inputs change. Unrelated PRs pass the gate after workflow-contract tests, without
+waiting for a skipped workflow. Detection failures, failed/cancelled matrix jobs,
+and unexpectedly skipped validation fail the gate.
+
+This workflow does not consult Changesets or release versions. Installer builds
+and publication remain controlled by `desktop-release.yml`; its release decision
+cannot suppress the standalone source check. Configure `Desktop validation`, from
+the GitHub Actions app, as a required status check on both target branches.
+
 Use Node 24 and Corepack with the committed pnpm version. From the repository root,
 prepare a fresh workspace and run the same validation entry point as CI:
 
@@ -190,10 +203,11 @@ use `tests/helpers/catalog-renderer.cjs` to load real local components recursive
 keep host I/O and presentation substitutes explicit, and exercise new host calls
 through the mounted feature instead of adding empty component stubs.
 
-Repository branch protection must separately require successful checks on the
-current PR head. A Changeset, a successful planning job, or an approval alone is
-not evidence that Desktop validation passed; this document does not configure
-GitHub rulesets.
+Repository branch protection must require the final `Desktop validation` check,
+not an individual matrix job or the change-detection job. A Changeset, a successful
+planning job, or an approval alone is not evidence that Desktop validation passed.
+GitHub rulesets are configured through the repository API/settings separately from
+this workflow; keep existing approval and branch-protection rules when adding it.
 
 ## Connection defaults
 
