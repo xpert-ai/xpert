@@ -47,6 +47,7 @@ export interface ProjectPipelineSubjectResolver {
   ): Promise<void>
   /** Interpret the caller's business input and resolve the stable subject identity. */
   resolve(context: ProjectPipelineContext, input: ProjectPipelineJsonValue): Promise<ProjectPipelineSubjectVersion>
+  /** False confirms obsolescence; an unavailable or unauthorized check must reject instead. */
   checkCurrent(context: ProjectPipelineContext, version: ProjectPipelineSubjectVersion): Promise<boolean>
   /** Read-only business entry for a saved subject. Reauthorize its Project and actor; never return a URL. */
   resolveEntry?(

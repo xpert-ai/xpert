@@ -185,6 +185,8 @@ Component standards: `docs/en/guides/ui-token-guidance.mdx` and `docs/zh-Hans/gu
 ## Testing & Validation
 
 - Run targeted tests when possible; otherwise state when not run.
+- For Desktop source, shared-contract or renderer-test changes, run the isolated Desktop validation in `.deploy/desktop/README.md` before handing off a PR. Focused tests help diagnose a change but do not replace the complete Desktop test/typecheck/build entry point. Record the tested repository, commit and any uncommitted changes; another repository's test totals are not evidence for this checkout.
+- PRs targeting `develop` or `main` must pass the standalone `Desktop validation` check on the final proposed merge. Source validation is independent of Changesets and installer publication; do not treat a skipped release build or a successful planning job as validation evidence.
 - Validate forms with Angular `Validators`, show errors via Toastr and `getErrorMessage`.
 - When Codex browser control fails before navigation, distinguish runtime reset, chat access rejection and executor network failure. Follow the proxy troubleshooting guide ([English](docs/en/guides/codex-browser-proxy-troubleshooting.mdx), [中文](docs/zh-Hans/guides/codex-browser-proxy-troubleshooting.mdx)); verify configuration, executor connectivity and browser control separately. A visible tab or healthy Xpert endpoint alone does not prove browser-control readiness.
 

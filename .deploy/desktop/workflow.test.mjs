@@ -14,11 +14,11 @@ test('Desktop planning pins main from the fetched repository history', () => {
   assert.equal(checkout.with['fetch-depth'], 0)
   const plan = workflow.jobs.prepare.steps.find((step) => step.id === 'plan')
   assert.match(plan.run, /git rev-parse refs\/remotes\/origin\/main/)
-  assert.match(plan.run, /DESKTOP_RELEASE_MAIN="\$desktop_release_main_sha" node \.deploy\/desktop\/release-plan\.mjs/)
+  assert.match(plan.run, /DESKTOP_RELEASE_MAIN="\$desktop_release_main_sha" node \.deploy\/desktop\/build-plan\.mjs/)
 })
 
 test('release tooling repairs run checks while installer builds and publication retain their gates', () => {
-  assert.deepEqual(workflow.on.pull_request['branches-ignore'], ['develop'])
+  assert.deepEqual(workflow.on.pull_request.branches, ['develop', 'main'])
   assert.ok(workflow.on.pull_request.paths.includes('libs/template-installation/**'))
   assert.ok(workflow.on.pull_request.paths.includes('libs/utils/**'))
   assert.ok(workflow.on.pull_request.paths.includes('packages/plugin-sdk/src/lib/agent/runtime/process-supervisor.ts'))
@@ -32,6 +32,12 @@ test('release tooling repairs run checks while installer builds and publication 
     "github.event_name == 'push' && needs.prepare.outputs.stable == 'true' && needs.build.result == 'success'"
   )
   assert.ok(workflow.jobs.release.steps.some((step) => step.run === 'node .deploy/desktop/release.mjs'))
+  assert.ok(Object.hasOwn(workflow.on, 'workflow_dispatch'))
+  const unsigned = workflow.jobs.build.steps.find(
+    (step) => step.name === 'Package unsigned validation or manual artifacts'
+  )
+  assert.equal(unsigned.if, "github.event_name != 'push'")
+  assert.doesNotMatch(JSON.stringify(unsigned), /secrets\./)
 })
 
 test('packaging dependency tests run in the installed Desktop workspace before the build', () => {

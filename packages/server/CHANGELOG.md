@@ -1,5 +1,33 @@
 # @xpert-ai/server-core
 
+## 3.41.0
+
+### Patch Changes
+
+- 6993ed1: Keep successful public marketplace snapshots available without age expiry when upstream refreshes fail, including snapshots written with the previous Redis TTL.
+- Updated dependencies [91d7767]
+- Updated dependencies [199a679]
+- Updated dependencies [8732e94]
+- Updated dependencies [9671c8f]
+- Updated dependencies [16f203e]
+- Updated dependencies [a980047]
+- Updated dependencies [2d4cf18]
+- Updated dependencies [6f0d06b]
+- Updated dependencies [a6558af]
+- Updated dependencies [27cae56]
+- Updated dependencies [21f17b1]
+- Updated dependencies [423c5d7]
+- Updated dependencies [d60bde8]
+- Updated dependencies [4d266aa]
+- Updated dependencies [07956d9]
+- Updated dependencies [59f270e]
+- Updated dependencies [4fb8f50]
+- Updated dependencies [b2e3503]
+    - @xpert-ai/contracts@3.41.0
+    - @xpert-ai/plugin-sdk@3.41.0
+    - @xpert-ai/server-common@3.41.0
+    - @xpert-ai/server-config@3.41.0
+
 ## 3.40.0
 
 ### Patch Changes

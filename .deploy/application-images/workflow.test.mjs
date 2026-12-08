@@ -90,15 +90,36 @@ test('PR and develop builds use the read-only caller and only main can write reg
 test('registry caches are isolated by repository, image, architecture and trusted branch', () => {
   const build = imageBuild.steps.find((step) => step.uses === 'docker/build-push-action@v6')
   for (const direction of ['cache-from', 'cache-to']) {
-    assert.match(build.with[direction], /inputs.write-cache &&/)
     assert.match(build.with[direction], /ghcr.io\/\{0\}-buildcache:\{1\}-linux-amd64-/)
     assert.match(build.with[direction], /github.repository, matrix.image_name/)
   }
-  assert.match(build.with['cache-from'], /linux-amd64-develop/)
   assert.match(build.with['cache-from'], /linux-amd64-main/)
+  assert.doesNotMatch(build.with['cache-from'], /inputs.write-cache|develop|head_ref|secrets\./)
+  assert.match(build.with['cache-to'], /inputs.write-cache &&/)
   assert.match(build.with['cache-to'], /github.ref == 'refs\/heads\/main'/)
   assert.match(build.with['cache-to'], /github.ref_name/)
   assert.match(build.with['cache-to'], /mode=max/)
+  const format = (value, ...args) => value.replace(/\{(\d+)\}/g, (_, index) => args[index])
+  for (const [event, ref, writeCache, writes] of [
+    ['pull_request', 'refs/pull/1/merge', false, false],
+    ['pull_request', 'refs/pull/1/merge', true, false],
+    ['push', 'refs/heads/develop', false, false],
+    ['push', 'refs/heads/main', true, true]
+  ]) {
+    const context = {
+      format,
+      github: { repository: 'xpert-ai/xpert', event_name: event, ref, ref_name: 'main' },
+      matrix: { image_name: 'xpert-api' },
+      inputs: { 'write-cache': writeCache }
+    }
+    const evaluate = (value) =>
+      runInNewContext(value.slice(3, -2).replaceAll('inputs.write-cache', "inputs['write-cache']"), context)
+    assert.equal(
+      evaluate(build.with['cache-from']),
+      'type=registry,ref=ghcr.io/xpert-ai/xpert-buildcache:xpert-api-linux-amd64-main'
+    )
+    assert.equal(Boolean(evaluate(build.with['cache-to'])), writes)
+  }
 })
 
 test('image artifacts are exported only after health checks, without publishing application tags', () => {

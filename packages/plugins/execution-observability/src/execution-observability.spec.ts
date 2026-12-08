@@ -6,6 +6,7 @@ import {
   SecretTokenBindingType,
   WorkflowNodeTypeEnum,
   executionObservationQuerySchema,
+  executionObservationDetailQuerySchema,
   type XpertResolvedViewHostContext
 } from '@xpert-ai/contracts'
 import {
@@ -112,6 +113,12 @@ describe('execution observability plugin contract', () => {
     await expect(provider.getViewData(host, 'foreign-view', { parameters: range })).rejects.toThrow()
     expect(resolver.resolve).toHaveBeenCalledTimes(1)
   })
+  it('does not allow a per-query or per-detail inactivity policy override', () => {
+    expect(executionObservationQuerySchema.safeParse({ ...range, inactivityThresholdMinutes: 1 }).success).toBe(false)
+    expect(
+      executionObservationDetailQuerySchema.safeParse({ executionId, inactivityThresholdMinutes: 60 }).success
+    ).toBe(false)
+  })
   it('keeps initial overview separate from paged details and opt-in period usage', async () => {
     const resolver = { resolve: jest.fn(async () => ({ options: {}, context: middlewareContext() })) }
     const provider = new ExecutionObservationViewProvider(
@@ -127,16 +134,18 @@ describe('execution observability plugin contract', () => {
         ...range,
         assistantId: executionId,
         operation: 'conversations',
+        rangePreset: '7d',
         timeScale: 8,
         expandedConversations: ['a/b']
       }
     })
     expect(api.conversations).toHaveBeenCalledWith(expect.objectContaining({ assistantId: executionId }))
     expect(api.conversations.mock.calls[0][0]).not.toHaveProperty('timeScale')
+    expect(api.conversations.mock.calls[0][0]).not.toHaveProperty('rangePreset')
     await provider.getViewData(host, VIEW_KEY, {
       page: 2,
       pageSize: 50,
-      parameters: { ...range, operation: 'list', assistantId: executionId }
+      parameters: { ...range, page: 1, pageSize: 10, operation: 'list', assistantId: executionId }
     })
     expect(api.query).toHaveBeenCalledWith(expect.objectContaining({ assistantId: executionId, page: 2, pageSize: 50 }))
     await provider.getViewData(host, VIEW_KEY, { parameters: { ...range, operation: 'summary' } })
@@ -217,9 +226,14 @@ describe('execution observability plugin contract', () => {
       children: []
     } as unknown as Awaited<ReturnType<ExecutionObservabilityApi['get']>>
     api.get.mockResolvedValue(detail)
-    expect(await provider.getViewData(host, VIEW_KEY, { selectionId: executionId })).toMatchObject({
+    expect(
+      await provider.getViewData(host, VIEW_KEY, {
+        selectionId: executionId
+      })
+    ).toMatchObject({
       canOpenConversation: false
     })
+    expect(api.get).toHaveBeenCalledWith({ executionId, childPage: 1 })
     expect(
       await provider.executeViewAction(host, VIEW_KEY, 'execution-target', { input: { executionId } })
     ).toMatchObject({ success: false })
@@ -234,6 +248,14 @@ describe('execution observability plugin contract', () => {
 })
 
 describe('complete public View navigation state', () => {
+  it('preserves saved pagination when the host reinitializes with top-level defaults', () => {
+    const state = fromViewQuery({ parameters: { ...range, page: 2, pageSize: 10, following: false } })
+    const payload = navigationPayload('canonical-view', state)
+    expect(fromViewQuery({ page: 1, pageSize: 20, parameters: payload.parameters })).toEqual(state)
+  })
+  it('accepts top-level pagination when no saved pagination is present', () => {
+    expect(fromViewQuery({ page: 3, pageSize: 20, parameters: range }).query).toMatchObject({ page: 3, pageSize: 20 })
+  })
   it('restores filters, selection, expansion, pagination and paused mode', () => {
     const state = fromViewQuery({
       selectionId: executionId,

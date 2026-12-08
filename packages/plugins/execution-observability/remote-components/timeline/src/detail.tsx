@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
   Button,
-  Badge,
   Separator
 } from '@xpert-ai/shadcn-ui'
 import { ExternalLink, X } from 'lucide-react'
@@ -19,18 +18,21 @@ import {
 } from '@xpert-ai/contracts'
 import { request, actionSchema, navigationActionSchema } from './bridge'
 import { executionKind } from './timeline-layout'
+import { RecordedStatus } from './unverified-status'
 import { useI18n } from './i18n'
 
 export function ExecutionDetail({
   id,
   close,
   open,
-  timeZone
+  timeZone,
+  locate
 }: {
   id: string | null
   close: () => void
   open: (id: string) => void
   timeZone: string
+  locate: (from: number, to: number) => void
 }) {
   const { t, date, number, currency } = useI18n()
   const [detail, setDetail] = useState<ExecutionObservationDetail | null>(null),
@@ -48,7 +50,9 @@ export function ExecutionDetail({
     setDetail(null)
     setCanOpenConversation(false)
     if (!id) return
-    request('requestData', { query: { selectionId: id, page } })
+    request('requestData', {
+      query: { selectionId: id, page }
+    })
       .then((value) => {
         if (version === generation.current) {
           const result = z
@@ -98,7 +102,7 @@ export function ExecutionDetail({
         </DialogClose>
         <DialogHeader>
           <DialogTitle>{detail?.item.title || t('details')}</DialogTitle>
-          <DialogDescription>{t('timingNote')}</DialogDescription>
+          <DialogDescription className="sr-only">{t('timingNote')}</DialogDescription>
         </DialogHeader>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -108,13 +112,39 @@ export function ExecutionDetail({
         {!detail && !error && <p role="status">{t('loading')}</p>}
         {detail && (
           <>
-            <Badge variant="secondary" className="w-fit">
-              {t(detail.item.status)}
-            </Badge>
+            <RecordedStatus record={detail.item} />
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-sm">
               {[
+                [t('observationTime'), date(detail.observedAt, timeZone)],
                 [t('id'), detail.item.id],
                 [t('assistantColumn'), detail.item.assistantName ?? t('unknownAssistant')],
+                [
+                  t('lastEvent'),
+                  detail.item.activity.lastEventAt ? date(detail.item.activity.lastEventAt, timeZone) : t('missing')
+                ],
+                [t('recordedStatus'), t(detail.item.status)],
+                [
+                  t('lastActivity'),
+                  detail.item.activity.lastActivityAt
+                    ? date(detail.item.activity.lastActivityAt, timeZone)
+                    : t('missing')
+                ],
+                [
+                  t('lastToolStarted'),
+                  detail.item.activity.lastToolStartedAt
+                    ? date(detail.item.activity.lastToolStartedAt, timeZone)
+                    : t('missing')
+                ],
+                [
+                  t('lastToolCompleted'),
+                  detail.item.activity.lastToolCompletedAt
+                    ? date(detail.item.activity.lastToolCompletedAt, timeZone)
+                    : t('missing')
+                ],
+                [
+                  t('observedUntil'),
+                  detail.item.assessment?.endAt ? date(detail.item.assessment.endAt, timeZone) : t('unknownEnd')
+                ],
                 [t('created'), date(detail.item.createdAt, timeZone)],
                 [t('completed'), detail.item.completedAt ? date(detail.item.completedAt, timeZone) : t('unknownEnd')],
                 [
@@ -133,6 +163,10 @@ export function ExecutionDetail({
                 </div>
               ))}
             </dl>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer py-1 font-medium text-foreground">{t('assessmentBasis')}</summary>
+              <p className="pt-2">{t('activityEvidenceNote')}</p>
+            </details>
             {detail.item.hasError && <p className="text-sm text-destructive">{t('errorRecorded')}</p>}
             {detail.item.parentId && (
               <Button variant="link" className="w-fit px-0" onClick={() => open(detail.item.parentId!)}>
@@ -151,9 +185,11 @@ export function ExecutionDetail({
                   ? detail.usage.currencies.map((cost) => currency(cost.amount, cost.currency)).join(' · ')
                   : t('missing')}
               </p>
-              <p className="text-xs text-muted-foreground">
-                {t('usageNote')} {t('unpriced', { count: detail.usage.unpricedRecords })}
-              </p>
+              {detail.usage.unpricedRecords > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t('unpriced', { count: detail.usage.unpricedRecords })}
+                </p>
+              )}
             </div>
             <Separator />
             <div className="space-y-2">
@@ -169,7 +205,7 @@ export function ExecutionDetail({
                   onClick={() => open(child.id)}
                 >
                   <span className="truncate">{child.title || t('unknownTitle')}</span>
-                  <span className="text-xs text-muted-foreground">{t(child.status)}</span>
+                  <RecordedStatus record={child} />
                 </Button>
               ))}
               {detail.childTotal > 20 && (
@@ -183,6 +219,18 @@ export function ExecutionDetail({
                 </div>
               )}
             </div>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                const start = Date.parse(detail.item.createdAt)
+                const end = detail.item.assessment.endAt ? Date.parse(detail.item.assessment.endAt) : start
+                const pad = Math.max(60000, (end - start) * 0.1)
+                close()
+                locate(start - pad, Math.min(Date.now(), Math.max(start + pad, end + pad)))
+              }}
+            >
+              {t('locateTime')}
+            </Button>
             {canOpenConversation ? (
               <Button disabled={busy} onClick={() => void navigate()}>
                 <ExternalLink />

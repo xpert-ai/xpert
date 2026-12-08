@@ -1,5 +1,33 @@
 # @xpert-ai/cli-model-profiles
 
+## 0.2.4
+
+### Patch Changes
+
+- 199a679: Add typed CLI authorization interactions and login lifecycle references. Codex profiles declare the structured account login protocol for their supported versions. Interaction data contains only bounded user prompts and excludes credentials and raw process output.
+- 079c28f: Pin the default Codex CLI to 0.174.0 and qualify its native authentication, background JSONL execution and model bridge while retaining 0.159.2 compatibility.
+- 8732e94: Use one standard SemVer matcher for Runtime and CLI profile compatibility, preserving exact installation and policy pins. Accept minimum-only and wildcard ranges, reject malformed declarations, and retain explicit prerelease admission. Codex declares >=0.159.2 for Runtime execution, native authentication, background transport and chat bridging without an implicit upper bound.
+- Updated dependencies [91d7767]
+- Updated dependencies [199a679]
+- Updated dependencies [8732e94]
+- Updated dependencies [9671c8f]
+- Updated dependencies [16f203e]
+- Updated dependencies [a980047]
+- Updated dependencies [2d4cf18]
+- Updated dependencies [6f0d06b]
+- Updated dependencies [a6558af]
+- Updated dependencies [27cae56]
+- Updated dependencies [21f17b1]
+- Updated dependencies [423c5d7]
+- Updated dependencies [d60bde8]
+- Updated dependencies [4d266aa]
+- Updated dependencies [07956d9]
+- Updated dependencies [59f270e]
+- Updated dependencies [4fb8f50]
+- Updated dependencies [b2e3503]
+  - @xpert-ai/contracts@3.41.0
+  - @xpert-ai/plugin-sdk@3.41.0
+
 ## 0.2.3
 
 ### Patch Changes

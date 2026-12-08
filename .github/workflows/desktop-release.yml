@@ -1,8 +1,10 @@
+# Invariants: ordinary changes run standalone source validation, without installers.
+# Package all six targets for stable releases, packaging PRs, or explicit manual candidates.
 name: Build Bosi Desktop apps
 
 on:
   pull_request:
-    branches-ignore: [develop]
+    branches: [develop, main]
     paths:
       - '.changeset/**'
       - '.deploy/desktop/**'
@@ -16,6 +18,9 @@ on:
       - 'packages/contracts/**'
       - 'packages/shadcn-ui/**'
       - 'pnpm-workspace.yaml'
+      - '.npmrc'
+      - 'patches/**'
+  workflow_dispatch:
   push:
     branches: [develop, main]
     paths:
@@ -30,7 +35,7 @@ permissions:
 
 concurrency:
   group: desktop-release-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   prepare:
@@ -70,7 +75,7 @@ jobs:
           DESKTOP_RELEASE_REF: ${{ github.ref }}
         run: |
           desktop_release_main_sha="$(git rev-parse refs/remotes/origin/main)"
-          DESKTOP_RELEASE_MAIN="$desktop_release_main_sha" node .deploy/desktop/release-plan.mjs
+          DESKTOP_RELEASE_MAIN="$desktop_release_main_sha" node .deploy/desktop/build-plan.mjs
 
   build:
     name: Package ${{ matrix.id }}
@@ -96,6 +101,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
+        id: node
         with:
           node-version: '24'
       - uses: pnpm/action-setup@v4
@@ -109,6 +115,28 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgtk-3-0 libnss3 libasound2t64 libxss1 libgbm1 libx11-xcb1 libdrm2 libxtst6 libatk-bridge2.0-0 libnotify4 libsecret-1-0 xdg-utils
       - name: Prepare isolated Desktop workspace
         run: node .deploy/desktop/dependencies.cjs prepare .local/desktop-ci
+      - name: Locate Desktop dependency store
+        id: downloads
+        working-directory: .local/desktop-ci
+        run: |
+          echo "pnpm_store=$(corepack pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+          echo "electron_config_cache=$RUNNER_TEMP/desktop-downloads/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_CACHE=$RUNNER_TEMP/desktop-downloads/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=$RUNNER_TEMP/desktop-downloads/electron-builder" >> "$GITHUB_ENV"
+      - name: Cache Desktop dependencies and Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.downloads.outputs.pnpm_store }}
+            ${{ env.electron_config_cache }}
+          key: desktop-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-pnpm-10.24.0-${{ hashFiles('.deploy/desktop/pnpm-lock.yaml', 'patches/**') }}
+          restore-keys: desktop-dependencies-v1-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-pnpm-10.24.0-
+      - name: Cache Desktop packaging tool downloads
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ELECTRON_BUILDER_CACHE }}
+          key: desktop-builder-v1-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('.deploy/desktop/pnpm-lock.yaml') }}
+          restore-keys: desktop-builder-v1-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.node.outputs.node-version }}-
       - name: Install Desktop dependencies
         working-directory: .local/desktop-ci
         run: |
@@ -121,8 +149,8 @@ jobs:
       - name: Typecheck, test and build renderer from source
         working-directory: .local/desktop-ci
         run: node .deploy/desktop/build.mjs
-      - name: Package unsigned pull-request artifacts
-        if: github.event_name == 'pull_request'
+      - name: Package unsigned validation or manual artifacts
+        if: github.event_name != 'push'
         working-directory: .local/desktop-ci
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

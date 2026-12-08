@@ -7,7 +7,6 @@ export function ZoomControls({ value, onChange }: { value: number; onChange: (va
     index = TIME_SCALES.indexOf(value)
   return (
     <div className="flex items-center gap-1" role="group" aria-label={t('timeScale')} title={t('panTimeline')}>
-      <span className="text-xs text-muted-foreground">{t('wheelZoom')}</span>
       <Button
         variant="ghost"
         size="icon"

@@ -1,9 +1,10 @@
 import { useMemo, useRef } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { ChevronDown, ChevronRight, Focus } from 'lucide-react'
-import type { ExecutionObservationOverview, ExecutionObservationSegment } from '@xpert-ai/contracts'
+import type { ExecutionObservationOverview, ExecutionObservationQuery } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { AssistantAvatar } from './assistant-avatar'
+import { RecordCounts } from './record-counts'
 import { useDragScroll } from './drag-scroll'
 import { createReadQueue } from './read-queue'
 import { ConversationLoader } from './conversation-loader'
@@ -25,6 +26,7 @@ export function ExecutionTimeline({
   open,
   focus,
   segment,
+  inspect,
   changeRange
 }: {
   data: ExecutionObservationOverview
@@ -37,7 +39,8 @@ export function ExecutionTimeline({
   setTimeScale: (scale: number) => void
   open: (id: string) => void
   focus: (id: string) => void
-  segment: (assistantId: string | null, range: ExecutionObservationSegment) => void
+  segment: (query: ExecutionObservationQuery) => void
+  inspect: (query: ExecutionObservationQuery) => void
   changeRange: (from: number, to: number) => void
 }) {
   const { t, time, day, date } = useI18n(),
@@ -58,7 +61,8 @@ export function ExecutionTimeline({
     timeScale,
     data.query.timeZone,
     setTimeScale,
-    refreshScope
+    refreshScope,
+    Date.parse(data.summary.observedAt)
   )
   const tickLabel = (tick: number) =>
     view.step >= 86400000
@@ -74,7 +78,7 @@ export function ExecutionTimeline({
       tabIndex={0}
       role="region"
       aria-label={t('panTimeline')}
-      className={`min-h-0 min-w-0 flex-1 select-none overflow-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      className={`min-h-0 min-w-0 flex-1 select-none overflow-auto border-y border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
       data-testid="execution-timeline"
     >
       <div
@@ -84,7 +88,7 @@ export function ExecutionTimeline({
       >
         <div className="sticky top-0 z-30 bg-background">
           <OverlapOverview data={data} view={view} />
-          <div className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border bg-background">
+          <div className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border bg-background">
             <div className="sticky left-0 z-40 border-r border-border bg-background px-3 py-2 text-xs font-medium">
               {t('assistantColumn')}
             </div>
@@ -131,8 +135,8 @@ export function ExecutionTimeline({
             isExpanded = expanded.has(key)
           return (
             <section key={key} aria-label={name}>
-              <div className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border bg-muted/40">
-                <div className="sticky left-0 z-20 flex h-[60px] items-center gap-1 border-r border-border bg-muted px-1 py-1">
+              <div className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border bg-background">
+                <div className="sticky left-0 z-20 flex min-h-12 items-center gap-1 border-r border-border bg-background px-1 py-1">
                   <Button
                     variant="ghost"
                     size="icon"
@@ -149,24 +153,25 @@ export function ExecutionTimeline({
                     {isExpanded ? <ChevronDown /> : <ChevronRight />}
                   </Button>
                   <AssistantAvatar avatar={assistant.avatar} name={name} />
-                  <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-1 items-baseline gap-2">
                     <p
-                      className="truncate text-sm font-semibold"
+                      className="truncate text-sm font-medium"
                       title={`${name} · ${assistant.workspaceName || t('unknownWorkspace')}`}
                     >
                       {name}
                     </p>
-                    <p
-                      className="truncate text-xs tabular-nums text-muted-foreground"
-                      title={`${assistant.workspaceName || t('unknownWorkspace')} · ${t('records', { count: assistant.total })}`}
-                    >
-                      {t('records', { count: assistant.total })} · {t('running')} {assistant.running}
-                      {assistant.failed > 0 && (
-                        <span className="ml-2 text-destructive">
-                          {t('error')} {assistant.failed}
-                        </span>
-                      )}
-                    </p>
+                    <RecordCounts
+                      total={assistant.total}
+                      unverified={assistant.displayStatuses.unverified}
+                      inspect={() =>
+                        inspect({
+                          ...data.query,
+                          assistantId: assistant.id ?? undefined,
+                          unknownAssistantOnly: assistant.id === null || undefined,
+                          page: 1
+                        })
+                      }
+                    />
                   </div>
                   {assistant.id && (
                     <Button
@@ -181,21 +186,22 @@ export function ExecutionTimeline({
                     </Button>
                   )}
                 </div>
-                <div className="relative h-[60px]" data-testid="assistant-track">
+                <div className="relative h-12" data-testid="assistant-track">
                   <SummaryTrack
                     view={view}
                     name={name}
                     overlap={assistant.overlap}
-                    failures={assistant.failures}
-                    truncated={assistant.failureMarkersTruncated}
-                    open={open}
-                    select={(range) => segment(assistant.id, range)}
+                    select={(range) =>
+                      segment({
+                        ...data.query,
+                        assistantId: assistant.id ?? undefined,
+                        unknownAssistantOnly: assistant.id === null || undefined,
+                        from: range.start,
+                        to: range.end,
+                        page: 1
+                      })
+                    }
                   />
-                  {(assistant.pending > 0 || assistant.interrupted > 0) && (
-                    <p className="absolute bottom-0 left-2 text-xs text-muted-foreground">
-                      {t('pending')} {assistant.pending} · {t('interrupted')} {assistant.interrupted}
-                    </p>
-                  )}
                 </div>
               </div>
               <ConversationLoader
@@ -212,6 +218,8 @@ export function ExecutionTimeline({
                       <ConversationRows
                         key={item.key}
                         item={item}
+                        segment={segment}
+                        inspectRecords={inspect}
                         refreshScope={refreshScope}
                         query={{
                           ...data.query,

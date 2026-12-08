@@ -1,7 +1,7 @@
 import type { ExecutionObservationRecord } from '@xpert-ai/contracts'
 
 export const TIME_SCALES = [1, 2, 4, 8, 16, 32, 64]
-export const LABEL_WIDTH = 288,
+export const LABEL_WIDTH = 352,
   SCROLL_GUTTER = 16
 export function plotWidth(viewportWidth: number, scale: number) {
   return (Math.max(560, viewportWidth) - LABEL_WIDTH - SCROLL_GUTTER) * scale
@@ -31,6 +31,7 @@ export type TimelineViewport = {
   from: number
   to: number
   asOf: number
+  observedAt: number
   plotWidth: number
   visibleFrom: number
   visibleTo: number
@@ -45,7 +46,8 @@ export function makeViewport(
   width: number,
   left: number,
   viewportWidth: number,
-  timeZone: string
+  timeZone: string,
+  observedAt = asOf
 ): TimelineViewport {
   const span = to - from,
     visible = Math.max(1, viewportWidth - LABEL_WIDTH - SCROLL_GUTTER)
@@ -61,7 +63,7 @@ export function makeViewport(
     { length: Math.max(0, Math.floor((Math.min(to, visibleTo + step) - start) / step) + 1) },
     (_, index) => start + index * step
   )
-  return { from, to, asOf, plotWidth: width, visibleFrom, visibleTo, timeZone, ticks, step }
+  return { from, to, asOf, observedAt, plotWidth: width, visibleFrom, visibleTo, timeZone, ticks, step }
 }
 export const position = (time: number, view: TimelineViewport) =>
   Math.max(0, Math.min(100, ((time - view.from) / (view.to - view.from)) * 100))
@@ -75,10 +77,11 @@ export function packExecutions(
   return [...records]
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id))
     .map((record) => {
+      const endAt = record.assessment.endAt
       const rawStart = Date.parse(record.createdAt),
-        rawEnd = record.completedAt ? Date.parse(record.completedAt) : record.status === 'running' ? view.asOf : null
+        rawEnd = endAt ? Date.parse(endAt) : null
       const interval =
-        rawEnd !== null && rawEnd >= rawStart
+        rawEnd !== null && rawEnd >= rawStart && rawEnd >= view.from && rawStart <= view.to
           ? { start: Math.max(view.from, rawStart), end: Math.min(rawEnd, view.to, view.asOf) }
           : null
       const start = interval?.start ?? rawStart,

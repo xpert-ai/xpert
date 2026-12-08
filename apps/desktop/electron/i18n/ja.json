@@ -1633,5 +1633,19 @@
   "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.": "新規実行はブロックされましたが、一部のトリガーを停止できませんでした。Xpert Studio でトリガー設定を確認してください。",
   "The operation result is not confirmed. Refresh before retrying.": "操作結果を確認できません。再試行の前に更新してください。",
   "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.": "このワークスペースでアシスタントを作成して公開すると、チャットを開始できます。モデル、機能、指示は後から「アシスタント設定」で変更できます。",
-  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "アーカイブすると、すべての利用者の新規実行を停止し、トリガーを無効にします。設定と履歴は保持されます。Web ワークスペースの「アーカイブ済み」一覧から復元できます。"
+  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "アーカイブすると、すべての利用者の新規実行を停止し、トリガーを無効にします。設定と履歴は保持されます。Web ワークスペースの「アーカイブ済み」一覧から復元できます。",
+  "Application": "アプリケーション",
+  "Project application": "プロジェクトアプリケーション",
+  "Project type": "プロジェクトの種類",
+  "Channel unavailable. Check the installed plugin and integration permissions.": "チャンネルを利用できません。インストール済みのプラグインと連携権限を確認してください。",
+  "Approval notifications": "承認通知",
+  "In-app approvals remain available. External channels use recipients’ linked accounts and notification preferences.": "アプリ内での承認は引き続き利用できます。外部チャンネルでは、受信者の連携済みアカウントと通知設定を使用します。",
+  "Could not load notification settings.": "通知設定を読み込めませんでした。",
+  "Could not save notification settings. Reload and try again.": "通知設定を保存できませんでした。再読み込みして、もう一度お試しください。",
+  "Approval method": "承認方法",
+  "Open Xpert to approve": "Xpert を開いて承認",
+  "Approve in Feishu card": "Feishu カードで承認",
+  "Use organization email service": "組織のメールサービスを使用",
+  "Save notification settings": "通知設定を保存",
+  "Notification settings saved.": "通知設定を保存しました。"
 }

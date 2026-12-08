@@ -143,7 +143,8 @@ integration('native model budget across durable instances', () => {
             '20261019-project-pipeline-provider-actions.sql',
             '20261019-project-pipeline-model-budget.sql',
             '20261019-project-pipeline-native-grant.sql',
-            '20261205000000-project-pipeline-context.sql'
+            '20261205000000-project-pipeline-context.sql',
+            '20261207010000-observation-backoff.sql'
         ]) {
             const migration = readFileSync(join(__dirname, '../migrations', file), 'utf8')
             await db.query(migration)

@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { Button, Badge } from '@xpert-ai/shadcn-ui'
+import { Button } from '@xpert-ai/shadcn-ui'
 import { executionObservationListSchema, type ExecutionObservationQuery } from '@xpert-ai/contracts'
 import { createReadQueue } from './read-queue'
 import { useObservationPage } from './lazy-executions'
 import { useI18n } from './i18n'
+import { RecordedStatus } from './unverified-status'
 import { RefreshError } from './refresh-error'
 
 export function ExecutionList({
@@ -53,7 +54,7 @@ export function ExecutionList({
               {record.assistantName || t('unknownAssistant')} · {date(record.createdAt, query.timeZone)}
             </span>
           </span>
-          <Badge variant="secondary">{t(record.status)}</Badge>
+          <RecordedStatus record={record} />
         </Button>
       ))}
       <div className="flex items-center justify-between gap-2 py-3">
