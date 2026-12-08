@@ -31,7 +31,7 @@ describe('timeline time density and execution lanes', () => {
       expect(view.ticks.every((tick) => tick >= from && tick <= to)).toBe(true)
     }
     expect(anchoredScroll(-1000, 1000, 2000, 1400)).toBe(0)
-    expect(anchoredScroll(10000, 1000, 2000, 1400)).toBe(904)
+    expect(anchoredScroll(10000, 1000, 2000, 1400)).toBe(968)
   })
   it('stacks overlapping root and child executions but reuses a lane at a half-open end', () => {
     const record = (id: string, start: number, end: number, parentId: string | null = null) =>

@@ -1,10 +1,11 @@
 // Read only scoped receipt timestamps. Tool payloads and control identities never leave this boundary.
-// Activity timestamps represent received events, never lease renewals or snapshot save/retry times.
+// Attributed graph writes may extend lastActivityAt, never exact callback fields or lease renewal times.
 import { z } from 'zod/v3'
 import type { SelectQueryBuilder } from 'typeorm'
 import type { ExecutionObservationActivity } from '@xpert-ai/contracts'
 import { ExecutionControl } from '../../execution-control/execution-control.entity'
 import { XpertAgentExecution } from '../agent-execution.entity'
+import { withStoredObservationActivity } from './observation-stored-activity'
 
 export function joinObservationActivity(qb: SelectQueryBuilder<XpertAgentExecution>) {
     return qb
@@ -49,7 +50,7 @@ export function selectObservationActivity(qb: SelectQueryBuilder<XpertAgentExecu
 
     const result = qb
         .createQueryBuilder()
-        .addCommonTableExpression(selected, 'observation_records', { materialized: true })
+        .addCommonTableExpression(selected, 'observation_records', { recursive: true, materialized: true })
         .addCommonTableExpression(
             `
             SELECT DISTINCT "__tenantId", "__organizationId", "__rootId"
@@ -101,19 +102,33 @@ export function selectObservationActivity(qb: SelectQueryBuilder<XpertAgentExecu
         .select('records.*')
         .addSelect(
             `records."__activity" || jsonb_build_object('receipts', jsonb_build_object(
-            'lastToolStartedAt', activity."lastToolStartedAt", 'lastToolCompletedAt', activity."lastToolCompletedAt"))`,
+            'lastToolStartedAt', activity."lastToolStartedAt", 'lastToolCompletedAt', activity."lastToolCompletedAt"),
+            'notBefore', records."createdAt", 'stored', jsonb_build_object(
+                'lastChildAt', stored."lastChildAt", 'lastToolStartedAt', stored."lastToolStartedAt",
+                'lastToolCompletedAt', stored."lastToolCompletedAt", 'lastCheckpointAt', checkpoint_activity."lastCheckpointAt",
+                'points', COALESCE(events.points, '[]'::jsonb)))`,
             'activity'
         )
         .from('observation_records', 'records')
         .leftJoin('observation_activity', 'activity', 'activity.id = records.id')
     if (orders.length) result.orderBy('records."__order"', 'ASC')
-    return result
+    return withStoredObservationActivity(result)
 }
 
 const rawActivitySchema = z.object({
     startedAt: z.coerce.date().nullable(),
     waitState: z.enum(['paused', 'input_wait']).nullable(),
     lastEventAt: z.string().nullable().optional(),
+    notBefore: z.coerce.date().optional(),
+    stored: z
+        .object({
+            lastChildAt: z.string().nullable(),
+            lastToolStartedAt: z.string().nullable(),
+            lastToolCompletedAt: z.string().nullable(),
+            lastCheckpointAt: z.string().nullable().optional(),
+            points: z.array(z.object({ kind: z.enum(['event', 'toolStart', 'toolEnd']), time: z.string() }))
+        })
+        .optional(),
     receipts: z.object({
         lastToolStartedAt: z.string().nullable(),
         lastToolCompletedAt: z.string().nullable()
@@ -131,23 +146,45 @@ export function observationActivity(value: unknown): ExecutionObservationActivit
     }
     const parsed = rawActivitySchema.safeParse(value)
     if (!parsed.success) return empty
-    const { startedAt, waitState, receipts } = parsed.data
+    const { startedAt, waitState, receipts, stored, notBefore } = parsed.data
+    const observedAt = Date.now()
     const time = (value: string | null) => {
         const parsed = z.string().datetime({ offset: true }).safeParse(value)
-        return parsed.success && Number.isFinite(Date.parse(parsed.data)) ? new Date(parsed.data).toISOString() : null
+        if (!parsed.success) return null
+        const stamp = Date.parse(parsed.data)
+        return Number.isFinite(stamp) && stamp <= observedAt && (!notBefore || stamp >= notBefore.getTime())
+            ? new Date(stamp).toISOString()
+            : null
     }
-    const lastToolStartedAt = time(receipts.lastToolStartedAt)
-    const lastToolCompletedAt = time(receipts.lastToolCompletedAt)
-    const lastEventAt = time(parsed.data.lastEventAt ?? null)
-    const times = [startedAt?.toISOString(), lastToolStartedAt, lastToolCompletedAt, lastEventAt].filter(
-        (v): v is string => !!v
-    )
+    const latest = (values: (string | null | undefined)[]) =>
+        values
+            .map((value) => time(value ?? null))
+            .filter((value): value is string => value !== null)
+            .sort()
+            .at(-1) ?? null
+    const points = (kind: 'event' | 'toolStart' | 'toolEnd') =>
+        stored?.points.filter((point) => point.kind === kind).map((point) => point.time) ?? []
+    const lastToolStartedAt = latest([receipts.lastToolStartedAt, stored?.lastToolStartedAt, ...points('toolStart')])
+    const lastToolCompletedAt = latest([
+        receipts.lastToolCompletedAt,
+        stored?.lastToolCompletedAt,
+        ...points('toolEnd')
+    ])
+    const lastEventAt = latest([parsed.data.lastEventAt, ...points('event')])
+    const lastActivityAt = latest([
+        startedAt?.toISOString(),
+        stored?.lastChildAt,
+        stored?.lastCheckpointAt,
+        lastToolStartedAt,
+        lastToolCompletedAt,
+        lastEventAt
+    ])
     return {
         lastToolStartedAt,
         lastToolCompletedAt,
         lastEventAt,
-        lastActivityAt: times.length ? new Date(Math.max(...times.map(Date.parse))).toISOString() : null,
-        coverage: times.length ? 'partial' : 'unavailable',
+        lastActivityAt,
+        coverage: lastActivityAt ? 'partial' : 'unavailable',
         waitState
     }
 }

@@ -1,7 +1,7 @@
 import type { ExecutionObservationRecord } from '@xpert-ai/contracts'
 
 export const TIME_SCALES = [1, 2, 4, 8, 16, 32, 64]
-export const LABEL_WIDTH = 288,
+export const LABEL_WIDTH = 352,
   SCROLL_GUTTER = 16
 export function plotWidth(viewportWidth: number, scale: number) {
   return (Math.max(560, viewportWidth) - LABEL_WIDTH - SCROLL_GUTTER) * scale
