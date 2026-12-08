@@ -142,6 +142,9 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "NsJailPrivateAttachmentOwnershipMismatch": "Private attachment ownership mismatch",
+        "NsJailPrivateFileResultInvalid": "Invalid private file result",
+        "NsjailProcessStartupUnsupported": "This Runner does not support observable process startup. Upgrade the Runner before starting this process.",
         "InvalidCheckpointRetentionPayloadSize": "Invalid checkpoint retention payload size",
         "CheckpointRetentionBatchRetry": "Checkpoint retention batch rolled back after statement timeout; retrying with at most {{batchSize}} checkpoints",
         "AssistantArchiveInvalid": "Invalid assistant archive request.",

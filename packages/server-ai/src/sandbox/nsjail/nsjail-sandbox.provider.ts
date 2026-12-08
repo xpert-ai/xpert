@@ -12,7 +12,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import type { TSandboxProviderMeta } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
-import { NsjailRunnerClient } from './nsjail-runner.client'
+import { isNsjailRuntimeNotFoundError, NsjailRunnerClient } from './nsjail-runner.client'
 import { getNsjailMessage } from './nsjail-i18n'
 import { NsjailSandbox } from './nsjail-sandbox'
 import {
@@ -128,6 +128,19 @@ export class NsjailSandboxProvider implements ISandboxProvider<NsjailSandbox> {
     }
 
     async create(options?: SandboxProviderCreateOptions): Promise<NsjailSandbox> {
+        return this.resolve(options, true)
+    }
+
+    async findExisting(options: SandboxProviderCreateOptions): Promise<NsjailSandbox | null> {
+        return this.resolve(options, false)
+    }
+
+    private resolve(options: SandboxProviderCreateOptions | undefined, create: true): Promise<NsjailSandbox>
+    private resolve(options: SandboxProviderCreateOptions | undefined, create: false): Promise<NsjailSandbox | null>
+    private async resolve(
+        options: SandboxProviderCreateOptions | undefined,
+        create: boolean
+    ): Promise<NsjailSandbox | null> {
         if (!options) {
             throw new Error(
                 getNsjailMessage('NsJailCreateOptionsRequired', 'NsJail sandbox create options are required.')
@@ -190,15 +203,26 @@ export class NsjailSandboxProvider implements ISandboxProvider<NsjailSandbox> {
         const workspacePath = options.workspaceBinding.volumeRoot
         const runtimeId = createRuntimeId(options, workspacePath, workingDirectory, protectProjectContent)
         const client = new NsjailRunnerClient(config)
-        await client.createRuntime({
-            runtimeId,
-            workingDirectory,
-            workspacePath,
-            ...(protectProjectContent ? { protectProjectContent: true as const } : {})
-        })
+        if (create) {
+            await client.createRuntime({
+                runtimeId,
+                workingDirectory,
+                workspacePath,
+                ...(protectProjectContent ? { protectProjectContent: true as const } : {})
+            })
+        } else {
+            // Passive recovery must not resurrect a missing environment or replay a process.
+            try {
+                await client.listServices(runtimeId)
+            } catch (error) {
+                if (isNsjailRuntimeNotFoundError(error)) return null
+                throw error
+            }
+        }
 
         return new NsjailSandbox({
             atomicWorkspaceFiles: runnerHealth.capabilities.atomicWorkspaceFiles === true,
+            processPrivateFiles: runnerHealth.capabilities.processPrivateFiles === true,
             client,
             environmentId: options.environmentId,
             ...(protectProjectContent ? { protectProjectContent: true as const } : {}),

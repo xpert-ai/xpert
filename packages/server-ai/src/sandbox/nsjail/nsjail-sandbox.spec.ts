@@ -80,6 +80,28 @@ describe('NsjailSandbox', () => {
         expect(createRuntime).not.toHaveBeenCalled()
     })
 
+    it('does not recreate a vanished runtime to read logs or cancel a service', async () => {
+        const missing = new NsjailRunnerRequestError('Runtime not found', 404, 'NsJail runtime not found')
+        const createRuntime = jest.fn(),
+            getServiceLogs = jest.fn().mockRejectedValue(missing),
+            stopService = jest.fn().mockRejectedValue(missing)
+        const sandbox = createSandbox({ createRuntime, getServiceLogs, stopService } as never)
+        const service = {
+            id: 'service',
+            conversationId: 'conversation',
+            provider: 'nsjail',
+            name: 'worker',
+            command: 'work',
+            workingDirectory: '/workspace',
+            status: 'running' as const
+        }
+        await expect(sandbox.getServiceLogs({ service })).rejects.toBe(missing)
+        await expect(sandbox.stopService({ service })).rejects.toBe(missing)
+        expect(createRuntime).not.toHaveBeenCalled()
+        expect(getServiceLogs).toHaveBeenCalledTimes(1)
+        expect(stopService).toHaveBeenCalledTimes(1)
+    })
+
     it('reports terminal exit after the Runner returns the final event', async () => {
         const onExit = jest.fn()
         const pollTerminal = jest.fn().mockResolvedValue({

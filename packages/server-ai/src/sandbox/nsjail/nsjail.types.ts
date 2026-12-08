@@ -1,4 +1,9 @@
-import type { ExecuteResponse, FileOperationError } from '@xpert-ai/plugin-sdk'
+import type {
+    ExecuteResponse,
+    FileOperationError,
+    SandboxManagedServiceStartupMode,
+    SandboxPrivateFilesHandle
+} from '@xpert-ai/plugin-sdk'
 import type { TSandboxManagedServiceStatus, TSandboxManagedServiceTransportMode } from '@xpert-ai/contracts'
 import type { SandboxStorageAllowance } from '@xpert-ai/server-core'
 
@@ -18,6 +23,8 @@ export type NsjailRunnerHealth = {
         appDataProtection: boolean
         storageBudget?: boolean
         atomicWorkspaceFiles?: boolean
+        processPrivateFiles?: boolean
+        processStartup?: boolean
     }
 }
 
@@ -67,6 +74,8 @@ export type NsjailTerminalEvent = {
 }
 
 export type NsjailServiceStartRequest = {
+    startupMode?: SandboxManagedServiceStartupMode
+    privateFiles?: SandboxPrivateFilesHandle
     command: string
     cwd: string
     env: Array<{ name: string; value: string }>

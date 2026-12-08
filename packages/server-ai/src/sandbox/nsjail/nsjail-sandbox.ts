@@ -36,6 +36,7 @@ import { NsjailStorageBudget } from './nsjail-storage-budget'
 import { platformFailure } from '../../plugin-resource/app-platform/platform-error'
 import { NsjailWorkspaceFiles } from './nsjail-workspace-files'
 import { enforcesStorageQuota } from '../../shared/volume/storage-quota-policy'
+import { nsjailPrivateFiles } from './nsjail-private-files'
 
 const TERMINAL_POLL_RETRY_MS = 100
 const TERMINAL_POLL_MAX_RETRY_MS = 5_000
@@ -384,6 +385,7 @@ class NsjailTerminalSession implements SandboxTerminalSession {
 }
 
 export type NsjailSandboxOptions = {
+    processPrivateFiles?: boolean
     atomicWorkspaceFiles?: boolean
     client: NsjailRunnerClient
     environmentId?: string | null
@@ -398,7 +400,12 @@ export class NsjailSandbox
     implements SandboxManagedServiceAdapter, SandboxServiceProxyAdapter, SandboxTerminalAdapter
 {
     readonly id: string
+    readonly executionEnvironment = {
+        os: 'linux' as const,
+        capabilities: ['managed-process-tree-termination']
+    }
     readonly environmentId?: string | null
+    readonly privateFiles?: ReturnType<typeof nsjailPrivateFiles>
     private runtimeGeneration = 0
     private storageBudget?: NsjailStorageBudget
     private workspaceFiles?: NsjailWorkspaceFiles
@@ -409,6 +416,10 @@ export class NsjailSandbox
         this.id = `nsjail-${options.runtimeId}`
         this.environmentId = options.environmentId ?? null
         this.workingDirectory = options.workingDirectory
+        if (options.processPrivateFiles)
+            this.privateFiles = nsjailPrivateFiles(options.client, options.runtimeId, () =>
+                this.assertUnboundedSessionAllowed()
+            )
     }
 
     async execute(command: string, options?: SandboxExecutionOptions): Promise<ExecuteResponse> {
@@ -574,6 +585,7 @@ export class NsjailSandbox
         await options.onStateChange?.(startingState)
 
         const request: NsjailServiceStartRequest = {
+            startupMode: options.startupMode,
             command: options.command,
             cwd: options.cwd || this.workingDirectory,
             env: options.env ?? [],
@@ -581,11 +593,27 @@ export class NsjailSandbox
             readyPattern: options.readyPattern ?? null,
             serviceId: options.serviceId
         }
+        if (options.privateFiles) {
+            if (
+                !this.privateFiles ||
+                options.privateFiles.environmentId !== this.id ||
+                options.privateFiles.processId !== options.serviceId
+            )
+                throw new Error(
+                    getNsjailMessage(
+                        'NsJailPrivateAttachmentOwnershipMismatch',
+                        'Private attachment ownership mismatch'
+                    )
+                )
+            request.privateFiles = options.privateFiles
+        }
 
         try {
             const state = toServiceStateChange(
                 this.options.runtimeId,
-                await this.withRuntimeRecovery(() => this.options.client.startService(this.options.runtimeId, request))
+                await (options.startupMode === 'process' || options.privateFiles
+                    ? this.options.client.startService(this.options.runtimeId, request)
+                    : this.withRuntimeRecovery(() => this.options.client.startService(this.options.runtimeId, request)))
             )
             await options.onStateChange?.(state)
             return state
@@ -631,12 +659,10 @@ export class NsjailSandbox
         if (!options.service.id) {
             return { stderr: '', stdout: '' }
         }
-        return this.withRuntimeRecovery(() =>
-            this.options.client.getServiceLogs(
-                this.options.runtimeId,
-                options.service.id ?? '',
-                options.tail && options.tail > 0 ? Math.trunc(options.tail) : 200
-            )
+        return this.options.client.getServiceLogs(
+            this.options.runtimeId,
+            options.service.id,
+            options.tail && options.tail > 0 ? Math.trunc(options.tail) : 200
         )
     }
 
@@ -654,9 +680,7 @@ export class NsjailSandbox
         })
         const state = toServiceStateChange(
             this.options.runtimeId,
-            await this.withRuntimeRecovery(() =>
-                this.options.client.stopService(this.options.runtimeId, options.service.id ?? '')
-            )
+            await this.options.client.stopService(this.options.runtimeId, options.service.id)
         )
         await options.onStateChange?.(state)
         return state

@@ -291,7 +291,10 @@ function parseHealthResult(value: unknown): NsjailRunnerHealth {
                 isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'appDataProtection') === true,
             storageBudget: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'storageBudget') === true,
             atomicWorkspaceFiles:
-                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'atomicWorkspaceFiles') === true
+                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'atomicWorkspaceFiles') === true,
+            processPrivateFiles:
+                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'processPrivateFiles') === true,
+            processStartup: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'processStartup') === true
         },
         protocolVersion
     }
@@ -551,6 +554,15 @@ export class NsjailRunnerClient {
     }
 
     async startService(runtimeId: string, request: NsjailServiceStartRequest): Promise<NsjailServiceState> {
+        if (request.startupMode === 'process' && !(await this.getHealth()).capabilities.processStartup) {
+            throw new NsjailRunnerRequestError(
+                getNsjailMessage(
+                    'NsjailProcessStartupUnsupported',
+                    'This Runner does not support observable process startup. Upgrade the Runner before starting this process.'
+                ),
+                501
+            )
+        }
         const value = await this.requestJson(`/v1/runtimes/${encodeURIComponent(runtimeId)}/services`, {
             body: request,
             method: 'POST',
@@ -592,6 +604,17 @@ export class NsjailRunnerClient {
             `/v1/runtimes/${encodeURIComponent(runtimeId)}/services/${encodeURIComponent(serviceId)}/proxy`,
             { acceptAnyStatus: true, body: request, method: 'POST', redirect: 'manual', signal, timeoutMs: 0 }
         )
+    }
+
+    async privateFileRequest(
+        runtimeId: string,
+        operation: 'prepare' | 'read' | 'write' | 'release',
+        body: unknown
+    ): Promise<unknown> {
+        return this.requestJson(`/v1/runtimes/${encodeURIComponent(runtimeId)}/private-files/${operation}`, {
+            body,
+            method: 'POST'
+        })
     }
 
     private async requestJson(

@@ -26,6 +26,16 @@ def setUpModule():
 
 
 class RunnerHealthContractTest(unittest.TestCase):
+    def test_private_attachment_absence_has_a_specific_machine_readable_code(self) -> None:
+        files = runner.PrivateFiles(pathlib.Path("/unused"), "environment", 1000, 1000)
+        with self.assertRaises(runner.PrivateFilesError) as missing:
+            files.resolve({"processId": "missing"})
+        self.assertEqual(missing.exception.status, HTTPStatus.NOT_FOUND)
+        self.assertEqual(runner.runner_error_payload(missing.exception), {
+            "error": "Private attachment unavailable", "code": "private_attachment_unavailable"})
+        unrelated = runner.PrivateFilesError("Private files operation not found", HTTPStatus.NOT_FOUND)
+        self.assertEqual(runner.runner_error_payload(unrelated), {"error": "Private files operation not found"})
+
     def test_advertises_project_content_protection_capability(self) -> None:
         self.assertEqual(
             runner.health_response(),

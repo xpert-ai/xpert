@@ -50,9 +50,10 @@ def clear_stale_mounts(root: pathlib.Path) -> None:
 
 
 class PrivateFilesError(Exception):
-    def __init__(self, message: str, status: int = HTTPStatus.BAD_REQUEST):
+    def __init__(self, message: str, status: int = HTTPStatus.BAD_REQUEST, *, code: str | None = None):
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 @dataclass
@@ -102,7 +103,8 @@ class PrivateFiles:
             raise PrivateFilesError("Invalid private attachment")
         attachment = self.attachments.get(handle["processId"])
         if not attachment or attachment.handle != handle or (attachment.released and not allow_released):
-            raise PrivateFilesError("Private attachment unavailable", HTTPStatus.NOT_FOUND)
+            raise PrivateFilesError("Private attachment unavailable", HTTPStatus.NOT_FOUND,
+                                    code="private_attachment_unavailable")
         return attachment
 
     def claim(self, handle: Any, process_id: str) -> pathlib.Path:

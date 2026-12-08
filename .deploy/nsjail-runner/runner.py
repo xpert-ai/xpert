@@ -137,6 +137,8 @@ def runner_error_payload(error: RunnerError | StorageBudgetError | PrivateFilesE
     payload = {"error": str(error)}
     if isinstance(error, WorkspaceSnapshotUnstable):
         payload["code"] = "workspace_snapshot_unstable"
+    if isinstance(error, PrivateFilesError) and error.code:
+        payload["code"] = error.code
     return payload
 
 

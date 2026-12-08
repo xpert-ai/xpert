@@ -25,7 +25,7 @@ def rpc(path, data=None, method=None, expected=None):
             return json.loads(body) if body else None
     except urllib.error.HTTPError as error:
         if error.code != expected: raise AssertionError(f"Unexpected RPC HTTP {error.code} at {path}") from None
-        return None
+        return json.loads(error.read())
 
 
 runtime_id = uuid.uuid4().hex
@@ -145,7 +145,8 @@ else:
     stale = prepare("stale")
     rpc(prefix, method="DELETE")
     create()
-    rpc(prefix + "/private-files/read", {"handle": stale, "path": "seed", "maxBytes": 100}, expected=404)
+    missing = rpc(prefix + "/private-files/read", {"handle": stale, "path": "seed", "maxBytes": 100}, expected=404)
+    assert missing["code"] == "private_attachment_unavailable"
     print(json.dumps({"privateFiles": "passed", "processIsolation": True, "capacityMiB": 64,
         "singleFileMiB": 4, "cancelTree": True, "generationLoss": "no-replay", "startupMode": "independent-of-files"}))
 finally:

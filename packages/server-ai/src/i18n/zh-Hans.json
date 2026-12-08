@@ -142,6 +142,9 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "NsJailPrivateAttachmentOwnershipMismatch": "私有附件归属不匹配",
+        "NsJailPrivateFileResultInvalid": "私有文件响应校验失败",
+        "NsjailProcessStartupUnsupported": "当前 Runner 不支持进程启动模式。请先升级 Runner，再启动此进程。",
         "InvalidCheckpointRetentionPayloadSize": "检查点清理载荷大小无效",
         "CheckpointRetentionBatchRetry": "检查点清理批次因语句超时已回滚，将以最多 {{batchSize}} 条检查点重试",
         "AssistantArchiveInvalid": "专家归档请求无效。",
