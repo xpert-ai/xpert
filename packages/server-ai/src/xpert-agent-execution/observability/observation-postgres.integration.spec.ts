@@ -14,8 +14,8 @@ import { ObservationUsageService } from './observation-usage.service'
 import { observationBase, selectObservations } from './observation-query'
 import { selectObservationActivity } from './observation-activity'
 import { DisplaySnapshotCapture } from '../../shared/stream/display-snapshot/display-snapshot.capture'
-import { checkpointObservationCases } from './observation-checkpoint.integration-cases'
-import { observationQueryCases } from './observation-query.integration-cases'
+import { checkpointObservationCases } from './observation-checkpoint.test-fixture'
+import { observationQueryCases } from './observation-query.test-fixture'
 
 const postgres = process.env.EXECUTION_OBSERVABILITY_PG_E2E === '1' ? describe : describe.skip
 const shared = { tenantId: { type: 'uuid' as const }, organizationId: { type: 'uuid' as const } }
