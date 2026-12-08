@@ -29,8 +29,16 @@ export function observationInterval(record: ObservationFact, from: number, to: n
     const start = Date.parse(record.createdAt)
     const assessment = record.assessment
     const end = assessment.endAt ? Date.parse(assessment.endAt) : null
-    if (end === null || end < start || start >= to || end < from) return null
+    if (end === null || end < start || start >= to || start > asOf || end < from || (end === from && start < from))
+        return null
     return { start: Math.max(start, from), end: Math.min(end, to, asOf) }
+}
+
+/** Unknown endpoints contribute only their creation point, never an invented open interval. */
+export function observationMatchesWindow(record: ObservationFact, from: number, to: number, asOf: number) {
+    if (record.assessment.endAt) return observationInterval(record, from, to, asOf) !== null
+    const start = Date.parse(record.createdAt)
+    return start >= from && start < to && start <= asOf
 }
 
 export function observationOverlap(
