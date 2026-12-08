@@ -15,6 +15,7 @@ import { observationBase, selectObservations } from './observation-query'
 import { selectObservationActivity } from './observation-activity'
 import { DisplaySnapshotCapture } from '../../shared/stream/display-snapshot/display-snapshot.capture'
 import { checkpointObservationCases } from './observation-checkpoint.integration-cases'
+import { observationQueryCases } from './observation-query.integration-cases'
 
 const postgres = process.env.EXECUTION_OBSERVABILITY_PG_E2E === '1' ? describe : describe.skip
 const shared = { tenantId: { type: 'uuid' as const }, organizationId: { type: 'uuid' as const } }
@@ -163,11 +164,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
         await runner.query(`CREATE TEMP TABLE copilot_checkpoint_writes (id uuid PRIMARY KEY, ${common}, thread_id text,
             checkpoint_ns text, checkpoint_id text, type text, channel text, "createdAt" timestamptz, "updatedAt" timestamptz)`)
         await runner.query('CREATE INDEX ON copilot_checkpoint_writes (thread_id, checkpoint_ns, checkpoint_id)')
-        await runner.query(
-            'CREATE INDEX ON observation_execution_fixture ("threadId", "tenantId", "organizationId", "createdAt")'
-        )
         await runner.query('CREATE INDEX ON observation_execution_fixture ("parentId", "tenantId", "organizationId")')
-        await runner.query('CREATE INDEX ON chat_message ("executionId", "tenantId", "organizationId")')
         await runner.query(
             `CREATE TEMP TABLE observation_assistant_fixture (id uuid PRIMARY KEY, ${common}, "deletedAt" timestamptz, name text, title text, avatar json, "workspaceId" uuid)`
         )
@@ -298,6 +295,7 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
     })
 
     checkpointObservationCases(() => ({ runner, api }))
+    observationQueryCases(() => ({ runner, api }))
 
     it('filters scope and half-open edges while retaining executions of a soft-deleted Assistant', async () => {
         const first = await api.query(input),

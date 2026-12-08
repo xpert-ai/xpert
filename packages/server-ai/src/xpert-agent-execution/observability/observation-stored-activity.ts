@@ -19,6 +19,7 @@ export function withStoredObservationActivity<Entity extends ObjectLiteral>(qb: 
     const valid = (value: string) =>
         `CASE WHEN ${value} >= selected."createdAt" AND ${value} >= member."createdAt"
             AND ${value} <= :storedObservationAt THEN ${value} ELSE NULL END`
+    const references = ["part->'executionId'", "part->'runId'", "part->'data'->'executionId'"]
     const result = qb
         .setParameter('storedObservationAt', new Date())
         .addCommonTableExpression(
@@ -92,13 +93,17 @@ export function withStoredObservationActivity<Entity extends ObjectLiteral>(qb: 
                 WHEN (part->'type')::text = '"component"' AND (part->'data'->'category')::text = '"Tool"'
                 THEN part->'data' ELSE NULL END AS tool
             FROM observation_message_parts p
-            WHERE NOT EXISTS (
-                SELECT 1 FROM (VALUES (part->'executionId'), (part->'runId'), (part->'data'->'executionId')) reference(value)
-                WHERE value IS NOT NULL AND value::text <> 'null' AND NOT EXISTS (
-                    SELECT 1 FROM observation_members owned WHERE owned."rootId" = p."rootId"
-                        AND owned.id::text = ${text('reference.value')}
+            ${references
+                .map(
+                    (value, index) => `LEFT JOIN observation_members owned_${index}
+                ON owned_${index}."rootId" = p."rootId" AND owned_${index}.id::text = ${text(value)}`
                 )
-            )
+                .join('\n')}
+            WHERE ${references
+                .map(
+                    (value, index) => `(${value} IS NULL OR (${value})::text = 'null' OR owned_${index}.id IS NOT NULL)`
+                )
+                .join(' AND ')}
         `,
             'observation_owned_parts',
             { materialized: true }

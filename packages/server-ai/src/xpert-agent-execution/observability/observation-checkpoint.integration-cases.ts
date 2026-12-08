@@ -137,6 +137,57 @@ export function checkpointObservationCases(context: () => { runner: QueryRunner;
             expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBe(at(10))
         }))
 
+    it('rejects simultaneous starts and considers only observed unfinished roots as conflicts', async () =>
+        fixture(async (runner, api) => {
+            await execution(runner, 9401, 0)
+            await checkpoint(runner, 9410, 'checkpoint-9401', 1)
+            await write(runner, 9420, 9410, 'checkpoint-9401', 10)
+            await execution(runner, 9402, 0, 'checkpoint-9401', 'success')
+            expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBeNull()
+            await runner.query('UPDATE observation_execution_fixture SET status=$1,"createdAt"=$2 WHERE id=$3', [
+                'running',
+                at(46),
+                uuid(9402)
+            ])
+            expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBe(at(10))
+            await runner.query('UPDATE observation_execution_fixture SET "createdAt"=$1 WHERE id=$2', [
+                at(20),
+                uuid(9402)
+            ])
+            expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBeNull()
+            await runner.query('UPDATE observation_execution_fixture SET "completedAt"=$1 WHERE id=$2', [
+                at(21),
+                uuid(9402)
+            ])
+            await write(runner, 9421, 9410, 'checkpoint-9401', 25)
+            expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBe(at(10))
+        }))
+
+    it('keeps executions when checkpoint evidence is missing and falls back only to remaining evidence', async () =>
+        fixture(async (runner, api) => {
+            await execution(runner, 9401, 0)
+            await checkpoint(runner, 9410, 'checkpoint-9401', 1)
+            await write(runner, 9420, 9410, 'checkpoint-9401', 10)
+            const window = { ...query, from: at(5), to: at(15) }
+            expect((await api.query(window)).total).toBe(1)
+            await runner.query('DELETE FROM copilot_checkpoint WHERE id=$1', [uuid(9410)])
+            expect((await api.get({ executionId: uuid(9401) })).item).toMatchObject({
+                status: 'running',
+                completedAt: null,
+                activity: { lastActivityAt: null },
+                assessment: { state: 'unverified', endAt: null }
+            })
+            expect((await api.query(window)).total).toBe(0)
+            await runner.query('DELETE FROM copilot_checkpoint_writes WHERE id=$1', [uuid(9420)])
+            expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBeNull()
+            await runner.query('UPDATE chat_message SET content=$1 WHERE "executionId"=$2', [
+                JSON.stringify([{ type: 'text', created_date: at(8) }]),
+                uuid(9401)
+            ])
+            expect((await api.get({ executionId: uuid(9401) })).item.activity.lastActivityAt).toBe(at(8))
+            expect((await api.query(window)).total).toBe(1)
+        }))
+
     it('rejects foreign scopes, inherited checkpoints, other namespaces and ambiguous roots', async () =>
         fixture(async (runner, api) => {
             await execution(runner, 9401, 0)

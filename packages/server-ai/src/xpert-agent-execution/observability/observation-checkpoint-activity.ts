@@ -10,15 +10,11 @@ export function withCheckpointObservationActivity<Entity extends ObjectLiteral>(
         .tablePath.split('.')
         .map((part) => qb.escape(part))
         .join('.')
-    return qb
-        .addCommonTableExpression(
-            `SELECT member."rootId", member.id, member."threadId", member."tenantId", member."organizationId",
-                member."createdAt", (
-                    SELECT MIN(later."createdAt") FROM ${executions} later
-                    WHERE later."tenantId" = member."tenantId" AND later."organizationId" = member."organizationId"
-                        AND later."threadId" = member."threadId" AND later."parentId" IS NULL
-                        AND later."createdAt" > member."createdAt"
-                ) AS "nextStartedAt"
+    return (
+        qb
+            .addCommonTableExpression(
+                `SELECT member."rootId", member.id, member."threadId", member."tenantId", member."organizationId",
+                member."createdAt"
             FROM observation_members member JOIN ${executions} execution ON execution.id = member.id
                 AND execution."tenantId" = member."tenantId" AND execution."organizationId" = member."organizationId"
             WHERE member.id = member."rootId" AND execution."parentId" IS NULL
@@ -28,20 +24,53 @@ export function withCheckpointObservationActivity<Entity extends ObjectLiteral>(
                         AND reply."tenantId" = member."tenantId" AND reply."organizationId" = member."organizationId"
                         AND reply."createdInThreadId" = member."threadId"
                         AND reply.role IN ('ai', 'assistant') AND reply."deletedAt" IS NULL
-                )
-                AND NOT EXISTS (
-                    SELECT 1 FROM ${executions} other
-                    WHERE other."tenantId" = member."tenantId" AND other."organizationId" = member."organizationId"
-                        AND other."threadId" = member."threadId" AND other."parentId" IS NULL AND other.id <> member.id
-                        AND (other."createdAt" = member."createdAt"
-                            OR (other.status = 'running' AND other."completedAt" IS NULL
-                                AND other."createdAt" <= :storedObservationAt))
                 )`,
-            'observation_checkpoint_owners',
-            { materialized: true }
-        )
-        .addCommonTableExpression(
-            `SELECT owner."rootId", MAX(write."createdAt") AS "lastCheckpointAt"
+                'observation_checkpoint_candidates',
+                { materialized: true }
+            )
+            .addCommonTableExpression(
+                `SELECT DISTINCT "tenantId", "organizationId", "threadId" FROM observation_checkpoint_candidates`,
+                'observation_checkpoint_threads',
+                { materialized: true }
+            )
+            // Read scoped root history once, including when no thread index is available.
+            .addCommonTableExpression(
+                `SELECT execution.id, execution."tenantId", execution."organizationId", execution."threadId",
+                execution."createdAt", execution."completedAt", execution.status
+            FROM ${executions} execution WHERE execution."parentId" IS NULL
+                AND (execution."tenantId", execution."organizationId") IN (
+                    SELECT "tenantId", "organizationId" FROM observation_checkpoint_threads
+                )`,
+                'observation_checkpoint_root_history',
+                { materialized: true }
+            )
+            .addCommonTableExpression(
+                `SELECT execution.id, execution."tenantId", execution."organizationId",
+                LEAD(execution."createdAt") OVER (PARTITION BY execution."tenantId", execution."organizationId",
+                    execution."threadId" ORDER BY execution."createdAt", execution.id) AS "nextStartedAt",
+                COUNT(*) OVER (PARTITION BY execution."tenantId", execution."organizationId",
+                    execution."threadId", execution."createdAt") AS "simultaneousStarts",
+                COUNT(*) FILTER (WHERE execution.status = 'running' AND execution."completedAt" IS NULL
+                    AND execution."createdAt" <= :storedObservationAt) OVER (PARTITION BY execution."tenantId",
+                    execution."organizationId", execution."threadId") AS "openRoots"
+            FROM observation_checkpoint_root_history execution JOIN observation_checkpoint_threads thread
+                ON execution."tenantId" = thread."tenantId" AND execution."organizationId" = thread."organizationId"
+                    AND execution."threadId" = thread."threadId"`,
+                'observation_checkpoint_windows',
+                { materialized: true }
+            )
+            .addCommonTableExpression(
+                `SELECT candidate.*, boundary."nextStartedAt"
+            FROM observation_checkpoint_candidates candidate JOIN observation_checkpoint_windows boundary
+                ON boundary.id = candidate.id AND boundary."tenantId" = candidate."tenantId"
+                    AND boundary."organizationId" = candidate."organizationId"
+            WHERE boundary."simultaneousStarts" = 1
+                AND boundary."openRoots" = CASE WHEN candidate."createdAt" <= :storedObservationAt THEN 1 ELSE 0 END`,
+                'observation_checkpoint_owners',
+                { materialized: true }
+            )
+            .addCommonTableExpression(
+                `SELECT owner."rootId", MAX(write."createdAt") AS "lastCheckpointAt"
             FROM observation_checkpoint_owners owner JOIN copilot_checkpoint_writes write
                 ON write.thread_id = owner."threadId" AND write."tenantId" = owner."tenantId"
                 AND write."organizationId" = owner."organizationId" AND write.checkpoint_ns = ''
@@ -54,8 +83,13 @@ export function withCheckpointObservationActivity<Entity extends ObjectLiteral>(
                 AND checkpoint."createdAt" >= owner."createdAt" AND checkpoint."createdAt" <= :storedObservationAt
                 AND (owner."nextStartedAt" IS NULL OR checkpoint."createdAt" < owner."nextStartedAt")
             GROUP BY owner."rootId"`,
-            'observation_checkpoint_times',
-            { materialized: true }
-        )
-        .leftJoin('observation_checkpoint_times', 'checkpoint_activity', 'checkpoint_activity."rootId" = records.id')
+                'observation_checkpoint_times',
+                { materialized: true }
+            )
+            .leftJoin(
+                'observation_checkpoint_times',
+                'checkpoint_activity',
+                'checkpoint_activity."rootId" = records.id'
+            )
+    )
 }
