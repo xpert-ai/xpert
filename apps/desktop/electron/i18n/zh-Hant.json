@@ -1636,5 +1636,16 @@
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "歸檔後，所有使用者均無法發起新執行，並停用觸發器；設定和歷史記錄保留。請在 Web 工作空間的「已歸檔」列表恢復。",
   "Application": "應用程式",
   "Project application": "專案應用程式",
-  "Project type": "專案類型"
+  "Project type": "專案類型",
+  "Channel unavailable. Check the installed plugin and integration permissions.": "渠道不可用，請檢查已安裝外掛程式和整合權限。",
+  "Approval notifications": "審批通知",
+  "In-app approvals remain available. External channels use recipients’ linked accounts and notification preferences.": "站內審批仍可使用。外部渠道使用收件者已連結的帳號和通知偏好。",
+  "Could not load notification settings.": "無法載入通知設定。",
+  "Could not save notification settings. Reload and try again.": "無法儲存通知設定，請重新載入後再試一次。",
+  "Approval method": "審批方式",
+  "Open Xpert to approve": "開啟 Xpert 審批",
+  "Approve in Feishu card": "在飛書卡片中審批",
+  "Use organization email service": "使用組織電子郵件服務",
+  "Save notification settings": "儲存通知設定",
+  "Notification settings saved.": "通知設定已儲存。"
 }

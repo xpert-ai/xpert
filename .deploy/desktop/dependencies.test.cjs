@@ -22,7 +22,7 @@ test('manifest workspace does not contain API, backend source or prebuilt output
   for (const dir of ['apps/api', 'packages/server-ai', 'packages/plugins'])
     assert.equal(fs.existsSync(path.join(directory, dir)), false)
 })
-test('isolated builds include the shared template client without copying unrelated libraries or build output', (t) => {
+test('isolated builds include shared client sources without copying unrelated libraries or build output', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-source-test-'))
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const source = path.join(directory, 'source')
@@ -45,6 +45,9 @@ test('isolated builds include the shared template client without copying unrelat
   const client = 'libs/template-installation/client.ts'
   const contents = fs.readFileSync(path.join(__dirname, '../..', client), 'utf8')
   write(client, contents)
+  const dateTime = 'libs/utils/date-time.ts'
+  const dateTimeContents = fs.readFileSync(path.join(__dirname, '../..', dateTime), 'utf8')
+  write(dateTime, dateTimeContents)
   for (const dir of ['dist', 'node_modules', '.local']) write(`libs/template-installation/${dir}/stale.js`)
   write('libs/unrelated/index.ts')
   write('packages/server-ai/src/index.ts')
@@ -55,7 +58,8 @@ test('isolated builds include the shared template client without copying unrelat
   assert.equal(fs.readFileSync(path.join(destination, 'patches/runtime.patch'), 'utf8'), '{}')
   assert.match(fs.readFileSync(path.join(destination, 'pnpm-workspace.yaml'), 'utf8'), /^allowUnusedPatches: true$/m)
   assert.equal(fs.readFileSync(path.join(destination, client), 'utf8'), contents)
-  assert.deepEqual(fs.readdirSync(path.join(destination, 'libs')), ['template-installation'])
+  assert.equal(fs.readFileSync(path.join(destination, dateTime), 'utf8'), dateTimeContents)
+  assert.deepEqual(fs.readdirSync(path.join(destination, 'libs')), ['template-installation', 'utils'])
   assert.deepEqual(fs.readdirSync(path.join(destination, 'libs/template-installation')), ['client.ts'])
   for (const dir of ['packages/server-ai', 'packages/plugin-sdk'])
     assert.equal(fs.existsSync(path.join(destination, dir)), false)

@@ -65,10 +65,58 @@ function fixture(queryBus?: QueryBus) {
         getAccessiblePublishedXpert: jest.fn(async () => xpert)
     })
     const service = new XpertProjectTypeService(registry, installations, access, xperts, plugins, queryBus)
-    return { service, registry, provider, plugins, access, xperts }
+    return { service, registry, provider, plugins, access, xperts, installations }
 }
 
 describe('application Project types', () => {
+    it.each(['create', 'ensure', 'conversation'] as const)(
+        'resolves App provenance with exact Assistant and personal scope during %s',
+        async (entry) => {
+            const ref = { applicationKey: 'agent-plugin/example:production', projectTypeKey: 'production' }
+            const queryBus = Object.assign({} as QueryBus, {
+                execute: jest.fn(async () => [
+                    {
+                        ...ref,
+                        title: 'Production',
+                        applicationTitle: 'Example',
+                        binding: { kind: 'project' },
+                        pluginName: 'agent-plugin/example',
+                        appName: 'example'
+                    }
+                ])
+            })
+            const f = fixture(queryBus)
+            jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+            jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+            jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('human')
+            try {
+                if (entry === 'create') await f.service.forCreate(ref, xpert.id)
+                else if (entry === 'ensure') await f.service.forEnsure(null, ref, xpert, 'project', desired)
+                else
+                    await f.service.forConversation(ref, xpert, {
+                        projectId: 'project',
+                        conversationId: 'conversation',
+                        workspaceId: 'workspace',
+                        name: 'Example',
+                        transaction: { save: async <T extends object>(entity: T): Promise<T> => entity }
+                    })
+                const base = {
+                    tenantId: 'tenant',
+                    organizationId: 'org',
+                    pluginName: 'agent-plugin/example',
+                    appName: 'example',
+                    status: 'ready',
+                    xpertId: 'assistant'
+                }
+                expect(f.installations.findOneBy).toHaveBeenCalledWith([
+                    { ...base, declaredScope: 'organization' },
+                    { ...base, declaredScope: 'personal', ownerUserId: 'human' }
+                ])
+            } finally {
+                jest.restoreAllMocks()
+            }
+        }
+    )
     it('resolves an installed file application and stops resolving it when the scoped catalog removes it', async () => {
         const root = await mkdtemp(join(tmpdir(), 'project-type-app-'))
         try {
@@ -81,6 +129,7 @@ describe('application Project types', () => {
                         pkg: {
                             descriptor: {
                                 name: 'example',
+                                appConfig: { assistantTemplateKey: 'assistant' },
                                 projectApps: [app],
                                 extension: {
                                     version: 3,
@@ -99,6 +148,8 @@ describe('application Project types', () => {
             const ref = { applicationKey: 'agent-plugin/example:production', projectTypeKey: 'production' }
             await expect(service.resolve(ref)).resolves.toMatchObject({
                 ...ref,
+                pluginName: 'agent-plugin/example',
+                appName: 'example',
                 binding: { kind: 'project' },
                 available: true
             })

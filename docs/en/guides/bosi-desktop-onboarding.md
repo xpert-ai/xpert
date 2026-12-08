@@ -8,6 +8,8 @@ Bosi is the Desktop entry point for a user's personal assistant in an organizati
 
 ## First-run experience
 
+Before signing in with Feishu, an administrator must configure the server-side SSO plugin and Feishu redirect allowlist. See [Feishu SSO configuration for Web and Bosi](/en/guides/feishu-sso-configuration) for connection settings, local port examples and error `20029` troubleshooting.
+
 On supported Macs, first launch leads from language selection to optional Screen Recording and Accessibility setup. Users can revisit the permissions under **Settings → Computer Use**. See [Bosi local window control on macOS](/en/guides/bosi-macos-computer-use).
 
 After login and organization selection, Desktop reads the binding. An existing accessible assistant opens directly, without reinstalling it or changing its capabilities. An inaccessible binding or failed request produces an error rather than being treated as an invitation to create another assistant.

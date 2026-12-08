@@ -1,16 +1,16 @@
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
-import { DatePipe } from '@angular/common'
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal, untracked } from '@angular/core'
 import { Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { Announcement, UserNotification } from '@xpert-ai/contracts'
 import {
   XpDialogFrameImports,
+  XpI18nPipe,
   ZardButtonComponent,
   ZardIconComponent,
   ZardAlertComponent,
   ZardEmptyComponent,
-  ZardLoaderComponent
+  ZardTooltipImports
 } from '@xpert-ai/headless-ui'
 import { UserNotificationsService } from '../../@core/services/user-notifications.service'
 import { OutputPreferencesComponent } from './output-preferences.component'
@@ -18,24 +18,42 @@ import { openConversation } from './open-conversation'
 import { AnnouncementDialogComponent } from './announcement-dialog.component'
 import { WorkbenchEntryNavigation } from '../../@core/services/workbench-entry-navigation.service'
 import { outputWorkbenchEntry } from '@xpert-ai/contracts'
+import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
 
 @Component({
   standalone: true,
   selector: 'xp-notification-center',
   imports: [
     OutputPreferencesComponent,
+    XpI18nPipe,
     TranslateModule,
-    DatePipe,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardIconComponent,
     ZardAlertComponent,
     ZardEmptyComponent,
-    ZardLoaderComponent
+    ...ZardTooltipImports
   ],
   template: `<section xpDialogLayout="standard">
     <header xpDialogHeader>
-      <h2 xpDialogHeading>{{ 'XP.Notifications.Title' | translate }}</h2>
+      <div class="flex items-center gap-2">
+        <span class="relative size-5 shrink-0" role="status">
+          <z-icon
+            zType="bell"
+            aria-hidden="true"
+            class="absolute inset-0 size-5 transition-opacity duration-200 ease-in-out motion-reduce:transition-none"
+            [class]="loading() ? 'opacity-0 delay-150' : 'opacity-100'"
+          />
+          <z-icon
+            zType="loader-circle"
+            aria-hidden="true"
+            class="absolute inset-0 size-5 animate-spin transition-opacity duration-200 ease-in-out motion-reduce:animate-none motion-reduce:transition-none"
+            [class]="loading() ? 'opacity-100 delay-150' : 'opacity-0'"
+          />
+          <span class="sr-only">{{ loading() ? ('XP.Notifications.Loading' | translate) : '' }}</span>
+        </span>
+        <h2 xpDialogHeading>{{ 'XP.Notifications.Title' | translate }}</h2>
+      </div>
       <p xpDialogDescription>{{ 'XP.Notifications.HistoryHint' | translate }}</p>
       <button
         xpDialogCloseButton
@@ -48,25 +66,36 @@ import { outputWorkbenchEntry } from '@xpert-ai/contracts'
         <z-icon zType="x" />
       </button>
     </header>
-    <div xpDialogBody class="space-y-4">
+    <div xpDialogBody class="space-y-4" [attr.aria-busy]="loading()">
       <xp-output-preferences />
       @if (failed()) {
         <z-alert zType="destructive" [zDescription]="'XP.Notifications.LoadFailed' | translate" />
         <button z-button (click)="load()">{{ 'XP.Notifications.Retry' | translate }}</button>
       }
-      @if (loading()) {
-        <div role="status" class="flex items-center gap-2">
-          <z-loader zSize="sm" />{{ 'XP.Notifications.Loading' | translate }}
-        </div>
-      }
       @if (pending().length) {
         <h3 class="font-semibold">{{ 'XP.Notifications.PendingActions' | translate }}</h3>
         @for (item of pending(); track item.id) {
+          @let time = notificationTime(item.createdAt);
           @if (item.kind === 'action.required') {
             <article class="space-y-2 rounded-lg border p-3">
-              <p class="font-medium">{{ item.presentation.title }}</p>
-              <p class="text-sm text-muted-foreground">{{ 'XP.Notifications.AwaitingDecision' | translate }}</p>
-              <button z-button (click)="open(item)">{{ 'XP.Notifications.ViewAndAct' | translate }}</button>
+              <p class="truncate font-medium" [zTooltip]="item.presentation.title" tabindex="0">
+                {{ item.presentation.title }}
+              </p>
+              <p class="flex items-center gap-1.5 text-sm font-medium text-warning">
+                <z-icon zType="clock" zSize="sm" aria-hidden="true" />
+                {{ 'XP.Notifications.AwaitingDecision' | translate }}
+              </p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button z-button (click)="open(item)">{{ 'XP.Notifications.ViewAndAct' | translate }}</button>
+                <time
+                  [attr.datetime]="item.createdAt"
+                  [zTooltip]="time.exact"
+                  tabindex="0"
+                  class="ms-auto whitespace-nowrap text-xs text-muted-foreground"
+                >
+                  {{ time.relative }}
+                </time>
+              </div>
             </article>
           }
         }
@@ -74,9 +103,9 @@ import { outputWorkbenchEntry } from '@xpert-ai/contracts'
       <h3 class="font-semibold">{{ 'XP.Notifications.Announcements' | translate }}</h3>
       @for (item of announcements(); track item.id) {
         <button z-button zType="ghost" class="w-full justify-start" (click)="show(item)">
-          {{ item.title }}
+          <span class="min-w-0 flex-1 truncate text-start" [zTooltip]="item.title">{{ item.title }}</span>
           @if (item.expiresAt && expired(item.expiresAt)) {
-            · {{ 'XP.Notifications.Expired' | translate }}
+            <span class="shrink-0">{{ 'XP.Notifications.Expired' | translate }}</span>
           }
         </button>
       }
@@ -87,6 +116,13 @@ import { outputWorkbenchEntry } from '@xpert-ai/contracts'
       }
       <h3 class="font-semibold">{{ 'XP.Notifications.Results' | translate }}</h3>
       @for (item of recent(); track item.id) {
+        @let time = notificationTime(item.createdAt);
+        @let title =
+          item.kind === 'action.required'
+            ? item.presentation.title
+            : item.kind === 'agent.output'
+              ? item.titles.join(' · ')
+              : ('XP.Notifications.TaskCompleted' | translate);
         <button
           z-button
           zType="ghost"
@@ -94,21 +130,39 @@ import { outputWorkbenchEntry } from '@xpert-ai/contracts'
           [class.font-semibold]="!item.readAt"
           (click)="open(item)"
         >
-          {{
-            item.kind === 'action.required'
-              ? item.presentation.title
-              : item.kind === 'agent.output'
-                ? item.titles.join(' · ')
-                : ('XP.Notifications.TaskCompleted' | translate)
-          }}
+          <span class="min-w-0 flex-1 truncate text-start" [zTooltip]="title">{{ title }}</span>
           @if (item.kind === 'action.required') {
             ·
-            {{
-              (item.presentation.state === 'handled' ? 'XP.Notifications.Handled' : 'XP.Notifications.Closed')
-                | translate
-            }}
+            <span
+              class="inline-flex shrink-0 items-center gap-1.5 font-medium"
+              [class]="item.presentation.state === 'handled' ? 'text-success' : 'text-muted-foreground'"
+            >
+              <z-icon
+                [zType]="item.presentation.state === 'handled' ? 'circle-check' : 'archive'"
+                zSize="sm"
+                aria-hidden="true"
+              />
+              {{
+                (item.presentation.state === 'handled' ? 'XP.Notifications.Handled' : 'XP.Notifications.Closed')
+                  | translate
+              }}
+            </span>
+            @if (item.presentation.state !== 'pending' && item.resolvedAt) {
+              @let resolvedTime = notificationTime(item.resolvedAt);
+              <time
+                class="shrink-0 text-xs text-muted-foreground"
+                [attr.datetime]="item.resolvedAt"
+                [zTooltip]="resolvedTime.exact"
+                tabindex="0"
+              >
+                {{ resolvedTime.relative }}
+              </time>
+            }
           }
-          · {{ item.createdAt | date: 'short' }}
+          ·
+          <time class="shrink-0" [attr.datetime]="item.createdAt" [zTooltip]="time.exact" tabindex="0">
+            {{ time.relative }}
+          </time>
         </button>
         @if (expanded()?.id === item.id) {
           <ul>
@@ -122,7 +176,7 @@ import { outputWorkbenchEntry } from '@xpert-ai/contracts'
                 @if (entry.fields?.length) {
                   <dl>
                     @for (field of entry.fields; track $index) {
-                      <dt>{{ language.currentLang?.startsWith('zh') ? field.label.zh_Hans : field.label.en_US }}</dt>
+                      <dt>{{ field.label | i18n }}</dt>
                       <dd class="whitespace-pre-wrap">{{ field.value }}</dd>
                     }
                   </dl>
@@ -160,13 +214,18 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
   )
   readonly moreAnnouncements = signal(false)
   readonly moreNotifications = signal(false)
-  readonly loading = signal(false)
+  private readonly loadingAnnouncements = signal(false)
+  private readonly loadingNotifications = signal(false)
+  readonly loading = computed(() => this.loadingAnnouncements() || this.loadingNotifications())
   readonly failed = signal(false)
+  private readonly now = signal(Date.now())
+  private clock?: ReturnType<typeof setInterval>
+  notificationTime(value: string) {
+    return formatDisplayTime(value, this.language.currentLang || undefined, this.now())
+  }
   expired(value: string) {
     return Date.parse(value) <= Date.now()
   }
-  private loadingAnnouncements = false
-  private loadingNotifications = false
   private announcementOffset = 0
   private offset = 0
   private destroyed = false
@@ -186,26 +245,25 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
     })
   }
   ngOnDestroy() {
+    clearInterval(this.clock)
     this.destroyed = true
     this.historyDialog?.close('reset')
   }
   ngOnInit() {
+    this.clock = setInterval(() => this.now.set(Date.now()), 30000)
     void this.load()
   }
   async load() {
-    this.loading.set(true)
     this.failed.set(false)
     try {
       await Promise.all([this.loadAnnouncements(), this.loadNotifications()])
     } catch {
       this.failed.set(true)
-    } finally {
-      this.loading.set(false)
     }
   }
   async loadAnnouncements() {
-    if (this.loadingAnnouncements) return
-    this.loadingAnnouncements = true
+    if (this.loadingAnnouncements()) return
+    this.loadingAnnouncements.set(true)
     try {
       const data = await this.service.history(this.announcementOffset)
       this.announcementOffset += data.items.length
@@ -216,12 +274,12 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
     } catch {
       this.failed.set(true)
     } finally {
-      this.loadingAnnouncements = false
+      this.loadingAnnouncements.set(false)
     }
   }
   async loadNotifications() {
-    if (this.loadingNotifications) return
-    this.loadingNotifications = true
+    if (this.loadingNotifications()) return
+    this.loadingNotifications.set(true)
     try {
       const data = await this.service.notifications(this.offset)
       this.offset = data.nextOffset
@@ -232,12 +290,12 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
     } catch {
       this.failed.set(true)
     } finally {
-      this.loadingNotifications = false
+      this.loadingNotifications.set(false)
     }
   }
   private async refreshNotifications() {
-    if (this.loadingNotifications || this.destroyed) return
-    this.loadingNotifications = true
+    if (this.loadingNotifications() || this.destroyed) return
+    this.loadingNotifications.set(true)
     try {
       const items: UserNotification[] = []
       let offset = 0
@@ -257,7 +315,7 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
     } catch {
       this.failed.set(true)
     } finally {
-      this.loadingNotifications = false
+      this.loadingNotifications.set(false)
     }
   }
   async show(item: Announcement) {

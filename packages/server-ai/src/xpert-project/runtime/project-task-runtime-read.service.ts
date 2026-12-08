@@ -8,6 +8,7 @@ import { Repository } from 'typeorm'
 import { z } from 'zod/v3'
 import { AgentInvocationFactoryService } from '../../agent-invocation/invocation-factory.service'
 import { AgentInvocationEntity } from '../../agent-invocation/invocation.entity'
+import { invocationCanRelease } from '../../agent-invocation/invocation-control-evidence'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { projectTaskInvocationView } from './project-task-invocation-view'
@@ -119,6 +120,7 @@ export class ProjectTaskRuntimeReadService {
             executions.push({
                 ...projectTaskInvocationView(execution, invocation),
                 invocationStatus: invocation.status,
+                executionSettled: invocationCanRelease(invocation),
                 controlEvidence: invocation.controlEvidence,
                 invocationRevision: invocation.revision,
                 runtimeProvider: invocation.request.target.provider,
@@ -132,6 +134,7 @@ export class ProjectTaskRuntimeReadService {
                     invocation.status === 'succeeded' && execution.purpose?.type === 'review'
                         ? diagnoseReviewReport(execution.purpose, invocation.result?.text)
                         : null,
+                requestedDelivery: invocation.request.input.delivery,
                 delivery,
                 consumption,
                 evidence: [

@@ -54,6 +54,8 @@ export class ReportRendererRegistry extends NamedProviderRegistry<ReportRenderer
 
 Import `NamedProviderRegistry` and `definePluginRegistration` from `@xpert-ai/plugin-sdk`, `Injectable` from `@nestjs/common`, and `DiscoveryService` / `Reflector` from `@nestjs/core`. Register the registry in a module with the host's discovery and strategy bus providers. A plugin implementation can use `@ReportRenderer('@example/reports:preview')`; its name belongs to that installing plugin. `findByName(name, organizationId?)` uses the base class's scoped lookup. The two Widget registries use this same opt-in layer and provide only their own interface validation and action resolution.
 
+Owner-qualified naming is part of `NamedProviderRegistry`'s contract. Keep that ownership validation mandatory; do not add naming switches solely to accommodate another provider category. Categories with package-independent identifiers, such as notification channels `lark` and `email`, should extend `BaseStrategyRegistry` and supply their domain validation and conflict policy. The base already provides discovery, source tracking, scoped lookup and lifecycle cleanup. Notification channels therefore do not use the plugin-qualified `definePluginRegistration` preflight; their validation occurs during registration.
+
 ## A2UI Widget actions
 
 Declare one action provider per Widget type in your plugin's Nest module. Its `actions` map contains named handlers that share the provider's dependencies. For `@example/dashboard:review`, the local action `publish` has the full name `@example/dashboard:review.publish`. Use that full name in both the A2UI button action and the containing surface's `serverActions`.

@@ -10,6 +10,7 @@ on:
       - '.github/workflows/desktop-oss.yml'
       - 'apps/desktop/**'
       - 'libs/template-installation/**'
+      - 'libs/utils/**'
       - 'packages/desktop-protocol/**'
       - 'packages/plugin-sdk/src/lib/agent/runtime/process-supervisor.ts'
       - 'packages/contracts/**'

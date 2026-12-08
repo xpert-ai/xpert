@@ -85,8 +85,9 @@ export const privateDecisionReplySchema = z
   .object({
     parentId: z.string().min(1).max(256),
     chatId: z.string().min(1).max(256),
-    openId: z.string().min(1).max(256),
-    unionId: z.string().min(1).max(256).optional(),
+    sender: z
+      .object({ recipientId: z.string().min(1).max(256), subjectId: z.string().min(1).max(256).optional() })
+      .strict(),
     input: z.discriminatedUnion('type', [
       z.object({ type: z.literal('button'), interactionId: uuid, choice }).strict(),
       z.object({ type: z.literal('quoted_text'), text: z.string().min(1).max(100) }).strict()
@@ -106,6 +107,8 @@ export type PrivateDecisionReply = z.output<typeof privateDecisionReplySchema>
  * authorized fields and choices, using the host's delivery attempt ID to correlate button replies.
  */
 export interface PrivateDecisionCard {
+  /** Authorized navigation only; the URL never grants decision authority. */
+  openUrl?: string
   title: string
   fields: AgentOutputField[]
   decision: HumanDecision

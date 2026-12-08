@@ -34,6 +34,7 @@ import { pipelineAdmissionBlock, pipelineAdmissionPolicy } from './pipeline-admi
 import { pipelineResourceResolverRef, pipelineResourcesBlock } from './pipeline-resources'
 import { assertPipelineHostCompatible, pipelineRunHostCompatible } from '../configuration/pipeline-host-capabilities'
 import { hasManualRetry } from '../recovery/pipeline-recovery-record'
+import { pipelineObservationSchedule } from './pipeline-observation-schedule'
 
 export interface PipelineOperationReservation {
     work: Omit<ProjectPipelineOperationContext['work'], 'operationId'>
@@ -167,7 +168,7 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
     ): Promise<PipelineOperationClaim | null> {
         if (!Number.isInteger(leaseMs) || leaseMs < 100 || leaseMs > 120_000) throw new Error('PIPELINE_LEASE_INVALID')
         return this.operations.manager.transaction(async (manager) => {
-            await this.lockProject(manager, context)
+            if (!(await this.lockProject(manager, context, true))) return null
             const operation = await this.find(manager, context, id)
             const now = await this.now(manager)
             if (
@@ -199,6 +200,19 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
                         ? 'evaluate'
                         : 'inspect'
             if (mode === 'execute' && !pipelineDispatchEnabled()) return null
+            // The Project lock serializes this admission across API instances. Observation never
+            // needs a convoy of leased workers competing to settle on the same Project row.
+            if (
+                (mode === 'inspect' || mode === 'evaluate') &&
+                (await manager
+                    .createQueryBuilder(ProjectPipelineOperationEntity, 'operation')
+                    .where(projectionScope(context))
+                    .andWhere('operation.id <> :id', { id })
+                    .andWhere('operation.state IN (:...states)', { states: runnable })
+                    .andWhere('operation."leaseExpiresAt" > :now', { now })
+                    .getExists())
+            )
+                return null
             if (
                 mode === 'execute' &&
                 ((await pipelineAdmissionBlock(manager, context, operation)) ||
@@ -327,6 +341,7 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
                 pipelineDigest(operation.receipt) !== pipelineDigest(receipt)
             )
                 throw pipelineProjectionConflict('OPERATION_OUTPUT_IMMUTABLE')
+            const schedule = pipelineObservationSchedule(operation, { receipt, completion }, now)
             operation.receipt = receipt
             if (
                 receipt.status === 'succeeded' ||
@@ -340,7 +355,8 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
             operation.completion = completion
             operation.leaseOwner = null
             operation.leaseExpiresAt = null
-            operation.nextCheckAt = new Date(now.getTime() + 5_000)
+            Object.assign(operation, schedule)
+            if (operation.cancelRequestedAt && !operation.cancelDispatchedAt) operation.nextCheckAt = now
             if (!(await this.isCurrent(manager, context, operation.context.work))) {
                 // Supersession invalidates business acceptance, not the existence of a still-running effect.
                 operation.state =
@@ -378,15 +394,22 @@ export class ProjectPipelineOperationStore implements OnModuleInit {
         return query.getMany()
     }
 
-    private async lockProject(manager: EntityManager, context: ProjectPipelineContext) {
+    private async lockProject(manager: EntityManager, context: ProjectPipelineContext, skipBusy = false) {
         assertPipelineCommandAuthority()
         await manager.query("SET LOCAL lock_timeout = '2s'")
         await manager.query("SET LOCAL statement_timeout = '10s'")
         const scope = projectionScope(context)
-        await manager.findOneOrFail(XpertProject, {
-            where: { id: context.projectId, tenantId: context.actor.tenantId, organizationId: scope.organizationId },
-            lock: { mode: 'pessimistic_write' }
-        })
+        const where = { id: context.projectId, tenantId: context.actor.tenantId, organizationId: scope.organizationId }
+        const query = manager
+            .createQueryBuilder(XpertProject, 'project')
+            .select('project.id')
+            .where(where)
+            .setLock('pessimistic_write')
+        if (skipBusy) query.setOnLocked('skip_locked')
+        const project = await query.getOne()
+        if (!project && (!skipBusy || !(await manager.existsBy(XpertProject, where))))
+            throw pipelineProjectionConflict('PROJECT_NOT_FOUND')
+        return project
     }
     private async validateReservation(
         manager: EntityManager,

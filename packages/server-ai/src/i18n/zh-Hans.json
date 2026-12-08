@@ -1,4 +1,8 @@
 {
+    "Notification": {
+        "Email": "邮件",
+        "OrganizationEmailService": "使用组织邮件服务"
+    },
     "Participant": {
         "HistoryUnrecorded": "此历史轮次未记录责任人配置，请以实际操作记录为准。",
         "Unavailable": "暂时无法确认责任分工，请刷新重试。",
@@ -142,6 +146,8 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "InvalidCheckpointRetentionPayloadSize": "检查点清理载荷大小无效",
+        "CheckpointRetentionBatchRetry": "检查点清理批次因语句超时已回滚，将以最多 {{batchSize}} 条检查点重试",
         "AssistantArchiveInvalid": "专家归档请求无效。",
         "AssistantRestoreLatestOnly": "请恢复专家的最新定义，不能直接恢复历史版本。",
         "AssistantRestoreInvalid": "专家恢复请求无效。",
@@ -388,7 +394,7 @@
         "ProjectTaskRuntimeResultUnavailable": "此已授权 Runtime 执行没有结果报告。请从 project_get_task 读取其状态和错误。不要重复读取报告或猜测版本号。若仍在执行，结束当前回合并等待持久化结果通知；若已失败或取消，先根据执行错误决定恢复方式，再重新派发。",
         "ProjectTaskRuntimeResultRevisionChanged": "结果版本已变化。请重新读取 project_get_task，准确复制 invocationRevision 或报告分页引用；不要递增或猜测 expectedRevision。",
         "ProjectTaskContextReadUnavailable": "无法读取任务的当前证据。此前快照属于历史记录，不是最新证据。此次读取失败既不能证明任务执行失败，也不能作为验收通过的依据。请使用其他可用观察并说明缺失的证据，不要假定任务已成功。",
-        "ProjectTaskRuntimeState": "此任务的当前状态或图节点类型不允许委托。",
+        "ProjectTaskRuntimeState": "当前任务或执行状态不支持此操作。请查看任务状态、执行状态及原始错误，再决定下一步。",
         "ProjectTaskRuntimeReviewReport": "所选验收报告缺失、格式错误，或与固定的实现证据不匹配。请根据诊断代码和字段路径修正报告交付格式，保留实际发现以及准确的验收对象和证据引用。仅有格式错误无需重复业务测试。",
         "ProjectTaskRuntimeReviewerRequired": "此任务已安排独立验收。重试时请保留验收分配，确认完成前先取得验收报告。",
         "ProjectTaskRuntimeReviewFeedback": "purpose.rework 必须引用最近返工决定所关联的独立评审，且候选与已记录的评审报告一致。请读取 project_get_task 核对该决定；不要将协调 Assistant 的执行 ID 填为 reviewExecutionId。若该决定没有独立评审，请省略 purpose.rework，以 purpose.type=implementation 派发原任务，并在顶层 instructions 中填写具体恢复要求。",
@@ -1714,7 +1720,11 @@
         "project_delivery_work_inactive": "此交付任务已失效，或与当前调用不匹配。",
         "ComputerRuntimeToolMismatch": "未找到兼容的 Computer CLI。当前配置：{{configured}}；执行器支持：{{supported}}。请先对齐 CLI 版本与执行器兼容范围再重试，尚未启动任务。",
         "ComputerRuntimeToolAmbiguous": "多个 Computer CLI 同时匹配此执行器。请先配置唯一兼容工具再重试，尚未启动任务。",
-        "ComputerRuntimeToolUnavailable": "编码工具未安装或与配置版本不符，尚未启动任务。"
+        "ComputerRuntimeToolUnavailable": "编码工具未安装或与配置版本不符，尚未启动任务。",
+        "APPLICATION_NOTIFICATIONS_UNAVAILABLE": "此应用未声明外部通知。",
+        "APPLICATION_NOTIFICATIONS_CHANGED": "通知配置已变更，请重新加载后保存。",
+        "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "此应用未声明该通知渠道。",
+        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。"
     },
     "Mcp": {
         "Test": {

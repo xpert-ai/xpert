@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { z } from 'zod/v3'
 import {
   Button,
-  Badge,
   Input,
   Label,
   Select,
@@ -21,18 +20,7 @@ import {
   DialogTitle,
   DialogDescription
 } from '@xpert-ai/shadcn-ui'
-import {
-  RefreshCw,
-  Pause,
-  Play,
-  CalendarDays,
-  Search,
-  SlidersHorizontal,
-  List,
-  ChartNoAxesGantt,
-  Sparkles,
-  X
-} from 'lucide-react'
+import { RefreshCw, Pause, Play, Search, SlidersHorizontal, List, ChartNoAxesGantt, X } from 'lucide-react'
 import {
   executionObservationQuerySchema,
   executionObservationOverviewSchema,
@@ -51,12 +39,10 @@ import { ZoomControls } from './zoom-controls'
 import { SummaryMetrics } from './summary-metrics'
 import { WorkspaceFilter } from './workspace-filter'
 import { ObservationNotes } from './observation-notes'
+import { TimeRangeControl } from './time-range-control'
+import { validTimeRange, type TimeRangePreset } from './time-range'
+import { StatusSummary } from './status-summary'
 import { fromViewQuery, navigationPayload, queryKey, queryParameters, type ViewState } from './navigation'
-
-const localInput = (iso: string) => {
-  const date = new Date(iso)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 
 function View({ initialState, viewKey, synthetic }: { initialState: ViewState; viewKey: string; synthetic: boolean }) {
   const initial = initialState.query
@@ -78,9 +64,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
     [summaryOpen, setSummaryOpen] = useState(false)
   const [selection, setSelection] = useState<ExecutionObservationQuery | null>(null),
     [analyzing, setAnalyzing] = useState(false)
-  const [rangeOpen, setRangeOpen] = useState(false),
-    [rangeFrom, setRangeFrom] = useState(localInput(initial.from)),
-    [rangeTo, setRangeTo] = useState(localInput(initial.to))
+  const [rangePreset, setRangePreset] = useState(initialState.rangePreset)
   const [search, setSearch] = useState(initial.search ?? ''),
     [source, setSource] = useState(initial.source ?? '')
   const [recordedBy, setRecordedBy] = useState(initial.recordedById ?? '')
@@ -94,6 +78,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
       timeScale,
       mode,
       live,
+      rangePreset,
       ...patch
     }
     void request('invokeClientCommand', {
@@ -105,11 +90,11 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
       })
       .catch(() => setError(t('actionFailed')))
   }
-  const change = (patch: Partial<ExecutionObservationQuery>, liveState = live) => {
+  const change = (patch: Partial<ExecutionObservationQuery>, liveState = live, nextPreset = rangePreset) => {
     const next = { ...query, ...patch, page: 1, asOf: undefined }
     setQuery(next)
     setRefreshScope(queryKey(next))
-    persist({ query: next, live: liveState })
+    persist({ query: next, live: liveState, rangePreset: nextPreset })
   }
   const open = (value: string) => {
     setLive(false)
@@ -135,6 +120,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
     setId(initialState.selected)
     setMode(initialState.mode)
     setLive(initialState.live)
+    setRangePreset(initialState.rangePreset)
     setSearch(initialState.query.search ?? '')
     setSource(initialState.query.source ?? '')
     setRecordedBy(initialState.query.recordedById ?? '')
@@ -179,20 +165,16 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
     }, 10000)
     return () => window.clearInterval(interval)
   }, [live])
-  const range = (from: number, to: number) => {
-    if (
-      !Number.isFinite(from) ||
-      !Number.isFinite(to) ||
-      to <= from ||
-      to - from > 31 * 86400000 ||
-      from >= Date.now()
-    ) {
+  const range = (from: number, to: number, preset: TimeRangePreset = 'custom') => {
+    if (!validTimeRange(from, to)) {
       setError(t('invalidRange'))
-      return
+      return false
     }
+    setError(null)
     setLive(false)
-    setRangeOpen(false)
-    change({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }, false)
+    setRangePreset(preset)
+    change({ from: new Date(from).toISOString(), to: new Date(to).toISOString() }, false, preset)
+    return true
   }
   const analyze = async () => {
     if (!data || analyzing) return
@@ -232,18 +214,11 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
   }
   return (
     <main className="flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground">
-      <header className="shrink-0 space-y-2 border-b border-border px-4 py-2">
+      <header className="shrink-0 space-y-3 border-b border-border px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">
-              {t('title')}{' '}
-              {synthetic && (
-                <Badge variant="outline" className="ml-2 align-middle text-xs font-normal">
-                  {t('sample')}
-                </Badge>
-              )}
-            </h1>
-            <p className="text-xs text-muted-foreground">{t('subtitle')}</p>
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-xl font-semibold tracking-tight">{t('title')}</h1>
+            {synthetic && <span className="text-xs text-muted-foreground">{t('sample')}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -256,10 +231,20 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
               <RefreshCw className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={() => {
+                const now = Date.now()
+                const next = live
+                  ? query
+                  : {
+                      ...query,
+                      from: new Date(now - (Date.parse(query.to) - Date.parse(query.from))).toISOString(),
+                      to: new Date(now).toISOString(),
+                      asOf: undefined
+                    }
                 setLive(!live)
-                persist({ live: !live })
+                setQuery(next)
+                persist({ live: !live, query: next })
               }}
               aria-pressed={live}
             >
@@ -267,74 +252,19 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
               {t(live ? 'live' : 'paused')}
             </Button>
             <Button onClick={() => void analyze()} disabled={!data || loading || analyzing}>
-              <Sparkles />
               {t(analyzing ? 'analyzing' : 'analyze')}
             </Button>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Popover
-            open={rangeOpen}
-            onOpenChange={(value) => {
-              if (value) {
-                setRangeFrom(localInput(query.from))
-                setRangeTo(localInput(query.to))
-              }
-              setRangeOpen(value)
-            }}
-          >
-            <PopoverTrigger asChild>
-              <Button variant="outline">
-                <CalendarDays />
-                <span className="max-w-60 truncate">
-                  {date(query.from, query.timeZone)} — {date(query.to, query.timeZone)}
-                </span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-80 space-y-3" align="start">
-              <Label htmlFor="range-from">{t('from')}</Label>
-              <Input
-                id="range-from"
-                type="datetime-local"
-                value={rangeFrom}
-                onChange={(e) => setRangeFrom(e.target.value)}
-              />
-              <Label htmlFor="range-to">{t('to')}</Label>
-              <Input id="range-to" type="datetime-local" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} />
-              <p className="text-xs text-muted-foreground">{Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
-              <Button
-                className="w-full"
-                onClick={() => range(new Date(rangeFrom).getTime(), new Date(rangeTo).getTime())}
-              >
-                {t('apply')}
-              </Button>
-            </PopoverContent>
-          </Popover>
-          <Select
-            value={
-              [1, 6, 24, 168].includes((Date.parse(query.to) - Date.parse(query.from)) / 3600000)
-                ? String((Date.parse(query.to) - Date.parse(query.from)) / 3600000)
-                : 'custom'
-            }
-            onValueChange={(value) => {
-              const to = Date.now()
-              range(to - Number(value) * 3600000, to)
-            }}
-          >
-            <SelectTrigger className="w-24" aria-label={t('range')}>
-              <SelectValue placeholder={t('range')} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="custom" disabled>
-                {t('customRange')}
-              </SelectItem>
-              {[1, 6, 24, 168].map((hours) => (
-                <SelectItem key={hours} value={String(hours)}>
-                  {hours} h
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <TimeRangeControl
+            from={query.from}
+            to={query.to}
+            timeZone={query.timeZone}
+            preset={rangePreset}
+            live={live}
+            onRange={range}
+          />
           <WorkspaceFilter value={query.workspaceId} onChange={(workspaceId) => change({ workspaceId })} />
           <Select
             value={query.countingUnit}
@@ -357,7 +287,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-72 space-y-3">
-              <Label>{t('status')}</Label>
+              <Label>{t('recordedStatus')}</Label>
               <Select
                 value={query.statuses?.[0] ?? 'all'}
                 onValueChange={(value) =>
@@ -425,7 +355,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
             </PopoverContent>
           </Popover>
           <form
-            className="flex min-w-40 flex-1 gap-1"
+            className="flex min-w-48 flex-1 gap-1"
             onSubmit={(event) => {
               event.preventDefault()
               change({ search: search || undefined })
@@ -444,7 +374,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
           </form>
         </div>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 py-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">
         {error && (
           <div
             role="alert"
@@ -464,23 +394,8 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
         {data && snapshot && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-4 text-sm tabular-nums">
-                <span>
-                  {t('running')} <strong>{data.summary.statuses.running}</strong>
-                </span>
-                <span>
-                  {t('pending')} <strong>{data.summary.statuses.pending}</strong>
-                </span>
-                <span>
-                  {t('interrupted')} <strong>{data.summary.statuses.interrupted}</strong>
-                </span>
-                <span>
-                  {t('failedTotal')}{' '}
-                  <strong className="text-destructive">
-                    {data.summary.statuses.error + data.summary.statuses.timeout}
-                  </strong>
-                </span>
-                <ObservationNotes data={data} />
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusSummary summary={data.summary} />
                 {(query.assistantId || query.unknownAssistantOnly) && (
                   <Button
                     variant="outline"
@@ -491,7 +406,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                   </Button>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="ml-auto flex flex-wrap items-center gap-1">
                 {mode === 'timeline' && (
                   <ZoomControls
                     value={timeScale}
@@ -512,7 +427,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                   {t('collapseAll')}
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon"
                   aria-label={t(mode === 'timeline' ? 'list' : 'timeline')}
                   onClick={() => {
@@ -523,12 +438,12 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                 >
                   {mode === 'timeline' ? <List /> : <ChartNoAxesGantt />}
                 </Button>
+                <ObservationNotes data={data} />
               </div>
             </div>
             {!data.summary.total ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3">
                 <h2 className="font-medium">{t('empty')}</h2>
-                <p className="text-sm text-muted-foreground">{t('emptyHint')}</p>
                 <Button variant="outline" onClick={clear}>
                   {t('clear')}
                 </Button>
@@ -554,16 +469,9 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                 open={open}
                 focus={(assistantId) => change({ assistantId, unknownAssistantOnly: undefined })}
                 changeRange={range}
-                segment={(assistantId, interval) => {
+                segment={(query) => {
                   setLive(false)
-                  setSelection({
-                    ...data.query,
-                    assistantId: assistantId ?? undefined,
-                    unknownAssistantOnly: assistantId === null || undefined,
-                    from: interval.start,
-                    to: interval.end,
-                    page: 1
-                  })
+                  setSelection(query)
                 }}
               />
             )}
@@ -577,7 +485,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                   {t('analysis')}
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   disabled={data.page === 1 || loading}
                   onClick={() => turnPage(query.page - 1)}
@@ -588,7 +496,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                   {t('page', { page: data.page, pages: Math.max(1, Math.ceil(data.totalAssistants / data.pageSize)) })}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   disabled={data.page * data.pageSize >= data.totalAssistants || loading}
                   onClick={() => turnPage(query.page + 1)}
@@ -647,7 +555,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
           </DialogClose>
           <DialogHeader>
             <DialogTitle>{t('analysis')}</DialogTitle>
-            <DialogDescription>{t('resultCurrent')}</DialogDescription>
+            <DialogDescription className="sr-only">{t('resultCurrent')}</DialogDescription>
           </DialogHeader>
           {summaryOpen && data && <SummaryMetrics query={data.query} />}
         </DialogContent>

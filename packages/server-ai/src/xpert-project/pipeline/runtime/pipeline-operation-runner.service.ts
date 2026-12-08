@@ -29,6 +29,13 @@ import { ProjectPipelineEvidenceService } from './pipeline-evidence.service'
 import { ProjectPipelineOperationObserverService } from './pipeline-operation-observer.service'
 import { ProjectPipelineAssistantBridgeService } from './pipeline-assistant-bridge.service'
 
+class SubjectSupersededError extends Error {
+    readonly code = 'SUBJECT_SUPERSEDED'
+    constructor() {
+        super('SUBJECT_SUPERSEDED')
+    }
+}
+
 /** External calls happen after a durable claim and outside every database transaction.
  * Recovery inspects the original idempotency key; it never repeats an ambiguous execute. */
 @Injectable()
@@ -116,7 +123,7 @@ export class ProjectPipelineOperationRunnerService {
                     return true
                 }
                 const subjectsCurrent = await current()
-                if (claim.mode === 'execute' && !subjectsCurrent) throw new Error('SUBJECT_SUPERSEDED')
+                if (claim.mode === 'execute' && !subjectsCurrent) throw new SubjectSupersededError()
                 if (subjectsCurrent) await this.evidence.inputs(saved)
                 const executor =
                     spec.kind === 'work' ? run.bindingSnapshot.executorBindings?.[spec.executorSlot] : undefined
@@ -129,7 +136,7 @@ export class ProjectPipelineOperationRunnerService {
                 )
                     return
                 if (operation.kind === 'policy') {
-                    if (!subjectsCurrent) throw new Error('SUBJECT_SUPERSEDED')
+                    if (!subjectsCurrent) throw new SubjectSupersededError()
                     policy = projectPipelinePolicyReceiptSchema.parse(
                         await this.adapters.resolve('policy', operation.handlerRef, context.actor).evaluate(saved)
                     )
@@ -137,7 +144,7 @@ export class ProjectPipelineOperationRunnerService {
                         if (spec.kind !== 'router' || !spec.outcomes.includes(policy.outcome))
                             throw new Error('POLICY_OUTCOME_INVALID')
                         for (const ref of policy.evidence) await this.evidence.verify(saved, ref)
-                        if (!(await current())) throw new Error('SUBJECT_SUPERSEDED')
+                        if (!(await current())) throw new SubjectSupersededError()
                         receipt = { status: 'succeeded', receiptKey: operation.id, outputs: {} }
                         completion = { status: 'accepted', evidence: policy.evidence }
                     } else receipt = { status: 'failed', receiptKey: operation.id, code: policy.code }
@@ -167,7 +174,7 @@ export class ProjectPipelineOperationRunnerService {
                     }
                     if (receipt.status === 'succeeded') {
                         phase = 'evaluate-completion'
-                        if (!subjectsCurrent || !(await current())) throw new Error('SUBJECT_SUPERSEDED')
+                        if (!subjectsCurrent || !(await current())) throw new SubjectSupersededError()
                         await this.evidence.outputs(saved, spec, receipt)
                         completion =
                             operation.kind === 'subscription'
@@ -184,6 +191,19 @@ export class ProjectPipelineOperationRunnerService {
             }
         } catch (error) {
             const diagnostic = pipelineObservationError(error)
+            const superseded = error instanceof SubjectSupersededError
+            // A pure policy or a rejected pre-dispatch input cannot have an uncertain business effect.
+            // Already-dispatched handlers still inspect their original operation, even on old subjects.
+            if (
+                superseded &&
+                receipt.status !== 'succeeded' &&
+                (operation.kind === 'policy' || (claim.mode === 'execute' && phase === 'validate-inputs'))
+            )
+                receipt = {
+                    status: 'failed',
+                    receiptKey: operation.receipt?.receiptKey ?? operation.id,
+                    code: error.code
+                }
             const executor =
                 spec.kind === 'work' ? run.bindingSnapshot.executorBindings?.[spec.executorSlot] : undefined
             if (claim.mode === 'execute' && (executor?.kind === 'assistant' || executor?.kind === 'runtime_binding')) {
@@ -193,7 +213,7 @@ export class ProjectPipelineOperationRunnerService {
                 if (!current.dispatchStartedAt && current.leaseOwner === workerId && current.leaseFence === claim.fence)
                     receipt = { status: 'failed', receiptKey: operation.id, code: diagnostic.code }
             }
-            this.logger.warn(
+            this.logger[superseded ? 'debug' : 'warn'](
                 {
                     projectId: context.projectId,
                     operationId,
@@ -204,12 +224,16 @@ export class ProjectPipelineOperationRunnerService {
                     outcome: receipt.status,
                     ...diagnostic
                 },
-                'Pipeline observation deferred'
+                superseded ? 'Pipeline subject superseded' : 'Pipeline observation deferred'
             )
             policy = undefined
-            // Runtime success is retained even if evidence access/evaluation is temporarily unavailable.
+            // Preserve runtime success; only confirmed obsolescence ends business acceptance.
             completion =
-                receipt.status === 'succeeded' ? { status: 'pending', code: 'EVALUATION_UNAVAILABLE' } : undefined
+                receipt.status === 'succeeded'
+                    ? superseded
+                        ? { status: 'rejected', code: error.code }
+                        : { status: 'pending', code: 'EVALUATION_UNAVAILABLE' }
+                    : undefined
         }
         return this.store.settle(
             context,

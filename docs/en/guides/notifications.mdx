@@ -1,6 +1,6 @@
 ---
 title: 'Announcements and notifications'
-description: 'Read announcements and task results in Web or Bosi Desktop and publish announcements for a tenant.'
+description: 'Read announcements and task results, configure approval channels, and manage notification delivery and upgrades.'
 ---
 
 Open **Notifications** in Web or Bosi Desktop to see tenant announcements, personal scheduled task results and business reminders from assistants. The badge counts pending announcements and unread notifications in the current snapshot. Open the history list to load older entries.
@@ -26,3 +26,144 @@ Administrators with `ANNOUNCEMENT_MANAGE` can manage announcements for the curre
 3. Edit or withdraw the announcement from the management list and inspect its revision history. The target clients are fixed after publication. To reach different clients or notify people who already dismissed it, publish a copy as a new announcement.
 
 If another administrator saves a new revision first, reload the latest version before saving your edits. Super administrators receive the management permission by default.
+
+### Announcement fields and editing
+
+| Field            | Behavior                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| Title and body   | Required; up to 160 and 20,000 characters respectively.                                    |
+| Category         | General, maintenance or model retirement.                                                  |
+| Severity         | Normal or important; affects ordering and emphasis.                                        |
+| Target clients   | Web, Desktop or both; fixed after publication.                                             |
+| Start and expiry | Choose in the device's local time zone. Expiry is optional and must follow the start time. |
+| Action link      | Optional HTTPS URL, up to 2,048 characters, with a label up to 80 characters.              |
+
+The body supports plain text, headings and simple lists, rather than full Markdown. It does not execute HTML or load embedded external images. Use the separate action link for clickable navigation.
+
+You can choose the date and time together or enter an exact time. Changes in the picker remain a draft until confirmed; Escape discards them. Saving prevents duplicate submission and closing the dialog. A failed save preserves your input. The management list distinguishes drafts, scheduled, active, expired and withdrawn announcements; edits, publication and withdrawal retain revision history.
+
+## Pipeline approval notifications
+
+When a Project Pipeline reaches a human gate, its current authorized reviewers receive an in-app action. Opening a reminder does not approve the plan. Approval, rework and cancellation continue to use the pipeline's permission and concurrency checks.
+
+An application can offer optional Feishu and email channels. In **Explore → Application → Approval notifications**, choose a Feishu integration and/or an organization or tenant email service during initialization. Installed applications expose the same settings for later changes. External channels are off by default; the in-app action remains available.
+
+- **Feishu link:** the bot sends a private reminder with a link to the signed-in Xpert approval view.
+- **Feishu card:** reviewers can submit a declared outcome from the card. Enable the bot capability and message-send permission, make the bot available to recipients, and configure authenticated card callbacks (webhook or long connection). This does not require an Assistant message trigger. Every callback is queued durably and rechecks the original delivery, current account binding and live gate. A stale or forwarded card cannot grant approval authority.
+- **Email:** the selected SMTP service sends a reminder to the reviewer's verified account email. The link requires platform sign-in and the normal approval permission. Replying to the email does not approve a gate.
+
+Recipients link their own Feishu identity in account settings and can disable a channel or configure quiet hours in notification preferences. The application chooses the sender; it does not store reviewers' addresses, open IDs, SMTP passwords or bot secrets. A missing identity or inaccessible transport leaves the in-app action available.
+
+One action version is sent once per recipient and channel. Configuration or identity changes cancel a queued delivery instead of redirecting it. An uncertain SMTP/network result is recorded as unknown and is not blindly resent. A provider acceptance receipt proves submission to the provider, not that a person read the message.
+
+## Declare channels in an Agent Plugin
+
+Add this optional declaration to the application's `appConfig`:
+
+```json
+{
+  "notifications": {
+    "channels": ["lark", "email"]
+  }
+}
+```
+
+The package contains supported channel names only. Choose actual integrations and SMTP services when initializing the application in its destination organization. Projects provisioned by that application reuse the installation settings through their existing application link. Notifications reuse the existing business approval flow without changing its decision rules.
+
+## Plugin-provided notification channels
+
+Channels are discovered from installed native plugins. An application declares channel identifiers; the plugin supplies the channel name, configuration fields, available integrations, validation, recipient resolution and transport. Installing another provider does not require changes to App Detail or the notification dispatcher. A file-only Agent Plugin can declare an existing channel; it does not implement the transport itself.
+
+Business features define notification content and valid approval choices. The platform owns queues, delivery records and authorization; channel plugins connect to external services. A card callback is authenticated by its plugin, checked against the original delivery and current permissions by the platform, then submitted to the owning business feature. Receiving a callback alone does not complete an approval.
+
+Cloud and Desktop display these fields in two columns when the form container is wide enough. Save is disabled until a value changes, including after reverting an edit or saving successfully. An unavailable plugin remains visible for declared channels: its saved configuration is retained and can be disabled, but cannot be re-enabled or edited until the provider and integration are available.
+
+Feishu private delivery and card handling belong to `@xpert-ai/plugin-lark`, independently of Feishu SSO. Signing in does not grant the notification bot its required permissions or recipient availability. If an upgrade asks you to reconfirm a personal notification destination, open notification preferences and save it again. Historical cards remain visible; use the in-app action to approve an outstanding request.
+
+## Synchronization, quiet hours and history
+
+Announcements and notifications synchronize between Web and Bosi Desktop. Signing in, reconnecting or returning to the foreground refreshes the current state. A periodic refresh also repairs missed change signals. A background task is not rerun to repair notification display.
+
+- Newly completed personal scheduled tasks can show a toast. Viewing the result conversation suppresses the extra toast; reconnecting does not replay historical toasts. Project tasks use their own business notification flow.
+- Quiet hours use the recipient's selected time zone, including overnight periods and daylight-saving transitions. Changing a window regroups items whose delivery has not started. See [Agent Outbox](/en/guides/agent-outbox) for result digests.
+- Notifications have their own read state, separate from chat messages. Access is checked again when opening a notification; a reminder never grants access to a conversation or approval.
+- User notification history covers the most recent 90 days. Announcement dismissals and their revision audit are retained separately from short-lived transport records.
+- Closing the application, sleeping the device or losing the network stops live updates. Results remain persisted and are fetched when the application reconnects.
+- Changing account, tenant, organization or server clears the previous scope's view. An older server without notification endpoints hides this feature; reload or sign in again after upgrading it.
+
+## Administrator troubleshooting
+
+Check the current tenant, recipient and channel before retrying. In-app delivery, external acceptance, reading and business approval are separate facts.
+
+| Symptom                                            | What to check                                                                                                                                                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Announcement is missing                            | Publication, start/expiry, target client, current tenant and whether this account dismissed it. Editing a dismissed announcement does not show it again.                                             |
+| Scheduled result is missing                        | Successful personal execution, an idle result conversation, current membership and conversation access. A notification retry must not rerun the task.                                                |
+| Channel is unavailable                             | Application channel declaration, installed provider, invokable integration and current recipient binding. Sender service setup and SSO are separate.                                                 |
+| Feishu sign-in works but delivery fails            | Check the notification bot's permissions, contact data scope and recipient availability in that bot application, rather than only the SSO application. Channel-specific setup belongs to the plugin. |
+| External reminder exists but approval is unchanged | Provider acceptance and callback intake are not business approval. Check the original card, current binding, request version and decision result; use the in-app action if the old card is stale.    |
+| Clients update only after a refresh                | Check the proxy's SSE connection and response buffering, Redis connectivity and reconnection across API instances. A healthy API alone does not verify this path.                                    |
+| Delivery event is blocked                          | Inspect its error and current authorization, then use the administrative retry endpoint for that event. Preserve business records and send-attempt history.                                          |
+
+### Interpret delivery state
+
+| State or record           | Meaning                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `pending`                 | Queued or deferred, possibly by quiet hours.                                                                         |
+| `delivered`               | The in-app notification was created; this does not mean it was read.                                                 |
+| `accepted`                | The external service acknowledged the message; inspect its provider message ID.                                      |
+| `cancelled`               | The queued target, configuration or business item is no longer valid.                                                |
+| `failed`                  | The external channel explicitly rejected the attempt.                                                                |
+| `unknown`                 | Sending began without a definitive receipt. Verify the original attempt; automatic replay could duplicate a message. |
+| Outbox `sent` / `blocked` | The technical event was processed / exhausted its retry budget. These are not external delivery receipts.            |
+
+For business results, trace the output key and recipient through `agent_output_message`, `agent_output_member` and `agent_output_delivery`. Preferences are in `agent_output_preference`. Approval deliveries are in `action_notification_delivery`; their business decision is recorded by the owning feature. In-app reading is tracked by `readAt`.
+
+The event worker uses backoff up to five minutes and marks an event blocked after 20 failed attempts. The administrative overview reports pending and due events, the earliest due time, up to 50 blocked events and connection counts for the current API instance. It is not a complete latency or capacity monitoring dashboard. Requeuing a blocked event does not authorize replaying an uncertain external send.
+
+### Notification API reference
+
+All paths below are relative to `/api` and use the signed-in user's tenant and authorization. Management endpoints require their respective management permissions. These APIs are not available to communication technical accounts or client-secret principals.
+
+| Method and path                               | Purpose                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET /announcement-admin`                     | List announcements for management.                                     |
+| `POST /announcement-admin`                    | Create a draft.                                                        |
+| `PATCH /announcement-admin/:id`               | Update content with its `revision`.                                    |
+| `POST /announcement-admin/:id/publish`        | Publish with `{ revision }`.                                           |
+| `POST /announcement-admin/:id/withdraw`       | Withdraw with `{ revision }`.                                          |
+| `GET /announcement-admin/:id/audit`           | Read revision history.                                                 |
+| `GET /announcements/pending?client=web`       | Read up to 30 announcements awaiting display.                          |
+| `GET /announcements/history?client=web`       | Page through announcement history.                                     |
+| `GET /announcements/:id?client=web`           | Read an authorized announcement.                                       |
+| `PUT /announcements/:id/dismissal`            | Dismiss idempotently.                                                  |
+| `GET /user-notifications`                     | Page through notifications, using `hasMore` and `nextOffset`.          |
+| `GET /user-notifications/sync?client=web`     | Read the current announcement and notification snapshot.               |
+| `GET /user-notifications/stream`              | Subscribe to authenticated SSE change signals.                         |
+| `PUT /user-notifications/:id/read`            | Mark as read and resolve currently visible result members and actions. |
+| `GET /user-notifications/preferences`         | Read personal preferences and available channel descriptors.           |
+| `PUT /user-notifications/preferences`         | Update one result type and channel.                                    |
+| `GET /notification-delivery-admin`            | Inspect the current tenant's queue and instance connections.           |
+| `POST /notification-delivery-admin/:id/retry` | Requeue a blocked event in the current tenant.                         |
+
+Pagination defaults to `offset=0&limit=30`, with `limit` between 1 and 100. `client` accepts `web` or `desktop`; unknown input fields are rejected. Typical responses are 400 `NOTIFICATION_INVALID`, 403 `NOTIFICATION_DENIED`, 404 `NOTIFICATION_UNAVAILABLE`, 409 `NOTIFICATION_CONFLICT` and 429 `NOTIFICATION_BUSY`.
+
+Clients requesting business outputs send `Accept: application/json; profile="xpert-agent-output-v1"` on list and sync requests. Older servers may ignore this profile; older clients using plain JSON continue to receive supported personal task results. Snapshot `version` is a content hash, not an incremental replay cursor. An SSE `change` carries `{ schemaVersion: 1, type: 'sync.required', eventId }` and prompts a fresh query; a heartbeat does not. The change signal contains no notification body or credentials.
+
+## Deployment and upgrades
+
+Notifications use the existing PostgreSQL, Redis and authentication configuration and have no separate enable switch. Apply and verify database changes before starting the compatible API, Web and Desktop builds. The schema component is `ai.user-notifications`; its SQL and checks live under `packages/server-ai/src/user-notification/migrations/`.
+
+The migration chain covers base notifications (`20261031010000`), Agent Outbox (`20261116090000`), private decisions (`20261117090000`), action notifications (`20261125010000`), external actions (`20261206010000`) and channel providers (`20261207010000`). Use the normal migration runner to apply the ordered chain; do not selectively copy tables or enable global automatic schema synchronization. Business plugins may also require their own migrations. Deploy compatible readers and workers before enabling their result producers; an upgrade does not resend historical reminders.
+
+The reverse proxy must support SSE and disable response buffering. Preserve `Cache-Control: no-store` and `X-Accel-Buffering: no`. Verify a real client connection, reconnection and cross-instance updates after deployment. Each API instance allows up to eight notification streams per tenant/user; excess connections return 429. Streams periodically reconnect to recheck authentication.
+
+### Upgrade from fixed channel configuration
+
+1. Prepare compatible contracts/plugin-sdk, host, clients and channel plugins. Plugin dependencies must reference the actual released shared-package version containing the provider contract. An older plugin without a provider is unavailable; the host does not substitute channel-specific transport.
+2. Quiesce external delivery workers and wait for in-flight sends to settle. In the built API deployment directory, run `node main.js --command schema-sync` followed by `node main.js --command schema-sync --action verify` before resuming workers.
+3. Check conversion to installation settings with `schemaVersion: 2` and preserved `revision`. Migrated personal output preferences increment their revision and clear `targetDigest`; users must save those preferences again to confirm the new target before external result delivery resumes.
+4. Preserve record IDs, attempts and approval history. Unstarted legacy action deliveries are cancelled; started sends without a receipt become `unknown` and are not replayed. Historical cards remain readable, but old callbacks no longer approve requests; outstanding actions can be completed in Xpert.
+5. Upgrade channel plugins and clients, verify registration, integration permissions and recipient bindings, then resume delivery. Test a new notification, its approval and card feedback, plus unavailable providers and duplicate callbacks. An external acceptance receipt alone is insufficient.
+
+The provider migration is repeatable and must not alter new deliveries created after migration. Original application/preference configuration is archived by tenant and record ID in `notification_channel_upgrade_archive`. Before rollback, quiesce workers and restore a compatible set of binaries and configuration. Do not feed v2 settings to older binaries, overwrite users' newer settings with an archive, delete delivery audit rows or reset unknown sends to pending.

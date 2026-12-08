@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import { Brackets, type Repository, type SelectQueryBuilder } from 'typeorm'
 import {
     executionObservationStatusSchema,
+    assessExecutionActivity,
     type ExecutionObservationQuery,
     type ExecutionObservationRecord
 } from '@xpert-ai/contracts'
@@ -10,6 +11,7 @@ import { ChatConversationThread } from '../../chat-conversation/conversation-thr
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
+import { joinObservationActivity, observationActivity } from './observation-activity'
 
 export type ObservationScope = Readonly<{
     tenantId: string
@@ -50,33 +52,36 @@ export const observationRowSchema = z.object({
         .string()
         .nullable()
         .transform((value) => (value === 'external_assistant' || value === 'sub_agent' ? value : null)),
-    hasError: z.boolean()
+    hasError: z.boolean(),
+    activity: z.unknown().transform(observationActivity)
 })
 
 export function observationBase(repository: Repository<XpertAgentExecution>, scope: ObservationScope) {
-    return repository
-        .createQueryBuilder('e')
-        .leftJoin(
-            Xpert,
-            'assistant',
-            'assistant.id = e.xpertId AND assistant.tenantId = e.tenantId AND assistant.organizationId = e.organizationId'
-        )
-        .leftJoin(
-            XpertWorkspace,
-            'workspace',
-            'workspace.id = assistant.workspaceId AND workspace.tenantId = e.tenantId AND workspace.organizationId = e.organizationId'
-        )
-        .leftJoin(
-            ChatConversationThread,
-            'thread',
-            'thread.threadId = e.threadId AND thread.tenantId = e.tenantId AND thread.organizationId = e.organizationId'
-        )
-        .leftJoin(
-            ChatConversation,
-            'conversation',
-            'conversation.id = thread.conversationId AND conversation.tenantId = e.tenantId AND conversation.organizationId = e.organizationId'
-        )
-        .where('e.tenantId = :tenantId AND e.organizationId = :organizationId', scope)
+    return joinObservationActivity(
+        repository
+            .createQueryBuilder('e')
+            .leftJoin(
+                Xpert,
+                'assistant',
+                'assistant.id = e.xpertId AND assistant.tenantId = e.tenantId AND assistant.organizationId = e.organizationId'
+            )
+            .leftJoin(
+                XpertWorkspace,
+                'workspace',
+                'workspace.id = assistant.workspaceId AND workspace.tenantId = e.tenantId AND workspace.organizationId = e.organizationId'
+            )
+            .leftJoin(
+                ChatConversationThread,
+                'thread',
+                'thread.threadId = e.threadId AND thread.tenantId = e.tenantId AND thread.organizationId = e.organizationId'
+            )
+            .leftJoin(
+                ChatConversation,
+                'conversation',
+                'conversation.id = thread.conversationId AND conversation.tenantId = e.tenantId AND conversation.organizationId = e.organizationId'
+            )
+            .where('e.tenantId = :tenantId AND e.organizationId = :organizationId', scope)
+    )
 }
 
 export function filterObservations(
@@ -143,7 +148,13 @@ export function selectObservations(qb: SelectQueryBuilder<XpertAgentExecution>) 
         .addSelect("e.error IS NOT NULL AND e.error <> ''", 'hasError')
 }
 
-export function toObservationRow(row: object): ExecutionObservationRecord {
+export function toObservationRow(row: object, observedAt = Date.now()): ExecutionObservationRecord {
     const item = observationRowSchema.parse(row)
-    return { ...item, endKnown: item.completedAt !== null, timingBasis: 'record_lifecycle', phasesAvailable: false }
+    return {
+        ...item,
+        assessment: assessExecutionActivity(item, observedAt),
+        endKnown: item.completedAt !== null,
+        timingBasis: 'record_lifecycle',
+        phasesAvailable: false
+    }
 }

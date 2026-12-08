@@ -1,3 +1,5 @@
+import { AppNotificationsComponent } from './app-notifications.component'
+import type { ApplicationNotificationSettings } from '@xpert-ai/contracts'
 import { ApplicationUpdateComponent } from './app-update.component'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { CommonModule } from '@angular/common'
@@ -51,6 +53,7 @@ import { applicationToolsetsSelected, reconcileApplicationToolsets } from './app
   standalone: true,
   selector: 'xp-application-detail',
   imports: [
+    AppNotificationsComponent,
     ApplicationUpdateComponent,
     AppOrganizationSettingsComponent,
     CommonModule,
@@ -119,11 +122,13 @@ export class ApplicationDetailComponent {
   readonly embeddingModelId = computed(() => pluginApplicationModelId(this.embeddingModel()))
   readonly visionModelId = computed(() => pluginApplicationModelId(this.visionModel()))
   readonly speechToTextModelId = computed(() => pluginApplicationModelId(this.speechToTextModel()))
+  readonly notifications = signal<ApplicationNotificationSettings | null>(null)
   readonly settingsOnly = signal(false)
   readonly organizationSettings = signal<OrganizationApplicationSettings | null>(null)
   readonly needsSettings = computed(() => !!this.application()?.config.organizationSetup?.length)
   readonly canSubmit = computed(
     () =>
+      (!this.application()?.config.notifications || !!this.notifications()) &&
       (!this.needsSettings() || !!this.organizationSettings()) &&
       !!this.detail()?.preflight.canInitialize &&
       (!this.modelRequirements().primary ||
@@ -441,6 +446,7 @@ export class ApplicationDetailComponent {
           visionModelId: this.visionModelId() ?? undefined,
           speechToTextModelId: this.speechToTextModelId() ?? undefined,
           toolsets: this.toolsetSelections(),
+          ...(this.notifications() ? { notifications: this.notifications()! } : {}),
           ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {}),
           operationId: createSecureUuid()
         })

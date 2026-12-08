@@ -65,6 +65,14 @@ An Assistant can use the installed type as its default Project scope. The refere
 
 Set this reference in the Assistant's `options.workspaceScope.projectType`. It controls the default type selection; it does not grant Project membership or permission to use an Assistant. Installing a type package does not modify or publish existing Assistants.
 
+## Pipelines included with an App
+
+After installing an Agent Plugin with `appConfig` and `projectApps` through the App catalog, creating a Project with the App’s type and a single initial Assistant records the matching App installation. This includes Projects created by an initial conversation or confirmed setup. When exactly one matching Pipeline has one Assistant executor slot and defaults for all configuration parameters, the platform configures the binding automatically. Users do not need to open Pipeline configuration. Human approval assignments still follow the package declaration, such as the Project owner; initialization does not approve or start production.
+
+Personal installations are matched by the current user and actual Assistant; organization installations are matched by organization and actual Assistant. This association also lets the Project use the App's configured approval notification channels.
+
+Multiple candidate Pipelines, multiple executor slots or missing required parameters still require a Project manager's choice. Sending another message or upgrading a package does not replace existing bindings. Automatic setup runs only when a Project is newly created. Reusing a Project or retrying a completed creation does not infer missing associations or add bindings. Project managers configure existing Projects explicitly through Pipeline configuration.
+
 ## Upgrades, disabling and existing Projects
 
 Standalone types can coexist with complete `project_app` declarations. Application-owned types retain their `agent-plugin/<package-name>:<app-key>` identity; existing Projects are not reclassified during import.

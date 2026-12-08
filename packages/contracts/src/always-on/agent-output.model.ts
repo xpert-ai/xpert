@@ -1,4 +1,10 @@
 import {
+  notificationChannelSchema,
+  notificationChannelSettingsSchema,
+  type NotificationChannelSettings,
+  type NotificationChannelForm
+} from '../notification-delivery.model'
+import {
   outputFieldSchema,
   outputWorkbenchSchema,
   type OutputWorkbench,
@@ -58,26 +64,26 @@ export const outputQuietHoursSchema = z
  * be grouped for delivery when it ends. An end before the start falls on the following day.
  */
 export type OutputQuietHours = { zone: string; start: string; end: string }
-/** Validates per-channel settings. Enabling private Lark delivery requires a selected integration. */
+/** Validates recipient policy independently of the channel's own configuration. */
 export const outputPreferenceSchema = z
   .object({
     kind: key,
-    channel: z.enum(['in_app', 'lark']),
+    channel: z.union([z.literal('in_app'), notificationChannelSchema]),
     enabled: z.boolean(),
-    integrationId: uuid.nullable(),
+    delivery: notificationChannelSettingsSchema.nullable(),
     quiet: outputQuietHoursSchema.nullable()
   })
   .strict()
-  .refine((v) => (v.channel === 'lark' ? !v.enabled || !!v.integrationId : v.integrationId === null))
+  .refine((v) => v.channel !== 'in_app' || v.delivery === null)
 /**
  * A recipient's delivery policy for one output kind and channel in the current organization.
  * The recipient chooses the channel and quiet period. The source still authorizes each result.
  */
 export type OutputPreference = {
   kind: string
-  channel: 'in_app' | 'lark'
+  channel: string
   enabled: boolean
-  integrationId: string | null
+  delivery: NotificationChannelSettings | null
   quiet: OutputQuietHours | null
 }
 export { agentOutputReferenceSchema }
@@ -124,3 +130,15 @@ export type AgentOutputPresentation =
       conversation?: { conversationId: string; threadId?: string }
     }
   | { status: 'superseded' | 'forbidden' | 'unavailable' }
+
+/** Host discovery response shared by Cloud and Desktop preferences. */
+export interface OutputPreferenceForm {
+  preferences: OutputPreference[]
+  channels: NotificationChannelForm[]
+  kinds: Array<{
+    key: string
+    label: { en_US: string; zh_Hans: string }
+    applicationManaged?: boolean
+    channels?: string[]
+  }>
+}

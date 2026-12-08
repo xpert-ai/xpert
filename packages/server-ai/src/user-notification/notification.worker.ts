@@ -1,3 +1,5 @@
+import { ActionDecisionService } from './channels/action-decision.service'
+import { ActionDeliveryService } from './channels/action-delivery.service'
 // Claim, projection and broadcast acknowledgement are separate recoverable steps; no business action is replayed.
 import { OutputDispatch } from './output/output-dispatch'
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
@@ -17,7 +19,9 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
     constructor(
         private readonly database: DataSource,
         private readonly realtime: NotificationRealtime,
-        private readonly outputs: OutputDispatch
+        private readonly outputs: OutputDispatch,
+        private readonly actionDecisions: ActionDecisionService,
+        private readonly actionDeliveries: ActionDeliveryService
     ) {}
     onModuleInit() {
         this.timer = setInterval(
@@ -84,6 +88,22 @@ export class NotificationWorker implements OnModuleInit, OnModuleDestroy {
             if (
                 payload.type === 'agent.output.dispatch' &&
                 (await this.outputs.dispatch(row, payload.deliveryId)) === 'deferred'
+            )
+                return
+            if (payload.type === 'action.decision.submit')
+                await this.actionDecisions.submit(
+                    {
+                        tenantId: row.tenantId,
+                        organizationId: payload.organizationId,
+                        integrationId: payload.integrationId,
+                        channel: payload.channel
+                    },
+                    payload.reply,
+                    row.id
+                )
+            if (
+                payload.type === 'action.notification.dispatch' &&
+                (await this.actionDeliveries.dispatch(row, payload.deliveryId)) === 'deferred'
             )
                 return
             if (payload.type === 'announcement.scheduled') {

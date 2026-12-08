@@ -1,3 +1,5 @@
+import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
+import { ApplicationNotificationsService } from './application-setup/application-notifications.service'
 import { ApplicationModelReaderService } from './application-setup/application-model-reader.service'
 import { BusinessAreaModule } from '@xpert-ai/server-core'
 import { ApplicationModelSetupController } from './application-setup/application-model-setup.controller'
@@ -87,6 +89,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
 
 @Module({
     imports: [
+        NotificationChannelsModule,
         BusinessAreaModule,
         AnalyticsModule,
         AnalyticsDefinitionModule,
@@ -131,6 +134,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         AppPlatformController
     ],
     providers: [
+        ApplicationNotificationsService,
         ApplicationModelSetupService,
         ApplicationModelReaderService,
         AssertAppPlatformUploadHandler,

@@ -1,4 +1,8 @@
 {
+    "Notification": {
+        "Email": "Email",
+        "OrganizationEmailService": "Use organization email service"
+    },
     "Participant": {
         "HistoryUnrecorded": "This historical round did not record responsibility configuration. Refer to actual operation records.",
         "Unavailable": "Responsibilities could not be confirmed. Refresh and retry.",
@@ -142,6 +146,8 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "InvalidCheckpointRetentionPayloadSize": "Invalid checkpoint retention payload size",
+        "CheckpointRetentionBatchRetry": "Checkpoint retention batch rolled back after statement timeout; retrying with at most {{batchSize}} checkpoints",
         "AssistantArchiveInvalid": "Invalid assistant archive request.",
         "AssistantRestoreLatestOnly": "Restore the latest Assistant definition, not a historical version.",
         "AssistantRestoreInvalid": "Invalid assistant restore request.",
@@ -388,7 +394,7 @@
         "ProjectTaskRuntimeResultUnavailable": "This authorized Runtime invocation has no result report. Read its status and error in project_get_task. Do not retry report reads or guess revisions. If execution is still active, end the turn and await durable delivery; if it failed or was cancelled, decide recovery from that execution error before delegating again.",
         "ProjectTaskRuntimeResultRevisionChanged": "The result revision has changed. Read project_get_task again and copy the observed invocationRevision or report paging reference exactly. Do not increment or guess expectedRevision.",
         "ProjectTaskContextReadUnavailable": "Current task evidence could not be read. Earlier snapshots are historical, not fresh evidence. This observation proves neither task failure nor acceptance. Use other available observations and report the missing evidence; do not assume the task succeeded.",
-        "ProjectTaskRuntimeState": "This task cannot be delegated in its current state or graph kind.",
+        "ProjectTaskRuntimeState": "The current task or execution state does not support this operation. Inspect the task state, execution state and original error before deciding the next step.",
         "ProjectTaskRuntimeReviewReport": "The selected review report is missing, malformed, or does not match the pinned implementation evidence. Use the diagnostic code and field paths to correct report delivery while preserving the actual findings and exact pinned subject and evidence. A formatting error alone does not require repeating business tests.",
         "ProjectTaskRuntimeReviewerRequired": "This task has an independent reviewer. Retain the reviewer on retries and obtain its review before accepting.",
         "ProjectTaskRuntimeReviewFeedback": "purpose.rework must reference the independent review pinned by the latest rework decision, with its exact candidate and recorded report. Read project_get_task for that decision; never use a coordinator Assistant execution ID as reviewExecutionId. If the decision has no independent review, omit purpose.rework and dispatch the existing task with purpose.type=implementation and concrete recovery instructions in the top-level instructions field.",
@@ -1714,7 +1720,11 @@
         "project_delivery_work_inactive": "The delivery task is no longer active or does not match this invocation.",
         "ComputerRuntimeToolMismatch": "No compatible Computer CLI was found. Configured: {{configured}}. Runtime supports: {{supported}}. Align the CLI version with the Runtime compatibility before retrying. No task was started.",
         "ComputerRuntimeToolAmbiguous": "Multiple Computer CLIs match this Runtime. Configure a single compatible tool before retrying. No task was started.",
-        "ComputerRuntimeToolUnavailable": "The coding tool is missing or does not match the configured version. No task was started."
+        "ComputerRuntimeToolUnavailable": "The coding tool is missing or does not match the configured version. No task was started.",
+        "APPLICATION_NOTIFICATIONS_UNAVAILABLE": "This application does not declare external notifications.",
+        "APPLICATION_NOTIFICATIONS_CHANGED": "Notification settings changed. Reload before saving.",
+        "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "This channel is not declared by the application.",
+        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "The notification channel or its configuration is unavailable. Reload and check the selected integration."
     },
     "Mcp": {
         "Test": {

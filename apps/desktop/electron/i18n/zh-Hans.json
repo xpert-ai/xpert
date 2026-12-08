@@ -1,4 +1,5 @@
 {
+  "Channel unavailable. Check the installed plugin and integration permissions.": "渠道不可用，请检查已安装插件和集成权限。",
   "Organization members": "组织成员",
   "Organization groups": "组织用户组",
   "Project roles": "项目角色",
@@ -1634,6 +1635,16 @@
   "The operation result is not confirmed. Refresh before retrying.": "操作结果尚未确认，请刷新后再决定是否重试。",
   "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.": "在此工作空间创建并发布专家后即可开始对话。之后可在「专家设置」中修改模型、能力和提示词。",
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "归档后，所有使用者均无法发起新执行，并停用触发器；配置和历史记录保留。请在 Web 工作空间的「已归档」列表恢复。",
+  "Approval notifications": "审批通知",
+  "In-app approvals remain available. External channels use recipients’ linked accounts and notification preferences.": "站内审批始终可用。外部渠道使用收件人已绑定的身份和通知偏好。",
+  "Could not load notification settings.": "无法加载通知设置。",
+  "Could not save notification settings. Reload and try again.": "无法保存通知设置，请重新加载后重试。",
+  "Approval method": "审批方式",
+  "Open Xpert to approve": "打开 Xpert 审批",
+  "Approve in Feishu card": "在飞书卡片中审批",
+  "Use organization email service": "使用组织邮件服务",
+  "Save notification settings": "保存通知设置",
+  "Notification settings saved.": "通知设置已保存。",
   "Application": "应用",
   "Project application": "项目应用",
   "Project type": "项目类型"

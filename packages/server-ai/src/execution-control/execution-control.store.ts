@@ -237,7 +237,7 @@ export class ExecutionControlStore {
             if (expectedRoot && record.root.executionId !== expectedRoot) this.reject(executionId)
             await this.assertLive(manager, record.target)
             if (record.root.work.some((work) => work.id === workId)) this.reject(executionId)
-            record.root.work.push({ id: workId, executionId, settled: false })
+            record.root.work.push({ id: workId, executionId, settled: false, startedAt: new Date().toISOString() })
             await manager.save(record.root)
         })
     }
@@ -418,6 +418,7 @@ export function validateExecutionControl(record: ExecutionControl) {
                     id: z.string().min(1),
                     executionId: z.string().min(1),
                     settled: z.boolean(),
+                    startedAt: z.string().datetime().optional(),
                     settledAt: z.string().datetime().optional()
                 })
             )

@@ -50,7 +50,7 @@ export class ProjectPipelineManagedStartService {
         private readonly runtimes: ProjectPipelineRuntimeBridgeService
     ) {}
 
-    async configure(context: ProjectPipelineContext, request: ProjectPipelineConfigure) {
+    async configure(context: ProjectPipelineContext, request: ProjectPipelineConfigure, onlyIfEmpty = false) {
         const authority = await this.access.assertManage(context)
         if (authority.role === 'assistant') throw pipelineProjectionConflict('DECISION_NOT_AUTHORIZED')
         const input = projectPipelineConfigureSchema.parse(request)
@@ -70,6 +70,15 @@ export class ProjectPipelineManagedStartService {
             await lockPipelineProject(manager, context)
             const scope = projectionScope(context),
                 audit = managedAudit(context)
+            // Automatic App setup must not race a manual binding or replace an existing configuration.
+            const configured = onlyIfEmpty ? await manager.findOneBy(ProjectPipelineBindingEntity, scope) : null
+            if (configured) {
+                const definition = await manager.findOneByOrFail(ProjectPipelineDefinitionEntity, {
+                    ...scope,
+                    id: configured.definitionId
+                })
+                return { bindingId: configured.id, revision: configured.revision, definitionDigest: definition.digest }
+            }
             const previous = await manager.findOneBy(ProjectPipelineDefinitionEntity, { ...scope, id: definitionId })
             const digest = pipelineDigest(template)
             if (previous && previous.digest !== digest) throw pipelineProjectionConflict('DEFINITION_VERSION_IMMUTABLE')

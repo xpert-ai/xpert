@@ -456,6 +456,23 @@ describe('ProjectTasksApi.readAcceptance', () => {
         expect(f.unusedGraphOperation).not.toHaveBeenCalled()
     })
 
+    it('exposes recorded acceptance of a failed implementation to downstream stages without rerunning it', async () => {
+        f.invocation.status = 'failed'
+        f.invocation.error = 'Usage limit reached after writing project files'
+        await f.saveInvocation(f.invocation)
+        expect(await f.read()).toMatchObject({ taskId: f.task.id, decisionId: f.decision.requestId })
+        const saved = await f.db.getRepository(AgentInvocationEntity).findOneBy({ id: f.invocation.id })
+        expect(saved.invocation).toMatchObject({ status: 'failed', error: f.invocation.error })
+        expect(f.unusedGraphOperation).not.toHaveBeenCalled()
+    })
+
+    it('rejects current acceptance evidence whose original execution stop is unconfirmed', async () => {
+        f.invocation.status = 'failed'
+        f.invocation.completionEvidence = 2
+        await f.saveInvocation(f.invocation)
+        await expect(f.read()).rejects.toThrow()
+    })
+
     it.each(['execution', 'evidence_only'] as const)(
         'reports %s review facts without exporting the internal report',
         async (mode) => {

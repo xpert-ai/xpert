@@ -1,5 +1,9 @@
 // Candidate roles belong to the policy. Notifications never call authorizeDecision or execute a gate.
-import { Injectable, OnModuleInit } from '@nestjs/common'
+import { HttpException, Injectable, OnModuleInit } from '@nestjs/common'
+import { ProjectPipelineDecisionService } from '../runtime/pipeline-decision.service'
+import { pipelineDigest } from '../persistence/pipeline-identity'
+import { ProjectPipelineDecisionEntity, ProjectPipelineDefinitionEntity } from '../persistence/pipeline.entity'
+import { humanDecisionSchema, type HumanDecisionResult } from '@xpert-ai/contracts'
 import { DataSource, IsNull } from 'typeorm'
 import { approvalRecipients } from '../runtime/approval-recipients'
 import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
@@ -28,7 +32,8 @@ export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNo
     constructor(
         private readonly database: DataSource,
         private readonly adapters: ProjectPipelineRuntimeAdapterRegistry,
-        private readonly sources: ActionNotificationSources
+        private readonly sources: ActionNotificationSources,
+        private readonly decisions: ProjectPipelineDecisionService
     ) {}
     onModuleInit() {
         this.sources.register(this)
@@ -94,7 +99,7 @@ export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNo
                 pipelineNodeId: node.id
             }
         }
-        return { recipientIds, presentation }
+        return { recipientIds, presentation, project, node, round, definitionId: run.definitionId }
     }
 
     async resolve(recipient: ActionNotificationRecipient, source: ActionNotificationSource) {
@@ -109,6 +114,97 @@ export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNo
             return current?.recipientIds.includes(recipient.userId) ? current.presentation : null
         } catch (error) {
             if (error instanceof Error && error.message === 'PIPELINE_ADAPTER_UNAVAILABLE') return null
+            throw error
+        }
+    }
+
+    async delivery(recipient: ActionNotificationRecipient, source: ActionNotificationSource) {
+        const attention = await this.database.getRepository(ProjectPipelineAttentionEntity).findOneBy({
+            tenantId: recipient.tenantId,
+            id: source.key,
+            kind: 'human'
+        })
+        if (!attention || this.reference(attention).version !== source.version) return null
+        const current = await this.describe(attention)
+        if (
+            !current?.recipientIds.includes(recipient.userId) ||
+            !current.project.applicationInstallationId ||
+            !attention.organizationId
+        )
+            return null
+        const definition = await this.database
+            .getRepository(ProjectPipelineDefinitionEntity)
+            .findOneBy({ id: current.definitionId, tenantId: recipient.tenantId })
+        const gate =
+            definition?.definition.executionAuthority === 'platform'
+                ? definition.definition.nodes.find((node) => node.key === current.node.nodeKey)
+                : undefined
+        const labels = gate?.kind === 'human_gate' ? gate.outcomeLabels : undefined
+        const parsed = humanDecisionSchema.safeParse({
+            type: 'human_decision',
+            schemaVersion: 1,
+            requestVersion: attention.revision,
+            choices: attention.outcomes.map((key) => ({
+                key,
+                label: { en_US: (labels?.[key] ?? key).slice(0, 100), zh_Hans: (labels?.[key] ?? key).slice(0, 100) }
+            }))
+        })
+        return {
+            organizationId: attention.organizationId,
+            installationId: current.project.applicationInstallationId,
+            presentation: current.presentation,
+            decision: parsed.success ? parsed.data : undefined,
+            decisionVersion: pipelineDigest([
+                attention.id,
+                attention.revision,
+                attention.generation,
+                attention.inputDigest
+            ])
+        }
+    }
+
+    async decide(
+        recipient: ActionNotificationRecipient,
+        source: ActionNotificationSource,
+        input: { version: string; choice: string; commandId: string }
+    ): Promise<HumanDecisionResult> {
+        const current = await this.delivery(recipient, source)
+        if (!current) return { status: 'forbidden' }
+        const attention = await this.database
+            .getRepository(ProjectPipelineAttentionEntity)
+            .findOneByOrFail({ tenantId: recipient.tenantId, id: source.key })
+        if (attention.decisionId) {
+            const recorded = await this.database
+                .getRepository(ProjectPipelineDecisionEntity)
+                .findOneBy({ tenantId: recipient.tenantId, id: attention.decisionId })
+            return {
+                status: recorded?.outcome === input.choice ? 'already_recorded' : 'conflicting_choice',
+                decisionId: attention.decisionId
+            }
+        }
+        if (current.presentation.state !== 'pending') return { status: 'closed' }
+        if (current.decisionVersion !== input.version) return { status: 'stale' }
+        try {
+            const result = await this.decisions.decide(
+                {
+                    actor: { ...recipient, organizationId: attention.organizationId },
+                    projectId: attention.projectId
+                },
+                {
+                    requestId: input.commandId,
+                    attentionId: attention.id,
+                    expectedRevision: attention.revision,
+                    generation: attention.generation,
+                    inputDigest: attention.inputDigest,
+                    outcome: input.choice,
+                    evidence: []
+                }
+            )
+            return { status: 'recorded', decisionId: result.decisionId }
+        } catch (error) {
+            if (error instanceof HttpException && [401, 403, 404].includes(error.getStatus()))
+                return { status: 'forbidden' }
+            if (error instanceof HttpException && error.getStatus() === 409) return { status: 'stale' }
             throw error
         }
     }

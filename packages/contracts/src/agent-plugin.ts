@@ -6,7 +6,14 @@ import type { PluginMarketplaceAppConfig } from './plugin-application'
 /** File-package App setup. Advanced native suites and analytics provisioning are not part of this contract. */
 export type AgentPluginAppConfig = Pick<
   PluginMarketplaceAppConfig,
-  'scope' | 'assistantTemplateKey' | 'workspace' | 'knowledgebases' | 'modelRequirements' | 'presentation' | 'entry'
+  | 'notifications'
+  | 'scope'
+  | 'assistantTemplateKey'
+  | 'workspace'
+  | 'knowledgebases'
+  | 'modelRequirements'
+  | 'presentation'
+  | 'entry'
 >
 
 /**

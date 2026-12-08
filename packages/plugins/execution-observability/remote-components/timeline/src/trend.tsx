@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Badge } from '@xpert-ai/shadcn-ui'
 import type { ExecutionObservationOverview } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { position, type TimelineViewport } from './timeline-layout'
@@ -37,7 +36,9 @@ export function OverlapOverview({ data, view }: { data: ExecutionObservationOver
         title={`${date(view.from, view.timeZone)} — ${date(view.to, view.timeZone)}`}
       >
         <h2 className="text-xs font-medium">{t('overlap')}</h2>
-        <Badge variant="secondary">{t('peak', { count: data.summary.peakOverlap })}</Badge>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {t('peak', { count: data.summary.peakOverlap })}
+        </span>
       </div>
       <div
         tabIndex={0}

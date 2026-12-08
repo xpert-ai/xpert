@@ -76,6 +76,7 @@ export const services = [
       'tailwind.theme.vars.js',
       ...web.packages.map((directory) => `${directory}/`),
       'libs/template-installation/',
+      'libs/utils/',
       'packages/plugin-sdk/src/browser.ts',
       'packages/plugin-sdk/src/connector.ts',
       'packages/plugin-sdk/src/lib/connector/strategy.interface.ts',

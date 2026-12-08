@@ -1,3 +1,4 @@
+import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
 import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { ApplicationAssistantModelsService } from './application-assistant-models.service'
 import { applicationStatus } from './application-status'
@@ -115,6 +116,7 @@ export class PluginApplicationService {
 
     constructor(
         private readonly applicationAccess: ApplicationAccessService,
+        private readonly notificationSettings: ApplicationNotificationsService,
         @InjectRepository(PluginApplicationInstallation)
         private readonly installationRepo: Repository<PluginApplicationInstallation>,
         @InjectRepository(XpertWorkspace)
@@ -297,9 +299,13 @@ export class PluginApplicationService {
         await this.applicationAccess.assertCanInitialize(application)
 
         const existing = await this.findCurrentInstallation(application)
+        const notifications = input.notifications
+            ? await this.notificationSettings.validate(application, input.notifications)
+            : undefined
         if (existing?.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
             const healthy = await this.refreshHealth(existing)
             if (healthy.status === PLUGIN_APPLICATION_INSTALLATION_STATUS.READY) {
+                if (notifications) await this.notificationSettings.save(application, notifications)
                 return this.toStatus(healthy)
             }
         }
@@ -407,6 +413,10 @@ export class PluginApplicationService {
             resourceRefs: installation.resourceRefs ? { ...installation.resourceRefs } : installation.resourceRefs
         }
         try {
+            if (notifications) {
+                await this.notificationSettings.save(application, notifications)
+                installation.notifications = { ...notifications, revision: notifications.revision + 1 }
+            }
             const workspace = await this.assistantModels.existingWorkspace(installation)
             const ensuredWorkspace =
                 workspace ??

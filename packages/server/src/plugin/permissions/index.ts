@@ -84,6 +84,9 @@ const PLUGIN_SERVICE_PERMISSION_HANDLERS = new Map<any, PluginServicePermissionH
 		INTEGRATION_PERMISSION_SERVICE_TOKEN,
 		{
 			token: INTEGRATION_PERMISSION_SERVICE_TOKEN,
+			// Native plugins may use the public token for a local adapter. Host context
+			// resolution must retain the complete host service and its permission checks.
+			resolveToken: PluginIntegrationPermissionService,
 			permissionType: 'integration',
 			cacheKey: 'integration',
 			createGuardedService: (_pluginName, resolvedService, permissions, scope) =>

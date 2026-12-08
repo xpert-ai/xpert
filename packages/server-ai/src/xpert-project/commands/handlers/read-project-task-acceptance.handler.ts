@@ -7,6 +7,7 @@ import { projectTaskDecisionSchema } from '@xpert-ai/contracts'
 import { RequestContext, type ProjectTaskAcceptanceReceipt } from '@xpert-ai/plugin-sdk'
 import { Repository } from 'typeorm'
 import { AgentInvocationEntity } from '../../../agent-invocation/invocation.entity'
+import { invocationCanRelease } from '../../../agent-invocation/invocation-control-evidence'
 import { sameInvocationData } from '../../../agent-invocation/invocation-runtime'
 import { XpertProjectTask } from '../../entities/project-task.entity'
 import { XpertProjectTaskExecution } from '../../entities/project-task-execution.entity'
@@ -78,7 +79,7 @@ export class ReadProjectTaskAcceptanceHandler implements ICommandHandler<ReadPro
                 decision.specificationDigest,
                 decision.evidence
             )
-            if (invocation.status !== 'succeeded' || !invocation.scope.conversationId)
+            if (!invocationCanRelease(invocation) || !invocation.scope.conversationId)
                 throw projectTaskRuntimeError('State')
 
             let review: ProjectTaskAcceptanceReceipt['review'] = null
