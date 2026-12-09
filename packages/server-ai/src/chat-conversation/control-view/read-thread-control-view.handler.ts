@@ -6,6 +6,6 @@ import { ThreadControlViewService } from './thread-control-view.service'
 export class ReadThreadControlViewHandler implements IQueryHandler<ReadThreadControlViewQuery> {
     constructor(private readonly views: ThreadControlViewService) {}
     execute(query: ReadThreadControlViewQuery) {
-        return this.views.read(query.threadId)
+        return this.views.read(query.threadId, query.authorizedConversation)
     }
 }

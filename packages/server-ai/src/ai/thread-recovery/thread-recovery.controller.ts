@@ -30,16 +30,16 @@ export class ThreadRecoveryController {
 
     @Get(':thread_id/capabilities')
     async capabilities(@Param('thread_id') threadId: string): Promise<TChatThreadCapabilities> {
-        await this.access(threadId, 'read')
-        const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))
+        const conversation = await this.access(threadId, 'read')
+        const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId, conversation))
         return { ...controlView.actions, controlView }
     }
 
     @Get(':thread_id/control-view')
     @UseGuards(PublicVisitorChatGuard)
     async controlView(@Param('thread_id') threadId: string) {
-        await this.access(threadId, 'read')
-        return (await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))).controlView
+        const conversation = await this.access(threadId, 'read')
+        return (await this.queryBus.execute(new ReadThreadControlViewQuery(threadId, conversation))).controlView
     }
 
     @Post(':thread_id/recovery/source')
@@ -54,5 +54,6 @@ export class ThreadRecoveryController {
     private async access(threadId: string, operation: 'read' | 'contribute') {
         const conversation = await this.queryBus.execute(new AssertChatConversationAccessQuery({ threadId }, operation))
         await assertPublicXpertSessionConversationAccess(conversation, this.queryBus)
+        return conversation
     }
 }

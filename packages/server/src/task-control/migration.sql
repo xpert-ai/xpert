@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS execution_task_control (
   UNIQUE (kind, "resourceId", "tenantId", "organizationId")
 );
 CREATE INDEX IF NOT EXISTS "IDX_execution_task_root" ON execution_task_control ("rootId");
+CREATE INDEX IF NOT EXISTS "IDX_execution_task_current_execution" ON execution_task_control ("currentExecutionId");
 CREATE INDEX IF NOT EXISTS "IDX_execution_task_due" ON execution_task_control ("nextCheckAt", id);
 CREATE INDEX IF NOT EXISTS "IDX_execution_task_ancestors" ON execution_task_control USING gin (ancestors);
 CREATE INDEX IF NOT EXISTS "IDX_execution_task_attempts" ON execution_task_control USING gin (attempts);

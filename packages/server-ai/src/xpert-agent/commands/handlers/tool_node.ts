@@ -28,6 +28,12 @@ export type ToolNodeOptions = {
     variables?: TVariableAssigner[]
     toolName: string
     wrapToolCall?: WrapToolCallHook
+    availableToolNames?: readonly string[]
+}
+
+function toolMetadataAliases(tool: StructuredToolInterface | RunnableToolLike): string[] {
+    const raw = (tool as { metadata?: { aliases?: unknown } }).metadata?.aliases
+    return Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,6 +51,7 @@ export class ToolNode<T = any> extends Runnable<T, T> {
     channel: string
     toolName: string
     wrapToolCall?: WrapToolCallHook
+    availableToolNames?: readonly string[]
 
     constructor(tools: (StructuredToolInterface | RunnableToolLike)[], options?: ToolNodeOptions) {
         const { name, tags, handleToolErrors } = options ?? {}
@@ -55,6 +62,7 @@ export class ToolNode<T = any> extends Runnable<T, T> {
         this.variables = options?.variables
         this.toolName = options?.toolName
         this.wrapToolCall = options?.wrapToolCall
+        this.availableToolNames = options?.availableToolNames
 
         this.channel = options?.caller ? channelName(options.caller) : null
         // this.toolset = options?.toolset
@@ -73,10 +81,18 @@ export class ToolNode<T = any> extends Runnable<T, T> {
 
         const outputs = await Promise.all(
             tool_calls?.map(async (call) => {
-                const tool = this.tools.find((tool) => tool.name === call.name)
+                const tool = this.tools.find(
+                    (candidate) => candidate.name === call.name || toolMetadataAliases(candidate).includes(call.name)
+                )
                 try {
                     if (tool === undefined) {
-                        throw new Error(`Tool "${call.name}" not found.`)
+                        const available = (
+                            this.availableToolNames?.length
+                                ? this.availableToolNames
+                                : this.tools.map((candidate) => candidate.name)
+                        ).filter(Boolean)
+                        const hint = available.length ? ` Available tools: ${available.join(', ')}.` : ''
+                        throw new Error(`Tool "${call.name}" not found.${hint}`)
                     }
 
                     // Wrap tool call
@@ -104,13 +120,16 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                             }
                         )
                         if (isBaseMessage(output) && isToolMessage(output)) {
+                            if (tool.name !== request.toolCall.name && output.name === tool.name) {
+                                output.name = request.toolCall.name
+                            }
                             return output
                         }
                         if (isCommand(output)) {
                             return output
                         }
                         return new ToolMessage({
-                            name: tool.name,
+                            name: request.toolCall.name,
                             content: typeof output === 'string' ? output : JSON.stringify(output),
                             tool_call_id: request.toolCall.id
                         })
@@ -169,7 +188,7 @@ export class ToolNode<T = any> extends Runnable<T, T> {
                         return output
                     } else {
                         return new ToolMessage({
-                            name: tool.name,
+                            name: call.name,
                             content: typeof output === 'string' ? output : JSON.stringify(output),
                             tool_call_id: call.id
                         })

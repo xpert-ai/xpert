@@ -166,10 +166,16 @@ export class ToolNode<T = any> extends RunnableCallable<T, T> {
 
         const outputs = await Promise.all(
             (message as AIMessage).tool_calls?.map(async (call) => {
-                const tool = this.tools.find((tool) => tool.name === call.name)
+                const tool = this.tools.find((candidate) => {
+                    if (candidate.name === call.name) return true
+                    const aliases = (candidate as { metadata?: { aliases?: unknown } }).metadata?.aliases
+                    return Array.isArray(aliases) && aliases.includes(call.name)
+                })
                 try {
                     if (tool === undefined) {
-                        throw new Error(`Tool "${call.name}" not found.`)
+                        const available = this.tools.map((candidate) => candidate.name).filter(Boolean)
+                        const hint = available.length ? ` Available tools: ${available.join(', ')}.` : ''
+                        throw new Error(`Tool "${call.name}" not found.${hint}`)
                     }
                     const output = await tool.invoke(
                         { ...call, type: 'tool_call' },
@@ -184,10 +190,18 @@ export class ToolNode<T = any> extends RunnableCallable<T, T> {
                         }
                     )
                     if ((isBaseMessage(output) && output._getType() === 'tool') || isCommand(output)) {
+                        if (
+                            isBaseMessage(output) &&
+                            output._getType() === 'tool' &&
+                            tool.name !== call.name &&
+                            output.name === tool.name
+                        ) {
+                            output.name = call.name
+                        }
                         return output
                     } else {
                         return new ToolMessage({
-                            name: tool.name,
+                            name: call.name,
                             content: typeof output === 'string' ? output : JSON.stringify(output),
                             tool_call_id: call.id
                         })

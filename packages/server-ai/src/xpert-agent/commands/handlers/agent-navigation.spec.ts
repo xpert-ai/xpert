@@ -125,4 +125,31 @@ describe('unknown tool routing', () => {
         expect(result.messages[0]).toMatchObject({ name: call.name, tool_call_id: call.id, status: 'error' })
         expect(result.messages[0].content).toContain('not found')
     })
+
+    it('routes mapped hidden aliases to canonical tool nodes when canonical tool is active', () => {
+        const tools = new Set(['hsac_boss_collection_status'])
+        const aliases = new Map([['hsac_boss_collection_reconcile', 'hsac_boss_collection_status']])
+        const state = { projectId: 'project' }
+        const config = { configurable: { __pregel_send: jest.fn() } }
+
+        const aliasedSend = routeAgentToolCalls(
+            [{ name: 'hsac_boss_collection_reconcile', id: 'call-1', args: {} }],
+            state,
+            tools,
+            'unknown_tool',
+            config,
+            aliases
+        )[0]
+        expect(aliasedSend.node).toBe('hsac_boss_collection_status')
+
+        const unknownSend = routeAgentToolCalls(
+            [{ name: 'nonexistent_tool', id: 'call-2', args: {} }],
+            state,
+            tools,
+            'unknown_tool',
+            config,
+            aliases
+        )[0]
+        expect(unknownSend.node).toBe('unknown_tool')
+    })
 })

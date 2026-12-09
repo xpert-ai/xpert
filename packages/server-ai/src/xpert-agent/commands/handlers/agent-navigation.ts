@@ -10,17 +10,16 @@ export function routeAgentToolCalls(
     state: object,
     toolNames: ReadonlySet<string>,
     unknownToolNode: string,
-    config: RunnableConfig
+    config: RunnableConfig,
+    toolAliases?: ReadonlyMap<string, string>
 ): Send[] {
     if (!toolCalls.length) return []
     const snapshotId = writeAgentToolSnapshot(state, config)
-    return toolCalls.map(
-        (toolCall) =>
-            new Send(
-                toolNames.has(toolCall.name) ? toolCall.name : unknownToolNode,
-                createAgentToolInput(toolCall, snapshotId)
-            )
-    )
+    return toolCalls.map((toolCall) => {
+        const resolved = toolNames.has(toolCall.name) ? toolCall.name : toolAliases?.get(toolCall.name)
+        const destination = resolved && toolNames.has(resolved) ? resolved : unknownToolNode
+        return new Send(destination, createAgentToolInput(toolCall, snapshotId))
+    })
 }
 
 /**

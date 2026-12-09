@@ -11,6 +11,7 @@ import type {
 /** Stable task identity survives graph attempts. Terminal receipts never reopen a task. */
 @Entity('execution_task_control')
 @Index(['rootId'])
+@Index(['currentExecutionId'])
 @Index(['kind', 'resourceId', 'tenantId', 'organizationId'], { unique: true })
 export class ExecutionTaskControl extends TenantOrganizationBaseEntity implements IExecutionTaskControl {
 	// TaskControlStore supplies a deterministic id; inherit the single persistence primary key.

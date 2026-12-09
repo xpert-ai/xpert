@@ -106,6 +106,7 @@ jest.mock('./commands', () => ({
 }))
 
 jest.mock('./dto', () => ({
+    ThreadDTO: jest.requireActual('./dto/thread.dto').ThreadDTO,
     ConversationDTO: class {
         constructor(partial: unknown) {
             Object.assign(this, partial)
@@ -610,7 +611,7 @@ describe('ConversationsController searchConversations', () => {
     })
 })
 
-function createController() {
+function createController(conversationThreadService?: unknown) {
     const agentRunsService = { forMessages: jest.fn().mockResolvedValue(new Map()), filterCopiedHistory: jest.fn() }
     const conversationService = {
         findAllInOrganizationOrTenant: jest.fn().mockResolvedValue({ items: [], total: 0 }),
@@ -671,12 +672,13 @@ function createController() {
         publishedXpertAccessService as never,
         xpertService as any,
         projectService as never,
-        undefined,
+        conversationThreadService as never,
         agentRunsService as never,
         projectWidgets as never
     )
 
     return {
+        conversationThreadService,
         projectWidgets,
         agentRunsService,
         controller,
@@ -754,5 +756,36 @@ describe('ConversationsController host message provenance', () => {
             ForbiddenException
         )
         expect(commandBus.execute).not.toHaveBeenCalled()
+    })
+
+    it('listConversationThreads skips ensurePrimary when primary thread is already present and omits extra conversation properties from ThreadDTO', async () => {
+        const threadService = {
+            listByConversation: jest.fn().mockResolvedValue([
+                {
+                    id: 'row-1',
+                    threadId: 'thread-1',
+                    status: 'busy',
+                    metadata: {},
+                    operation: null,
+                    runControl: { executionId: 'run-1', state: 'running' }
+                }
+            ]),
+            ensurePrimary: jest.fn()
+        }
+        const { controller, conversationService } = createController(threadService)
+        conversationService.findOneInOrganizationOrTenant.mockResolvedValue({
+            id: 'conversation',
+            threadId: 'thread-1',
+            xpertId: 'xpert-1',
+            xpert: { graph: { huge: true } }
+        })
+
+        const result = await controller.listConversationThreads('conversation')
+
+        expect(threadService.listByConversation).toHaveBeenCalledTimes(1)
+        expect(threadService.ensurePrimary).not.toHaveBeenCalled()
+        expect(result).toHaveLength(1)
+        expect(result[0]).toMatchObject({ id: 'conversation', threadId: 'thread-1', status: 'busy' })
+        expect((result[0] as unknown as Record<string, unknown>).xpert).toBeUndefined()
     })
 })

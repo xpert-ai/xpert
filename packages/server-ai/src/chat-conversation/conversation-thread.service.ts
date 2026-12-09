@@ -9,6 +9,7 @@ import {
     TChatConversationStatus,
     TSensitiveOperation
 } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -94,12 +95,10 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
 
     async findByThreadId(threadId: string): Promise<ChatConversationThread | null> {
         const normalizedThreadId = this.normalizeThreadId(threadId)
-        const result = await this.findAllInOrganizationOrTenant({
-            where: { threadId: normalizedThreadId },
-            relations: ['conversation'],
-            take: 1
+        return this.repository.findOne({
+            where: this.scopedOrganizationOrTenantWhere({ threadId: normalizedThreadId }),
+            relations: ['conversation']
         })
-        return result.items[0] ?? null
     }
 
     async requireByThreadId(threadId: string): Promise<ChatConversationThread> {
@@ -160,11 +159,26 @@ export class ChatConversationThreadService extends TenantOrganizationAwareCrudSe
     }
 
     async listByConversation(conversationId: string): Promise<ChatConversationThread[]> {
-        const result = await this.findAllInOrganizationOrTenant({
-            where: { conversationId },
+        return this.repository.find({
+            where: this.scopedOrganizationOrTenantWhere({ conversationId }),
             order: { createdAt: 'ASC' }
         })
-        return result.items
+    }
+
+    private scopedOrganizationOrTenantWhere(
+        where: FindOptionsWhere<ChatConversationThread>
+    ): FindOptionsWhere<ChatConversationThread> | FindOptionsWhere<ChatConversationThread>[] {
+        const user = RequestContext?.currentUser?.()
+        if (!user?.tenantId) return where
+        const tenantWhere: FindOptionsWhere<ChatConversationThread> = {
+            ...where,
+            tenantId: user.tenantId,
+            organizationId: IsNull()
+        }
+        if (!RequestContext?.isOrganizationScope?.()) return tenantWhere
+        const organizationId = RequestContext?.getOrganizationId?.() ?? null
+        if (!organizationId) return tenantWhere
+        return [{ ...where, tenantId: user.tenantId, organizationId }, tenantWhere]
     }
 
     async copyThread(sourceThreadId: string, input: CopyConversationThreadInput = {}): Promise<ChatConversationThread> {

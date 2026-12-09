@@ -109,4 +109,50 @@ describe('ToolNode', () => {
             })
         )
     })
+
+    it('executes a tool invoked via metadata.aliases and preserves call.name on the ToolMessage', async () => {
+        const canonical = tool(async () => 'status-ok', {
+            name: 'hsac_boss_collection_status',
+            schema: z.object({}),
+            metadata: { aliases: ['hsac_boss_collection_reconcile'] }
+        })
+        const node = new ToolNode([canonical], { caller: 'agent-1', toolName: 'Intake' })
+        const aiMessage = new AIMessage({
+            content: '',
+            tool_calls: [{ id: 'call-alias', name: 'hsac_boss_collection_reconcile', args: {}, type: 'tool_call' }]
+        })
+        const result = await node.invoke({
+            messages: [aiMessage],
+            [channelName('agent-1')]: { messages: [aiMessage] }
+        })
+        expect(result[channelName('agent-1')].messages[0]).toMatchObject({
+            name: 'hsac_boss_collection_reconcile',
+            tool_call_id: 'call-alias',
+            content: 'status-ok'
+        })
+    })
+
+    it('includes available tool names when throwing tool not found', async () => {
+        const node = new ToolNode([], {
+            caller: 'agent-1',
+            toolName: 'Tool',
+            availableToolNames: ['hsac_boss_collection_status', 'computer_browser']
+        })
+        const aiMessage = new AIMessage({
+            content: '',
+            tool_calls: [{ id: 'call-missing', name: 'old_tool_name', args: {}, type: 'tool_call' }]
+        })
+        const result = await node.invoke({
+            messages: [aiMessage],
+            [channelName('agent-1')]: { messages: [aiMessage] }
+        })
+        const cmd = Array.isArray(result) ? result[0] : result
+        const msg = cmd.update[channelName('agent-1')].messages[0]
+        expect(msg).toMatchObject({
+            status: 'error',
+            name: 'old_tool_name',
+            tool_call_id: 'call-missing'
+        })
+        expect(String(msg.content)).toContain('Available tools: hsac_boss_collection_status, computer_browser.')
+    })
 })

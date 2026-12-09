@@ -1763,8 +1763,22 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         // Conditional navigator for entry Agent
         if (!hiddenAgent) {
             const toolNames = withTools.map((tool) => tool.name)
+            const toolNameSet = new Set(toolNames)
+            const toolAliases = new Map<string, string>()
+            for (const tool of withTools) {
+                const aliases = (tool as { metadata?: { aliases?: unknown } }).metadata?.aliases
+                if (!Array.isArray(aliases)) continue
+                for (const alias of aliases) {
+                    if (typeof alias === 'string' && alias && !toolNameSet.has(alias) && !toolAliases.has(alias)) {
+                        toolAliases.set(alias, tool.name)
+                    }
+                }
+            }
             const unknownToolNode = `${agentKey}__unknown_tool`
-            subgraphBuilder.addNode(unknownToolNode, new ToolNode([], { caller: agent.key, toolName: 'Tool' }))
+            subgraphBuilder.addNode(
+                unknownToolNode,
+                new ToolNode([], { caller: agent.key, toolName: 'Tool', availableToolNames: toolNames })
+            )
             subgraphBuilder.addEdge(unknownToolNode, agentLoopEntryNode)
             const baseDecisionPathMap = afterAgentEntryNode ? [...pathMap, afterAgentEntryNode, END] : [...pathMap, END]
             const decisionPathMap = buildAgentDecisionPathMap(baseDecisionPathMap, modelLoopEntryNode, [
@@ -1776,7 +1790,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 agentDecisionNode,
                 createAgentNavigator(
                     agentChannel,
-                    { toolNames: new Set(toolNames), unknownToolNode },
+                    { toolNames: toolNameSet, toolAliases, unknownToolNode },
                     summarize,
                     afterAgentEntryNode ? undefined : nextNodeKey,
                     isStart ? fail?.[0]?.key : undefined,
@@ -1985,7 +1999,7 @@ function ensureSummarize(summarize?: TSummarize) {
  */
 function createAgentNavigator(
     agentChannel: string,
-    toolRouting: { toolNames: ReadonlySet<string>; unknownToolNode: string },
+    toolRouting: { toolNames: ReadonlySet<string>; toolAliases?: ReadonlyMap<string, string>; unknownToolNode: string },
     summarize: TSummarize,
     nextNodes?: string[] | ((state, config) => string),
     fail?: string,
@@ -2016,7 +2030,8 @@ function createAgentNavigator(
                 state,
                 toolRouting.toolNames,
                 toolRouting.unknownToolNode,
-                config
+                config,
+                toolRouting.toolAliases
             )
         }
 
