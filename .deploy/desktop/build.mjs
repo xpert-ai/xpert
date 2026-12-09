@@ -2,29 +2,35 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { build } from 'esbuild'
 const require = createRequire(import.meta.url)
 const run = (file, args, cwd = process.cwd()) =>
   execFileSync(process.execPath, [file, ...args], { cwd, stdio: 'inherit' })
 run(require.resolve('typescript/bin/tsc'), ['--project', '.deploy/desktop/tsconfig.contracts.json'])
-for (const [format, output] of [
-  ['cjs', 'index.cjs.js'],
-  ['esm', 'index.esm.js']
-]) {
-  await build({
-    entryPoints: ['packages/contracts/src/index.ts'],
-    bundle: true,
-    platform: 'node',
-    format,
-    packages: 'external',
-    outfile: `packages/contracts/dist/${output}`
-  })
-}
+const { main, additionalEntryPoints = [] } = JSON.parse(readFileSync('packages/contracts/project.json', 'utf8')).targets
+  .build.options
 const manifest = JSON.parse(readFileSync('packages/contracts/package.json', 'utf8'))
 // pnpm links Desktop directly to dist, so its package entries are relative to dist.
 manifest.types = './index.d.ts'
-manifest.exports['.'] = { types: manifest.types, module: manifest.module, default: manifest.main }
+for (const entry of [main, ...additionalEntryPoints]) {
+  const name = basename(entry, '.ts')
+  for (const format of ['cjs', 'esm']) {
+    await build({
+      entryPoints: [entry],
+      bundle: true,
+      platform: 'node',
+      format,
+      packages: 'external',
+      outfile: `packages/contracts/dist/${name}.${format}.js`
+    })
+  }
+  manifest.exports[entry === main ? '.' : `./${name}`] = {
+    types: `./${name}.d.ts`,
+    module: `./${name}.esm.js`,
+    default: `./${name}.cjs.js`
+  }
+}
 writeFileSync('packages/contracts/dist/package.json', JSON.stringify(manifest, null, 2) + '\n')
 run('apps/desktop/scripts/build-audio-capture-native.mjs', [])
 run('apps/desktop/scripts/build-computer-use.mjs', [])

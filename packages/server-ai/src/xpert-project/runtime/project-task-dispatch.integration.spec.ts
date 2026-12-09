@@ -370,6 +370,7 @@ integration('explicit task delegation / PostgreSQL', () => {
             new AgentInvocationRuntime(store, registry, undefined, taskControl),
             capabilities,
             { assertEnabled: jest.fn() } as unknown as ManagedRuntimeService,
+            { forScope: jest.fn() },
             database.getRepository(AgentInvocationEntity)
         )
         reviews = new DefaultProjectReviewEnvironment()

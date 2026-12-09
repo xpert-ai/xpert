@@ -17,9 +17,6 @@ import { humanDecisionSchema, type HumanDecision } from './human-decision.model'
 import { z } from 'zod/v3'
 import { notificationThreadIdSchema, type OpenConversationAction } from '../user-notification.schema'
 
-/** HTTP Accept profile for notification clients that can display agent outputs in list and sync responses. */
-export const AGENT_OUTPUT_ACCEPT = 'application/json; profile="xpert-agent-output-v1"'
-
 /**
  * A labeled value the source has cleared for this recipient. Notification details and private
  * decision cards share these display fields, for example a supplier's proposed delivery date.

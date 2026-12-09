@@ -49,10 +49,16 @@ export const projectPipelineWorkbenchTargetSchema = z
     projectId: z.string().uuid(),
     pipelineInstanceId: z.string().uuid(),
     pipelineRoundId: z.string().uuid(),
-    pipelineNodeId: z.string().uuid()
+    pipelineNodeId: z.string().uuid().optional()
   })
   .strict()
-export type ProjectPipelineWorkbenchTarget = Required<z.output<typeof projectPipelineWorkbenchTargetSchema>>
+export type ProjectPipelineWorkbenchTarget = Omit<
+  Required<z.output<typeof projectPipelineWorkbenchTargetSchema>>,
+  'pipelineNodeId'
+> & {
+  /** Run-level lifecycle facts focus the round; node-level facts can additionally focus a node. */
+  pipelineNodeId?: string
+}
 
 /** Cross-surface navigation intent, independent of notification delivery and business decisions. */
 export const workbenchEntryTargetSchema = z.discriminatedUnion('target', [

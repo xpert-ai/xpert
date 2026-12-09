@@ -7,7 +7,9 @@ import type { ProjectTaskRuntimeReadService } from '../../runtime/project-task-r
 import { HttpException, Injectable } from '@nestjs/common'
 import { t } from 'i18next'
 import { invocationFailureReason } from '../../../agent-invocation/invocation-errors'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { ProjectPipelineCommandsRuntimeCapability } from '@xpert-ai/plugin-sdk'
+import { createPipelineResultTools } from './tools/pipeline-results'
 import { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import {
     AgentMiddleware,
@@ -23,7 +25,6 @@ import { PROJECT_TASKS_ICON, PROJECT_TASKS_MIDDLEWARE, PROJECT_TASK_TOOL_TITLES,
 import { createCreateTasksTool } from './tools/create'
 import { createStartPipelineTool } from './tools/pipeline'
 import { ProjectPipelineBindingsService } from '../../pipeline/configuration/pipeline-bindings.service'
-import { ProjectPipelineManagedStartService } from '../../pipeline/runtime/pipeline-managed-start.service'
 import { createListTasksTool } from './tools/list'
 import { createUpdateTasksTool } from './tools/update'
 import { createProjectRuntimeTools } from './tools/runtime'
@@ -53,7 +54,7 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
         private readonly projects: XpertProjectService,
         private readonly tasks: XpertProjectTaskService,
         private readonly pipelineBindings: ProjectPipelineBindingsService,
-        private readonly pipelineLaunch: ProjectPipelineManagedStartService
+        private readonly queryBus: QueryBus
     ) {}
 
     getToolNames() {
@@ -71,7 +72,18 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
         const view = () => assertPermission('view')
         const edit = () => assertPermission('edit')
         const tools = [
-            createStartPipelineTool(context, this.pipelineBindings, this.pipelineLaunch, edit),
+            createStartPipelineTool(
+                context,
+                this.pipelineBindings,
+                {
+                    start: (scope, input) =>
+                        context.runtime.capabilities
+                            .require(ProjectPipelineCommandsRuntimeCapability)
+                            .start(scope, input)
+                },
+                edit
+            ),
+            ...createPipelineResultTools(context, this.queryBus, view),
             createListTasksTool({ projectId, service: this.tasks, assertPermission: view }),
             createCreateTasksTool({
                 projectId,

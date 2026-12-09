@@ -19,6 +19,7 @@ import {
 } from '../persistence/pipeline.entity'
 import type { PipelineWorkbenchFocus } from './pipeline-workbench-navigation.schema'
 import { ProjectPipelineWorkspaceService } from './pipeline-workspace.service'
+import { pipelineOriginSchema } from '../events/pipeline-origin'
 
 /** Resolve a Project Workbench destination under the requesting actor's current access. */
 export class ProjectPipelineWorkbenchQuery extends Query<ProjectWorkbenchEntry> {
@@ -63,13 +64,18 @@ export class ProjectPipelineWorkbenchHandler implements IQueryHandler<ProjectPip
                 }))
             const node =
                 round &&
+                focus.pipelineNodeId &&
                 (await this.database.manager.findOneBy(ProjectPipelineNodeEntity, {
                     ...scope,
                     id: focus.pipelineNodeId,
                     roundId: round.id
                 }))
-            if (!instance || !run || !node) throw missing()
-            if (instance.authority === 'provider') {
+            if (!instance || !run || (focus.pipelineNodeId && !node)) throw missing()
+            const origin = pipelineOriginSchema.safeParse(run.origin)
+            if (!focus.pipelineNodeId && instance.authority === 'platform' && origin.success && origin.data.assistant) {
+                // A lifecycle notice focuses the round on its trusted initiating host. Current access is rechecked below.
+                candidates = [origin.data.assistant.xpertId]
+            } else if (instance.authority === 'provider') {
                 // The registered application owns this pipeline. Resolve its persisted Project binding.
                 const entry = await this.projectTypes.entryForProject(context.projectId)
                 if (entry.kind !== 'assistant') throw missing()

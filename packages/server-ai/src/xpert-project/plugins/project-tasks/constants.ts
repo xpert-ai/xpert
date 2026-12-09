@@ -4,6 +4,10 @@ export const PROJECT_TASKS_MIDDLEWARE = 'project-tasks'
 export const PROJECT_TASKS_MIDDLEWARE_NODE = '__project_tasks__'
 
 export enum ProjectToolEnum {
+    /** Read the current or a retained round's committed outputs. */
+    GetPipeline = 'project_get_pipeline',
+    /** Present explicitly selected committed outputs in the current reply. */
+    PresentPipelineResults = 'project_present_pipeline_results',
     StartPipeline = 'project_start_pipeline',
     UpdatePlan = 'project_update_task_plan',
     ListTasks = 'project_list_tasks',
@@ -19,6 +23,8 @@ export enum ProjectToolEnum {
 }
 
 export const PROJECT_TASK_TOOL_TITLES: Record<ProjectToolEnum, I18nObject> = {
+    [ProjectToolEnum.GetPipeline]: { en_US: 'Read project pipeline', zh_Hans: '查看项目流水线' },
+    [ProjectToolEnum.PresentPipelineResults]: { en_US: 'Present pipeline results', zh_Hans: '展示流水线成果' },
     [ProjectToolEnum.StartPipeline]: { en_US: 'Start project pipeline', zh_Hans: '启动项目流水线' },
     [ProjectToolEnum.UpdatePlan]: { en_US: 'Update task plan', zh_Hans: '更新任务依赖与计划' },
     [ProjectToolEnum.DecideTask]: { en_US: 'Decide project task', zh_Hans: '确认任务结果' },

@@ -1,3 +1,5 @@
+import { RuntimeControlModule, RuntimeLifecycleService } from '@xpert-ai/server-core'
+import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
 import { Type } from '@nestjs/common'
 import { MODULE_METADATA } from '@nestjs/common/constants'
 import { XpertModule } from '../xpert/xpert.module'
@@ -16,6 +18,11 @@ import { ReadProjectTaskAcceptanceHandler } from './commands/handlers/read-proje
 import { ResolveProjectTaskExecutionHandler } from './commands/handlers/resolve-project-task-execution.handler'
 
 describe('Xpert and Project module linkage', () => {
+    it('imports the lifecycle owner for the pipeline event worker', () => {
+        expect(Reflect.getMetadata(MODULE_METADATA.IMPORTS, XpertProjectModule)).toContain(RuntimeControlModule)
+        expect(Reflect.getMetadata(MODULE_METADATA.EXPORTS, RuntimeControlModule)).toContain(RuntimeLifecycleService)
+        expect(Reflect.getMetadata(MODULE_METADATA.PROVIDERS, XpertProjectModule)).toContain(PipelineEventWorker)
+    })
     it('declares both sides of the circular module dependency through forwardRef', () => {
         expect(resolveForwardRefs(XpertModule)).toContain(XpertProjectModule)
         expect(resolveForwardRefs(XpertProjectModule)).toContain(XpertModule)

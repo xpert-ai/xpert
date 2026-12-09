@@ -14,6 +14,8 @@ When the procurement assistant finds a delivery risk that needs checking, it can
 
 A newly enabled channel receives results published after you enable it. Changing bots or rebinding your identity does not redirect queued reminders to the new account. Feishu reminders show the visible item titles. Open the in-app notification for details. A buyer decision uses a separate interactive card. [Human decisions on supplier delays](/en/guides/human-decisions)
 
+Quiet hours use the selected IANA time zone, including overnight windows and daylight-saving transitions. Preference changes reschedule only deliveries that have not started; started deliveries retain their batch. Project Pipeline error and end notifications come from a separate source and do not automatically use these Feishu or quiet-hour settings.
+
 ## Read a reminder or digest
 
 When quiet hours end, the platform checks which items still apply. If three risks arrived overnight and one has been resolved, the morning digest contains the other two. A digest holds up to 20 items. Extending quiet hours regroups items whose delivery has not started.
@@ -23,3 +25,18 @@ Select a notification to see the result fields you can access. A code review can
 To trace the incoming event that triggered a follow-up, open the [Event Inbox](/en/guides/event-inbox). For announcements and personal scheduled tasks, see [Announcements and notifications](/en/guides/notifications).
 
 Channel plugins own external delivery; business sources own content and decisions. Disabling or removing a channel does not erase notification history. For unavailable channels, delivery states and upgrade recovery, see [Announcements and notifications](/en/guides/notifications).
+
+## Delivery states and recovery
+
+Delivery state records the channel outcome separately from reading or approving a business action:
+
+| State       | Meaning                                                                              |
+| ----------- | ------------------------------------------------------------------------------------ |
+| `pending`   | Waiting for dispatch or the end of quiet hours                                       |
+| `delivered` | The in-app notification is persisted and can be queried in Notifications             |
+| `accepted`  | Feishu confirmed acceptance with a message ID; this does not prove the user read it  |
+| `cancelled` | The target or item is no longer valid, for example after an identity binding changes |
+| `failed`    | The channel explicitly rejected delivery                                             |
+| `unknown`   | The request may have been sent, but its outcome is not confirmed                     |
+
+For `unknown`, reconcile the original attempt and Feishu receipt before resending, which could produce duplicate private messages. Retrying a notification broadcast neither repeats procurement or review work nor confirms an external delivery outcome. See [Notification delivery and integration](./notification-delivery) for contracts, deployment order and recovery entry points.

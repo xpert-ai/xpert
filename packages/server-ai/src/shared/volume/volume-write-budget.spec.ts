@@ -121,6 +121,31 @@ describe('Volume storage budget integration', () => {
             expect(volumeBudgetResource({ ...scope, catalog })).toMatchObject({ kind: 'user', userId: 'user' })
     })
 
+    it('enforces the user budget on independent plugin-operation files', async () => {
+        const operations = new VolumeHandle(
+            { ...scope, catalog: 'plugin-operations', operationId: 'operation' },
+            root,
+            root,
+            '',
+            root,
+            commandVolumeWriteBudget({
+                execute: async (command) => {
+                    if (command instanceof RequestStorageUsageRefreshCommand) return null
+                    expect(command).toBeInstanceOf(CheckStorageQuotaCommand)
+                    expect(command.request.scope).toMatchObject({
+                        kind: 'user',
+                        tenantId: 'tenant',
+                        organizationId: 'org',
+                        userId: 'user'
+                    })
+                    throw failure
+                }
+            } as never)
+        )
+        await expect(operations.writeFile('operation.txt', 'must be accounted')).rejects.toBe(failure)
+        expect(await readdir(root)).toEqual([])
+    })
+
     it('leaves runtime job writes to sandbox runtime accounting', async () => {
         const execute = jest.fn()
         const commit = jest.fn(async () => 'ok')

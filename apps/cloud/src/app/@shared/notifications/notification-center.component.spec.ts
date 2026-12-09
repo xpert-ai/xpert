@@ -11,6 +11,7 @@ import { NotificationCenterComponent } from './notification-center.component'
 describe('notification entry dispatch', () => {
   const id = '11111111-1111-4111-8111-111111111111'
   const open = jest.fn(async () => true)
+  const openConversation = jest.fn(async () => true)
   const close = jest.fn()
   const read = jest.fn()
   const view = {
@@ -32,10 +33,38 @@ describe('notification entry dispatch', () => {
         { provide: Router, useValue: {} },
         { provide: TranslateService, useValue: {} },
         { provide: UserNotificationsService, useValue: { read, snapshot: signal(null) } },
-        { provide: WorkbenchEntryNavigation, useValue: { open } }
+        { provide: WorkbenchEntryNavigation, useValue: { open, openConversation } }
       ]
     })
     center = TestBed.runInInjectionContext(() => new NotificationCenterComponent())
+  })
+  it('opens the freshly authorized Pipeline conversation with its project scope', async () => {
+    const item = parseUserNotification({
+      id,
+      kind: 'pipeline.event',
+      source: { type: 'project_pipeline', projectId: id, auditId: id, eventId: id },
+      createdAt: '2026-12-09T00:00:00Z',
+      readAt: null,
+      action: { type: 'open_conversation', assistantId: id, conversationId: id, threadId: 'original-thread' },
+      presentation: {
+        title: 'Ended',
+        eventKind: 'pipeline.ended',
+        outcome: 'done',
+        runTerminal: true,
+        workbench: {
+          target: 'project.pipelines',
+          organizationId: null,
+          projectId: id,
+          pipelineInstanceId: id,
+          pipelineRoundId: id
+        }
+      }
+    })
+    read.mockResolvedValue({ notification: item })
+    await center.open(item)
+    expect(openConversation).toHaveBeenCalledWith(item.action, { projectId: id, organizationId: null })
+    expect(open).not.toHaveBeenCalled()
+    expect(close).toHaveBeenCalledTimes(1)
   })
   it('uses the freshly resolved action destination, without embedding target-specific policy in the notification', async () => {
     const item = parseUserNotification({

@@ -101,9 +101,13 @@ Maintain implemented pipeline behavior in `en/guides/project-pipelines/` and
 
 - `overview`: concepts, shared views, execution ownership, history, and analytics.
 - `architecture`: data model, atomic projection, coordination, and plugin boundaries.
+- `events-and-delivery`: lifecycle semantics, original-conversation return, independent account notifications, and committed output presentation.
 - `operations`: authorization, recovery, compatibility, and verification limits.
 
-Keep plans and review evidence under `plans/project-pipeline/`; see its README for
+Lifecycle delivery implementation notes have been consolidated into these bilingual feature pages.
+Maintain implemented behavior here rather than a duplicate development or completed-plan document.
+
+Keep unresolved plans and dated review/acceptance evidence under `plans/project-pipeline/`; see its README for
 current-document links. Documentation conversion does not close pending release or
 business acceptance gates. The separate product-docs repository maintains user
 instructions at `{language}/ai/projects/pipelines/` under Projects & Tasks.
@@ -217,6 +221,11 @@ reintroduce the retired standalone Space Volume and migration design.
 - [Announcements and notifications](./en/guides/notifications.mdx) · [公告与通知中心](./zh-Hans/guides/notifications.mdx)
 - [Agent Outbox](./en/guides/agent-outbox.mdx) · [助手发件箱](./zh-Hans/guides/agent-outbox.mdx)
 - [Human decisions on supplier delays](./en/guides/human-decisions.mdx) · [人工决定：确认供应商延期](./zh-Hans/guides/human-decisions.mdx)
+- [Notification delivery and integration](./en/guides/notification-delivery.mdx) · [通知投递与集成](./zh-Hans/guides/notification-delivery.mdx) cover plugin handoff, delivery states, shared protocols, APIs, deployment and recovery.
+
+The bilingual feature guides replace the former notification operations document
+and completed announcement implementation-plan index.
+
 - Delivery states, API access, troubleshooting and upgrades are covered in the notification guides above. Plugin authors use the bilingual [notification channel SDK guide](../packages/plugin-sdk/docs/notification-channels.md).
 
 ## Project navigation and shared Files

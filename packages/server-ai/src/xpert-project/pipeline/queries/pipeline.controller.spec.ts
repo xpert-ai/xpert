@@ -117,13 +117,27 @@ describe('pipeline history HTTP boundary', () => {
     it.each([
         'pipelineNodeId=invalid',
         `pipelineNodeId=${nodeId}`,
-        `pipelineInstanceId=${instanceId}&pipelineRoundId=${roundId}`,
+        `pipelineInstanceId=${instanceId}`,
+        `pipelineRoundId=${roundId}`,
         'assistantId=injected',
         'organizationId=injected'
     ])('rejects incomplete or injected Workbench navigation: %s', async (query) => {
         const response = await fetch(`${url}/project/pipelines/workbench-navigation?${query}`)
         expect(response.status).toBe(400)
         expect(queries.execute).not.toHaveBeenCalled()
+    })
+    it('accepts a scoped round focus without a node for lifecycle notifications', async () => {
+        queries.execute.mockResolvedValue({ assistant: { id: 'bound' } })
+        const response = await fetch(
+            `${url}/project/pipelines/workbench-navigation?pipelineInstanceId=${instanceId}&pipelineRoundId=${roundId}`
+        )
+        expect(response.status).toBe(200)
+        expect(queries.execute).toHaveBeenCalledWith(
+            new ProjectPipelineWorkbenchQuery(
+                { projectId: 'project', actor },
+                { pipelineInstanceId: instanceId, pipelineRoundId: roundId }
+            )
+        )
     })
     it('resolves the requested workbench node and round within the authenticated project', async () => {
         const entry = { projectId: 'project', kind: 'assistant', viewKey: 'order' }

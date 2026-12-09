@@ -188,22 +188,12 @@ test('missing compiler output is rejected instead of shipping source-only packag
   assert.throws(() => prepareRuntime(destination, root), /ENOENT/)
 })
 
-test('runtime assembly carries Coding Project entry points and plugin resources in both lookup layouts', (t) => {
-  const { root, destination, write } = fixture(t)
-  const dir = 'packages/plugins/coding-project'
-  const assets = {
-    '.xpertai-plugin/plugin.json': '{"skills":["./skills/coding-project-delivery"]}',
-    'skills/coding-project-delivery/SKILL.md': '# Delivery workflow',
-    'docs/delivery.md': '# Delivery configuration'
-  }
-  for (const [file, content] of Object.entries(assets)) write(`dist/${dir}/${file}`, content)
+test('runtime assembly excludes the independently installed Coding Project plugin', (t) => {
+  const { root, destination } = fixture(t)
   prepareRuntime(destination, root)
-  for (const layout of [dir, `dist/${dir}`]) {
-    assert.equal(fs.readFileSync(path.join(destination, layout, 'index.js'), 'utf8'), '// compiled')
-    for (const [file, content] of Object.entries(assets)) {
-      assert.equal(fs.readFileSync(path.join(destination, layout, file), 'utf8'), content)
-    }
-  }
+  assert.equal(packages.includes('packages/plugins/coding-project'), false)
+  for (const layout of ['packages/plugins/coding-project', 'dist/packages/plugins/coding-project'])
+    assert.equal(fs.existsSync(path.join(destination, layout)), false)
 })
 
 test('runtime assembly carries Skill Engineering views and isolated evaluators in both lookup layouts', (t) => {

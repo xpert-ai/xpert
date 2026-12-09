@@ -76,6 +76,7 @@
     "xpert_project_pipeline_decision",
     "xpert_project_pipeline_definition",
     "xpert_project_pipeline_event",
+    "xpert_project_pipeline_event_delivery",
     "xpert_project_pipeline_instance",
     "xpert_project_pipeline_model_reservation",
     "xpert_project_pipeline_native_grant",
@@ -138,6 +139,7 @@
     "ai/xpert-project/migrations/checks/20261110000300-project-purge-receipts.sql",
     "ai/model-execution/migrations/checks/20261112160000-cli-native-authentication.sql",
     "ai/agent-evolution/migrations/checks/20261115010000-execution-review.sql",
-    "ai/agent-evolution/migrations/checks/20261115020000-execution-review-audit.sql"
+    "ai/agent-evolution/migrations/checks/20261115020000-execution-review-audit.sql",
+    "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql"
   ]
 }

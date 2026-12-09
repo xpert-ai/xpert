@@ -52,6 +52,8 @@ import { awaitInvocationTasks } from './invocation-task-wait'
 import { z } from 'zod/v3'
 import { InvocationCardProvider } from './execution-view/invocation-card.provider'
 import { AssistantTaskExecution } from './assistant-task-execution'
+import { AgentSandboxProcessCapability } from '@xpert-ai/plugin-sdk'
+import { AgentSandboxProcessService } from './sandbox/sandbox-process.service'
 
 @Injectable()
 @RuntimeCapabilityProvider(AgentRuntimeFactoryCapability)
@@ -62,6 +64,8 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
         private readonly runtime: AgentInvocationRuntime,
         @Inject(XPERT_RUNTIME_CAPABILITIES_TOKEN) private readonly capabilities: RuntimeCapabilityRegistry,
         private readonly managed: ManagedRuntimeService,
+        @Inject(AgentSandboxProcessService)
+        private readonly sandboxProcesses: Pick<AgentSandboxProcessService, 'forScope'>,
         @Optional()
         @InjectRepository(AgentInvocationEntity)
         private readonly records?: Repository<AgentInvocationEntity>,
@@ -369,6 +373,7 @@ export class AgentInvocationFactoryService implements AgentRuntimeFactory {
                         throw invocationError('CallConflict')
                     }
                     if (!group && target.configuration.deploymentRevision) {
+                        scoped.register(AgentSandboxProcessCapability, this.sandboxProcesses.forScope(identityScope))
                         scoped.register(AgentRuntimeDeploymentCapability, {
                             resolve: async () => {
                                 await resolve(target.bindingId)

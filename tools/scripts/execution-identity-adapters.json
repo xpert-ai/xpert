@@ -142,5 +142,9 @@
   "packages/server/src/user/execution-identity/execution-identity.ts": {
     "calls": 2,
     "reason": "The canonical runner accepts only host-minted, resolved identities and binds both context stores."
+  },
+  "packages/server-ai/src/xpert-project/pipeline/events/pipeline-event-identity.ts": {
+    "calls": 1,
+    "reason": "Pipeline callback adapter restores a live ordinary user plus an unexpired persisted USER_XPERT credential audience; validates the original grant before entering the initiating conversation. No credential material is loaded."
   }
 }

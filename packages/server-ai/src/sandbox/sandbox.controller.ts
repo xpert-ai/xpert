@@ -894,7 +894,7 @@ function isProjectVolumeSubpath(value: string) {
     return /^\/?project\/[^/]+(?:\/|$)/.test(value.replace(/\\/g, '/'))
 }
 
-function isRuntimeJobVolumeSubpath(value: string) {
+function isPrivateExecutionVolumeSubpath(value: string) {
     const segments: string[] = []
     for (const segment of value.replace(/\\/g, '/').split('/')) {
         if (!segment || segment === '.') continue
@@ -904,9 +904,9 @@ function isRuntimeJobVolumeSubpath(value: string) {
         }
         segments.push(segment)
     }
-    return segments[0]?.toLowerCase() === 'runtime-jobs'
+    return ['runtime-jobs', 'plugin-operations'].includes(segments[0]?.toLowerCase())
 }
 
 function isProtectedVolumeSubpath(value: string) {
-    return isProjectVolumeSubpath(value) || isUserXpertVolumeSubpath(value) || isRuntimeJobVolumeSubpath(value)
+    return isProjectVolumeSubpath(value) || isUserXpertVolumeSubpath(value) || isPrivateExecutionVolumeSubpath(value)
 }

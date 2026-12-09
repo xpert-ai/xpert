@@ -560,7 +560,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     activeAssistantId && (bot?.assistantId || bot?.id) !== activeAssistantId
       ? (bots.find((item) => (item.assistantId || item.id) === activeAssistantId)?.id ?? null)
       : (bot?.id ?? null)
-  const openWorkbench = async (target: WorkbenchNavigation) => {
+  const openWorkbench = async (target: WorkbenchNavigation, conversation?: OpenConversationAction) => {
     projectNavigation.leave()
     const revision = ++navigationVersion.current
     const entry = await invoke('resolveWorkbenchEntry', target)
@@ -578,7 +578,18 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     const owner = (reuse && bot) || listed || entry.bot
     const view = { ...entry, requestId: String(revision) }
     const previous = currentPosition()
-    const session = reuse && previous && 'botId' in previous ? previous : { threadId: null }
+    const session = conversation
+      ? {
+          threadId: conversation.threadId,
+          conversation: {
+            assistantId: entry.assistantId,
+            conversationId: conversation.conversationId,
+            ...(entry.projectId ? { projectId: entry.projectId } : {})
+          }
+        }
+      : reuse && previous && 'botId' in previous
+        ? previous
+        : { threadId: null }
     writeHistory(
       visit(historyRef.current, {
         ...session,
@@ -586,20 +597,20 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
         entryBot: owner,
         workspaceId: '',
         authority: view,
-        view
+        ...(conversation ? {} : { view })
       })
     )
     setAuthority(view)
     setEntryBot(owner)
-    setInitialWorkbench(view)
+    setInitialWorkbench(conversation ? null : view)
     setInboxScope(null)
     setSelectedGroup(null)
     setWorkspaceId('')
     setOnboardingDismissed(true)
-    if (!reuse) {
+    if (!reuse || conversation) {
       setNotice(undefined)
-      setInitialThread(null)
-      setInitialVoice(null)
+      setInitialThread(session.threadId)
+      setInitialVoice('conversation' in session ? (session.conversation ?? null) : null)
       setSelectionVersion((value) => value + 1)
     }
     return true
@@ -618,7 +629,21 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                 : null
             }
             onOpen={async (item) => {
-              if (item.action) await openConversation(item.action)
+              if (item.kind === 'pipeline.event' && item.action) {
+                if (
+                  !(await openWorkbench(
+                    {
+                      target: 'workbench.view',
+                      assistantId: item.action.assistantId,
+                      organizationId: item.presentation.workbench.organizationId,
+                      projectId: item.source.projectId,
+                      viewKey: 'platform.project-tasks__timeline'
+                    },
+                    item.action
+                  ))
+                )
+                  throw new Error(t('Unavailable'))
+              } else if (item.action) await openConversation(item.action)
             }}
           >
             <VoiceProvider

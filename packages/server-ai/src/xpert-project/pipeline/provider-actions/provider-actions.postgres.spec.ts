@@ -117,7 +117,8 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
             '20261019-project-pipeline-model-budget.sql',
             '20261019-project-pipeline-native-grant.sql',
             '20261205000000-project-pipeline-context.sql',
-            '20261207010000-observation-backoff.sql'
+            '20261207010000-observation-backoff.sql',
+            '20261209010000-lifecycle-events.sql'
         ]) {
             const migration = readFileSync(join(__dirname, '../migrations', name), 'utf8')
             await db.query(migration)

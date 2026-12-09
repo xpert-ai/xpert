@@ -85,6 +85,12 @@ Dots must match both the node's explicit `executionIds` and `taskIds`, with pers
 
 Business state and execution state are independent. A successful execution does not prove business approval. A historical node may remain blocked or rejected while its execution dot shows success. Reads overlay authorized runtime observations to correct stale running displays without rewriting historical business snapshots.
 
+## Events and deliverables
+
+Assistant-initiated, platform-managed pipelines with a trusted origin return error and end events to the original conversation and independently notify the initiating user. The Assistant uses the event and current state to inspect, explain and present committed outputs. A round ending, a Run succeeding and a user accepting delivery are different facts; rework or cancellation must not be presented as successful delivery.
+
+Users can open the original conversation or pipeline from Notifications. The initiating Assistant needs published result-query and presentation tools. Busy conversations wait; events cannot automatically resume user-paused or stopped conversations. See [Events and deliverables](./events-and-delivery).
+
 ## Analytics dimensions
 
 | Dimension             | Available facts                                                                             | Interpretation                                                                             |

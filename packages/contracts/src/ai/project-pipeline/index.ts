@@ -33,3 +33,5 @@ export * from './contribution.schema'
 export * from './plugin-deployment.schema'
 export * from './operation-actions.schema'
 export * from './participants.schema'
+
+export * from './lifecycle.schema'

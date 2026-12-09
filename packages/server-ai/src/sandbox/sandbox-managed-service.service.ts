@@ -191,10 +191,12 @@ export class SandboxManagedServiceService implements OnModuleInit {
             .where('status IN (:...statuses)', {
                 statuses: ['running', 'starting']
             })
+            .andWhere('"conversationId" IS NOT NULL')
             .execute()
     }
 
     async listByConversationId(conversationId: string): Promise<ISandboxManagedService[]> {
+        this.assertConversationId(conversationId)
         const context = await this.sandboxConversationContextService.authorizeConversation({ conversationId })
         const entities = await this.repository.find({
             where: { conversationId } as FindOptionsWhere<SandboxManagedServiceEntity>,
@@ -531,6 +533,7 @@ export class SandboxManagedServiceService implements OnModuleInit {
     }
 
     private async requireConversation(conversationId: string) {
+        this.assertConversationId(conversationId)
         const conversation = await this.conversationRepository.findOneBy({ id: conversationId })
         if (!conversation) {
             throw new SandboxManagedServiceError(
@@ -567,6 +570,7 @@ export class SandboxManagedServiceService implements OnModuleInit {
     }
 
     private async requireService(conversationId: string, serviceId: string) {
+        this.assertConversationId(conversationId)
         const service = await this.repository.findOne({
             where: {
                 conversationId,
@@ -582,6 +586,16 @@ export class SandboxManagedServiceService implements OnModuleInit {
         }
 
         return service
+    }
+
+    private assertConversationId(conversationId: string) {
+        if (!isNonEmptyString(conversationId)) {
+            throw new SandboxManagedServiceError(
+                SandboxManagedServiceErrorCode.ConversationRequired,
+                t('server-ai:Error.SandboxServiceConversationRequired', { defaultValue: 'Conversation is required' }),
+                400
+            )
+        }
     }
 
     private buildLogPaths(workingDirectory: string, serviceId: string) {

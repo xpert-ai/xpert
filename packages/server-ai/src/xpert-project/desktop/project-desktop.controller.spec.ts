@@ -36,19 +36,17 @@ describe('Desktop Project HTTP boundary', () => {
         origin = await app.getUrl()
     })
     beforeEach(() => {
-        service.findAllMy
-            .mockReset()
-            .mockResolvedValue({
-                total: 1,
-                items: [
-                    {
-                        id: projectId,
-                        name: 'Project',
-                        updatedAt: new Date('2026-12-09T00:00:00Z'),
-                        privateMetadata: 'omit'
-                    }
-                ]
-            })
+        service.findAllMy.mockReset().mockResolvedValue({
+            total: 1,
+            items: [
+                {
+                    id: projectId,
+                    name: 'Project',
+                    updatedAt: new Date('2026-12-09T00:00:00Z'),
+                    privateMetadata: 'omit'
+                }
+            ]
+        })
         service.assertRuntimeAccess.mockReset().mockResolvedValue(undefined)
         service.getXperts.mockReset().mockResolvedValue({ items: [{ id: assistantId, name: 'Expert' }], total: 1 })
     })

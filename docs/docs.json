@@ -48,6 +48,7 @@
                 "pages": [
                   "en/guides/project-pipelines/overview",
                   "en/guides/project-pipelines/architecture",
+                  "en/guides/project-pipelines/events-and-delivery",
                   "en/guides/project-pipelines/operations"
                 ]
               },
@@ -108,6 +109,7 @@
                   "en/guides/agent-outbox",
                   "en/guides/human-decisions",
                   "en/guides/notifications",
+                  "en/guides/notification-delivery",
                   "en/guides/conversation-trail",
                   "en/guides/project-tasks",
                   "en/guides/group-project-tasks",
@@ -231,6 +233,7 @@
                 "pages": [
                   "zh-Hans/guides/project-pipelines/overview",
                   "zh-Hans/guides/project-pipelines/architecture",
+                  "zh-Hans/guides/project-pipelines/events-and-delivery",
                   "zh-Hans/guides/project-pipelines/operations"
                 ]
               },
@@ -291,6 +294,7 @@
                   "zh-Hans/guides/agent-outbox",
                   "zh-Hans/guides/human-decisions",
                   "zh-Hans/guides/notifications",
+                  "zh-Hans/guides/notification-delivery",
                   "zh-Hans/guides/conversation-trail",
                   "zh-Hans/guides/project-tasks",
                   "zh-Hans/guides/group-project-tasks",

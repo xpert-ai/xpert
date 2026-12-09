@@ -91,13 +91,30 @@ test('invalid destinations, incomplete focus and inaccessible organizations fail
   for (const input of [
     { ...target, url: 'https://external.example' },
     { ...target, assistantId: 'injected' },
-    { ...target, pipelineNodeId: undefined },
+    { ...target, pipelineRoundId: undefined },
     { ...target, projectId: '../other' },
     { ...target, organizationId: 'unavailable' }
   ])
     await assert.rejects(service.resolveWorkbenchEntry(input))
   assert.equal(calls.length, 0)
   assert.equal(parseProjectNavigation({ ...target, organizationId: null }).organizationId, null)
+})
+
+test('run-level lifecycle navigation resolves an authorized round without a node', async () => {
+  const { service, result, change, calls } = fixture()
+  const { pipelineNodeId, ...roundFocus } = focus
+  change({ ...result, view: { ...result.view, parameters: { initialTab: 'pipeline', ...roundFocus } } })
+  const entry = await service.resolveWorkbenchEntry({
+    target: 'project.pipelines',
+    projectId: 'project',
+    ...roundFocus
+  })
+  assert.deepEqual(entry.parameters, { initialTab: 'pipeline', ...roundFocus })
+  assert.equal(new URL(calls[0].url).searchParams.has('pipelineNodeId'), false)
+  assert.equal(
+    calls.some((call) => call.body),
+    false
+  )
 })
 
 test('foreign focus, wrong scope and malformed responses cannot open another approval', async () => {
