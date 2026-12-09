@@ -25,6 +25,59 @@ const context: ViewClientCommandContext = {
 }
 
 describe('Platform data source creation command', () => {
+  it('forwards the selected type and rejects extra connection configuration', async () => {
+    const registry = new ViewClientCommandRegistry(),
+      typeId = '80c3f8c2-1f86-40df-b94c-70263d6d9991'
+    const create = jest.fn(async () => ({ id: 'source-1' }))
+    registerDataSourceCreateCommand(registry, { canCreate: () => true, create })
+    await expect(registry.execute('platform.data-source.create', { typeId }, context)).resolves.toMatchObject({
+      status: 'created'
+    })
+    expect(create).toHaveBeenCalledWith(typeId)
+    for (const payload of [{ typeId: '../invalid' }, { typeId, password: 'reject' }, { typeId: 3 }]) {
+      await expect(registry.execute('platform.data-source.create', payload, context)).resolves.toMatchObject({
+        code: 'invalid_payload'
+      })
+    }
+    expect(create).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns only safe type metadata and checks permission after loading', async () => {
+    const registry = new ViewClientCommandRegistry()
+    let allowed = true
+    const listTypes = jest.fn(async () => [
+      {
+        id: '80c3f8c2-1f86-40df-b94c-70263d6d9991',
+        name: 'Postgres',
+        type: 'postgres',
+        configuration: { secret: 'never-exposed' }
+      }
+    ])
+    const unregister = registerDataSourceCreateCommand(registry, {
+      canCreate: () => allowed,
+      create: async () => undefined,
+      listTypes
+    })
+    await expect(registry.execute('platform.data-source.types', {}, context)).resolves.toEqual({
+      success: true,
+      items: [{ id: '80c3f8c2-1f86-40df-b94c-70263d6d9991', name: 'Postgres', type: 'postgres' }]
+    })
+    listTypes.mockImplementationOnce(async () => {
+      allowed = false
+      return []
+    })
+    await expect(registry.execute('platform.data-source.types', {}, context)).resolves.toMatchObject({
+      code: 'forbidden'
+    })
+    await expect(registry.execute('platform.data-source.types', {}, context)).resolves.toMatchObject({
+      code: 'forbidden'
+    })
+    expect(listTypes).toHaveBeenCalledTimes(2)
+    unregister()
+    await expect(registry.execute('platform.data-source.types', {}, context)).resolves.toMatchObject({
+      code: 'unsupported'
+    })
+  })
   it('returns only the created id after the platform dialog saves', async () => {
     const registry = new ViewClientCommandRegistry()
     const create = jest.fn(async () => ({ id: 'source-1', options: { password: 'not-for-the-plugin' } }))
@@ -84,5 +137,52 @@ describe('Platform data source creation command', () => {
       success: false,
       code: 'unsupported'
     })
+  })
+})
+
+describe('Platform data source editing command', () => {
+  const id = '28c84475-9074-45d2-8f0e-715381086722'
+  it('returns a minimal save receipt and keeps cancellation distinct', async () => {
+    const registry = new ViewClientCommandRegistry()
+    const edit = jest.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(undefined)
+    const unregister = registerDataSourceCreateCommand(registry, {
+      canCreate: () => true,
+      create: async () => undefined,
+      edit
+    })
+    await expect(registry.execute('platform.data-source.edit', { dataSourceId: id }, context)).resolves.toEqual({
+      success: true,
+      status: 'updated',
+      dataSourceId: id
+    })
+    expect(edit).toHaveBeenCalledWith(id)
+    await expect(registry.execute('platform.data-source.edit', { dataSourceId: id }, context)).resolves.toEqual({
+      success: true,
+      status: 'cancelled'
+    })
+    unregister()
+    expect(await registry.execute('platform.data-source.edit', { dataSourceId: id }, context)).toMatchObject({
+      code: 'unsupported'
+    })
+  })
+  it('checks current permission on each invocation and rejects credential payloads', async () => {
+    const registry = new ViewClientCommandRegistry()
+    const edit = jest.fn(async () => true)
+    let allowed = false
+    registerDataSourceCreateCommand(registry, { canCreate: () => allowed, create: async () => undefined, edit })
+    expect(await registry.execute('platform.data-source.edit', { dataSourceId: id }, context)).toMatchObject({
+      code: 'forbidden'
+    })
+    allowed = true
+    for (const payload of [
+      {},
+      { dataSourceId: '../source' },
+      { dataSourceId: id, options: { password: 'never-accepted' } }
+    ]) {
+      expect(await registry.execute('platform.data-source.edit', payload, context)).toMatchObject({
+        code: 'invalid_payload'
+      })
+    }
+    expect(edit).not.toHaveBeenCalled()
   })
 })
