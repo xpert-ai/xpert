@@ -1,5 +1,5 @@
 const { readFileSync, existsSync } = require('node:fs')
-const { join, dirname, normalize } = require('node:path')
+const { join, posix } = require('node:path')
 const { runInNewContext } = require('node:vm')
 const ts = require('typescript')
 const React = require('react')
@@ -185,7 +185,8 @@ function projectRenderer(
             return { followAvatarPointer: () => () => {} }
           if (id === '@xpert-ai/contracts') return { parseOpenConversationAction: (value) => value }
           if (id.endsWith('electron/i18n/index.mjs')) return require('../../electron/i18n/index.mjs')
-          if (id.startsWith('.')) return load(normalize(join(dirname(name), id)))
+          // Module identities use import separators on every host; only filesystem paths use native join.
+          if (id.startsWith('.')) return load(posix.normalize(posix.join(posix.dirname(name), id)))
           throw new Error(`Unexpected project import: ${id}`)
         }
       }

@@ -510,7 +510,7 @@ async function main() {
 
     // Reconstruct the pre-runner deployment path, independently of the new baseline SQL.
     // The inventory pins the historical scripts, so this is not a freshly migrated DB with its history deleted.
-    // Notifications and artifact grants came later; current entities must not pre-create their SQL-owned tables.
+    // Notifications, artifact grants and lifecycle delivery came later; current entities must not pre-create their tables.
     const { USER_NOTIFICATION_ENTITIES } = require(
       path.join(root, 'packages/server-ai/src/user-notification/notification.entities')
     )
@@ -520,7 +520,8 @@ async function main() {
       'agent_evolution_execution_review',
       'artifact_use_grant',
       'artifact_use_grant_audit',
-      'resource_analysis_execution'
+      'resource_analysis_execution',
+      'xpert_project_pipeline_event_delivery'
     ]
     await admin.query('CREATE DATABASE legacy')
     const historical = await connect(
