@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing'
 import { OverlayContainer } from '@angular/cdk/overlay'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum, ICopilot, ProviderModelCatalog } from '@xpert-ai/contracts'
+import { groupPlanConnections } from './plan-connections'
+import { planModel } from './plan-connections.fixture'
 import { connectionState, ProviderConnectionsComponent } from './connection-menu.component'
 
 describe('provider connection management', () => {
@@ -14,6 +16,34 @@ describe('provider connection management', () => {
 
   afterEach(() => TestBed.resetTestingModule())
 
+  it('shows tenant plan rows as read-only while retaining actions on organization rows', async () => {
+    TestBed.configureTestingModule({ imports: [ProviderConnectionsComponent, TranslateModule.forRoot()] })
+    const fixture = TestBed.createComponent(ProviderConnectionsComponent)
+    fixture.componentRef.setInput('connections', [connection])
+    fixture.componentRef.setInput('planConnections', groupPlanConnections([planModel]))
+    fixture.componentRef.setInput('selectedId', planModel.copilotId)
+    fixture.componentRef.setInput('organizationScope', true)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    expect(fixture.nativeElement.textContent).toContain('XP.Copilot.PlanConnections.ViewConnection')
+    fixture.componentInstance.popover().show()
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement()
+    const readOnly = [...overlay.querySelectorAll('button')].find((button) =>
+      button.textContent.includes('Shared connection')
+    )
+    expect(readOnly.textContent).toContain('XP.Copilot.PlanConnections.ReadOnly')
+    const icons = readOnly.querySelectorAll('z-icon')
+    expect(icons.item(icons.length - 1).querySelector('svg')).not.toBeNull()
+    expect(readOnly.querySelector('[z-menu]')).toBeNull()
+    expect(overlay.querySelectorAll('[z-menu]')).toHaveLength(1)
+    const selected = jest.fn()
+    fixture.componentInstance.selected.subscribe(selected)
+    readOnly.click()
+    expect(selected).toHaveBeenCalledWith(planModel.copilotId)
+    expect(document.activeElement).toBe(fixture.componentInstance.trigger().nativeElement)
+  })
   it('distinguishes disabled, credential failure, catalog failure and no enabled models', () => {
     expect(connectionState({ ...connection, enabled: false }, true)).toBe('disabled')
     expect(

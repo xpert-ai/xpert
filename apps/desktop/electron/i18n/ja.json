@@ -1761,5 +1761,14 @@
   "Ask a project manager to select the main assistant.": "プロジェクト管理者にメインアシスタントの設定を依頼してください。",
   "No project experts yet.": "プロジェクトにエキスパートが登録されていません。",
   "Set as project assistant": "プロジェクトのメインアシスタントに設定",
-  "You do not have permission to chat in this project.": "このプロジェクトで会話を開始する権限がありません。"
+  "You do not have permission to chat in this project.": "このプロジェクトで会話を開始する権限がありません。",
+  "Points deducted this period": "今期の控除ポイント",
+  "No allowance limit": "上限なし",
+  "Total allowance: {{total}} points": "合計上限：{{total}} ポイント",
+  "Personal points balance": "個人ポイント残高",
+  "Model access follows your currently available models.": "モデルへのアクセスは現在利用可能なモデルに従います。",
+  "Recent usage": "最近の使用量",
+  "Total tokens": "合計 Tokens",
+  "Plan period history": "プラン期間の履歴",
+  "Usage and deductions are separate. See deduction details for charged points.": "使用量と控除は別集計です。控除済みポイントは控除明細をご確認ください。"
 }

@@ -4,6 +4,11 @@ import { ModelReplacementDialogComponent } from '../model-replacement/replacemen
 import { Dialog } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core'
+import { RouterLink } from '@angular/router'
+import { NgTemplateOutlet } from '@angular/common'
+import { ModelAccessService } from '../../../../@core/services/model-access.service'
+import { groupPlanConnections, PlanProviderConnection, planConnectionMatches } from './plan-connections'
+import { PlanProviderComponent } from './plan-provider.component'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { IAiProviderEntity, ICopilot, IPluginDescriptor, ProviderModelCatalog } from '@xpert-ai/contracts'
@@ -22,7 +27,8 @@ import { ProviderPluginVersionComponent } from './provider-plugin-version.compon
 type ProviderStatus = 'configured' | 'pending' | 'error'
 interface ProviderGroup {
   id: string
-  schema: IAiProviderEntity
+  schema?: IAiProviderEntity
+  planConnections: PlanProviderConnection[]
   connections: ICopilot[]
   status: ProviderStatus
 }
@@ -33,6 +39,9 @@ interface ProviderGroup {
   templateUrl: './basic.component.html',
   imports: [
     CommonModule,
+    RouterLink,
+    NgTemplateOutlet,
+    PlanProviderComponent,
     FormsModule,
     TranslateModule,
     ZardBadgeComponent,
@@ -47,6 +56,14 @@ interface ProviderGroup {
   host: { class: 'block w-full overflow-auto p-6' }
 })
 export class CopilotBasicComponent {
+  readonly modelAccess = inject(ModelAccessService)
+  readonly planConnections = signal<PlanProviderConnection[]>([])
+  readonly planLoading = signal(false)
+  readonly planError = signal('')
+  readonly planModelCount = computed(() =>
+    this.planConnections().reduce((sum, connection) => sum + connection.models.length, 0)
+  )
+  private planLoadVersion = 0
   readonly copilotServer = inject(CopilotServerService)
   readonly providers = inject(CopilotProviderService)
   readonly pluginAPI = inject(PluginAPIService)
@@ -67,13 +84,21 @@ export class CopilotBasicComponent {
   readonly catalogErrors = signal(new Set<string>())
   private loadVersion = 0
   readonly filters = ['all', 'configured', 'pending', 'error'] as const
-  readonly groups = computed<ProviderGroup[]>(() =>
-    this.schemas().map((schema) => {
-      const connections = this.connections().filter((item) => item.modelProvider?.providerName === schema.provider)
+  readonly groups = computed<ProviderGroup[]>(() => {
+    const ids = [
+      ...new Set([
+        ...this.schemas().map((schema) => schema.provider),
+        ...this.planConnections().map((connection) => connection.provider)
+      ])
+    ]
+    return ids.map((id) => {
+      const schema = this.schemas().find((item) => item.provider === id)
+      const connections = this.connections().filter((item) => item.modelProvider?.providerName === id)
       return {
-        id: schema.provider,
+        id,
         schema,
         connections,
+        planConnections: this.planConnections().filter((connection) => connection.provider === id),
         status: !connections.length
           ? 'pending'
           : connections.some((item) => item.modelProvider?.isValid === false || this.catalogErrors().has(item.id))
@@ -83,7 +108,7 @@ export class CopilotBasicComponent {
               : 'pending'
       }
     })
-  )
+  })
   readonly filtered = computed(() => {
     const query = this.search().trim().toLowerCase()
     return this.groups()
@@ -92,8 +117,16 @@ export class CopilotBasicComponent {
           (this.status() === 'all' || group.status === this.status()) &&
           (!query ||
             [
+              ...group.planConnections.flatMap((connection) => [
+                connection.name,
+                ...connection.models.flatMap((model) => [
+                  model.model,
+                  this.i18n.transform(model.modelLabel),
+                  this.i18n.transform(model.providerLabel)
+                ])
+              ]),
               group.id,
-              this.i18n.transform(group.schema.label),
+              this.i18n.transform(group.schema?.label),
               ...group.connections.flatMap((connection) => {
                 const catalog = this.catalogs()[connection.id]
                 return [
@@ -114,18 +147,27 @@ export class CopilotBasicComponent {
   constructor() {
     effect(() => {
       this.organizationId()
-      untracked(() => void this.load())
+      untracked(() => {
+        this.selected.set({})
+        this.selectionQueries.set({})
+        void this.load()
+      })
     })
   }
   count(status: 'all' | ProviderStatus) {
-    return this.groups().filter((group) => status === 'all' || group.status === status).length
+    return this.groups()
+      .filter((group) => group.schema)
+      .filter((group) => status === 'all' || group.status === status).length
   }
-  active(group: ProviderGroup) {
+  private activeId(group: ProviderGroup) {
     const query = this.search().trim().toLowerCase()
-    const selected = group.connections.find((item) => item.id === this.selected()[group.id])
-    if (selected && (!query || this.selectionQueries()[group.id] === query)) return selected
+    const selected = this.selected()[group.id]
+    const exists =
+      group.connections.some((item) => item.id === selected) ||
+      group.planConnections.some((item) => item.id === selected)
+    if (exists && (!query || this.selectionQueries()[group.id] === query)) return selected
     if (query) {
-      const match = group.connections.find((item) => {
+      const managed = group.connections.find((item) => {
         const catalog = this.catalogs()[item.id]
         return [
           item.name,
@@ -136,9 +178,17 @@ export class CopilotBasicComponent {
           .filter(Boolean)
           .some((value) => value.toLowerCase().includes(query))
       })
-      if (match) return match
+      if (managed) return managed.id
+      const plan = group.planConnections.find((item) => planConnectionMatches(item, query))
+      if (plan) return plan.id
     }
-    return selected ?? group.connections[0]
+    return (exists ? selected : undefined) ?? group.connections[0]?.id ?? group.planConnections[0]?.id
+  }
+  active(group: ProviderGroup) {
+    return group.connections.find((item) => item.id === this.activeId(group))
+  }
+  activePlan(group: ProviderGroup) {
+    return group.planConnections.find((item) => item.id === this.activeId(group))
   }
   choose(group: ProviderGroup, id: string) {
     this.selected.update((value) => ({ ...value, [group.id]: id }))
@@ -147,6 +197,7 @@ export class CopilotBasicComponent {
   async load() {
     const version = ++this.loadVersion
     this.loading.set(true)
+    void this.loadPlanConnections(version)
     this.error.set('')
     this.connections.set([])
     this.catalogs.set({})
@@ -181,6 +232,28 @@ export class CopilotBasicComponent {
       if (version === this.loadVersion) this.error.set(getErrorMessage(error))
     } finally {
       if (version === this.loadVersion) this.loading.set(false)
+    }
+  }
+  async loadPlanConnections(version = this.loadVersion) {
+    const planVersion = ++this.planLoadVersion
+    this.planConnections.set([])
+    this.planLoading.set(true)
+    this.planError.set('')
+    // Tenant management already includes these connections; don't duplicate them as read-only entries.
+    if (!this.organizationId()) {
+      this.planLoading.set(false)
+      return
+    }
+    try {
+      const catalog = await firstValueFrom(this.modelAccess.getCatalog())
+      if (version === this.loadVersion && planVersion === this.planLoadVersion) {
+        this.planConnections.set(groupPlanConnections(catalog.items))
+      }
+    } catch (error) {
+      if (version === this.loadVersion && planVersion === this.planLoadVersion)
+        this.planError.set(getErrorMessage(error))
+    } finally {
+      if (version === this.loadVersion && planVersion === this.planLoadVersion) this.planLoading.set(false)
     }
   }
   providerPlugin(schema: IAiProviderEntity) {

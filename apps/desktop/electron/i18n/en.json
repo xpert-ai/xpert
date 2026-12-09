@@ -1761,5 +1761,14 @@
   "Ask a project manager to select the main assistant.": "Ask a project manager to select the main assistant.",
   "No project experts yet.": "No project experts yet.",
   "Set as project assistant": "Set as project assistant",
-  "You do not have permission to chat in this project.": "You do not have permission to chat in this project."
+  "You do not have permission to chat in this project.": "You do not have permission to chat in this project.",
+  "Points deducted this period": "Points deducted this period",
+  "No allowance limit": "No allowance limit",
+  "Total allowance: {{total}} points": "Total allowance: {{total}} points",
+  "Personal points balance": "Personal points balance",
+  "Model access follows your currently available models.": "Model access follows your currently available models.",
+  "Recent usage": "Recent usage",
+  "Total tokens": "Total tokens",
+  "Plan period history": "Plan period history",
+  "Usage and deductions are separate. See deduction details for charged points.": "Usage and deductions are separate. See deduction details for charged points."
 }

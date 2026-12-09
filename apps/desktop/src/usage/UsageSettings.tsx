@@ -27,7 +27,7 @@ export function UsageSettings({ signedIn, organizationName }: { signedIn: boolea
         if (value === 'overview' || value === 'analytics' || value === 'details') setTab(value)
       }}
     >
-      <div className="mb-6 flex min-w-0 items-center gap-4 border-b">
+      <div className="mb-4 flex min-w-0 items-center gap-4 border-b">
         <TabsList
           variant="line"
           className="min-w-0 justify-start gap-2 p-0 group-data-[orientation=horizontal]/tabs:h-12 sm:gap-5"
@@ -46,7 +46,7 @@ export function UsageSettings({ signedIn, organizationName }: { signedIn: boolea
           type="button"
           variant="ghost"
           size="icon"
-          className="ml-auto shrink-0"
+          className="ml-auto size-[var(--desktop-control-size)] shrink-0"
           aria-label={t('Refresh usage')}
           title={t('Refresh usage')}
           onClick={retry}
@@ -54,7 +54,7 @@ export function UsageSettings({ signedIn, organizationName }: { signedIn: boolea
           <RefreshCw className="size-4" />
         </Button>
       </div>
-      <div className="mb-6 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+      <div className="mb-4 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
         <p>{t('My usage · {{organization}}', { organization: organizationName || t('Current organization') })}</p>
         {tab !== 'overview' && (
           <p>
@@ -63,7 +63,18 @@ export function UsageSettings({ signedIn, organizationName }: { signedIn: boolea
         )}
       </div>
       <TabsContent value="overview">
-        <UsageOverview refresh={refresh} onRefresh={retry} onTab={setTab} />
+        <UsageOverview
+          query={range}
+          days={days}
+          onDays={setDays}
+          refresh={refresh}
+          onRefresh={retry}
+          onTab={(next) => {
+            setFilter({})
+            setFilterLabel('')
+            setTab(next)
+          }}
+        />
       </TabsContent>
       <TabsContent value="analytics">
         <UsageAnalytics

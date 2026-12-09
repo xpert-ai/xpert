@@ -4550,6 +4550,23 @@
         "AddApiKey": "添加 API 密钥",
         "UpdatePlugin": "更新模型提供商插件",
         "UpdatePluginHint": "更新后按插件运行状态生效；如需重启，系统将继续提示。"
+      },
+      "PlanConnections": {
+        "Loading": "正在加载套餐提供的连接…",
+        "LoadFailed": "套餐提供的连接加载失败。",
+        "Summary": "当前套餐提供 {{connections}} 个连接 · {{models}} 个模型",
+        "ViewBenefits": "查看模型权益",
+        "PlanCount": "套餐提供 {{count}}",
+        "OrganizationCount": "组织配置 {{count}}",
+        "PlatformGroup": "套餐提供 · 平台维护",
+        "OrganizationGroup": "组织配置",
+        "ModelCount": "套餐包含 {{total}} 个模型 · 当前可用 {{available}} 个",
+        "ReadOnly": "只读",
+        "Connections": "连接",
+        "ViewConnection": "查看连接",
+        "AddOrganizationConnection": "添加组织连接",
+        "ReadOnlyHint": "套餐连接由平台维护，仅展示套餐包含的模型。",
+        "Source": "访问来源"
       }
     },
     "Home": {

@@ -1761,5 +1761,14 @@
   "Ask a project manager to select the main assistant.": "請聯絡專案管理員設定主助理。",
   "No project experts yet.": "專案尚未新增專家。",
   "Set as project assistant": "設為專案主助理",
-  "You do not have permission to chat in this project.": "你目前無法在此專案中發起對話。"
+  "You do not have permission to chat in this project.": "你目前無法在此專案中發起對話。",
+  "Points deducted this period": "本期已扣積分",
+  "No allowance limit": "未設上限",
+  "Total allowance: {{total}} points": "總額度：{{total}} 積分",
+  "Personal points balance": "個人積分餘額",
+  "Model access follows your currently available models.": "模型存取以目前可用模型為準。",
+  "Recent usage": "近期用量",
+  "Total tokens": "累計 Tokens",
+  "Plan period history": "方案歷史週期",
+  "Usage and deductions are separate. See deduction details for charged points.": "用量與扣費分開統計，已扣積分請查看扣費明細。"
 }

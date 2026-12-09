@@ -11,6 +11,7 @@ function projectRenderer(
     host,
     i18n = { t: (key) => key, getLocale: () => 'en', useLocale: () => 'en' },
     globals = {},
+    modules: externals = {},
     ChatPanel = () => null
   }
 ) {
@@ -172,6 +173,7 @@ function projectRenderer(
         Uint8Array,
         ...globals,
         require(id) {
+          if (Object.hasOwn(externals, id)) return externals[id]
           if (id === '../host') return host
           if (id === '../i18n') return i18n
           if (id === '../ChatPanel') return { ChatPanel }

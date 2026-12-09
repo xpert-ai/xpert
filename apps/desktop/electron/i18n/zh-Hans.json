@@ -1761,5 +1761,14 @@
   "Ask a project manager to select the main assistant.": "请联系项目管理员设置主助理。",
   "No project experts yet.": "项目尚未添加专家。",
   "Set as project assistant": "设为项目主助理",
-  "You do not have permission to chat in this project.": "你当前无法在此项目中发起对话。"
+  "You do not have permission to chat in this project.": "你当前无法在此项目中发起对话。",
+  "Points deducted this period": "本期已扣积分",
+  "No allowance limit": "未设上限",
+  "Total allowance: {{total}} points": "总额度：{{total}} 积分",
+  "Personal points balance": "个人积分余额",
+  "Model access follows your currently available models.": "模型访问以当前可用模型为准。",
+  "Recent usage": "近期用量",
+  "Total tokens": "累计 Tokens",
+  "Plan period history": "套餐历史周期",
+  "Usage and deductions are separate. See deduction details for charged points.": "用量与扣费分开统计，已扣积分请查看扣费明细。"
 }
