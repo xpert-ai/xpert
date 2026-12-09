@@ -22,6 +22,7 @@ import { XpertProjectXpertBindingService } from '../../xpert-project/services/pr
 export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
     readonly hostType = 'project'
     readonly slots: XpertViewSlot[] = [
+        { key: 'project.files', mode: 'sections', order: 4, manifestPolicy: { requireFeatureActivation: false } },
         {
             key: 'project.files.editor',
             mode: 'sections',

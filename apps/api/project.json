@@ -17,6 +17,11 @@
         "main": "apps/api/src/main.ts",
         "tsConfig": "apps/api/tsconfig.app.json",
         "assets": [
+          {
+            "glob": "**/app.{js,css}",
+            "input": "packages/server-ai/src/workspace-files-view/remote-components",
+            "output": "remote-components"
+          },
           "apps/api/src/assets",
           {
             "glob": "**/app.{js,css}",

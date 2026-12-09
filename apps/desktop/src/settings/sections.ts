@@ -38,7 +38,7 @@ export const settingsGroups: { label: string; items: SettingsItem[] }[] = [
         label: 'General',
         icon: Settings2,
         description: 'Set your language and everyday display preferences.',
-        keywords: ['Language', 'Desktop font size', 'Assistant list density']
+        keywords: ['Language', 'Desktop font size', 'Sidebar density']
       },
       {
         id: 'appearance',

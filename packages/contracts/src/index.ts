@@ -151,3 +151,4 @@ export * from './conversation-resource.model'
 export { iconDefinitionSchema } from './icon-definition.schema'
 
 export * from './notification-delivery.model'
+export * from './ai/project-desktop.schema'

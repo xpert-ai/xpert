@@ -1,3 +1,5 @@
+import { useProjectNavigation } from './projects/useProjectNavigation'
+import { ProjectWorkspace } from './projects/ProjectWorkspace'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
 import { NotificationProvider } from './notifications/NotificationProvider'
 import type { AgentDockTarget } from './types'
@@ -68,6 +70,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const currentPosition = () => historyRef.current.entries[historyRef.current.index]
   const [authority, setAuthority] = useState<DesktopWorkbenchTarget>()
   const selectBot = (id: string, threadId: string | null = null, destinationWorkspace = workspaceId) => {
+    projectNavigation.leave()
     writeHistory(visit(historyRef.current, { botId: id, threadId, workspaceId: destinationWorkspace }))
     setAuthority(undefined)
     setEntryBot(null)
@@ -85,6 +88,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     rememberSession({ botId: id, threadId })
   }
   const selectGroup = (id: string) => {
+    projectNavigation.leave()
     writeHistory(visit(historyRef.current, { groupId: id, workspaceId }))
     setAuthority(undefined)
     setEntryBot(null)
@@ -152,8 +156,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     state?.profile?.organizationId ?? null
   ])
 
+  const projectNavigation = useProjectNavigation(binding, state?.profile?.organizationId ?? null)
   const bosiEntry = useBosiEntry(binding, !!state?.profile?.organizationId)
   const openBosi = () => {
+    projectNavigation.leave()
     navigationVersion.current++
     selectedRef.current = null
     setSelected(null)
@@ -231,19 +237,9 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   }, [binding, organizationId, workspaceRevision])
   const workspace = workspaceOptions.find((option) => option.id === workspaceId)
   const selectWorkspace = (id: string) => {
-    if (entryBot) {
-      setInitialWorkbench(null)
-      setSelectionVersion((value) => value + 1)
-    }
-    setEntryBot(null)
-    setInboxScope(null)
     setWorkspaceId(id)
-    const current = currentPosition()
-    if (current && 'botId' in current && !entryBot)
-      writeHistory(updatePosition(historyRef.current, { ...current, workspaceId: id }))
-    setAuthority(undefined)
-    navigationVersion.current++
   }
+
   useEffect(() => {
     setInboxScope(null)
   }, [binding])
@@ -470,7 +466,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const bot = entryBot ?? bots.find((item) => item.id === selected)
   const visibleBots = workspace ? bots.filter((item) => item.workspaceId === workspace.id) : bots
   const inboxVisible = inboxScope === binding
-  const chatVisible = !!entryBot || !workspace || (!selectedGroup && bot?.workspaceId === workspace.id)
+  const chatVisible = true
   const showOnboarding =
     !workspace && !selectedGroup && !onboardingDismissed && navigationReady && !!state.profile?.organizationId
   const revealBot = (id: string) => {
@@ -565,6 +561,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
       ? (bots.find((item) => (item.assistantId || item.id) === activeAssistantId)?.id ?? null)
       : (bot?.id ?? null)
   const openWorkbench = async (target: WorkbenchNavigation) => {
+    projectNavigation.leave()
     const revision = ++navigationVersion.current
     const entry = await invoke('resolveWorkbenchEntry', target)
     if (bindingRef.current !== binding || navigationVersion.current !== revision) return false
@@ -616,7 +613,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
             onWorkbench={openWorkbench}
             suspended={settings || catalog || createGroup}
             activeThreadId={
-              !inboxVisible && chatVisible && !selectedGroup && !settings && !catalog
+              !inboxVisible && !projectNavigation.active && chatVisible && !selectedGroup && !settings && !catalog
                 ? (notice?.threadId ?? initialThread)
                 : null
             }
@@ -663,9 +660,24 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         ? null
                         : activeBotId
                     }
-                    canGoBack={historyIndex(-1) >= 0}
-                    canGoForward={historyIndex(1) >= 0}
-                    onNavigate={navigateHistory}
+                    selectedProject={projectNavigation.current?.project.id}
+                    onSelectProject={(project) => {
+                      navigationVersion.current++
+                      setInboxScope(null)
+                      projectNavigation.open(project)
+                    }}
+                    canGoBack={projectNavigation.active || historyIndex(-1) >= 0}
+                    canGoForward={
+                      projectNavigation.active
+                        ? !!projectNavigation.current?.bot && !projectNavigation.current.chat
+                        : historyIndex(1) >= 0
+                    }
+                    onNavigate={(direction) => {
+                      if (!projectNavigation.active) navigateHistory(direction)
+                      else if (direction === 1) projectNavigation.chat()
+                      else if (projectNavigation.current?.chat) projectNavigation.page()
+                      else projectNavigation.leave()
+                    }}
                     selectedGroup={selectedGroup}
                     groupRevision={groupRevision}
                     onSelectGroup={selectGroup}
@@ -701,6 +713,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     onInbox={(opener) => {
                       navigationVersion.current++
                       inboxOpener.current = opener
+                      projectNavigation.leave()
                       setInboxScope(binding)
                     }}
                     onSettings={() => openSettings()}
@@ -732,7 +745,20 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     />
                   </main>
                 )}
-                <main className={inboxVisible ? 'hidden' : 'flex min-w-0 flex-1 flex-col'} inert={inboxVisible}>
+                {projectNavigation.current && (
+                  <ProjectWorkspace
+                    key={`${binding}:${projectNavigation.current.project.id}`}
+                    navigation={projectNavigation}
+                    onOpenWorkbench={openWorkbench}
+                    onOpenConversation={openConversation}
+                    state={state}
+                    dark={dark}
+                  />
+                )}
+                <main
+                  className={inboxVisible || projectNavigation.active ? 'hidden' : 'flex min-w-0 flex-1 flex-col'}
+                  inert={inboxVisible || projectNavigation.active}
+                >
                   {showOnboarding && state.profile.organizationId ? (
                     <BosiOnboarding
                       key={`${binding}:${bosiVisit}`}

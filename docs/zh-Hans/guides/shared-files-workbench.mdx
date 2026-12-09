@@ -1,0 +1,91 @@
+---
+title: '共享文件 Workbench View'
+description: '在项目页面和 ChatKit 中浏览、预览、编辑、上传及下载已授权的工作区文件。'
+---
+
+**文件** View 为 Web 项目页、Bosi 项目页和平台提供的 ChatKit Workbench 入口共用一套文件浏览与编辑实现。每个宿主将其绑定到已授权的存储范围；项目页面可以直接打开文件，不需要先创建 Assistant 对话。
+
+## 打开文件
+
+在 Web 或 Bosi 中打开项目，选择**文件**。在 ChatKit 中，当 Assistant 提供 `workspace.files` 功能时，从 Workbench 视图菜单打开**文件**。项目对话中的这个入口与项目页面访问相同的项目文件。
+
+ChatKit 现有的原生**文件/文件夹**入口仍然独立保留。共享 View 由平台注册；当前实现没有替换该原生入口，也没有修改 `chatkit-js` 仓库。
+
+## 浏览和管理文件
+
+View 提供懒加载目录树、面包屑、路径定位、搜索和可调宽的目录侧栏。选择文件后预览，点击**打开编辑器**进入文件编辑器或宿主支持的文档编辑器。
+
+操作菜单提供刷新、复制路径、复制可用的预览文本、新建文件、上传、下载和删除。上传支持选择多个文件，逐个发送；新建文件可在相对路径创建空文件。删除需要确认；选择目录下载时生成 ZIP 压缩包。
+
+控件根据宿主返回的文件能力展示可用状态。只读用户可浏览和下载已授权文件；写入、删除始终受服务端授权控制，包括权限变化后的检查。受管理的项目指令和技能继续遵守各自的修改规则。
+
+### 预览和编辑格式
+
+| 格式        | 当前行为                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| 文本、代码  | 纯文本预览和编辑                                                                             |
+| Markdown    | 源码编辑及渲染预览                                                                           |
+| HTML        | 源码编辑及禁用脚本的沙箱预览                                                                 |
+| 图片        | 预览、缩放、旋转                                                                             |
+| PDF         | 嵌入预览                                                                                     |
+| 音频、视频  | 浏览器支持对应格式时播放                                                                     |
+| Office 文档 | Web 项目交给已注册且可用的文件编辑插件；Desktop 的此 View 尚未接入 Office 编辑器，可下载文件 |
+| 其他文件    | 可下载；不支持的格式不提供预览                                                               |
+
+文本编辑使用平台控件，Markdown 预览使用 ReactMarkdown；此 View 没有嵌入 ChatKit 原生富文本编辑器依赖。宿主无法打开 Office 编辑器时，View 会提示需要支持的编辑器插件。
+
+### 保存和草稿保留
+
+可编辑文本发生变化后启用**保存**。保存前，编辑器重新检查写权限，并比较当前服务端字节与最初加载的版本。检测到变化时保留本地草稿并提示冲突；这项检查不构成原子比较并写入，不能保证检查之后没有其他写入。
+
+存在未保存更改时，从编辑器返回会提供**取消**或**放弃**。Bosi 切换项目标签时保持已访问 View 的 iframe 挂载，因此该 frame 内的草稿可以保留。关闭项目、更换上下文或刷新应用均不提供持久草稿恢复；失败写入不会自动重试。
+
+## 文件限制
+
+| 操作                   | 限制                                                            |
+| ---------------------- | --------------------------------------------------------------- |
+| 单个文件上传或下载响应 | 25 MiB，即 26,214,400 字节                                      |
+| 目录 ZIP               | 未压缩输入合计和压缩输出分别不超过 25 MiB；最多 5,000 个条目    |
+| 打开文本预览或编辑     | 文件字节数不超过 5 MiB                                          |
+| 提交文本保存           | 最多 5,242,880 个 JavaScript 字符串代码单元，与字节限制分别校验 |
+| 文件路径               | 服务端操作输入最多 4,096 个字符，相对于已绑定的 volume          |
+
+空目录路径用于列出 volume 根目录或上传到根目录；文件操作要求非空相对路径。绝对路径、目录穿越片段、反斜杠和控制字符会被拒绝。领域配额和受管路径限制继续在 View 下层生效。
+
+## 宿主与存储范围
+
+稳定的 View key 为 `platform.workspace-files__files`，由 `platform.workspace-files` 提供。
+
+| 接入位置                   | Host / slot                 | 存储解析                                                                   |
+| -------------------------- | --------------------------- | -------------------------------------------------------------------------- |
+| Web 和 Bosi 项目文件页     | `project` / `project.files` | 通过 `XpertProjectWorkspaceFilesService` 访问项目 volume                   |
+| ChatKit Workbench 文件入口 | `agent` / `agent.workbench` | 有项目时使用当前项目；否则使用已发布 Assistant 的共享或当前用户隔离 volume |
+| 当前用户宿主接入           | `user` / `user.files`       | 仅访问当前操作者个人 volume；注册此入口不表示已有独立的个人文件管理页面    |
+
+Agent Workbench 入口声明 `workspace.files` 激活条件。没有项目时，通过 `AssistantFilesService.forRuntime()` 绑定，并检查对具体已发布 Assistant 的运行访问权；工作空间创作权限不能替代该权限。用户宿主只接受当前登录用户的 `me`，拒绝 API principal 和身份不匹配的请求。
+
+项目文件与后台项目资产属于不同资源。即使项目导航不再提供独立资产标签，资产索引及关联关系仍然保留。参见[项目导航与工作区](/zh-Hans/guides/project-navigation)。
+
+## 授权与 iframe 传输
+
+服务端根据可信宿主上下文选择 volume；文件操作不能通过请求中传入的其他身份覆盖租户、所有者、catalog、项目或 Assistant。
+
+iframe 通过已认证的宿主桥接收文件元数据、能力和有大小限制的内容。列表移除直接存储 URL；上传使用已声明的文件操作传输，下载通过桥返回有界二进制数据。登录凭据和持久下载 URL 不会传入 frame。
+
+每次领域操作重新检查访问权。底层 Volume 服务负责路径包含性、符号链接边界、受管文件归属和配额。Desktop 会话还核对当前组织、账号代次、manifest 和操作传输类型；上下文变化使旧会话及其待返回结果失效。
+
+Desktop 仅为文件 View 开启用于预览的本地 `blob:` / `about:` 子 frame。外层 frame 保留沙箱，不启用 `allow-same-origin`，以 `connect-src 'none'` 禁止脚本网络连接；HTML 内容预览另外禁用脚本。
+
+## 接入其他 volume
+
+实现位于 `packages/server-ai/src/workspace-files-view/`。React UI 从 ChatKit 文件面板适配而来，Apache-2.0 许可证保留在 `THIRD_PARTY_LICENSES.txt` 和生成包内；构建和运行不依赖旁边的 ChatKit checkout。
+
+`WorkspaceFilesBinding` 提供 `describe`、`list`、`read`、`download`、`save`、`uploadToFolder`、`delete`。描述信息包含 volume 身份键以及 `canList`、`canRead`、`canWrite`、`canDelete`，UI 通过这些接口工作，不依赖聊天状态。
+
+`bindVolumeFiles()` 可适配已授权的 `VolumeHandle`，catalog 包括 `projects`、`users`、`knowledges`、`skills`、`xperts`、`user-xperts`、`workspaces`、`environment`、`runtime-jobs`。当前宿主接入实际解析项目、个人用户、共享 Assistant 和按用户隔离的 Assistant volume。其余 catalog 需要所属领域提供授权并注册合适的宿主入口；适配器列出某个 catalog 不代表自动获得访问权。
+
+新增接入时，由领域保留授权和存储归属，逐次重新鉴权，并复用 provider 与 UI。负责受管内容的专用领域服务应继续保留；不要接受浏览器提交的原始 `VolumeScope`，也不要从文件路径推断存储归属。
+
+Web 项目通过 `PluginFileEditorComponent` 实现可选的 `workspace.files.editor.open` 客户端命令。提供此命令的宿主必须先核对当前项目和 View，再打开编辑器。`project.files.editor` 是文档编辑器接入 slot，与 `project.files` 文件浏览器不同。
+
+目录布局、运行时文件 API 和应用数据保护见[Volume 与工作区架构](/zh-Hans/guides/volume-workspace-architecture)，Agent 工具访问见[工作区文件工具](/zh-Hans/guides/workspace-file-tools)。

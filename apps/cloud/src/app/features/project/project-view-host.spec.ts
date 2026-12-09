@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core'
+import { Component, Input, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog'
@@ -9,6 +9,8 @@ import { ChatConversationService, Store, XpertProjectService } from '@cloud/app/
 import { ExtensionHostOutletComponent } from '@cloud/app/@shared/view-extension/extension-host-outlet.component'
 import { XpertProjectTaskManagementComponent } from './project-task-management.component'
 import { XpertProjectExecutionResultDialogComponent } from './project-execution-result-dialog.component'
+import { XpertProjectFilesComponent } from './project-files.component'
+import { XpertProjectFacade } from './project.facade'
 
 @Component({ standalone: true, selector: 'xp-extension-host-outlet', template: '' })
 class Outlet {
@@ -32,6 +34,7 @@ describe('Project remote View host identity', () => {
       imports: [
         XpertProjectTaskManagementComponent,
         XpertProjectExecutionResultDialogComponent,
+        XpertProjectFilesComponent,
         TranslateModule.forRoot()
       ],
       providers: [
@@ -52,10 +55,15 @@ describe('Project remote View host identity', () => {
           useValue: { projectId: 'project', viewKey: 'platform.agent-results__results', selectionId: 'exact-attempt' }
         },
         { provide: ChatConversationService, useValue: {} },
-        { provide: XpertProjectService, useValue: {} }
+        { provide: XpertProjectService, useValue: {} },
+        { provide: XpertProjectFacade, useValue: { project: signal({ id: 'project' }) } }
       ]
     })
-    for (const component of [XpertProjectTaskManagementComponent, XpertProjectExecutionResultDialogComponent])
+    for (const component of [
+      XpertProjectTaskManagementComponent,
+      XpertProjectExecutionResultDialogComponent,
+      XpertProjectFilesComponent
+    ])
       TestBed.overrideComponent(component, {
         remove: { imports: [ExtensionHostOutletComponent] },
         add: { imports: [Outlet] }
@@ -82,5 +90,18 @@ describe('Project remote View host identity', () => {
     expect(outlet.hostId).toBe('project')
     expect(outlet.viewKey).toBe('platform.agent-results__results')
     expect(outlet.query).toEqual({ selectionId: 'exact-attempt' })
+  })
+  it('keeps Files bound to the shared project Workbench View', () => {
+    const fixture = TestBed.createComponent(XpertProjectFilesComponent)
+    fixture.detectChanges()
+    const outlet: Outlet = fixture.debugElement.query(By.directive(Outlet)).componentInstance
+    expect(outlet.hostType).toBe('project')
+    expect(outlet.hostId).toBe('project')
+    expect(outlet.slot).toBe('project.files')
+    expect(outlet.viewKey).toBe('platform.workspace-files__files')
+    expect(outlet.runtimeUserId).toBe('first-user')
+    user.next(null)
+    fixture.detectChanges()
+    expect(outlet.runtimeUserId).toBeNull()
   })
 })

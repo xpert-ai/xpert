@@ -1,0 +1,11 @@
+import type { WorkbenchViewLocation } from '@xpert-ai/contracts'
+import type { ProfileViewRequest } from '../assistant-profile-types'
+export type ProjectViewQuery = Pick<WorkbenchViewLocation, 'selectionId' | 'parameters'>
+export type ProjectViewNavigation =
+  | ({ target: 'view' } & WorkbenchViewLocation)
+  | { target: 'conversation'; conversationId: string; executionId?: string }
+  | { target: 'external'; url: string }
+export type ProjectViewRequest = Omit<ProfileViewRequest, 'operation' | 'commandKey' | 'payload'> & {
+  operation: 'data' | 'options' | 'action' | 'file'
+  file?: { name: string; type: string; data: string }
+}

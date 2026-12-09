@@ -152,7 +152,7 @@ export class ViewExtensionRoutes {
 		@UploadedFile() file: UploadedViewActionFile | undefined,
 		@Body() body: Record<string, unknown>
 	) {
-		if (!file?.buffer?.length) {
+		if (!file || !Buffer.isBuffer(file.buffer)) {
 			throw new BadRequestException('file is required')
 		}
 		return this.service.executeFileAction(

@@ -34,9 +34,18 @@ export class AssistantFilesService {
             return new VolumeSubtreeClient(volume, { allowRootWorkspace: true })
         }
         return {
+            describe: async () => {
+                const { scope, capabilities } = await authorize('capabilities')
+                return {
+                    catalog: scope.catalog,
+                    key: `${scope.catalog}:${scope.xpertId}:${scope.userId ?? ''}`,
+                    capabilities
+                }
+            },
             capabilities: async () => (await authorize('capabilities')).capabilities,
             list: async (path?: string, deepth?: number) => (await client('read')).list('', { path, deepth }),
-            read: async (path: string) => (await client('read')).readFile('', path),
+            read: async (path: string, options?: { metadataOnly?: boolean }) =>
+                (await client('read')).readFile('', path, options),
             download: async (path: string) => (await client('read')).getDownloadTarget('', path),
             save: async (path: string, content: string) => (await client('write')).saveFile('', path, content),
             saveBinary: async (path: string, content: Buffer) =>

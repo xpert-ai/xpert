@@ -100,12 +100,9 @@ export function GeneralSettings({
               />
             </div>
           </SettingsRow>
-          <SettingsRow
-            title={t('Assistant list density')}
-            description={t('Adjust avatar size and row spacing in the sidebar.')}
-          >
+          <SettingsRow title={t('Sidebar density')} description={t('Adjust sidebar controls, avatars and spacing.')}>
             <SettingsChoice
-              label={t('Assistant list density')}
+              label={t('Sidebar density')}
               value={appearance.desktop.density}
               options={[
                 { value: 'normal', label: t('Comfortable') },

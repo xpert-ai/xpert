@@ -378,6 +378,19 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         }
 
         project.xperts = project.xperts.filter((linkedXpert) => !removedXpertIds.includes(linkedXpert.id))
+        const defaultId = project.settings?.defaultAssistantId
+        if (defaultId && project.settings) {
+            const defaultXpert = await this.xpertBindingService.resolveCurrentById(defaultId, {
+                tenantId: project.tenantId,
+                organizationId: project.organizationId
+            })
+            if (
+                removedXpertIds.includes(defaultId) ||
+                (currentXpert && defaultXpert && this.xpertBindingService.isSameXpert(defaultXpert, currentXpert))
+            ) {
+                delete project.settings.defaultAssistantId
+            }
+        }
         await this.repository.save(project)
         const taskXpertIds = [xpertId, ...removedXpertIds]
         if (currentXpert) taskXpertIds.push(currentXpert.id)

@@ -1,11 +1,12 @@
 import { BreakpointObserver } from '@angular/cdk/layout'
 import { Component, ErrorHandler } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { provideRouter, RouterOutlet } from '@angular/router'
+import { provideRouter, Router, RouterOutlet } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { of } from 'rxjs'
 import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
+import { routes } from './routes'
 
 @Component({ standalone: true, template: '' })
 class ProjectPageStubComponent {}
@@ -22,10 +23,13 @@ describe('Project shell route activation', () => {
           {
             path: 'project/:id',
             component: XpertProjectShellComponent,
-            children: ['', 'config', 'timeline', 'pipelines', 'assets', 'tasks'].map((path) => ({
-              path,
-              component: ProjectPageStubComponent
-            }))
+            children: [
+              ...['', 'config', 'timeline', 'pipelines', 'files', 'tasks'].map((path) => ({
+                path,
+                component: ProjectPageStubComponent
+              })),
+              routes.find((route) => route.path === ':id')!.children!.find((route) => route.path === 'assets')!
+            ]
           }
         ]),
         { provide: XpertProjectFacade, useValue: { loadProject } },
@@ -61,7 +65,7 @@ describe('Project shell route activation', () => {
 
     for (const [path, activeTab] of [
       ['config', 'config'],
-      ['assets', 'assets'],
+      ['files', 'files'],
       ['tasks', 'tasks'],
       ['timeline', 'timeline'],
       ['pipelines', 'timeline'],
@@ -76,5 +80,16 @@ describe('Project shell route activation', () => {
       expect(harness.routeNativeElement?.querySelector('[data-active-tab]')?.textContent).toBe(activeTab)
     }
     expect(handleError).not.toHaveBeenCalled()
+  })
+
+  it('redirects legacy asset links to Files without losing organization or chat context', async () => {
+    const harness = await RouterTestingHarness.create()
+    const shell = await harness.navigateByUrl(
+      '/project/project-1/assets?organizationId=org-1&chat=open',
+      XpertProjectShellComponent
+    )
+    expect(shell.activeTab()).toBe('files')
+    expect(shell.tabs.some((tab) => tab.path === 'assets')).toBe(false)
+    expect(TestBed.inject(Router).url).toBe('/project/project-1/files?organizationId=org-1&chat=open')
   })
 })

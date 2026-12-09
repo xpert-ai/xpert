@@ -146,6 +146,16 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "WorkspaceFilesAccessDenied": "Workspace file access was denied",
+        "WorkspaceFilesHostUnavailable": "This host has no authorized file volume",
+        "WorkspaceFilesRequestInvalid": "Invalid workspace file request",
+        "WorkspaceFilesActionUnsupported": "Unsupported file action",
+        "WorkspaceFilesUploadInvalid": "Invalid upload or file exceeds 25 MB",
+        "WorkspaceFilesNameRequired": "A file name is required",
+        "WorkspaceFilesTransferTooLarge": "File transfer exceeds 25 MB",
+        "WorkspaceFilesDirectoryTooLarge": "Directory contains too many entries",
+        "DesktopProjectDirectoryQueryInvalid": "Invalid directory query.",
+        "DesktopProjectResourceIdInvalid": "Invalid resource ID.",
         "InvalidCheckpointRetentionPayloadSize": "Invalid checkpoint retention payload size",
         "CheckpointRetentionBatchRetry": "Checkpoint retention batch rolled back after statement timeout; retrying with at most {{batchSize}} checkpoints",
         "AssistantArchiveInvalid": "Invalid assistant archive request.",
@@ -1724,7 +1734,8 @@
         "APPLICATION_NOTIFICATIONS_UNAVAILABLE": "This application does not declare external notifications.",
         "APPLICATION_NOTIFICATIONS_CHANGED": "Notification settings changed. Reload before saving.",
         "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "This channel is not declared by the application.",
-        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "The notification channel or its configuration is unavailable. Reload and check the selected integration."
+        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "The notification channel or its configuration is unavailable. Reload and check the selected integration.",
+        "ProjectDefaultAssistantUnavailable": "Select a published expert already bound to this Project."
     },
     "Mcp": {
         "Test": {

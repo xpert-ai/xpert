@@ -30,7 +30,8 @@ const LOADING_STATE: RecentProjectsState = { items: [], loading: true, error: ''
 @Component({
   standalone: true,
   selector: 'xp-cloud-sidebar-projects',
-  imports: [SidebarSearchResultsComponent,
+  imports: [
+    SidebarSearchResultsComponent,
     CloudSidebarPanelTriggerDirective,
     CloudSidebarPanelLinksComponent,
     CommonModule,
@@ -116,7 +117,7 @@ export class CloudSidebarProjectsComponent {
           ['', 'Overview', 'ri-dashboard-line'],
           ['timeline', 'TaskTimeline', 'ri-time-line'],
           ['tasks', 'Conversations', 'ri-chat-3-line'],
-          ['assets', 'Assets', 'ri-folder-line'],
+          ['files', 'Files', 'ri-folder-line'],
           ['config', 'Config', 'ri-settings-3-line']
         ].map(([path, label, icon]) => ({
           icon,

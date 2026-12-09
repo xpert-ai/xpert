@@ -11,7 +11,7 @@ import { XpertProjectFacade } from './project.facade'
   imports: [CommonModule, RouterLink, TranslateModule, ZardBadgeComponent, ZardButtonComponent, ...ZardCardImports],
   template: `
     <section class="mx-auto flex w-full flex-col gap-4 p-4 sm:p-6">
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @for (metric of metrics(); track metric.label) {
           <z-card class="border border-divider-regular bg-components-card-bg shadow-none"
             ><z-card-content class="p-4"
@@ -20,11 +20,25 @@ import { XpertProjectFacade } from './project.facade'
                 ><i [class]="metric.icon"></i>
               </div>
               <p class="mt-3 text-2xl font-semibold tabular-nums text-text-primary">{{ metric.value }}</p>
-              <p class="mt-1 text-xs text-text-tertiary">
-                {{ metric.detail | translate: metric.params }}
-              </p></z-card-content
-            ></z-card
-          >
+              @if (metric.error) {
+                <p role="alert" class="mt-1 text-xs text-text-destructive">{{ metric.error }}</p>
+              } @else {
+                <p class="mt-1 text-xs text-text-tertiary">
+                  {{ metric.detail | translate: metric.params }}
+                </p>
+              }
+              @if (metric.path) {
+                <a
+                  z-button
+                  zType="link"
+                  zSize="sm"
+                  class="mt-2"
+                  [routerLink]="['/project', facade.project()?.id, metric.path]"
+                  queryParamsHandling="preserve"
+                  >{{ 'XP.XProject.ViewAll' | translate }}<i class="ri-arrow-right-up-line"></i
+                ></a>
+              }</z-card-content
+          ></z-card>
         }
       </div>
       <div class="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
@@ -107,11 +121,22 @@ export class XpertProjectOverviewComponent {
       icon: 'ri-list-check-2-line'
     },
     {
-      label: 'XP.XProject.Assets',
-      value: this.facade.assetCount(),
-      detail: 'XP.XProject.IndexedProjectFiles',
+      label: 'XP.XProject.ProjectExperts',
+      value: this.facade.project()?.xperts?.length ?? 0,
+      detail: 'XP.XProject.ProjectExpertsHint',
       params: {},
-      icon: 'ri-folder-6-line'
+      icon: 'ri-group-line'
+    },
+    {
+      label: 'XP.XProject.ProjectConversations',
+      value: this.facade.conversationsTotal() ?? '—',
+      detail: this.facade.conversationsLoading()
+        ? 'XP.XProject.LoadingConversations'
+        : 'XP.XProject.ProjectConversationsHint',
+      error: this.facade.conversationsError(),
+      path: 'tasks',
+      params: {},
+      icon: 'ri-chat-3-line'
     },
     {
       label: 'XP.XProject.Automations',

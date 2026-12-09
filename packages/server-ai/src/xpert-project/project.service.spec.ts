@@ -158,6 +158,7 @@ describe('XpertProjectService collaboration access', () => {
             id: 'project-1',
             tenantId: 'tenant-1',
             organizationId: 'org-1',
+            settings: { mode: 'plan', defaultAssistantId: 'xpert-old' },
             xperts: [{ id: 'xpert-current' }]
         } as XpertProject
         const pauseSchedules = jest.fn()
@@ -183,6 +184,7 @@ describe('XpertProjectService collaboration access', () => {
         jest.spyOn(service, 'findOne').mockResolvedValue(project)
 
         await service.removeXpert(project.id, 'xpert-old')
+        expect(project.settings).toEqual({ mode: 'plan' })
 
         expect(pauseSchedules).toHaveBeenCalledWith(
             expect.objectContaining({ projectId: project.id }),

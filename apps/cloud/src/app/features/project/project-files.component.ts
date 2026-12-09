@@ -1,0 +1,62 @@
+import { Component, DestroyRef, inject } from '@angular/core'
+import { Dialog } from '@angular/cdk/dialog'
+import { z } from 'zod'
+import { PluginFileEditorComponent } from '../../@shared/files/plugin-file-editor.component'
+import { ViewClientCommandRegistry } from '../../@shared/view-extension/view-client-command-registry.service'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { map } from 'rxjs'
+import { Store } from '../../@core'
+import { ExtensionHostOutletComponent } from '../../@shared/view-extension/extension-host-outlet.component'
+import { XpertProjectFacade } from './project.facade'
+
+@Component({
+  standalone: true,
+  selector: 'xp-project-files',
+  imports: [ExtensionHostOutletComponent],
+  providers: [ViewClientCommandRegistry],
+  host: { class: 'block h-full min-h-0' },
+  template: `@if (facade.project()?.id; as projectId) {
+    <xp-extension-host-outlet
+      hostType="project"
+      [hostId]="projectId"
+      [runtimeUserId]="userId()"
+      slot="project.files"
+      [viewKey]="viewKey"
+      [fillAvailableHeight]="true"
+      mode="single-view"
+    />
+  }`
+})
+export class XpertProjectFilesComponent {
+  readonly facade = inject(XpertProjectFacade)
+  readonly viewKey = 'platform.workspace-files__files'
+  readonly userId = toSignal(inject(Store).user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
+  constructor() {
+    const dialog = inject(Dialog)
+    const unregister = inject(ViewClientCommandRegistry).register('workspace.files.editor.open', (payload, context) => {
+      const input = z
+        .object({ path: z.string().min(1).max(2000) })
+        .strict()
+        .safeParse(payload)
+      const projectId = this.facade.project()?.id
+      if (
+        !input.success ||
+        !projectId ||
+        context.hostType !== 'project' ||
+        context.hostId !== projectId ||
+        context.viewKey !== this.viewKey
+      )
+        return { success: false, code: 'invalid_context' }
+      dialog.open(PluginFileEditorComponent, {
+        data: { projectId, path: input.data.path },
+        width: '96vw',
+        height: '94vh',
+        maxWidth: 'none',
+        disableClose: true,
+        closeOnNavigation: false
+      })
+      return { success: true }
+    })
+    inject(DestroyRef).onDestroy(unregister)
+  }
+}

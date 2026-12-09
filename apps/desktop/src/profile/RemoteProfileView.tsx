@@ -4,6 +4,9 @@ import {
   type OpenConversationAction,
   type XpertExtensionViewManifest
 } from '@xpert-ai/contracts'
+import type { ProjectScope } from '../projects/project-types'
+import type { ProjectViewNavigation, ProjectViewQuery } from '../projects/project-view-types'
+import { remoteFile } from './remote-file'
 import type { ProfileViewSession } from '../assistant-profile-types'
 import { invoke } from '../host'
 import { t, useLocale, getLocale } from '../i18n'
@@ -16,6 +19,9 @@ import { SchemaProfileView } from './SchemaProfileView'
 export function RemoteProfileView({
   botId,
   scope,
+  project,
+  query,
+  onProjectNavigation,
   manifest,
   active,
   onBusy,
@@ -27,11 +33,17 @@ export function RemoteProfileView({
   onBusy: (key: string, busy: boolean) => void
   onOpenConversation?: (action: OpenConversationAction) => void
   onClose: () => void
-} & ({ scope: 'personal-inbox'; botId?: never } | { scope?: never; botId: string })) {
+  query?: ProjectViewQuery
+  onProjectNavigation?: (target: ProjectViewNavigation) => void
+} & (
+  | { scope: 'personal-inbox'; botId?: never; project?: never }
+  | { scope?: never; botId: string; project?: never }
+  | { scope: 'project'; project: ProjectScope; botId?: never }
+)) {
   const locale = useLocale()
   const frame = useRef<HTMLIFrameElement>(null)
-  const callbacks = useRef({ onBusy, onClose, onOpenConversation })
-  callbacks.current = { onBusy, onClose, onOpenConversation }
+  const callbacks = useRef({ onBusy, onClose, onOpenConversation, onProjectNavigation })
+  callbacks.current = { onBusy, onClose, onOpenConversation, onProjectNavigation }
   const visible = useRef(active)
   visible.current = active
   const [session, setSession] = useState<ProfileViewSession>()
@@ -40,6 +52,7 @@ export function RemoteProfileView({
   const [ready, setReady] = useState(false)
   const [retry, setRetry] = useState(0)
   const instanceId = useRef(crypto.randomUUID())
+  const viewState = useRef<unknown>(undefined)
   useEffect(() => {
     let disposed = false
     let opened: ProfileViewSession | undefined
@@ -47,10 +60,15 @@ export function RemoteProfileView({
     setSession(undefined)
     setReady(false)
     instanceId.current = crypto.randomUUID()
-    invoke('openProfileView', scope ? { scope, viewKey: manifest.key } : { botId, viewKey: manifest.key }).then(
+    const open =
+      scope === 'project'
+        ? invoke('openProjectView', { ...project, viewKey: manifest.key })
+        : invoke('openProfileView', scope ? { scope, viewKey: manifest.key } : { botId: botId!, viewKey: manifest.key })
+    const close = (id: string) => invoke(scope === 'project' ? 'closeProjectView' : 'closeProfileView', id)
+    open.then(
       (value) => {
         opened = value
-        if (disposed) void invoke('closeProfileView', value.sessionId)
+        if (disposed) void close(value.sessionId).catch(() => undefined)
         else setSession(value)
       },
       (error: Error) => {
@@ -60,9 +78,9 @@ export function RemoteProfileView({
     return () => {
       disposed = true
       callbacks.current.onBusy(manifest.key, false)
-      if (opened) void invoke('closeProfileView', opened.sessionId).catch(() => undefined)
+      if (opened) void close(opened.sessionId).catch(() => undefined)
     }
-  }, [botId, scope, manifest.key, retry])
+  }, [botId, scope, project?.projectId, project?.organizationId, manifest.key, retry])
   useEffect(() => {
     if (!session?.entryUrl) return
     let disposed = false
@@ -83,7 +101,9 @@ export function RemoteProfileView({
       send('init', {
         manifest: session.manifest,
         payload: {},
-        initialQuery: {},
+        initialQuery: query ?? {},
+        viewState: viewState.current,
+        visible: visible.current,
         runtimeScope: null,
         locale: getLocale(),
         theme: remoteTheme(),
@@ -112,6 +132,10 @@ export function RemoteProfileView({
         return
       }
       if (message.type === 'resize') return
+      if (message.type === 'saveViewState') {
+        if (JSON.stringify(message.state ?? null).length <= 24000) viewState.current = message.state
+        return
+      }
       if (!message.requestId || requests.has(message.requestId)) return
       // Hidden tabs retain their UI state but cannot act in the background.
       if (!visible.current) {
@@ -122,7 +146,7 @@ export function RemoteProfileView({
         send('error', { requestId: message.requestId, message: t('Please wait for the current operation.') })
         return
       }
-      const action = message.type === 'executeAction'
+      const action = message.type === 'executeAction' || message.type === 'executeFileAction'
       requests.add(message.requestId)
       if (action) {
         pending++
@@ -133,22 +157,34 @@ export function RemoteProfileView({
         let response = ''
         if (message.type === 'requestData') {
           response = 'data'
-          result = await invoke('profileViewRequest', {
+          result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
             sessionId: session.sessionId,
             operation: 'data',
             query: message.query
           })
         } else if (message.type === 'requestParameterOptions') {
           response = 'parameterOptions'
-          result = await invoke('profileViewRequest', {
+          result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
             sessionId: session.sessionId,
             operation: 'options',
             parameterKey: message.parameterKey,
             query: message.query
           })
+        } else if (message.type === 'executeFileAction') {
+          if (scope !== 'project') throw new Error(t('This profile operation is not available.'))
+          response = 'actionResult'
+          result = await invoke('projectViewRequest', {
+            sessionId: session.sessionId,
+            operation: 'file',
+            actionKey: message.actionKey,
+            targetId: message.targetId,
+            input: message.input,
+            parameters: message.parameters,
+            file: remoteFile(message.file)
+          })
         } else if (action) {
           response = 'actionResult'
-          result = await invoke('profileViewRequest', {
+          result = await invoke(scope === 'project' ? 'projectViewRequest' : 'profileViewRequest', {
             sessionId: session.sessionId,
             operation: 'action',
             actionKey: message.actionKey,
@@ -160,6 +196,17 @@ export function RemoteProfileView({
           response = 'clientCommandResult'
           const declared = session.manifest.clientCommands?.some((command) => command.key === message.commandKey)
           if (!declared) throw new Error(t('This profile operation is not available.'))
+          if (scope === 'project') {
+            const target = await invoke('projectViewCommand', {
+              sessionId: session.sessionId,
+              commandKey: message.commandKey!,
+              payload: message.payload
+            })
+            if (disposed || !visible.current) return
+            callbacks.current.onProjectNavigation?.(target)
+            send(response, { requestId: message.requestId, result: { success: true } })
+            return
+          }
           // Acquire the interaction lock before yielding, so pointer leave cannot unmount a form.
           if (message.commandKey === 'assistant.profile.interaction') {
             held = interactionHeld(message.payload)
@@ -214,13 +261,24 @@ export function RemoteProfileView({
       observer.disconnect()
       window.removeEventListener('message', listener)
     }
-  }, [session, manifest.key])
+  }, [session, manifest.key, scope, query])
   useEffect(() => {
-    if (ready)
+    if (ready) {
       frame.current?.contentWindow?.postMessage(
         { channel: PROFILE_CHANNEL, protocolVersion: 1, instanceId: instanceId.current, type: 'viewActive', active },
         '*'
       )
+      frame.current?.contentWindow?.postMessage(
+        {
+          channel: PROFILE_CHANNEL,
+          protocolVersion: 1,
+          instanceId: instanceId.current,
+          type: 'visibility',
+          visible: active
+        },
+        '*'
+      )
+    }
   }, [active, ready])
   return (
     <div className="relative flex h-full min-h-0 flex-col">

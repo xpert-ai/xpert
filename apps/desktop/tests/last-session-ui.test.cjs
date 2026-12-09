@@ -28,7 +28,7 @@ async function mount(
   global.document = dom.window.document
   global.IS_REACT_ACT_ENVIRONMENT = true
   let state = {
-    config: { apiUrl: 'https://example.com', locale: 'en', theme: 'light' },
+    config: { apiUrl: 'https://example.com', webUrl: 'https://web.example.com', locale: 'en', theme: 'light' },
     profile: { user: { id: 'user', tenantId: 'tenant' }, organizationId: 'org', organizations: [] }
   }
   const scope = () => JSON.stringify([state.config.apiUrl, 'tenant', 'user', state.profile.organizationId])
@@ -58,6 +58,17 @@ async function mount(
       HostError: class HostError extends Error {},
       invoke: async (method, input) => {
         if (method === 'state') return state
+        if (method === 'projectExpert') return { id: input.assistantId, name: 'Project expert' }
+        if (method === 'projectPage')
+          return {
+            project: { id: input.projectId, name: 'Project' },
+            access: { capabilities: { canUse: true, canEdit: true } },
+            experts: [],
+            activities: [],
+            taskTotal: 0,
+            conversationTotal: 0,
+            automationTotal: 0
+          }
         if (method === 'bosiSetup')
           return typeof view.bosiSetup === 'function' ? view.bosiSetup(state.profile.organizationId) : view.bosiSetup
         if (method === 'resolveWorkbenchEntry')
@@ -133,6 +144,16 @@ async function mount(
     './FirstRunLanguage': { FirstRunLanguage: () => null },
     './CatalogDialog': { CatalogDialog: () => null }
   }
+  const { projectRenderer } = require('./helpers/project-renderer.cjs')
+  const loadProject = (name) =>
+    projectRenderer(name, {
+      host: imports['./host'],
+      i18n,
+      globals: { window: dom.window, document: dom.window.document },
+      ChatPanel: imports['./ChatPanel'].ChatPanel
+    })
+  imports['./projects/useProjectNavigation'] = loadProject('useProjectNavigation')
+  imports['./projects/ProjectWorkspace'] = loadProject('ProjectWorkspace')
   const hook = {}
   runInNewContext(
     ts.transpileModule(readFileSync(join(__dirname, '../src/bosi/useBosiEntry.ts'), 'utf8'), {

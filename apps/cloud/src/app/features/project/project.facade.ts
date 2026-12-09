@@ -33,6 +33,7 @@ export class XpertProjectFacade {
   readonly plans = signal<IXpertProjectPlan[]>([])
   readonly tasks = signal<IXpertProjectTask[]>([])
   readonly conversations = signal<IChatConversation[]>([])
+  readonly conversationsTotal = signal<number | null>(null)
   readonly conversationsLoading = signal(false)
   readonly conversationsError = signal<string | null>(null)
   readonly assets = signal<IXpertProjectAsset[]>([])
@@ -54,6 +55,7 @@ export class XpertProjectFacade {
   readonly hasProject = computed(() => Boolean(this.project()))
   #projectsLoadSequence = 0
   #projectLoadSequence = 0
+  #conversationsLoadSequence = 0
 
   async loadProjects(query: XpertProjectListQuery = {}) {
     const sequence = ++this.#projectsLoadSequence
@@ -81,6 +83,9 @@ export class XpertProjectFacade {
     this.loading.set(true)
     this.error.set(null)
     this.conversations.set([])
+    ++this.#conversationsLoadSequence
+    this.conversationsTotal.set(null)
+    this.conversationsLoading.set(false)
     this.conversationsError.set(null)
     this.plans.set([])
     this.tasks.set([])
@@ -104,6 +109,7 @@ export class XpertProjectFacade {
       void this.loadProjectContent(id, sequence)
       void this.loadProjectAccess(id, sequence)
       void this.loadScheduledTasks(id, sequence)
+      void this.loadConversations(id)
       return project
     } catch (error) {
       if (sequence !== this.#projectLoadSequence) return null
@@ -120,25 +126,33 @@ export class XpertProjectFacade {
   }
 
   async loadConversations(projectId = this.project()?.id) {
+    const sequence = ++this.#conversationsLoadSequence
+    const projectSequence = this.#projectLoadSequence
+    const current = () => sequence === this.#conversationsLoadSequence && projectSequence === this.#projectLoadSequence
     const id = projectId?.trim()
+    this.conversationsTotal.set(null)
+    this.conversationsError.set(null)
     if (!id) {
       this.conversations.set([])
+      this.conversationsLoading.set(false)
       return []
     }
 
     this.conversationsLoading.set(true)
-    this.conversationsError.set(null)
     try {
       const response = await firstValueFrom(this.#api.conversations(id))
+      if (!current()) return []
       const items = response.items ?? []
       this.conversations.set(items)
+      this.conversationsTotal.set(response.total)
       return items
     } catch (error) {
+      if (!current()) return []
       this.conversationsError.set(getErrorMessage(error) || 'Failed to load conversations')
       this.conversations.set([])
       return []
     } finally {
-      this.conversationsLoading.set(false)
+      if (current()) this.conversationsLoading.set(false)
     }
   }
 

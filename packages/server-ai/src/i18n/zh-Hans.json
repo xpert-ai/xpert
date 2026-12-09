@@ -146,6 +146,16 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "WorkspaceFilesAccessDenied": "文件访问被拒绝",
+        "WorkspaceFilesHostUnavailable": "当前页面没有可访问的文件存储",
+        "WorkspaceFilesRequestInvalid": "文件请求无效",
+        "WorkspaceFilesActionUnsupported": "不支持此文件操作",
+        "WorkspaceFilesUploadInvalid": "上传请求无效或文件超过 25 MB",
+        "WorkspaceFilesNameRequired": "请提供文件名",
+        "WorkspaceFilesTransferTooLarge": "文件传输大小超过 25 MB",
+        "WorkspaceFilesDirectoryTooLarge": "目录中的条目过多",
+        "DesktopProjectDirectoryQueryInvalid": "项目目录查询参数无效。",
+        "DesktopProjectResourceIdInvalid": "项目资源标识无效。",
         "InvalidCheckpointRetentionPayloadSize": "检查点清理载荷大小无效",
         "CheckpointRetentionBatchRetry": "检查点清理批次因语句超时已回滚，将以最多 {{batchSize}} 条检查点重试",
         "AssistantArchiveInvalid": "专家归档请求无效。",
@@ -1724,7 +1734,8 @@
         "APPLICATION_NOTIFICATIONS_UNAVAILABLE": "此应用未声明外部通知。",
         "APPLICATION_NOTIFICATIONS_CHANGED": "通知配置已变更，请重新加载后保存。",
         "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "此应用未声明该通知渠道。",
-        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。"
+        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。",
+        "ProjectDefaultAssistantUnavailable": "请选择已加入此项目且已发布的专家。"
     },
     "Mcp": {
         "Test": {

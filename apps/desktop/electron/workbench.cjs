@@ -13,10 +13,11 @@ function createWorkbenchMethods(ClientError) {
       projectId,
       threadId,
       source,
-      sourceAssistantId
+      sourceAssistantId,
+      projectEntry
     } = {}) {
-      const bot = this.bots.find((item) => item.id === botId)
       const generation = this.generation
+      const bot = projectEntry ? await this.projectExpert(projectEntry) : this.bots.find((item) => item.id === botId)
       const entry = source ? await this.resolveWorkbenchEntry(source) : undefined
       if (entry && entry.assistantId !== sourceAssistantId)
         throw new ClientError('The workspace changed. Please retry.', 409)
@@ -58,6 +59,8 @@ function createWorkbenchMethods(ClientError) {
         assistantId = entry.assistantId
         canonicalProject = entry.projectId
       } else throw new ClientError('Unsupported operation.', 400)
+      if (projectEntry && canonicalProject !== projectEntry.projectId)
+        throw new ClientError('This result is unavailable. Refresh your workspace and retry.', 403)
       if (generation !== this.generation) throw new ClientError('The workspace changed. Please retry.', 409)
       const result = await this.request('/api/ai/v1/chatkit/sessions', {
         ...requestScope,

@@ -1,6 +1,21 @@
 const { translate } = require('./i18n/index.mjs')
 const { ClientError } = require('./service.cjs')
 const methods = new Set([
+  'projectDirectory',
+  'projectDirectoryPreferences',
+  'saveProjectDirectoryPreferences',
+  'createProject',
+  'projectExpert',
+  'projectChatSession',
+  'projectViewManifest',
+  'openProjectView',
+  'closeProjectView',
+  'projectViewRequest',
+  'projectViewCommand',
+  'projectPage',
+  'setProjectDefaultAssistant',
+  'projectConversations',
+  'projectConversation',
   'notificationSnapshot',
   'notificationRefresh',
   'notificationDismiss',
