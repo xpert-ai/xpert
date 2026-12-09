@@ -112,7 +112,7 @@ export function RangeControl({ days, onChange }: { days: 7 | 30; onChange: (days
           type="button"
           variant="ghost"
           aria-pressed={days === value}
-          className={`h-8 px-4 text-sm ${days === value ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
+          className={`h-[var(--desktop-control-size)] px-3 text-sm ${days === value ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}
           onClick={() => onChange(value)}
         >
           {t('{{days}} days', { days: value })}
@@ -127,4 +127,14 @@ export function usageRange(days: 7 | 30, now = new Date()) {
   start.setUTCDate(start.getUTCDate() - days + 1)
   start.setUTCHours(0, 0, 0, 0)
   return { start: start.toISOString(), end: now.toISOString() }
+}
+
+export function dailyUsageBuckets(buckets: import('./types').UsageBucket[], start: string, days: number) {
+  const existing = new Map(buckets.map((row) => [row.date.slice(0, 10), row]))
+  const cursor = new Date(start)
+  return Array.from({ length: days }, () => {
+    const date = cursor.toISOString().slice(0, 10)
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+    return existing.get(date) ?? { date, pointsUsed: 0, tokenUsed: 0 }
+  })
 }

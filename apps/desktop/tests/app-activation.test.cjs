@@ -224,6 +224,13 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
   const { App } = renderer(
     'App.tsx',
     {
+      './projects/useProjectNavigation': renderer('projects/useProjectNavigation.ts', { '../host': host }, globals),
+      './projects/ProjectWorkspace': require('./helpers/project-renderer.cjs').projectRenderer('ProjectWorkspace', {
+        host,
+        i18n,
+        globals,
+        ChatPanel: () => React.createElement('iframe', { title: 'Project Chat' })
+      }),
       './window-history': require('../src/window-history.ts'),
       './catalog/catalog-cache': renderer('catalog/catalog-cache.ts', {}, globals),
       './notifications/NotificationProvider': { NotificationProvider: ({ children }) => children },

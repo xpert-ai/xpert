@@ -8,6 +8,47 @@ const start = (id = 'ai', content = '') => ({
 })
 
 describe('display snapshot projection', () => {
+    it('timestamps received replies and events, never heartbeats, empty replies or later flushes', () => {
+        const clock = jest.spyOn(Date, 'now')
+        const at = (minute: number) => Date.parse('2026-12-07T00:00:00Z') + minute * 60000
+        try {
+            clock.mockReturnValue(at(0))
+            const capture = new DisplaySnapshotCapture()
+            expect(capture.capture(start())?.lastEventAt).toBe(new Date(at(0)).toISOString())
+            clock.mockReturnValue(at(20))
+            expect(capture.capture({ type: 'heartbeat' })).toBeNull()
+            expect(capture.capture({ type: 'message', data: '' })).toBeNull()
+            expect(capture.capture({ type: 'complete' })?.lastEventAt).toBe(new Date(at(0)).toISOString())
+            expect(capture.capture({ type: 'message', data: 'new reply' })?.lastEventAt).toBe(
+                new Date(at(20)).toISOString()
+            )
+            clock.mockReturnValue(at(21))
+            expect(
+                capture.capture({
+                    type: 'event',
+                    event: 'on_tool_message',
+                    data: { id: 'tool', type: 'tool', message: 'result' }
+                })?.lastEventAt
+            ).toBe(new Date(at(21)).toISOString())
+            clock.mockReturnValue(at(22))
+            expect(
+                capture.capture({ type: 'event', event: 'on_agent_end', data: { id: 'child', status: 'success' } })
+                    ?.lastEventAt
+            ).toBe(new Date(at(22)).toISOString())
+            clock.mockReturnValue(at(40))
+            expect(capture.capture({ type: 'complete' })?.lastEventAt).toBe(new Date(at(22)).toISOString())
+            expect(
+                capture.capture({
+                    type: 'event',
+                    event: 'on_message_end',
+                    data: { id: 'unrelated', status: 'success' }
+                })
+            ).toBeNull()
+            expect(capture.capture({ type: 'complete' })?.lastEventAt).toBe(new Date(at(22)).toISOString())
+        } finally {
+            clock.mockRestore()
+        }
+    })
     it('preserves the input message identity for observers joining after the start event was trimmed', () => {
         const capture = new DisplaySnapshotCapture()
         const event = start()

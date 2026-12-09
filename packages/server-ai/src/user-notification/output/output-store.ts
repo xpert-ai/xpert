@@ -1,7 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common'
 import { DataSource, EntityManager, IsNull } from 'typeorm'
-import { createHash } from 'node:crypto'
-import { agentOutputReferenceSchema, type AgentOutputReference, type OutputQuietHours } from '@xpert-ai/contracts'
+import { agentOutputReferenceSchema, type AgentOutputReference } from '@xpert-ai/contracts'
 import type { AgentEventContext, AgentOutputSource } from '@xpert-ai/plugin-sdk'
 import { AgentEventBinding } from '../../agent-event/agent-event.entity'
 import { enqueueNotification } from '../notification.outbox'
@@ -12,41 +11,12 @@ import {
     AgentOutputPreference
 } from '../notification.entities'
 import { notificationError } from '../notification.errors'
-
-export type Recipient = Pick<AgentEventBinding, 'tenantId' | 'organizationId' | 'userId'>
-
-export function digest(parts: unknown[]) {
-    return createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-}
+import { digest, quietUntil, type Recipient } from '../notification-delivery.utils'
 
 export function lockRecipient(tx: EntityManager, scope: Recipient) {
     return tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
         digest([scope.tenantId, scope.organizationId, scope.userId])
     ])
-}
-
-export function quietUntil(now: Date, quiet?: OutputQuietHours | null): Date | null {
-    if (!quiet) return null
-    const format = new Intl.DateTimeFormat('en-GB', {
-        timeZone: quiet.zone,
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23'
-    })
-    const inside = (date: Date) => {
-        const time = format.format(date)
-        return quiet.start < quiet.end
-            ? time >= quiet.start && time < quiet.end
-            : time >= quiet.start || time < quiet.end
-    }
-    if (!inside(now)) return null
-    // Advance real instants so skipped and repeated local minutes both follow the user's clock.
-    let instant = new Date(now)
-    instant.setUTCSeconds(0, 0)
-    do {
-        instant = new Date(instant.getTime() + 60000)
-    } while (inside(instant))
-    return instant
 }
 
 export const outputBatchSize = 20
@@ -122,7 +92,8 @@ export class OutputStore {
                 bindingRevision: binding.revision,
                 reference: ref
             })
-            for (const channel of ['in_app', 'lark'] as const) {
+            const configured = await tx.findBy(AgentOutputPreference, { ...scope, kind: ref.kind })
+            for (const channel of new Set(['in_app', ...configured.map((p) => p.channel)])) {
                 const p = await tx.findOneBy(AgentOutputPreference, { ...scope, kind: ref.kind, channel })
                 if (
                     !(p?.enabled ?? channel === 'in_app') ||

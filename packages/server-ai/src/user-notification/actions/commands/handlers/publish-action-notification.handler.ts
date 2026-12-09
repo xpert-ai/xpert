@@ -1,3 +1,4 @@
+import { ActionDeliveryService } from '../../../channels/action-delivery.service'
 // The domain's durable record is the recovery source. Projection and invalidation commit together.
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { DataSource } from 'typeorm'
@@ -9,12 +10,15 @@ import { PublishActionNotificationCommand } from '../publish-action-notification
 
 @CommandHandler(PublishActionNotificationCommand)
 export class PublishActionNotificationHandler implements ICommandHandler<PublishActionNotificationCommand> {
-    constructor(private readonly database: DataSource) {}
+    constructor(
+        private readonly database: DataSource,
+        private readonly deliveries: ActionDeliveryService
+    ) {}
 
     async execute({ input }: PublishActionNotificationCommand) {
         const source = actionNotificationSourceSchema.parse(input.source)
         const eventKey = `action:${createHash('sha256').update(JSON.stringify(source)).digest('hex')}`
-        await this.database.transaction(async (manager) => {
+        const notices = await this.database.transaction(async (manager) => {
             await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
                 `notification:${input.tenantId}:${eventKey}`
             ])
@@ -51,6 +55,8 @@ export class PublishActionNotificationHandler implements ICommandHandler<Publish
                     type: 'changed'
                 })
             }
+            return rows
         })
+        for (const notice of notices) await this.deliveries.collect(notice)
     }
 }

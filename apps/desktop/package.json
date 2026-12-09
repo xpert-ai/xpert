@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/desktop",
-  "version": "0.5.7",
+  "version": "0.5.9",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -110,7 +110,8 @@
     "@xpert-ai/desktop-protocol": "workspace:*",
     "electron-updater": "6.8.9",
     "semver": "7.7.3",
-    "socket.io-client": "^4.7.5"
+    "socket.io-client": "^4.7.5",
+    "zod": "3.25.67"
   },
   "packageManager": "pnpm@10.24.0"
 }

@@ -1,3 +1,4 @@
+import { ProjectPipelineCatalogService } from '../pipeline/configuration/pipeline-catalog.service'
 // Invariants: call before applying the Assistant principal. The conversation row
 // lock serializes first sends; Project creation, Assistant linking and scope
 // binding commit together. Workspace initialization is idempotent after commit.
@@ -35,7 +36,8 @@ export class ConversationProjectService {
         private readonly bindings: XpertProjectXpertBindingService,
         private readonly xperts: PublishedXpertAccessService,
         private readonly content: XpertProjectContentService,
-        private readonly commandBus: CommandBus
+        private readonly commandBus: CommandBus,
+        private readonly pipelines: ProjectPipelineCatalogService
     ) {}
 
     /** Keep an explicit personal scope only if no concurrent request bound a Project. */
@@ -140,7 +142,7 @@ export class ConversationProjectService {
                         current.options.projectCreation.confirmationId !== confirmation.id)
                 )
                     this.confirmationDenied()
-                return { conversation: current, project: null }
+                return { conversation: current, project: null, initialAssistants: [] }
             }
             if (confirmation && current.options?.projectCreation?.status !== 'awaiting_confirmation')
                 this.confirmationDenied()
@@ -223,16 +225,20 @@ export class ConversationProjectService {
                     projectSelection: { mode: 'existing', projectId: project.id },
                     projectCreation: { status: 'confirmed', confirmationId: confirmation.id }
                 }
-                return { project, conversation: await conversations.save(current) }
+                return { project, initialAssistants: [currentXpert], conversation: await conversations.save(current) }
             }
             return {
                 project,
+                initialAssistants: [currentXpert],
                 conversation: await bindEmptyConversationProject(conversations, current.id, project.id)
             }
         })
         // A filesystem failure leaves one persisted binding. Retrying runs the
         // regular Project instruction initialization instead of creating again.
-        if (result.project && !confirmation) await this.content.initialize(result.project)
+        if (result.project) {
+            await this.pipelines.configureApplicationDefaults(result.project, result.initialAssistants)
+            if (!confirmation) await this.content.initialize(result.project)
+        }
         return result.conversation
     }
 }

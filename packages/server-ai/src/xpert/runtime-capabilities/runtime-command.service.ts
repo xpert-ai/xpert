@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { compactObject, nonEmptyArray } from '@xpert-ai/server-common'
+import { parseRuntimeSkillCapabilityId } from '@xpert-ai/contracts'
 import type {
     SkillPromptWorkflow,
     SkillSlashCommand,
@@ -448,6 +449,12 @@ function filterRuntimeCapabilitiesByAllowList(
     }
 
     const skillIds = new Set(allowList?.skillIds ?? [])
+    const workspaceSkillIds = new Map(
+        [...skillIds].flatMap((id) => {
+            const source = parseRuntimeSkillCapabilityId(id)
+            return source?.type === 'xpert' ? [[source.skillId, id] as const] : []
+        })
+    )
     const pluginNodeKeys = new Set(allowList?.pluginNodeKeys ?? [])
     const subAgentNodeKeys = new Set(allowList?.subAgentNodeKeys ?? [])
     const workspaceId = allowList?.workspaceId ?? value.skills.workspaceId
@@ -461,7 +468,13 @@ function filterRuntimeCapabilitiesByAllowList(
             ids: Array.from(
                 new Set(
                     selection.skills.ids
-                        .map((id) => (id.startsWith('plugin:') ? allowList?.pluginSkillIds?.get(id) : id))
+                        .map((id) =>
+                            id.startsWith('plugin:')
+                                ? allowList?.pluginSkillIds?.get(id)
+                                : skillIds.has(id)
+                                  ? id
+                                  : (workspaceSkillIds.get(id) ?? id)
+                        )
                         .filter((id): id is string => !!id && (!restrictSkills || skillIds.has(id)))
                 )
             )

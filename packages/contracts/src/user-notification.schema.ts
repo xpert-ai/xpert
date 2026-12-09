@@ -1,3 +1,5 @@
+import { notificationChannelSchema } from './notification-delivery.model'
+import { privateDecisionReplySchema } from './always-on/human-decision.model'
 import type { AgentOutputItem } from './always-on/agent-output.model'
 import { outputFieldSchema, outputWorkbenchTargetSchema } from './always-on/output-workbench.schema'
 import { z } from 'zod/v3'
@@ -135,6 +137,7 @@ const actionNotificationSchema = taskNotificationSchema.extend({
   kind: z.literal('action.required'),
   source: actionNotificationSourceSchema,
   presentation: actionNotificationPresentationSchema,
+  resolvedAt: z.string().datetime({ offset: true }).nullable().optional(),
   action: z.null()
 })
 export type ActionNotificationSource = Required<z.output<typeof actionNotificationSourceSchema>>
@@ -149,6 +152,8 @@ export type ActionNotification = Omit<TaskNotification, 'kind' | 'source' | 'act
   kind: 'action.required'
   source: ActionNotificationSource
   presentation: ActionNotificationPresentation
+  /** Time when the action reached its current handled or closed state, if known. */
+  resolvedAt?: string | null
   action: null
 }
 export const pipelineNotificationSourceSchema = z
@@ -232,7 +237,17 @@ export const notificationChangeSchema = z
   })
   .strict()
 export const notificationOutboxPayloadSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('action.decision.submit'),
+      channel: notificationChannelSchema,
+      integrationId: z.string().uuid(),
+      organizationId: z.string().uuid(),
+      reply: privateDecisionReplySchema
+    })
+    .strict(),
   z.object({ type: z.literal('changed') }).strict(),
+  z.object({ type: z.literal('action.notification.dispatch'), deliveryId: z.string().uuid() }).strict(),
   z.object({ type: z.literal('agent.output.dispatch'), deliveryId: z.string().uuid() }).strict(),
   z
     .object({

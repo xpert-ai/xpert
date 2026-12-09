@@ -1,4 +1,7 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm'
+import { NotificationTenantEntity } from './notification-tenant.entity'
+import { ActionNotificationDelivery } from './channels/notification-delivery.entity'
+export { NotificationTenantEntity } from './notification-tenant.entity'
+import { Column, Entity, Index } from 'typeorm'
 import type {
     AgentOutputReference,
     NotificationDeliveryState,
@@ -7,12 +10,6 @@ import type {
     NotificationOutboxPayload,
     UserNotification
 } from '@xpert-ai/contracts'
-
-export abstract class NotificationTenantEntity {
-    @PrimaryGeneratedColumn('uuid') id: string
-    @Column({ type: 'uuid' }) tenantId: string
-    @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date
-}
 
 @Entity('announcement')
 @Index(['tenantId', 'status', 'startsAt'])
@@ -99,11 +96,14 @@ export class AgentOutputPreference extends NotificationTenantEntity {
     @Column('uuid') organizationId: string
     @Column('uuid') userId: string
     @Column('varchar') kind: string
-    @Column('varchar') channel: 'in_app' | 'lark'
+    @Column('varchar') channel: string
     @Column('boolean') enabled: boolean
     @Column('int') revision: number
     @Column('timestamptz') enabledSince: Date
     @Column({ type: 'jsonb', nullable: true }) quiet: OutputQuietHours | null
+    @Column({ type: 'jsonb', nullable: true }) delivery:
+        | import('@xpert-ai/contracts').NotificationChannelSettings
+        | null
     @Column({ type: 'uuid', nullable: true }) integrationId: string | null
     @Column({ type: 'varchar', nullable: true }) targetDigest: string | null
 }
@@ -150,6 +150,7 @@ export class AgentOutputMember extends NotificationTenantEntity {
 }
 
 export const USER_NOTIFICATION_ENTITIES = [
+    ActionNotificationDelivery,
     AgentOutputMessage,
     AgentOutputPreference,
     AgentOutputDelivery,

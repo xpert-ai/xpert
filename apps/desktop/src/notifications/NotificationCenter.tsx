@@ -1,5 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Bell, Box, Calendar, CalendarClock, ChevronLeft, Megaphone, Settings, X } from 'lucide-react'
+import {
+  Archive,
+  Bell,
+  Box,
+  Calendar,
+  CalendarClock,
+  ChevronLeft,
+  CircleCheck,
+  Clock,
+  LoaderCircle,
+  Megaphone,
+  Settings,
+  X
+} from 'lucide-react'
 import {
   Button,
   Dialog,
@@ -10,11 +23,16 @@ import {
   TabsHeader,
   TabsList,
   TabsTrigger,
-  TabsContent
+  TabsContent,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
 } from '@xpert-ai/shadcn-ui'
 import {
   parseAnnouncement,
   parseUserNotification,
+  type ActionNotificationPresentation,
   type AgentOutputItem,
   type Announcement,
   type UserNotification
@@ -24,6 +42,7 @@ import { t, useLocale } from '../i18n'
 import { localizedText } from '../../electron/i18n/index.mjs'
 import { OutputPreferences } from './OutputPreferences'
 import type { OutputDetails } from './NotificationProvider'
+import { formatDisplayTime } from '../../../../libs/utils/date-time'
 
 const filters = {
   all: 'All',
@@ -75,6 +94,63 @@ function usePages<T>(
 }
 
 type Row = { notice: UserNotification; item?: AgentOutputItem }
+const actionStatuses = {
+  pending: { label: 'Awaiting decision', icon: Clock, className: 'text-warning' },
+  handled: { label: 'Handled', icon: CircleCheck, className: 'text-success' },
+  closed: { label: 'Closed', icon: Archive, className: 'text-muted-foreground' }
+} as const
+
+function NotificationStatus({ state }: { state: ActionNotificationPresentation['state'] }) {
+  const status = actionStatuses[state]
+  const Icon = status.icon
+  return (
+    <p className={`flex items-center gap-1.5 text-sm font-medium ${status.className}`}>
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      {t(status.label)}
+    </p>
+  )
+}
+
+function NotificationTitle({
+  title,
+  className = 'font-medium',
+  focusable = false
+}: {
+  title: string
+  className?: string
+  focusable?: boolean
+}) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span tabIndex={focusable ? 0 : undefined} className={`block min-w-0 truncate ${className}`}>
+            {title}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{title}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
+function NotificationTime({ timestamp, className }: { timestamp: string; className: string }) {
+  const locale = useLocale()
+  const time = formatDisplayTime(timestamp, locale)
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <time dateTime={timestamp} tabIndex={0} className={className}>
+            {time.relative}
+          </time>
+        </TooltipTrigger>
+        <TooltipContent>{time.exact}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
 function NotificationRow({
   row: { notice, item },
   onOpen
@@ -86,23 +162,26 @@ function NotificationRow({
   if (notice.kind === 'action.required')
     return (
       <article className="space-y-2 rounded-lg border p-3">
-        <p className="font-medium">{notice.presentation.title}</p>
-        <p className="text-sm text-muted-foreground">
-          {t(
-            notice.presentation.state === 'pending'
-              ? 'Awaiting decision'
-              : notice.presentation.state === 'handled'
-                ? 'Handled'
-                : 'Closed'
+        <NotificationTitle title={notice.presentation.title} focusable />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <NotificationStatus state={notice.presentation.state} />
+          {notice.presentation.state !== 'pending' && notice.resolvedAt && (
+            <NotificationTime timestamp={notice.resolvedAt} className="text-xs text-muted-foreground" />
           )}
-        </p>
-        <Button
-          size="sm"
-          variant={notice.presentation.state === 'pending' ? 'default' : 'outline'}
-          onClick={() => onOpen(notice)}
-        >
-          {t(notice.presentation.state === 'pending' ? 'View and act' : 'View details')}
-        </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            size="sm"
+            variant={notice.presentation.state === 'pending' ? 'default' : 'outline'}
+            onClick={() => onOpen(notice)}
+          >
+            {t(notice.presentation.state === 'pending' ? 'View and act' : 'View details')}
+          </Button>
+          <NotificationTime
+            timestamp={notice.createdAt}
+            className="ms-auto whitespace-nowrap text-xs text-muted-foreground"
+          />
+        </div>
       </article>
     )
   const target = item?.workbench
@@ -116,12 +195,6 @@ function NotificationRow({
           ? notice.titles.join(' · ')
           : t('Your scheduled task has completed')))
   const Icon = target ? CalendarClock : isOutput ? Box : Calendar
-  const date = new Date(notice.createdAt)
-  const today = new Date()
-  const dateLabel =
-    date.toDateString() === today.toDateString()
-      ? date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-      : date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
   const open = () => onOpen(notice, item?.id)
   const summary = (
     <>
@@ -132,19 +205,17 @@ function NotificationRow({
         <Icon className="size-5" />
       </span>
       <span className="min-w-0 flex-1 text-start">
-        <strong className="break-words">{title}</strong>
-        {target?.state === 'pending' && (
-          <span className="ms-2 rounded bg-muted px-1.5 py-0.5 text-xs font-medium">{t('Awaiting decision')}</span>
-        )}
+        <span className="flex items-center gap-2">
+          <NotificationTitle title={title} className="flex-1 font-semibold" />
+          {target?.state === 'pending' && (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
+              {t('Awaiting decision')}
+            </span>
+          )}
+        </span>
         {target && <span className="mt-0.5 block break-words text-sm text-muted-foreground">{item.title}</span>}
       </span>
-      <time
-        dateTime={notice.createdAt}
-        title={date.toLocaleString(locale)}
-        className="shrink-0 self-start text-xs text-muted-foreground"
-      >
-        {dateLabel}
-      </time>
+      <NotificationTime timestamp={notice.createdAt} className="shrink-0 self-start text-xs text-muted-foreground" />
     </>
   )
   if (target?.state === 'handled')
@@ -278,7 +349,17 @@ export function NotificationCenter({
               <ChevronLeft />
             </Button>
           ) : (
-            <Bell className="size-5" />
+            <span className="relative size-5 shrink-0" role="status">
+              <Bell
+                aria-hidden="true"
+                className={`absolute inset-0 size-5 transition-opacity duration-200 ease-in-out motion-reduce:transition-none ${busy ? 'opacity-0 delay-150' : 'opacity-100'}`}
+              />
+              <LoaderCircle
+                aria-hidden="true"
+                className={`absolute inset-0 size-5 animate-spin transition-opacity duration-200 ease-in-out motion-reduce:animate-none motion-reduce:transition-none ${busy ? 'opacity-100 delay-150' : 'opacity-0'}`}
+              />
+              <span className="sr-only">{busy ? t('Loading…') : ''}</span>
+            </span>
           )}
           <DialogTitle>{t(preferences ? 'Delivery preferences' : 'Notifications')}</DialogTitle>
           <div className="ms-auto flex items-center gap-1">
@@ -315,7 +396,7 @@ export function NotificationCenter({
                 ))}
               </TabsList>
             </TabsHeader>
-            <TabsContent key={filter} value={filter} className="min-h-0 overflow-y-auto">
+            <TabsContent key={filter} value={filter} className="min-h-0 overflow-y-auto" aria-busy={busy}>
               {pending.length > 0 && (
                 <section className="border-b py-2">
                   <h3 className="font-semibold">{t('Needs your attention')}</h3>
@@ -380,8 +461,10 @@ export function NotificationCenter({
                       }}
                     >
                       <Megaphone />
-                      {a.title}
-                      {a.expiresAt && Date.parse(a.expiresAt) <= Date.now() ? ' · ' + t('Expired') : ''}
+                      <NotificationTitle title={a.title} className="flex-1" />
+                      {a.expiresAt && Date.parse(a.expiresAt) <= Date.now() && (
+                        <span className="shrink-0">{t('Expired')}</span>
+                      )}
                     </Button>
                   ))}
                 </section>
@@ -405,7 +488,6 @@ export function NotificationCenter({
                   </Button>
                 </p>
               )}
-              {busy && <p role="status">{t('Loading…')}</p>}
               {!busy && !failed && !rows.length && (!showAnnouncements || !announcements.items.length) && (
                 <p className="py-8 text-center text-muted-foreground">{t('No notifications yet')}</p>
               )}

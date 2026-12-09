@@ -18,7 +18,7 @@ export function removeEmptySigningCredentials(env = process.env) {
   return env
 }
 export function packaging(plan, target, env = process.env, appDirectory = resolve('apps/desktop')) {
-  assert.ok(plan.build && /^[a-f0-9]{40}$/.test(plan.sha), 'Changesets build plan required')
+  assert.ok(plan.build && /^[a-f0-9]{40}$/.test(plan.sha), 'Desktop build plan required')
   assert.match(plan.version, /^\d+\.\d+\.\d+(?:-candidate\.(?:main|develop)\.[a-f0-9]{12})?$/)
   assert.ok(
     platforms.some(

@@ -23,6 +23,7 @@ import {
     projectTaskDecisionSchema
 } from '@xpert-ai/contracts'
 import { request } from './bridge'
+import { runtimeDetailTexts } from './runtime-detail-i18n'
 import { outputResultSchema, RuntimeOutputs } from './runtime-outputs'
 
 const receipt = z.object({ state: z.string(), lastError: z.string().nullish() })
@@ -60,155 +61,6 @@ const detailSchema = z.object({
     )
 })
 type Detail = z.output<typeof detailSchema>
-const zh = {
-    duration: '执行上限',
-    deadline: '截止时间',
-    requestCheck: '重试回传并请求检查',
-    open: '查看执行过程',
-    conversation: '打开负责人对话',
-    evidence: '结果与验收',
-    requirements: '完成要求',
-    implementation: '实现',
-    review: '独立验收 · 仅证据',
-    executionReview: '独立验收 · 实际执行',
-    findings: '验收反馈',
-    reviewChecks: '实际检查',
-    reviewer: '独立验收方式',
-    evidenceMode: '仅核对证据',
-    executionMode: '实际执行',
-    reworkFindings: '本次返工反馈',
-    blocking: '阻断',
-    nonBlocking: '非阻断',
-    command: '检查命令',
-    evidencePaths: '证据路径',
-    reproduction: '复现步骤',
-    relatedRequirement: '对应要求',
-    defect: '代码缺陷',
-    environment: '环境问题',
-    requirement: '需求歧义',
-    coverage: '覆盖不足',
-    suggestion: '建议',
-    passed: '通过',
-    expected: '预期',
-    actual: '实际',
-    waiting: '结果已产生，等待负责人处理',
-    processed: '负责人已消费结果，业务完成仍需明确确认',
-    host: '平台观测',
-    executor: '执行器报告',
-    observed: '最后观察',
-    cancel: '取消本次运行',
-    rationale: '完成或返工依据',
-    checks: '已执行的检查（每行一项）',
-    accept: '确认完成',
-    rework: '要求返工',
-    unknown: '尚无独立验收意见。可直接回复意见；若已指定报告文件且支持读取，可恢复该文件交付。',
-    restricted: '此运行的结果访问受限',
-    saved: '决定已记录',
-    error: '操作失败',
-    pass: '通过',
-    changes_required: '需修改',
-    indeterminate: '无法判断',
-    sourceNote: '活动时间不代表工作推进；运行成功不等于任务通过验收。',
-    pending: '等待中',
-    running: '运行中',
-    queued: '排队中',
-    succeeded: '运行成功',
-    failed: '运行失败',
-    cancelled: '已取消',
-    cancelling: '正在取消',
-    statusUnknown: '状态待核实',
-    waitingInput: '等待输入',
-    delivery: '回传',
-    consumption: '结果处理',
-    limitations: '检查限制',
-    history: '业务决定记录',
-    accepted: '完成决定已记录',
-    working: '执行中',
-    completed: '执行结束',
-    received: '已接收',
-    processing: '处理中',
-    receiptProcessed: '已处理',
-    blocked: '受阻',
-    sending: '投递中',
-    user: '用户',
-    xpert: '负责助手',
-    project_agent: '项目主 Agent'
-}
-const en: typeof zh = {
-    duration: 'Execution limit',
-    deadline: 'Deadline',
-    executionReview: 'Independent acceptance · execution',
-    findings: 'Review findings',
-    reviewChecks: 'Executed checks',
-    reviewer: 'Independent review mode',
-    evidenceMode: 'Evidence only',
-    executionMode: 'Execution',
-    reworkFindings: 'Rework findings',
-    blocking: 'Blocking',
-    nonBlocking: 'Non-blocking',
-    command: 'Check command',
-    evidencePaths: 'Evidence paths',
-    reproduction: 'Reproduction',
-    relatedRequirement: 'Requirement',
-    defect: 'Defect',
-    environment: 'Environment',
-    requirement: 'Requirement ambiguity',
-    coverage: 'Missing coverage',
-    suggestion: 'Suggestion',
-    passed: 'Passed',
-    expected: 'Expected',
-    actual: 'Actual',
-    requestCheck: 'Retry delivery for review',
-    open: 'View execution',
-    conversation: 'Open responsible conversation',
-    evidence: 'Results & acceptance',
-    requirements: 'Requirements',
-    implementation: 'Implementation',
-    review: 'Independent review · evidence only',
-    waiting: 'Result ready; waiting for the responsible Agent',
-    processed: 'Result consumed; business acceptance still requires a decision',
-    host: 'Host observation',
-    executor: 'Executor report',
-    observed: 'Last observed',
-    cancel: 'Cancel this attempt',
-    rationale: 'Acceptance or rework rationale',
-    checks: 'Checks performed (one per line)',
-    accept: 'Accept task',
-    rework: 'Request rework',
-    unknown:
-        'Independent assessment is missing. A final reply is sufficient; recover a selected report file only if the runtime supports reading it.',
-    restricted: 'Runtime result access is restricted',
-    saved: 'Decision recorded',
-    error: 'Action failed',
-    pass: 'Pass',
-    changes_required: 'Changes required',
-    indeterminate: 'Indeterminate',
-    sourceNote: 'Activity does not prove progress; runtime success does not accept a task.',
-    pending: 'Pending',
-    running: 'Running',
-    queued: 'Queued',
-    succeeded: 'Succeeded',
-    failed: 'Failed',
-    cancelled: 'Cancelled',
-    cancelling: 'Cancelling',
-    statusUnknown: 'Needs reconciliation',
-    waitingInput: 'Waiting for input',
-    delivery: 'Delivery',
-    consumption: 'Consumption',
-    limitations: 'Limitations',
-    history: 'Business decisions',
-    accepted: 'Business acceptance recorded',
-    working: 'Working',
-    completed: 'Finished',
-    received: 'Received',
-    processing: 'Processing',
-    receiptProcessed: 'Processed',
-    blocked: 'Blocked',
-    sending: 'Sending',
-    user: 'User',
-    xpert: 'Responsible Assistant',
-    project_agent: 'Project Agent'
-}
 
 export function RuntimeDetail({
     taskId,
@@ -228,7 +80,7 @@ export function RuntimeDetail({
     openConversation: (id: string) => void
 }) {
     const visible = useViewVisible()
-    const t = locale.startsWith('zh') ? zh : en
+    const t = runtimeDetailTexts(locale)
     const receiptLabels: { [state: string]: string } = {
         pending: t.pending,
         sending: t.sending,
@@ -295,7 +147,7 @@ export function RuntimeDetail({
         setError('')
         try {
             z.object({ success: z.literal(true) }).parse(await request('executeAction', { actionKey, input }))
-            setSaved(actionKey === 'decide-task')
+            setSaved(actionKey === 'decide-task-reference')
             const result = z.object({ item: detailSchema }).parse(await readDetail())
             setDetail(result.item)
         } catch (error) {
@@ -506,22 +358,13 @@ export function RuntimeDetail({
                             onChange={(event) => setChecks(event.target.value)}
                         />
                         <div className="flex gap-2">
-                            <Button
-                                size="sm"
-                                disabled={
-                                    busy ||
-                                    !rationale.trim() ||
-                                    !checks.trim() ||
-                                    implementation?.invocationStatus !== 'succeeded'
-                                }
-                                onClick={() => decide('accept')}
-                            >
+                            <Button size="sm" disabled={busy || !rationale.trim()} onClick={() => decide('accept')}>
                                 {t.accept}
                             </Button>
                             <Button
                                 size="sm"
                                 variant="outline"
-                                disabled={busy || !rationale.trim() || !checks.trim()}
+                                disabled={busy || !rationale.trim()}
                                 onClick={() => decide('rework')}
                             >
                                 {t.rework}

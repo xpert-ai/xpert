@@ -6,10 +6,9 @@ import {
     privateDecisionFeedbackStatusSchema,
     privateDecisionReplySchema,
     type HumanDecisionResult,
-    type PrivateDecisionFeedbackStatus,
     type PrivateDecisionReply
 } from '@xpert-ai/contracts'
-import type { AgentEventDelivery } from '@xpert-ai/plugin-sdk'
+import type { NotificationDestination, AgentEventDelivery } from '@xpert-ai/plugin-sdk'
 import { AgentEventBinding } from '../../agent-event/agent-event.entity'
 import { AgentEventSources, sourceContext } from '../../agent-event/agent-event-sources'
 import { EventBindingAccessService } from '../../agent-event/event-binding-access.service'
@@ -21,7 +20,7 @@ import {
     AgentOutputPreference
 } from '../notification.entities'
 import { OutputPreferences } from './output-preferences'
-import { digest } from './output-store'
+import { digest } from '../notification-delivery.utils'
 
 @Injectable()
 export class PrivateDecisionRouter {
@@ -41,17 +40,20 @@ export class PrivateDecisionRouter {
     ): Promise<HumanDecisionResult | { status: 'unrelated' }> {
         const denied = { status: 'forbidden' } as const
         const parsed = privateDecisionReplySchema.safeParse(reply)
-        if (
-            !parsed.success ||
-            inbound.plugin !== '@xpert-ai/plugin-lark' ||
-            inbound.adapter !== 'lark.inbound' ||
-            claim.event.subject.kind !== 'lark-chat' ||
-            claim.event.subject.key !== reply.chatId ||
-            claim.event.type !== (reply.input.type === 'button' ? 'lark.card.action' : 'lark.message.received')
-        )
-            return denied
+        if (!parsed.success) return denied
         const scope = { tenantId: inbound.tenantId, organizationId: inbound.organizationId }
-        const where = { ...scope, channel: 'lark' as const, decisionIntegrationId: inbound.sourceBindingRef }
+        const channel = this.preferences.inbound(
+            scope,
+            {
+                plugin: inbound.plugin,
+                adapter: inbound.adapter,
+                eventType: claim.event.type,
+                subject: { kind: claim.event.subject.kind, key: claim.event.subject.key }
+            },
+            reply
+        )
+        if (!channel) return denied
+        const where = { ...scope, channel, decisionIntegrationId: inbound.sourceBindingRef }
         const deliveries = await this.db.manager.find(AgentOutputDelivery, {
             where: { ...where, providerMessageId: reply.parentId },
             take: 2
@@ -85,45 +87,45 @@ export class PrivateDecisionRouter {
             answer.type === 'button' ? c.key === answer.choice : c.replyCommand === answer.text
         )
         if (choices.length !== 1) return denied
-        const bindingScope = { tenantId: d.tenantId, userId: d.userId, provider: 'lark' }
-        let updateCard:
-            | ((id: string, status: PrivateDecisionFeedbackStatus, label: string) => Promise<void>)
-            | undefined
+        let updateCard: NotificationDestination['updateDecision']
         let result: HumanDecisionResult
         try {
-            result = await this.db.transaction(async (tx) => {
-                // Keep identity and channel preference stable until the source commits its idempotent disposition.
-                const identity = await tx.findOne(ExternalIdentityBinding, {
-                    where: bindingScope,
-                    lock: { mode: 'pessimistic_read' }
+            // Resolve potentially remote identities before acquiring database locks.
+            result = await this.actors.withControlActor(d, async () => {
+                const before = await this.db.manager.findOneBy(AgentOutputPreference, {
+                    ...scope,
+                    userId: d.userId,
+                    kind: d.kind,
+                    channel
                 })
-                if (!identity || (reply.unionId && reply.unionId !== identity.subjectId)) return denied
-                return this.actors.withControlActor(d, async () => {
+                const target = await this.preferences.target(d, channel, before?.delivery)
+                if (
+                    !target ||
+                    target.connectionId !== inbound.sourceBindingRef ||
+                    !target.acceptsReply?.(reply) ||
+                    target.fingerprint !== route.fingerprint
+                )
+                    return denied
+                return this.db.transaction(async (tx) => {
+                    if (target.identity) {
+                        const identity = await tx.findOne(ExternalIdentityBinding, {
+                            where: { id: target.identity.id, tenantId: d.tenantId, userId: d.userId },
+                            lock: { mode: 'pessimistic_read' }
+                        })
+                        if (!identity || identity.updatedAt.getTime() !== target.identity.updatedAt.getTime())
+                            return denied
+                    }
                     const p = await tx.findOne(AgentOutputPreference, {
-                        where: { ...scope, userId: d.userId, kind: d.kind, channel: 'lark' },
+                        where: { ...scope, userId: d.userId, kind: d.kind, channel },
                         lock: { mode: 'pessimistic_read' }
                     })
-                    if (
-                        !p?.enabled ||
-                        p.integrationId !== inbound.sourceBindingRef ||
-                        p.revision !== d.preferenceRevision ||
-                        p.targetDigest !== route.fingerprint
-                    )
-                        return denied
-                    const target = await this.preferences.target(d, p.integrationId)
-                    if (
-                        !target ||
-                        target.appId !== d.decisionAppId ||
-                        target.recipient !== reply.openId ||
-                        target.subject !== identity.subjectId ||
-                        target.fingerprint !== route.fingerprint
-                    )
+                    if (!p?.enabled || p.revision !== d.preferenceRevision || p.targetDigest !== route.fingerprint)
                         return denied
                     const member = await tx.findOneBy(AgentOutputMember, {
                         id: route.memberId,
                         tenantId: d.tenantId,
                         deliveryId: d.id,
-                        channel: 'lark',
+                        channel,
                         included: true
                     })
                     if (!member) return denied
@@ -161,7 +163,7 @@ export class PrivateDecisionRouter {
                             choice: choices[0].key,
                             commandId: claim.receiptId
                         },
-                        'lark'
+                        channel
                     )
                 })
             })
@@ -173,7 +175,7 @@ export class PrivateDecisionRouter {
         const feedback = privateDecisionFeedbackStatusSchema.safeParse(result.status)
         if (updateCard && feedback.success) {
             // Let a failed patch retry the same receipt and original card after the source decision has committed.
-            await updateCard(reply.parentId, feedback.data, choices[0].label.zh_Hans)
+            await updateCard(reply.parentId, feedback.data, choices[0].label)
         }
         return result
     }

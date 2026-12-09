@@ -727,3 +727,9 @@ Object.assign(DesktopService.prototype, require('./groups.cjs').createGroupMetho
 
 Object.assign(DesktopService.prototype, createNotificationMethods(ClientError))
 Object.assign(DesktopService.prototype, require('./auth.cjs').createAuthMethods(ClientError))
+
+Object.assign(DesktopService.prototype, require('./project-directory.cjs').createProjectDirectoryMethods(ClientError))
+
+Object.assign(DesktopService.prototype, require('./project-page.cjs').createProjectPageMethods(ClientError, parseBots))
+
+Object.assign(DesktopService.prototype, require('./project-views.cjs').createProjectViewMethods(ClientError))

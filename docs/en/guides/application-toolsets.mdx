@@ -59,3 +59,9 @@ Copies are independent snapshots. Later changes to the source do not propagate t
 The installation records each target under `resourceRefs['toolset:<requirement-key>']` before creation. Retry reuses existing managed instances. Repair recreates a missing instance with its original ID so published Assistant graph references remain valid. Failed attempts remove only copies created by that attempt and preserve source configurations. Health checks include previously managed toolsets. Enabling an already healthy application does not upgrade its templates or replace its bindings.
 
 This mechanism currently handles `dependencies.toolsets` builtin providers. MCP server dependencies continue through their existing resource installation lifecycle.
+
+## Guided application entry
+
+A trusted App can be linked through `/explore/apps/<appName>?plugin=<encoded-package-name>&setup=1`. Cloud preserves this internal target through first-account creation and plugin setup. Organization selection, the existing model-provider form, initialization and repair remain host responsibilities. Reopening setup reads the existing scoped installation; it does not start business execution.
+
+Application-specific recipes, expected results, example progress and completion belong to the plugin and use its normal Assistant, Project and View capabilities. Do not add application names, sample data or business validation rules to platform onboarding. Installation readiness and a successful model or business run are separate facts.

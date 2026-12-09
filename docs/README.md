@@ -225,3 +225,16 @@ reintroduce the retired standalone Space Volume and migration design.
 
 The bilingual feature guides replace the former notification operations document
 and completed announcement implementation-plan index.
+
+- Delivery states, API access, troubleshooting and upgrades are covered in the notification guides above. Plugin authors use the bilingual [notification channel SDK guide](../packages/plugin-sdk/docs/notification-channels.md).
+
+## Project navigation and shared Files
+
+Maintain the implemented behavior in matching language routes:
+
+| Feature                                                          | English                                                                | 简体中文                                                               |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Project directories, pins, ordering, experts, and workspace tabs | [Project navigation and workspace](./en/guides/project-navigation.mdx) | [项目导航与工作区](./zh-Hans/guides/project-navigation.mdx)            |
+| Shared file operations, previews, volume bindings, and limits    | [Shared Files Workbench View](./en/guides/shared-files-workbench.mdx)  | [共享文件 Workbench View](./zh-Hans/guides/shared-files-workbench.mdx) |
+
+These guides replace the completed project-navigation, Workbench-reuse, and shared-files plans. Keep current capabilities and integration limits here; local acceptance logs and superseded proposals do not belong in the feature guides.

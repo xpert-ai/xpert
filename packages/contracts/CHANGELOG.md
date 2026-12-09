@@ -1,5 +1,33 @@
 # @xpert-ai/contracts
 
+## 3.41.0
+
+### Minor Changes
+
+- 9671c8f: Respect provider-declared separate approval and publication in Evolution review forms and change details. Approval records the decision without publishing; authorized users publish or retry afterward without approving again. Preserve existing combined version-write actions and staged-release packaging.
+
+  Expose the typed UI policy and localized guidance, with neutral fallback text when the provider supplies no guidance. Keep provider presentation failures from triggering automatic publication, and retain server-side authorization and release checks.
+
+- 16f203e: Add immutable skill-package foundations: extract allowlisted runtime files from exact Git commits, verify file and package digests, and store snapshots under the current tenant and organization. Extend the existing skill-source provider contract with optional version-control operations, reusing its scoped registry and plugin lifecycle for skill evolution. Compose the GitHub transport into the existing GitHub source provider and add a Gitea source with self-hosted HTTP(S) configuration, discovery, installation, immutable reads, idempotent candidate/PR creation and merge verification; sources without the extension retain their discovery and installation behavior. Check capabilities before candidate writes, preserve ancestry and executable modes, and verify reviewed heads and merge provenance. Normalize legacy GitHub candidate receipts into repository-scoped change request references. Governance registration, publication and Project adoption are integrated in subsequent changes.
+- a6558af: Expose typed pipeline participants and business outcomes through the existing subject resolver. Keep historical responsibility facts distinct from current account metadata and hide configuration choices from read-only viewers.
+
+  Add a shared command for HTTP and Workbench responsibility updates, scoped to the authorized Project and current round. Domain adapters retain responsibility for eligibility, revisions, idempotency and audit records; configuring a participant does not execute work or grant approval.
+
+- 21f17b1: Add scoped conversation trees and delegated execution history to Project views. Resolve exact execution navigation through current access checks, retain directory and pipeline presentation state, and keep delegated outcomes distinct from business acceptance.
+- d60bde8: Deliver typed nonterminal runtime diagnostics to the original caller with separate durable claims, preserve group continuation ownership, and authorize control of one existing Project task execution.
+- 4d266aa: Define shared skill source, immutable version binding, feedback, evaluation and delivery contracts, and expose separate engineering and Workbench-management runtime capability interfaces for the skill engineering plugin. Keep publication, Project adoption and verified outcomes distinct; validate candidate paths, feedback references and explicit delivery retries at the input boundary.
+- 07956d9: Submit skill candidates and feedback links atomically before dispatching Evolution evaluation. Execute immutable skill packages through the sandbox job contract under the independent evaluator's current identity, keeping expected answers private. Separate review and publication authority and publish only approved GitHub or Gitea packages whose merged bytes match the evaluated candidate, with idempotent receipts and explicit Project adoption.
+- 59f270e: Allow an assigned independent reviewer with current engineering Project access to freeze private skill evaluation criteria through the default authenticated API. Serialize freezes with candidate edits, preserve immutable suites and idempotent receipts, and return the resulting revision without exposing inputs or expected answers in skill metadata or Agent workareas.
+
+### Patch Changes
+
+- 91d7767: Load ClawXpert recommendations by configured plugin template ID and show cards while their workspace toolsets are checked.
+- 199a679: Add typed CLI authorization interactions and login lifecycle references. Codex profiles declare the structured account login protocol for their supported versions. Interaction data contains only bounded user prompts and excludes credentials and raw process output.
+- a980047: Add an EmbeddingMigration notice and save confirmation to knowledgebase model settings when the model name changes. Provider-only changes persist the selected connection and reuse the existing index, with a dimension compatibility check. Keep saved migration targets out of unrelated settings updates and preserve the existing rebuild status and retry flow.
+- 2d4cf18: Allow managed applications to select an existing model connection explicitly and configure an Agent vision fallback independently of knowledge-resource parsing. Apply these bindings during installation and explicit platform model adoption, preserve configured instance fallbacks during template refresh, and route explicit image requirements to a capable configured fallback before retrying the primary model.
+- 6f0d06b: Expose localized middleware tool titles in authoring previews and render them in Assistant settings and Studio. Preserve callable tool names and fall back to them when a display title is unavailable. Cover all skill engineering and feedback tool titles in both Chinese and English.
+- 4fb8f50: Allow tools to declare localized action titles derived from participant-visible input. Retain the title across events for the same execution and tool call, including events with image attachments. Preserve existing title fallbacks when no valid action title is available; optional display callbacks do not grant access to private tool data or interrupt execution.
+
 ## 3.40.0
 
 ### Minor Changes

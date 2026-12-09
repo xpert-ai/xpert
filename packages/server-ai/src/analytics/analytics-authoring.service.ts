@@ -24,6 +24,7 @@ import { resolveMcpServerName } from '../xpert-toolset/provider/mcp/server-name'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
 import { AnalyticsDefinitionService } from './analytics-definition.service'
 import { definitionError } from './analytics-definition.errors'
+import { AnalyticsDefinitionSharingService } from './analytics-definition-sharing.service'
 
 const selectionSchema = z
     .object({ providerId: z.string().min(1).max(160), connectionKey: z.string().min(1).max(400) })
@@ -47,7 +48,8 @@ export class AnalyticsAuthoringService implements AnalyticsDefinitionAuthoringAp
         private readonly workspaces: XpertWorkspaceAccessService,
         @InjectRepository(Xpert) private readonly assistants: Repository<Xpert>,
         @InjectRepository(XpertToolset) private readonly toolsets: Repository<XpertToolset>,
-        @InjectRepository(Integration) private readonly integrations: Repository<Integration>
+        @InjectRepository(Integration) private readonly integrations: Repository<Integration>,
+        readonly sharing: AnalyticsDefinitionSharingService
     ) {}
     private async authorize(scope: AnalyticsAuthoringScope) {
         const actor = await this.definitions.authorize(scope.actor)

@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { init, use, type EChartsCoreOption } from 'echarts/core'
-import { BarChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, AriaComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { useLocale, t } from '../i18n'
 import { formatNumber } from './shared'
 import type { UsageBucket } from './types'
 
-use([BarChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer])
+use([BarChart, LineChart, GridComponent, TooltipComponent, AriaComponent, CanvasRenderer])
 
-export function UsageChart({ buckets }: { buckets: UsageBucket[] }) {
+export function UsageChart({ buckets, compact = false }: { buckets: UsageBucket[]; compact?: boolean }) {
   const element = useRef<HTMLDivElement>(null)
   const locale = useLocale()
   useEffect(() => {
@@ -45,7 +45,8 @@ export function UsageChart({ buckets }: { buckets: UsageBucket[] }) {
         series: [
           {
             name: t('Points consumed'),
-            type: 'bar',
+            type: compact ? 'line' : 'bar',
+            symbolSize: 6,
             data: buckets.map((row) => row.pointsUsed),
             barMaxWidth: 56,
             itemStyle: { color: color('chart-1'), borderRadius: [4, 4, 0, 0] }
@@ -64,6 +65,13 @@ export function UsageChart({ buckets }: { buckets: UsageBucket[] }) {
       theme.disconnect()
       chart.dispose()
     }
-  }, [buckets, locale])
-  return <div ref={element} role="img" aria-label={t('Daily points consumed')} className="h-64 w-full sm:h-72" />
+  }, [buckets, locale, compact])
+  return (
+    <div
+      ref={element}
+      role="img"
+      aria-label={t('Daily points consumed')}
+      className={compact ? 'h-48 w-full sm:h-52' : 'h-64 w-full sm:h-72'}
+    />
+  )
 }

@@ -20,7 +20,8 @@ import {
     UserNotificationEntity
 } from '../notification.entities'
 import { OutputPreferences } from './output-preferences'
-import { digest, lockRecipient, quietUntil } from './output-store'
+import { lockRecipient } from './output-store'
+import { digest, quietUntil } from '../notification-delivery.utils'
 
 function denied(error: unknown) {
     return error instanceof HttpException && [401, 403, 404].includes(error.getStatus())
@@ -173,12 +174,7 @@ export class OutputDispatch {
             return
         }
         const attempt = randomUUID()
-        let send:
-            | ((
-                  text: string,
-                  attemptId: string
-              ) => Promise<{ status: 'accepted'; messageId: string } | { status: 'failed' | 'unknown' }>)
-            | undefined
+        let send: import('@xpert-ai/plugin-sdk').NotificationDestination['send'] | undefined
         let destination: Awaited<ReturnType<OutputPreferences['target']>>
         let card: import('@xpert-ai/contracts').PrivateDecisionCard | undefined
         const initialMembers = await this.db.manager.findBy(AgentOutputMember, { deliveryId: id, included: true })
@@ -186,14 +182,14 @@ export class OutputDispatch {
         const result = await this.actors
             .withControlActor(d, async () => {
                 const p = await this.db.manager.findOneBy(AgentOutputPreference, preferenceKey(d))
-                if (d.channel === 'lark' && p?.enabled && p.integrationId && p.revision === d.preferenceRevision) {
-                    const target = await this.preferences.target(d, p.integrationId)
+                if (d.channel !== 'in_app' && p?.enabled && p.delivery && p.revision === d.preferenceRevision) {
+                    const target = await this.preferences.target(d, d.channel, p.delivery)
                     if (target && target.fingerprint === p.targetDigest) {
                         send = target.send
                         destination = target
                     }
                 }
-                return this.items(d, 'dispatch', d.channel === 'lark', initialMembers)
+                return this.items(d, 'dispatch', d.channel !== 'in_app', initialMembers)
             })
             .catch((error) => {
                 if (denied(error)) return []
@@ -222,7 +218,7 @@ export class OutputDispatch {
             if (
                 !(p?.enabled ?? d.channel === 'in_app') ||
                 (p?.revision ?? 0) !== d.preferenceRevision ||
-                (d.channel === 'lark' && !send) ||
+                (d.channel !== 'in_app' && !send) ||
                 !result.length
             ) {
                 await tx.update(AgentOutputDelivery, id, {
@@ -265,8 +261,7 @@ export class OutputDispatch {
                 await tx.update(AgentOutputDelivery, id, {
                     attemptId: attempt,
                     attemptedAt: new Date(),
-                    decisionIntegrationId: p!.integrationId,
-                    decisionAppId: destination.appId,
+                    decisionIntegrationId: destination.connectionId,
                     decisionRoute: {
                         memberId: single.id,
                         fingerprint: destination.fingerprint,
@@ -280,7 +275,7 @@ export class OutputDispatch {
             const receipt = await (
                 card && destination?.sendDecision
                     ? destination.sendDecision(card, attempt)
-                    : send(result.map((i) => i.title).join('\n'), attempt)
+                    : send({ title: result.map((i) => i.title).join('\n') }, attempt)
             ).catch(() => ({ status: 'unknown' }) as const)
             // An affirmative receipt may arrive after the replacement worker has recorded an unknown outcome.
             await this.db.manager.update(

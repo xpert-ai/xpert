@@ -34,6 +34,8 @@ description: '公告、任务结果、业务提醒和流水线通知的共享投
 
 同一租户、组织、插件、类型、输出键和接收人对应一个逻辑输出。重投仍须匹配原绑定及其修订、输出修订和发布时间；变化后的业务结果使用独立输出键。采购的 `procurement.delivery_check` 和代码评审的 `code_review.result` 是领域来源，GitHub 写评审等业务动作继续走各自发布流程。
 
+外部渠道由原生插件 Provider 注册：平台负责持久化与调度，Provider 负责配置校验、接收人解析和发送；Agent Plugin 可以在 `appConfig` 声明所需渠道。注册与回调契约见 `packages/plugin-sdk/docs/notification-channels.md`。生命周期账号通知与外部审批渠道保持独立。
+
 SDK 入口为 `packages/plugin-sdk/src/lib/agent-event/index.ts`，共享输出契约为 `packages/contracts/src/always-on/agent-output.model.ts`。插件交接成功不表示外部渠道已经接受消息。
 
 ## 如何核对渠道与阅读状态
@@ -42,7 +44,7 @@ SDK 入口为 `packages/plugin-sdk/src/lib/agent-event/index.ts`，共享输出�
 | -------------------------- | ------------------------------------------------------------------------------------------- |
 | `agent_output_message`     | 已交接的逻辑输出；按业务输出键和接收人定位，插件确认的 `messageId` 指向它                   |
 | `agent_output_member`      | 输出加入了哪些渠道投递或摘要；同一消息在每个渠道只加入一次，每份摘要最多 20 项              |
-| `agent_output_preference`  | 租户、组织、用户、类型和渠道偏好；飞书目标固定到已验证的集成与身份绑定                      |
+| `agent_output_preference`  | 租户、组织、用户、类型和渠道偏好；外部目标固定到已验证的 Provider 配置与接收人身份          |
 | `agent_output_delivery`    | 渠道的执行状态；站内 `delivered` 表示写入用户通知，飞书 `accepted` 需有 `providerMessageId` |
 | `user_notification.readAt` | 用户阅读了站内通知；与聊天阅读游标、业务批准、外部渠道接受分别记录                          |
 
@@ -125,7 +127,7 @@ Desktop 在 Electron 主进程管理认证、连接和关闭重试，通过受�
 
 按正常数据库迁移流程应用并验证结构，再构建配套 API、Web 和 Desktop。基础迁移为 `ai.user-notifications` 的 `20261031010000`；助手发件箱增加 `20261116090000-agent-output.sql`，待办通知增加 `20261125010000-action-notifications.sql`，均有配套 checks。流水线迁移和 Assistant 回传检查见[流水线运行与验收](./project-pipelines/operations)。
 
-先准备兼容读端、数据库和所有支持 `agent.output.dispatch` 的 Worker，再启用业务输出来源。采购和 Code Review 的来源交接记录也须应用各插件的输出及交接重试迁移。既有历史输出不会因升级自动补发。飞书目标须由同一应用 OAuth 或已验证绑定主体确认，无法确认时不启用该渠道。
+先准备兼容读端、数据库和所有支持 `agent.output.dispatch` 的 Worker，再启用业务输出来源。采购和 Code Review 的来源交接记录也须应用各插件的输出及交接重试迁移。私聊决定、外部动作和渠道 Provider 还依赖后续通知迁移；完整顺序与重新确认目标的规则见[部署与升级](./notifications#部署与升级)。既有历史输出不会因升级自动补发。飞书目标须由同一应用 OAuth 或已验证绑定主体确认，无法确认时不启用该渠道。
 
 代理应允许 SSE 持续连接并关闭响应缓冲；接口设置 `Cache-Control: no-store` 和 `X-Accel-Buffering: no`。验收需要检查真实代理链路、重连及跨实例通知，不以 API 健康代替。
 

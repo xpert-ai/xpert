@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "declaration": false, "types": ["node", "jest"] },
+  "compilerOptions": { "declaration": false, "jsx": "react-jsx", "types": ["node", "jest"] },
   "include": ["src/**/*.ts"]
 }

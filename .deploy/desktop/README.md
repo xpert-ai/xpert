@@ -19,7 +19,7 @@ Each target runs on its native architecture. Labels follow the
 The filenames include the version, OS and architecture, so assets cannot collide.
 All successful builds upload installers and checksums to Actions Artifacts for 30 days.
 
-## Request a build with a Changeset
+## Declare a release with a Changeset
 
 Add a **new** file such as `.changeset/bosi-my-feature.md`:
 
@@ -32,21 +32,29 @@ Describe the Desktop change.
 ```
 
 Use `patch`, `minor`, or `major` as appropriate. `corepack pnpm changeset` can also
-create the note. Source-only edits, existing/renamed notes, other package changesets,
-Git tags and dependency-only Desktop version bumps do not request an installer build.
+create the note. A note declares a future release; it does not request candidate installers.
 Shared UI, contracts or protocol changes intended for a Bosi release must include a
 Desktop changeset too.
 
-Release tooling and workflow edits also run the release checks on pushes. To retry
-installer builds after a repair, add a new Desktop Changeset; checking the pipeline
-alone does not authorize another candidate build.
+Release tooling and workflow edits still run their existing tests. The standalone
+`Desktop validation` check retains all six native platforms on PRs targeting
+`develop` and `main`, independently of Changesets and installer decisions.
 
-- PRs targeting `develop` skip the Desktop workflow. For other target branches,
-  PRs with a new Desktop note build candidate artifacts with no signing secrets
-  and no release-writing permission. Subsequent PR commits verify the complete diff
-  from the merge base, so source updates still rerun those candidate builds.
-- New Desktop notes pushed to `develop` or `main` build candidate artifacts such as
-  `0.1.1-candidate.develop.<commit>`; they do not create GitHub Releases.
+Validation and packaging share download caches for the pnpm store and Electron,
+keyed by OS, architecture, Node/pnpm version, isolated lockfile and patches. Packaging
+tools have a separate cache so a validation job cannot save an incomplete tool cache.
+Cache hits never skip frozen dependency installation, installed-dependency checks,
+source tests or builds. No workspace `node_modules`, compiled outputs, installers or
+signing credentials are cached.
+
+- Routine PRs, develop pushes and non-versioning main pushes do not build installers,
+  even when they add a Desktop Changeset. A version-only PR also skips installers.
+- PRs changing packaging inputs (builder configuration, dependencies, native helpers,
+  resources or packaging tooling) still build and smoke-test all six targets without
+  signing secrets, even with no Changeset. New PR revisions cancel obsolete builds.
+- For an explicit candidate, manually run **Build Bosi Desktop apps** on `develop`
+  or `main`. This builds unsigned/ad-hoc candidate artifacts for the selected commit,
+  without publishing a release or enabling stable updates.
 - First merge the pending note into `main`, then merge the Changesets version PR
   (or run `corepack pnpm changeset:version` on a branch from that `main`). The matching
   version increase and consumed note authorize the stable build. Keep these as separate
@@ -61,11 +69,11 @@ When `main` is merged back into `develop`, its Desktop version becomes the
 candidate baseline. The workflow passes the fetched main SHA as
 `DESKTOP_RELEASE_MAIN` (`mainSha` for API callers). The planner accepts only a
 matching version increase from a main ancestor newly included in the source SHA.
-New Desktop notes still request the candidate, while all pending notes determine
+New Desktop notes still declare the next release, while all pending notes determine
 its next version. Unmerged main versions, mismatched versions and main pushes keep
 the normal consumption checks; synchronization never authorizes a stable release.
 
-There is no manual-dispatch bypass. A partial upload left as a draft can be rerun
+Manual dispatch cannot authorize a stable release. A partial upload left as a draft can be rerun
 and published automatically: existing assets must have the same source commit and
 SHA-256 digests. Published releases, conflicting tags or assets are never overwritten.
 
@@ -156,6 +164,58 @@ node --test .deploy/desktop/installed/*.test.mjs
 
 Root `lockfile:update` / `lockfile:check` also maintain this profile, including after
 Changesets versioning. CI does not rely on developer-built `dist` directories.
+
+### Validate a Desktop change before PR handoff
+
+`desktop-validation.yml` validates every PR targeting `develop` or `main`, and
+merge-queue groups. It checks the proposed merge commit and always reports the
+fixed `Desktop validation` check. The workflow has no path filter: a local Git
+diff selects the six-platform source-validation matrix when Desktop or its shared
+inputs change. Unrelated PRs pass the gate after workflow-contract tests, without
+waiting for a skipped workflow. Detection failures, failed/cancelled matrix jobs,
+and unexpectedly skipped validation fail the gate.
+
+This workflow does not consult Changesets or release versions. Installer builds
+and publication remain controlled by `desktop-release.yml`; its release decision
+cannot suppress the standalone source check. Configure `Desktop validation`, from
+the GitHub Actions app, as a required status check on both target branches.
+
+Use Node 24 and Corepack with the committed pnpm version. From the repository root,
+prepare a fresh workspace and run the same validation entry point as CI:
+
+```bash
+git rev-parse HEAD
+git status --short
+desktop_verify_dir="$(mktemp -d "${TMPDIR:-/tmp}/xpert-desktop-verify.XXXXXX")"
+node .deploy/desktop/dependencies.cjs prepare "$desktop_verify_dir"
+(
+  cd "$desktop_verify_dir"
+  corepack pnpm install --frozen-lockfile --ignore-scripts
+  node .deploy/desktop/dependencies.cjs check-installed
+  node node_modules/electron/install.js
+  node --test .deploy/desktop/installed/*.test.mjs
+  node .deploy/desktop/build.mjs
+)
+```
+
+This rebuilds contracts from the copied source, runs the full host/renderer test
+suite, typechecks Desktop and builds the renderer. It does not publish or install
+the application. Native-platform checks still need the corresponding CI runners.
+Keep the source commit, uncommitted-file list, command and result with the PR;
+rerun affected validation if the source changes afterward.
+
+Focused i18n or component tests are useful during development, but they do not
+validate the complete renderer import graph. Running tests directly in a long-lived
+checkout can also load outdated `packages/contracts/dist` output. Catalog tests
+use `tests/helpers/catalog-renderer.cjs` to load real local components recursively;
+keep host I/O and presentation substitutes explicit, and exercise new host calls
+through the mounted feature instead of adding empty component stubs.
+
+Repository branch protection must require the final `Desktop validation` check,
+not an individual matrix job or the change-detection job. A Changeset, a successful
+planning job, or an approval alone is not evidence that Desktop validation passed.
+GitHub rulesets are configured through the repository API/settings separately from
+this workflow; keep existing approval and branch-protection rules when adding it.
 
 ## Connection defaults
 

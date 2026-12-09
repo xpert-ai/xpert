@@ -42,7 +42,11 @@ const server = await createServer({
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('Cache-Control', 'no-store')
           if (req.url === '/__usage-scenario') {
-            if (!['populated', 'empty', 'forbidden', 'unavailable', 'unlimited', 'no-plan'].includes(body))
+            if (
+              !['populated', 'empty', 'forbidden', 'unavailable', 'unlimited', 'no-plan', 'personal-only'].includes(
+                body
+              )
+            )
               return res.writeHead(400).end()
             scenario = body
             return res.end('{}')

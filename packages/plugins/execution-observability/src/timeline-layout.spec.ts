@@ -31,7 +31,7 @@ describe('timeline time density and execution lanes', () => {
       expect(view.ticks.every((tick) => tick >= from && tick <= to)).toBe(true)
     }
     expect(anchoredScroll(-1000, 1000, 2000, 1400)).toBe(0)
-    expect(anchoredScroll(10000, 1000, 2000, 1400)).toBe(904)
+    expect(anchoredScroll(10000, 1000, 2000, 1400)).toBe(968)
   })
   it('stacks overlapping root and child executions but reuses a lane at a half-open end', () => {
     const record = (id: string, start: number, end: number, parentId: string | null = null) =>
@@ -47,6 +47,15 @@ describe('timeline time density and execution lanes', () => {
         forkedFromMessageId: null,
         title: id,
         status: 'success',
+        activity: {
+          lastActivityAt: null,
+          lastToolStartedAt: null,
+          lastToolCompletedAt: null,
+          lastEventAt: null,
+          waitState: null,
+          coverage: 'unavailable'
+        },
+        assessment: { state: 'success', endAt: new Date(from + end).toISOString() },
         createdAt: new Date(from + start).toISOString(),
         completedAt: new Date(from + end).toISOString(),
         endKnown: true,
@@ -68,6 +77,8 @@ describe('timeline time density and execution lanes', () => {
       ['child', 1],
       ['next', 0]
     ])
+    const fixed = makeViewport(from, to, from + 50, 1000, 0, 1304, 'UTC', from + 300)
+    expect(packExecutions([root], fixed)[0].interval).toEqual({ start: from, end: from + 50 })
     expect(executionKind(root)).toBe('rootExecution')
     expect(executionKind(child)).toBe('subAgent')
     expect(child.parentThreadId).toBeNull()

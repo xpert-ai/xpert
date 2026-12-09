@@ -28,6 +28,7 @@ import { ProjectPipelineOperationStore, type PipelineOperationReservation } from
 import { initialPipelineNodeState } from './pipeline-round-planner'
 import { pipelineDigest } from '../persistence/pipeline-identity'
 import { readPipelineQueueStatistics } from '../queries/pipeline-queue-statistics'
+import { observationStoreCases } from './testing/pipeline-observation-store.cases'
 
 const url = process.env.XPERT_PIPELINE_TEST_DATABASE_URL
 if (url && !/^\/xpert_pipeline_test_[a-z0-9_]+$/.test(new URL(url).pathname))
@@ -117,6 +118,7 @@ integration('durable pipeline operation outbox', () => {
             '20261019-project-pipeline-model-budget.sql',
             '20261019-project-pipeline-native-grant.sql',
             '20261205000000-project-pipeline-context.sql',
+            '20261207010000-observation-backoff.sql',
             '20261209010000-lifecycle-events.sql'
         ]) {
             const migration = readFileSync(join(__dirname, '../migrations', file), 'utf8')
@@ -171,13 +173,13 @@ integration('durable pipeline operation outbox', () => {
             { resolverRef: 'neutral.subject@1', objectKey: 'document-1', version: '1', digest: 'a'.repeat(64) }
         ]
         input = {
-            context: {},
             work: { instanceId, runId, roundId, nodeInstanceId, generation: 1, inputDigest: 'a'.repeat(64) },
             attempt: 1,
             kind: 'operation',
             handlerRef: 'neutral.inspect@1',
             completionRef: 'neutral.accept@1',
             inputs: { subject: { kind: 'subjects', value: subjects } },
+            context: {},
             subjects,
             parameters: {}
         }
@@ -258,6 +260,7 @@ integration('durable pipeline operation outbox', () => {
         })
     })
     const reserve = () => db.transaction((manager) => store.reserve(manager, context, input))
+    observationStoreCases(() => ({ db, store, context, reserve }))
     const expire = (id: string) =>
         db
             .getRepository(ProjectPipelineOperationEntity)

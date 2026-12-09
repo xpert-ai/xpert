@@ -1,3 +1,4 @@
+import type { ApplicationNotificationDeclaration, ApplicationNotificationSettings } from './notification-delivery.model'
 import type { ApprovalProjectRole, ApprovalRule } from './ai/project-pipeline/approval.schema'
 import type { JSONValue } from './core.model'
 import type { AnalyticsBinding, AnalyticsSourceSummary } from './analytics/analytics-query.model'
@@ -165,6 +166,7 @@ export interface ProjectApplicationBindings {
  * The host executes this contract from a loaded native contribution or a verified installed Agent Plugin.
  */
 export interface PluginMarketplaceAppConfig {
+  notifications?: ApplicationNotificationDeclaration
   /** Explicit public binding contract; the owning App retains shared resource lifecycle. */
   resources?: {
     knowledgebases?: { exports?: string[]; imports?: string[] }
@@ -369,6 +371,7 @@ export interface PluginApplicationDetail {
  * are derived exclusively from the authenticated request context.
  */
 export interface PluginApplicationInitializeInput {
+  notifications?: ApplicationNotificationSettings
   /** Selections from the organization's setup form, including the revision the caller edited. */
   organizationSettings?: OrganizationApplicationSettings
   installationScope?: PluginApplicationScope

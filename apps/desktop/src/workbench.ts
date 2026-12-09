@@ -96,6 +96,7 @@ export function createWorkbenchHandler(
     assistantId: () => string | undefined
     connect: WorkspaceConnectorConnectHandler
     source?: () => WorkbenchNavigation | undefined
+    projectEntry?: () => { projectId: string; assistantId: string; organizationId: string } | undefined
     sourceAssistantId?: () => string | undefined
     updateHistory?: (visit: string, parameters: NonNullable<DesktopWorkbenchTarget['parameters']>) => void
   },
@@ -214,6 +215,7 @@ export function createWorkbenchHandler(
             botId,
             target,
             source: connection?.source?.(),
+            projectEntry: connection?.projectEntry?.(),
             sourceAssistantId: connection?.sourceAssistantId?.(),
             // Only the authenticated host response may change the active Assistant.
             // Restored conversations already have a canonical Assistant before this handler navigates once.

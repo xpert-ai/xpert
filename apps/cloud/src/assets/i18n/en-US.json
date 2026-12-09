@@ -1219,6 +1219,22 @@
           "publishing": "Publishing",
           "published": "Published",
           "FailureHint": "Completed steps are saved. Resolve resource or permission issues before resuming. Changed templates or drafts require conflict review."
+        },
+        "Setup": {
+          "Resume": "Continue preparation",
+          "Progress": "Application setup",
+          "Scope": "Choose scope",
+          "Prepare": "Prepare application",
+          "Use": "Start using",
+          "Ready": "Your application is ready",
+          "ReadyHint": "Everything is set up. Open the application to get started.",
+          "ModelTitle": "Connect a model",
+          "ModelHint": "Choose a provider and model, verify the connection, then save.",
+          "ConfigureModel": "Configure model provider",
+          "SaveModel": "Save model and continue",
+          "PreparingHint": "Preparing your application. You can return here to continue.",
+          "Complete": "Setup complete",
+          "Later": "Not now"
         }
       }
     },
@@ -4936,6 +4952,9 @@
       "PlansLabel": "Plans",
       "InProgressCount": "{{count}} in progress",
       "DeliveryStructure": "Delivery structure",
+      "ProjectConversations": "Project conversations",
+      "ProjectExpertsHint": "Digital experts assigned to this project",
+      "ProjectConversationsHint": "View conversations in this project",
       "IndexedProjectFiles": "Indexed project files",
       "ConfiguredWorkflows": "Configured workflows",
       "DeliveryPlanning": "Delivery planning",
@@ -5968,6 +5987,23 @@
         "AddApiKey": "Add API Key",
         "UpdatePlugin": "Update model provider plugin",
         "UpdatePluginHint": "The update takes effect when the plugin runtime is ready. You will be prompted if a restart is required."
+      },
+      "PlanConnections": {
+        "Loading": "Loading plan-provided connections…",
+        "LoadFailed": "Could not load plan-provided connections.",
+        "Summary": "Your current plan includes {{connections}} connections · {{models}} models",
+        "ViewBenefits": "View model benefits",
+        "PlanCount": "Plan-provided {{count}}",
+        "OrganizationCount": "Organization-configured {{count}}",
+        "PlatformGroup": "Plan-provided · Platform-managed",
+        "OrganizationGroup": "Organization-configured",
+        "ModelCount": "{{total}} plan models · {{available}} currently available",
+        "ReadOnly": "Read only",
+        "Connections": "Connections",
+        "ViewConnection": "View connections",
+        "AddOrganizationConnection": "Add organization connection",
+        "ReadOnlyHint": "The platform maintains these connections. Only models included in your plan are shown.",
+        "Source": "Access source"
       }
     },
     "Membership": {

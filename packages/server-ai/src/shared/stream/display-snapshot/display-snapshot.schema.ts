@@ -38,6 +38,7 @@ export const runDisplaySnapshotSchema = z.object({
     revision: z.number().int().nonnegative(),
     cursor: z.string().regex(/^\d+-\d+$/),
     savedAt: z.string(),
+    lastEventAt: z.string().datetime().optional(),
     activeMessageId: z.string(),
     messages: z.array(displayMessageSchema)
 })

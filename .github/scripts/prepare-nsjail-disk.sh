@@ -8,6 +8,21 @@ if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hoste
   exit 1
 fi
 
+minimum_kib=$((25 * 1024 * 1024))
+read_available() {
+  available_kib="$(df -Pk /var/lib/docker | awk 'NR == 2 {print $4}')"
+  if [[ ! "$available_kib" =~ ^[0-9]+$ ]]; then
+    echo '::error::Cannot read available space on the Docker filesystem.' >&2
+    exit 1
+  fi
+}
+
+read_available
+if (( available_kib >= minimum_kib )); then
+  echo "Docker filesystem already has at least 25 GiB free (${available_kib} KiB); skipping SDK cleanup."
+  exit 0
+fi
+
 echo 'Disk usage before removing unused host SDKs:'
 df -h /
 docker system df
@@ -19,9 +34,8 @@ sudo apt-get clean
 
 echo 'Disk usage available for the NsJail build:'
 df -h /
-available_kib="$(df -Pk /var/lib/docker | awk 'NR == 2 {print $4}')"
-minimum_kib=$((25 * 1024 * 1024))
-if [[ ! "$available_kib" =~ ^[0-9]+$ ]] || (( available_kib < minimum_kib )); then
+read_available
+if (( available_kib < minimum_kib )); then
   echo "::error::NsJail requires at least 25 GiB free on the Docker filesystem; available KiB: ${available_kib:-unknown}." >&2
   exit 1
 fi

@@ -166,6 +166,14 @@ export class SkillMetadataLoader {
         return { skillIds, workspaceId, hasRuntimeSelection }
     }
 
+    protected resolveWorkspaceRuntimeSkillSelection(skillIds: string[], xpertId: string | undefined): string[] {
+        return skillIds.flatMap((id) => {
+            const source = parseRuntimeSkillCapabilityId(id)
+            if (!source) return [id]
+            return source.type === 'xpert' && source.ownerId === xpertId ? [source.skillId] : []
+        })
+    }
+
     protected resolveProjectRuntimeSkillSelection(skillIds: string[], xpertId: string | undefined, projectId: string) {
         const xpertSkillIds = new Set<string>()
         const projectSkillIds = new Set<string>()

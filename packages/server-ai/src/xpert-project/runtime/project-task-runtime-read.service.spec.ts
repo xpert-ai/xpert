@@ -8,6 +8,7 @@ import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { ProjectTaskRuntimeContextService } from './project-task-runtime-context.service'
 import { ProjectTaskRuntimeReadService } from './project-task-runtime-read.service'
+import { projectTaskModelView } from '../plugins/project-tasks/task-result-context'
 
 const taskId = '11111111-1111-4111-8111-111111111111'
 const projectId = '22222222-2222-4222-8222-222222222222'
@@ -93,6 +94,36 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
 
 beforeAll(async () => {
     await i18next.init({ lng: 'en' })
+})
+
+it('keeps failure, stop and requested file context visible to the Assistant without deciding quality', async () => {
+    const f = fixture('failed')
+    Object.assign(f.invocation, { error: 'Usage limit reached', result: undefined })
+    Object.assign(f.invocation.request.input, {
+        delivery: { mode: 'files', paths: ['plan/proposal.md', 'plan/storyboard.md'] }
+    })
+    const result = projectTaskModelView(await f.service.get(projectId, taskId))
+    expect(result).toMatchObject({
+        executions: [
+            {
+                invocationStatus: 'failed',
+                executionSettled: true,
+                error: 'Usage limit reached',
+                requestedDelivery: { mode: 'files', paths: ['plan/proposal.md', 'plan/storyboard.md'] },
+                delivery: [],
+                consumption: []
+            }
+        ]
+    })
+    expect(f.execute).not.toHaveBeenCalled()
+    expect(f.start).not.toHaveBeenCalled()
+})
+
+it('does not present a failed execution with unconfirmed termination as settled', async () => {
+    const f = fixture('failed')
+    Object.assign(f.invocation, { completionEvidence: 2 })
+    const result = await f.service.get(projectId, taskId)
+    expect(result.executions[0]).toMatchObject({ invocationStatus: 'failed', executionSettled: false })
 })
 
 it('exposes bounded rejection diagnostics to the authorized caller without accepting the report', async () => {

@@ -61,7 +61,7 @@ export async function ensureProject(
     })
     const classification =
         lifecycle === 'direct'
-            ? await store.types.forCreate(input.projectType ?? GENERAL_PROJECT_TYPE)
+            ? await store.types.forCreate(input.projectType ?? GENERAL_PROJECT_TYPE, xpert.id)
             : await store.types.forEnsure(project, input.projectType, xpert, projectId, { name, status: input.status })
     if (
         project &&

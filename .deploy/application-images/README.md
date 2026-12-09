@@ -1,24 +1,37 @@
 # Application Docker image releases
 
 `.github/workflows/docker-publish.yml` validates affected images on pull requests
-and pushes to `develop`. Every push to `main` builds all three images and publishes
-`main` and `latest` for the verified commit. Changesets authorize numbered versions. Arbitrary Git/npm
+and pushes to `develop`. Pushes to `main` build only affected or explicitly declared
+images and publish their `main` and `latest` aliases for the verified commit.
+Unchanged images keep their existing aliases and digests; there is no new SHA tag
+for an image that was not rebuilt. Changesets authorize numbered versions. Arbitrary Git/npm
 tags do not run this workflow.
 
 The workflow checks dependencies, builds each selected image once, checks API/Web
 startup and health, and saves verified images selected for publication on `main`.
 Publication loads those artifacts after every selected build succeeds. API and Web
 dependency workflows are reusable prerequisites, rather than parallel independent
-image builds. Existing NsJail source/sandbox validation remains separate; its image
-is built here without claiming to exercise privileged sandbox execution.
+image builds. NsJail unit and checkout/disk regression tests remain in their own
+workflow. Its image is built only here, with all five isolation, workspace identity,
+managed app-data, Compute and Document probes run against that exact image.
+NsJail CI-only inputs still select a validation build, including on `main`, without
+authorizing publication. Rootfs builds remove unused hosted-runner SDKs only when
+the Docker filesystem has less than 25 GiB free, and recheck capacity afterward.
 
 Pull requests and pushes to `develop` run the shared image build with read-only
 permissions. The runner loads each image locally for its health check and skips
-registry login, cache export and publication artifact upload.
+registry login, cache export and publication artifact upload. All builds read the
+public, trusted `main` cache anonymously. New PR revisions cancel obsolete runs;
+branch publication runs are never cancelled by this policy.
+Main runs have independent concurrency groups so a newer unrelated push cannot
+replace a queued image build. Normal and recovery publishers serialize per image.
+Before advancing aliases, a normal publisher checks the latest main tree: later
+changes to that image's inputs supersede it, while unrelated changes do not strand
+its verified artifact. Recovery retains its stricter fixed-head check.
 
 On pushes to `main`, BuildKit reads and writes the per-image intermediate-layer
 cache at `ghcr.io/<owner>/<repository>-buildcache:<image>-linux-amd64-main`.
-It also imports any existing `develop` cache.
+PR and develop runs cannot write this cache or import untrusted PR/develop caches.
 The publication job uses the production environment for registry credentials.
 
 ## Select images for a version bump
@@ -72,8 +85,10 @@ before it is saved for publication.
 - A new application note, or a relevant fix with a pending note, on `develop` builds
   `<next-version>-candidate.develop.<sha12>` locally for validation. The highest
   pending bump determines the next version. Registry tags are written only on `main`.
-- Every successful push to `main` publishes API, Web and NsJail with `sha-<full-commit>`,
-  `main` and `latest`, including documentation-only pushes. Both aliases use the same
+- A successful push to `main` publishes affected or declared images with `sha-<full-commit>`,
+  `main` and `latest`. Documentation-only and unrelated Desktop changes skip these
+  builds. Shared source, dependency patches and build inputs select all their
+  consumers. Both aliases use the same
   verified image. API and Web use the production stage. NsJail uses its final stage.
 - Land the notes on `main` first. Then merge the Changesets version PR, or use
   `corepack pnpm changeset:version` on a branch from that `main`. This separate

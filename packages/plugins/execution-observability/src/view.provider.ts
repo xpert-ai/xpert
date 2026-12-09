@@ -104,13 +104,16 @@ export class ExecutionObservationViewProvider implements IXpertViewExtensionProv
   async getViewData(context: XpertResolvedViewHostContext, viewKey: string, query: XpertViewQuery) {
     const api = await this.api(context, viewKey)
     if (query.selectionId) {
-      const item = await api.get({ executionId: query.selectionId, childPage: query.page ?? 1 })
+      const item = await api.get({
+        executionId: query.selectionId,
+        childPage: query.page ?? 1
+      })
       return {
         item,
         canOpenConversation: Boolean(item.item.conversationId && item.item.assistantId === context.hostId)
       }
     }
-    const { operation, viewMode, expanded, expandedConversations, timeScale, following, ...parameters } =
+    const { operation, viewMode, expanded, expandedConversations, timeScale, following, rangePreset, ...parameters } =
       query.parameters ?? {}
     if (operation === 'workspaces')
       return {

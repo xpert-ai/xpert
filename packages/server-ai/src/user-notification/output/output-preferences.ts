@@ -1,31 +1,34 @@
+import { ActionNotificationSources } from '../actions/action-notification.sources'
+import { NotificationChannels } from '../channels/notification-channels.service'
 import { AgentEventSources } from '../../agent-event/agent-event-sources'
 import { AgentEventBinding } from '../../agent-event/agent-event.entity'
 import { EventBindingAccessService } from '../../agent-event/event-binding-access.service'
 import { HttpException, Injectable } from '@nestjs/common'
-import { ExternalIdentityBinding, IntegrationService } from '@xpert-ai/server-core'
-import { ChatChannelRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import type { PrivateDecisionFeedbackStatus, PrivateDecisionCard, OutputPreference } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import type { OutputPreference, NotificationChannelSettings, OutputPreferenceForm } from '@xpert-ai/contracts'
 import { DataSource, EntityManager, In } from 'typeorm'
 import {
     AgentOutputPreference,
     AgentOutputDelivery,
     AgentOutputMember,
-    NotificationOutbox
+    NotificationOutbox,
+    UserNotificationEntity
 } from '../notification.entities'
 import { notificationScope } from '../notification.scope'
 import { notificationError } from '../notification.errors'
 import { RuntimeMessageAccessService } from '../../handoff/runtime-messaging/runtime-message-access.service'
-import { digest, lockRecipient, outputBatchSize, outputGroupKey, quietUntil, type Recipient } from './output-store'
+import { lockRecipient, outputBatchSize, outputGroupKey } from './output-store'
+import { digest, quietUntil, type Recipient } from '../notification-delivery.utils'
 
 @Injectable()
 export class OutputPreferences {
     constructor(
         private readonly db: DataSource,
-        private readonly integrations: IntegrationService,
-        private readonly channels: ChatChannelRegistry,
+        private readonly channels: NotificationChannels,
         private readonly actors: RuntimeMessageAccessService,
         private readonly sources: AgentEventSources,
-        private readonly access: EventBindingAccessService
+        private readonly access: EventBindingAccessService,
+        private readonly actions: ActionNotificationSources
     ) {}
 
     private scope(): Recipient {
@@ -35,7 +38,15 @@ export class OutputPreferences {
     }
 
     private async kinds(scope: Recipient) {
-        const kinds = new Map<string, { key: string; label: { en_US: string; zh_Hans: string } }>()
+        const kinds = new Map<
+            string,
+            {
+                key: string
+                label: { en_US: string; zh_Hans: string }
+                applicationManaged?: boolean
+                channels?: OutputPreference['channel'][]
+            }
+        >()
         for (const binding of await this.db.manager.findBy(AgentEventBinding, { ...scope, state: 'enabled' })) {
             try {
                 await this.access.assertAccessible(binding)
@@ -44,70 +55,47 @@ export class OutputPreferences {
                 if (!(error instanceof HttpException && [401, 403, 404].includes(error.getStatus()))) throw error
             }
         }
+        const notices = await this.db.getRepository(UserNotificationEntity).find({
+            where: { tenantId: scope.tenantId, userId: scope.userId, kind: 'action.required', actionState: 'pending' },
+            take: 100
+        })
+        for (const notice of notices)
+            if (notice.source.type === 'action') {
+                const current = await this.actions.delivery(scope, notice.source)
+                if (current?.organizationId === scope.organizationId)
+                    kinds.set(notice.source.provider, {
+                        key: notice.source.provider,
+                        label: { en_US: 'Action required', zh_Hans: '待处理事项' },
+                        applicationManaged: true,
+                        channels: (await this.channels.forms(scope)).map((c) => c.channel)
+                    })
+            }
         return Array.from(kinds.values())
     }
 
-    async list() {
+    async list(): Promise<OutputPreferenceForm> {
         const scope = this.scope()
         return this.actors.withControlActor(scope, async () => {
             const preferences = await this.db
                 .getRepository(AgentOutputPreference)
-                .find({ where: scope, select: ['kind', 'channel', 'enabled', 'quiet', 'integrationId'] })
-            const integrations = await this.integrations.availableForUsage({ provider: 'lark', usage: 'invoke' })
+                .find({ where: scope, select: ['kind', 'channel', 'enabled', 'quiet', 'delivery'] })
+            const available = await this.channels.forms(scope)
+            const missing = [...new Set(preferences.map((p) => p.channel))].filter(
+                (channel) => channel !== 'in_app' && !available.some((c) => c.channel === channel)
+            )
             return {
                 preferences,
                 kinds: await this.kinds(scope),
-                integrations: integrations.map((i) => ({ id: i.id, name: i.name }))
+                channels: [...available, ...(await this.channels.forms(scope, missing))]
             }
         })
     }
 
-    async target(scope: Recipient, integrationId: string) {
-        const integration = await this.integrations.readForUsage(integrationId, 'invoke', scope)
-        if (!integration || integration.provider !== 'lark') return null
-        const binding = await this.db.getRepository(ExternalIdentityBinding).findOneBy({
-            userId: scope.userId,
-            tenantId: scope.tenantId,
-            provider: 'lark'
-        })
-        if (!binding) return null
-        const channel = this.channels.get('lark', scope.organizationId)
-        const provenance = this.channels.getSource(channel)
-        if (
-            provenance.kind !== 'plugin' ||
-            provenance.pluginName !== '@xpert-ai/plugin-lark' ||
-            !channel.resolvePrivateDestination ||
-            !channel.sendPrivateNotification
-        )
-            return null
-        // The confirmed Feishu OAuth profile already identifies this bot's recipient without directory privileges.
-        const target =
-            verifiedLarkRecipient(binding, integration.options?.appId) ??
-            (await channel.resolvePrivateDestination(integration, binding.subjectId))
-        if (!target) return null
-        return {
-            appId: target.appId,
-            recipient: target.recipient,
-            subject: binding.subjectId,
-            sendDecision:
-                channel.sendPrivateDecision &&
-                ((card: PrivateDecisionCard, attemptId: string) =>
-                    channel.sendPrivateDecision!(integration, target.recipient, card, attemptId)),
-            updateDecision:
-                channel.updatePrivateDecision &&
-                ((message: string, status: PrivateDecisionFeedbackStatus, choiceLabel: string) =>
-                    channel.updatePrivateDecision!(integration, message, status, choiceLabel)),
-            fingerprint: digest([
-                binding.id,
-                binding.subjectId,
-                binding.updatedAt,
-                integration.id,
-                target.appId,
-                target.recipient
-            ]),
-            send: (text: string, attempt: string) =>
-                channel.sendPrivateNotification!(integration, target.recipient, text, attempt)
-        }
+    target(scope: Recipient, channel: string, delivery: NotificationChannelSettings | null) {
+        return delivery ? this.channels.resolve(scope, channel, delivery) : Promise.resolve(null)
+    }
+    inbound(...args: Parameters<NotificationChannels['inbound']>) {
+        return this.channels.inbound(...args)
     }
 
     async save(input: OutputPreference) {
@@ -115,11 +103,20 @@ export class OutputPreferences {
         return this.actors.withControlActor(scope, async () => {
             if (input.enabled && !(await this.kinds(scope)).some((k) => k.key === input.kind))
                 throw notificationError('denied')
+            const managed = this.actions.supportsDelivery(input.kind)
+            if (managed || input.channel === 'in_app') input = { ...input, delivery: null }
+            if (input.enabled && !managed && input.channel !== 'in_app') {
+                if (!input.delivery) throw notificationError('invalid')
+                input = {
+                    ...input,
+                    delivery: await this.channels.normalize(scope, input.channel, { ...input.delivery, enabled: true })
+                }
+            }
             const target =
-                input.enabled && input.channel === 'lark' && input.integrationId
-                    ? await this.target(scope, input.integrationId)
+                input.enabled && !managed && input.channel !== 'in_app'
+                    ? await this.target(scope, input.channel, input.delivery)
                     : null
-            if (input.channel === 'lark' && input.enabled && !target) throw notificationError('denied')
+            if (input.enabled && !managed && input.channel !== 'in_app' && !target) throw notificationError('denied')
             const key = { ...scope, kind: input.kind, channel: input.channel }
             await this.db.transaction(async (tx) => {
                 await lockRecipient(tx, scope)
@@ -128,11 +125,12 @@ export class OutputPreferences {
                 const changed =
                     input.enabled !== (old?.enabled ?? input.channel === 'in_app') ||
                     fingerprint !== (old?.targetDigest ?? null) ||
-                    input.integrationId !== (old?.integrationId ?? null)
+                    JSON.stringify(input.delivery) !== JSON.stringify(old?.delivery ?? null)
                 const preference = await tx.save(AgentOutputPreference, {
                     ...old,
                     ...key,
                     ...input,
+                    integrationId: null, // Retired column is kept for migration compatibility only.
                     targetDigest: fingerprint,
                     revision: (old?.revision ?? 0) + (changed ? 1 : 0),
                     enabledSince: changed ? new Date() : (old?.enabledSince ?? new Date(0))
@@ -190,19 +188,4 @@ export class OutputPreferences {
             )
         }
     }
-}
-
-export function verifiedLarkRecipient(binding: Pick<ExternalIdentityBinding, 'subjectId' | 'profile'>, appId: unknown) {
-    const profile = binding.profile
-    if (
-        !profile ||
-        typeof appId !== 'string' ||
-        !appId ||
-        profile.appId !== appId ||
-        profile.unionId !== binding.subjectId ||
-        typeof profile.openId !== 'string' ||
-        !profile.openId
-    )
-        return null
-    return { appId, recipient: profile.openId }
 }

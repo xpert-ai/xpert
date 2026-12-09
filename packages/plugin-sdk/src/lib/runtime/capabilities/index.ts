@@ -1,4 +1,5 @@
 export * from './actor-token'
+export * from './channel-action-decisions'
 export * from './artifacts'
 export * from './artifact-library'
 export * from './artifact-use-grants'

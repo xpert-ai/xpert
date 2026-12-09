@@ -13,6 +13,7 @@ const nodeInputs = [
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
+  'patches/',
   '.npmrc',
   '.eslintrc.json',
   '.nxignore',
@@ -76,10 +77,12 @@ export const services = [
       'tailwind.theme.vars.js',
       ...web.packages.map((directory) => `${directory}/`),
       'libs/template-installation/',
+      'libs/utils/',
       'packages/plugin-sdk/src/browser.ts',
       'packages/plugin-sdk/src/connector.ts',
       'packages/plugin-sdk/src/lib/connector/strategy.interface.ts',
-      'packages/plugin-sdk/src/lib/connector/document-source.ts'
+      'packages/plugin-sdk/src/lib/connector/document-source.ts',
+      'packages/plugin-sdk/src/lib/connector/integration.interface.ts'
     ],
     shared: [...web.packages.filter((directory) => directory !== 'apps/cloud'), 'packages/plugin-sdk'].map(
       (directory) => `${directory}/package.json`
@@ -93,6 +96,15 @@ export const services = [
     node_options: '',
     health_check: '.deploy/nsjail-runner/check-image.cjs',
     inputs: [...pipelineInputs, '.deploy/nsjail-runner/', 'packages/nsjail-runner/', ...nsjailRuntimeInputs],
+    // Keep the former standalone probe triggers without publishing CI-only changes.
+    validationInputs: [
+      'package.json',
+      '.github/workflows/nsjail-runner-validate.yml',
+      '.github/tests/nsjail-checkout.test.mjs',
+      '.github/tests/nsjail-disk.test.mjs',
+      '.github/scripts/prepare-nsjail-disk.sh',
+      /^packages\/sandbox-runtime\/scripts\/[^/]*document[^/]*$/
+    ],
     requiredReleaseInputs: ['.deploy/nsjail-runner/', ...nsjailRuntimeInputs],
     shared: ['packages/sandbox-runtime/package.json']
   }
@@ -102,7 +114,9 @@ export function affectsImage(service, files) {
   return files.some(
     (file) =>
       !/(^|\/)(README|CHANGELOG|AGENTS)\.md$/.test(file) &&
-      service.inputs.some((input) => (input.endsWith('/') ? file.startsWith(input) : file === input))
+      service.inputs.some((input) =>
+        input instanceof RegExp ? input.test(file) : input.endsWith('/') ? file.startsWith(input) : file === input
+      )
   )
 }
 

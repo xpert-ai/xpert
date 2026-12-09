@@ -1,3 +1,4 @@
+import { ProjectPipelineCatalogService } from './pipeline/configuration/pipeline-catalog.service'
 import { ScheduleTaskStatus } from '@xpert-ai/contracts'
 import { RequestContext, ProjectTypeProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { PluginApplicationInstallation } from '../plugin-resource/plugin-application-installation.entity'
@@ -124,16 +125,31 @@ describe('XpertProjectService collaboration access', () => {
     it('rechecks manager authority and catalog visibility before binding an expert through an Assistant view', async () => {
         const project = { id: 'project-1', organizationId: 'org-1', xperts: [] } as XpertProject
         const repository = { save: jest.fn() }
-        const access = { assertCanManage: jest.fn().mockRejectedValueOnce(Error('manager required')).mockResolvedValue({ project }) }
-        const catalog = { getAccessiblePublishedResource: jest.fn()
-            .mockResolvedValueOnce({ id: 'previous', organizationId: 'org-1' }).mockRejectedValueOnce(Error('not accessible')) }
+        const access = {
+            assertCanManage: jest.fn().mockRejectedValueOnce(Error('manager required')).mockResolvedValue({ project })
+        }
+        const catalog = {
+            getAccessiblePublishedResource: jest
+                .fn()
+                .mockResolvedValueOnce({ id: 'previous', organizationId: 'org-1' })
+                .mockRejectedValueOnce(Error('not accessible'))
+        }
         const bindings = { resolveCurrent: jest.fn().mockResolvedValue({ id: 'latest' }) }
-        const service = createService(repository as unknown as Repository<XpertProject>, access as unknown as XpertProjectAccessService,
-            catalog as unknown as PublishedXpertAccessService, bindings as unknown as XpertProjectXpertBindingService)
+        const service = createService(
+            repository as unknown as Repository<XpertProject>,
+            access as unknown as XpertProjectAccessService,
+            catalog as unknown as PublishedXpertAccessService,
+            bindings as unknown as XpertProjectXpertBindingService
+        )
         jest.spyOn(service, 'findOne').mockResolvedValue(project)
-        await expect(service.listProjectExpertCandidates(project.id, 1, '', 'view-parent')).rejects.toThrow('manager required')
+        await expect(service.listProjectExpertCandidates(project.id, 1, '', 'view-parent')).rejects.toThrow(
+            'manager required'
+        )
         await expect(service.addXpert(project.id, 'previous', 'view-parent')).rejects.toThrow('not accessible')
-        expect(catalog.getAccessiblePublishedResource.mock.calls).toEqual([['previous', 'view-parent'], ['latest', 'view-parent']])
+        expect(catalog.getAccessiblePublishedResource.mock.calls).toEqual([
+            ['previous', 'view-parent'],
+            ['latest', 'view-parent']
+        ])
         expect(repository.save).not.toHaveBeenCalled()
     })
 
@@ -142,6 +158,7 @@ describe('XpertProjectService collaboration access', () => {
             id: 'project-1',
             tenantId: 'tenant-1',
             organizationId: 'org-1',
+            settings: { mode: 'plan', defaultAssistantId: 'xpert-old' },
             xperts: [{ id: 'xpert-current' }]
         } as XpertProject
         const pauseSchedules = jest.fn()
@@ -167,6 +184,7 @@ describe('XpertProjectService collaboration access', () => {
         jest.spyOn(service, 'findOne').mockResolvedValue(project)
 
         await service.removeXpert(project.id, 'xpert-old')
+        expect(project.settings).toEqual({ mode: 'plan' })
 
         expect(pauseSchedules).toHaveBeenCalledWith(
             expect.objectContaining({ projectId: project.id }),
@@ -299,7 +317,8 @@ function createService(
         publishedXpertAccess,
         connectorService,
         xpertBindingService,
-        projectTypeTestService()
+        projectTypeTestService(),
+        { configureApplicationDefaults: jest.fn() } as unknown as ProjectPipelineCatalogService
     )
 }
 

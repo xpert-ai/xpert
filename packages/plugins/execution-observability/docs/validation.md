@@ -180,3 +180,28 @@ Logs: `/tmp/xpert-observability-wheel-api.log`, `/tmp/xpert-observability-wheel-
 - Repository commit hooks completed, including release declarations, source formatting, workspace/deployment lock synchronization, color rules, TypeORM column types and RequestContext imports. Frozen dependency installation and the plugin build/asset parity check passed after integration.
 - 122 selected tests passed: plugin 24, contracts 3, observation/runtime supporting suites 20, middleware runtime service 57, ChatKit runtime 16 and entry preparation 2. The runtime test fixture now supplies `conversations`; direct command/service imports keep this unit suite from loading unrelated file-understanding and conversation-control modules. This is targeted regression coverage, not a full repository test run. PostgreSQL and browser results above retain their original run dates.
 - The packaged timeline SVG logo was also checked at 16/24/32/64/128 px on light and dark backgrounds and in the authenticated App marketplace/detail page. Evidence: `/Users/xpertai05/tiwen/outputs/xpert-execution-observability-icon/`.
+
+## Review fixes — 2026-12-07
+
+- Assess mutable execution evidence at the response sampling time (`observedAt`), then clip plotted intervals at `asOf`. PostgreSQL regressions cover a fixed cutoff before a renewed tool receipt, a current owner lease and successful completion; overview, summary, conversation, query and detail retain consistent assessments. Legacy lazy tracks use their own response sampling time.
+- Materialize selected records, distinct scoped roots, receipt aggregates and ancestry before combining them. A real PostgreSQL plan with 2,000 executions and 10,000 receipts expands the root array once and scans each selected-record CTE only once per reference; the final local run took 21.944 ms. This is a synthetic query measurement, not a production latency guarantee. Separate fixtures verify descendant rollup, sibling exclusion and tenant/organization/root isolation.
+- Legacy groups with an execution ID but no conversation/thread open that exact execution. DOM tests confirm no Assistant-wide list request is made, including when the row is expanded.
+- Current open-source checkout: 5 server observability suites / 35 tests passed, including 10 PostgreSQL integration tests with zero skips. All fixtures are connection-local TEMP tables; migrations and synchronization are disabled. Plugin: 9 suites / 51 tests passed. Build and generated/distributed asset verification passed.
+- Strict remote-view TypeScript checking still produces the same 48 existing shared-contract diagnostics, byte-for-byte identical to the prior baseline; none are introduced by these fixes. No Huayu deployment or business-data changes were made for this review-fix run.
+
+## Event-recency assessment — 2026-12-07
+
+- Removed observation-specific process-renewal timestamps and their exemption from inactivity assessment. The existing process-ownership mechanism remains unchanged. Fifteen minutes without received activity events produces only a suspected-inactive display state.
+- Reply text, tool/Agent events and message lifecycle events now preserve their actual capture time in the existing run-display snapshot JSON. Heartbeats, empty text, quiet flushes and delayed save retries do not advance this timestamp. Reads match execution, thread, tenant and organization, expose timestamps only, and do not use snapshot save time as activity.
+- New events after a quiet interval update the display to running without a restart or status rewrite. The timeline remains one continuous span from the original execution start; the interval between suspicion and later events is included. Explicit waits and authoritative terminal outcomes retain precedence.
+- Local main checkout updated with fast-forward-only pull and frozen dependency installation. Targeted backend tests: 9 suites / 57 cases passed, including 11 PostgreSQL cases using connection-local TEMP tables. Plugin tests: 9 suites / 51 cases passed. The 2,000-execution / 10,000-receipt query still expands the array once (20.822 ms in the measured synthetic run).
+- Shared schemas now contain only display state, activity evidence, assessment and aggregate counts; removed process-renewal fields, unused open-call counts and per-record threshold duplication. Remote-view strict checking has the same 48 existing shared-contract diagnostics as the earlier baseline, with no new diagnostics.
+- These are local source/tests only. No Huayu deployment, business-data change, commit or push is included.
+
+## Current observation contract only — 2026-12-07
+
+- Removed `LegacyTrack`, its compatibility reads, old-host overlap suppression, browser-side assessment fallback and the `PREVIEW_LEGACY` fixture mode. Activity, assessment and status counts are required response fields; missing fields fail validation. Null evidence timestamps remain valid.
+- Current conversation summaries render without extra per-row reads. DOM tests preserve exact execution-detail navigation for unlinked records and scoped interval navigation for conversations.
+- Plugin tests: 9 suites / 48 tests passed. Server observation tests: 5 suites / 36 tests passed, including all 11 real PostgreSQL integration cases. The PostgreSQL fixtures use connection-local temporary tables.
+- Plugin build and packaged asset verification passed. Synthetic overview, list, conversations, summary and detail responses validate against the current contract. The strict timeline type check retains the same 48 pre-existing diagnostics, byte-for-byte unchanged from the previous run.
+- Local source and generated assets only; no commit, push or tenant deployment.

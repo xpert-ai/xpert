@@ -1,3 +1,8 @@
+import { WorkspaceFilesBindingService } from '../workspace-files-view/files-binding.service'
+import { WorkspaceFilesViewProvider } from '../workspace-files-view/files-view.provider'
+import { ProjectDesktopController } from './desktop/project-desktop.controller'
+import { ProjectDefaultAssistantController } from './default-assistant/default-assistant.controller'
+import { ProjectDefaultAssistantService } from './default-assistant/default-assistant.service'
 import { SkillSnapshotStoreModule } from '../skill-package/governance/snapshot-store.module'
 import { ProjectManagedSkillStore } from './services/project-managed-skill.store'
 import { ProjectConfigurationProviderRegistry } from '@xpert-ai/plugin-sdk'
@@ -253,6 +258,8 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         forwardRef(() => XpertModule)
     ],
     controllers: [
+        ProjectDesktopController,
+        ProjectDefaultAssistantController,
         ProjectConfigurationController,
         ProjectPipelineModelBudgetManagementController,
         ProjectPipelineCommandsController,
@@ -371,6 +378,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectProvisioningRuntimeService,
         XpertProjectPurgeService,
         XpertProjectService,
+        ProjectDefaultAssistantService,
         XpertProjectContentService,
         XpertProjectMembershipService,
         XpertProjectInvitationService,
@@ -384,6 +392,8 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         XpertProjectAutomationProcessor,
         VcsService,
         ProjectViewHostDefinition,
+        WorkspaceFilesBindingService,
+        WorkspaceFilesViewProvider,
         XpertProjectFeatureGuard,
         XpertProjectOwnerGuard,
         XpertProjectPermissionGuard,

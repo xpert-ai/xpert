@@ -1,4 +1,6 @@
-import { Router } from '@angular/router'
+import { WorkbenchEntryNavigation } from '../../@core/services/workbench-entry-navigation.service'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { ActivatedRoute, Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardButtonComponent, ZardCardComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
 import type { Announcement, UserNotification } from '@xpert-ai/contracts'
@@ -49,6 +51,10 @@ export class NotificationHostComponent implements OnInit, OnDestroy {
   private readonly service = inject(UserNotificationsService)
   private readonly dialog = inject(Dialog)
   private readonly router = inject(Router)
+  private readonly route = inject(ActivatedRoute)
+  private readonly workbench = inject(WorkbenchEntryNavigation)
+  private readonly queryParams = toSignal(this.route.queryParamMap)
+  private openingLink = false
   readonly notice = signal<Announcement | null>(null)
   readonly hint = signal<UserNotification | null>(null)
   private noticeOpener: HTMLElement | null = null
@@ -62,6 +68,10 @@ export class NotificationHostComponent implements OnInit, OnDestroy {
   private shown = new Set<string>()
   private timer: ReturnType<typeof setInterval>
   constructor() {
+    effect(() => {
+      const id = this.queryParams()?.get('notification')
+      if (id && this.service.identity()) untracked(() => void this.openNotificationLink(id))
+    })
     effect(() => {
       const identity = this.service.identity()
       if (identity !== this.identity) {
@@ -113,6 +123,24 @@ export class NotificationHostComponent implements OnInit, OnDestroy {
   ngOnInit() {
     this.service.start()
     this.timer = setInterval(() => void this.present(), 1000)
+  }
+  private async openNotificationLink(id: string) {
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id) || this.openingLink) return
+    this.openingLink = true
+    try {
+      const { notification } = await this.service.read(id)
+      if (notification?.kind === 'action.required') await this.workbench.open(notification.presentation.workbench)
+      else this.openCenter()
+      await this.router.navigate([], {
+        queryParams: { notification: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true
+      })
+    } catch {
+      this.openCenter()
+    } finally {
+      this.openingLink = false
+    }
   }
   private async present() {
     if (

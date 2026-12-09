@@ -1,3 +1,5 @@
+import { NotificationChannelsModule } from './channels/notification-channels.module'
+import { NotificationChannels } from './channels/notification-channels.service'
 import 'reflect-metadata'
 import { ForbiddenException, Global, INestApplication, Module } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -43,6 +45,9 @@ import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/
 import { XpertTask } from '../xpert-task/xpert-task.entity'
 import { ScheduledTaskExecution, ScheduledTaskExecutionStatus } from '../xpert-task/scheduled-task-execution.entity'
 import { TypeOrmScheduledTaskExecutionStore } from '../xpert-task/scheduled-task-execution.coordinator'
+
+@Module({ providers: [{ provide: NotificationChannels, useValue: {} }], exports: [NotificationChannels] })
+class InAppOnlyChannels {}
 
 const integration = process.env.NOTIFICATIONS_PG_URL && process.env.NOTIFICATIONS_REDIS_URL ? describe : describe.skip
 const tenant = randomUUID(),
@@ -208,6 +213,8 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
                     UserNotificationModule
                 ]
             })
+                .overrideModule(NotificationChannelsModule)
+                .useModule(InAppOnlyChannels)
                 .overrideModule(AgentOutputModule)
                 .useModule(LegacyClientOutputModule)
                 .overrideProvider(REDIS_CLIENT)

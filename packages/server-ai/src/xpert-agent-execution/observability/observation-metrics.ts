@@ -3,18 +3,42 @@ import type {
     ExecutionObservationSegment,
     ExecutionObservationSummary
 } from '@xpert-ai/contracts'
+import { emptyObservationDisplayCounts } from '@xpert-ai/contracts'
 
 export type ObservationFact = Pick<
     ExecutionObservationRecord,
-    'id' | 'assistantId' | 'conversationId' | 'status' | 'createdAt' | 'completedAt' | 'elapsedTimeMs'
+    | 'id'
+    | 'assistantId'
+    | 'conversationId'
+    | 'status'
+    | 'createdAt'
+    | 'completedAt'
+    | 'elapsedTimeMs'
+    | 'activity'
+    | 'assessment'
 >
+
+export function observationDisplayCounts(records: ObservationFact[]) {
+    const counts = emptyObservationDisplayCounts()
+    for (const record of records) counts[record.assessment.state]++
+    return counts
+}
 
 /** Lifecycle envelopes are not active-resource intervals: interruptions/resumes have no complete historical ledger. */
 export function observationInterval(record: ObservationFact, from: number, to: number, asOf: number) {
     const start = Date.parse(record.createdAt)
-    const end = record.completedAt ? Date.parse(record.completedAt) : record.status === 'running' ? asOf : null
-    if (end === null || end < start || start >= to || end < from) return null
+    const assessment = record.assessment
+    const end = assessment.endAt ? Date.parse(assessment.endAt) : null
+    if (end === null || end < start || start >= to || start > asOf || end < from || (end === from && start < from))
+        return null
     return { start: Math.max(start, from), end: Math.min(end, to, asOf) }
+}
+
+/** Unknown endpoints contribute only their creation point, never an invented open interval. */
+export function observationMatchesWindow(record: ObservationFact, from: number, to: number, asOf: number) {
+    if (record.assessment.endAt) return observationInterval(record, from, to, asOf) !== null
+    const start = Date.parse(record.createdAt)
+    return start >= from && start < to && start <= asOf
 }
 
 export function observationOverlap(
@@ -23,24 +47,38 @@ export function observationOverlap(
     to: number,
     asOf: number
 ): ExecutionObservationSegment[] {
-    const changes = new Map<number, number>()
+    const changes = new Map<number, ReturnType<typeof emptyObservationDisplayCounts>>()
     for (const record of records) {
         const interval = observationInterval(record, from, to, asOf)
         if (!interval || interval.end <= interval.start) continue
-        changes.set(interval.start, (changes.get(interval.start) ?? 0) + 1)
-        changes.set(interval.end, (changes.get(interval.end) ?? 0) - 1)
+        const state = record.assessment.state
+        for (const [time, delta] of [
+            [interval.start, 1],
+            [interval.end, -1]
+        ]) {
+            const change = changes.get(time) ?? emptyObservationDisplayCounts()
+            change[state] += delta
+            changes.set(time, change)
+        }
     }
     const times = [...changes.keys()].sort((a, b) => a - b)
     const segments: ExecutionObservationSegment[] = []
-    let count = 0
+    const counts = emptyObservationDisplayCounts()
     for (let index = 0; index < times.length - 1; index++) {
-        count += changes.get(times[index]) ?? 0
+        const change = changes.get(times[index])!
+        for (const state of Object.keys(counts) as Array<keyof typeof counts>) counts[state] += change[state]
+        const count = Object.values(counts).reduce((total, value) => total + value, 0)
         if (count <= 0) continue
         const start = new Date(times[index]).toISOString(),
             end = new Date(times[index + 1]).toISOString()
         const previous = segments.at(-1)
-        if (previous?.count === count && previous.end === start) previous.end = end
-        else segments.push({ start, end, count })
+        if (
+            previous?.count === count &&
+            previous.end === start &&
+            JSON.stringify(previous.displayStatuses) === JSON.stringify(counts)
+        )
+            previous.end = end
+        else segments.push({ start, end, count, displayStatuses: { ...counts } })
     }
     return segments
 }
@@ -78,7 +116,7 @@ export function summarizeObservations(
     for (const record of records) {
         statuses[record.status]++
         if (observationInterval(record, from, to, asOf)) knownIntervals++
-        else unknownEnds++
+        if (!record.assessment.endAt) unknownEnds++
         if (
             ['success', 'error', 'timeout'].includes(record.status) &&
             record.elapsedTimeMs !== null &&
@@ -96,6 +134,7 @@ export function summarizeObservations(
         assistants: new Set(records.map((r) => r.assistantId)).size,
         conversations: new Set(records.map((r) => r.conversationId).filter(Boolean)).size,
         statuses,
+        displayStatuses: observationDisplayCounts(records),
         successRate: finished ? statuses.success / finished : null,
         p50ElapsedMs: quantile(0.5),
         p95ElapsedMs: quantile(0.95),

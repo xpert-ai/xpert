@@ -1,7 +1,23 @@
+import { AppNotificationsComponent } from './app-notifications.component'
+import type { ApplicationNotificationSettings } from '@xpert-ai/contracts'
 import { ApplicationUpdateComponent } from './app-update.component'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
+import { A11yModule } from '@angular/cdk/a11y'
+import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
-import { ChangeDetectionStrategy, Component, computed, effect, inject, model, signal, untracked } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  TemplateRef,
+  computed,
+  effect,
+  inject,
+  model,
+  signal,
+  untracked,
+  viewChild
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { CopilotModelSelectComponent } from '@cloud/app/@shared/copilot/copilot-model-select/select.component'
@@ -20,6 +36,8 @@ import { injectPluginAPI, IPluginComponentDefinition } from '@cloud/app/@core/st
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import {
   XpI18nPipe,
+  XpDialogActionGroupDirective,
+  XpDialogFrameImports,
   ZardAccordionImports,
   ZardAlertDialogService,
   ZardButtonComponent,
@@ -45,12 +63,18 @@ import { ApplicationToolsetsComponent } from './app-toolsets.component'
 import { ExploreScopeService } from '../explore-scope.service'
 import { ExploreScopeComponent } from '../explore-scope.component'
 import { applicationToolsetsSelected, reconcileApplicationToolsets } from './app-toolsets.util'
+import { AppModelSetupComponent } from './app-model-setup.component'
 
 /** Marketplace detail and governed initialization surface for a trusted plugin App. */
 @Component({
   standalone: true,
   selector: 'xp-application-detail',
   imports: [
+    A11yModule,
+    DialogModule,
+    XpDialogActionGroupDirective,
+    ...XpDialogFrameImports,
+    AppNotificationsComponent,
     ApplicationUpdateComponent,
     AppOrganizationSettingsComponent,
     CommonModule,
@@ -66,7 +90,8 @@ import { applicationToolsetsSelected, reconcileApplicationToolsets } from './app
     ...ZardSelectImports,
     PluginMarketplaceMcpProviderComponent,
     ApplicationToolsetsComponent,
-    ExploreScopeComponent
+    ExploreScopeComponent,
+    AppModelSetupComponent
   ],
   templateUrl: './app-detail.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,6 +109,14 @@ export class ApplicationDetailComponent {
   readonly #toastr = injectToastr()
   readonly #translate = inject(TranslateService)
   readonly #alertDialog = inject(ZardAlertDialogService)
+  readonly #dialog = inject(Dialog)
+  readonly setupTemplate = viewChild<TemplateRef<unknown>>('setupDialog')
+  #setupDialogRef: DialogRef | undefined
+  #pollTimer: ReturnType<typeof setTimeout> | undefined
+  #destroyed = false
+  #setupScopeRequested = false
+  #operationId: string | undefined
+  #operationInput: string | undefined
 
   readonly installationScope = signal<PluginApplicationScope | undefined>(undefined)
   readonly installationScopes = computed(() => getPluginApplicationScopes(this.application()?.config.scope))
@@ -94,6 +127,7 @@ export class ApplicationDetailComponent {
   }))
   readonly loading = signal(true)
   readonly initializing = signal(false)
+  readonly setupError = signal<string | null>(null)
   readonly detail = signal<PluginApplicationDetail | null>(null)
   readonly mcpProviders = signal<IPluginComponentDefinition[]>([])
   readonly setupOpen = signal(this.#route.snapshot.queryParamMap.get('setup') === '1')
@@ -113,17 +147,25 @@ export class ApplicationDetailComponent {
   readonly presentation = computed(() => this.application()?.config.presentation ?? null)
   readonly status = computed(() => this.detail()?.status.status ?? 'not_installed')
   readonly isReady = computed(() => this.status() === 'ready')
+  readonly setupComplete = computed(() => this.isReady() && !this.settingsOnly())
+  readonly setupScopeName = computed(() =>
+    this.application()?.scope === 'organization'
+      ? this.#scope.organizationName() || this.scopeLabel()
+      : this.scopeLabel()
+  )
   readonly modelRequirements = computed(() => this.detail()?.preflight.modelRequirements ?? {})
   readonly primaryModels = computed(() => this.detail()?.preflight.primaryModels ?? [])
   readonly primaryModelId = computed(() => pluginApplicationModelId(this.primaryModel()))
   readonly embeddingModelId = computed(() => pluginApplicationModelId(this.embeddingModel()))
   readonly visionModelId = computed(() => pluginApplicationModelId(this.visionModel()))
   readonly speechToTextModelId = computed(() => pluginApplicationModelId(this.speechToTextModel()))
+  readonly notifications = signal<ApplicationNotificationSettings | null>(null)
   readonly settingsOnly = signal(false)
   readonly organizationSettings = signal<OrganizationApplicationSettings | null>(null)
   readonly needsSettings = computed(() => !!this.application()?.config.organizationSetup?.length)
   readonly canSubmit = computed(
     () =>
+      (!this.application()?.config.notifications || !!this.notifications()) &&
       (!this.needsSettings() || !!this.organizationSettings()) &&
       !!this.detail()?.preflight.canInitialize &&
       (!this.modelRequirements().primary ||
@@ -136,11 +178,41 @@ export class ApplicationDetailComponent {
       !this.configuringToolsets() &&
       !this.discarding() &&
       !this.loading() &&
-      this.status() !== 'initializing' &&
       !this.initializing()
   )
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.#destroyed = true
+      clearTimeout(this.#pollTimer)
+      this.#setupDialogRef?.close()
+    })
+    effect(() => {
+      const open = this.setupOpen()
+      const template = this.setupTemplate()
+      untracked(() => {
+        if (open && template && !this.#setupDialogRef) {
+          const ref = this.#dialog.open(template, {
+            panelClass: 'xp-overlay-pane-dialog',
+            backdropClass: 'backdrop-blur-xs-black',
+            maxWidth: 'calc(100vw - 32px)',
+            ariaLabelledBy: 'application-setup-title',
+            disableClose: true
+          })
+          this.#setupDialogRef = ref
+          ref.backdropClick.subscribe(() => void this.closeSetup())
+          ref.keydownEvents.subscribe((event) => {
+            if (event.key === 'Escape') void this.closeSetup()
+          })
+          ref.closed.subscribe(() => {
+            if (this.#setupDialogRef === ref) this.#setupDialogRef = undefined
+            if (!this.#destroyed) this.setupOpen.set(false)
+          })
+        } else if ((!open || !template) && this.#setupDialogRef) {
+          this.#setupDialogRef.close()
+        }
+      })
+    })
     effect(() => {
       const key = `${this.#scope.key()}:${this.installationScope() ?? 'default'}`
       untracked(() => {
@@ -158,6 +230,9 @@ export class ApplicationDetailComponent {
         this.refreshingToolsets.set(false)
         this.initializing.set(false)
         this.discarding.set(false)
+        this.setupError.set(null)
+        this.#operationId = undefined
+        this.#operationInput = undefined
         void this.load()
       })
     })
@@ -191,6 +266,7 @@ export class ApplicationDetailComponent {
         return
       }
       this.detail.set(detail)
+      if (detail.status.status === 'ready') this.setupError.set(null)
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
       )
@@ -238,14 +314,23 @@ export class ApplicationDetailComponent {
         this.#resumeSetupFromScope = null
         this.setupOpen.set(true)
       }
-      if (this.setupOpen() && this.isReady() && !this.needsSettings()) this.openApplication(detail.status)
+      if (this.setupOpen() && detail.preflight.reason === 'organization_scope_required' && !this.#setupScopeRequested) {
+        this.#setupScopeRequested = true
+        void this.primaryAction()
+      }
+      if (detail.status.status === 'initializing') this.scheduleStatusRefresh()
     } catch (error) {
       if (version !== this.#loadVersion) return
-      if (options.preserveSetup) return
+      if (options.preserveSetup) {
+        if (!this.setupError()) this.setupError.set(getErrorMessage(error))
+        if (this.status() === 'initializing') this.scheduleStatusRefresh()
+        return
+      }
       this.#resumeSetupFromScope = null
       this.detail.set(null)
       this.mcpProviders.set([])
       this.#toastr.error(getErrorMessage(error))
+      this.setupError.set(getErrorMessage(error))
     } finally {
       if (version === this.#loadVersion) this.loading.set(false)
     }
@@ -308,9 +393,20 @@ export class ApplicationDetailComponent {
     if (this.detail()?.preflight.reason === 'organization_scope_required') {
       this.#resumeSetupFromScope = this.#scope.key()
       if (!(await this.#scope.choose(true))) this.#resumeSetupFromScope = null
+      else await this.setupLink()
       return
     }
+    await this.setupLink()
     this.setupOpen.set(true)
+  }
+
+  private setupLink() {
+    return this.#router.navigate([], {
+      relativeTo: this.#route,
+      queryParams: { setup: '1' },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    })
   }
 
   primaryActionLabel() {
@@ -429,20 +525,30 @@ export class ApplicationDetailComponent {
     }
 
     const version = this.#loadVersion
+    const input = {
+      pluginName: app.pluginName,
+      appName: app.appName,
+      installationScope: app.scope,
+      primaryModelId: this.primaryModelId() ?? undefined,
+      embeddingModelId: this.embeddingModelId() ?? undefined,
+      visionModelId: this.visionModelId() ?? undefined,
+      speechToTextModelId: this.speechToTextModelId() ?? undefined,
+      toolsets: this.toolsetSelections(),
+      ...(this.notifications() ? { notifications: this.notifications()! } : {}),
+      ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
+    }
+    const fingerprint = JSON.stringify(input)
+    if (!this.#operationId || this.#operationInput !== fingerprint) {
+      this.#operationId = createSecureUuid()
+      this.#operationInput = fingerprint
+    }
     this.initializing.set(true)
+    this.setupError.set(null)
     try {
       const status = await firstValueFrom(
         this.#applications.initialize({
-          pluginName: app.pluginName,
-          appName: app.appName,
-          installationScope: app.scope,
-          primaryModelId: this.primaryModelId() ?? undefined,
-          embeddingModelId: this.embeddingModelId() ?? undefined,
-          visionModelId: this.visionModelId() ?? undefined,
-          speechToTextModelId: this.speechToTextModelId() ?? undefined,
-          toolsets: this.toolsetSelections(),
-          ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {}),
-          operationId: createSecureUuid()
+          ...input,
+          operationId: this.#operationId
         })
       )
       if (version !== this.#loadVersion) return
@@ -454,12 +560,13 @@ export class ApplicationDetailComponent {
           })
         )
         this.initializing.set(false)
-        await this.closeSetup()
-        this.openApplication(status)
+      } else if (status.status === 'initializing') {
+        this.scheduleStatusRefresh()
       }
     } catch (error) {
       if (version !== this.#loadVersion) return
       this.#toastr.error(getErrorMessage(error))
+      this.setupError.set(getErrorMessage(error))
       this.initializing.set(false)
       await this.load({ preserveSetup: true })
     } finally {
@@ -471,6 +578,13 @@ export class ApplicationDetailComponent {
     if (status?.assistantSlug) {
       void this.#router.navigate(['/chat/x', status.assistantSlug, 'c'])
     }
+  }
+
+  private scheduleStatusRefresh() {
+    clearTimeout(this.#pollTimer)
+    this.#pollTimer = setTimeout(() => {
+      if (!this.#destroyed && !this.initializing()) void this.load({ preserveSetup: true })
+    }, 3000)
   }
 
   preflightMessage() {
@@ -589,6 +703,9 @@ export class ApplicationDetailComponent {
   initializeActionLabel() {
     if (this.initializing()) {
       return this.#translate.instant('XP.Explore.Application.Action.Initializing', { Default: 'Initializing…' })
+    }
+    if (this.status() === 'initializing') {
+      return this.#translate.instant('XP.Explore.Application.Setup.Resume')
     }
     if (this.status() === 'degraded') {
       return this.#translate.instant('XP.Explore.Application.Action.RepairAndReinitialize', {

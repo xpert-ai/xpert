@@ -1,5 +1,5 @@
 # Invariants: validate the exact source SHA and publish the health-checked image.
-# Each main push publishes all application images under both main and latest.
+# Main publishes affected application images under both main and latest.
 # PRs and develop build without registry credentials; main retries reuse the verified artifact.
 name: Publish Application Docker images
 
@@ -14,8 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: application-images-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  # Keep every main push: dropping a queued run could lose an image-specific change.
+  group: application-images-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   prepare:
@@ -109,6 +110,9 @@ jobs:
       needs.prepare.result == 'success' && needs.build.result == 'success' &&
       needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: application-image-publication-${{ matrix.image_name }}
+      queue: max
     environment: production
     permissions:
       contents: read
@@ -118,6 +122,7 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     env:
       LOCAL_IMAGE: ${{ matrix.image_name }}:check-${{ needs.prepare.outputs.sha }}
+      IMAGE_NAME: ${{ matrix.image_name }}
     steps:
       - uses: actions/checkout@v4
         with:

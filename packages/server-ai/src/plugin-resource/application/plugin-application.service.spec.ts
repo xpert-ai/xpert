@@ -55,6 +55,7 @@ describe('PluginApplicationService', () => {
         return withToolsets(
             new PluginApplicationService(
                 {} as never,
+                { validate: jest.fn(), save: jest.fn() } as never,
                 { findOne: jest.fn().mockResolvedValue(null) } as never,
                 {} as never,
                 {} as never,
@@ -522,6 +523,7 @@ describe('PluginApplicationService', () => {
         const service = withToolsets(
             new PluginApplicationService(
                 {} as never,
+                { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
                 workspaceRepo as never,
                 knowledgebaseRepo as never,
@@ -668,6 +670,7 @@ describe('PluginApplicationService', () => {
         const service = withToolsets(
             new PluginApplicationService(
                 {} as never,
+                { validate: jest.fn(), save: jest.fn() } as never,
                 installationRepo as never,
                 { findOne: jest.fn().mockResolvedValue(hasWorkspace ? existingWorkspace : null) } as never,
                 knowledgebaseRepo as never,

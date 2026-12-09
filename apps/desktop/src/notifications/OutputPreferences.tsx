@@ -1,6 +1,8 @@
+import { localizedText } from '../../electron/i18n/index.mjs'
 import { useEffect, useState } from 'react'
 import type { OutputPreference } from '@xpert-ai/contracts'
-import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@xpert-ai/shadcn-ui'
+import { Button, Input } from '@xpert-ai/shadcn-ui'
+import { ChannelConfiguration } from './ChannelConfiguration'
 import { invoke } from '../host'
 import { t, useLocale } from '../i18n'
 import type { HostMethods } from '../types'
@@ -29,7 +31,22 @@ export function OutputPreferences() {
   }, [attempt])
   const edit = (kind: string, channel: OutputPreference['channel']) => {
     const saved = data?.preferences.find((p) => p.kind === kind && p.channel === channel)
-    setDraft(saved ?? { kind, channel, enabled: channel === 'in_app', quiet: null, integrationId: null })
+    setDraft(
+      saved ?? {
+        kind,
+        channel,
+        enabled: channel === 'in_app' || !!data?.kinds.find((k) => k.key === kind)?.applicationManaged,
+        quiet: null,
+        delivery:
+          channel === 'in_app'
+            ? null
+            : {
+                enabled: true,
+                configVersion: data?.channels.find((c) => c.channel === channel)?.configVersion ?? 1,
+                config: data?.channels.find((c) => c.channel === channel)?.defaults ?? {}
+              }
+      }
+    )
     setHours(saved?.quiet ?? { start: '', end: '', zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
   }
   const save = async (enabled: boolean) => {
@@ -38,7 +55,12 @@ export function OutputPreferences() {
       ...draft,
       enabled,
       quiet: enabled && (hours.start || hours.end) ? hours : null,
-      integrationId: enabled && draft.channel === 'lark' ? draft.integrationId : null
+      delivery:
+        draft.channel !== 'in_app' && !data.kinds.find((k) => k.key === draft.kind)?.applicationManaged
+          ? draft.delivery
+            ? { ...draft.delivery, enabled }
+            : null
+          : null
     }
     setBusy(true)
     setFailed(false)
@@ -65,14 +87,17 @@ export function OutputPreferences() {
       )}
       {data?.kinds.map((kind) => (
         <div key={kind.key}>
-          <h4>{locale.startsWith('zh') ? kind.label.zh_Hans : kind.label.en_US}</h4>
-          {(['in_app', 'lark'] as const).map((channel) => {
+          <h4>{localizedText(kind.label, locale)}</h4>
+          {(kind.channels ?? ['in_app', ...data.channels.map((c) => c.channel)]).map((channel) => {
             const enabled =
               data.preferences.find((p) => p.kind === kind.key && p.channel === channel)?.enabled ??
-              channel === 'in_app'
+              (channel === 'in_app' || !!kind.applicationManaged)
             return (
               <Button key={channel} variant="ghost" disabled={busy} onClick={() => edit(kind.key, channel)}>
-                {t(channel === 'lark' ? 'Feishu private chat' : 'In-app')} · {t(enabled ? 'On' : 'Off')}
+                {channel === 'in_app'
+                  ? t('In-app')
+                  : localizedText(data.channels.find((c) => c.channel === channel)?.label, locale) || channel}{' '}
+                · {t(enabled ? 'On' : 'Off')}
               </Button>
             )
           })}
@@ -80,23 +105,23 @@ export function OutputPreferences() {
       ))}
       {draft && data && (
         <div className="grid gap-2">
-          {draft.channel === 'lark' && (
-            <Select
-              value={draft.integrationId ?? ''}
-              onValueChange={(integrationId) => setDraft({ ...draft, integrationId })}
-            >
-              <SelectTrigger aria-label={t('Bot')}>
-                <SelectValue placeholder={t('Bot')} />
-              </SelectTrigger>
-              <SelectContent>
-                {data.integrations.map((bot) => (
-                  <SelectItem key={bot.id} value={bot.id}>
-                    {bot.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          {!data.kinds.find((k) => k.key === draft.kind)?.applicationManaged &&
+            data.channels
+              .filter((c) => c.channel === draft.channel)
+              .map((channel) => (
+                <ChannelConfiguration
+                  key={channel.channel}
+                  form={channel}
+                  value={draft.delivery?.config ?? channel.defaults}
+                  disabled={busy}
+                  onChange={(config) =>
+                    setDraft({
+                      ...draft,
+                      delivery: { enabled: draft.enabled, configVersion: channel.configVersion, config }
+                    })
+                  }
+                />
+              ))}
           {(['zone', 'start', 'end'] as const).map((field) => (
             <label key={field}>
               {t({ zone: 'Time zone', start: 'Quiet hours start', end: 'Quiet hours end' }[field])}

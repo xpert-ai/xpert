@@ -346,6 +346,44 @@ describe('Project task decision inspection boundaries', () => {
         expect(f.task.status).toBe('done')
     })
 
+    it('accepts inspected work after a CLI failure without rewriting its execution result', async () => {
+        f.invocation.status = 'failed'
+        f.invocation.error = 'Usage limit reached after writing the requested files'
+        f.task.status = 'blocked'
+        const original = structuredClone(f.invocation)
+        const input = await referenceInput()
+        const decision = await f.service.decideReference(
+            f.scope.projectId,
+            { ...input, rationale: 'Read all requested project files; they satisfy the planning requirements.' },
+            f.caller
+        )
+        expect(decision).toMatchObject({ outcome: 'accept', actorType: 'xpert', evidence: f.input.evidence })
+        expect(f.task.status).toBe('done')
+        expect(f.invocation).toEqual(original)
+        await expect(
+            f.service.decideReference(
+                f.scope.projectId,
+                {
+                    ...input,
+                    rationale: decision.rationale
+                },
+                f.caller
+            )
+        ).resolves.toEqual(decision)
+        expect(f.task.decisions).toHaveLength(1)
+    })
+
+    it.each(['running', 'unknown', 'failed'] as const)(
+        'rejects an unsettled %s execution with a decision-specific diagnostic',
+        async (status) => {
+            f.invocation.status = status
+            f.invocation.completionEvidence = 2
+            await expect(decide()).rejects.toThrow('CandidatePending')
+            expect(f.taskRepo.update).not.toHaveBeenCalled()
+            expect(f.task.decisions).toEqual([])
+        }
+    )
+
     it.each(['ReviewPending', 'ReportMissing', 'ContextChanged'])(
         'rejects the old reference when a newer review yields %s',
         async (reason) => {

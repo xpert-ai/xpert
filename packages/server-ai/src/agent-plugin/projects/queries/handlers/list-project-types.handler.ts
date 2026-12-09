@@ -16,8 +16,12 @@ export class ListAgentPluginProjectTypesHandler implements IQueryHandler<ListAge
         for (const { binding, pkg } of await this.installations.installedCatalog()) {
             if (!binding.enabled) continue
             const descriptor = pkg.descriptor
+            const application = descriptor.appConfig
+                ? { pluginName: `agent-plugin/${descriptor.name}`, appName: descriptor.name }
+                : {}
             for (const type of descriptor.extension?.projectTypes ?? []) {
                 result.push({
+                    ...application,
                     applicationKey: `agent-plugin/${descriptor.name}`,
                     projectTypeKey: type.key,
                     applicationTitle: descriptor.extension?.interface?.displayName ?? descriptor.name,
@@ -28,6 +32,7 @@ export class ListAgentPluginProjectTypesHandler implements IQueryHandler<ListAge
             // Existing application-owned types retain their identity and can coexist with standalone types.
             for (const { declaration } of descriptor.projectApps ?? []) {
                 result.push({
+                    ...application,
                     applicationKey: `agent-plugin/${descriptor.name}:${declaration.key}`,
                     projectTypeKey: declaration.projectType.key,
                     applicationTitle: title(declaration.title),

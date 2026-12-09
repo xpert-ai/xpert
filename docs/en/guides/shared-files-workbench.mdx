@@ -1,0 +1,91 @@
+---
+title: 'Shared Files Workbench View'
+description: 'Browse, preview, edit, upload, and download authorized workspace files from projects and ChatKit.'
+---
+
+The **Files** View uses one file browser and editor for the Web project page, Bosi project page, and the platform-provided ChatKit Workbench entry. Each host binds it to an authorized storage scope. A project page can open its files without first creating an Assistant conversation.
+
+## Open files
+
+In Web or Bosi, open a project and select **Files**. In ChatKit, open **Files** from the Workbench view menu when the Assistant exposes the `workspace.files` feature. In a project conversation, this entry accesses the same project files as the project page.
+
+ChatKit's existing native **Files/Folders** entry remains separate. The shared View is registered by the platform; this implementation does not replace that native entry or modify the `chatkit-js` repository.
+
+## Browse and manage files
+
+The View provides a lazily loaded directory tree, breadcrumbs, path lookup, search, and a resizable tree sidebar. Select a file to preview it; use **Open in editor** for its editor or the host's supported document editor.
+
+The actions menu provides refresh, copy path, copy available preview text, new file, upload, download, and delete. Upload accepts multiple files and sends them individually. New file can create an empty file at a relative path. Deletion requires confirmation. Selecting a directory for download produces a ZIP archive.
+
+Controls reflect the host's file capabilities. Read-only users can browse and download authorized files; writes and deletes remain subject to server authorization, including checks after permissions change. Managed project instructions and skills retain their dedicated mutation rules.
+
+### Preview and edit formats
+
+| Format           | Current behavior                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Text and code    | Plain text preview and editing                                                                                                                         |
+| Markdown         | Source editing and rendered preview                                                                                                                    |
+| HTML             | Source editing and a sandboxed preview with scripts disabled                                                                                           |
+| Images           | Preview with zoom and rotation                                                                                                                         |
+| PDF              | Embedded preview                                                                                                                                       |
+| Audio and video  | Browser playback where the format is supported                                                                                                         |
+| Office documents | Web projects delegate editing to an available registered file-editor plugin; Desktop has no Office editor integration in this View and offers download |
+| Other files      | Download; a preview is not provided for unsupported formats                                                                                            |
+
+Text editing uses platform controls. Markdown preview uses ReactMarkdown. This View does not embed the native ChatKit rich-text editor stack. If a host cannot open an Office editor, the View reports that a supported editor plugin is required.
+
+### Save and retain drafts
+
+**Save** becomes available when an editable text file changes. Before saving, the editor rechecks write access and compares current server bytes with the version originally loaded. A detected change keeps the local draft and reports a conflict. This check is not an atomic compare-and-swap guarantee against another write occurring afterward.
+
+Returning from the editor with unsaved changes offers **Cancel** or **Discard**. Bosi keeps visited project View frames mounted during tab switches, preserving the draft in that frame. Closing the project, replacing its context, or reloading the application does not provide persistent draft recovery. Failed writes are not automatically retried.
+
+## File limits
+
+| Operation                              | Limit                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Individual upload or download response | 25 MiB (26,214,400 bytes)                                                                         |
+| Directory ZIP                          | At most 25 MiB of total uncompressed input and 25 MiB of compressed output; at most 5,000 entries |
+| Text opened for preview or editing     | 5 MiB of file bytes                                                                               |
+| Text submitted for save                | 5,242,880 JavaScript string code units, checked separately from the byte limit                    |
+| File path                              | Up to 4,096 characters in the server action schema; relative to the bound volume                  |
+
+The empty directory path selects the volume root for listing and upload. File actions require a nonempty relative path. Absolute paths, traversal segments, backslashes, and control characters are rejected. Domain quotas and managed-path restrictions still apply below the View layer.
+
+## Hosts and storage scopes
+
+The stable View key is `platform.workspace-files__files`, provided by `platform.workspace-files`.
+
+| Integration                    | Host / slot                 | Storage resolution                                                                                  |
+| ------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| Web and Bosi project Files tab | `project` / `project.files` | Project volume through `XpertProjectWorkspaceFilesService`                                          |
+| ChatKit Workbench Files entry  | `agent` / `agent.workbench` | Current project when present; otherwise the published Assistant's shared or current-user volume     |
+| Current-user host integration  | `user` / `user.files`       | Current actor's personal volume only; this registration is not a separate user file-management page |
+
+The Agent Workbench entry declares the `workspace.files` activation feature. Without a project, its binding uses `AssistantFilesService.forRuntime()` and checks runtime access to the exact published Assistant. Workspace authoring permission does not substitute for that access. The user host accepts only `me` for the current authenticated user and rejects API principals and identity mismatches.
+
+Project Files and backend project assets remain different resources. The asset index and associations remain intact even though project navigation no longer exposes a separate Assets tab. See [Project navigation and workspace](/en/guides/project-navigation).
+
+## Authorization and iframe transport
+
+The server chooses the volume from trusted host context. File actions cannot override the tenant, owner, catalog, project, or Assistant by supplying another identity in the request.
+
+The iframe receives file metadata, capabilities, and bounded content through the authenticated host bridge. Lists omit direct storage URLs; uploads use the declared file-action transport, and downloads return a bounded binary payload through the bridge. Login credentials and persistent download URLs are not passed to the frame.
+
+Each domain operation rechecks access. The underlying Volume service enforces path containment, symbolic-link boundaries, managed-file ownership, and quotas. Desktop sessions also validate the current organization, account generation, manifest, and action transport. A changed context invalidates the old session and its pending responses.
+
+Only the Desktop Files View enables local `blob:` / `about:` child frames for previews. The outer frame retains its sandbox, has no `allow-same-origin`, and blocks scripted network connections with `connect-src 'none'`. HTML content previews additionally disable scripts.
+
+## Add another volume binding
+
+The implementation lives in `packages/server-ai/src/workspace-files-view/`. Its React UI was adapted from the ChatKit file panel, with the Apache-2.0 license retained in `THIRD_PARTY_LICENSES.txt` and the generated bundle. A sibling ChatKit checkout is not a build or runtime dependency.
+
+`WorkspaceFilesBinding` supplies `describe`, `list`, `read`, `download`, `save`, `uploadToFolder`, and `delete`. The descriptor provides a volume identity key and `canList`, `canRead`, `canWrite`, and `canDelete`. The UI uses this interface independently of chat state.
+
+`bindVolumeFiles()` can wrap an authorized `VolumeHandle` for `projects`, `users`, `knowledges`, `skills`, `xperts`, `user-xperts`, `workspaces`, `environment`, and `runtime-jobs`. The current host integrations resolve project, personal-user, shared-Assistant, and user-isolated-Assistant volumes. The remaining catalogs require their owning domain to provide authorization and register an appropriate host entry; listing a catalog in the adapter does not make it accessible.
+
+For a new integration, keep authorization and storage ownership in the domain, reauthorize on every operation, and reuse the provider and UI. Preserve specialized domain services where they enforce managed content. Do not accept a browser-supplied raw `VolumeScope` or infer storage ownership from a file path.
+
+Web projects implement the optional `workspace.files.editor.open` client command through `PluginFileEditorComponent`. A host exposing that command must validate the current project and View before opening the editor. The `project.files.editor` slot is a document-editor integration, separate from the `project.files` file browser.
+
+For volume layouts, runtime file APIs, and application-data protection, see [Volume and workspace architecture](/en/guides/volume-workspace-architecture). For Agent tool access, see [Workspace file tools](/en/guides/workspace-file-tools).

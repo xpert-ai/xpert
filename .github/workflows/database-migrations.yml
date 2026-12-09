@@ -20,6 +20,10 @@ on:
       - 'tools/scripts/schema-migration-legacy-fixture.cjs'
       - 'tools/scripts/schema-migration-artifact-grants-fixture.cjs'
       - '.github/workflows/database-migrations.yml'
+concurrency:
+  group: database-migrations-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   postgres:
     runs-on: ubuntu-latest

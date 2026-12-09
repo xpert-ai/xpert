@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { runDocker } from './docker-command.mjs'
+import { canPromoteImage } from './image-promotion.mjs'
 
 const digestPattern = /^sha256:[a-f0-9]{64}$/
 function remoteImageIds(tag, run) {
@@ -80,7 +81,7 @@ export function publishVerifiedImage({
   }
   planned.filter((entry) => !entry.alias && !entry.exists).forEach(push)
   if (shouldPromote()) planned.filter((entry) => entry.alias).forEach(push)
-  else console.log('A newer main push superseded this run. Keeping the current channel aliases.')
+  else console.log('A newer main change superseded this image. Keeping the current channel aliases.')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -91,8 +92,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     version: process.env.IMAGE_VERSION,
     sha: process.env.IMAGE_SHA,
     shouldPromote: () => {
-      const head = execFileSync('git', ['ls-remote', '--exit-code', 'origin', 'refs/heads/main'], { encoding: 'utf8' })
-      return head.split('\t')[0] === (process.env.IMAGE_PROMOTION_SHA || process.env.IMAGE_SHA)
+      const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).trim()
+      const head = git('ls-remote', '--exit-code', 'origin', 'refs/heads/main').split('\t')[0]
+      // Recovery has already checked its own stricter unchanged-input boundary.
+      if (process.env.IMAGE_PROMOTION_SHA) return head === process.env.IMAGE_PROMOTION_SHA
+      assert.match(head, /^[a-f0-9]{40}$/)
+      if (head !== process.env.IMAGE_SHA) git('fetch', '--no-tags', 'origin', head)
+      return canPromoteImage({ imageName: process.env.IMAGE_NAME, sha: process.env.IMAGE_SHA, head, git })
     }
   })
 }

@@ -34,17 +34,19 @@ A plugin first saves its domain result and pending handoff marker in its busines
 
 Tenant, organization, plugin, kind, output key and recipient identify one logical output. A retry must still match the original binding and revision, output revision and publication time. Changed business results require a distinct output key. Procurement's `procurement.delivery_check` and code review's `code_review.result` are domain sources; writing a GitHub review remains a separate business publication flow.
 
+External channels are registered by native plugin providers; the platform owns persistence and dispatch while providers validate configuration, resolve recipients and send messages. Agent Plugins may declare channel IDs in `appConfig`. Registration and callback contracts are documented in `packages/plugin-sdk/docs/notification-channels.md`. Lifecycle account notices remain independent of external approval channels.
+
 The SDK entry is `packages/plugin-sdk/src/lib/agent-event/index.ts`; shared output contracts are in `packages/contracts/src/always-on/agent-output.model.ts`. Successful handoff does not prove external-channel acceptance.
 
 ## Channel and read-state records
 
-| Record                     | Fact represented                                                                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent_output_message`     | A handed-off logical output, located by business output key and recipient; the acknowledged `messageId` identifies it                   |
-| `agent_output_member`      | Channel deliveries or digests containing an output; each message joins each channel once, with at most 20 items per digest              |
-| `agent_output_preference`  | Tenant, organization, user, kind and channel preferences; Feishu destinations are pinned to verified integrations and identity bindings |
-| `agent_output_delivery`    | Channel state; in-app `delivered` means a user notification was persisted, while Feishu `accepted` requires a `providerMessageId`       |
-| `user_notification.readAt` | The in-app notification was read, independently of chat read cursors, business approval and external-channel acceptance                 |
+| Record                     | Fact represented                                                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agent_output_message`     | A handed-off logical output, located by business output key and recipient; the acknowledged `messageId` identifies it                            |
+| `agent_output_member`      | Channel deliveries or digests containing an output; each message joins each channel once, with at most 20 items per digest                       |
+| `agent_output_preference`  | Tenant, organization, user, kind and channel preferences; external destinations are pinned to validated provider settings and recipient identity |
+| `agent_output_delivery`    | Channel state; in-app `delivered` means a user notification was persisted, while Feishu `accepted` requires a `providerMessageId`                |
+| `user_notification.readAt` | The in-app notification was read, independently of chat read cursors, business approval and external-channel acceptance                          |
 
 Quiet hours use the recipient's IANA time zone, including overnight windows and daylight-saving transitions. Window changes regroup items whose delivery has not begun; started members retain their batch. Changing a Feishu destination cancels pending deliveries for the old target version rather than redirecting them to another account.
 
@@ -125,7 +127,7 @@ Snapshots contain `supported`, `version`, `announcements`, `notifications`, both
 
 Apply and verify schemas through the normal migration workflow, then build compatible API, Web and Desktop artifacts. The base migration is `ai.user-notifications` / `20261031010000`. Agent Outbox adds `20261116090000-agent-output.sql`, and action notifications add `20261125010000-action-notifications.sql`, each with checks. Pipeline migration and Assistant-return validation are covered in [Pipeline operations](./project-pipelines/operations).
 
-Prepare compatible readers, database schemas and all Workers supporting `agent.output.dispatch` before enabling output producers. Procurement and Code Review source handoff records also need their plugin output and handoff-retry migrations. Existing historical outputs are not automatically backfilled. Confirm Feishu recipients through the same application's OAuth or a verified binding identity; do not enable the channel when the target cannot be confirmed.
+Prepare compatible readers, database schemas and all Workers supporting `agent.output.dispatch` before enabling output producers. Procurement and Code Review source handoff records also need their plugin output and handoff-retry migrations. Private decisions, external actions and channel providers require subsequent notification migrations; see [Deployment and upgrades](./notifications#deployment-and-upgrades) for the complete sequence and target reconfirmation rules. Existing historical outputs are not automatically backfilled. Confirm Feishu recipients through the same application's OAuth or a verified binding identity; do not enable the channel when the target cannot be confirmed.
 
 Proxies must allow persistent SSE and disable response buffering. Endpoints set `Cache-Control: no-store` and `X-Accel-Buffering: no`. Validate the real proxy chain, reconnection and cross-instance notifications rather than relying on API health alone.
 

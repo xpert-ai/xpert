@@ -12,6 +12,7 @@ module.exports = {
     '**/pipeline/*.spec.tsx',
     '**/execution-summary.spec.ts',
     '**/execution-data.spec.tsx',
+    '**/runtime-detail.spec.tsx',
     '**/error-notice.spec.tsx',
     '**/assignee.spec.tsx',
     '**/gantt.spec.tsx',

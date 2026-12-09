@@ -33,7 +33,9 @@ export type TXpertProjectSettings = {
     resourceCards?: ConversationResourceCard[]
     resourceCardMessageId?: string
   }
-  /** @deprecated Project Xperts are peers and no default Project Assistant is selected. */
+  /** Shared default conversation entry; grants no execution permissions or authority over peer experts. */
+  defaultAssistantId?: string
+  /** @deprecated Legacy selection; use defaultAssistantId for the shared conversation entry. */
   projectAssistantId?: string
 }
 export type TXpertProjectManagementMode = 'simple' | 'advanced'

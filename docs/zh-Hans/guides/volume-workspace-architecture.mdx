@@ -532,7 +532,8 @@ Project 只属于一个 Organization，不再绑定 Workspace。来自同一 Org
 
 - Project Owner、Manager、Editor、Member 决定项目内容和配置权限。
 - Project 成员关系不会授予 Workspace 成员资格，也不会授予 Xpert 运行权限。
-- Project 中的 Xpert 全部是平级的“项目专家”，没有默认 Project Assistant；发起会话时必须明确选择一个已加入 Project 且当前用户有权运行的 Xpert。
+- Project 中的 Xpert 是平级的“项目专家”。Owner / Manager 可从已绑定且已发布的专家中设置一个共享默认对话入口，保存在 `settings.defaultAssistantId`；它不获得额外执行权限或对其他专家的调度权。每位成员发起会话仍独立校验项目成员资格、专家绑定和运行权限。
+- 默认入口通过 `GET/PUT /api/xpert-project/:id/default-assistant` 读取或设置，写入体为 `{ assistantId }`；普通项目配置更新不能修改该字段。未设置、专家移除或不再发布时返回空入口，由管理员重新选择，不自动改用其他专家；旧的 `projectAssistantId` 不作为默认值恢复。
 - 在普通 Xpert ChatKit 中，只能选择“当前用户是有效成员、当前 Xpert 已加入、当前用户仍有运行权限”的 Project。选择 Project 不会自动把 Xpert 加入 Project。
 - Conversation 的 `projectId` 在首次发送后不可修改；Project 页面发起的会话从创建开始固定 Project。
 
@@ -651,6 +652,12 @@ Connector 不写入 Project Volume。它是独立的作用域绑定：
 /workspace/.xpert/memory/xperts/xpert-X
 /workspace/sessions/<conversationId>
 ```
+
+### 共享文件 Workbench View
+
+项目文件标签与平台提供的 Agent Workbench 文件入口共用 `platform.workspace-files__files`。Project 宿主使用已授权的项目 volume；Agent 宿主优先使用当前项目，否则采用已发布 Assistant 的运行时绑定。`user` / `user.files` 宿主注册支持当前操作者的个人 volume。
+
+使用方法、格式支持、传输限制及其他 volume 适配见[共享文件 Workbench View](/zh-Hans/guides/shared-files-workbench)。共享 View 保留领域授权和受管路径规则；ChatKit 现有原生“文件/文件夹”入口仍独立保留。
 
 ### Conversation workspace 文件接口
 

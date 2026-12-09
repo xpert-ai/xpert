@@ -1,15 +1,23 @@
-@if (current(); as active) {
+@if (currentPlan() || current(); as active) {
   <div class="flex w-52 max-w-full flex-col gap-1.5 rounded-xl border border-border bg-muted/30 p-1.5 shadow-sm">
     <div
       class="flex min-w-0 items-center gap-2 px-2 text-sm font-medium"
-      [title]="'XP.Copilot.Management.ConnectionState.' + active.state | translate"
+      [title]="
+        (currentPlan()
+          ? 'XP.Copilot.PlanConnections.ReadOnly'
+          : 'XP.Copilot.Management.ConnectionState.' + current()?.state
+        ) | translate
+      "
     >
-      <z-icon
-        [zType]="active.state === 'invalid' || active.state === 'catalogError' ? 'circle-alert' : 'circle-small'"
-        [ngClass]="stateClasses[active.state]"
-        [class]="active.state === 'invalid' || active.state === 'catalogError' ? '' : 'fill-current'"
-        aria-hidden="true"
-      />
+      @if (currentPlan()) {
+        <z-icon [zType]="icons.lock" class="text-muted-foreground" aria-hidden="true" />
+      } @else if (current(); as managed) {
+        <z-icon
+          [zType]="managed.state === 'invalid' || managed.state === 'catalogError' ? 'circle-alert' : 'circle-small'"
+          [ngClass]="stateClasses[managed.state]"
+          aria-hidden="true"
+        />
+      }
       <span class="min-w-0 truncate" [title]="active.name">{{ active.name }}</span>
     </div>
     <button
@@ -25,10 +33,24 @@
       (zVisibleChange)="open.set($event)"
       [attr.aria-expanded]="open()"
       aria-haspopup="dialog"
-      [attr.aria-label]="('XP.Copilot.Management.ConnectionManagerTitle' | translate) + ' · ' + active.name"
-      [title]="'XP.Copilot.Management.ConnectionState.' + active.state | translate"
+      [attr.aria-label]="
+        ((planConnections().length
+          ? 'XP.Copilot.PlanConnections.Connections'
+          : 'XP.Copilot.Management.ConnectionManagerTitle'
+        ) | translate) +
+        ' · ' +
+        active.name
+      "
+      [title]="
+        (currentPlan()
+          ? 'XP.Copilot.PlanConnections.ReadOnly'
+          : 'XP.Copilot.Management.ConnectionState.' + current()?.state
+        ) | translate
+      "
     >
-      <z-icon [zType]="icons.sliders" aria-hidden="true" />{{ 'XP.Copilot.Configure' | translate }}
+      <z-icon [zType]="icons.sliders" aria-hidden="true" />{{
+        (currentPlan() ? 'XP.Copilot.PlanConnections.ViewConnection' : 'XP.Copilot.Configure') | translate
+      }}
       <z-icon zType="chevron-down" class="text-muted-foreground" aria-hidden="true" />
     </button>
   </div>
@@ -44,23 +66,62 @@
   >
     <header class="flex shrink-0 items-center justify-between gap-4 px-5 py-4">
       <h4 [id]="titleId()" class="text-[16px] font-semibold">
-        {{ 'XP.Copilot.Management.ConnectionManagerTitle' | translate }}
+        {{
+          (planConnections().length
+            ? 'XP.Copilot.PlanConnections.Connections'
+            : 'XP.Copilot.Management.ConnectionManagerTitle'
+          ) | translate
+        }}
       </h4>
       <span class="text-[12px] text-muted-foreground">{{
-        'XP.Copilot.Management.ConnectionCount' | translate: { count: rows().length }
+        'XP.Copilot.Management.ConnectionCount' | translate: { count: rows().length + planConnections().length }
       }}</span>
     </header>
     <div class="min-h-0 overflow-y-auto px-2 pb-2">
+      @if (planConnections().length) {
+        <p class="px-3 pb-2 text-xs text-muted-foreground">
+          {{ 'XP.Copilot.PlanConnections.PlatformGroup' | translate }}
+        </p>
+        @for (row of planConnections(); track row.id) {
+          <button
+            type="button"
+            class="flex w-full items-center justify-start gap-3 rounded-lg px-3 py-3 text-left text-sm leading-normal outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring [.xp-density\_\_cosy_&]:py-2 [.xp-density\_\_compact_&]:py-1.5"
+            [class]="row.id === selectedId() ? 'bg-accent' : ''"
+            [attr.aria-pressed]="row.id === selectedId()"
+            (click)="choose(row.id)"
+          >
+            <z-icon zType="check" [class]="row.id === selectedId() ? '' : 'invisible'" aria-hidden="true" />
+            <span class="min-w-0 flex-1">
+              <span class="block truncate font-semibold" [title]="row.name">{{ row.name }}</span>
+              <span class="mt-1 block whitespace-normal text-xs font-normal text-muted-foreground">
+                {{
+                  'XP.Copilot.PlanConnections.ModelCount'
+                    | translate: { total: row.models.length, available: row.availableCount }
+                }}
+              </span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+              <z-icon [zType]="icons.lock" zSize="sm" aria-hidden="true" />{{
+                'XP.Copilot.PlanConnections.ReadOnly' | translate
+              }}
+            </span>
+          </button>
+        }
+        <p class="mt-2 border-t border-border px-3 pt-3 text-xs text-muted-foreground">
+          {{
+            (organizationScope() ? 'XP.Copilot.PlanConnections.OrganizationGroup' : 'XP.Copilot.Management.SystemScope')
+              | translate
+          }}
+        </p>
+      }
       @for (row of rows(); track row.connection.id) {
         <div
-          class="flex items-center gap-2 rounded-lg px-2 py-3"
+          class="flex items-center gap-2 rounded-lg px-2 py-3 [.xp-density\_\_cosy_&]:py-2 [.xp-density\_\_compact_&]:py-1.5"
           [class]="row.connection.id === selectedId() ? 'bg-accent' : ''"
         >
           <button
-            z-button
-            zType="ghost"
             type="button"
-            class="h-auto min-w-0 flex-1 justify-start gap-3 px-1 py-1 text-left hover:bg-transparent"
+            class="flex min-w-0 flex-1 items-center justify-start gap-3 rounded-lg px-1 py-1 text-left text-sm leading-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [attr.aria-pressed]="row.connection.id === selectedId()"
             (click)="choose(row.connection.id)"
           >
@@ -122,8 +183,16 @@
         class="h-[36px] w-full gap-2 text-[14px] pointer-coarse:min-h-[44px]"
         (click)="addConnection()"
       >
-        <z-icon zType="plus" aria-hidden="true" />{{ 'XP.Copilot.Management.AddConnection' | translate }}
+        <z-icon zType="plus" aria-hidden="true" />{{
+          (organizationScope() && planConnections().length
+            ? 'XP.Copilot.PlanConnections.AddOrganizationConnection'
+            : 'XP.Copilot.Management.AddConnection'
+          ) | translate
+        }}
       </button>
+      @if (planConnections().length) {
+        <p class="mt-3 text-xs text-muted-foreground">{{ 'XP.Copilot.PlanConnections.ReadOnlyHint' | translate }}</p>
+      }
       <p class="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-muted-foreground">
         <z-icon zType="info" zSize="sm" class="mt-0.5" aria-hidden="true" />{{
           'XP.Copilot.Management.ConnectionViewHint' | translate

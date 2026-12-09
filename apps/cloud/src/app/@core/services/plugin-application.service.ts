@@ -1,3 +1,4 @@
+import type { ApplicationNotificationForm, ApplicationNotificationSettings } from '@xpert-ai/contracts'
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
 import {
@@ -75,6 +76,20 @@ export class PluginApplicationService {
         }
       })
     )
+  }
+
+  notificationSettings(app: PluginApplicationSetupInput) {
+    const params = this.scopeParams(app.installationScope).set('pluginName', app.pluginName).set('appName', app.appName)
+    return this.#http.get<ApplicationNotificationForm>(`${API_PREFIX}/plugin-applications/notification-settings`, {
+      params
+    })
+  }
+
+  saveNotificationSettings(app: PluginApplicationSetupInput, notifications: ApplicationNotificationSettings) {
+    return this.#http.put<ApplicationNotificationForm>(`${API_PREFIX}/plugin-applications/notification-settings`, {
+      ...app,
+      notifications
+    })
   }
 
   organizationSettings(app: PluginApplicationSetupInput) {

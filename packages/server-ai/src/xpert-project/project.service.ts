@@ -1,3 +1,4 @@
+import { ProjectPipelineCatalogService } from './pipeline/configuration/pipeline-catalog.service'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { GENERAL_PROJECT_TYPE, type XpertProjectListFilter } from '@xpert-ai/contracts'
 import { XpertProjectTypeService } from './services/project-type.service'
@@ -83,7 +84,8 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         private readonly publishedXpertAccess: PublishedXpertAccessService,
         private readonly connectorService: ConnectorService,
         private readonly xpertBindingService: XpertProjectXpertBindingService,
-        private readonly projectTypes: XpertProjectTypeService
+        private readonly projectTypes: XpertProjectTypeService,
+        private readonly pipelines: ProjectPipelineCatalogService
     ) {
         super(repository)
     }
@@ -97,7 +99,10 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         )
         return this.createWithInitialAssistants(
             {
-                ...(await this.projectTypes.forCreate(input.projectType ?? GENERAL_PROJECT_TYPE)),
+                ...(await this.projectTypes.forCreate(
+                    input.projectType ?? GENERAL_PROJECT_TYPE,
+                    roots.length === 1 ? roots[0].id : undefined
+                )),
                 name: input.name,
                 avatar: input.avatar,
                 description: input.description,
@@ -125,7 +130,10 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
                     repository: this.repository,
                     bindings: this.xpertBindingService,
                     create: (input) => super.create(input, ...options),
-                    initialize: (project) => this.contentService.initialize(project)
+                    initialize: async (project) => {
+                        await this.pipelines.configureApplicationDefaults(project, roots)
+                        return this.contentService.initialize(project)
+                    }
                 },
                 entity,
                 roots
@@ -370,6 +378,19 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         }
 
         project.xperts = project.xperts.filter((linkedXpert) => !removedXpertIds.includes(linkedXpert.id))
+        const defaultId = project.settings?.defaultAssistantId
+        if (defaultId && project.settings) {
+            const defaultXpert = await this.xpertBindingService.resolveCurrentById(defaultId, {
+                tenantId: project.tenantId,
+                organizationId: project.organizationId
+            })
+            if (
+                removedXpertIds.includes(defaultId) ||
+                (currentXpert && defaultXpert && this.xpertBindingService.isSameXpert(defaultXpert, currentXpert))
+            ) {
+                delete project.settings.defaultAssistantId
+            }
+        }
         await this.repository.save(project)
         const taskXpertIds = [xpertId, ...removedXpertIds]
         if (currentXpert) taskXpertIds.push(currentXpert.id)

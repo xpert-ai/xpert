@@ -1,5 +1,131 @@
 # @xpert-ai/server-ai
 
+## 3.41.0
+
+### Minor Changes
+
+- 16f203e: Add immutable skill-package foundations: extract allowlisted runtime files from exact Git commits, verify file and package digests, and store snapshots under the current tenant and organization. Extend the existing skill-source provider contract with optional version-control operations, reusing its scoped registry and plugin lifecycle for skill evolution. Compose the GitHub transport into the existing GitHub source provider and add a Gitea source with self-hosted HTTP(S) configuration, discovery, installation, immutable reads, idempotent candidate/PR creation and merge verification; sources without the extension retain their discovery and installation behavior. Check capabilities before candidate writes, preserve ancestry and executable modes, and verify reviewed heads and merge provenance. Normalize legacy GitHub candidate receipts into repository-scoped change request references. Governance registration, publication and Project adoption are integrated in subsequent changes.
+- f29265e: Register managed skills against exact Git packages using the existing source providers. Restrict registration to engineering Project managers, require independent reviewers with current membership, and expose an authorized skill catalog without placing source snapshots in Agent workareas.
+- a6558af: Expose typed pipeline participants and business outcomes through the existing subject resolver. Keep historical responsibility facts distinct from current account metadata and hide configuration choices from read-only viewers.
+
+    Add a shared command for HTTP and Workbench responsibility updates, scoped to the authorized Project and current round. Domain adapters retain responsibility for eligibility, revisions, idempotency and audit records; configuring a participant does not execute work or grant approval.
+
+- af11ccd: Show typed execution subjects, availability and responsibility sources in project pipeline lanes and node details. Keep human responsibility lanes visible, distinguish business outcomes from execution status, and retain readable identities when zooming.
+
+    Let authorized managers configure pending human responsibilities and domain participant lists from the pipeline. Check draft scope and revision, preserve retry keys and distinguish accepted saves from refresh failures. Include English and Chinese UI and isolated browser regression coverage.
+
+- c9a8248: Keep only the currently adopted skill package in each Project workarea. Store historical packages and execution references privately on the platform, preserve disabled state and local edits, and require a new execution after a version changes. Reuse mounted skill files without runtime copies and retain native read evidence for feedback validation.
+- b12a64d: Allow business Project editors to adopt published skill packages without engineering Project membership. Add paginated personal feedback status, explicit adoption or deferral, and user verification backed by successful post-adoption execution evidence and exact loaded versions. Preserve current-only workareas, retry-safe adoption receipts, tenant and user isolation, and independent feedback outcomes.
+- 7332a72: Bind skill engineering writes to the host Assistant conversation. Resolve active Project delivery work under the cancellation lock before skill mutations, reject stale tasks and phase or feedback mismatches, and record the producing operation on triage and candidate evidence. Preserve ordinary authorized conversations and prevent pipeline Assistant tasks from submitting their own evaluation work.
+- e1ade8c: Register Assistant triage and candidate preparation adapters that collect completion evidence only from their own persisted operations. Add platform-owned independent evaluation submission using the current Project delivery task and attempt, sharing cancellation fencing with Assistant writes. Recover the same preparing change after an enqueue failure without duplicating feedback links; approval, publication and adoption remain independently governed.
+- 9c486a0: Resolve skill delivery responsibilities from canonical reviewers and the feedback submitter. Distinguish missing configuration from unavailable accounts, and allow authorized managers to assign separate review/publication owners for the current round or maintain the skill's reviewer list.
+
+    Persist revision-checked, idempotent assignment changes with audit evidence. Recheck active human membership, independent-review eligibility and linked assignments when approving or publishing, without changing candidate versions or executing delivery work during configuration.
+
+- d51de0e: Connect user-owned skill execution feedback to maintainer triage, provider-neutral Git candidates and Project delivery instances before evaluation. Preserve idempotent receipts, independent reviewer boundaries and immutable delivery evidence without exposing historical packages in Agent workareas. Use the platform default HTTP authentication and resolve delivery bindings through a read-only Project query.
+- 01b977d: Register persistent managed-skill identities, immutable snapshot manifests, user feedback and adoption records, independent evaluation suites, and idempotent candidate-operation receipts in the platform schema. Store provider-neutral change requests while retaining nullable legacy GitHub columns. Use the existing schema-sync deployment path; governance APIs and delivery orchestration are integrated in subsequent changes.
+- 07956d9: Submit skill candidates and feedback links atomically before dispatching Evolution evaluation. Execute immutable skill packages through the sandbox job contract under the independent evaluator's current identity, keeping expected answers private. Separate review and publication authority and publish only approved GitHub or Gitea packages whose merged bytes match the evaluated candidate, with idempotent receipts and explicit Project adoption.
+- 59f270e: Allow an assigned independent reviewer with current engineering Project access to freeze private skill evaluation criteria through the default authenticated API. Serialize freezes with candidate edits, preserve immutable suites and idempotent receipts, and return the resulting revision without exposing inputs or expected answers in skill metadata or Agent workareas.
+- 0539ac4: Expose the existing Workbench skill management capability for registration options, managed skill registration, and independent evaluation suite freezing. Select Git repositories by live Skill Source Provider capabilities, including GitHub and Gitea, and list active independent human reviewers including eligible Project owners. Reuse current governance authorization and the freeze command, validate plugin inputs, and return only the directory fields needed by the management UI.
+
+### Patch Changes
+
+- bf51047: Resolve Assistant context capacity from configured model metadata when it is not explicitly set on the Assistant. Reuse runtime capacity precedence without creating a model client or modifying published configuration, and expose the result consistently in Assistant detail and search responses.
+- d291278: Preserve inherited Agent models during Assistant creation and import so later Assistant model changes take effect. Configure ClawXpert and its derived Bosi template to propagate terminal model retry failures through the existing execution and message error path.
+- 79ead54: Compare prepared and published Assistant graphs consistently when persistence materializes a missing model reference as null, including graphs that mix existing and newly configured Agent models. Save a separate publication comparison hash before mutations while preserving exact draft and state fingerprints for concurrency checks and durable recovery.
+
+    Resume confirmed publications without creating another version, retain legacy checkpoint comparisons, and refuse recovery when an old checkpoint cannot prove the published state matches its prepared release.
+
+- 352a550: Add a removable skill usage and feedback capability for blank and application-provided Assistants, with prerequisite checks and collision-safe sandbox middleware composition.
+- 91d7767: Load ClawXpert recommendations by configured plugin template ID and show cards while their workspace toolsets are checked.
+- 8732e94: Use one standard SemVer matcher for Runtime and CLI profile compatibility, preserving exact installation and policy pins. Accept minimum-only and wildcard ranges, reject malformed declarations, and retain explicit prerelease admission. Codex declares >=0.159.2 for Runtime execution, native authentication, background transport and chat bridging without an implicit upper bound.
+- 58d5f23: Derive the default CLI model gateway from the effective platform API configuration so configuration overrides retain their host, port, and path prefix.
+- 4e3e8cf: Add visible-content pointer bounds that exclude image padding and preserve normalized coordinate endpoints. Allow tool image consumers to pass the named option `includeRecentImages: false` to project only the current image round without rewriting stored messages. Keep recent-image comparison enabled when the option is omitted or true, and retain existing artifact authorization and validation.
+- dbfd113: Add an authorized file vector rebuild endpoint that preserves existing chunks and citation anchors. Scope new physical vector identifiers to their collection and reuse existing embedding metadata when rebuilding the same collection.
+
+    Distinguish missing Embedding configuration, internal indexing failures and model invocation failures. Classify model HTTP failures using structured status fields, without matching response text or vendor-specific messages, and return localized recovery messages without exposing upstream response bodies to application users. Unrecognized failures do not imply an account billing problem; explicit platform quota failures retain their existing classification.
+
+    Coordinate parsing, artifact replacement, indexing and deletion with a per-file PostgreSQL advisory lock across server processes. Conflicting operations return a structured conflict before model execution; different files remain concurrent. Keep the lock connection separate from the ORM pool, pass a live lease to nested indexing, and stop publishing after connection loss. Use stable collection/chunk metadata IDs with atomic upserts to make retries idempotent.
+
+- cae41ca: Keep authorized settled Invocation receipts readable after an executor plugin changes, while retaining pinned strategies for active execution and control operations.
+- a980047: Add an EmbeddingMigration notice and save confirmation to knowledgebase model settings when the model name changes. Provider-only changes persist the selected connection and reuse the existing index, with a dimension compatibility check. Keep saved migration targets out of unrelated settings updates and preserve the existing rebuild status and retry flow.
+- 2d4cf18: Allow managed applications to select an existing model connection explicitly and configure an Agent vision fallback independently of knowledge-resource parsing. Apply these bindings during installation and explicit platform model adoption, preserve configured instance fallbacks during template refresh, and route explicit image requirements to a capable configured fallback before retrying the primary model.
+- c6752ee: Allow managed application provisioning when an account has no active tenant membership but the membership access service grants personal-points access. Continue checking the beneficiary's access and configured model permissions before each application is initialized or updated.
+
+    Allow authorized model-policy adoption for personal-points accounts when the active tenant default plan matches and the personal balance is positive. Use the existing transaction and preserve expired membership history, period snapshots, dates, and balances without issuing a new allowance.
+
+- a980047: Add an operator endpoint to migrate managed knowledgebase embedding models using the deployed platform configuration and the beneficiary's current permissions. Require completed index promotion before adopting the new platform definition, and resume failed rebuilds only for the same pending target.
+
+    Save knowledgebase settings after resource and domain authorization without requiring an additional authoring workspace grant.
+
+    Select the exact configured embedding target, resolve shared libraries through persisted bindings to their owning installation, and validate the full deduplicated plan before starting rebuilds. Skip disabled applications and never-attempted first installations, retain recovery checks for incomplete attempts, and check retained indices when an installed application is re-enabled.
+
+- 6f0d06b: Expose localized middleware tool titles in authoring previews and render them in Assistant settings and Studio. Preserve callable tool names and fall back to them when a display title is unavailable. Cover all skill engineering and feedback tool titles in both Chinese and English.
+- faea56c: Retry workspace manifest scans when concurrent file changes interrupt inspection. If all three scans encounter a change, JSON requests return HTTP 409 and active streams emit an error event with status 409. Both responses carry the code `workspace_snapshot_unstable`, which the API client preserves.
+- f07b892: Create organization default workspaces with organization sharing enabled, while preserving existing workspace visibility settings.
+- 1ce56d9: Allow authenticated chat users to manage their own Assistant binding and preferences without Assistant authoring permission. Keep organization and tenant binding management behind existing authoring and administrative permissions, and preserve published Assistant access checks and user isolation.
+- 6f0e85f: Project eligible human approvers from each pipeline gate's bound approval rule and policy without substituting the viewer or inferring historical participation from current memberships.
+- 27cae56: Let middleware providers customize Assistant template portability through provider registration metadata in the existing strategy registry, keeping the runtime middleware interface independent of template policies. Providers validate reusable options, omit instance bindings and restore compatible local bindings during upgrades; registered middleware with empty options can be shared without a policy declaration, while non-empty options require explicit migration rules.
+
+    Preserve required nodes and tool switches for skill engineering, skill feedback and sandbox files. Move connector binding and skill dependency rules to their owning providers. Keep legacy publications readable without installed plugins while checking provider availability and imported options before installation and upgrade.
+
+- 21f17b1: Add scoped conversation trees and delegated execution history to Project views. Resolve exact execution navigation through current access checks, retain directory and pipeline presentation state, and keep delegated outcomes distinct from business acceptance.
+- e6b8fc9: Show creator attribution and paginated Project conversations in the Assistant project directory, with scoped access checks and navigation that retains directory filters and expansion.
+- 3acc924: Authorize pipeline configuration through current Project membership so owners and managers do not also need an organization-wide management grant. Preserve management-only configuration reads and writes, scoped catalog discovery, membership revocation, archived Project restrictions and tenant/organization isolation.
+- f984f38: Show a localized message when concurrent workspace changes interrupt project skill synchronization. The message explains when to retry and is available in live sessions and conversation history.
+- 2d38cd4: When a model invocation explicitly requires a tool call, reject missing, malformed or unselected calls, including mismatches with a named tool. Resolve both LangChain and native function tool names consistently. Keep static default responses from satisfying that requirement; retries and model fallbacks retain the selected tools and their requirements. Preserve caller-controlled streaming visibility and ordinary automatic tool selection. This validates returned tool calls, not successful execution or business outcomes.
+- d60bde8: Deliver typed nonterminal runtime diagnostics to the original caller with separate durable claims, preserve group continuation ownership, and authorize control of one existing Project task execution.
+- b774052: Connect the skill engineering runtime capability to governed operations and add recoverable Assistant delivery starts with preserved rework history.
+- 89ff5dd: Keep uncertain cancellation observations visible without clearing the original host's stop intent. Open task execution cards by their invocation identity even when no activity was recorded. Reject invalid pipeline snapshots with per-run diagnostics while preserving the rest of the task graph.
+- 5f055db: Support explicit one-time retirement of template recommendation IDs across locales, including existing synchronized installations. Exclude retired IDs from the bundled catalog baseline so synchronization does not restore them. Preserve customized details, categories, unrelated entries and template files; installed Assistants are unaffected.
+- 9081e7d: Resolve the Assistant template module's circular skill repository dependency lazily so module initialization works when either module loads first. Cover both load orders and template skill synchronization dependency injection.
+
+    Align the skill package name type with its shared contract and infer template bundle update payloads from their actual fields, avoiding excessive TypeORM type expansion while retaining the existing authorized update path and database schema.
+
+- aa738b1: Honor the registered presentation download policy in token-shared Artifacts so opted-in dashboards can export generated files such as Excel workbooks. Keep downloads disabled for presentations without explicit permission and preserve the restriction on downloading raw Artifact content.
+- 4fb8f50: Allow tools to declare localized action titles derived from participant-visible input. Retain the title across events for the same execution and tool call, including events with image attachments. Preserve existing title fallbacks when no valid action title is available; optional display callbacks do not grant access to private tool data or interrupt execution.
+- 7e27b6a: Report the existing per-model-step image limit when a single tool returns too many valid image references, instead of incorrectly reporting that the images are unavailable. Keep strict reference validation, aggregate image limits across parallel tool results, and reject oversized batches before loading artifact records or image bytes.
+- 139c671: Keep Assistant and Project files in their authorized volumes when selecting a runtime. Use the same backend acquisition path for runtime reuse, with template initialization and provider-specific path mapping independent of desktop availability.
+
+    Extract invocation workspace preparation into a focused function and forward explicit environment identity to the sandbox provider.
+
+    Keep independent file deliveries from a single tool call as separate receipts. Repeated delivery keys update the same receipt, and existing callers retain their original receipt identities.
+
+- b2e3503: Default account storage quotas to observation mode (`XPERT_STORAGE_QUOTA_MODE=observe`); retain explicit `enforce` mode, authorization, run concurrency admission, and temporary-space limits.
+
+    On compatible NsJail runners, execute generated file helpers without a whole-workspace quota snapshot in observe mode. Coordinate mutations with the host file API through a filesystem lease, publish file contents atomically, and retain the original jail identity for uploads. Read-only helpers do not take the mutation lease. Arbitrary shell commands retain the bounded transaction and coordinate with file helpers; older runners retain their existing path. Mutating helpers enforce a 32 MiB per-file safety ceiling independently of account storage, and failed creates no longer fall back to replacing uploads.
+
+    Roll out the API/SDK and NsJail runner together to enable the independent file channel. This does not remove the legacy shell transaction's limits or make unsynchronized external filesystem writers transactional.
+
+- Updated dependencies [91d7767]
+- Updated dependencies [199a679]
+- Updated dependencies [079c28f]
+- Updated dependencies [8732e94]
+- Updated dependencies [6993ed1]
+- Updated dependencies [9671c8f]
+- Updated dependencies [16f203e]
+- Updated dependencies [a980047]
+- Updated dependencies [2d4cf18]
+- Updated dependencies [6f0d06b]
+- Updated dependencies [a6558af]
+- Updated dependencies [27cae56]
+- Updated dependencies [21f17b1]
+- Updated dependencies [423c5d7]
+- Updated dependencies [d60bde8]
+- Updated dependencies [4d266aa]
+- Updated dependencies [07956d9]
+- Updated dependencies [59f270e]
+- Updated dependencies [4fb8f50]
+- Updated dependencies [b2e3503]
+    - @xpert-ai/contracts@3.41.0
+    - @xpert-ai/plugin-sdk@3.41.0
+    - @xpert-ai/cli-model-profiles@0.2.4
+    - @xpert-ai/server-core@3.41.0
+    - @xpert-ai/server-common@3.41.0
+    - @xpert-ai/server-config@3.41.0
+    - @xpert-ai/desktop-protocol@0.5.10
+    - @xpert-ai/server-auth@3.41.0
+
 ## 3.40.0
 
 ### Minor Changes

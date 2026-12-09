@@ -167,6 +167,7 @@ export class ProjectPipelineRefreshEntity extends ProjectPipelineBaseEntity {
 /** The queued row is the durable dispatch outbox. Expired claims may only inspect the original operation. */
 @Entity('xpert_project_pipeline_operation')
 @Index(['nodeInstanceId', 'attempt'], { unique: true })
+@Index('pipeline_operation_project_lease', ['projectId', 'leaseExpiresAt'], { where: '"leaseExpiresAt" IS NOT NULL' })
 export class ProjectPipelineOperationEntity extends ProjectPipelineBaseEntity {
     @Column({ type: 'uuid' }) instanceId: string
     @Column({ type: 'uuid' }) runId: string
@@ -194,6 +195,7 @@ export class ProjectPipelineOperationEntity extends ProjectPipelineBaseEntity {
     @Column({ type: 'jsonb', nullable: true }) completion: ProjectPipelineCompletionReceipt | null
     @Column({ type: 'uuid', nullable: true }) leaseOwner: string | null
     @Column({ type: 'int', default: 0 }) leaseFence: number
+    @Column({ type: 'int', default: 0 }) unchangedObservations: number
     @Column({ type: 'timestamptz', nullable: true }) leaseExpiresAt: Date | null
     @Column({ type: 'timestamptz' }) nextCheckAt: Date
     @Column({ type: 'timestamptz', nullable: true }) dispatchStartedAt: Date | null

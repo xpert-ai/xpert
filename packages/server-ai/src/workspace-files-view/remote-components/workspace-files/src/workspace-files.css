@@ -1,0 +1,30 @@
+.workspace-files {
+    container-type: inline-size;
+    container-name: workspace-files;
+}
+.workspace-files-sidebar {
+    width: clamp(14rem, 28cqw, 19rem);
+}
+.workspace-files-backdrop {
+    display: none;
+}
+@container workspace-files (max-width: 600px) {
+    .workspace-files-sidebar {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        z-index: 20;
+        width: min(85%, 19rem);
+        box-shadow: -8px 0 24px color-mix(in srgb, var(--foreground) 8%, transparent);
+    }
+    .workspace-files-backdrop {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    }
+    .workspace-files-edit-label {
+        display: none;
+    }
+}

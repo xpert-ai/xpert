@@ -371,6 +371,7 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         canInitialize: check.supported === true && check.canInitialize,
         canConfigure: check.supported === true && detail.status?.initializationAccess === 'allowed',
         canDiscardConfiguration: detail.status?.canDiscardConfiguration === true,
+        notificationChannels: detail.application.config?.notifications?.channels,
         organizationFields:
           (detail.status?.installationScope ?? detail.application.scope) === 'organization'
             ? organizationFields(detail.application.config ?? {}, this.config.locale)
@@ -391,6 +392,33 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         defaultEmbeddingModelId: embeddingModels.find((item) => item.id === check.defaultEmbeddingModelId)?.id || '',
         defaultVisionModelId: visionModels.find((item) => item.id === check.defaultVisionModelId)?.id || ''
       }
+    },
+    async applicationNotificationSettings(input) {
+      scope(this)
+      const parameters = {
+        pluginName: required(input?.pluginName, 'Plugin name'),
+        appName: required(input?.appName, 'App name')
+      }
+      if (input?.installationScope !== undefined)
+        parameters.installationScope = choice(input.installationScope, ['organization', 'personal', 'tenant'])
+      return this.request(`/api/plugin-applications/notification-settings?${new URLSearchParams(parameters)}`, {
+        scope: 'organization',
+        includeServerMessage: true
+      })
+    },
+    async saveApplicationNotificationSettings(input) {
+      scope(this)
+      return this.request('/api/plugin-applications/notification-settings', {
+        method: 'PUT',
+        scope: 'organization',
+        includeServerMessage: true,
+        body: {
+          pluginName: required(input?.pluginName, 'Plugin name'),
+          appName: required(input?.appName, 'App name'),
+          installationScope: choice(input.installationScope, ['organization', 'personal', 'tenant']),
+          notifications: input.notifications
+        }
+      })
     },
     async applicationOrganizationSettings(input) {
       const target = organizationTarget(this, input)
@@ -484,6 +512,7 @@ module.exports.createCatalogMethods = function createCatalogMethods(ClientError)
         if (needed && !id) throw new ClientError('Select the models required for installation.')
         if (id) body[field] = id
       }
+      if (input?.notifications) body.notifications = input.notifications
       const toolsets = selectedApplicationToolsets(input?.toolsets, setup.toolsetRequirements, ClientError)
       if (toolsets.length || input?.toolsets !== undefined) body.toolsets = toolsets
       if (setup.organizationFields.length) {
