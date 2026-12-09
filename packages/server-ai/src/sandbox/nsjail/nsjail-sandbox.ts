@@ -27,6 +27,7 @@ import {
     isRetryableNsjailRunnerRequestError,
     NSJAIL_PROXY_RESPONSE_HEADER,
     NsjailRunnerRequestError,
+    NsjailProcessStartRejectedError,
     NsjailRunnerClient
 } from './nsjail-runner.client'
 import { getNsjailMessage } from './nsjail-i18n'
@@ -81,7 +82,11 @@ function toServiceStateChange(runtimeId: string, state: NsjailServiceState): San
     return {
         actualPort: state.actualPort,
         exitCode: state.exitCode,
-        runtimeRef: toRuntimeRef(runtimeId, state.serviceId),
+        runtimeRef: {
+            ...toRuntimeRef(runtimeId, state.serviceId),
+            ...(state.generation ? { generation: state.generation } : {})
+        },
+        ...(state.processOutcome ? { processOutcome: state.processOutcome } : {}),
         signal: state.signal,
         startedAt: toDate(state.startedAt) ?? undefined,
         status: state.status,
@@ -574,9 +579,28 @@ export class NsjailSandbox
 
     async startService(options: SandboxManagedServiceStartOptions): Promise<SandboxManagedServiceStartResult> {
         await this.assertUnboundedSessionAllowed()
+        let generation: string | undefined
+        if (options.startupMode === 'process') {
+            try {
+                generation = await this.options.client.prepareProcess(this.options.runtimeId)
+            } catch (error) {
+                if (!(error instanceof NsjailProcessStartRejectedError)) throw error
+                const rejected: SandboxManagedServiceStateChange = {
+                    status: 'failed',
+                    exitCode: null,
+                    processOutcome: { state: 'not_started', reason: 'startup_rejected' },
+                    stoppedAt: new Date()
+                }
+                await options.onStateChange?.(rejected)
+                return rejected
+            }
+        }
         const startingState: SandboxManagedServiceStateChange = {
             actualPort: options.port ?? null,
-            runtimeRef: toRuntimeRef(this.options.runtimeId, options.serviceId),
+            runtimeRef: {
+                ...toRuntimeRef(this.options.runtimeId, options.serviceId),
+                ...(generation ? { generation } : {})
+            },
             startedAt: new Date(),
             status: 'starting',
             stoppedAt: null,
@@ -585,6 +609,7 @@ export class NsjailSandbox
         await options.onStateChange?.(startingState)
 
         const request: NsjailServiceStartRequest = {
+            ...(generation ? { generation } : {}),
             startupMode: options.startupMode,
             command: options.command,
             cwd: options.cwd || this.workingDirectory,
@@ -620,9 +645,9 @@ export class NsjailSandbox
         } catch (error) {
             await options.onStateChange?.({
                 ...startingState,
-                exitCode: 1,
-                status: 'failed',
-                stoppedAt: new Date()
+                exitCode: options.startupMode === 'process' ? null : 1,
+                status: options.startupMode === 'process' ? 'starting' : 'failed',
+                stoppedAt: options.startupMode === 'process' ? null : new Date()
             })
             throw error
         }
@@ -640,6 +665,16 @@ export class NsjailSandbox
         return {
             services: options.services.map((service) => {
                 const state = service.id ? byId.get(service.id) : null
+                const reference = service.runtimeRef
+                const generation =
+                    reference && typeof reference === 'object' && !Array.isArray(reference)
+                        ? reference['generation']
+                        : undefined
+                if (
+                    (options.startupMode === 'process' && typeof generation !== 'string') ||
+                    (typeof generation === 'string' && generation !== state?.generation)
+                )
+                    return { ...service, status: 'lost' as const }
                 if (!state) {
                     return service.status === 'starting' ||
                         service.status === 'running' ||
@@ -671,6 +706,16 @@ export class NsjailSandbox
             return { status: 'stopped', stoppedAt: new Date() }
         }
 
+        const reference = options.service.runtimeRef
+        const generation =
+            reference && typeof reference === 'object' && !Array.isArray(reference)
+                ? reference['generation']
+                : undefined
+        if (options.startupMode === 'process' && (typeof generation !== 'string' || !/^[a-f0-9]{32}$/.test(generation)))
+            throw new Error(
+                getNsjailMessage('NsJailProcessGenerationMismatch', 'Original process generation is unavailable.')
+            )
+
         await options.onStateChange?.({
             actualPort: options.service.actualPort ?? null,
             runtimeRef: options.service.runtimeRef ?? null,
@@ -680,7 +725,11 @@ export class NsjailSandbox
         })
         const state = toServiceStateChange(
             this.options.runtimeId,
-            await this.options.client.stopService(this.options.runtimeId, options.service.id)
+            await this.options.client.stopService(
+                this.options.runtimeId,
+                options.service.id,
+                options.startupMode === 'process' && typeof generation === 'string' ? generation : undefined
+            )
         )
         await options.onStateChange?.(state)
         return state

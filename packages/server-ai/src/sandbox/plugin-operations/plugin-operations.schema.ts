@@ -24,7 +24,11 @@ export const metadataSchema = z
         kind: z.literal('plugin-operation'),
         owner: scopeSchema,
         receipt: receiptSchema,
-        installationId: z.string().uuid()
+        installationId: z.string().uuid(),
+        processOutcome: z
+            .object({ state: z.literal('not_started'), reason: z.enum(['startup_rejected', 'cancelled']) })
+            .strict()
+            .optional()
     })
     .strict()
 const text = (maximum: number) =>

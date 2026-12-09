@@ -7,3 +7,6 @@ export * from './read-project-pipeline-operation.query'
 export * from './conversation-tasks.query'
 
 export * from './conversation-attempt-target.query'
+
+export * from './read-pipeline-result.query'
+export * from './read-pipeline-notification.query'

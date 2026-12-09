@@ -265,6 +265,7 @@ class PocProbe:
                 "atomicWorkspaceFiles": True,
                 "processPrivateFiles": True,
                 "processStartup": True,
+                "processCancellation": True,
             },
         }, result
 

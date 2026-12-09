@@ -43,7 +43,7 @@ class RunnerHealthContractTest(unittest.TestCase):
                 "status": "ok",
                 "protocolVersion": 4,
                 "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True,
-                                 "atomicWorkspaceFiles": True, "processPrivateFiles": True, "processStartup": True},
+                                 "atomicWorkspaceFiles": True, "processPrivateFiles": True, "processStartup": True, "processCancellation": True},
             },
         )
 

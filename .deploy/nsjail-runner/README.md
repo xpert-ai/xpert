@@ -6,6 +6,13 @@ It also provides the independent, built-in `nsjail-compute` **Sandbox Jobs Runti
 
 ## Process-private file attachments
 
+The optional `processCancellation` capability seals process identities independently of attachments.
+Process callers pin the `x-xpert-runtime-generation` header from the existing service list before launch
+and include that generation in launch and cancellation requests. A cancellation with no launch attempt
+records `not_started`; an observed process retains its actual exit result. A reservation still starting,
+an uncertain launch attempt, or a different generation cannot be reported as a successful cancellation.
+Sealed identities cannot start again. Ordinary service stop retains its restart behavior.
+
 Service startup uses an explicit `startupMode` contract, independent of file attachments. Omission or `service`
 retains readiness checks (port, literal log text, or the existing default grace period). A service that exits before
 readiness fails startup even when it has private files. `process` returns an observable running or exited process;

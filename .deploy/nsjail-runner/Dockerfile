@@ -167,6 +167,7 @@ RUN for root in /opt/xpert-document-libreoffice-rootfs /opt/xpert-document-node-
 
 COPY .deploy/nsjail-runner/runner.py /app/runner.py
 COPY .deploy/nsjail-runner/private_files.py /app/private_files.py
+COPY .deploy/nsjail-runner/process_control.py /app/process_control.py
 COPY .deploy/nsjail-runner/verify_private_files.py /app/verify_private_files.py
 COPY .deploy/nsjail-runner/bounded_upload.py /app/bounded_upload.py
 COPY .deploy/nsjail-runner/atomic_upload.py /app/atomic_upload.py

@@ -167,6 +167,19 @@ function parseServiceState(value: unknown): NsjailServiceState {
     const signal = readNullableString(value, 'signal')
     const startedAt = readNullableString(value, 'startedAt')
     const stoppedAt = readNullableString(value, 'stoppedAt')
+    const generation = Reflect.get(value, 'generation')
+    const outcome = Reflect.get(value, 'processOutcome')
+    if (generation !== undefined && (typeof generation !== 'string' || !/^[a-f0-9]{32}$/.test(generation)))
+        throw new Error(
+            getNsjailMessage('NsJailProcessGenerationMismatch', 'Original process generation is unavailable.')
+        )
+    if (
+        outcome !== undefined &&
+        (!isObjectLike(outcome) ||
+            Reflect.get(outcome, 'state') !== 'not_started' ||
+            !['startup_rejected', 'cancelled'].includes(Reflect.get(outcome, 'reason')))
+    )
+        throw new Error(getNsjailMessage('NsJailProcessOutcomeInvalid', 'Invalid process outcome.'))
     if (
         serviceId === null ||
         status === null ||
@@ -185,6 +198,18 @@ function parseServiceState(value: unknown): NsjailServiceState {
     }
 
     return {
+        ...(typeof generation === 'string' ? { generation } : {}),
+        ...(isObjectLike(outcome)
+            ? {
+                  processOutcome: {
+                      state: 'not_started' as const,
+                      reason:
+                          Reflect.get(outcome, 'reason') === 'cancelled'
+                              ? ('cancelled' as const)
+                              : ('startup_rejected' as const)
+                  }
+              }
+            : {}),
         actualPort,
         exitCode,
         serviceId,
@@ -294,7 +319,10 @@ function parseHealthResult(value: unknown): NsjailRunnerHealth {
                 isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'atomicWorkspaceFiles') === true,
             processPrivateFiles:
                 isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'processPrivateFiles') === true,
-            processStartup: isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'processStartup') === true
+            processStartup:
+                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'processStartup') === true,
+            processCancellation:
+                isObjectLike(capabilitiesValue) && readBoolean(capabilitiesValue, 'processCancellation') === true
         },
         protocolVersion
     }
@@ -311,6 +339,9 @@ export class NsjailRunnerRequestError extends Error {
         this.name = 'NsjailRunnerRequestError'
     }
 }
+
+/** Only constructed before a process launch request is sent. */
+export class NsjailProcessStartRejectedError extends NsjailRunnerRequestError {}
 
 class NsjailRunnerTimeoutError extends Error {
     constructor(message: string) {
@@ -555,7 +586,7 @@ export class NsjailRunnerClient {
 
     async startService(runtimeId: string, request: NsjailServiceStartRequest): Promise<NsjailServiceState> {
         if (request.startupMode === 'process' && !(await this.getHealth()).capabilities.processStartup) {
-            throw new NsjailRunnerRequestError(
+            throw new NsjailProcessStartRejectedError(
                 getNsjailMessage(
                     'NsjailProcessStartupUnsupported',
                     'This Runner does not support observable process startup. Upgrade the Runner before starting this process.'
@@ -568,7 +599,29 @@ export class NsjailRunnerClient {
             method: 'POST',
             timeoutMs: 40_000
         })
-        return parseServiceState(value)
+        const state = parseServiceState(value)
+        if (request.generation && state.generation !== request.generation)
+            throw new Error(
+                getNsjailMessage('NsJailProcessGenerationMismatch', 'Original process generation is unavailable.')
+            )
+        return state
+    }
+
+    async prepareProcess(runtimeId: string): Promise<string> {
+        const health = await this.getHealth()
+        if (!health.capabilities.processStartup || !health.capabilities.processCancellation)
+            throw new NsjailProcessStartRejectedError(
+                getNsjailMessage('NsjailProcessStartupUnsupported', 'Upgrade the Runner before starting this process.'),
+                501
+            )
+        const response = await this.request(`/v1/runtimes/${encodeURIComponent(runtimeId)}/services`, { method: 'GET' })
+        const generation = response.headers.get('x-xpert-runtime-generation')
+        await response.arrayBuffer()
+        if (!generation || !/^[a-f0-9]{32}$/.test(generation))
+            throw new Error(
+                getNsjailMessage('NsJailProcessGenerationMismatch', 'Original process generation is unavailable.')
+            )
+        return generation
     }
 
     async listServices(runtimeId: string): Promise<NsjailServiceState[]> {
@@ -586,12 +639,26 @@ export class NsjailRunnerClient {
         return parseServiceLogs(value)
     }
 
-    async stopService(runtimeId: string, serviceId: string): Promise<NsjailServiceState> {
+    async stopService(runtimeId: string, serviceId: string, generation?: string): Promise<NsjailServiceState> {
+        if (generation && !(await this.getHealth()).capabilities.processCancellation)
+            throw new NsjailRunnerRequestError(
+                getNsjailMessage(
+                    'NsjailProcessStartupUnsupported',
+                    'Upgrade the Runner before cancelling this process.'
+                ),
+                501
+            )
         const value = await this.requestJson(
-            `/v1/runtimes/${encodeURIComponent(runtimeId)}/services/${encodeURIComponent(serviceId)}`,
+            `/v1/runtimes/${encodeURIComponent(runtimeId)}/services/${encodeURIComponent(serviceId)}` +
+                (generation ? `?generation=${encodeURIComponent(generation)}` : ''),
             { method: 'DELETE', timeoutMs: 10_000 }
         )
-        return parseServiceState(value)
+        const state = parseServiceState(value)
+        if (generation && state.generation !== generation)
+            throw new Error(
+                getNsjailMessage('NsJailProcessGenerationMismatch', 'Original process generation is unavailable.')
+            )
+        return state
     }
 
     async proxyService(

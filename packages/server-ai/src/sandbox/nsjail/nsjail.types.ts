@@ -2,6 +2,7 @@ import type {
     ExecuteResponse,
     FileOperationError,
     SandboxManagedServiceStartupMode,
+    SandboxProcessOutcome,
     SandboxPrivateFilesHandle
 } from '@xpert-ai/plugin-sdk'
 import type { TSandboxManagedServiceStatus, TSandboxManagedServiceTransportMode } from '@xpert-ai/contracts'
@@ -25,6 +26,7 @@ export type NsjailRunnerHealth = {
         atomicWorkspaceFiles?: boolean
         processPrivateFiles?: boolean
         processStartup?: boolean
+        processCancellation?: boolean
     }
 }
 
@@ -74,6 +76,7 @@ export type NsjailTerminalEvent = {
 }
 
 export type NsjailServiceStartRequest = {
+    generation?: string
     startupMode?: SandboxManagedServiceStartupMode
     privateFiles?: SandboxPrivateFilesHandle
     command: string
@@ -85,6 +88,8 @@ export type NsjailServiceStartRequest = {
 }
 
 export type NsjailServiceState = {
+    generation?: string
+    processOutcome?: SandboxProcessOutcome
     actualPort: number | null
     exitCode: number | null
     serviceId: string

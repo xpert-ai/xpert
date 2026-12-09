@@ -251,6 +251,7 @@ def handle_request(runtime: Any, operation: str, payload: Any) -> Any:
     if service:
         service.refresh()
     terminated = (service is not None and service.process.poll() is not None and service.cgroup_cleaned)
+    terminated = terminated or process_id in getattr(runtime, 'cancelled_unstarted_ids', set())
     if operation in ("read", "release") and (process_id in runtime.starting_service_ids or (attachment.claimed and not terminated)):
         raise PrivateFilesError("Private process termination is not confirmed", HTTPStatus.CONFLICT)
     if operation == "read":

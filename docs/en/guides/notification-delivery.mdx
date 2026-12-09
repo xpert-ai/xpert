@@ -1,0 +1,146 @@
+---
+title: 'Notification delivery and integration'
+description: 'Shared delivery, plugin integration, protocol negotiation and recovery for announcements, task results, business reminders and pipeline notifications.'
+---
+
+The notification service persists business facts as user-readable records and synchronizes them to Web and Bosi Desktop. Announcements, personal tasks, Agent Outbox and Project Pipelines share delivery infrastructure while retaining their own business rules and recipient authorization.
+
+See [Announcements and notifications](./notifications) for user actions and [Agent Outbox](./agent-outbox) for channels, quiet hours and digests. This page explains integration, consistency and delivery recovery.
+
+## Sources and responsibilities
+
+| Source               | What the user receives                                               | Authorization and side-effect boundary                                                                 |
+| -------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Tenant announcements | Active, non-withdrawn announcements applicable to the current client | Administrators publish; dismissal neither deletes the announcement nor notifies others again           |
+| `agent.completed`    | An accessible result conversation from a personal scheduled task     | Completion checks the actual user, organization and conversation; reading does not rerun the task      |
+| `agent.output`       | Plugin-owned business results or digests                             | Recipient preferences control delivery; member visibility is rechecked during delivery and reads       |
+| `action.required`    | A business action and its Workbench entry                            | The source resolves current action state; reading neither completes nor approves it                    |
+| `pipeline.event`     | A pipeline error or end event for its initiating user                | The trusted Run origin supplies the recipient; account notification is independent of Assistant return |
+
+Personal scheduled tasks create a notification intent in the transaction changing execution from `RUNNING` to `SUCCEEDED`. The task needs `runAsUserId` and an Assistant and must not be a Project task. The recipient must be an ordinary user in the same tenant and, when applicable, a current organization member. The idle result conversation must belong to that user and Assistant. `scheduled:<executionId>:completed` makes repeated completion handling idempotent.
+
+Pipelines persist account notifications and Outbox entries with their state transition. If the original conversation becomes unavailable but Project access remains, the pipeline entry can remain available. Cancellation or rework must not be presented as success; reading triggers neither retry nor acceptance. Pipeline notices do not automatically use Agent Outbox's Feishu channels or quiet-hour preferences. See [Pipeline events and deliverables](./project-pipelines/events-and-delivery).
+
+## Plugin result handoff
+
+A plugin first saves its domain result and pending handoff marker in its business transaction, exposing the output source through `PluginAgentEventSource.outputs`. The platform scans under an enabled binding and recipient identity, then commits the logical output, deliveries for currently enabled channels, digest members and dispatch jobs.
+
+| SDK method                             | Integration contract                                                                                                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `listPending(context, limit)`          | Return due, unacknowledged references for the current binding, including `kind`, `key`, `revision`, `recipientId`, `publishedAt` and `schemaVersion: 1`; the recipient comes from business records and matches the binding user |
+| `acknowledge(context, ref, messageId)` | Acknowledge after the host transaction commits; retrying the same reference reuses the platform message ID, while a different acknowledgement ID returns `conflict`                                                             |
+| `defer(context, ref, retryAt)`         | Defer only the affected item for temporary faults; use `null` to isolate immutable-reference or acknowledgement conflicts while retaining the handoff record and processing other items                                         |
+| `resolveForRecipient(context, ref)`    | Resolve current visibility, authorized title, fields and optional conversation; remove `superseded` and `forbidden` members, retry `unavailable` during dispatch and hide it during reads                                       |
+
+Tenant, organization, plugin, kind, output key and recipient identify one logical output. A retry must still match the original binding and revision, output revision and publication time. Changed business results require a distinct output key. Procurement's `procurement.delivery_check` and code review's `code_review.result` are domain sources; writing a GitHub review remains a separate business publication flow.
+
+The SDK entry is `packages/plugin-sdk/src/lib/agent-event/index.ts`; shared output contracts are in `packages/contracts/src/always-on/agent-output.model.ts`. Successful handoff does not prove external-channel acceptance.
+
+## Channel and read-state records
+
+| Record                     | Fact represented                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_output_message`     | A handed-off logical output, located by business output key and recipient; the acknowledged `messageId` identifies it                   |
+| `agent_output_member`      | Channel deliveries or digests containing an output; each message joins each channel once, with at most 20 items per digest              |
+| `agent_output_preference`  | Tenant, organization, user, kind and channel preferences; Feishu destinations are pinned to verified integrations and identity bindings |
+| `agent_output_delivery`    | Channel state; in-app `delivered` means a user notification was persisted, while Feishu `accepted` requires a `providerMessageId`       |
+| `user_notification.readAt` | The in-app notification was read, independently of chat read cursors, business approval and external-channel acceptance                 |
+
+Quiet hours use the recipient's IANA time zone, including overnight windows and daylight-saving transitions. Window changes regroup items whose delivery has not begun; started members retain their batch. Changing a Feishu destination cancels pending deliveries for the old target version rather than redirecting them to another account.
+
+`pending` can await delivery, `cancelled` means the target or item is no longer valid, and `failed` records explicit channel rejection. If an external request disconnects after dispatch, or recovery can only establish an existing `attemptId`, retain `unknown` and reconcile that attempt first. Automatic resending could duplicate private messages.
+
+## Realtime synchronization and offline recovery
+
+```mermaid
+flowchart TD
+    A[Announcements, personal tasks, outputs, actions and pipeline events] --> B[Business records and durable Outbox]
+    B --> C[Claim and idempotent projection]
+    C --> D[Redis cross-instance hints]
+    D --> E[Authenticated user SSE]
+    E --> F[Client snapshot query]
+    G[Sign-in, reconnect, foreground return and periodic reconciliation] --> F
+    F --> H[Notifications and unread summary]
+    B --> I[Backoff and lease recovery]
+    I --> C
+```
+
+Persisted announcements, dismissals and user notifications are authoritative. Redis/SSE hints contain neither bodies, chat content nor long-lived credentials. Snapshot queries repair missed or duplicate hints. The content-hash `version` compares snapshots; it is not an incremental replay cursor.
+
+| Stage                   | Current behavior                                                                                                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Outbox claim            | Every second, up to 20 rows; `SKIP LOCKED` and a 30-second lease support competing instances                                                                                                                |
+| Broadcast failure       | Retry projection or broadcast without rerunning business work; exponential backoff reaches 5 minutes, and 20 failed attempts become `blocked`                                                               |
+| Scheduled announcements | Recheck revision, state and validity before delivery, skipping obsolete schedules                                                                                                                           |
+| SSE                     | Coalesce changes every 250ms; send an initial synchronization hint, heartbeat and check the user every 25 seconds, and reconnect after 60 seconds or earlier JWT expiry                                     |
+| Connection limit        | At most 8 SSE connections per tenant/user per API instance; excess connections receive 429                                                                                                                  |
+| Client reconciliation   | Query on sign-in, reconnection, foreground return and scope changes, plus a 90-second fallback interval; reconnect with backoff and jitter                                                                  |
+| Retention               | Hourly cleanup removes sent Outbox rows older than 7 days and non-pending notifications older than 90 days; pending action notifications remain, with the same boundary applied to list and read operations |
+
+Desktop's Electron main process owns authentication, connections and dismissal retries, exposing structured data through controlled IPC. Existing Assistant activity refresh remains. Changing account, tenant, organization or server cancels old connections, clears presentation and discards late responses.
+
+A 404 from the notification API disables retries and hides the feature. After a server upgrade, reload, sign in again or change scope to probe again. Treat 401/403 as identity or access failures, not evidence of an older server. SSE requires an online app; after exit, sleep or disconnection, recovery queries persisted state. There is no separate feature-enablement environment switch.
+
+## Shared notification protocol
+
+`packages/contracts/src/user-notification-protocol.ts` centralizes cumulative capabilities, version constants and client preference order for the server, Web and Desktop. `USER_NOTIFICATION_ACCEPT` selects the current default.
+
+| Constant                      | Profile                  | Capability added to previous versions                                  |
+| ----------------------------- | ------------------------ | ---------------------------------------------------------------------- |
+| `USER_NOTIFICATION_ACCEPT_V1` | `xpert-agent-output-v1`  | Base notifications and `agent.output`                                  |
+| `USER_NOTIFICATION_ACCEPT_V2` | `xpert-notifications-v2` | `action.required`, with Workbench targets limited to Project pipelines |
+| `USER_NOTIFICATION_ACCEPT_V3` | `xpert-notifications-v3` | Generic Workbench targets                                              |
+| `USER_NOTIFICATION_ACCEPT_V4` | `xpert-notifications-v4` | `pipeline.event`, retaining earlier notification capabilities          |
+
+Clients send `Accept: application/json; profile="..."`, trying v4, v3, v2 and v1 in order and retaining the negotiated profile for pagination and read acknowledgements. Existing hosts acknowledge action-capable profiles with `pendingCount`; clients fall back when it is absent. Plain JSON and unknown profiles retain base notifications in list and sync responses. Announcements remain in `announcements`.
+
+Capabilities describe representations a client can consume, not Project or conversation access or an administrator's business preference. Desktop uses a lightweight entry from the same source, included in its isolated release build.
+
+## Identity and APIs
+
+Trusted request identity supplies user and tenant. Notification APIs reject communication accounts and client-secret principals. Business results recheck source and domain access; opening a conversation also requires current read access. Announcement and delivery-management endpoints require `ANNOUNCEMENT_MANAGE` in the current tenant.
+
+These endpoints are under `/api`. Pagination defaults to `offset=0&limit=30`, with `limit` between 1 and 100. `client` is `web` or `desktop`; strict schemas reject unknown query/body fields.
+
+| Endpoint                                                                        | Purpose                                                                                  |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `GET /announcement-admin`, `POST /announcement-admin`                           | Management list and draft creation                                                       |
+| `PATCH /announcement-admin/:id`                                                 | Complete content update with `revision`                                                  |
+| `POST /announcement-admin/:id/publish`, `POST /announcement-admin/:id/withdraw` | Publish or withdraw with `{ revision }`                                                  |
+| `GET /announcement-admin/:id/audit`                                             | Revision audit                                                                           |
+| `GET /announcements/pending?client=web`                                         | Up to 30 currently pending announcements                                                 |
+| `GET /announcements/history?client=web`, `GET /announcements/:id?client=web`    | History and currently readable detail                                                    |
+| `PUT /announcements/:id/dismissal`                                              | Idempotent dismissal                                                                     |
+| `GET /user-notifications`                                                       | Notification pagination with `hasMore` and `nextOffset`                                  |
+| `GET /user-notifications/sync?client=web`                                       | Announcements, notifications and pending-count snapshot                                  |
+| `GET /user-notifications/stream`                                                | Authenticated SSE                                                                        |
+| `PUT /user-notifications/:id/read`                                              | Mark read and return currently visible detail for the notification type                  |
+| `GET /user-notifications/preferences`, `PUT /user-notifications/preferences`    | Read personal channel preferences in the current organization or update one kind/channel |
+| `GET /notification-delivery-admin`                                              | Tenant Outbox state and connection count on this instance                                |
+| `POST /notification-delivery-admin/:id/retry`                                   | Requeue a blocked Outbox record in the current tenant                                    |
+
+Snapshots contain `supported`, `version`, `announcements`, `notifications`, both pagination flags and `pendingCount` when the negotiated profile supports it. SSE `change` is `{ schemaVersion: 1, type: 'sync.required', eventId }`; `heartbeat` does not trigger a content query. Common errors are 400 invalid input, 403 denied, 404 unavailable, 409 revision conflict and 429 connection limit.
+
+## Deployment and recovery
+
+Apply and verify schemas through the normal migration workflow, then build compatible API, Web and Desktop artifacts. The base migration is `ai.user-notifications` / `20261031010000`. Agent Outbox adds `20261116090000-agent-output.sql`, and action notifications add `20261125010000-action-notifications.sql`, each with checks. Pipeline migration and Assistant-return validation are covered in [Pipeline operations](./project-pipelines/operations).
+
+Prepare compatible readers, database schemas and all Workers supporting `agent.output.dispatch` before enabling output producers. Procurement and Code Review source handoff records also need their plugin output and handoff-retry migrations. Existing historical outputs are not automatically backfilled. Confirm Feishu recipients through the same application's OAuth or a verified binding identity; do not enable the channel when the target cannot be confirmed.
+
+Proxies must allow persistent SSE and disable response buffering. Endpoints set `Cache-Control: no-store` and `X-Accel-Buffering: no`. Validate the real proxy chain, reconnection and cross-instance notifications rather than relying on API health alone.
+
+| Symptom                                                        | Recovery boundary                                                                                                 |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Missing announcement or task result                            | Check publication time, client, tenant, dismissal, task success and origin authorization                          |
+| Snapshot contains a record but updates are delayed             | Check SSE, proxy buffering, Redis and reconnection; database snapshots remain authoritative                       |
+| Notification Outbox is `blocked`                               | Requeue broadcast work through the management endpoint without deleting business data or rerunning business tasks |
+| Feishu delivery is `unknown`                                   | Reconcile the original external attempt and channel receipt; requeuing the Outbox does not establish the outcome  |
+| Pipeline notification exists but the conversation has no reply | Inspect the separate Assistant delivery state; notification management cannot requeue that conversation turn      |
+
+Delivery management exposes pending and due counts, oldest due time, up to 50 blocked records and connection counts on this instance. Internal connection, change, failure and retry counters exist; a complete production latency/capacity baseline or Prometheus dashboard is not yet available.
+
+## Implementation entry points
+
+Shared schemas and protocol configuration are in `packages/contracts/src/user-notification*`; services, Outbox, Worker, SSE and migrations are in `packages/server-ai/src/user-notification/`. Announcement endpoints are in `packages/server-ai/src/announcement/`, and the personal-task producer is `packages/server-ai/src/xpert-task/scheduled-task-notification.ts`.
+
+Web synchronization is implemented in `apps/cloud/src/app/@core/services/user-notifications.service.ts`; Desktop uses `apps/desktop/electron/user-notifications.cjs`. Announcement editing reuses the shared date/time picker. Its API, keyboard behavior, value format and localization remain documented in the Date and time picker section of `packages/ui/README.md`, independently of notification delivery.

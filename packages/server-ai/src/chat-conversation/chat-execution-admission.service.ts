@@ -60,6 +60,7 @@ export class ChatExecutionAdmissionService {
         options: {
             resumeCheckpoint?: TChatCheckpointReference
             automatic?: boolean
+            backgroundEvent?: { originStartedAt: string }
             continuation?: ConversationContinuation
             once?: boolean
             eventBinding?: { id: string; revision: number; fence: string }
@@ -190,6 +191,19 @@ export class ChatExecutionAdmissionService {
                 (thread.status === 'paused' || thread.status === 'pausing' || thread.runtimeContinuationBlockedAt)
             ) {
                 throw new ForbiddenException('event_thread_requires_user')
+            }
+            if (options.backgroundEvent) {
+                const stopped =
+                    thread.runtimeContinuationBlockedAt &&
+                    thread.runtimeContinuationBlockedAt.getTime() >= Date.parse(options.backgroundEvent.originStartedAt)
+                if (
+                    stopped ||
+                    thread.operation ||
+                    ['paused', 'pausing', 'interrupted'].includes(thread.status) ||
+                    ['paused', 'pausing', 'terminating'].includes(thread.runControl?.state)
+                )
+                    throw new ForbiddenException('event_thread_requires_user')
+                if (thread.runControl || thread.status === 'busy') throw new FollowUpThreadBusy()
             }
             if (options.eventBinding && (thread.runControl || thread.status === 'busy')) throw new FollowUpThreadBusy()
             if (

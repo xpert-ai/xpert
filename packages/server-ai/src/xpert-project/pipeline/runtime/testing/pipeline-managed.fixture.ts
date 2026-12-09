@@ -1,3 +1,4 @@
+import { UserNotificationEntity, NotificationOutbox } from '../../../../user-notification/notification.entities'
 import { z } from 'zod/v3'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { createExecutionIdentity } from '../../../../../../server/src/user/execution-identity/execution-identity'
@@ -289,6 +290,8 @@ export function managedPipelineFixture() {
         await db.query(`CREATE SCHEMA "${schema}"`)
         const queryRunner = db.createQueryRunner()
         for (const entity of [
+            UserNotificationEntity,
+            NotificationOutbox,
             XpertWorkspace,
             XpertProject,
             XpertProjectMembership,
@@ -314,7 +317,8 @@ export function managedPipelineFixture() {
             '20261019-project-pipeline-provider-actions.sql',
             '20261019-project-pipeline-model-budget.sql',
             '20261019-project-pipeline-native-grant.sql',
-            '20261205000000-project-pipeline-context.sql'
+            '20261205000000-project-pipeline-context.sql',
+            '20261209010000-lifecycle-events.sql'
         ])
             await db.query(readFileSync(join(__dirname, '../../migrations', file), 'utf8'))
         module = await Test.createTestingModule({

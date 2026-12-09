@@ -95,7 +95,7 @@ import { outputWorkbenchEntry } from '@xpert-ai/contracts'
           (click)="open(item)"
         >
           {{
-            item.kind === 'action.required'
+            item.kind === 'action.required' || item.kind === 'pipeline.event'
               ? item.presentation.title
               : item.kind === 'agent.output'
                 ? item.titles.join(' · ')
@@ -287,6 +287,21 @@ export class NotificationCenterComponent implements OnInit, OnDestroy {
     try {
       const { items, notification } = await this.service.read(item.id)
       if (this.destroyed) return
+      if (item.kind === 'pipeline.event') {
+        if (notification?.kind !== 'pipeline.event') throw new Error('PIPELINE_NOTIFICATION_UNAVAILABLE')
+        if (notification.action) {
+          if (
+            !(await this.workbench.openConversation(notification.action, {
+              organizationId: notification.presentation.workbench.organizationId,
+              projectId: notification.source.projectId
+            }))
+          )
+            throw new Error('PIPELINE_NOTIFICATION_UNAVAILABLE')
+        } else if (!(await this.workbench.open(notification.presentation.workbench)))
+          throw new Error('PIPELINE_NOTIFICATION_UNAVAILABLE')
+        this.ref.close()
+        return
+      }
       if (item.kind === 'action.required') {
         if (notification?.kind !== 'action.required') throw new Error('ACTION_NOTIFICATION_UNAVAILABLE')
         if (!(await this.workbench.open(notification.presentation.workbench)))

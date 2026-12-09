@@ -104,6 +104,8 @@ export interface XpertBusinessToolContext {
   traceId?: string
   signal?: AbortSignal
   host: ToolHostApi
+  /** Host-bound capabilities of this native Agent invocation, when that surface provides them. */
+  capabilities?: IAgentMiddlewareContext['runtime']['capabilities']
   /** Native Agent feature configuration, scoped to this invocation. */
   xpertFeatures?: IAgentMiddlewareContext['xpertFeatures']
   middlewareOptions?: unknown

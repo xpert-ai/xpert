@@ -102,6 +102,19 @@ class PrivateFilesTest(unittest.TestCase):
         self.assertIn("sha256", handle_request(runtime, "read", payload))
         self.assertEqual(handle_request(runtime, "release", payload), {"released": True})
 
+    def test_sealed_unstarted_identity_allows_collection_but_never_reuse(self):
+        self.write()
+        self.files.claim(self.handle, "process-a")
+        runtime = SimpleNamespace(private_files=self.files, services={}, starting_service_ids=set(),
+                                  cancelled_unstarted_ids={"process-a"})
+        payload = {"handle": self.handle, "path": "auth/state.json", "maxBytes": 100}
+        self.assertIn("sha256", handle_request(runtime, "read", payload))
+        self.assertEqual(handle_request(runtime, "release", payload), {"released": True})
+        with self.assertRaises(PrivateFilesError):
+            self.files.claim_for_start(self.handle, "process-a")
+        with self.assertRaises(PrivateFilesError):
+            self.files.claim_for_start(None, "process-a")
+
     def test_start_requires_the_original_handle_and_process(self):
         for handle, process_id in ((None, "process-a"), (self.handle, "process-b"),
                                    ({**self.handle, "generation": "0" * 32}, "process-a")):

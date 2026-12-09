@@ -15,6 +15,7 @@ import {
     resolveSandboxBackend,
     resolveSandboxManagedServiceAdapter,
     resolveSandboxPrivateFiles,
+    sandboxProcessOutcome,
     SandboxBackendProtocol,
     SandboxManagedServiceStateChange,
     SandboxPrivateFilesHandle
@@ -189,6 +190,7 @@ export class PluginSandboxOperationsService implements PluginSandboxOperationsAp
                             onStateChange: (state) => this.save(owner, receipt.processId, state)
                         })
                         await this.save(owner, receipt.processId, state)
+                        if (state.processOutcome) return state.processOutcome
                     } catch {
                         return { state: 'unknown' }
                     }
@@ -198,12 +200,15 @@ export class PluginSandboxOperationsService implements PluginSandboxOperationsAp
             stop: (receipt) =>
                 this.access(owner, receipt, async (process, backend) => {
                     const before = await this.observe(process, backend)
-                    if (before.state !== 'running') return before
+                    if (before.state === 'exited' || before.state === 'not_started') return before
                     try {
-                        await this.adapter(backend).stopService({
+                        const state = await this.adapter(backend).stopService({
+                            startupMode: 'process',
                             service: process,
                             onStateChange: (state) => this.save(owner, receipt.processId, state)
                         })
+                        await this.save(owner, receipt.processId, state)
+                        if (state.processOutcome) return state.processOutcome
                         return this.observe(process, backend)
                     } catch {
                         return { state: 'unknown' }
@@ -415,18 +420,30 @@ export class PluginSandboxOperationsService implements PluginSandboxOperationsAp
                     defaultValue: 'Plugin operation ownership mismatch'
                 })
             )
-        Object.assign(process, state)
+        const { processOutcome, ...fields } = state
+        Object.assign(process, fields)
+        if (processOutcome)
+            process.metadata = {
+                ...(process.metadata && typeof process.metadata === 'object' && !Array.isArray(process.metadata)
+                    ? process.metadata
+                    : {}),
+                processOutcome
+            }
         await this.processes.save(process)
     }
     private async observe(
         process: SandboxManagedServiceEntity,
         backend: SandboxBackendProtocol
     ): Promise<AgentSandboxObservation> {
+        const outcome = sandboxProcessOutcome(process.metadata)
+        if (outcome) return outcome
         try {
             const { services } = await this.adapter(backend).listServices({
+                startupMode: 'process',
                 services: [{ ...process, status: 'running', exitCode: null }]
             })
             const state = services[0]
+            if (state?.processOutcome) return state.processOutcome
             if (state && ['stopped', 'failed'].includes(state.status) && typeof state.exitCode === 'number')
                 return { state: 'exited', exitCode: state.exitCode }
             return state && ['running', 'starting', 'stopping'].includes(state.status)

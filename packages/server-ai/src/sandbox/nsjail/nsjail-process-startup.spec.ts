@@ -73,7 +73,11 @@ describe('explicit process startup', () => {
         const startService = jest.fn().mockResolvedValueOnce(exited).mockRejectedValueOnce(missing)
         const createRuntime = jest.fn()
         const sandbox = new NsjailSandbox({
-            client: { startService, createRuntime } as unknown as NsjailRunnerClient,
+            client: {
+                startService,
+                createRuntime,
+                prepareProcess: jest.fn(async () => 'a'.repeat(32))
+            } as unknown as NsjailRunnerClient,
             runtimeId,
             workspacePath: '/sandbox/fixture',
             workingDirectory: '/workspace'
@@ -85,4 +89,96 @@ describe('explicit process startup', () => {
         expect(startService).toHaveBeenCalledTimes(2)
         expect(createRuntime).not.toHaveBeenCalled()
     })
+})
+
+describe('definitive process rejection and sealed cancellation', () => {
+    afterEach(() => jest.restoreAllMocks())
+    it('keeps pre-transport rejection distinct from a network-unknown launch', async () => {
+        const { NsjailProcessStartRejectedError } = await import('./nsjail-runner.client')
+        const onStateChange = jest.fn()
+        const startService = jest.fn()
+        const prepareProcess = jest.fn().mockRejectedValue(new NsjailProcessStartRejectedError('unsupported', 501))
+        const sandbox = new NsjailSandbox({
+            client: { startService, prepareProcess } as unknown as NsjailRunnerClient,
+            runtimeId,
+            workspacePath: '/sandbox/fixture',
+            workingDirectory: '/workspace'
+        })
+        await expect(
+            sandbox.startService({ ...request, startupMode: 'process', onStateChange })
+        ).resolves.toMatchObject({
+            exitCode: null,
+            processOutcome: { state: 'not_started', reason: 'startup_rejected' }
+        })
+        expect(startService).not.toHaveBeenCalled()
+        prepareProcess.mockResolvedValue('a'.repeat(32))
+        startService.mockRejectedValue(new TypeError('connection lost'))
+        await expect(sandbox.startService({ ...request, startupMode: 'process', onStateChange })).rejects.toThrow(
+            'connection lost'
+        )
+        expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'starting', exitCode: null }))
+        expect(onStateChange.mock.calls.at(-1)[0].processOutcome).toBeUndefined()
+    })
+    it('uses the persisted generation for cancellation without looking up a replacement generation', async () => {
+        const stopService = jest.fn().mockResolvedValue({
+            ...exited,
+            exitCode: null,
+            status: 'stopped',
+            generation: 'a'.repeat(32),
+            processOutcome: { state: 'not_started', reason: 'cancelled' }
+        })
+        const prepareProcess = jest.fn()
+        const sandbox = new NsjailSandbox({
+            client: { stopService, prepareProcess } as unknown as NsjailRunnerClient,
+            runtimeId,
+            workspacePath: '/sandbox/fixture',
+            workingDirectory: '/workspace'
+        })
+        const service = {
+            id: 'process',
+            conversationId: null,
+            provider: 'nsjail',
+            name: 'fixture',
+            command: 'exit 0',
+            workingDirectory: '/workspace',
+            status: 'running' as const,
+            runtimeRef: { runtimeId, serviceId: 'process', generation: 'a'.repeat(32) }
+        }
+        await expect(sandbox.stopService({ service, startupMode: 'process' })).resolves.toMatchObject({
+            processOutcome: { state: 'not_started', reason: 'cancelled' }
+        })
+        expect(stopService).toHaveBeenCalledWith(runtimeId, 'process', 'a'.repeat(32))
+        expect(prepareProcess).not.toHaveBeenCalled()
+        await expect(
+            sandbox.stopService({ service: { ...service, runtimeRef: null }, startupMode: 'process' })
+        ).rejects.toThrow()
+        expect(stopService).toHaveBeenCalledTimes(1)
+    })
+})
+
+it('process observation rejects missing or replaced generations while ordinary services still inspect', async () => {
+    const listServices = jest.fn(async () => [{ ...exited, generation: 'b'.repeat(32) }])
+    const sandbox = new NsjailSandbox({
+        client: { listServices } as unknown as NsjailRunnerClient,
+        runtimeId,
+        workspacePath: '/sandbox/fixture',
+        workingDirectory: '/workspace'
+    })
+    const service = {
+        id: 'process',
+        conversationId: null,
+        provider: 'nsjail',
+        name: 'fixture',
+        command: 'exit 0',
+        workingDirectory: '/workspace',
+        status: 'running' as const
+    }
+    for (const reference of [undefined, { generation: 'a'.repeat(32) }]) {
+        const result = await sandbox.listServices({
+            startupMode: 'process',
+            services: [{ ...service, runtimeRef: reference }]
+        })
+        expect(result.services[0].status).toBe('lost')
+    }
+    expect((await sandbox.listServices({ services: [service] })).services[0].exitCode).toBe(7)
 })

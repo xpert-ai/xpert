@@ -1,3 +1,5 @@
+import { ReadPipelineNotificationQuery } from '../xpert-project/queries/index'
+import { pipelineNotificationSourceSchema } from '@xpert-ai/contracts'
 import { OutputDispatch } from './output/output-dispatch'
 import { HttpException, Injectable, Logger } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
@@ -33,7 +35,15 @@ export class UserNotificationService {
         private readonly actions: ActionNotificationSources
     ) {}
 
-    async list(offset = 0, limit = 30, outputs = false, details = false, actions = false, workbenchViews = false) {
+    async list(
+        offset = 0,
+        limit = 30,
+        outputs = false,
+        details = false,
+        actions = false,
+        workbenchViews = false,
+        pipelines = false
+    ) {
         const scope = notificationScope()
         const query = this.database
             .getRepository(UserNotificationEntity)
@@ -43,6 +53,7 @@ export class UserNotificationService {
                 pending: 'pending',
                 since: new Date(Date.now() - 90 * 86400000)
             })
+        if (!pipelines) query.andWhere('n.kind <> :pipelineKind', { pipelineKind: 'pipeline.event' })
         if (!actions)
             query.andWhere('n.kind IN (:...kinds)', {
                 kinds: outputs ? ['agent.completed', 'agent.output'] : ['agent.completed']
@@ -66,11 +77,12 @@ export class UserNotificationService {
         client: NotificationClient,
         outputs = false,
         actions = false,
-        workbenchViews = false
+        workbenchViews = false,
+        pipelines = false
     ): Promise<NotificationSnapshot> {
         const [announcements, notifications] = await Promise.all([
             this.announcements.list(client, true),
-            this.list(0, 30, outputs, false, actions, workbenchViews)
+            this.list(0, 30, outputs, false, actions, workbenchViews, pipelines)
         ])
         const content = {
             announcements: announcements.items,
@@ -94,7 +106,7 @@ export class UserNotificationService {
             (row.actionState !== 'pending' && (row.resolvedAt ?? row.createdAt).getTime() < Date.now() - 90 * 86400000)
         )
             throw notificationError('unavailable')
-        const notification = row.kind === 'action.required' ? await this.view(row) : undefined
+        const notification = ['action.required', 'pipeline.event'].includes(row.kind) ? await this.view(row) : undefined
         if (notification && !supportsTarget(notification, workbenchViews)) throw notificationError('unavailable')
         const items =
             row.kind === 'agent.output'
@@ -140,6 +152,40 @@ export class UserNotificationService {
     }
 
     private async view(row: UserNotificationEntity, details = false): Promise<UserNotification | null> {
+        if (row.kind === 'pipeline.event') {
+            try {
+                const source = pipelineNotificationSourceSchema.parse(row.source)
+                const presentation = await this.queries.execute(
+                    new ReadPipelineNotificationQuery(
+                        { tenantId: row.tenantId, userId: row.userId },
+                        {
+                            type: source.type,
+                            projectId: source.projectId,
+                            auditId: source.auditId,
+                            eventId: source.eventId
+                        }
+                    )
+                )
+                return presentation
+                    ? parseUserNotification({
+                          ...presentation,
+                          id: row.id,
+                          kind: row.kind,
+                          source,
+                          createdAt: row.createdAt.toISOString(),
+                          readAt: row.readAt?.toISOString() ?? null
+                      })
+                    : null
+            } catch (error) {
+                if (error instanceof HttpException && [403, 404].includes(error.getStatus())) return null
+                this.logger.warn({
+                    event: 'pipeline_notification_projection_failed',
+                    notificationId: row.id,
+                    reason: error instanceof Error ? error.message.slice(0, 1200) : 'unknown'
+                })
+                throw error
+            }
+        }
         if (row.kind === 'action.required') {
             try {
                 const source = actionNotificationSourceSchema.parse(row.source)

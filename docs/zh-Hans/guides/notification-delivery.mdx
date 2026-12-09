@@ -1,0 +1,146 @@
+---
+title: '通知投递与集成'
+description: '公告、任务结果、业务提醒和流水线通知的共享投递机制、插件接入、协议及恢复边界。'
+---
+
+通知服务将业务事实保存为用户可查询的记录，并同步到 Web 和 Bosi Desktop。公告管理、个人任务、助手发件箱和项目流水线复用通知基础设施，各自负责业务规则和接收者授权。
+
+用户操作见[公告与通知中心](./notifications)；渠道偏好、静默时段和摘要见[助手发件箱](./agent-outbox)。本文说明这些功能如何接入、保持一致以及处理投递故障。
+
+## 通知来源与职责
+
+| 来源              | 用户收到什么                           | 授权与副作用边界                                         |
+| ----------------- | -------------------------------------- | -------------------------------------------------------- |
+| 租户公告          | 适用于当前客户端、已生效且未撤回的公告 | 管理员发布；用户关闭不删除公告或再次通知其他人           |
+| `agent.completed` | 个人定时任务的可访问结果会话           | 完成时检查真实用户、组织和会话；阅读不重跑任务           |
+| `agent.output`    | 插件交接的业务结果或摘要               | 依照接收偏好投递；查询和投递时重新检查成员可见性         |
+| `action.required` | 需要处理的业务事项及其工作台入口       | 由来源提供当前待办状态；已读不等于完成或批准             |
+| `pipeline.event`  | 发起用户的流水线错误或结束事件         | 接收者来自可信 Run origin；账号通知独立于 Assistant 回传 |
+
+个人定时任务在执行从 `RUNNING` 变为 `SUCCEEDED` 的事务中创建通知意图。任务必须有 `runAsUserId` 和 Assistant，且不是 Project 任务；接收人是同租户普通用户，存在组织时仍为成员。结果会话属于该用户及 Assistant，且已空闲。`scheduled:<executionId>:completed` 使重复完成处理保持幂等。
+
+流水线在状态事务中直接保存账号通知与 Outbox。原会话访问失效后，项目仍可读时可以保留流水线入口。取消或返工不能统一解释成成功；阅读也不触发重试或验收。流水线通知不自动使用助手发件箱的飞书渠道和静默偏好，详见[流水线事件通知与交付物](./project-pipelines/events-and-delivery)。
+
+## 插件交接业务结果
+
+插件先在业务事务内保存领域结果和待交接标记，通过 `PluginAgentEventSource.outputs` 声明输出来源。平台以启用的绑定和接收人身份扫描，再保存逻辑输出、当前启用渠道的投递、摘要成员和派发任务。
+
+| SDK 方法                               | 接入约定                                                                                                                                             |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `listPending(context, limit)`          | 返回当前绑定到期且未确认的引用，包含 `kind`、`key`、`revision`、`recipientId`、`publishedAt` 和 `schemaVersion: 1`；接收人来自业务记录并匹配绑定用户 |
+| `acknowledge(context, ref, messageId)` | 宿主事务提交后确认交接；同一引用重试复用平台消息 ID，确认不同 ID 返回 `conflict`                                                                     |
+| `defer(context, ref, retryAt)`         | 临时失败只推迟该项；不可变引用或确认冲突时以 `null` 隔离，保留交接记录，不阻塞其他项                                                                 |
+| `resolveForRecipient(context, ref)`    | 返回当前可见性、获准的标题、字段和可选会话；`superseded`、`forbidden` 从待发内容剔除，`unavailable` 在派发时可重试、查询时隐藏                       |
+
+同一租户、组织、插件、类型、输出键和接收人对应一个逻辑输出。重投仍须匹配原绑定及其修订、输出修订和发布时间；变化后的业务结果使用独立输出键。采购的 `procurement.delivery_check` 和代码评审的 `code_review.result` 是领域来源，GitHub 写评审等业务动作继续走各自发布流程。
+
+SDK 入口为 `packages/plugin-sdk/src/lib/agent-event/index.ts`，共享输出契约为 `packages/contracts/src/always-on/agent-output.model.ts`。插件交接成功不表示外部渠道已经接受消息。
+
+## 如何核对渠道与阅读状态
+
+| 记录                       | 表达的事实                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------- |
+| `agent_output_message`     | 已交接的逻辑输出；按业务输出键和接收人定位，插件确认的 `messageId` 指向它                   |
+| `agent_output_member`      | 输出加入了哪些渠道投递或摘要；同一消息在每个渠道只加入一次，每份摘要最多 20 项              |
+| `agent_output_preference`  | 租户、组织、用户、类型和渠道偏好；飞书目标固定到已验证的集成与身份绑定                      |
+| `agent_output_delivery`    | 渠道的执行状态；站内 `delivered` 表示写入用户通知，飞书 `accepted` 需有 `providerMessageId` |
+| `user_notification.readAt` | 用户阅读了站内通知；与聊天阅读游标、业务批准、外部渠道接受分别记录                          |
+
+静默时段采用接收人的 IANA 时区，支持跨午夜和夏令时。修改窗口会重新归组尚未开始投递的事项，已开始的成员保留原批次。改变飞书目标后，旧目标版本的待发投递取消；不能转投到另一个账号。
+
+`pending` 可以等待投递，`cancelled` 表示目标或事项失效，`failed` 表示渠道明确拒绝。外部请求发出后断线，或接手时只能确认已有 `attemptId`，保留 `unknown`，先核对原尝试；自动重发可能造成重复私聊。
+
+## 实时同步与离线恢复
+
+```mermaid
+flowchart TD
+    A[公告、个人任务、业务输出、待办与流水线事件] --> B[业务记录与持久 Outbox]
+    B --> C[认领任务与幂等投影]
+    C --> D[Redis 跨实例变化提示]
+    D --> E[认证后的用户 SSE]
+    E --> F[客户端查询当前快照]
+    G[登录、重连、恢复前台与定时校准] --> F
+    F --> H[通知中心与未读摘要]
+    B --> I[失败退避与租约恢复]
+    I --> C
+```
+
+数据库中的公告、关闭记录和用户通知是展示依据。Redis/SSE 只提示变化，不携带正文、聊天内容或长期凭据。客户端通过查询修复重复或丢失的提示；内容哈希 `version` 用于比较快照，不是增量回放游标。
+
+| 环节        | 当前行为                                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Outbox 领取 | 每秒检查，每批最多 20 条；`SKIP LOCKED` 和 30 秒租约支持多实例竞争                                                             |
+| 广播失败    | 重试投影或广播，不重新执行原业务任务；指数退避最长 5 分钟，累计 20 次失败转为 `blocked`                                        |
+| 定时公告    | 触发前重查修订、状态和时效，跳过旧调度                                                                                         |
+| SSE         | 每 250ms 合并变化；连接后发首次同步提示，每 25 秒心跳及用户检查；最长 60 秒或 JWT 更早到期时重连                               |
+| 连接数量    | 每个 API 实例的同一租户/用户最多 8 条 SSE，超限返回 429                                                                        |
+| 客户端校准  | 登录、重连、前台恢复和作用域变化触发查询；另有 90 秒定时校准，重连采用退避与抖动                                               |
+| 数据保留    | 每小时清理已发送超过 7 天的 Outbox 和超过 90 天的非待处理通知；仍为 pending 的 action 通知保留，列表和已读检查采用相同保留边界 |
+
+Desktop 在 Electron 主进程管理认证、连接和关闭重试，通过受控 IPC 向渲染进程提供数据。现有 Assistant 活动刷新仍保留。切换账号、租户、组织或服务地址时取消旧连接、清空展示并丢弃晚到响应。
+
+通知接口返回 404 时，客户端停止该功能重试并隐藏入口；服务端升级后可通过重载、重新登录或切换作用域重新探测。401/403 应检查身份或授权，不能当作旧服务端。SSE 依赖应用在线，退出、休眠或断网后的恢复依靠重新查询。此功能没有独立启用环境开关。
+
+## 通用通知协议
+
+`packages/contracts/src/user-notification-protocol.ts` 集中定义累积能力、版本常量和客户端偏好顺序，供服务端、Web 和 Desktop 共用。`USER_NOTIFICATION_ACCEPT` 指向当前默认版本。
+
+| 常量                          | Profile                  | 在前一版本上增加的能力                             |
+| ----------------------------- | ------------------------ | -------------------------------------------------- |
+| `USER_NOTIFICATION_ACCEPT_V1` | `xpert-agent-output-v1`  | 基础通知及 `agent.output`                          |
+| `USER_NOTIFICATION_ACCEPT_V2` | `xpert-notifications-v2` | `action.required`，工作台目标限于 Project pipeline |
+| `USER_NOTIFICATION_ACCEPT_V3` | `xpert-notifications-v3` | 通用 Workbench 目标                                |
+| `USER_NOTIFICATION_ACCEPT_V4` | `xpert-notifications-v4` | `pipeline.event`，保留原有通知能力                 |
+
+客户端以 `Accept: application/json; profile="..."` 依次尝试 v4、v3、v2、v1，并将协商结果用于分页和已读请求。现有服务端返回 `pendingCount` 表示支持带 action 的 profile，缺少确认时继续回退。普通 JSON 或未知 profile 的列表和同步保留基础通知，公告仍通过 `announcements` 返回。
+
+协议能力仅表示客户端可解析的内容，不授予项目或会话访问权，也不是业务管理员设置。Desktop 使用同一源文件的轻量入口，并纳入独立发布构建。
+
+## 身份与接口
+
+用户和租户来自可信请求身份。通知 API 不接受通信技术账号或 client-secret principal；业务结果重新检查来源和领域权限，打开会话还需当前会话读取权。公告及投递管理接口检查当前租户的 `ANNOUNCEMENT_MANAGE` 权限。
+
+以下接口位于 `/api` 下。分页默认 `offset=0&limit=30`，`limit` 为 1–100，`client` 仅为 `web` 或 `desktop`，未知 query/body 字段由严格 schema 拒绝。
+
+| 接口                                                                            | 用途                                            |
+| ------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `GET /announcement-admin`、`POST /announcement-admin`                           | 管理列表、创建草稿                              |
+| `PATCH /announcement-admin/:id`                                                 | 提交完整内容和 `revision`                       |
+| `POST /announcement-admin/:id/publish`、`POST /announcement-admin/:id/withdraw` | 发布或撤回，body 为 `{ revision }`              |
+| `GET /announcement-admin/:id/audit`                                             | 查看修订审计                                    |
+| `GET /announcements/pending?client=web`                                         | 当前待展示公告，最多 30 条                      |
+| `GET /announcements/history?client=web`、`GET /announcements/:id?client=web`    | 公告历史和当前可读详情                          |
+| `PUT /announcements/:id/dismissal`                                              | 幂等关闭                                        |
+| `GET /user-notifications`                                                       | 用户通知分页，包含 `hasMore`、`nextOffset`      |
+| `GET /user-notifications/sync?client=web`                                       | 公告、通知和待处理数量快照                      |
+| `GET /user-notifications/stream`                                                | 认证 SSE                                        |
+| `PUT /user-notifications/:id/read`                                              | 标记已读，按通知类型返回当前可见详情            |
+| `GET /user-notifications/preferences`、`PUT /user-notifications/preferences`    | 查询当前组织的本人渠道偏好，或更新一个类型/渠道 |
+| `GET /notification-delivery-admin`                                              | 当前租户 Outbox 状态和本实例连接数量            |
+| `POST /notification-delivery-admin/:id/retry`                                   | 重新排队当前租户被阻塞的 Outbox                 |
+
+快照含 `supported`、`version`、`announcements`、`notifications`、两个分页标记，以及协商版本支持的 `pendingCount`。SSE `change` 为 `{ schemaVersion: 1, type: 'sync.required', eventId }`，`heartbeat` 不触发内容查询。常见错误包括 400 输入无效、403 无权访问、404 不可用、409 修订冲突和 429 连接超限。
+
+## 部署与故障恢复
+
+按正常数据库迁移流程应用并验证结构，再构建配套 API、Web 和 Desktop。基础迁移为 `ai.user-notifications` 的 `20261031010000`；助手发件箱增加 `20261116090000-agent-output.sql`，待办通知增加 `20261125010000-action-notifications.sql`，均有配套 checks。流水线迁移和 Assistant 回传检查见[流水线运行与验收](./project-pipelines/operations)。
+
+先准备兼容读端、数据库和所有支持 `agent.output.dispatch` 的 Worker，再启用业务输出来源。采购和 Code Review 的来源交接记录也须应用各插件的输出及交接重试迁移。既有历史输出不会因升级自动补发。飞书目标须由同一应用 OAuth 或已验证绑定主体确认，无法确认时不启用该渠道。
+
+代理应允许 SSE 持续连接并关闭响应缓冲；接口设置 `Cache-Control: no-store` 和 `X-Accel-Buffering: no`。验收需要检查真实代理链路、重连及跨实例通知，不以 API 健康代替。
+
+| 现象                           | 处理方式                                                             |
+| ------------------------------ | -------------------------------------------------------------------- |
+| 缺少公告或任务结果             | 核对发布时间、适用客户端、租户、关闭记录，以及任务成功和来源授权条件 |
+| 快照有记录但未及时更新         | 检查 SSE、代理缓冲、Redis 和重连；查询数据库快照仍是恢复依据         |
+| 通知 Outbox 为 `blocked`       | 管理接口可重新排队广播任务，不删除业务数据或重跑业务任务             |
+| 飞书投递为 `unknown`           | 核对原外部尝试和渠道回执，不使用 Outbox 重排代替确认                 |
+| 流水线账号通知存在但会话无回复 | 检查独立的 Assistant 投递状态；通知管理接口不能重排该会话回合        |
+
+投递管理可查看 pending 数、已到期数、最早到期时间、最多 50 条 blocked 记录及本实例连接数。已有内部连接、变化、失败和重试计数，尚无完整生产延迟/容量基准或 Prometheus 面板。
+
+## 实现入口
+
+共享 schema 与协议位于 `packages/contracts/src/user-notification*`；服务、Outbox、Worker、SSE 和迁移位于 `packages/server-ai/src/user-notification/`。公告接口在 `packages/server-ai/src/announcement/`，个人任务生产者为 `packages/server-ai/src/xpert-task/scheduled-task-notification.ts`。
+
+Web 状态同步由 `apps/cloud/src/app/@core/services/user-notifications.service.ts` 负责，Desktop 由 `apps/desktop/electron/user-notifications.cjs` 负责。公告编辑复用公共日期时间组件；组件的 API、键盘交互、值格式和本地化在 `packages/ui/README.md` 的 Date and time picker 部分维护，不与通知投递契约混合。

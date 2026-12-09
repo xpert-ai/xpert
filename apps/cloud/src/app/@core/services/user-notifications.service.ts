@@ -1,9 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http'
 import { Injectable, computed, inject, signal } from '@angular/core'
 import {
-  WORKBENCH_NOTIFICATION_ACCEPT,
-  ACTION_NOTIFICATION_ACCEPT,
-  AGENT_OUTPUT_ACCEPT,
+  USER_NOTIFICATION_ACCEPT,
+  USER_NOTIFICATION_PROTOCOLS,
   RequestScopeLevel,
   Announcement,
   AnnouncementInput,
@@ -23,7 +22,7 @@ import { coordinateNotificationStream } from './notification-stream-coordinator'
 
 @Injectable({ providedIn: 'root' })
 export class UserNotificationsService {
-  private notificationAccept = WORKBENCH_NOTIFICATION_ACCEPT
+  private notificationAccept = USER_NOTIFICATION_ACCEPT
 
   private readonly conversations = inject(ChatConversationService)
   private readonly http = inject(HttpClient)
@@ -248,39 +247,22 @@ export class UserNotificationsService {
         this.removePending(id)
       }
       if (!this.isActive() || generation !== this.generation) return
-      const response = await firstValueFrom(
-        this.http.get<unknown>(`${API_PREFIX}/user-notifications/sync`, {
-          params: { client: 'web' },
-          headers: { Accept: WORKBENCH_NOTIFICATION_ACCEPT }
-        })
-      )
-      if (generation !== this.generation) return
-      let snapshot = parseNotificationSnapshot(response)
-      let negotiatedAccept = WORKBENCH_NOTIFICATION_ACCEPT
-      if (snapshot.pendingCount === undefined) {
-        negotiatedAccept = ACTION_NOTIFICATION_ACCEPT
-        snapshot = parseNotificationSnapshot(
-          await firstValueFrom(
-            this.http.get<unknown>(`${API_PREFIX}/user-notifications/sync`, {
-              params: { client: 'web' },
-              headers: { Accept: ACTION_NOTIFICATION_ACCEPT }
-            })
-          )
+      let snapshot: NotificationSnapshot | undefined
+      let negotiatedAccept = USER_NOTIFICATION_ACCEPT
+      for (const protocol of USER_NOTIFICATION_PROTOCOLS) {
+        const response = await firstValueFrom(
+          this.http.get<unknown>(`${API_PREFIX}/user-notifications/sync`, {
+            params: { client: 'web' },
+            headers: { Accept: protocol.accept }
+          })
         )
         if (generation !== this.generation) return
+        snapshot = parseNotificationSnapshot(response)
+        negotiatedAccept = protocol.accept
+        // Existing hosts acknowledge action-capable profiles by returning pendingCount.
+        if (!protocol.capabilities.actionNotifications || snapshot.pendingCount !== undefined) break
       }
-      if (snapshot.pendingCount === undefined) {
-        negotiatedAccept = AGENT_OUTPUT_ACCEPT
-        snapshot = parseNotificationSnapshot(
-          await firstValueFrom(
-            this.http.get<unknown>(`${API_PREFIX}/user-notifications/sync`, {
-              params: { client: 'web' },
-              headers: { Accept: AGENT_OUTPUT_ACCEPT }
-            })
-          )
-        )
-        if (generation !== this.generation) return
-      }
+      if (!snapshot) return
       snapshot.announcements = snapshot.announcements.filter((item) => !this.pending.has(item.id))
       this.supported.set(true)
       this.notificationAccept = negotiatedAccept

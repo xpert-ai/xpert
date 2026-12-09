@@ -62,7 +62,8 @@ describe('NsjailRunnerClient', () => {
                 storageBudget: false,
                 atomicWorkspaceFiles: false,
                 processPrivateFiles: false,
-                processStartup: false
+                processStartup: false,
+                processCancellation: false
             },
             protocolVersion: null
         })
@@ -78,7 +79,8 @@ describe('NsjailRunnerClient', () => {
                         storageBudget: true,
                         atomicWorkspaceFiles: true,
                         processPrivateFiles: true,
-                        processStartup: true
+                        processStartup: true,
+                        processCancellation: true
                     },
                     protocolVersion: 4,
                     status: 'ok'
@@ -98,7 +100,8 @@ describe('NsjailRunnerClient', () => {
                 storageBudget: true,
                 atomicWorkspaceFiles: true,
                 processPrivateFiles: true,
-                processStartup: true
+                processStartup: true,
+                processCancellation: true
             },
             protocolVersion: 4
         })

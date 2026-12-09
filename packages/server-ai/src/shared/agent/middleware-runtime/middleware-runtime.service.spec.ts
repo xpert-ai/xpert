@@ -1,3 +1,4 @@
+import { CommandBus } from '@nestjs/cqrs'
 import { unknownExecutionControl } from '@xpert-ai/contracts'
 jest.mock('../../../xpert-agent-execution/observability/observation.service', () => ({
     ExecutionObservationService: class {}
@@ -402,7 +403,8 @@ describe('AgentMiddlewareRuntimeService', () => {
                 })
             },
             { forView: jest.fn() },
-            { forTurn: jest.fn() }
+            { forTurn: jest.fn() },
+            Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: jest.fn() })
         )
 
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')

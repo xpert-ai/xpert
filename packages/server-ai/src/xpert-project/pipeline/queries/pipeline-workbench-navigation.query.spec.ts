@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing'
+import { randomUUID } from 'node:crypto'
 import { DataSource, IsNull } from 'typeorm'
 import { ProjectPipelineWorkbenchHandler, ProjectPipelineWorkbenchQuery } from './pipeline-workbench-navigation.query'
 import { ProjectPipelineWorkspaceService } from './pipeline-workspace.service'
@@ -86,6 +87,45 @@ it.each([
     f.rows.set(entity, null)
     await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, focus))).rejects.toThrow()
     expect(f.resolve).not.toHaveBeenCalled()
+})
+
+it('opens a completed round without looking up an arbitrary node, while still requiring the scoped run', async () => {
+    const f = await fixture()
+    const roundFocus = { pipelineInstanceId: focus.pipelineInstanceId, pipelineRoundId: focus.pipelineRoundId }
+    f.rows.delete(ProjectPipelineNodeEntity)
+    expect((await f.handler.execute(new ProjectPipelineWorkbenchQuery(context, roundFocus))).view.parameters).toEqual({
+        initialTab: 'pipeline',
+        ...roundFocus
+    })
+    expect(f.read.mock.calls.some(([entity]) => entity === ProjectPipelineNodeEntity)).toBe(false)
+    f.rows.delete(ProjectPipelineRunEntity)
+    await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, roundFocus))).rejects.toThrow()
+})
+
+it('uses the trusted initiating Assistant for a round event without requiring a domain node entry resolver', async () => {
+    const f = await fixture()
+    const id = randomUUID()
+    f.rows.set(ProjectPipelineRunEntity, {
+        id: 'run',
+        bindingSnapshot: f.binding,
+        origin: {
+            userId: randomUUID(),
+            assistant: {
+                xpertId: id,
+                agentKey: 'entry',
+                conversationId: randomUUID(),
+                threadId: randomUUID(),
+                executionId: randomUUID(),
+                startedAt: new Date().toISOString()
+            }
+        }
+    })
+    const roundFocus = { pipelineInstanceId: focus.pipelineInstanceId, pipelineRoundId: focus.pipelineRoundId }
+    expect((await f.handler.execute(new ProjectPipelineWorkbenchQuery(context, roundFocus))).assistant.id).toBe(id)
+    expect(f.subjectEntry).not.toHaveBeenCalled()
+    expect(f.access.assertCanUseXpert).toHaveBeenCalledWith('project', id)
+    f.resolve.mockResolvedValueOnce(null)
+    await expect(f.handler.execute(new ProjectPipelineWorkbenchQuery(context, roundFocus))).rejects.toThrow()
 })
 
 it('does not guess between multiple Assistants, including when one has no current published binding', async () => {

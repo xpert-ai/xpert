@@ -1633,5 +1633,8 @@
   "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.": "新規実行はブロックされましたが、一部のトリガーを停止できませんでした。Xpert Studio でトリガー設定を確認してください。",
   "The operation result is not confirmed. Refresh before retrying.": "操作結果を確認できません。再試行の前に更新してください。",
   "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.": "このワークスペースでアシスタントを作成して公開すると、チャットを開始できます。モデル、機能、指示は後から「アシスタント設定」で変更できます。",
-  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "アーカイブすると、すべての利用者の新規実行を停止し、トリガーを無効にします。設定と履歴は保持されます。Web ワークスペースの「アーカイブ済み」一覧から復元できます。"
+  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "アーカイブすると、すべての利用者の新規実行を停止し、トリガーを無効にします。設定と履歴は保持されます。Web ワークスペースの「アーカイブ済み」一覧から復元できます。",
+  "Application": "アプリケーション",
+  "Project application": "プロジェクトアプリケーション",
+  "Project type": "プロジェクトの種類"
 }

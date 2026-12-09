@@ -1,0 +1,88 @@
+---
+title: 'Pipeline events and deliverables'
+description: 'Return errors and end events to the initiating Assistant conversation, notify the user independently, and let the Agent choose how to present committed outputs.'
+---
+
+Platform-managed pipelines can return errors requiring attention and end outcomes to the initiating Assistant conversation while independently notifying the initiating user. The Assistant uses the original request, event and current state to explain results, investigate problems or present deliverables.
+
+## Where users receive results
+
+- **Original Assistant conversation**: the event enters background context. The Assistant can reply or use configured tools to inspect state and present results. The raw event is not displayed as a new request authored by the user.
+- **Notifications**: Web and Bosi Desktop display pipeline events and can open the original conversation or pipeline while access remains valid. A failed Assistant reply does not prevent notification persistence.
+- **Pipeline view**: nodes, executions, rounds and evidence remain available for inspection. Receiving an end notification or marking it read does not approve or accept a business outcome.
+
+Background delivery retries when the conversation is busy. It cannot automatically resume a conversation the user paused or stopped. Notifications persist while the app is offline and are queried after sign-in or reconnection. This feature does not automatically send email, Feishu messages or operating-system push notifications.
+
+## Changes that produce events
+
+| Event            | Recorded fact                                                                                                           | Interpretation                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pipeline.error` | Failed or rejected operations, budget or other blockers, unknown execution outcomes, and non-human attention conditions | `condition`, `errorCode` and the associated operation explain the cause; unknown does not mean failed or completed |
+| `pipeline.ended` | A round ended or Run cancellation finished converging                                                                   | Interpret `outcome`, `runTerminal`, Run state and Round state together; an end is not always success               |
+
+A rework round can end while awaiting new input, without successful delivery of the entire Run. A cancellation request is also distinct from completed cancellation; only converged cancellation produces the end event. Ordinary human approvals retain the existing action mechanism and are not error events.
+
+Events identify the Project, instance, Run, Round, input generation and digest, occurrence time, instance revision, related node or operation, and output references. Domain outcomes retain their template-defined meaning; the shared notification layer does not translate every end into success.
+
+## Two independent delivery paths
+
+```mermaid
+flowchart TD
+    A[Pipeline state transition] --> B[One database transaction]
+    B --> C[State and audit events]
+    B --> D[Assistant delivery record]
+    B --> E[User notification and Outbox]
+    D --> F[PipelineEventWorker]
+    F --> G[Agent turn in the original conversation]
+    G --> H[Inspect, explain or present results]
+    E --> I[Shared NotificationWorker]
+    I --> J[Redis and SSE invalidation hints]
+    J --> K[Client notification query]
+```
+
+Pipeline state, events and both delivery intents commit together and roll back together. Model calls and notification broadcasts run outside that transaction. Redis/SSE only prompts a query; the database owns notification content and read state.
+
+Background delivery uses a stable execution identity and a delivery lease, reconciling the original execution after restart. It reuses existing conversation admission rather than introducing another workflow scheduler. It does not promise exactly-once external side effects.
+
+| Assistant delivery state | Meaning and recovery boundary                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `pending`                | Waiting for delivery; a busy conversation or temporary pre-admission fault can be retried                                       |
+| `admitted`               | An Agent execution was admitted; reconcile that execution instead of starting another                                           |
+| `settled`                | The Agent execution ended, possibly with success, error, timeout or interruption; this does not prove the user read a reply     |
+| `blocked`                | Origin, access, destination or execution uncertainty requires investigation; restoring access alone does not requeue the record |
+
+## Context delivered to the Assistant
+
+At startup, the host captures the recipient, Assistant, Agent, conversation, thread and original execution from the authorized conversation turn into `Run.origin`. An idempotent start cannot replace the original origin. Model and plugin tool inputs do not supply callback destinations or recipients.
+
+Before delivery, the host revalidates the user, delegated credential lifetime and audience, and current access to the Project, Assistant and conversation. Context includes:
+
+- The committed event snapshot and its round.
+- Current Run/Round state, the latest operation and open attention records.
+- A `stale` flag indicating whether later changes have superseded the event's condition.
+- Committed output references and available read/present tool names.
+
+The message source is `pipeline_event`, with `runtime` presentation. This metadata describes provenance, not model roles or authorization. The event is not a new user request or approval. The Agent uses conversation history to choose its next action without a prescribed tool sequence.
+
+## Presenting deliverables
+
+Project Tasks middleware provides two tools. The initiating Assistant's published configuration must include them:
+
+| Tool                               | Capability                                                                                                                                      |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `project_get_pipeline`             | Read state, attention conditions and a paginated output index; select the event's `roundId` and optionally read bounded evidence by `outputKey` |
+| `project_present_pipeline_results` | Pass selected `outputKeys` to existing runtime adapters to emit resource or file cards in the current reply                                     |
+
+An event carries at most 20 output references; use the query tool to page through more. Outputs must belong to the selected round and input version, with accepted operations on selected, completed nodes. Evidence reads revalidate authorization, the resolver and digest.
+
+Presentation does not rerun `collect`, export, packaging or business acceptance. A missing presentation adapter returns a specific gap for the Agent to explain; the platform does not infer file paths or fabricate download links. Actual downloads remain authorized by the plugin or View file provider.
+
+## Integration scope
+
+This feature applies to platform-managed starts with a trusted origin. A trusted user without an Assistant origin receives account notifications only. Service starts without a trusted user, old Runs without an origin, and externally projected Provider pipelines do not infer recipients or backfill historical notifications.
+
+Plugins start pipelines through the invocation-scoped `ProjectPipelineCommandsRuntimeCapability`; the host captures and authorizes the origin. Plugins retain domain outputs, business completion rules and resource-card presentation. Installing or upgrading a plugin does not republish existing Assistants; available result tools depend on the actual published configuration.
+
+Clients use the generic user-notification v4 profile for `pipeline.event`, retaining earlier notification capabilities. Shared configuration owns protocol versions and capabilities; Pipeline is one notification producer.
+
+See [Architecture](./architecture) for implementation boundaries, [Operations](./operations) for missing replies or deliverables, and [Announcements and notifications](/en/guides/notifications) for user entry points.

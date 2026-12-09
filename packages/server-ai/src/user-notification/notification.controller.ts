@@ -1,10 +1,4 @@
-import {
-    ACTION_NOTIFICATION_ACCEPT,
-    WORKBENCH_NOTIFICATION_ACCEPT,
-    AGENT_OUTPUT_ACCEPT,
-    outputPreferenceSchema,
-    type OutputPreference
-} from '@xpert-ai/contracts'
+import { getUserNotificationCapabilities, outputPreferenceSchema, type OutputPreference } from '@xpert-ai/contracts'
 import { OutputPreferences } from './output/output-preferences'
 import { Body, Controller, Get, Header, Headers, Param, Post, Put, Query, Sse } from '@nestjs/common'
 import { UUIDValidationPipe, ZodValidationPipe } from '@xpert-ai/server-core'
@@ -39,16 +33,15 @@ export class UserNotificationController {
         @Headers('accept') accept?: string,
         @Headers('prefer') prefer?: string
     ) {
+        const capabilities = getUserNotificationCapabilities(accept)
         return this.service.list(
             query.offset,
             query.limit,
-            accept === WORKBENCH_NOTIFICATION_ACCEPT ||
-                accept === ACTION_NOTIFICATION_ACCEPT ||
-                accept === AGENT_OUTPUT_ACCEPT ||
-                query.outputs === '1',
+            capabilities.agentOutputs || query.outputs === '1',
             prefer === 'return=representation',
-            accept === WORKBENCH_NOTIFICATION_ACCEPT || accept === ACTION_NOTIFICATION_ACCEPT,
-            accept === WORKBENCH_NOTIFICATION_ACCEPT
+            capabilities.actionNotifications,
+            capabilities.workbenchViews,
+            capabilities.pipelineEvents
         )
     }
     @Get('sync')
@@ -58,14 +51,13 @@ export class UserNotificationController {
         query: z.output<typeof sync>,
         @Headers('accept') accept?: string
     ) {
+        const capabilities = getUserNotificationCapabilities(accept)
         return this.service.snapshot(
             query.client,
-            accept === WORKBENCH_NOTIFICATION_ACCEPT ||
-                accept === ACTION_NOTIFICATION_ACCEPT ||
-                accept === AGENT_OUTPUT_ACCEPT ||
-                query.outputs === '1',
-            accept === WORKBENCH_NOTIFICATION_ACCEPT || accept === ACTION_NOTIFICATION_ACCEPT,
-            accept === WORKBENCH_NOTIFICATION_ACCEPT
+            capabilities.agentOutputs || query.outputs === '1',
+            capabilities.actionNotifications,
+            capabilities.workbenchViews,
+            capabilities.pipelineEvents
         )
     }
     @Get('preferences') listPreferences() {
@@ -83,7 +75,7 @@ export class UserNotificationController {
         return this.realtime.stream(notificationScope(), notificationStreamLifetime())
     }
     @Put(':id/read') read(@Param('id', UUIDValidationPipe) id: string, @Headers('accept') accept?: string) {
-        return this.service.read(id, accept === WORKBENCH_NOTIFICATION_ACCEPT)
+        return this.service.read(id, getUserNotificationCapabilities(accept).workbenchViews)
     }
 }
 

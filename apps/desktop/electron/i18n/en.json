@@ -1633,5 +1633,8 @@
   "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.": "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.",
   "The operation result is not confirmed. Refresh before retrying.": "The operation result is not confirmed. Refresh before retrying.",
   "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.": "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.",
-  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace."
+  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.",
+  "Application": "Application",
+  "Project application": "Project application",
+  "Project type": "Project type"
 }

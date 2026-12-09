@@ -1,5 +1,6 @@
 import { createRuntimeCapability } from '../../core/runtime-capability'
 import type { SandboxPrivateFilesHandle, SandboxProcessPrivateFiles } from '../../sandbox/private-files'
+import type { SandboxProcessOutcome } from '../../sandbox/managed-service'
 
 /** Durable ownership of one process in an authorized sandbox instance. */
 export interface AgentSandboxReceipt {
@@ -13,6 +14,8 @@ export interface AgentSandboxReceipt {
 
 /** Process observations describe infrastructure state, never business acceptance. */
 export type AgentSandboxObservation =
+  /** The original process is proven not to have started; replay is not authorized. */
+  | SandboxProcessOutcome
   /** The process remains active in its authorized environment. */
   | { state: 'running' }
   /** Process termination is confirmed by the execution environment. */

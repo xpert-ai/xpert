@@ -31,6 +31,29 @@ Assistant 启动准备失败会在原执行上保留稳定错误码。持久化�
 | 统计与实例行相加不同     | 检查执行去重、共享执行、当前业务范围及实际开始时间窗口                       |
 | 403 或目标空间不可见     | 先核对组织上下文，再确认实际授权；不通过数据库改写权限绕过                   |
 
+## 事件回传与交付诊断
+
+先确认本次启动保存了可信 `Run.origin`。只有用户来源时仅发送账号通知；无来源的旧 Run、无可信用户的服务启动和外部 Provider 投影不会补发。按来源、审计事件、Assistant 投递记录、固定消费 execution ID 的顺序检查，避免通过重新启动业务任务来修复通知。
+
+| 现象或状态                                   | 检查与处理边界                                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 有账号通知但没有 Assistant 回复              | 两条链路独立；检查 `xpert_project_pipeline_event_delivery` 和原会话是否仍可访问                                    |
+| `pending` / `thread_busy`                    | 尚未准入；会话空闲后由 Worker 重试，不创建替代执行                                                                 |
+| `admitted`                                   | 使用记录中的 `executionId` 检查已有执行；重启后继续核对，不重放已准入回合                                          |
+| `blocked` / `target_unavailable`             | 检查用户、组织、凭证有效期与授权范围，以及项目、Assistant、会话和用户停止屏障；消除原因不等于自动重新排队          |
+| `blocked` / `consumer_outcome_unknown`       | 已记录准入但找不到对应执行，先核对原结果，不能盲目重新唤醒                                                         |
+| `settled` / `consumer_ended_without_success` | 消费回合失败、超时或中断；已收敛，不会自动再次调用模型；账号通知仍独立保留                                         |
+| 事件已过时                                   | 核对事件的 Run/Round、generation 与当前实例；Assistant 会收到 `stale` 标记，应读取当前状态                         |
+| 回复中没有下载卡片                           | 检查已发布 Assistant 是否有结果工具、所选轮次是否有 accepted 输出，以及运行适配器的 `resourceCards` 和实际文件授权 |
+
+`PipelineEventWorker` 当前每 3 秒扫描一次，每批最多 8 条；认领使用 60 秒租约、15 秒续租，关闭或进入 drain 后停止新增投递。这些是当前实现参数，不是独立的通知开关。账号通知复用通用 Outbox；`notification-delivery-admin` 只重排该 Outbox，不能恢复被阻塞的 Assistant 投递。
+
+通过正常数据库迁移流程应用并验证 `core.project-pipeline.20261209010000-lifecycle-events`：它增加可空的 Run origin 和 SQL 管理的 Assistant 投递表，不改写历史来源或输出。对应 SQL 与 checks 位于 `packages/server-ai/src/xpert-project/pipeline/migrations/`。
+
+事件回归在 `pipeline/events/pipeline-events.postgres.spec.ts`，覆盖事务回滚、首次来源、去重、未知结果、取消、返工和输出证据；身份测试为 `pipeline-event-identity.spec.ts`，会话屏障测试为 `chat-conversation/chat-execution-admission-background.spec.ts`。数据库测试只连接专用测试库。发布验收分别检查原会话回复、独立账号通知、实际文件读取及重启恢复，不能以 API 健康或一次模型成功替代。
+
+功能与状态语义见[事件通知与交付物](./events-and-delivery)，通用通知的广播、协议和 Outbox 排查见[通知投递与集成](../notification-delivery)。
+
 ## 兼容性
 
 Contracts 与 SDK 必须配套构建和验证；能力判断使用显式宿主协议和能力声明，不凭包版本号或名称推测。核心包采用统一版本管理也不自动证明接口兼容。

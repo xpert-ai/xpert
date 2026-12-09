@@ -1633,5 +1633,8 @@
   "New executions are blocked, but some triggers could not be stopped. Check the trigger configuration in Xpert Studio.": "已禁止發起新執行，但部分觸發器未能停止。請在 Xpert Studio 檢查觸發器設定。",
   "The operation result is not confirmed. Refresh before retrying.": "操作結果尚未確認，請重新整理後再決定是否重試。",
   "Create and publish an assistant in this workspace, then start chatting. Change its model, capabilities and instructions later in Assistant settings.": "在此工作空間建立並發布專家後即可開始對話。之後可在「專家設定」中修改模型、能力和提示詞。",
-  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "歸檔後，所有使用者均無法發起新執行，並停用觸發器；設定和歷史記錄保留。請在 Web 工作空間的「已歸檔」列表恢復。"
+  "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "歸檔後，所有使用者均無法發起新執行，並停用觸發器；設定和歷史記錄保留。請在 Web 工作空間的「已歸檔」列表恢復。",
+  "Application": "應用程式",
+  "Project application": "專案應用程式",
+  "Project type": "專案類型"
 }

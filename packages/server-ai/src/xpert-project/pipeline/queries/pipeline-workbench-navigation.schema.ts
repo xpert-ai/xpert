@@ -9,7 +9,7 @@ export const pipelineWorkbenchFocusSchema = z
     .strict()
     .refine((value) => {
         const focus = [value.pipelineInstanceId, value.pipelineRoundId, value.pipelineNodeId]
-        return focus.every((id) => id === undefined) || focus.every(Boolean)
+        return focus.every((id) => id === undefined) || Boolean(value.pipelineInstanceId && value.pipelineRoundId)
     })
 
 export type PipelineWorkbenchFocus = z.output<typeof pipelineWorkbenchFocusSchema>

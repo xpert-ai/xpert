@@ -386,6 +386,49 @@ test('same Assistant/Project notification refocuses Workbench without resetting 
   assert.notEqual(view.chat.initialWorkbench.requestId, first)
 })
 
+test('Pipeline lifecycle notices restore the originating project chat even when its Assistant is outside the sidebar', async (t) => {
+  const { view, saved, scope } = await mount(t)
+  const previous = saved.get(scope())
+  let target
+  view.openProject = async (input) => {
+    target = input
+    return {
+      assistantId: input.assistantId,
+      organizationId: 'org',
+      projectId: 'project',
+      viewKey: input.viewKey,
+      source: input,
+      bot: { id: input.assistantId, name: 'Origin Assistant' }
+    }
+  }
+  await React.act(() =>
+    view.notifications.onOpen({
+      kind: 'pipeline.event',
+      source: { projectId: 'project' },
+      presentation: { workbench: { organizationId: 'org' } },
+      action: {
+        type: 'open_conversation',
+        assistantId: 'outside-sidebar',
+        conversationId: 'original-conversation',
+        threadId: 'original-thread'
+      }
+    })
+  )
+  assert.equal(target.assistantId, 'outside-sidebar')
+  assert.equal(target.projectId, 'project')
+  assert.equal(view.chat.bot.id, 'outside-sidebar')
+  assert.equal(view.chat.initialThread, 'original-thread')
+  assert.equal(view.chat.initialVoice.conversationId, 'original-conversation')
+  assert.equal(view.chat.initialVoice.projectId, 'project')
+  assert.equal(
+    view.chat.authority.source,
+    target,
+    'ChatPanel revalidates the host and conversation when minting its session'
+  )
+  assert.equal(view.chat.initialWorkbench, null, 'return to the conversation, without forcing a View')
+  assert.deepEqual(saved.get(scope()), previous, 'do not overwrite the ordinary saved sidebar conversation')
+})
+
 test('a late notification navigation cannot replace a newer user selection', async (t) => {
   const { view } = await mount(t)
   let resolve, pending

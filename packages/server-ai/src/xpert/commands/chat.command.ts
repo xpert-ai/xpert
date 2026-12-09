@@ -43,6 +43,8 @@ export class XpertChatCommand extends Command<Observable<MessageEvent>> {
                 messageEnvelope?: TChatMessageEnvelope
                 /** Host-reserved, single-use execution ID for a durable timer occurrence. */
                 once?: boolean
+                /** Host-created event admission; never clears a user's stop or pause barrier. */
+                backgroundEvent?: { originStartedAt: string }
                 continuation?: ConversationContinuation
                 eventBinding?: { id: string; revision: number; fence: string }
                 execution?: { id: string; metadata?: IXpertAgentExecution['metadata'] }

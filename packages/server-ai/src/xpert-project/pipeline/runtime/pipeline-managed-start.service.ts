@@ -1,3 +1,5 @@
+import type { PipelineOrigin } from '../events/pipeline-origin'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ProjectPipelineRuntimeBridgeService } from './pipeline-runtime-bridge.service'
 import { assertPipelineDispatchEnabled } from './pipeline-dispatch-policy'
 import { Injectable } from '@nestjs/common'
@@ -103,7 +105,11 @@ export class ProjectPipelineManagedStartService {
         })
     }
 
-    async start(context: ProjectPipelineContext, request: ProjectPipelineStart): Promise<ProjectPipelineStartReceipt> {
+    async start(
+        context: ProjectPipelineContext,
+        request: ProjectPipelineStart,
+        origin?: PipelineOrigin
+    ): Promise<ProjectPipelineStartReceipt> {
         const input = projectPipelineStartSchema.parse(request)
         const access = await this.access.assertEdit({ actor: context.actor, projectId: context.projectId })
         assertPipelineCommandAuthority()
@@ -237,6 +243,10 @@ export class ProjectPipelineManagedStartService {
             })
             newRun.bindingSnapshot = binding.configuration
             newRun.context = input.context
+            // Only first insertion captures a target; idempotent reads never redirect prior work.
+            newRun.origin =
+                origin ??
+                (context.actor.userId === RequestContext.currentUserId() ? { userId: context.actor.userId } : null)
             await manager.save(newRun)
             await manager.insert(ProjectPipelineRoundEntity, {
                 ...audit,

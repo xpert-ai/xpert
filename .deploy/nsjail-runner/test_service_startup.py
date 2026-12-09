@@ -105,6 +105,57 @@ class ServiceStartupTest(unittest.TestCase):
                 self.assertEqual(service.status, "running")
             service.stop()
 
+    def cancel(self, service_id, generation=None):
+        return runner.cancel_process(self.runtime, runner.STATE_ROOT, service_id,
+            generation or self.runtime.private_files.generation,
+            runner.MAX_SERVICE_RECORDS_PER_RUNTIME, runner.RunnerError, runner.utc_now)
+
+    def test_cancel_before_start_is_durable_and_blocks_launch_without_files(self):
+        payload = self.payload(startupMode="process")
+        state = self.cancel(payload["serviceId"])
+        self.assertEqual(state["processOutcome"], {"state": "not_started", "reason": "cancelled"})
+        self.assertIsNone(state["exitCode"])
+        self.assertEqual(self.cancel(payload["serviceId"]), state)
+        self.assertIn(state, runner.list_service_states(self.runtime))
+        with mock.patch.object(runner.subprocess, "Popen") as popen:
+            with self.assertRaisesRegex(runner.RunnerError, "cancelled"):
+                runner.start_service(self.runtime, payload)
+            popen.assert_not_called()
+        self.assertTrue(list((runner.STATE_ROOT / self.runtime.runtime_id / "process-cancellations").glob("*.json")))
+
+    def test_cancellation_racing_a_reserved_launch_stays_unresolved(self):
+        payload = self.payload(startupMode="process")
+        runner.reserve_service_start(self.runtime, payload["serviceId"])
+        with self.assertRaisesRegex(runner.RunnerError, "still starting"):
+            self.cancel(payload["serviceId"])
+        self.assertFalse(runner.cancelled_states(self.runtime, runner.STATE_ROOT))
+
+    def test_missing_record_after_a_launch_attempt_is_not_proof_of_no_process(self):
+        self.runtime.attempted_service_ids.add("uncertain")
+        with self.assertRaisesRegex(runner.RunnerError, "outcome is unknown"):
+            self.cancel("uncertain")
+        self.assertFalse(runner.cancelled_states(self.runtime, runner.STATE_ROOT))
+
+    def test_foreign_generation_cannot_start_or_cancel(self):
+        payload = self.payload(startupMode="process", generation="0" * 32)
+        with self.assertRaisesRegex(runner.RunnerError, "generation"):
+            self.cancel(payload["serviceId"], "0" * 32)
+        with mock.patch.object(runner.subprocess, "Popen") as popen:
+            with self.assertRaisesRegex(runner.RunnerError, "generation"):
+                runner.start_service(self.runtime, payload)
+            popen.assert_not_called()
+
+    def test_cancel_observed_process_preserves_actual_exit_and_forbids_replay(self):
+        payload = self.payload(startupMode="process")
+        with self.launch(payload, "raise SystemExit(7)", exited=True):
+            service = runner.start_service(self.runtime, payload)
+        service.cgroup_cleaned = True
+        state = self.cancel(payload["serviceId"])
+        self.assertEqual(state["exitCode"], 7)
+        self.assertNotIn("processOutcome", state)
+        with self.assertRaisesRegex(runner.RunnerError, "cancelled"):
+            runner.reserve_service_start(self.runtime, payload["serviceId"])
+
     def test_invalid_or_conflicting_modes_are_rejected_before_any_side_effect(self):
         invalid = [{"startupMode": value} for value in (None, "", "other", [], {}, 1, True)]
         invalid += [{"startupMode": "process", **condition} for condition in (

@@ -115,7 +115,9 @@ integration('durable pipeline operation outbox', () => {
             '20261019-project-pipeline-runtime-intent.sql',
             '20261019-project-pipeline-provider-actions.sql',
             '20261019-project-pipeline-model-budget.sql',
-            '20261019-project-pipeline-native-grant.sql'
+            '20261019-project-pipeline-native-grant.sql',
+            '20261205000000-project-pipeline-context.sql',
+            '20261209010000-lifecycle-events.sql'
         ]) {
             const migration = readFileSync(join(__dirname, '../migrations', file), 'utf8')
             await db.query(migration)
@@ -177,7 +179,6 @@ integration('durable pipeline operation outbox', () => {
             completionRef: 'neutral.accept@1',
             inputs: { subject: { kind: 'subjects', value: subjects } },
             subjects,
-            context: {},
             parameters: {}
         }
         await db.transaction(async (manager) => {

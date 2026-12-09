@@ -7,6 +7,7 @@ import { Store } from '../state'
 import { OrganizationsService } from './organizations.service'
 import { ScopeService } from './scope.service'
 import { WorkbenchEntryNavigation } from './workbench-entry-navigation.service'
+import { OPEN_CONVERSATION_NAVIGATION } from '../../@shared/notifications/open-conversation'
 
 describe('notification workbench navigation', () => {
   const id = 'a1111111-1111-4111-8111-111111111111'
@@ -58,6 +59,17 @@ describe('notification workbench navigation', () => {
     await expect(TestBed.inject(WorkbenchEntryNavigation).open(target)).rejects.toThrow('forbidden')
     expect(switchToOrganization).not.toHaveBeenCalled()
     expect(navigate).not.toHaveBeenCalled()
+  })
+  it('returns a Pipeline notice to its original project and thread after authorized scope selection', async () => {
+    const action = { type: 'open_conversation' as const, assistantId: id, conversationId: id, threadId: 'saved-branch' }
+    expect(
+      await TestBed.inject(WorkbenchEntryNavigation).openConversation(action, { organizationId: id, projectId: id })
+    ).toBe(true)
+    expect(switchToOrganization).toHaveBeenCalledWith({ id, isActive: true })
+    expect(navigate).toHaveBeenCalledWith(['/chat/x', id, 'p', id, 'c', 'saved-branch'], {
+      info: OPEN_CONVERSATION_NAVIGATION
+    })
+    expect(post).not.toHaveBeenCalled()
   })
   it.each([null, id])(
     'opens a non-Project View through the generic host resolver in scope %s',

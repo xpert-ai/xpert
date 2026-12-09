@@ -15,6 +15,7 @@ import {
     resolveSandboxPrivateFiles,
     SandboxPrivateFilesHandle
 } from '@xpert-ai/plugin-sdk'
+import { sandboxProcessOutcome } from '@xpert-ai/plugin-sdk'
 import { Repository } from 'typeorm'
 import { posix } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -165,13 +166,14 @@ export class AgentSandboxProcessService {
                     const process = await this.processes.findOneBy(this.where(owner, receipt))
                     if (!process) return { state: 'unknown' }
                     const observed = await this.observe(owner, receipt, sandbox)
-                    if (observed.state === 'exited') return observed
-                    if (observed.state === 'unknown') return observed
+                    if (observed.state === 'exited' || observed.state === 'not_started') return observed
                     try {
-                        await this.adapter(sandbox).stopService({
+                        const state = await this.adapter(sandbox).stopService({
+                            startupMode: 'process',
                             service: process,
                             onStateChange: (state) => this.save(this.where(owner, receipt), state)
                         })
+                        await this.save(this.where(owner, receipt), state)
                         return this.observe(owner, receipt, sandbox)
                     } catch {
                         return { state: 'unknown' }
@@ -366,7 +368,15 @@ export class AgentSandboxProcessService {
     ) {
         const record = await this.processes.findOneBy(where)
         if (!record) throw invocationError('NotFound')
-        Object.assign(record, state)
+        const { processOutcome, ...fields } = state
+        Object.assign(record, fields)
+        if (processOutcome)
+            record.metadata = {
+                ...(record.metadata && typeof record.metadata === 'object' && !Array.isArray(record.metadata)
+                    ? record.metadata
+                    : {}),
+                processOutcome
+            }
         await this.processes.save(record)
     }
     private async observe(
@@ -377,13 +387,17 @@ export class AgentSandboxProcessService {
         const where = this.where(scope, receipt),
             process = await this.processes.findOneBy(where)
         if (!process) return { state: 'unknown' }
+        const outcome = sandboxProcessOutcome(process.metadata)
+        if (outcome) return outcome
         try {
             // Force a live lookup: a cached terminal DB state cannot prove that this runtime still owns it.
             const { services } = await this.adapter(sandbox).listServices({
+                startupMode: 'process',
                 services: [{ ...process, status: 'running', exitCode: null }]
             })
             const state = services[0]
             if (!state || state.status === 'lost') return { state: 'unknown' }
+            if (state.processOutcome) return state.processOutcome
             // A persisted failed launch alone is not evidence of termination; require an actual exit code.
             if (['stopped', 'failed'].includes(state.status) && typeof state.exitCode === 'number')
                 return { state: 'exited', exitCode: state.exitCode }

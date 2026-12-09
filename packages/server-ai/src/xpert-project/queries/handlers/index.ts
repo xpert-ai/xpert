@@ -6,7 +6,13 @@ import { ResolveProjectDeliveryAssistantHandler } from './resolve-project-delive
 import { ResolveProjectDeliveryWorkHandler } from './resolve-project-delivery-work.handler'
 import { ReadProjectPipelineOperationHandler } from './read-project-pipeline-operation.handler'
 
+import { ReadPipelineResultHandler } from './read-pipeline-result.handler'
+
+import { ReadPipelineNotificationHandler } from './read-pipeline-notification.handler'
+
 export const QueryHandlers = [
+    ReadPipelineNotificationHandler,
+    ReadPipelineResultHandler,
     ReadProjectPipelineOperationHandler,
     ReadConversationAttemptTargetHandler,
     ReadConversationTasksHandler,

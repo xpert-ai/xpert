@@ -15,7 +15,8 @@ const scopedRelations = {
     attention: ['instance', 'node', 'round'],
     provider_action: ['instance', 'run', 'node', 'round'],
     model_reservation: ['operation'],
-    native_grant: ['action']
+    native_grant: ['action'],
+    event_delivery: ['event', 'run']
 }
 const entities = [
     'definition',
@@ -32,7 +33,8 @@ const entities = [
     'attention',
     'provider_action',
     'model_reservation',
-    'native_grant'
+    'native_grant',
+    'event_delivery'
 ]
 const constraints = [
     ...entities.map((name) => ({ table: `xpert_project_pipeline_${name}`, name: `pipeline_${name}_project_fk` })),
@@ -68,12 +70,18 @@ export class ProjectPipelineSchemaService implements OnModuleInit {
             UNION ALL
             SELECT required.name AS missing
             FROM (VALUES ('xpert_project_pipeline_native_grant', 'pipeline_native_grant_call'),
-                ('xpert_project_pipeline_native_grant', 'pipeline_native_grant_execution')) AS required(table_name, name)
+                ('xpert_project_pipeline_native_grant', 'pipeline_native_grant_execution'),
+                ('xpert_project_pipeline_event_delivery', 'pipeline_event_delivery_event'),
+                ('xpert_project_pipeline_event_delivery', 'pipeline_event_delivery_execution')) AS required(table_name, name)
             WHERE NOT EXISTS (
                 SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
                 WHERE i.indrelid=to_regclass(required.table_name)
                     AND c.relname=required.name AND i.indisunique AND i.indisvalid
             )
+            UNION ALL
+            SELECT 'pipeline_run_origin' AS missing
+            WHERE NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('xpert_project_pipeline_run')
+                AND attname='origin' AND atttypid='jsonb'::regtype AND NOT attisdropped)
             UNION ALL
             SELECT 'pipeline_operation_runtimeIntent' AS missing
             WHERE NOT EXISTS (

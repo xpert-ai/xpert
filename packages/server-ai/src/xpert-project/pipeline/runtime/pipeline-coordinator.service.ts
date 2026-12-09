@@ -1,3 +1,4 @@
+import { writePipelineAudit } from '../events/pipeline-event-writer'
 import { projectPipelineJsonSchema } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
 import { hasManualRetry } from '../recovery/pipeline-recovery-record'
@@ -265,7 +266,7 @@ export class ProjectPipelineCoordinatorService {
             await manager.save(round)
             instance.revision += 1
             await manager.save(instance)
-            await manager.insert(ProjectPipelineEventEntity, {
+            await writePipelineAudit(manager, context, {
                 ...audit,
                 id: pipelineIdentity(context, 'event', instanceId, String(instance.revision)),
                 instanceId,

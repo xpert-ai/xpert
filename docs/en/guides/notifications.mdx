@@ -3,7 +3,7 @@ title: 'Announcements and notifications'
 description: 'Read announcements and task results in Web or Bosi Desktop and publish announcements for a tenant.'
 ---
 
-Open **Notifications** in Web or Bosi Desktop to see tenant announcements, personal scheduled task results and business reminders from assistants. The badge counts pending announcements and unread notifications in the current snapshot. Open the history list to load older entries.
+Open **Notifications** in Web or Bosi Desktop to see tenant announcements, personal scheduled task results and business reminders from assistants. The badge counts pending announcements, pending actions and other unread notifications in the current snapshot. An unread pending action is not counted twice. Open the history list to load older entries.
 
 ## Read announcements
 
@@ -11,11 +11,19 @@ A new announcement can appear as a card in the upper-right corner. Expand the ca
 
 History includes announcements that have started and apply to your tenant and client, including dismissed and expired announcements. Withdrawing an announcement removes it from user history.
 
+Bodies display as safe text, preserving line breaks and simple list markers without rendering arbitrary HTML or external images. Announcement cards and history show the same content; dismissing a card changes only your own display state.
+
 ## Open task results
 
 When a personal scheduled task succeeds and its result conversation is idle and accessible, a notification lets you return to that conversation. Revoking conversation access also removes access to the result. Signing in or reconnecting refreshes the list. Opening the result does not rerun the task.
 
 For procurement reminders, code review results and Feishu private delivery, see [Agent Outbox](/en/guides/agent-outbox).
+
+## Pipeline events and deliverables
+
+When an Assistant-initiated, platform-managed pipeline reports an error or ends, the initiating user can receive an event in Notifications and open the accessible original conversation or pipeline. The Assistant independently receives background context and chooses how to explain the result or present deliverables using the original request. Account notifications remain available even if the model cannot reply.
+
+An end can mean success, cancellation or rework; inspect the actual outcome. Marking the notification read does not approve or accept delivery. Background events cannot automatically resume a conversation the user paused or stopped. See [Pipeline events and deliverables](/en/guides/project-pipelines/events-and-delivery).
 
 ## Publish an announcement
 
@@ -26,3 +34,18 @@ Administrators with `ANNOUNCEMENT_MANAGE` can manage announcements for the curre
 3. Edit or withdraw the announcement from the management list and inspect its revision history. The target clients are fixed after publication. To reach different clients or notify people who already dismissed it, publish a copy as a new announcement.
 
 If another administrator saves a new revision first, reload the latest version before saving your edits. Super administrators receive the management permission by default.
+
+### Form rules and states
+
+| Field            | Rule                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| Title and body   | Up to 160 characters for the title and 20,000 for the body                                      |
+| Category         | General, maintenance or model retirement                                                        |
+| Severity         | Informational or important                                                                      |
+| Target clients   | Select Web, Desktop or both; fixed after publication                                            |
+| Start and expiry | Enter times in the current device's local time zone; optional expiry must follow the start time |
+| Action           | Optional HTTPS link; up to 80 characters for the label and 2,048 for the URL                    |
+
+Saving a draft does not publish it. Published announcements appear as scheduled, active or expired according to time; withdrawal is a separate action. Save and publish buttons are disabled while a request is running, and failed requests retain the form contents. Revision history records content edits, publication and withdrawal.
+
+Notifications synchronize on sign-in, reconnection and return to the foreground. A closed or offline app cannot receive realtime updates; check history after reconnecting. See [Notification delivery and integration](./notification-delivery) for plugin integration, shared protocols and recovery.

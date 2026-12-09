@@ -87,7 +87,7 @@ describe('User notification client isolation and recovery', () => {
     await advance(251)
     const sync = http.expectOne((req) => req.url.endsWith('/sync'))
     expect(sync.request.params.keys()).toEqual(['client'])
-    expect(sync.request.headers.get('Accept')).toBe('application/json; profile="xpert-notifications-v3"')
+    expect(sync.request.headers.get('Accept')).toBe('application/json; profile="xpert-notifications-v4"')
     sync.flush(snapshot())
     await advance()
     expect(service.snapshot()?.announcements).toHaveLength(1)
@@ -137,6 +137,10 @@ describe('User notification client isolation and recovery', () => {
     const { pendingCount, ...older } = snapshot()
     http.expectOne((req) => req.url.endsWith('/sync')).flush(older)
     await advance()
+    const v3 = http.expectOne((req) => req.url.endsWith('/sync'))
+    expect(v3.request.headers.get('Accept')).toBe('application/json; profile="xpert-notifications-v3"')
+    v3.flush(older)
+    await advance()
     const v2 = http.expectOne((req) => req.url.endsWith('/sync'))
     expect(v2.request.headers.get('Accept')).toBe('application/json; profile="xpert-notifications-v2"')
     v2.flush(older)
@@ -150,6 +154,51 @@ describe('User notification client isolation and recovery', () => {
     expect(page.request.headers.get('Accept')).toBe('application/json; profile="xpert-agent-output-v1"')
     page.flush({ items: [], hasMore: false, nextOffset: 0 })
     await response
+  })
+
+  it.each([3, 2])('retains the negotiated v%s profile for pagination and read acknowledgements', async (version) => {
+    service.start()
+    await advance(251)
+    const { pendingCount, ...older } = snapshot()
+    for (let candidate = 4; candidate >= version; candidate--) {
+      const request = http.expectOne((req) => req.url.endsWith('/sync'))
+      expect(request.request.headers.get('Accept')).toBe(
+        `application/json; profile="xpert-notifications-v${candidate}"`
+      )
+      request.flush(candidate === version ? snapshot() : older)
+      await advance()
+    }
+    const accept = `application/json; profile="xpert-notifications-v${version}"`
+    const list = service.notifications(30)
+    const page = http.expectOne((req) => req.url.endsWith('/user-notifications'))
+    expect(page.request.headers.get('Accept')).toBe(accept)
+    page.flush({ items: [], hasMore: false, nextOffset: 30 })
+    await list
+    const reading = service.read(id)
+    const read = http.expectOne((req) => req.url.endsWith('/read'))
+    expect(read.request.headers.get('Accept')).toBe(accept)
+    read.flush({ read: true })
+    await reading
+  })
+
+  it('stops protocol fallback when the account changes during negotiation', async () => {
+    service.start()
+    await advance(251)
+    const { pendingCount, ...older } = snapshot()
+    http.expectOne((req) => req.url.endsWith('/sync')).flush(older)
+    await advance()
+    const oldAccount = http.expectOne((req) => req.url.endsWith('/sync'))
+    user.next({ id: 'user-b', tenantId: 'tenant-b' })
+    oldAccount.flush(older)
+    await advance()
+    expect(service.snapshot()).toBeNull()
+    http.expectNone((req) => req.url.endsWith('/sync'))
+    await advance(251)
+    const current = http.expectOne((req) => req.url.endsWith('/sync'))
+    expect(current.request.headers.get('Accept')).toBe('application/json; profile="xpert-notifications-v4"')
+    current.flush({ ...snapshot(), announcements: [] })
+    await advance()
+    expect(service.snapshot()?.announcements).toEqual([])
   })
 
   it('ignores heartbeat and invalid hints, and reconciles a valid change hint', async () => {

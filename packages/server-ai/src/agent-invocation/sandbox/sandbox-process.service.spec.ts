@@ -290,8 +290,9 @@ it('never retries an uncertain launch, including a cached failed callback with n
     f.lost()
     expect(await f.api.start(f.receipt, [], async () => undefined)).toEqual({ state: 'unknown' })
     expect(f.adapter.startService).toHaveBeenCalledTimes(1)
+    f.adapter.stopService.mockRejectedValueOnce(new Error('Original generation unavailable'))
     expect(await f.api.stop(f.receipt)).toEqual({ state: 'unknown' })
-    expect(f.adapter.stopService).not.toHaveBeenCalled()
+    expect(f.adapter.stopService).toHaveBeenCalledWith(expect.objectContaining({ startupMode: 'process' }))
 })
 
 it('does not launch when checkpoint persistence fails', async () => {
@@ -354,4 +355,32 @@ it('reads complete bounded files despite short reads and rejects symlink escapes
         open.mockRestore()
         await rm(root, { recursive: true, force: true })
     }
+})
+
+it('persists a definitive pre-transport rejection without needing a fabricated Runner exit', async () => {
+    const f = fixture()
+    const outcome = { state: 'not_started' as const, reason: 'startup_rejected' as const }
+    f.adapter.startService.mockImplementationOnce(async () => ({ status: 'failed', processOutcome: outcome }))
+    expect(await f.api.start(f.receipt, [], async () => undefined)).toEqual(outcome)
+    f.adapter.listServices.mockRejectedValue(new Error('transport offline'))
+    expect(await f.api.inspect(f.receipt)).toEqual(outcome)
+    expect(await f.api.stop(f.receipt)).toEqual(outcome)
+    expect(f.adapter.startService).toHaveBeenCalledTimes(1)
+    expect(f.adapter.stopService).not.toHaveBeenCalled()
+})
+it('seals an unknown original process through cancellation and retains its evidence on observation', async () => {
+    const f = fixture()
+    f.adapter.startService.mockRejectedValueOnce(new Error('transport ambiguous'))
+    await f.api.start(f.receipt, [], async () => undefined)
+    f.lost()
+    const outcome = { state: 'not_started' as const, reason: 'cancelled' as const }
+    f.adapter.stopService.mockImplementationOnce(async () => ({
+        status: 'stopped',
+        exitCode: null,
+        processOutcome: outcome
+    }))
+    expect(await f.api.stop(f.receipt)).toEqual(outcome)
+    expect(await f.api.inspect(f.receipt)).toEqual(outcome)
+    expect(f.adapter.startService).toHaveBeenCalledTimes(1)
+    expect(f.sandboxes.resolveConversationSandbox).not.toHaveBeenCalled()
 })

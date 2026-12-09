@@ -61,6 +61,17 @@ try:
     assert rpc("/health")["capabilities"]["processPrivateFiles"] is True
     assert rpc("/health")["capabilities"]["processStartup"] is True
     create()
+    assert rpc("/health")["capabilities"]["processCancellation"] is True
+    request = urllib.request.Request("http://127.0.0.1:8090" + prefix + "/services", headers={"authorization": "Bearer " + TOKEN})
+    with urllib.request.urlopen(request) as response:
+        generation = response.headers["x-xpert-runtime-generation"]
+        response.read()
+    sealed_path = prefix + "/services/sealed?generation=" + generation
+    sealed = rpc(sealed_path, method="DELETE")
+    assert sealed["processOutcome"] == {"state": "not_started", "reason": "cancelled"}
+    assert sealed["exitCode"] is None and rpc(sealed_path, method="DELETE") == sealed
+    rpc(prefix + "/services", {"serviceId": "sealed", "command": "exit 0", "cwd": "/workspace", "env": [], "startupMode": "process", "generation": generation}, expected=409)
+    rpc(prefix + "/services/foreign?generation=" + "0" * 32, method="DELETE", expected=409)
     # Real short processes and readiness failures have identical semantics with or without files.
     for attached in (False, True):
         for exit_code in (0, 7):

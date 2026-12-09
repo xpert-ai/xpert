@@ -1,4 +1,4 @@
-import { registerVolumeRouteTests } from './sandbox-volume-routes.cases'
+import { registerVolumeRouteTests } from './sandbox-volume-routes.test-fixture'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { SandboxManagedServiceErrorCode } from '@xpert-ai/contracts'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'

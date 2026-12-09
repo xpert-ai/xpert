@@ -145,33 +145,20 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         await runner.release()
         await db.query(migration)
         await db.query(migration)
-        const runtime = readFileSync(join(__dirname, '../migrations/20261018-project-pipeline-runtime.sql'), 'utf8')
-        await db.query(runtime)
-        await db.query(runtime)
-        const resources = readFileSync(join(__dirname, '../migrations/20261019-project-pipeline-resources.sql'), 'utf8')
-        await db.query(resources)
-        await db.query(resources)
-        const runtimeIntent = readFileSync(
-            join(__dirname, '../migrations/20261019-project-pipeline-runtime-intent.sql'),
-            'utf8'
-        )
-        await db.query(runtimeIntent)
-        await db.query(runtimeIntent)
-        const actions = readFileSync(
-            join(__dirname, '../migrations/20261019-project-pipeline-provider-actions.sql'),
-            'utf8'
-        )
-        await db.query(
-            readFileSync(join(__dirname, '../migrations/20261019-project-pipeline-model-budget.sql'), 'utf8')
-        )
-        await db.query(actions)
-        await db.query(actions)
-        const nativeGrant = readFileSync(
-            join(__dirname, '../migrations/20261019-project-pipeline-native-grant.sql'),
-            'utf8'
-        )
-        await db.query(nativeGrant)
-        await db.query(nativeGrant)
+        for (const file of [
+            '20261018-project-pipeline-runtime.sql',
+            '20261019-project-pipeline-resources.sql',
+            '20261019-project-pipeline-runtime-intent.sql',
+            '20261019-project-pipeline-model-budget.sql',
+            '20261019-project-pipeline-provider-actions.sql',
+            '20261019-project-pipeline-native-grant.sql',
+            '20261205000000-project-pipeline-context.sql',
+            '20261209010000-lifecycle-events.sql'
+        ]) {
+            const sql = readFileSync(join(__dirname, '../migrations', file), 'utf8')
+            await db.query(sql)
+            await db.query(sql)
+        }
         store = new ProjectPipelineProjectionStore(db.getRepository(XpertProject))
     }, 30_000)
     beforeEach(async () => {
