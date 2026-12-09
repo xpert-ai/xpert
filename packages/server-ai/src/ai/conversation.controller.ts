@@ -402,11 +402,8 @@ export class ConversationsController {
     async listConversationThreads(@Param('conversation_id', UUIDValidationPipe) conversationId: string) {
         const conversation = await this.ensurePublicConversationAccess(conversationId)
         if (!this.conversationThreadService) return []
-        let threads = await this.conversationThreadService.listByConversation(conversation.id)
-        if (!threads.some((thread) => thread.threadId === conversation.threadId)) {
-            await this.conversationThreadService.ensurePrimary(conversation)
-            threads = await this.conversationThreadService.listByConversation(conversation.id)
-        }
+        await this.conversationThreadService.ensurePrimary(conversation)
+        const threads = await this.conversationThreadService.listByConversation(conversation.id)
         return threads.map((thread) => new ThreadDTO(conversation, {}, thread, false))
     }
 

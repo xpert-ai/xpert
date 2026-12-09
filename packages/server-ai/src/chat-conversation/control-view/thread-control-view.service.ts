@@ -14,11 +14,7 @@ import { AssertChatConversationAccessQuery } from '../queries/conversation-asser
 import { ThreadRecoveryService } from '../recovery/thread-recovery.service'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { ExecutionControlEvidenceService } from '../../execution-control/execution-control-evidence.service'
-import {
-    GetXpertRecoveryDefinitionQuery,
-    XpertRecoveryDefinition
-} from '../../xpert/queries/get-xpert-recovery-definition.query'
-import { ChatConversation } from '../conversation.entity'
+import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
 import { threadGraphRevision } from '../thread-graph-revision'
 import { CopilotCheckpoint } from '../../copilot-checkpoint/copilot-checkpoint.entity'
 import { ThreadControlProjection } from './thread-control-projection.entity'
@@ -46,12 +42,11 @@ export class ThreadControlViewService {
     ) {}
 
     /** The API also applies its credential audience guard. Domain read/contribute policy is evaluated here. */
-    async read(threadId: string, authorizedConversation?: ChatConversation) {
+    async read(threadId: string) {
         const initial = await this.threads.requireByThreadId(threadId)
-        const conversation =
-            authorizedConversation?.id === initial.conversationId && authorizedConversation.tenantId
-                ? authorizedConversation
-                : await this.queryBus.execute(new AssertChatConversationAccessQuery({ id: initial.conversationId }))
+        const conversation = await this.queryBus.execute(
+            new AssertChatConversationAccessQuery({ id: initial.conversationId })
+        )
         if (!conversation.tenantId) throw new ForbiddenException()
         let canContribute = true
         try {
@@ -90,7 +85,6 @@ export class ThreadControlViewService {
                             organizationId: thread.organizationId ?? IsNull(),
                             parentId: IsNull()
                         },
-                        select: { id: true },
                         order: { createdAt: 'DESC', id: 'DESC' }
                     })
                     const runId = thread.runControl?.executionId ?? latest?.id ?? null
@@ -102,12 +96,9 @@ export class ThreadControlViewService {
                             task.threadId !== threadId
                         )
                             throw new ForbiddenException()
-                        if (task.rootId !== task.id) {
-                            await manager.findOneOrFail(ExecutionTaskControl, {
-                                where: { id: task.rootId },
-                                select: { id: true }
-                            })
-                        }
+                        await manager.findOneOrFail(ExecutionTaskControl, {
+                            where: { id: task.rootId }
+                        })
                     }
                     const evidence = runId
                         ? await this.evidence.read(
@@ -118,11 +109,7 @@ export class ThreadControlViewService {
                         : null
                     const state = this.state(thread, evidence, Boolean(latest))
                     const actions = { ...disabled }
-                    const desired = task
-                        ? await (this.tasks.desiredForTask
-                              ? this.tasks.desiredForTask(task, manager)
-                              : this.tasks.desired(task.id, manager))
-                        : null
+                    const desired = task ? await this.tasks.desired(task.id, manager) : null
                     const terminated = desired === 'terminated'
                     actions.canTerminate = Boolean(
                         thread.runControl && !terminated && !['stopped', 'completed', 'failed'].includes(state)
@@ -154,7 +141,7 @@ export class ThreadControlViewService {
                                     !control.resumeClaimed &&
                                     checkpoint &&
                                     ancestors.every((ancestor) => ancestor.desired === 'running') &&
-                                    (await manager.existsBy(CopilotCheckpoint, {
+                                    (await manager.findOneBy(CopilotCheckpoint, {
                                         thread_id: threadId,
                                         checkpoint_ns: checkpoint.checkpointNs,
                                         checkpoint_id: checkpoint.checkpointId,
@@ -248,17 +235,17 @@ export class ThreadControlViewService {
         return hasRun ? 'completed' : 'idle'
     }
 
-    private compatible(thread: ChatConversationThread, workflow: XpertRecoveryDefinition | null): boolean {
+    private compatible(thread: ChatConversationThread, workflow: TXpertWorkflowQueryOutput | null): boolean {
         const saved = thread.runControl?.graphRevision
         if (!saved || !thread.conversation?.xpertId) return false
-        return Boolean(workflow && saved === threadGraphRevision(workflow.graph, saved, workflow.team))
+        return Boolean(workflow && saved === threadGraphRevision(workflow.graph, saved, workflow.agent?.team))
     }
 
-    private async workflow(thread: ChatConversationThread): Promise<XpertRecoveryDefinition | null> {
+    private async workflow(thread: ChatConversationThread): Promise<TXpertWorkflowQueryOutput | null> {
         if (!thread.conversation?.xpertId) return null
         try {
-            return await this.queryBus.execute<GetXpertRecoveryDefinitionQuery, XpertRecoveryDefinition>(
-                new GetXpertRecoveryDefinitionQuery(thread.conversation.xpertId)
+            return await this.queryBus.execute<GetXpertWorkflowQuery, TXpertWorkflowQueryOutput>(
+                new GetXpertWorkflowQuery(thread.conversation.xpertId)
             )
         } catch (error) {
             if (

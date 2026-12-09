@@ -68,16 +68,17 @@ export class ThreadDTO {
         thread?: ChatConversationThread,
         _includeDisplaySnapshot = true
     ) {
-        this.id = conversation.id
-        const source = thread ?? conversation
-        this.operation = source.operation ?? null
-        this.runControl = thread ? publicRunControl(thread.runControl) : undefined
-        this.threadId = source.threadId
-        this.status = source.status
-        this.createdAt = source.createdAt
-        this.updatedAt = source.updatedAt
-        this.createdBy = source.createdBy
-        this.updatedBy = source.updatedBy
+        Object.assign(this, conversation)
+        if (thread) {
+            this.operation = thread.operation ?? null
+            this.runControl = publicRunControl(thread.runControl)
+            this.threadId = thread.threadId
+            this.status = thread.status
+            this.createdAt = thread.createdAt
+            this.updatedAt = thread.updatedAt
+            this.createdBy = thread.createdBy
+            this.updatedBy = thread.updatedBy
+        }
 
         const {
             [DISPLAY_PAUSE_KEY]: _snapshot,

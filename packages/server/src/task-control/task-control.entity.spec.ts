@@ -53,54 +53,6 @@ describe('Task control base entities and SDK contracts', () => {
 	})
 })
 
-describe('TaskControlStore.execution', () => {
-	const id = randomUUID()
-	const task = {
-		id,
-		rootId: id,
-		tenantId: randomUUID(),
-		organizationId: null,
-		ancestors: [id],
-		attempts: ['exec-old', 'exec-current'],
-		currentExecutionId: 'exec-current'
-	} as unknown as ExecutionTaskControl
-
-	it('queries currentExecutionId first and skips the attempts JSONB query on hit', async () => {
-		const qb = {
-			where: jest.fn().mockReturnThis(),
-			getOne: jest.fn()
-		}
-		const repo = {
-			findOneBy: jest.fn().mockResolvedValue(task),
-			createQueryBuilder: jest.fn().mockReturnValue(qb)
-		}
-		const store = new TaskControlStore({ manager: { getRepository: () => repo } } as unknown as DataSource)
-
-		await expect(store.execution('exec-current')).resolves.toBe(task)
-		expect(repo.findOneBy).toHaveBeenCalledWith({ currentExecutionId: 'exec-current' })
-		expect(repo.createQueryBuilder).not.toHaveBeenCalled()
-	})
-
-	it('falls back to attempts JSONB query only when currentExecutionId misses', async () => {
-		const qb = {
-			where: jest.fn().mockReturnThis(),
-			getOne: jest.fn().mockResolvedValue(task)
-		}
-		const repo = {
-			findOneBy: jest.fn().mockResolvedValue(null),
-			createQueryBuilder: jest.fn().mockReturnValue(qb)
-		}
-		const store = new TaskControlStore({ manager: { getRepository: () => repo } } as unknown as DataSource)
-
-		await expect(store.execution('exec-old')).resolves.toBe(task)
-		expect(repo.findOneBy).toHaveBeenCalledWith({ currentExecutionId: 'exec-old' })
-		expect(qb.where).toHaveBeenCalledWith('task.attempts @> :attempt::jsonb', {
-			attempt: JSON.stringify(['exec-old'])
-		})
-		expect(qb.getOne).toHaveBeenCalledTimes(1)
-	})
-})
-
 const url = process.env.XPERT_PAUSE_TEST_DATABASE_URL
 const integration = url ? describe : describe.skip
 const migration = readFileSync(join(__dirname, 'migration.sql'), 'utf8')

@@ -27,7 +27,8 @@ export class AssertChatConversationAccessHandler implements IQueryHandler<Assert
               }
             : query.where
         const conversation = await this.service.findOneByOptions({
-            where
+            where,
+            relations: ['xpert']
         })
         return this.service.assertAccess(conversation, query.operation)
     }

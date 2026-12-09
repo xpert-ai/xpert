@@ -19,7 +19,6 @@ import { ThreadRunControlService } from '../../thread-run-control.service'
 import { threadGraphRevision } from '../../thread-graph-revision'
 import { ThreadRecoveryService } from '../../recovery/thread-recovery.service'
 import { AssertChatConversationAccessQuery } from '../../queries/conversation-assert-access.query'
-import { GetXpertRecoveryDefinitionQuery } from '../../../xpert/queries/get-xpert-recovery-definition.query'
 import { GetXpertWorkflowQuery } from '../../../xpert/queries/get-xpert-workflow.query'
 import { ThreadControlProjection } from '../thread-control-projection.entity'
 import { ThreadControlViewService } from '../thread-control-view.service'
@@ -168,7 +167,7 @@ export async function viewFixture(url: string, extraEntities: DataSource['option
             if (query.where.id !== conversationId && query.where.threadId !== threadId) throw new ForbiddenException()
             return conversation
         }
-        if (query instanceof GetXpertRecoveryDefinitionQuery || query instanceof GetXpertWorkflowQuery) return { graph }
+        if (query instanceof GetXpertWorkflowQuery) return { graph }
         throw new Error('Unexpected fixture query')
     })
     const threads = Object.create(ChatConversationThreadService.prototype) as ChatConversationThreadService

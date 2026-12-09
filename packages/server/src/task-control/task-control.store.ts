@@ -108,13 +108,9 @@ export class TaskControlStore {
 	}
 
 	async execution(executionId: string, manager = this.database.manager) {
-		const repo = manager.getRepository(ExecutionTaskControl)
-		if (typeof repo.findOneBy === 'function') {
-			const current = await repo.findOneBy({ currentExecutionId: executionId })
-			if (current) return this.validate(current)
-		}
 		return this.validate(
-			await repo
+			await manager
+				.getRepository(ExecutionTaskControl)
 				.createQueryBuilder('task')
 				.where('task.attempts @> :attempt::jsonb', { attempt: JSON.stringify([executionId]) })
 				.getOne()
@@ -348,14 +344,7 @@ export class TaskControlStore {
 	async desired(id: string, manager = this.database.manager): Promise<TaskControlIntent> {
 		const task = await this.read(id, manager)
 		if (!task) throw new TaskControlRejected('missing')
-		return this.desiredForTask(task, manager)
-	}
-
-	async desiredForTask(task: ExecutionTaskControl, manager = this.database.manager): Promise<TaskControlIntent> {
-		const validated = this.validate(task)
-		if (!validated) throw new TaskControlRejected('missing')
-		if (validated.ancestors.length === 1) return validated.desired
-		return this.intentOf(manager, validated)
+		return this.intentOf(manager, task)
 	}
 
 	async change(id: string, desired: TaskControlIntent, manager?: EntityManager) {

@@ -127,7 +127,7 @@ export class ChatConversationService extends TenantOrganizationAwareCrudService<
     ): Promise<ChatConversation> {
         let conversation =
             typeof conversationOrId === 'string'
-                ? await this.findOneInOrganizationOrTenant(conversationOrId)
+                ? await this.findOneInOrganizationOrTenant(conversationOrId, { relations: ['xpert'] })
                 : conversationOrId
 
         if (

@@ -1,5 +1,4 @@
 import { DataSource } from 'typeorm'
-import { GetXpertRecoveryDefinitionQuery } from '../../xpert/queries/get-xpert-recovery-definition.query'
 import { GetXpertWorkflowQuery } from '../../xpert/queries/get-xpert-workflow.query'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -87,8 +86,7 @@ integration('public controls with actual durable execution / PostgreSQL', () => 
         const execute = jest.mocked(f.bus.execute).getMockImplementation()
         if (!execute) throw new Error('Fixture policy query required')
         jest.spyOn(f.bus, 'execute').mockImplementation(async (query: object) => {
-            if (query instanceof GetXpertRecoveryDefinitionQuery || query instanceof GetXpertWorkflowQuery)
-                await single.query('SELECT 1')
+            if (query instanceof GetXpertWorkflowQuery) await single.query('SELECT 1')
             return execute(query, undefined)
         })
         try {
