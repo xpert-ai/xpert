@@ -90,7 +90,7 @@ export type ExploreScopeSelection = { kind: 'tenant' } | { kind: 'organization';
 })
 export class ExploreScopeDialogComponent {
   readonly dialogRef = inject(DialogRef<ExploreScopeSelection>)
-  readonly data = inject<{ allowTenant: boolean }>(DIALOG_DATA)
+  readonly data = inject<{ allowTenant: boolean; autoSelectSingle?: boolean }>(DIALOG_DATA)
   readonly #store = inject(Store)
   readonly #organizations = inject(OrganizationsService)
   readonly organizations = signal<IOrganization[]>([])
@@ -120,6 +120,9 @@ export class ExploreScopeDialogComponent {
               .filter((membership) => membership.isActive !== false)
               .flatMap((membership) => (membership.organization ? [membership.organization] : []))
       this.organizations.set(items.filter((org) => org.isActive !== false))
+      if (this.data.autoSelectSingle && this.organizations().length === 1) {
+        this.selectOrganization(this.organizations()[0])
+      }
     } catch {
       this.failed.set(true)
     } finally {

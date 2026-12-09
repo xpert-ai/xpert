@@ -131,7 +131,17 @@ export class RuntimeCapabilitiesService {
                       disabledSkillIds
                   })
                 : xpert.workspaceId
-                  ? await this.getRuntimeSkills(xpert.workspaceId, defaultSkillSelection, disabledSkillIds)
+                  ? await this.getRuntimeSkills(xpert.workspaceId, defaultSkillSelection, disabledSkillIds, {
+                        // The first send can create a Project after the composer has loaded its skills.
+                        // Keep Assistant skill identities stable across that scope transition.
+                        source: targetXpertId
+                            ? {
+                                  type: 'xpert',
+                                  ownerId: targetXpertId,
+                                  label: xpert.title ?? xpert.name ?? targetXpertId
+                              }
+                            : undefined
+                    })
                   : { skills: [], commands: [], pluginSkillIds: undefined }
             : { skills: [], commands: [], pluginSkillIds: undefined }
         const runtimeSkillWorkspaceId =

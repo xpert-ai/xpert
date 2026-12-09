@@ -1,6 +1,7 @@
 import { CdkMenuModule } from '@angular/cdk/menu'
 import { Component, inject } from '@angular/core'
-import { Router } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { TranslateModule } from '@ngx-translate/core'
 import { injectHelpWebsite } from '../../@core'
 
@@ -13,9 +14,11 @@ import { injectHelpWebsite } from '../../@core'
 })
 export class WelcomeComponent {
   private router = inject(Router)
+  private route = inject(ActivatedRoute)
   readonly helpWebsite = injectHelpWebsite()
 
   navigateTenant() {
-    this.router.navigate(['onboarding', 'tenant'])
+    const returnUrl = applicationSetupTarget(this.route.snapshot.queryParamMap.get('returnUrl'))
+    this.router.navigate(['onboarding', 'tenant'], { queryParams: returnUrl ? { returnUrl } : {} })
   }
 }

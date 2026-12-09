@@ -468,7 +468,7 @@ describe('AssistantsController', () => {
         await expect(controller.getRuntimeCapabilities('assistant-1')).resolves.toEqual({
             skills: [
                 {
-                    id: 'skill-default',
+                    id: 'runtime-skill/v1/xpert/assistant-1/skill-default',
                     workspaceId: 'workspace-1',
                     label: 'Default Skill',
                     description: 'Loaded by default',
@@ -480,12 +480,26 @@ describe('AssistantsController', () => {
                             value: `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" /></svg>`,
                             alt: 'Default Skill'
                         },
-                        color: '#2563EB'
+                        color: '#2563EB',
+                        skillSource: {
+                            type: 'xpert',
+                            ownerId: 'assistant-1',
+                            label: 'assistant-1',
+                            skillId: 'skill-default'
+                        }
                     },
                     default: true
                 },
                 {
-                    id: 'skill-repo-default',
+                    id: 'runtime-skill/v1/xpert/assistant-1/skill-repo-default',
+                    meta: {
+                        skillSource: {
+                            type: 'xpert',
+                            ownerId: 'assistant-1',
+                            label: 'assistant-1',
+                            skillId: 'skill-repo-default'
+                        }
+                    },
                     workspaceId: 'workspace-1',
                     label: 'Repository Default Skill',
                     description: 'Loaded by repository default',
@@ -494,7 +508,15 @@ describe('AssistantsController', () => {
                     default: true
                 },
                 {
-                    id: 'skill-repo-disabled',
+                    id: 'runtime-skill/v1/xpert/assistant-1/skill-repo-disabled',
+                    meta: {
+                        skillSource: {
+                            type: 'xpert',
+                            ownerId: 'assistant-1',
+                            label: 'assistant-1',
+                            skillId: 'skill-repo-disabled'
+                        }
+                    },
                     workspaceId: 'workspace-1',
                     label: 'Disabled Repository Skill',
                     description: undefined,
@@ -597,7 +619,7 @@ describe('AssistantsController', () => {
                             mode: 'allowlist',
                             skills: {
                                 workspaceId: 'workspace-1',
-                                ids: ['skill-default']
+                                ids: ['runtime-skill/v1/xpert/assistant-1/skill-default']
                             },
                             plugins: {
                                 nodeKeys: []
@@ -609,7 +631,7 @@ describe('AssistantsController', () => {
                     },
                     source: {
                         type: 'skill',
-                        skillId: 'skill-default',
+                        skillId: 'runtime-skill/v1/xpert/assistant-1/skill-default',
                         workspaceId: 'workspace-1',
                         label: 'Default Skill'
                     }
@@ -725,7 +747,15 @@ describe('AssistantsController', () => {
 
         expect(result.skills).toEqual([
             {
-                id: 'draft-skill',
+                id: 'runtime-skill/v1/xpert/assistant-1/draft-skill',
+                meta: {
+                    skillSource: {
+                        type: 'xpert',
+                        ownerId: 'assistant-1',
+                        label: 'Draft Assistant',
+                        skillId: 'draft-skill'
+                    }
+                },
                 workspaceId: 'workspace-1',
                 label: 'Draft Skill',
                 description: undefined,
@@ -904,7 +934,15 @@ describe('AssistantsController', () => {
 
         expect(result.skills).toEqual([
             {
-                id: 'skill-enabled',
+                id: 'runtime-skill/v1/xpert/assistant-1/skill-enabled',
+                meta: {
+                    skillSource: {
+                        type: 'xpert',
+                        ownerId: 'assistant-1',
+                        label: 'Assistant 1',
+                        skillId: 'skill-enabled'
+                    }
+                },
                 workspaceId: 'workspace-1',
                 label: 'Enabled Skill',
                 description: undefined,
@@ -921,7 +959,7 @@ describe('AssistantsController', () => {
                         runtimeCapabilities: expect.objectContaining({
                             skills: {
                                 workspaceId: 'workspace-1',
-                                ids: ['skill-enabled']
+                                ids: ['runtime-skill/v1/xpert/assistant-1/skill-enabled']
                             }
                         })
                     })
