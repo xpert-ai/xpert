@@ -26,6 +26,7 @@ import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 import { lockPackageScope, packageIntact, stagePackageFiles, removePackageFiles } from '../maintenance/package-storage'
 import { activatePackage, currentPackageBinding } from '../maintenance/activate-package'
 import { retirePackageFiles, collectPackageGarbage } from '../maintenance/package-garbage'
+import { assertPipelineTemplateVersions } from '../pipeline-templates/template-version'
 
 export function resourceScope() {
     const tenantId = RequestContext.currentTenantId()
@@ -185,6 +186,7 @@ export class AgentPluginService {
             try {
                 const result = await manager.transaction(async (manager) => {
                     await lockPackageScope(manager, scope)
+                    await assertPipelineTemplateVersions(manager, scope, descriptor)
                     const previous = activate ? await currentPackageBinding(manager, scope, descriptor.name) : undefined
                     const repository = manager.getRepository(AgentPluginPackage)
                     const existing = await repository.findOne({ where: { ...agentPluginScopeWhere(scope), digest } })
@@ -234,6 +236,7 @@ export class AgentPluginService {
                 if (!committed && stagedPath) await removePackageFiles(stagedPath, scope)
             }
         } catch (error) {
+            if (error instanceof ConflictException || error instanceof ForbiddenException) throw error
             throw new BadRequestException(
                 t('server-ai:Error.AgentPluginImportFailed', {
                     defaultValue: 'Agent Plugin import failed: {{reason}}',

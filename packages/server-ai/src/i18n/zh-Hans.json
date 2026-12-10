@@ -1747,7 +1747,10 @@
         "APPLICATION_NOTIFICATIONS_CHANGED": "通知配置已变更，请重新加载后保存。",
         "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "此应用未声明该通知渠道。",
         "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。",
-        "ProjectDefaultAssistantUnavailable": "请选择已加入此项目且已发布的专家。"
+        "ProjectDefaultAssistantUnavailable": "请选择已加入此项目且已发布的专家。",
+        "PipelinePublicationConflict": "流水线发布未完成（{{code}}）。请查询回执或修正文件包后重试。",
+        "PipelineTemplateRefExpected": "请使用声明中的 templateRef：{{ref}}。不可变包引用使用单独的 reference 字段。",
+        "PipelineConfigurationKeys": "请仅提供这些声明字段：{{keys}}。空列表对应空对象。"
     },
     "Mcp": {
         "Test": {

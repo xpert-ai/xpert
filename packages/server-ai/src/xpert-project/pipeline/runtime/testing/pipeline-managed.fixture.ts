@@ -464,7 +464,8 @@ export function managedPipelineFixture() {
             adapters,
             coordinator,
             module.get(ProjectPipelineAssistantBridgeService),
-            runtimeFixture.bridge
+            runtimeFixture.bridge,
+            module.get(CommandBus)
         )
         runner = new ProjectPipelineOperationRunnerService(
             db.getRepository(ProjectPipelineOperationEntity),

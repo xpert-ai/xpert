@@ -44,6 +44,10 @@ import { agentProjectStageAdapters } from './projects/project-stage.adapters'
 import { ListAgentPluginApplicationsHandler } from './applications/queries/handlers/list-applications.handler'
 import { AgentProjectPipelineContribution } from './projects/project-pipeline.contribution'
 
+import { AgentPipelineTemplateResources } from './pipeline-templates/template-resources.service'
+import { QueryHandlers as PipelineTemplateQueryHandlers } from './pipeline-templates/queries/handlers'
+import { CommandHandlers as PipelineTemplateCommandHandlers } from './pipeline-templates/commands/handlers'
+
 @Global()
 @Module({
     imports: [
@@ -56,6 +60,9 @@ import { AgentProjectPipelineContribution } from './projects/project-pipeline.co
     ],
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
+        AgentPipelineTemplateResources,
+        ...PipelineTemplateQueryHandlers,
+        ...PipelineTemplateCommandHandlers,
         ListAgentPluginApplicationsHandler,
         ...ProjectAppQueryHandlers,
         ...ProjectAppCommandHandlers,
@@ -91,6 +98,7 @@ import { AgentProjectPipelineContribution } from './projects/project-pipeline.co
         { provide: 'XpertRuntimeResourceService', useExisting: RuntimeResourceService }
     ],
     exports: [
+        AgentPipelineTemplateResources,
         AgentPluginInstallationsService,
         RuntimeResourceCommandsService,
         AgentPluginService,
