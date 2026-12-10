@@ -1,5 +1,38 @@
 # @xpert-ai/desktop
 
+## 0.6.0
+
+### Minor Changes
+
+- 7a256e3: Add Experts and Projects navigation with workspace-filtered experts and authorized projects grouped by type. Open a native project page that embeds the existing task/pipeline and configuration Workbench Views in sandboxed iframes. Preserve authorized View actions, skill uploads and execution navigation. Open project experts and task conversations in project-scoped ChatKit, with a return path that preserves the project page state. Keep credentials in the Desktop host and remove whole-Web-page embedding.
+
+  Open organization choices directly from the sidebar header, keep organization switching out of the expert filter, and replace the filter with inline conversation search while searching.
+
+### Patch Changes
+
+- d0fd5de: Show plan balances and recent token/point usage in a compact, density-aware overview, with collapsible period history and unchanged billing APIs.
+- 7a256e3: Add project directory display and sorting settings with organization/account-scoped local persistence. Support grouped or merged lists, recent-update sorting, and manual ordering by drag or keyboard. Add native general-project creation with organization-scoped authorization, duplicate-submission protection, and navigation to the created project. Keep toolbar and project rows aligned with theme density.
+- 7a256e3: Open the project's shared default assistant directly in a ChatKit popover without displacing the active project view. Project managers can select and save the default entry from bound experts. Keep each member's execution permissions and conversation separate, and preserve the conversation when the popover is closed and reopened.
+- 7a256e3: Restore configured project expert avatars using the shared assistant presentation, and distinguish overview metrics with theme-aware category colors.
+- 7a256e3: Add persistent project pins and a hover preview with title, last update and project type. Remove overview metric card background tints.
+- 7a256e3: Remove the separate project Assets tab and replace the indexed-assets metric with the project conversation total. Keep the shared Files Workbench View and existing backend asset records unchanged.
+- 7a256e3: Compact the sidebar header into four rows and combine expert filtering, counts and list actions into one toolbar. Keep search in the same row and hide secondary counts in narrow sidebars. Use desktop theme density for organization controls, navigation tabs and expert/project toolbars.
+
+  Let organization names use the full sidebar width and workspace labels fill the remaining toolbar width, with trailing chevrons aligned to the right. Prioritize opening menus over background list refreshes. Use the same density tokens for compact single-line project rows and group spacing.
+
+- e82a6fa: Return persisted Project Pipeline error and end events to the initiating Assistant conversation, independently notify the initiating account, and expose authorized read/present tools for committed output references. Background delivery shares existing thread admission, preserves user stops and credential audiences, and reconciles durable execution identities without replaying uncertain turns.
+
+  Centralize cumulative user-notification protocol profiles and client preference order in a shared contract. Use versioned names across the server, Web and Desktop; preserve existing wire profiles and notification behavior while adding v4 pipeline events. Replace feature-named Accept exports with USER_NOTIFICATION_ACCEPT_V1 through USER_NOTIFICATION_ACCEPT_V4 and the current USER_NOTIFICATION_ACCEPT default.
+
+- 7a256e3: Extract the ChatKit file browser into a platform-owned Workbench View shared by Project and Agent hosts. Replace duplicate project file panels with the iframe entry and retain domain authorization, bounded file transfer, managed project content, and extensible volume bindings. ChatKit source remains unchanged.
+
+  Unify Web project navigation around the shared Files view and four overview metrics: tasks, project experts, project conversations, and automations. Preserve existing asset records and legacy asset links through a redirect.
+
+- Updated dependencies [e82a6fa]
+- Updated dependencies [fd30d53]
+  - @xpert-ai/contracts@3.43.0
+  - @xpert-ai/desktop-protocol@0.5.12
+
 ## 0.5.10
 
 ### Patch Changes

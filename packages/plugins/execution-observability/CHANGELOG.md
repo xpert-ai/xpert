@@ -1,5 +1,24 @@
 # @xpert-ai/plugin-execution-observability
 
+## 0.1.2
+
+### Patch Changes
+
+- 0b5df06: Recover attributable execution activity from persisted tool, reply and checkpoint timestamps. Apply the same observed time window to execution lists, pagination, groups and summaries, preserving unknown endpoints and stored execution statuses. Show record counts with detail navigation and locate records at their real timeline positions.
+
+  Batch checkpoint ownership and message ancestry checks, and reuse prepared activity facts within list, conversation and anomaly requests to avoid repeated evidence reads.
+
+- Updated dependencies [3556a2f]
+- Updated dependencies [e82a6fa]
+- Updated dependencies [33d8f2c]
+- Updated dependencies [b6a7e1e]
+- Updated dependencies [e82a6fa]
+- Updated dependencies [fd30d53]
+- Updated dependencies [e4673a3]
+- Updated dependencies [3b5785c]
+  - @xpert-ai/plugin-sdk@3.43.0
+  - @xpert-ai/contracts@3.43.0
+
 ## 0.1.1
 
 ### Patch Changes

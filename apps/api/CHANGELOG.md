@@ -1,5 +1,59 @@
 # @xpert-ai/xpert-api
 
+## 3.43.0
+
+### Minor Changes
+
+- 7a256e3: Extract the ChatKit file browser into a platform-owned Workbench View shared by Project and Agent hosts. Replace duplicate project file panels with the iframe entry and retain domain authorization, bounded file transfer, managed project content, and extensible volume bindings. ChatKit source remains unchanged.
+
+  Unify Web project navigation around the shared Files view and four overview metrics: tasks, project experts, project conversations, and automations. Preserve existing asset records and legacy asset links through a redirect.
+
+### Patch Changes
+
+- 3556a2f: Expose optional owner-authorized analytics definition sharing through the existing authoring capability. Validate exact references and atomically update a bounded batch of organization visibility grants with revision checks, preserving immutable versions and upstream permissions.
+- e82a6fa: Distinguish a definitive pre-launch rejection from an unknown process result. Preserve generation-bound cancellation evidence, seal unstarted process identities against replay, and retain ordinary managed-service restart behavior.
+- 0b5df06: Recover attributable execution activity from persisted tool, reply and checkpoint timestamps. Apply the same observed time window to execution lists, pagination, groups and summaries, preserving unknown endpoints and stored execution statuses. Show record counts with detail navigation and locate records at their real timeline positions.
+
+  Batch checkpoint ownership and message ancestry checks, and reuse prepared activity facts within list, conversation and anomaly requests to avoid repeated evidence reads.
+
+- 33d8f2c: Define explicit service and process startup modes for sandbox managed-service adapters. Keep service readiness as the default, and separate observable process termination from private file attachments. Process mode excludes port and log readiness conditions and requires a compatible host and Runner implementation.
+- 57f46b4: Load Coding Project through explicit plugin installation instead of bundling and registering it by default. Preserve its package identity and saved configuration; deployments using Coding Project must install the external plugin before upgrading.
+
+  Apply Project task skill prerequisites by implementation purpose across Runtime Providers, and distinguish implementation capability failures from unsupported review modes in recoverable tool results.
+
+- 943a339: Restore retained nodes and attributed executions when viewing a prior platform-managed Pipeline round. Keep historical actions read-only, current-round and provider filters unchanged, and excluded or removed nodes hidden.
+- 7ae3225: Wire invocation-scoped sandbox process and file access through the runtime factory. Revalidate the persisted caller, enabled workspace binding, execution identity and Project access for each operation; keep credentials transient and require explicit sandbox deployment for preparation and first launch.
+
+  Reserve a process before checkpointing and launching it once. Repeated starts observe the original reservation, and observation, cancellation and file access never create a replacement environment or require the latest launch deployment. Enforce bounded commands and files, receipt ownership, safe relative paths and Project file compare-and-swap writes.
+
+  Sandbox declarations no longer allocate a host process workspace. This change adds no account storage, plugin-specific behavior or database schema changes; independent plugin background operations are separate.
+
+- 292a6e0: Connect existing sandbox environments after host process loss without creating or replaying them. Preserve tenant, environment and conversation cache identity and restore workspace and storage-policy adapters. Older providers remain cache-only when they do not implement passive discovery.
+
+  Wire the NsJail host to explicit process startup and bounded process-private files. Check Runner capabilities, validate attachment ownership and file responses, preserve create-only/CAS writes, and keep log reads, cancellation and private-file operations out of runtime recreation. Enforced storage budgets continue to reject unsupported unbounded sessions and private-file writes.
+
+  Return a stable private_attachment_unavailable error code from the Runner. Treat release as idempotent only for confirmed absence of the original runtime or attachment; preserve unrelated 404, authorization and transport failures. Account, Coding and workflow logic remain outside this adapter.
+
+- b6a7e1e: Add optional passive admission inspection for invocations without a startup receipt. Authorize the original target and resolve the pinned provider; inspect only when no handle or reported outcome exists and the startup lease is absent or expired. The inspection context exposes identity and capability availability without launch or checkpoint authority.
+
+  Accept only invocation-bound provider evidence of failed or cancelled admission, including the original attempt target for version 2 completion. Save against the exact inspected revision so a concurrent checkpoint or lease renewal invalidates stale proof. Providers without proof retain the existing unresolved behavior; no task replay, storage schema or HTTP API is added.
+
+- fd30d53: Add trusted installed-plugin background operations using existing sandbox managed services. Revalidate user and installation ownership, preserve original process receipts, atomically claim each launch before checkpointing, and reconnect for observation and cancellation without replay. Private files remain an independent optional provider capability.
+
+  Allow managed-service conversation references to be null for independent operations; preserve ordinary conversation behavior and reject absent conversation parameters before ORM access. The existing ordinary-table synchronization relaxes the constraint without changing ownership or conversation cascades.
+
+  Isolate plugin-operation workspaces, apply user storage budgets, and block anonymous access to the new subtree, including symlink targets. Account storage, login protocols and Coding business logic remain in plugins.
+
+- e4673a3: Add an optional assistantId filter to ProjectAccessApi.listReadable. Apply existing actor access and Assistant binding policies in bulk while preserving unfiltered and archived-project behavior.
+
+  Reduce Workbench loading time with deduplicated Assistant requests, smaller published Assistant queries and batched project authorization.
+
+- 3b5785c: Add sandbox deployment declarations, invocation-scoped process and file contracts, optional process-private attachments, scoped trusted-plugin operations and passive sandbox reconnection. Capability identity remains stable across SDK copies; older adapters without these optional capabilities remain unsupported rather than falling back to host execution.
+
+  These declarations require separately deployed host and sandbox implementations. They do not activate execution, change storage schemas or provide Coding-specific account behavior.
+
+- e028a79: Keep Assistant skill identities stable when the first message creates a Project. Resolve source-qualified selections in Workspace conversations and preserve authorized legacy skill references in prompt workflows.
+
 ## 3.42.0
 
 ### Patch Changes
