@@ -26,7 +26,7 @@ import {
 } from '@xpert-ai/plugin-sdk'
 import type { Observable } from 'rxjs'
 import { XpertChatCommand } from '../../../xpert/commands/chat.command'
-import { XpertPrincipalService, XpertPrincipalTarget } from '../../../xpert/xpert-principal.service'
+import { XpertPrincipalService, XpertPrincipalTarget } from '../../../xpert/assistant-principal/index'
 import { HandoffQueueService } from '../../message-queue.service'
 import { AgentChatRealtimeService } from '../../agent-chat-realtime.service'
 import { normalizeChatSourceAuditOptions } from '../../../shared/agent/source-audit'

@@ -21,7 +21,7 @@ export async function invoke<K extends keyof HostMethods>(
   let result: HostResult<HostMethods[K]['output']>
   if (window.xpertDesktop) result = await window.xpertDesktop.invoke(method, argument)
   else {
-    const response = await fetch('/__desktop', {
+    const response = await fetch(method === 'projectViewRequest' ? '/__desktop/project-view' : '/__desktop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ method, argument })

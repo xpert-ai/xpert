@@ -30,7 +30,7 @@ jest.mock('../../../prompt-workflow', () => ({
     PromptWorkflowService: class PromptWorkflowService {}
 }))
 
-jest.mock('../../types', () => ({
+jest.mock('../../shared/types', () => ({
     EventName_XpertPublished: 'xpert.published'
 }))
 
@@ -45,14 +45,14 @@ import {
     XpertTypeEnum
 } from '@xpert-ai/contracts'
 import { PromptWorkflowService } from '../../../prompt-workflow'
-import { XpertPrincipalService } from '../../xpert-principal.service'
+import { XpertPrincipalService } from '../../assistant-principal/index'
 import { Xpert } from '../../xpert.entity'
 import { XpertService } from '../../xpert.service'
 import { XpertPublishCommand } from '../publish.command'
 import { XpertPublishTriggersCommand } from '../publish-triggers.command'
 import { PublicationStore, XpertPublicationPersistence } from '../../publication/publication-persistence'
 import { XpertPublishHandler } from './publish.handler'
-import { assistantModelCandidates } from '../../assistant-model-selection.util'
+import { assistantModelCandidates } from '../../shared/index'
 import { resolveEffectiveCopilotModel } from '../../../xpert-agent/effective-copilot-model'
 import { threadGraphRevision } from '../../../chat-conversation/thread-graph-revision'
 import { XpertImportHandler } from './import.handler'

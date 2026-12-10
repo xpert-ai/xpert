@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common'
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { PublishedXpertAccessService } from '../../../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../published-access/index'
 import { assistantFileAccessDenied, resolveFileAccess } from '../../assistant-file-access'
 import { type AssistantFileAccess, ResolveAssistantFileAccessBatchCommand } from '../index'
 

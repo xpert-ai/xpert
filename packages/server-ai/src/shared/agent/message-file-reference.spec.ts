@@ -1,3 +1,8 @@
+jest.mock('./execution-context', () => ({
+    ...jest.requireActual('./execution-context'),
+    getExecutionContext: jest.fn(() => ({ workArea: {} }))
+}))
+
 jest.mock('@xpert-ai/server-core', () => ({
     ...jest.requireActual('../../../../server/src/file/file-upload/file-content-type'),
     FileStorage: class {
@@ -12,7 +17,10 @@ import type { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ResolveAuthorizedFileAssetQuery } from '../../file-understanding/queries/resolve-authorized-file-asset.query'
+import {
+    ResolveAuthorizedFileAssetQuery,
+    ResolveAttachmentWorkspacePathQuery
+} from '../../file-understanding/queries/index'
 import { GetFilePreviewQuery } from '../../file-understanding/queries/get-file-preview.query'
 import { LoadFileCommand } from '../commands/load-file.command'
 import { LoadFileHandler } from '../commands/handlers/load-file.handler'
@@ -29,6 +37,8 @@ describe('binary attachment model messages', () => {
     function setup(filePath: string, originalName: string, mimeType: string, status?: string) {
         const queryBus = {
             execute: jest.fn().mockImplementation((query: unknown) => {
+                if (query instanceof ResolveAttachmentWorkspacePathQuery)
+                    return status ? 'uploads/' + originalName : undefined
                 if (query instanceof ResolveAuthorizedFileAssetQuery) {
                     return {
                         asset: status
@@ -101,6 +111,7 @@ describe('binary attachment model messages', () => {
     it('omits the storage ID for a workspace-only ZIP while preserving its file handle', async () => {
         const queryBus = {
             execute: jest.fn().mockImplementation((query: unknown) => {
+                if (query instanceof ResolveAttachmentWorkspacePathQuery) return 'uploads/students.zip'
                 if (query instanceof ResolveAuthorizedFileAssetQuery) {
                     return {
                         asset: {

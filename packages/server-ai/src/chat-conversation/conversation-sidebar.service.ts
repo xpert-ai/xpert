@@ -8,7 +8,7 @@ import {
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { In, IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
-import { AssistantUserPreference } from '../xpert/assistant-user-preference.entity'
+import { AssistantUserPreference } from '../xpert/user-preferences/index'
 import { ChatConversationService } from './conversation.service'
 
 const EMPTY_STATE: TChatConversationSidebarState = { pinned: false, archived: false }

@@ -16,7 +16,7 @@ import { CommandBus } from '@nestjs/cqrs'
 import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { DataSource } from 'typeorm'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { GroupParticipant, GroupMessageRecipient } from './group.entity'
 import { groupDenied, groupOrganizationMembershipRequired } from './group.errors'
 

@@ -87,7 +87,7 @@ export function AppearanceSettings({
             onChange={(baseSize) => update({ baseSize })}
           />
           <ThemeIconToggle
-            label={t('Assistant list density')}
+            label={t('Sidebar density')}
             value={desktop.density}
             options={densities}
             onChange={(density) => update({ density })}

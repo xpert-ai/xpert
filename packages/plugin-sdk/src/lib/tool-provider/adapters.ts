@@ -261,6 +261,7 @@ function agentExecutionContext(
         getModelProvider: context.runtime.getModelProvider
       }
     },
+    capabilities: context.runtime.capabilities,
     xpertFeatures: context.xpertFeatures,
     middlewareOptions
   }

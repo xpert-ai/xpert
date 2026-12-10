@@ -16,7 +16,7 @@ import { primaryAgent } from '../xpert-template/capabilities/capability-state'
 import { parseCapabilityTemplateDraft } from '../xpert-template/capabilities/template-draft'
 import { ClientToolMiddleware } from './client-tool.middleware'
 import { RequestUserInputMiddleware } from './request-user-input.middleware'
-import { EventNameXpertValidate } from '../xpert/types'
+import { EventNameXpertValidate } from '../xpert/shared/index'
 
 function fixture() {
     const template = blankAssistantTemplate([])

@@ -1593,6 +1593,22 @@
           "publishing": "正在发布",
           "published": "已发布",
           "FailureHint": "已完成的步骤已保存。解决资源或权限问题后继续更新；若模板或草稿已变化，请先检查冲突。"
+        },
+        "Setup": {
+          "Resume": "继续准备",
+          "Progress": "应用使用引导",
+          "Scope": "选择范围",
+          "Prepare": "准备应用",
+          "Use": "开始使用",
+          "Ready": "应用已准备好",
+          "ReadyHint": "所需配置已完成，打开应用即可开始使用。",
+          "ModelTitle": "连接模型",
+          "ModelHint": "选择服务商和模型，验证连接后保存。",
+          "ConfigureModel": "配置模型服务商",
+          "SaveModel": "保存模型并继续",
+          "PreparingHint": "正在为你准备应用。离开后可从这里继续。",
+          "Complete": "准备完成",
+          "Later": "稍后再说"
         }
       }
     },
@@ -4534,6 +4550,23 @@
         "AddApiKey": "添加 API 密钥",
         "UpdatePlugin": "更新模型提供商插件",
         "UpdatePluginHint": "更新后按插件运行状态生效；如需重启，系统将继续提示。"
+      },
+      "PlanConnections": {
+        "Loading": "正在加载套餐提供的连接…",
+        "LoadFailed": "套餐提供的连接加载失败。",
+        "Summary": "当前套餐提供 {{connections}} 个连接 · {{models}} 个模型",
+        "ViewBenefits": "查看模型权益",
+        "PlanCount": "套餐提供 {{count}}",
+        "OrganizationCount": "组织配置 {{count}}",
+        "PlatformGroup": "套餐提供 · 平台维护",
+        "OrganizationGroup": "组织配置",
+        "ModelCount": "套餐包含 {{total}} 个模型 · 当前可用 {{available}} 个",
+        "ReadOnly": "只读",
+        "Connections": "连接",
+        "ViewConnection": "查看连接",
+        "AddOrganizationConnection": "添加组织连接",
+        "ReadOnlyHint": "套餐连接由平台维护，仅展示套餐包含的模型。",
+        "Source": "访问来源"
       }
     },
     "Home": {
@@ -5527,6 +5560,9 @@
       "PlansLabel": "计划",
       "InProgressCount": "{{count}} 项进行中",
       "DeliveryStructure": "交付结构",
+      "ProjectConversations": "项目对话",
+      "ProjectExpertsHint": "参与项目协作的数字专家",
+      "ProjectConversationsHint": "查看项目中的协作对话",
       "IndexedProjectFiles": "已索引项目文件",
       "ConfiguredWorkflows": "已配置工作流",
       "DeliveryPlanning": "交付规划",

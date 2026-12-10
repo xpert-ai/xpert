@@ -5,7 +5,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { IsNull, Repository } from 'typeorm'
 import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/conversation-assert-access.query'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
-import { AssistantUserPreference } from '../xpert/assistant-user-preference.entity'
+import { AssistantUserPreference } from '../xpert/user-preferences/index'
 import { resolveMonitorDestination } from './conversation-monitor'
 
 @Injectable()

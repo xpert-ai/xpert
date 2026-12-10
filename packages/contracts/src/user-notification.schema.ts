@@ -117,10 +117,6 @@ const outputNotificationSchema = taskNotificationSchema.extend({
   titles: z.array(z.string().min(1).max(240)).min(1).max(20),
   action: openConversationActionSchema.nullable()
 })
-/** Opt-in protocol; older clients must not receive kinds they cannot render. */
-export const ACTION_NOTIFICATION_ACCEPT = 'application/json; profile="xpert-notifications-v2"'
-/** Opt-in protocol for generic Workbench targets; v2 remains restricted to Project pipelines. */
-export const WORKBENCH_NOTIFICATION_ACCEPT = 'application/json; profile="xpert-notifications-v3"'
 export const actionNotificationSourceSchema = z
   .object({
     type: z.literal('action'),
@@ -160,12 +156,51 @@ export type ActionNotification = Omit<TaskNotification, 'kind' | 'source' | 'act
   resolvedAt?: string | null
   action: null
 }
+export const pipelineNotificationSourceSchema = z
+  .object({
+    type: z.literal('project_pipeline'),
+    projectId: z.string().uuid(),
+    auditId: z.string().uuid(),
+    eventId: z.string().uuid()
+  })
+  .strict()
+export const pipelineNotificationPresentationSchema = z
+  .object({
+    title: z.string().min(1).max(240),
+    eventKind: z.enum(['pipeline.error', 'pipeline.ended']),
+    condition: z.string().optional(),
+    outcome: z.string().optional(),
+    runTerminal: z.boolean(),
+    workbench: notificationWorkbenchSchema
+  })
+  .strict()
+const pipelineNotificationSchema = taskNotificationSchema.extend({
+  kind: z.literal('pipeline.event'),
+  source: pipelineNotificationSourceSchema,
+  presentation: pipelineNotificationPresentationSchema,
+  action: openConversationActionSchema.nullable()
+})
+export type PipelineNotification = Omit<TaskNotification, 'kind' | 'source' | 'action'> & {
+  kind: 'pipeline.event'
+  source: Required<z.output<typeof pipelineNotificationSourceSchema>>
+  presentation: Pick<
+    Required<z.output<typeof pipelineNotificationPresentationSchema>>,
+    'title' | 'eventKind' | 'runTerminal'
+  > & {
+    condition?: string
+    outcome?: string
+    workbench: WorkbenchEntryTarget
+  }
+  action: OpenConversationAction | null
+}
 export const userNotificationSchema = z.discriminatedUnion('kind', [
   taskNotificationSchema,
   outputNotificationSchema,
-  actionNotificationSchema
+  actionNotificationSchema,
+  pipelineNotificationSchema
 ])
 export type UserNotification =
+  | PipelineNotification
   | TaskNotification
   | ActionNotification
   | {

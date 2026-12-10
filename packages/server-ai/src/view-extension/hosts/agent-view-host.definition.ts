@@ -34,15 +34,15 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nest
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
-import { XpertProfileIdentityService } from '../../xpert/xpert-profile-identity.service'
+import { XpertProfileIdentityService } from '../../xpert/profile/index'
 import { XpertService } from '../../xpert/xpert.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { resolveXpertDataVolumeScope, VOLUME_CLIENT, VolumeClient, VolumeSubtreeClient } from '../../shared/volume'
 import {
     describeExternalAssistantBinding,
     directExternalAssistantIds,
     safeExternalAssistantBinding
-} from '../../xpert/external-assistant-binding'
+} from '../../xpert/shared/template/index'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../../xpert-project/services/project-xpert-binding.service'

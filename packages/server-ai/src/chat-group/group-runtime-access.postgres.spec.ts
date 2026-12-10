@@ -11,7 +11,7 @@ import { ResolveUserOrganizationAccessHandler } from '../../../server/src/user-o
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { GroupParticipant } from './group.entity'
 import { GroupAccessService } from './group-access.service'

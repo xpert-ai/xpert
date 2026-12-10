@@ -29,19 +29,22 @@ import { I18nService } from 'nestjs-i18n'
 import { FindCopilotModelsQuery } from '../../../copilot/queries'
 import { AvailableLlmCopilot, findAvailableLlmSelection, findDefaultLlmSelection } from '../../../copilot/llm-selection'
 import { XpertAgentService } from '../../../xpert-agent/xpert-agent.service'
-import { XpertNameInvalidException } from '../../types'
 import {
+    XpertNameInvalidException,
     buildMiddlewareModelTargetCatalog,
     MiddlewareModelTargetCatalog,
     syncDraftLlmModelConfigsWithTeamSelection,
-    syncPrimaryAgentModelWithTeamSelection
-} from '../../copilot-model-sync.util'
+    syncPrimaryAgentModelWithTeamSelection,
+    normalizeImportedSandboxFeatures
+} from '../../shared/index'
+import {
+    createTemplateSourceFromIds,
+    resolveTemplateSourceFromOptions,
+    loadReservedTemplateAssistant
+} from '../../shared/template/index'
 import { XpertService } from '../../xpert.service'
 import { XpertDraftDslDTO } from '../../dto'
-import { normalizeImportedSandboxFeatures } from '../../import-draft.utils'
-import { createTemplateSourceFromIds, resolveTemplateSourceFromOptions } from '../../template-source'
 import { XpertImportCommand } from '../import.command'
-import { loadReservedTemplateAssistant } from '../../template-import-recovery'
 import { preserveTemplateInstanceBindings } from '../../template-sync/instance-bindings'
 
 const SYSTEM_FIELDS = ['tenantId', 'organizationId', 'id', 'createdById', 'updatedById']

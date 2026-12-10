@@ -38,7 +38,9 @@ jest.mock('../../xpert-agent-execution/agent-execution.entity', () => ({
     XpertAgentExecution: class XpertAgentExecution {}
 }))
 jest.mock('../project.service', () => ({ XpertProjectService: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 jest.mock('../../shared/volume/work-area', () => ({ XpertWorkAreaResolver: class {} }))
 
 const suite = process.env.CHAT_CONVERSATION_MOVE_PG_E2E === '1' ? describe : describe.skip

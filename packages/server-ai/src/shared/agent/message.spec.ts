@@ -1,3 +1,8 @@
+jest.mock('./execution-context', () => ({
+    ...jest.requireActual('./execution-context'),
+    getExecutionContext: jest.fn(() => ({ workArea: {} }))
+}))
+
 import { ResourceSkillInstructionsQuery } from '../../agent-plugin/commands/resource-skill-instructions.query'
 jest.mock('@xpert-ai/server-core', () => {
     return {
@@ -19,7 +24,10 @@ import fs from 'fs'
 import { GetFilePreviewQuery } from '../../file-understanding/queries/get-file-preview.query'
 import { GetOwnedStorageFileQuery } from '../../file-understanding/queries/get-owned-storage-file.query'
 import { ReadFileAssetSourceQuery } from '../../file-understanding/queries/read-file-asset-source.query'
-import { ResolveAuthorizedFileAssetQuery } from '../../file-understanding/queries/resolve-authorized-file-asset.query'
+import {
+    ResolveAuthorizedFileAssetQuery,
+    ResolveAttachmentWorkspacePathQuery
+} from '../../file-understanding/queries/index'
 import { LoadFileCommand } from '../commands'
 import { hydrateSendRequestHumanInput } from './human-input'
 import { createHumanMessage } from './message'
@@ -490,6 +498,8 @@ describe('createHumanMessage', () => {
         const imageData = Buffer.from('workspace image bytes')
         const queryBus = {
             execute: jest.fn().mockImplementation(async (query: unknown) => {
+                if (query instanceof ResolveAttachmentWorkspacePathQuery)
+                    return 'sessions/conversation-1/files/file-asset-1/diagram.png'
                 if (query instanceof ResolveAuthorizedFileAssetQuery) {
                     return {
                         asset: {
@@ -553,9 +563,7 @@ describe('createHumanMessage', () => {
             },
             {
                 type: 'text',
-                text: expect.stringContaining(
-                    'workspacePath: /workspace/sessions/conversation-1/files/file-asset-1/diagram.png'
-                )
+                text: expect.stringContaining('workspacePath: sessions/conversation-1/files/file-asset-1/diagram.png')
             },
             {
                 type: 'text',
@@ -588,6 +596,8 @@ describe('createHumanMessage', () => {
         }
         const queryBus = {
             execute: jest.fn().mockImplementation(async (query: unknown) => {
+                if (query instanceof ResolveAttachmentWorkspacePathQuery)
+                    return 'sessions/conversation-1/files/asset-1/diagram.png'
                 if (query instanceof ResolveAuthorizedFileAssetQuery) {
                     return {
                         asset: {
@@ -616,6 +626,7 @@ describe('createHumanMessage', () => {
             } as unknown as CommandBus,
             queryBus as unknown as QueryBus,
             {
+                sys: { workspace_path: '/workspace' } as never,
                 human: {
                     input: 'Animate this image',
                     references: [imageReference]
@@ -627,7 +638,7 @@ describe('createHumanMessage', () => {
         const textPart = (message.content as Array<{ type: string; text?: string }>).find(
             (part) => part.type === 'text'
         )
-        expect(textPart?.text).toContain(`Workspace Path: ${workspacePath}`)
+        expect(textPart?.text).toContain('Workspace Path: sessions/conversation-1/files/asset-1/diagram.png')
         expect(textPart?.text).not.toContain(clientWorkspacePath)
         expect(queryBus.execute).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -664,6 +675,8 @@ describe('createHumanMessage', () => {
             })
             const queryBus = {
                 execute: jest.fn().mockImplementation(async (query: unknown) => {
+                    if (query instanceof ResolveAttachmentWorkspacePathQuery)
+                        return 'sessions/conversation-1/files/asset-1/diagram.png'
                     if (query instanceof ResolveAuthorizedFileAssetQuery) {
                         return {
                             asset: {
@@ -692,6 +705,7 @@ describe('createHumanMessage', () => {
                 } as unknown as CommandBus,
                 queryBus as unknown as QueryBus,
                 {
+                    sys: { workspace_path: '/workspace' } as never,
                     human: hydratedRequest.message.input
                 },
                 undefined
@@ -703,7 +717,7 @@ describe('createHumanMessage', () => {
             if (input) {
                 expect(textPart?.text).toContain(input)
             }
-            expect(textPart?.text).toContain(`Workspace Path: ${workspacePath}`)
+            expect(textPart?.text).toContain('Workspace Path: sessions/conversation-1/files/asset-1/diagram.png')
             expect(textPart?.text?.match(/Referenced content:/g)).toHaveLength(1)
             expect(textPart?.text?.split(`[Image] ${imageName}`)).toHaveLength(2)
         }
@@ -762,6 +776,7 @@ describe('createHumanMessage', () => {
             commandBus as unknown as CommandBus,
             queryBus as unknown as QueryBus,
             {
+                sys: { workspace_path: '/workspace' } as never,
                 human: {
                     input: 'What is this?',
                     files: [
@@ -785,7 +800,7 @@ describe('createHumanMessage', () => {
         expect(Array.isArray(message.content)).toBe(true)
         const fileCard = (message.content as Array<{ type: string; text?: string }>)[0].text
         expect(fileCard).toContain('fileId: file-asset-1')
-        expect(fileCard).toContain('workspacePath: /workspace/sessions/conversation-1/files/file-asset-1/report.pdf')
+        expect(fileCard).not.toContain('workspacePath:')
         expect(fileCard).toContain('availableAnchors: page 1')
         expect(fileCard).toContain('pageImages:')
         expect(fileCard).toContain('/workspace/sessions/conversation-1/files/file-asset-1/pages/page-0001.png')
@@ -804,6 +819,8 @@ describe('createHumanMessage', () => {
     it('creates file understanding cards from workspace-backed FileAsset handles without storage files', async () => {
         const queryBus = {
             execute: jest.fn().mockImplementation((query) => {
+                if (query instanceof ResolveAttachmentWorkspacePathQuery)
+                    return 'files/wechat/integration-1/uuid-1/msg-1/contract.docx'
                 if (query instanceof ResolveAuthorizedFileAssetQuery) {
                     return {
                         asset: {
@@ -868,6 +885,7 @@ describe('createHumanMessage', () => {
         const workspacePath = 'files/wechat/integration-1/uuid-1/msg-1/contract.docx'
         const queryBus = {
             execute: jest.fn().mockImplementation((query) => {
+                if (query instanceof ResolveAttachmentWorkspacePathQuery) return workspacePath
                 if (query instanceof ResolveAuthorizedFileAssetQuery) {
                     return {
                         asset: {

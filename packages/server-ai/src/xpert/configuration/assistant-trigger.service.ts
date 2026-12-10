@@ -27,7 +27,7 @@ import { Xpert } from '../xpert.entity'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { XpertPublishTriggersCommand } from '../commands/publish-triggers.command'
-import { connectionTrigger, hasConnectionDraftConflict, patchConnectionGraph } from '../trigger-connection.graph'
+import { connectionTrigger, hasConnectionDraftConflict, patchConnectionGraph } from '../shared/index'
 import { invalidTrigger, parseTriggerConfig } from './assistant-trigger.validation'
 
 @Injectable()

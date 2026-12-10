@@ -1,6 +1,6 @@
 import { QueryHandler, IQueryHandler } from '@nestjs/cqrs'
 import { AuthorizeAssistantMcpQuery } from '../../mcp-consumer/execution/mcp-operation-authority'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { McpControlError } from '../../mcp-consumer/execution/mcp-control.error'

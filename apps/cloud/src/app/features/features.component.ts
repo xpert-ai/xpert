@@ -1,3 +1,4 @@
+import { applicationSetupTarget } from '../@core/routing/application-setup-target'
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -312,7 +313,9 @@ export class FeaturesComponent implements OnInit {
     //When a new user registers & logs in for the first time, he/she does not have tenantId.
     //In this case, we have to redirect the user to the onboarding page to create their first organization, tenant, role.
     if (!this.user.tenantId) {
-      this.#router.navigate(['/onboarding/tenant'])
+      this.#router.navigate(['/onboarding/tenant'], {
+        queryParams: { returnUrl: applicationSetupTarget(this.#router.url) }
+      })
       return
     }
 
@@ -638,7 +641,11 @@ export class FeaturesComponent implements OnInit {
   }
 
   private async maybeOpenEntryOnboardingGuide() {
-    if (this.entryOnboardingOpen() || this.entryOnboardingManuallyRequested()) {
+    if (
+      applicationSetupTarget(this.#router.url) ||
+      this.entryOnboardingOpen() ||
+      this.entryOnboardingManuallyRequested()
+    ) {
       return
     }
 

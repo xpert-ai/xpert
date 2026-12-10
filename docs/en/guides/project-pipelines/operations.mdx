@@ -31,6 +31,29 @@ Authorized Project owners and managers receive workbench notifications for recov
 | Totals differ from instance sums                 | Deduplication, shared executions, current business scope and actual-start-time window                  |
 | 403 or missing workspace                         | Correct organization context first, then actual access; never bypass authorization with database edits |
 
+## Event return and delivery diagnostics
+
+First verify that this start persisted a trusted `Run.origin`. A user-only origin receives account notifications only. Old Runs without an origin, service starts without a trusted user, and Provider projections do not backfill notifications. Inspect origin, audit event, Assistant delivery record and stable consumer execution ID in that order; do not restart business work to repair a notification.
+
+| Symptom or state                             | Check and recovery boundary                                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account notification but no Assistant reply  | The paths are independent; inspect `xpert_project_pipeline_event_delivery` and access to the original conversation                                                                    |
+| `pending` / `thread_busy`                    | Not yet admitted; the Worker retries after the conversation becomes available without replacement execution                                                                           |
+| `admitted`                                   | Inspect the recorded `executionId`; reconcile after restart rather than replaying the admitted turn                                                                                   |
+| `blocked` / `target_unavailable`             | Check user, organization, credential lifetime and audience, Project/Assistant/conversation access and user-stop barriers; resolving the cause does not automatically requeue delivery |
+| `blocked` / `consumer_outcome_unknown`       | Admission was recorded but the execution cannot be found; verify the original result before another wake                                                                              |
+| `settled` / `consumer_ended_without_success` | The consumer failed, timed out or was interrupted; it is settled and does not automatically call the model again; the account notification remains independent                        |
+| Stale event                                  | Compare its Run/Round and generation with the current instance; the Assistant receives a `stale` flag and should read current state                                                   |
+| No download card in the reply                | Check published result tools, accepted outputs for the selected round, runtime adapter `resourceCards` and actual file authorization                                                  |
+
+`PipelineEventWorker` currently scans every 3 seconds, taking at most 8 records, with a 60-second lease renewed every 15 seconds. Shutdown and drain stop new deliveries. These are implementation parameters, not separate notification switches. Account notices use the shared Outbox; `notification-delivery-admin` only requeues that Outbox, not blocked Assistant deliveries.
+
+Apply and verify `core.project-pipeline.20261209010000-lifecycle-events` through the normal migration workflow. It adds nullable Run origin and the SQL-managed Assistant delivery table without rewriting historical origins or outputs. SQL and checks live under `packages/server-ai/src/xpert-project/pipeline/migrations/`.
+
+`pipeline/events/pipeline-events.postgres.spec.ts` covers rollback, first origin, deduplication, unknown outcomes, cancellation, rework and output evidence. Identity tests are in `pipeline-event-identity.spec.ts`; conversation barriers are covered by `chat-conversation/chat-execution-admission-background.spec.ts`. Database tests must use a dedicated test database. Release acceptance checks the original conversation reply, independent account notice, actual file reads and restart recovery separately; API health or one successful model run is insufficient.
+
+See [Events and deliverables](./events-and-delivery) for semantics and [Notification delivery and integration](../notification-delivery) for broadcasts, protocol profiles and the shared Outbox.
+
 ## Compatibility
 
 Build and verify Contracts and SDK together. Use explicit host protocols and feature declarations, not version-number or name heuristics. A shared package release version does not establish interface compatibility.

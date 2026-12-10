@@ -20,6 +20,10 @@ test('human action links retain organization and exact pipeline focus without ac
     platformCommandUrl('https://platform.example', { ...target, organizationId: 'https://other.example' }),
     null
   )
+  const { pipelineNodeId, ...roundTarget } = target
+  const roundUrl = new URL(platformCommandUrl('https://platform.example', roundTarget))
+  assert.equal(roundUrl.searchParams.get('pipelineRoundId'), id)
+  assert.equal(roundUrl.searchParams.has('pipelineNodeId'), false)
 })
 
 test('opens analytics definitions on the configured host and rejects extra parameters', () => {

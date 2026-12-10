@@ -1,12 +1,24 @@
 export * from './queries/index'
 export * from './commands/index'
-export * from './published-xpert-access.service'
-export * from './xpert-access.controller'
-export * from './xpert-principal.service'
-export * from './xpert-family'
+export { PublishedXpertAccessService } from './published-access/index'
+export { XpertAccessController } from './published-access/http/index'
+export {
+    XpertPrincipalService,
+    type XpertPrincipalTarget,
+    type EnsureXpertPrincipalInput,
+    type EnsureXpertPrincipalResult
+} from './assistant-principal/index'
+export {
+    isSameXpertFamily,
+    type XpertFamilyIdentity,
+    sanitizeAssistantCopilotModel,
+    getAssistantModelId,
+    normalizeAssistantAllowedModels,
+    sanitizeAssistantModelSnapshot,
+    assistantModelCandidates,
+    type ValidAssistantCopilotModel
+} from './shared/index'
 export * from './xpert.service'
 export * from './xpert.module'
-export * from './assistant-model-selection.service'
-export * from './assistant-model-selection.util'
-export * from './assistant-user-preference.entity'
-export * from './assistant-user-preference.service'
+export { AssistantModelSelectionService } from './model-selection/index'
+export * from './user-preferences/index'

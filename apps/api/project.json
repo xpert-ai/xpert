@@ -17,7 +17,17 @@
         "main": "apps/api/src/main.ts",
         "tsConfig": "apps/api/tsconfig.app.json",
         "assets": [
+          {
+            "glob": "**/app.{js,css}",
+            "input": "packages/server-ai/src/workspace-files-view/remote-components",
+            "output": "remote-components"
+          },
           "apps/api/src/assets",
+          {
+            "glob": "darwin-browser-supervisor.py",
+            "input": "packages/server-ai/src/sandbox/sandbox-job",
+            "output": "."
+          },
           {
             "glob": "**/app.{js,css}",
             "input": "packages/server-ai/src/agent-event/remote-components",

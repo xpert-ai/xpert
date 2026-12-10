@@ -5,8 +5,8 @@
 import { AgentInvocationRuntime, invocationError } from '../../agent-invocation/invocation-runtime'
 import { invokeAssistantTask } from '../../agent-invocation/assistant-task-adapter'
 import { ModuleRef } from '@nestjs/core'
-import { AssistantModelSelectionService } from '../../xpert/assistant-model-selection.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { AssistantModelSelectionService } from '../../xpert/model-selection/index'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { randomUUID } from 'crypto'
 import { t } from 'i18next'
 import {
@@ -60,7 +60,7 @@ import {
     matchesExternalAssistantExpectation,
     safeExternalAssistantBinding,
     type ResolvedExternalAssistantBinding
-} from '../../xpert/external-assistant-binding'
+} from '../../xpert/shared/template/index'
 import { XpertChatCommand } from '../../xpert/commands/chat.command'
 import { normalizeOptionalString } from '../../shared/runtime/runtime-input'
 
@@ -689,7 +689,9 @@ export class AssistantTaskRuntimeService implements AgentMiddlewareAssistantTask
         const candidates = await Promise.all(
             targetIds.map(async (id) => {
                 try {
-                    return await this.queryBus.execute(new GetAccessiblePublishedXpertQuery(id, ['agent'], requester.id))
+                    return await this.queryBus.execute(
+                        new GetAccessiblePublishedXpertQuery(id, ['agent'], requester.id)
+                    )
                 } catch {
                     return null
                 }

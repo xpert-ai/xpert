@@ -8,7 +8,7 @@ import { ManagedQueueHandlerRegistryService, ManagedQueueService } from '@xpert-
 import { type AgentEventContext, type AgentEventFollowUp, type PluginAgentEventSource } from '@xpert-ai/plugin-sdk'
 import { HandoffOutboxAdapters } from '../handoff/outbox-adapters.service'
 import { RuntimeMessageAccessService } from '../handoff/runtime-messaging/runtime-message-access.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { AssertProjectAssistantAccessCommand } from '../xpert-project/commands/assert-project-assistant-access.command'
 import type { AgentEventBinding } from './agent-event.entity'
 import { AgentEventBindingService } from './agent-event-binding.service'

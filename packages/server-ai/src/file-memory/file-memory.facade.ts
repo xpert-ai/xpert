@@ -1,7 +1,7 @@
 import { getXpertFileMemoryVolumeScope } from './adapters/xpert-memory-volume'
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
-import { EventNameXpertValidate, type XpertDraftValidateEvent } from '../xpert/types'
+import { EventNameXpertValidate, type XpertDraftValidateEvent } from '../xpert/shared/index'
 import { validateStandardReplyDraft } from '../plugins/file-memory/standard-reply.capability'
 import { TFile, TFileDirectory } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/server-core'

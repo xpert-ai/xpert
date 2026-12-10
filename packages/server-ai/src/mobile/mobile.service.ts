@@ -20,7 +20,7 @@ import { UnauthorizedException, Injectable } from '@nestjs/common'
 import { OrganizationService, UserService } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AssistantBindingService } from '../assistant-binding/assistant-binding.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { Xpert } from '../xpert/xpert.entity'
 
 const DEFAULT_LIMIT = 25

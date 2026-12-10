@@ -22,7 +22,7 @@ import { CopilotCheckpointSaver } from '../../copilot-checkpoint/checkpoint-save
 import { FileUnderstandingModule } from '../../file-understanding/file-understanding.module'
 import { FileAssetAccessService } from '../../file-understanding/file-asset-access.service'
 import { XpertModule } from '../../xpert/xpert.module'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectModule } from '../../xpert-project/project.module'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { XpertProjectAccessModule } from '../../xpert-project/project-access.module'

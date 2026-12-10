@@ -91,7 +91,7 @@ jest.mock('@xpert-ai/contracts', () => ({
     })
 }))
 
-jest.mock('../../types', () => ({
+jest.mock('../../shared/types', () => ({
     XpertNameInvalidException: class XpertNameInvalidException extends Error {}
 }))
 

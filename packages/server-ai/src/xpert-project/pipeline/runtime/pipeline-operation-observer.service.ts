@@ -1,3 +1,4 @@
+import { writePipelineAudit } from '../events/pipeline-event-writer'
 import { Injectable } from '@nestjs/common'
 import { EntityManager } from 'typeorm'
 import type { ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
@@ -123,7 +124,7 @@ export class ProjectPipelineOperationObserverService {
         })
         instance.revision += 1
         await manager.save(instance)
-        await manager.insert(ProjectPipelineEventEntity, {
+        await writePipelineAudit(manager, context, {
             ...audit,
             id: pipelineIdentity(context, 'event', instance.id, String(instance.revision)),
             instanceId: instance.id,
@@ -167,7 +168,7 @@ export class ProjectPipelineOperationObserverService {
             })
             instance.revision += 1
             await manager.save(instance)
-            await manager.insert(ProjectPipelineEventEntity, {
+            await writePipelineAudit(manager, context, {
                 ...managedAudit(context),
                 id: pipelineIdentity(context, 'event', instance.id, String(instance.revision)),
                 instanceId: instance.id,

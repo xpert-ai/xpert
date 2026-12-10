@@ -3,7 +3,7 @@ title: 'Announcements and notifications'
 description: 'Read announcements and task results, configure approval channels, and manage notification delivery and upgrades.'
 ---
 
-Open **Notifications** in Web or Bosi Desktop to see tenant announcements, personal scheduled task results and business reminders from assistants. The badge counts pending announcements and unread notifications in the current snapshot. Open the history list to load older entries.
+Open **Notifications** in Web or Bosi Desktop to see tenant announcements, personal scheduled task results and business reminders from assistants. The badge counts pending announcements, pending actions and other unread notifications in the current snapshot. An unread pending action is not counted twice. Open the history list to load older entries.
 
 ## Read announcements
 
@@ -11,11 +11,19 @@ A new announcement can appear as a card in the upper-right corner. Expand the ca
 
 History includes announcements that have started and apply to your tenant and client, including dismissed and expired announcements. Withdrawing an announcement removes it from user history.
 
+Bodies display as safe text, preserving line breaks and simple list markers without rendering arbitrary HTML or external images. Announcement cards and history show the same content; dismissing a card changes only your own display state.
+
 ## Open task results
 
 When a personal scheduled task succeeds and its result conversation is idle and accessible, a notification lets you return to that conversation. Revoking conversation access also removes access to the result. Signing in or reconnecting refreshes the list. Opening the result does not rerun the task.
 
 For procurement reminders, code review results and Feishu private delivery, see [Agent Outbox](/en/guides/agent-outbox).
+
+## Pipeline events and deliverables
+
+When an Assistant-initiated, platform-managed pipeline reports an error or ends, the initiating user can receive an event in Notifications and open the accessible original conversation or pipeline. The Assistant independently receives background context and chooses how to explain the result or present deliverables using the original request. Account notifications remain available even if the model cannot reply.
+
+An end can mean success, cancellation or rework; inspect the actual outcome. Marking the notification read does not approve or accept delivery. Background events cannot automatically resume a conversation the user paused or stopped. See [Pipeline events and deliverables](/en/guides/project-pipelines/events-and-delivery).
 
 ## Publish an announcement
 
@@ -87,7 +95,7 @@ Announcements and notifications synchronize between Web and Bosi Desktop. Signin
 - Newly completed personal scheduled tasks can show a toast. Viewing the result conversation suppresses the extra toast; reconnecting does not replay historical toasts. Project tasks use their own business notification flow.
 - Quiet hours use the recipient's selected time zone, including overnight periods and daylight-saving transitions. Changing a window regroups items whose delivery has not started. See [Agent Outbox](/en/guides/agent-outbox) for result digests.
 - Notifications have their own read state, separate from chat messages. Access is checked again when opening a notification; a reminder never grants access to a conversation or approval.
-- User notification history covers the most recent 90 days. Announcement dismissals and their revision audit are retained separately from short-lived transport records.
+- Non-pending user notification history covers the most recent 90 days; pending action notifications remain available. Announcement dismissals and their revision audit are retained separately from short-lived transport records.
 - Closing the application, sleeping the device or losing the network stops live updates. Results remain persisted and are fetched when the application reconnects.
 - Changing account, tenant, organization or server clears the previous scope's view. An older server without notification endpoints hides this feature; reload or sign in again after upgrading it.
 
@@ -148,7 +156,7 @@ All paths below are relative to `/api` and use the signed-in user's tenant and a
 
 Pagination defaults to `offset=0&limit=30`, with `limit` between 1 and 100. `client` accepts `web` or `desktop`; unknown input fields are rejected. Typical responses are 400 `NOTIFICATION_INVALID`, 403 `NOTIFICATION_DENIED`, 404 `NOTIFICATION_UNAVAILABLE`, 409 `NOTIFICATION_CONFLICT` and 429 `NOTIFICATION_BUSY`.
 
-Clients requesting business outputs send `Accept: application/json; profile="xpert-agent-output-v1"` on list and sync requests. Older servers may ignore this profile; older clients using plain JSON continue to receive supported personal task results. Snapshot `version` is a content hash, not an incremental replay cursor. An SSE `change` carries `{ schemaVersion: 1, type: 'sync.required', eventId }` and prompts a fresh query; a heartbeat does not. The change signal contains no notification body or credentials.
+Clients negotiate v4, v3, v2 and v1 through the shared `USER_NOTIFICATION_ACCEPT` configuration. V4 includes pipeline lifecycle events; older profiles retain their supported notification kinds. See [Notification delivery and integration](./notification-delivery) for the capability table and fallback behavior. Snapshot `version` is a content hash, not an incremental replay cursor. An SSE `change` carries `{ schemaVersion: 1, type: 'sync.required', eventId }` and prompts a fresh query; a heartbeat does not. The change signal contains no notification body or credentials.
 
 ## Deployment and upgrades
 

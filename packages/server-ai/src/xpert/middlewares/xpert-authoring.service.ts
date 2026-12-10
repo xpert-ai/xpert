@@ -35,8 +35,11 @@ import { XpertAgentService } from '../../xpert-agent/xpert-agent.service'
 import { ListWorkspaceSkillsQuery } from '../../xpert-agent/queries/list-workspace-skills.query'
 import { XpertToolsetService } from '../../xpert-toolset/xpert-toolset.service'
 import { XpertExportCommand, XpertImportCommand } from '../commands'
-import { buildMiddlewareModelTargetCatalog, MiddlewareModelTargetCatalog } from '../copilot-model-sync.util'
-import { buildOverwriteDraftFromImportedDsl } from '../import-draft.utils'
+import {
+    buildMiddlewareModelTargetCatalog,
+    MiddlewareModelTargetCatalog,
+    buildOverwriteDraftFromImportedDsl
+} from '../shared/index'
 import { XpertService } from '../xpert.service'
 import {
     AgentMiddlewareCatalogItem,

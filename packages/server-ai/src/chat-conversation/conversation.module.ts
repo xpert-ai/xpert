@@ -36,7 +36,7 @@ import { CopilotCheckpoint } from '../copilot-checkpoint/copilot-checkpoint.enti
 import { CopilotCheckpointWrites } from '../copilot-checkpoint/writes/writes.entity'
 import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
 import { WorkbenchAssistantConversationNavigationService } from './workbench-assistant-conversation-navigation.service'
-import { AssistantUserPreference } from '../xpert/assistant-user-preference.entity'
+import { AssistantUserPreference } from '../xpert/user-preferences/index'
 import { ChatConversationSidebarController } from './conversation-sidebar.controller'
 import { ChatConversationSidebarService } from './conversation-sidebar.service'
 import { MessageCheckpointService } from './message-checkpoint.service'

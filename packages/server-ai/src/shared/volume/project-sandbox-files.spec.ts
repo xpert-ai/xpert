@@ -35,7 +35,7 @@ describe('Project Sandbox and business file paths', () => {
                         volume: VolumeHandle,
                         options: { serverPath: string }
                     ) => {
-                        const workspaceRoot = provider === 'container-runtime' ? '/workspace' : volume.serverRoot
+                        const workspaceRoot = provider === 'container-runtime' ? '/mnt/project-data' : volume.serverRoot
                         return {
                             volumeRoot: volume.serverRoot,
                             workspaceRoot,
@@ -116,10 +116,11 @@ describe('Project Sandbox and business file paths', () => {
             const edit = tools.find((tool) => tool.name === 'sandbox_edit_file')!
             const read = tools.find((tool) => tool.name === 'sandbox_read_file')!
 
-            await write.invoke({ file_path: filePath, content: '### 安全\n已有正文。\n' }, mainConfig)
+            const absolutePath = path.join(main.workingDirectory, filePath)
+            await write.invoke({ file_path: absolutePath, content: '### 安全\n已有正文。\n' }, mainConfig)
             expect((await business.readRuntimeBuffer(filePath)).buffer.toString()).toBe('### 安全\n已有正文。\n')
             await append.invoke({ file_path: filePath, content: '专家补充。\n' }, expertConfig)
-            expect(await read.invoke({ file_path: filePath }, mainConfig)).toContain('专家补充。')
+            expect(await read.invoke({ file_path: absolutePath }, mainConfig)).toContain('专家补充。')
             await edit.invoke({ file_path: filePath, old_string: '已有正文。', new_string: '主助手更正。' }, mainConfig)
             const current = (await business.readRuntimeBuffer(filePath)).buffer
             expect(current.toString()).toBe('### 安全\n主助手更正。\n专家补充。\n')
@@ -130,6 +131,9 @@ describe('Project Sandbox and business file paths', () => {
             expect(main.workingDirectory).toBe(expert.workingDirectory)
             expect(main.memoryPath.workspacePath).not.toBe(expert.memoryPath.workspacePath)
             await expect(fs.stat(path.join(main.volumePath, 'agents'))).rejects.toMatchObject({ code: 'ENOENT' })
+
+            const siblingPath = path.join(main.workingDirectory + '-other', filePath)
+            await expect(read.invoke({ file_path: siblingPath }, mainConfig)).rejects.toThrow('working directory')
 
             const otherProject = workspace.createScopedApi({ ...scope, projectId: 'project-2' })
             await expect(otherProject.readRuntimeBuffer(filePath)).rejects.toBeInstanceOf(BadRequestException)

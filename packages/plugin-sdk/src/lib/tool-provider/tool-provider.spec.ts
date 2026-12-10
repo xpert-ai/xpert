@@ -552,6 +552,7 @@ it('requires every output recovery union branch to be a strict object', () => {
 })
 class ExtendedProvider {
   calls = 0
+  lastCapabilities?: XpertBusinessToolContext['capabilities']
   getMcpExtensions() {
     return {
       resources: [{ key: 'status', uri: 'test://status', read: async () => ({ contents: [] }) }],
@@ -580,6 +581,7 @@ class ExtendedProvider {
   })
   execute(_input: object, context: XpertBusinessToolContext) {
     this.calls++
+    this.lastCapabilities = context.capabilities
     return {
       content: [{ type: 'text', text: 'ok' }],
       structuredContent: { files: Boolean(context.host.files), tenant: context.tenantId }
@@ -636,7 +638,9 @@ describe('decorated capability extensions', () => {
     const first = await adapter.createMiddleware({}, context)
     const second = await adapter.createMiddleware({}, middlewareContext('tenant-b', 'org-b', 'user-b'))
     const firstResult = await first.tools![0].invoke({})
+    expect(provider.lastCapabilities).toBe(context.runtime.capabilities)
     const secondResult = await second.tools![0].invoke({})
+    expect(provider.lastCapabilities).toBeUndefined()
     expect(JSON.stringify(firstResult)).toContain('\\"files\\":true')
     expect(JSON.stringify(secondResult)).toContain('\\"files\\":false')
   })

@@ -11,7 +11,7 @@ import type {
 } from '@xpert-ai/contracts'
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'
-import { resolveDraftAgentNode } from '../../xpert/draft-agent.utils'
+import { resolveDraftAgentNode } from '../../xpert/shared/index'
 import type { RuntimeResourceSkillSource } from '../../agent-plugin/runtime/runtime-resource-context'
 
 export interface AgentExecutionDefinition {

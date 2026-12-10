@@ -11,7 +11,7 @@ import { ChatConversationUpsertCommand } from '../commands/upsert.command'
 import { ChatConversation } from '../conversation.entity'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { WorkbenchAssistantConversationNavigationService } from '../workbench-assistant-conversation-navigation.service'
 import { humanMessageSummary, latestUpdate, matches, turnNodes } from './presentation'
 import type {

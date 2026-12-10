@@ -1,4 +1,5 @@
 import {
+	AGENT_WORKBENCH_SLOT,
 	I18nObject,
 	XpertExtensionViewManifest,
 	XpertRemoteComponentRuntime,
@@ -111,7 +112,7 @@ export function normalizeManifest(
 	validateProviderKey(providerKey)
 	validateManifestShape(manifest, providerKey, context, slot)
 
-	return {
+	const normalized: XpertExtensionViewManifest = {
 		...manifest,
 		key: composePublicViewKey(providerKey, manifest.key),
 		source: {
@@ -126,6 +127,22 @@ export function normalizeManifest(
 		fileAccess: normalizeFileAccess(manifest.fileAccess),
 		hostEvents: normalizeHostEvents(manifest.hostEvents)
 	}
+
+	// Project access lets ChatKit mount the editor for a resource without advertising it as an Assistant tool.
+	if (
+		context.hostType === 'agent' &&
+		slot === AGENT_WORKBENCH_SLOT &&
+		context.runtimeScope?.projectId &&
+		manifest.activation?.projectResource &&
+		!matchesFeatureActivation(manifest, context)
+	) {
+		normalized.workbench = {
+			...manifest.workbench,
+			openMode: 'on-demand',
+			menu: { ...manifest.workbench?.menu, enabled: false }
+		}
+	}
+	return normalized
 }
 
 function normalizeRuntime(
@@ -170,7 +187,14 @@ export function isManifestActiveForContext(
 	// Project editors must be discoverable so ChatKit can mount them locally on demand.
 	// This grants no tool capability or resource access: provider actions still authorize the actor.
 	if (activation?.projectResource && (context.hostType === 'project' || context.runtimeScope?.projectId)) return true
-	const requiredFeatures = normalizeStringList(activation?.requiredFeatures)
+	return matchesFeatureActivation(manifest, context)
+}
+
+function matchesFeatureActivation(
+	manifest: XpertExtensionViewManifest,
+	context: XpertResolvedViewHostContext
+): boolean {
+	const requiredFeatures = normalizeStringList(manifest.activation?.requiredFeatures)
 
 	if (requiresFeatureActivation(manifest, context) && requiredFeatures.length === 0) {
 		return false

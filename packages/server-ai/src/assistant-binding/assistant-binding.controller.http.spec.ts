@@ -22,7 +22,7 @@ import { BasicStrategy } from '../../../server/src/auth/strategies/basic.strateg
 import { RequestContextMiddleware as LegacyContextMiddleware } from '../../../server/src/core/context/request-context.middleware'
 import { AuthGuard } from '../../../server/src/shared/guards/auth.guard'
 import { EndpointPermissionInterceptor } from '../../../server/src/shared/guards/endpoint-permission.interceptor'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { Xpert } from '../xpert/xpert.entity'
 import { AssistantBinding } from './assistant-binding.entity'
 import { AssistantBindingUserPreference } from './assistant-binding-user-preference.entity'

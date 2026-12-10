@@ -11,8 +11,10 @@ jest.mock('@xpert-ai/server-core', () => ({
 }))
 jest.mock('../xpert.service', () => ({ XpertService: class XpertService {} }))
 jest.mock('../../prompt-workflow', () => ({ PromptWorkflowService: class PromptWorkflowService {} }))
-jest.mock('../xpert-principal.service', () => ({ XpertPrincipalService: class XpertPrincipalService {} }))
-jest.mock('../types', () => ({ EventName_XpertPublished: 'xpert.published' }))
+jest.mock('../assistant-principal/xpert-principal.service', () => ({
+    XpertPrincipalService: class XpertPrincipalService {}
+}))
+jest.mock('../shared/types', () => ({ EventName_XpertPublished: 'xpert.published' }))
 import { randomUUID } from 'node:crypto'
 import { DataSource, EntitySchema } from 'typeorm'
 import { I18nService } from 'nestjs-i18n'

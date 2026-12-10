@@ -199,6 +199,30 @@ export class XpertProjectAccessService {
         return access
     }
 
+    async assistantBoundProjects(
+        actor: XpertProjectActorScope,
+        projectIds: string[],
+        assistantId: string
+    ): Promise<Set<string>> {
+        if (!projectIds.length) return new Set()
+        const assistant = await this.xpertBindingService.resolveCurrentById(assistantId, actor)
+        if (!assistant) return new Set()
+        const projects = await this.projectRepository.find({
+            where: { id: In(projectIds), tenantId: actor.tenantId, organizationId: actor.organizationId ?? IsNull() },
+            relations: ['xperts'],
+            relationLoadStrategy: 'query',
+            select: {
+                id: true,
+                xperts: { id: true, tenantId: true, organizationId: true, workspaceId: true, type: true, slug: true }
+            }
+        })
+        return new Set(
+            projects
+                .filter((project) => this.xpertBindingService.contains(project, assistant))
+                .map((project) => project.id)
+        )
+    }
+
     private async resolveAccess(
         projectId: string,
         relations: string[] = [],

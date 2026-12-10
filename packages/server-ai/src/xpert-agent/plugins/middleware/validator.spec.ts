@@ -43,7 +43,7 @@ jest.mock('../../../sandbox', () => ({
     }
 }))
 
-jest.mock('../../../xpert/types', () => ({
+jest.mock('../../../xpert/shared/types', () => ({
     EventNameXpertValidate: 'xpert.validate',
     XpertDraftValidateEvent: class XpertDraftValidateEvent {}
 }))

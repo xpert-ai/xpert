@@ -1,4 +1,6 @@
 import { z } from 'zod/v3'
+import { NotFoundException } from '@nestjs/common'
+import { t } from 'i18next'
 import { Brackets, type Repository, type SelectQueryBuilder } from 'typeorm'
 import {
     executionObservationStatusSchema,
@@ -12,6 +14,7 @@ import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { joinObservationActivity, observationActivity } from './observation-activity'
+import type { ObservationFact } from './observation-metrics'
 
 export type ObservationScope = Readonly<{
     tenantId: string
@@ -154,6 +157,25 @@ export function toObservationRow(row: object, observedAt = Date.now()): Executio
         ...item,
         assessment: assessExecutionActivity(item, observedAt),
         endKnown: item.completedAt !== null,
+        timingBasis: 'record_lifecycle',
+        phasesAvailable: false
+    }
+}
+
+const preparedRowSchema = observationRowSchema.omit({ activity: true })
+
+/** Keep the activity and lifecycle snapshot that determined this request's window membership. */
+export function toPreparedObservationRow(
+    row: object,
+    facts: ReadonlyMap<string, ObservationFact>
+): ExecutionObservationRecord {
+    const item = preparedRowSchema.parse(row)
+    const fact = facts.get(item.id)
+    if (!fact) throw new NotFoundException(t('server-ai:ExecutionObservability.NotFound'))
+    return {
+        ...item,
+        ...fact,
+        endKnown: fact.completedAt !== null,
         timingBasis: 'record_lifecycle',
         phasesAvailable: false
     }

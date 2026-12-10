@@ -1,3 +1,4 @@
+import { writePipelineAudit } from '../events/pipeline-event-writer'
 import { EntityManager, In } from 'typeorm'
 import type { ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import { XpertProjectTask } from '../../entities/project-task.entity'
@@ -57,7 +58,7 @@ export async function finishPipelineCancellation(
     )
     instance.revision += 1
     await manager.save(instance)
-    await manager.insert(ProjectPipelineEventEntity, {
+    await writePipelineAudit(manager, context, {
         ...managedAudit(context),
         id: pipelineIdentity(context, 'event', instance.id, String(instance.revision)),
         instanceId: instance.id,

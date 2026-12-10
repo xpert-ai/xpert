@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Not, Repository } from 'typeorm'
 import { Xpert } from '../../xpert/xpert.entity'
-import { isSameXpertFamily } from '../../xpert/xpert-family'
+import { isSameXpertFamily } from '../../xpert/shared/index'
 import { XpertProject } from '../entities/project.entity'
 import { resolveInitialProjectAssistants } from './project-initial-assistants'
 

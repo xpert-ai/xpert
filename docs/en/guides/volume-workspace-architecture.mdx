@@ -599,6 +599,18 @@ In a Docker sandbox, they map to:
 /workspace/sessions/<conversationId>
 ```
 
+### Shared Project conversation entry
+
+Project experts remain peers. An Owner or Manager can select a published, bound expert as the shared default conversation entry, stored in `settings.defaultAssistantId`. This selection grants neither execution permissions nor authority over other experts; each member's conversation still checks Project membership, expert binding and runtime access.
+
+Use `GET/PUT /api/xpert-project/:id/default-assistant`, with `{ assistantId }` for writes. Ordinary Project settings updates cannot change this field. Missing, removed or unpublished selections return an empty entry for a manager to select again; the platform does not pick another expert or restore the deprecated `projectAssistantId` automatically.
+
+### Shared Files Workbench View
+
+The project Files tab and the platform-provided Agent Workbench Files entry share `platform.workspace-files__files`. Project hosts use the authorized Project volume; Agent hosts use the project context when present, otherwise the published Assistant runtime binding. A `user` / `user.files` host registration supports the current actor's personal volume.
+
+Usage, supported formats, transfer limits, and additional volume adapters are documented in [Shared Files Workbench View](/en/guides/shared-files-workbench). The shared View preserves domain authorization and managed-path rules; it does not replace ChatKit's existing native Files/Folders entry.
+
 ### Conversation workspace file APIs
 
 The ClawXpert file panel and related preview/edit flows use the conversation file endpoints:

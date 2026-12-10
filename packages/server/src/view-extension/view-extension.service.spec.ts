@@ -422,6 +422,49 @@ describe('ViewExtensionService file actions', () => {
 		}
 	)
 
+	it('keeps project editors openable but only offers feature-matched entries in the Assistant menu', async () => {
+		const { service, provider, hostDefinition, permissionService } = createService()
+		Object.assign(hostDefinition.slots[0], {
+			key: AGENT_WORKBENCH_SLOT,
+			manifestPolicy: { requireFeatureActivation: true }
+		})
+		const features = ['files']
+		hostDefinition.resolve.mockImplementation(async () => ({
+			workspaceId: 'workspace-1',
+			hostSnapshot: { id: 'assistant-1' },
+			context: { capabilities: { features }, runtimeScope: { projectId: 'project-1' } }
+		}))
+		const editor = {
+			...manifest,
+			slot: AGENT_WORKBENCH_SLOT,
+			activation: { projectResource: true, requiredFeatures: ['files', 'sites'] },
+			workbench: { openMode: 'auto', menu: { enabled: true, order: 40 } }
+		}
+		provider.getViewManifests.mockResolvedValue([
+			editor,
+			{ ...editor, key: 'viewer', activation: { projectResource: true }, workbench: undefined },
+			{ ...editor, key: 'hidden', workbench: { openMode: 'on-demand', menu: { enabled: false } } },
+			{ ...editor, key: 'tasks', activation: { requiredFeatures: ['files'] } }
+		])
+		const list = () => service.listSlotViews('agent', 'assistant-1', AGENT_WORKBENCH_SLOT)
+		const views = await list()
+		expect(views).toHaveLength(4)
+		expect(views[0].workbench).toEqual({ openMode: 'on-demand', menu: { enabled: false, order: 40 } })
+		expect(views[1].workbench).toEqual({ openMode: 'on-demand', menu: { enabled: false } })
+		expect(views[3].workbench).toEqual(editor.workbench)
+		await service.resolveViewFileResource('agent', 'assistant-1', 'provider__review', {
+			fileKey: 'asset-1',
+			purpose: 'preview'
+		})
+		expect(permissionService.ensureManifestVisible).toHaveBeenCalled()
+		expect(provider.resolveViewFile).toHaveBeenCalledTimes(1)
+
+		features.push('sites')
+		const enabled = await list()
+		expect(enabled[0].workbench).toEqual({ openMode: 'auto', menu: { enabled: true, order: 40 } })
+		expect(enabled[2].workbench?.menu?.enabled).toBe(false)
+	})
+
 	it('propagates draft resolution options through host discovery and permission checks', async () => {
 		const { service, hostDefinition, permissionService } = createService()
 

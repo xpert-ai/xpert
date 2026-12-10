@@ -58,6 +58,8 @@ export class RuntimeDeploymentsService {
     }
 
     async prepare(deployment: AgentRuntimeDeployment, scope: AgentInvocationScope) {
+        // Sandbox storage is authorized and prepared by the scoped process capability.
+        if (deployment.type === 'sandbox') return { ...deployment, workspaceRoot: '' }
         // Every actor/Assistant/project has a separate root. Plugins append the invocation ID.
         const owner = createHash('sha256')
             .update(

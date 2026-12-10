@@ -3,8 +3,8 @@ import { Query, QueryHandler, type IQueryHandler } from '@nestjs/cqrs'
 import { resolveRuntimeXpert } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, type AgentMiddlewarePublishedContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
-import { resolveTemplateSourceFromOptions } from '../template-source'
+import { PublishedXpertAccessService } from '../published-access/index'
+import { resolveTemplateSourceFromOptions } from '../shared/template/index'
 import { agentCapabilities } from './agent-capabilities'
 
 /** Describe only the accessible published revision; runtime actions still recheck their own authority. */

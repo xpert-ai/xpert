@@ -5,7 +5,7 @@ import { RequestContext, AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
 import { AgentPluginService } from '../packages/agent-plugin.service'
 import { AgentPluginPackage, AgentResourceBinding } from '../persistence/agent-plugin.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { PluginResourceInstallerService } from '../../plugin-resource/installation/plugin-resource-installer.service'
 import { RolesEnum } from '@xpert-ai/contracts'
 import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
@@ -15,7 +15,9 @@ jest.mock('../persistence/agent-plugin.entity', () => ({
     AgentResourceBinding: class {}
 }))
 jest.mock('../../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 jest.mock('../../plugin-resource/installation/plugin-resource-installer.service', () => ({
     PluginResourceInstallerService: class {}
 }))

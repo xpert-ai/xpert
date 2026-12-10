@@ -1,3 +1,7 @@
+jest.mock('../../xpert/published-access/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { unknownExecutionControl } from '@xpert-ai/contracts'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 
@@ -42,7 +46,7 @@ import { ChatExecutionAdmissionService } from '../../chat-conversation/chat-exec
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { ThreadRunControlService } from '../../chat-conversation/thread-run-control.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertChatCommand } from '../../xpert/commands/chat.command'
 import { GetXpertWorkflowQuery } from '../../xpert/queries/get-xpert-workflow.query'
 import { XpertAgentExecutionUpsertCommand } from '../commands/upsert.command'
@@ -118,13 +122,11 @@ function fixture(external: boolean) {
         scopeKey: BUILTIN_GLOBAL_SCOPE
     })
     const runtime = new AgentInvocationRuntime(store, registry)
-    const published = jest.fn(
-        async (id: string, _options?: Omit<FindOneOptions<Xpert>, 'where'>): Promise<IXpert> => {
-            const result = id === callerId ? caller : target
-            if (!result.publishAt) throw new ForbiddenException()
-            return result
-        }
-    )
+    const published = jest.fn(async (id: string, _options?: Omit<FindOneOptions<Xpert>, 'where'>): Promise<IXpert> => {
+        const result = id === callerId ? caller : target
+        if (!result.publishAt) throw new ForbiddenException()
+        return result
+    })
     const publishedResource = jest.fn(async (id: string, _parentId: string) => published(id))
     const accessHandler = new GetAccessiblePublishedXpertHandler({
         getAccessiblePublishedXpert: published,
@@ -463,12 +465,17 @@ describe('Assistant Task workspace scope', () => {
             }
             const manager = {
                 getRepository: (entity: unknown) =>
-                    entity === ChatConversationThread ? threadRepository : executionRepository,
+                    entity === ChatConversationThread
+                        ? threadRepository
+                        : entity === ChatConversation
+                          ? { findOne: async () => conversation }
+                          : executionRepository,
                 save: jest.fn()
             }
             const module = await Test.createTestingModule({
                 providers: [
                     ChatExecutionAdmissionService,
+                    { provide: QueryBus, useValue: f.queries },
                     {
                         provide: DataSource,
                         useValue: {

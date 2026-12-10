@@ -11,8 +11,12 @@ The workflow checks dependencies, builds each selected image once, checks API/We
 startup and health, and saves verified images selected for publication on `main`.
 Publication loads those artifacts after every selected build succeeds. API and Web
 dependency workflows are reusable prerequisites, rather than parallel independent
-image builds. Existing NsJail source/sandbox validation remains separate; the image
-health check here also verifies isolation and managed app-data protection.
+image builds. NsJail unit and checkout/disk regression tests remain in their own
+workflow. Its image is built only here, with all five isolation, workspace identity,
+managed app-data, Compute and Document probes run against that exact image.
+NsJail CI-only inputs still select a validation build, including on `main`, without
+authorizing publication. Rootfs builds remove unused hosted-runner SDKs only when
+the Docker filesystem has less than 25 GiB free, and recheck capacity afterward.
 
 Pull requests and pushes to `develop` run the shared image build with read-only
 permissions. The runner loads each image locally for its health check and skips

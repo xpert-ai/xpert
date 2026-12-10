@@ -36,7 +36,7 @@ jest.mock('../../xpert-template/xpert-template.service', () => ({
     XpertTemplateService: class XpertTemplateService {}
 }))
 
-jest.mock('../../xpert/template-workspace-initializer.service', () => ({
+jest.mock('../../xpert/assistant-template/template-workspace-initializer.service', () => ({
     XpertTemplateWorkspaceInitializer: class XpertTemplateWorkspaceInitializer {}
 }))
 
@@ -65,12 +65,15 @@ import { EnvironmentService } from '../../environment'
 import { XpertImportCommand } from '../../xpert/commands/import.command'
 import { XpertPublishCommand } from '../../xpert/commands/publish.command'
 import { XpertService } from '../../xpert/xpert.service'
-import { XpertTemplateWorkspaceInitializer } from '../../xpert/template-workspace-initializer.service'
+import { XpertTemplateWorkspaceInitializer } from '../../xpert/assistant-template/index'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace'
-import { PluginResourceInstallerService, PluginResourceInstallResult } from '../installation/plugin-resource-installer.service'
+import {
+    PluginResourceInstallerService,
+    PluginResourceInstallResult
+} from '../installation/plugin-resource-installer.service'
 import { PluginTemplateInstallCommand } from './install-template.command'
 import { PluginTemplateInstallHandler } from './install-template.handler'
 import { templateInstallationSourceHash } from '../template-installation/template-installation-source'

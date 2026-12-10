@@ -1,7 +1,9 @@
 jest.mock('@xpert-ai/plugin-sdk', () => ({ RequestContext: { currentUserId: () => 'engineer-auto' } }))
 jest.mock('../../chat-conversation/conversation.entity', () => ({ ChatConversation: class {} }))
 jest.mock('../../chat-conversation/conversation-thread.service', () => ({ ChatConversationThreadService: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 jest.mock('../../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
 jest.mock('../../shared/stream/redis-sse.service', () => ({ RedisSseStreamService: class {} }))
 jest.mock('i18next', () => ({ t: (key: string) => key }))
@@ -12,7 +14,7 @@ import { ChatConversationUpsertCommand } from '../../chat-conversation/commands/
 import { ChatMessageUpsertCommand } from '../../chat-message/commands/upsert.command'
 import { XpertAgentExecutionUpsertCommand } from '../../xpert-agent-execution/commands/upsert.command'
 import { ChatConversationThreadService } from '../../chat-conversation/conversation-thread.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { RedisSseStreamService } from '../../shared/stream/redis-sse.service'
 import { EvolutionExecutionConversationService } from './execution-conversation.service'

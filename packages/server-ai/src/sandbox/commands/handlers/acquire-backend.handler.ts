@@ -34,25 +34,20 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
         private readonly commands: CommandBus
     ) {}
 
-    find(params: SandboxAcquireBackendCommand['params']): TSandboxConfigurable | null {
-        const { workFor, provider, workingDirectory, workspaceBinding, volumeScope, conversationId } = params
-        const protectProjectContent = workFor.type === 'project' || volumeScope?.catalog === 'projects'
-        return (
-            this.instances
-                .get(this.getSessionKey(workFor.type, workFor.id))
-                ?.get(
-                    this.getInstanceKey(
-                        provider,
-                        workingDirectory,
-                        workspaceBinding,
-                        protectProjectContent,
-                        conversationId
-                    )
-                )?.configurable ?? null
-        )
+    async find(params: SandboxAcquireBackendCommand['params']): Promise<TSandboxConfigurable | null> {
+        return this.resolve(params, false)
     }
 
     async execute(command: SandboxAcquireBackendCommand): Promise<TSandboxConfigurable> {
+        return this.resolve(command.params, true)
+    }
+
+    private resolve(params: SandboxAcquireBackendCommand['params'], create: true): Promise<TSandboxConfigurable>
+    private resolve(params: SandboxAcquireBackendCommand['params'], create: false): Promise<TSandboxConfigurable | null>
+    private async resolve(
+        params: SandboxAcquireBackendCommand['params'],
+        create: boolean
+    ): Promise<TSandboxConfigurable | null> {
         const {
             workFor,
             provider,
@@ -62,7 +57,7 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
             tenantId,
             volumeScope,
             conversationId
-        } = command.params
+        } = params
         if (!workFor?.id) {
             throw new Error('Sandbox session id is required')
         }
@@ -70,7 +65,7 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
             throw new Error('Sandbox provider is required')
         }
 
-        const sessionKey = this.getSessionKey(workFor.type, workFor.id)
+        const sessionKey = JSON.stringify([tenantId ?? null, workFor.type, workFor.id, environmentId ?? null])
         const protectProjectContent = workFor.type === 'project' || volumeScope?.catalog === 'projects'
         const instanceKey = this.getInstanceKey(
             provider,
@@ -86,6 +81,8 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
         }
 
         const providerInstance = this.registry.list().find((item) => item.type === provider)
+        // Older providers remain cache-only; observation never falls back to creation.
+        if (!create && !providerInstance?.findExisting) return null
         if (!providerInstance) {
             throw new BadRequestException({
                 code: SandboxManagedServiceErrorCode.ProviderUnavailable,
@@ -125,7 +122,7 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
             : {
                   kind: 'user' as const,
                   tenantId: tenantId ?? RequestContext.currentTenantId(),
-                  organizationId: command.params.organizationId ?? RequestContext.getOrganizationId(),
+                  organizationId: params.organizationId ?? RequestContext.getOrganizationId(),
                   userId: RequestContext.currentUserId()
               }
         if (!resource?.tenantId && !RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT))
@@ -149,14 +146,16 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
             await budget(async (allowance) => {
                 if (allowance) throw platformFailure('application_storage_scope_invalid', 503)
             })
-        const backend = await providerInstance.create({
+        const options: SandboxProviderCreateOptions = {
             environmentId,
             tenantId,
             workFor,
             workingDirectory,
             workspaceBinding,
             ...(protectProjectContent ? { protectProjectContent: true as const } : {})
-        })
+        }
+        const backend = create ? await providerInstance.create(options) : await providerInstance.findExisting!(options)
+        if (!backend) return null
         if (budget) {
             if (backend instanceof NsjailSandbox) backend.bindStorageBudget(budget)
             else
@@ -177,13 +176,11 @@ export class SandboxAcquireBackendHandler implements ICommandHandler<
         if (workspaceBinding) {
             configurable.workspaceBinding = workspaceBinding
         }
-        sessionMap.set(instanceKey, { configurable })
-        this.instances.set(sessionKey, sessionMap)
+        // A different conversation can finish connecting while this lookup is in flight.
+        const current = this.instances.get(sessionKey) ?? sessionMap
+        current.set(instanceKey, { configurable })
+        this.instances.set(sessionKey, current)
         return configurable
-    }
-
-    private getSessionKey(workForType: string, workForId: string) {
-        return `${workForType}:${workForId}`
     }
 
     private getInstanceKey(

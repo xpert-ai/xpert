@@ -1,5 +1,7 @@
 // Invariants: ordinary tables synchronize; SQL-owned tables never do. TypeORM
 // owns migration history and transactions. All DDL uses the same locked session.
+// Unregistered entities retain their tables and history; loaded SQL entities
+// must still declare ownership before any synchronization can run.
 import { createHash } from 'node:crypto'
 import { DataSource, MigrationExecutor, MigrationInterface, QueryRunner } from 'typeorm'
 import { z } from 'zod'
@@ -100,10 +102,12 @@ export async function synchronizeWithMigrations(
 	const setMigrations = (migrations: MigrationInterface[]) => {
 		source.migrations.splice(0, source.migrations.length, ...migrations)
 	}
+	const managedTables = new Set(bundle.managedTables)
+	const entityTables = new Set(source.entityMetadatas.map((metadata) => metadata.tableName))
 	const originalFlags = source.entityMetadatas.map((metadata) => metadata.synchronize)
 	source.setOptions({ migrationsTableName: historyTable })
 	for (const metadata of source.entityMetadatas) {
-		if (bundle.managedTables.includes(metadata.tableName)) metadata.synchronize = false
+		if (managedTables.has(metadata.tableName)) metadata.synchronize = false
 	}
 	try {
 		return await withSchemaLock(source, async (runner) => {
@@ -123,7 +127,7 @@ export async function synchronizeWithMigrations(
 						`SELECT DISTINCT jsonb_array_elements_text(managed_tables) AS name FROM ${checksumTable}`
 					)
 				)
-				if (owned.some((row) => !bundle.managedTables.includes(row.name)))
+				if (owned.some((row) => entityTables.has(row.name) && !managedTables.has(row.name)))
 					throw new Error('SQL_TABLE_OWNERSHIP_REMOVED')
 			}
 			const verify = async (checks: string[]) => {

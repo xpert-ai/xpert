@@ -38,7 +38,7 @@ test('legacy APIs receive only supported query parameters when desktop requests 
   const methods = createNotificationMethods()
   service.request.mock.mockImplementation(async (path, options) => {
     const url = new URL(path, service.config.apiUrl)
-    assert.equal(options.accept, 'application/json; profile="xpert-notifications-v3"')
+    assert.equal(options.accept, 'application/json; profile="xpert-notifications-v4"')
     if (url.pathname.endsWith('/sync')) {
       assert.equal(url.search, '?client=desktop')
       return snapshot()
@@ -61,6 +61,7 @@ test('older hosts retain agent output notifications after declining the action p
   })
   await notifications.refresh()
   assert.deepEqual(profiles, [
+    'application/json; profile="xpert-notifications-v4"',
     'application/json; profile="xpert-notifications-v3"',
     'application/json; profile="xpert-notifications-v2"',
     'application/json; profile="xpert-agent-output-v1"'
@@ -184,7 +185,10 @@ test('v2-only hosts retain pending Project actions and use the negotiated profil
   const profiles = []
   service.request.mock.mockImplementation(async (path, options) => {
     profiles.push(options.accept)
-    if (path.includes('/sync')) return options.accept.endsWith('v3"') ? older : { ...snapshot(), pendingCount: 2 }
+    if (path.includes('/sync'))
+      return options.accept.endsWith('v3"') || options.accept.endsWith('v4"')
+        ? older
+        : { ...snapshot(), pendingCount: 2 }
     return { read: true, items: [] }
   })
   await notifications.refresh()
@@ -193,9 +197,56 @@ test('v2-only hosts retain pending Project actions and use the negotiated profil
   await methods.notificationList.call(service, 0)
   await methods.notificationRead.call(service, id)
   assert.deepEqual(profiles, [
+    'application/json; profile="xpert-notifications-v4"',
     'application/json; profile="xpert-notifications-v3"',
     'application/json; profile="xpert-notifications-v2"',
     'application/json; profile="xpert-notifications-v2"',
     'application/json; profile="xpert-notifications-v2"'
+  ])
+})
+
+test('v3 hosts retain generic Workbench notifications without requiring pipeline support', async (t) => {
+  const { service, notifications } = fixture(t)
+  service.userNotifications = notifications
+  const older = snapshot()
+  delete older.pendingCount
+  const profiles = []
+  service.request.mock.mockImplementation(async (path, options) => {
+    profiles.push(options.accept)
+    if (path.includes('/sync')) return options.accept.endsWith('v4"') ? older : { ...snapshot(), pendingCount: 2 }
+    return { read: true, items: [] }
+  })
+  await notifications.refresh()
+  assert.equal(notifications.snapshot.pendingCount, 2)
+  const methods = createNotificationMethods()
+  await methods.notificationList.call(service, 30)
+  await methods.notificationRead.call(service, id)
+  assert.deepEqual(profiles, [
+    'application/json; profile="xpert-notifications-v4"',
+    'application/json; profile="xpert-notifications-v3"',
+    'application/json; profile="xpert-notifications-v3"',
+    'application/json; profile="xpert-notifications-v3"'
+  ])
+})
+
+test('account changes during fallback discard the response without sending further old-account requests', async (t) => {
+  const { service, notifications } = fixture(t)
+  const older = snapshot()
+  delete older.pendingCount
+  const profiles = []
+  service.request.mock.mockImplementation(async (_path, options) => {
+    profiles.push(options.accept)
+    if (profiles.length === 2) {
+      service.profile = { ...service.profile, user: { id: 'user-b', tenantId: 'tenant-b' } }
+      service.generation++
+      notifications.sync()
+    }
+    return older
+  })
+  await notifications.refresh()
+  assert.equal(notifications.snapshot, null)
+  assert.deepEqual(profiles, [
+    'application/json; profile="xpert-notifications-v4"',
+    'application/json; profile="xpert-notifications-v3"'
   ])
 })

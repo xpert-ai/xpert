@@ -17,7 +17,7 @@ jest.mock('@xpert-ai/server-core', () => ({
 jest.mock('../assistant-binding/assistant-binding.service', () => ({
     AssistantBindingService: class AssistantBindingService {}
 }))
-jest.mock('../xpert/published-xpert-access.service', () => ({
+jest.mock('../xpert/published-access/published-xpert-access.service', () => ({
     PublishedXpertAccessService: class PublishedXpertAccessService {}
 }))
 

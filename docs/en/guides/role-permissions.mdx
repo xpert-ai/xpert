@@ -220,6 +220,8 @@ Menus also depend on feature switches, user type, and scope. Visibility is not b
 
 Workspace capabilities are intersections: `canRead = resource read ∩ XPERT_VIEW`, `canWrite = resource write ∩ XPERT_EDIT`, `canManage = resource management ∩ XPERT_EDIT`, and `canRun = resource run ∩ CHAT_VIEW`. `XPERT_WORKSPACE_MANAGE` participates in resource management but replaces neither EDIT nor tenant/organization boundaries.
 
+Personal and group shares of a published Assistant provide runtime access without authoring workspace membership. Share management also requires resource management rights; organization user administration alone is insufficient. See [Assistant sharing and runtime access](/en/guides/assistant-sharing) for configuration, effective grants and revocation.
+
 ## Confirmed limits and common misconfiguration
 
 This is a usage reference, not a complete security audit or an additional authorization refactor.

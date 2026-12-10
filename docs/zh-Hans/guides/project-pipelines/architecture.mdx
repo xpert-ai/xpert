@@ -45,6 +45,28 @@ Provider 投影的 `sourceKey`、`sourceEpoch` 和 `sourceSequence` 标识来源
 
 资源声明只协调已解析的实际资源占用，不构成操作系统沙箱。执行器仍需落实文件、进程及资源身份隔离。此机制不保证外部副作用“恰好一次”，也不保证所有未知结果都能自动恢复。
 
+## 生命周期事件与原会话回传
+
+平台托管启动通过可信会话回合保存 `Run.origin`，固定发起用户和可选的 Assistant 会话来源。调用作用域内的 `ProjectPipelineCommandsRuntimeCapability` 将宿主能力传给插件工具；平台内部由 `StartConversationPipelineHandler` 校验身份和原执行后启动。输入 schema 不接受模型指定的接收人、conversation 或回调地址，幂等重放保留首次来源。
+
+状态变更通过 `writePipelineAudit()` 将 `pipeline.error` / `pipeline.ended` 写入现有审计记录的 `payload.lifecycleEvents`。在同一项目锁和数据库事务中，写入状态、审计事实、Assistant 投递意图、`UserNotification` 与通用通知 Outbox。模型执行和广播在提交后进行。
+
+| 部分                                               | 职责与边界                                                                             |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `pipeline/events/pipeline-event-writer.ts`         | 从操作观察、轮次推进、模型预算拒绝和已收敛取消生成事件；稳定事件标识抑制重复观察       |
+| `xpert_project_pipeline_event_delivery`            | 只追踪原会话的投递状态、固定消费执行 ID 和租约；不存另一份流水线状态机                 |
+| `pipeline/events/pipeline-event-worker.ts`         | 恢复身份、检查当前访问权和旧执行，再经现有 `XpertChatCommand` 与会话准入送入后台上下文 |
+| `user-notification/`                               | 独立持久化与展示账号通知，通过通用 Outbox、Redis/SSE 和快照查询同步客户端              |
+| `queries/handlers/read-pipeline-result.handler.ts` | 查询已确认的输出，重新验证证据，并通过运行适配器的 `resourceCards` 展示所选结果        |
+
+流水线和结果查询路径相对于 `packages/server-ai/src/xpert-project/`，`user-notification/` 位于 `packages/server-ai/src/`。领域产物和业务完成规则继续由插件拥有。
+
+`TChatMessageEnvelope.source.type = 'pipeline_event'` 是持久化来源；`presentation = 'runtime'` 控制后台上下文展示，不改变模型角色或授予权限。业务事件、消息来源和用户通知类型是三层不同契约：`pipeline.error` / `pipeline.ended`、`pipeline_event`、`pipeline.event`。
+
+用户通知协议在 `packages/contracts/src/user-notification-protocol.ts` 集中定义版本、累积能力和客户端偏好顺序。Web、Desktop 和服务端共享该配置；v4 在原有能力上支持 `pipeline.event`，不把通用通知服务变成 Pipeline 专属服务。
+
+事件语义、Agent 上下文、投递状态和交付工具见[事件通知与交付物](./events-and-delivery)。
+
 ## ProjectDelivery 领域交付接入
 
 ProjectDelivery 通过一组平台内部 Command/Query 入口连接业务操作与项目流水线。它复用现有 `ProjectPipelineCommandsService` 和流水线持久化模型，主要负责适用绑定选择、交付启动与恢复，以及业务写入前的任务授权校验。

@@ -1,3 +1,4 @@
+import { CommandBus } from '@nestjs/cqrs'
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
 import {
     ActorTokenRuntimeFactoryCapability,
@@ -26,7 +27,8 @@ function fixture() {
         platform,
         { createScopedApi: () => ({}) } as never,
         { forView: () => undefined },
-        { forTurn: jest.fn() }
+        { forTurn: jest.fn() },
+        Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: jest.fn() })
     )
     return { platform, runtime }
 }

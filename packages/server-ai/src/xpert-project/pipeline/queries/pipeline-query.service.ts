@@ -12,7 +12,7 @@ import { pipelineExecutionOwners } from './pipeline-execution-owners'
 import { pipelineDispatchEnabled } from '../runtime/pipeline-dispatch-policy'
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { ILike, MoreThan, Repository } from 'typeorm'
+import { ILike, In, MoreThan, Repository } from 'typeorm'
 import { z } from 'zod/v3'
 import { t } from 'i18next'
 import {
@@ -123,7 +123,13 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
                 id: run.definitionId
             })
             const nodes = await manager.find(ProjectPipelineNodeEntity, {
-                where: { ...scope, roundId: round.id, disposition: 'active' }
+                where: {
+                    ...scope,
+                    roundId: round.id,
+                    // Managed round advancement retains old nodes as superseded for historical inspection.
+                    disposition:
+                        historical && instance.authority === 'platform' ? In(['active', 'superseded']) : 'active'
+                }
             })
             const refresh = await manager.findOneBy(ProjectPipelineRefreshEntity, {
                 ...scope,

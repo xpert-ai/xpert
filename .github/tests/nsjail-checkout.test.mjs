@@ -52,12 +52,10 @@ function fixture(t) {
   return { source, remote, git, commit, sha, run }
 }
 
-test('workflow selects the event PR head or push SHA and keeps privileged fork gating', () => {
+test('unit workflow selects the exact event SHA and delegates image probes to the shared build', () => {
   assert.match(checkout, /CHECKOUT_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/)
-  assert.match(
-    workflow,
-    /RUN_PRIVILEGED_PROBE: \$\{\{ github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository \}\}/
-  )
+  assert.match(workflow, /corepack pnpm run test:nsjail-runner/)
+  assert.doesNotMatch(workflow, /docker (build|run|exec)|--privileged/)
 })
 
 test('PR checkout succeeds after its merge ref is deleted, including a head outside base branches', (t) => {

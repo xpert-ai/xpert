@@ -4,6 +4,8 @@ import { DefaultAgentPluginsResultComponent } from '../../@shared/agent-plugins/
 import { HttpErrorResponse } from '@angular/common/http'
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core'
 import { DOCUMENT } from '@angular/common'
+import { ActivatedRoute } from '@angular/router'
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
 import { ZardButtonComponent, ZardCheckboxComponent, ZardProgressBarComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
@@ -31,6 +33,7 @@ import { getErrorMessage } from '../../@core'
 export class SetupPluginsComponent {
   readonly #api = inject(SetupPluginsService)
   readonly #document = inject(DOCUMENT)
+  readonly #route = inject(ActivatedRoute)
   readonly response = signal<SetupPluginsResponse | null>(null)
   readonly selected = signal(new Set<string>())
   readonly importDefaults = signal(true)
@@ -99,7 +102,9 @@ export class SetupPluginsComponent {
 
   enterOrganization() {
     // Reload the shell after process-level plugins change; preserve the stored organization scope.
-    this.#document.defaultView?.location.assign('/')
+    this.#document.defaultView?.location.assign(
+      applicationSetupTarget(this.#route.snapshot.queryParamMap.get('returnUrl')) ?? '/'
+    )
   }
 
   private async monitor() {

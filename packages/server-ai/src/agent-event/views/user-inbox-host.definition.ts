@@ -7,7 +7,10 @@ import { ViewHostDefinition, type ViewHostDefinitionContract } from '@xpert-ai/s
 @ViewHostDefinition('user')
 export class UserInboxHostDefinition implements ViewHostDefinitionContract {
     readonly hostType = 'user'
-    readonly slots: XpertViewSlot[] = [{ key: USER_EVENT_INBOX_SLOT, mode: 'sections' }]
+    readonly slots: XpertViewSlot[] = [
+        { key: USER_EVENT_INBOX_SLOT, mode: 'sections' },
+        { key: 'user.files', mode: 'sections' }
+    ]
     resolve(id: string) {
         return id === 'me' ? {} : null
     }

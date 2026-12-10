@@ -11,7 +11,7 @@ import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 import { PluginResourceInstallerService } from '../../plugin-resource/installation/plugin-resource-installer.service'
 import { AgentPluginService } from '../packages/agent-plugin.service'
 import { RuntimeResourceService } from '../runtime/runtime-resource.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { ListAgentPluginProjectTypesHandler } from '../projects/queries/handlers/list-project-types.handler'
 
 jest.mock('../persistence/agent-plugin.entity', () => ({
@@ -28,7 +28,9 @@ jest.mock('../../plugin-resource/installation/plugin-resource-installer.service'
 }))
 jest.mock('../../skill-package/skill-package.entity', () => ({ SkillPackage: class {} }))
 jest.mock('../../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 
 type ScopedRecord = {
     id?: string

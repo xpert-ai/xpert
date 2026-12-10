@@ -4,7 +4,7 @@ import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AssertUserXpertGrantQuery } from '@xpert-ai/server-core'
 import { t } from 'i18next'
-import { PublishedXpertAccessService } from '../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 import { XpertProjectAccessService } from '../../../xpert-project/services/project-access.service'
 import { WorkbenchAssistantConversationNavigationService } from '../../../chat-conversation/workbench-assistant-conversation-navigation.service'
 

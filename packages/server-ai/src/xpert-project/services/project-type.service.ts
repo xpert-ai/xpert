@@ -27,7 +27,7 @@ import { IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import { PluginApplicationInstallation } from '../../plugin-resource/plugin-application-installation.entity'
 import { effectiveLoadedPlugins } from '../../plugin-resource/catalog/effective-loaded-plugins'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectAccessService } from './project-access.service'
 import { parseResourceCard } from '@xpert-ai/contracts'
@@ -120,8 +120,16 @@ export class XpertProjectTypeService {
         const xpert = xpertId ? await this.xperts.getAccessiblePublishedXpert(xpertId) : null
         const defaultProjectType = xpert?.options?.workspaceScope?.projectType
         // An unavailable App must not silently fall back to creating a generic Project.
-        if (defaultProjectType) await this.resolve(defaultProjectType)
         let catalog = await this.catalog()
+        if (
+            defaultProjectType &&
+            !catalog.some(
+                (type) =>
+                    type.applicationKey === defaultProjectType.applicationKey &&
+                    type.projectTypeKey === defaultProjectType.projectTypeKey
+            )
+        )
+            throw new NotFoundException(t('server-ai:Error.ProjectTypeUnavailable'))
         if (!RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT)) {
             const assistants = xpert ? [xpert] : await this.xperts.findAccessiblePublishedXperts()
             const types = assistants.flatMap((assistant) => {

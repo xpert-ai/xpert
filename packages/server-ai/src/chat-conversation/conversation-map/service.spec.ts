@@ -9,7 +9,7 @@ import { ConversationBranchCommand } from '../conversation-branch/branch.command
 import { WorkbenchAssistantConversationNavigationService } from '../workbench-assistant-conversation-navigation.service'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { ConversationMapService } from './service'
 import { mapSourcePageSchema, mapQuerySchema, mapOptionsQuerySchema } from './schema'
 

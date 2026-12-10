@@ -14,7 +14,7 @@ export const presentFilesSchema = z
             .min(1)
             .max(MAX_PRESENT_FILES)
             .describe(
-                'Workspace-relative paths of the files to show as deliverable cards. Select final files the user requested; omit drafts and QA files unless requested. Existing unchanged files are allowed. Maximum 20 files, 25 MiB each and 64 MiB total.'
+                'Workspace-relative or in-workspace absolute paths of the files to show as deliverable cards. Select final files the user requested; omit drafts and QA files unless requested. Existing unchanged files are allowed. Maximum 20 files, 25 MiB each and 64 MiB total.'
             )
     })
     .strict()

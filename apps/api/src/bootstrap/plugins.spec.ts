@@ -73,11 +73,9 @@ describe('preBootstrapPlugins built-in plugins', () => {
   })
 
   it.each(
-    [
-      '@xpert-ai/plugin-github-integration',
-      '@xpert-ai/plugin-coding-project',
-      '@xpert-ai/plugin-skill-engineering'
-    ].flatMap((name) => [undefined, `${name},${name}@0.1.0`].map((plugins) => ({ name, plugins })))
+    ['@xpert-ai/plugin-github-integration', '@xpert-ai/plugin-skill-engineering'].flatMap((name) =>
+      [undefined, `${name},${name}@0.1.0`].map((plugins) => ({ name, plugins }))
+    )
   )('registers $name automatically once in system scope with PLUGINS=$plugins', async ({ name, plugins }) => {
     if (plugins) process.env.PLUGINS = plugins
     await preBootstrapPlugins()
@@ -92,6 +90,27 @@ describe('preBootstrapPlugins built-in plugins', () => {
         level: 'system'
       }
     ])
+  })
+
+  it('loads Coding Project only from an explicit installation, preserving its identity and configuration', async () => {
+    const name = '@xpert-ai/plugin-coding-project'
+    await preBootstrapPlugins()
+    expect(register.mock.calls.flatMap(([group]) => group.plugins).some((plugin) => plugin.name === name)).toBe(false)
+    register.mockClear()
+    const installed = {
+      name,
+      source: 'code',
+      level: 'system' as const,
+      sourceConfig: { workspacePath: '/plugins/coding-project' }
+    }
+    const configs = { [name]: { targets: [] } }
+    loadConfigs.mockResolvedValue([
+      { organizationId: GLOBAL_ORGANIZATION_SCOPE, scopeKey: SYSTEM_GLOBAL_SCOPE, plugins: [installed], configs }
+    ])
+    await preBootstrapPlugins()
+    const group = register.mock.calls.find(([group]) => group.scopeKey === SYSTEM_GLOBAL_SCOPE)?.[0]
+    expect(group.plugins.filter((plugin) => plugin.name === name)).toEqual([installed])
+    expect(group.configs).toBe(configs)
   })
 
   it.each([undefined, '', 'false', '1'])('does not enable host shell implicitly for %s', async (value) => {

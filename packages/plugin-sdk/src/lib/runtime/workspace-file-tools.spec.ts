@@ -1,3 +1,4 @@
+import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
 import {
   workspaceFileMutationMetadata,
   workspaceFileMutationPath,
@@ -74,6 +75,21 @@ describe('portable file tool inputs', () => {
         { path: 'page.html' }
       )
     ).toBe('page.html')
+  })
+  it('uses the active backend directory to identify absolute mutation targets', () => {
+    const getConfig = jest.spyOn(AsyncLocalStorageProviderSingleton, 'getRunnableConfig').mockReturnValue({
+      configurable: { sandbox: { backend: { workingDirectory: '/mnt/project' }, workingDirectory: '/old' } }
+    })
+    try {
+      expect(workspaceFileMutationPath(workspaceFileMutationMetadata, { file_path: '/mnt/project/page.html' })).toBe(
+        'page.html'
+      )
+      for (const file_path of ['/old/page.html', '/mnt/project-other/page.html', '/mnt/project/../other/page.html']) {
+        expect(workspaceFileMutationPath(workspaceFileMutationMetadata, { file_path })).toBeUndefined()
+      }
+    } finally {
+      getConfig.mockRestore()
+    }
   })
   it('ignores malformed metadata and invalid paths instead of treating them as file mutations', () => {
     for (const metadata of [

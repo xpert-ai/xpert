@@ -17,3 +17,5 @@ export { ListProjectSkillsCommand } from './project-skills.command'
 export * from './configure-project-pipeline-participant.command'
 
 export * from './control-project-task-execution.command'
+
+export * from './start-conversation-pipeline.command'

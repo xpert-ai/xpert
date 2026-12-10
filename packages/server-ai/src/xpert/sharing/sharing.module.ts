@@ -1,4 +1,4 @@
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { GrantAssistantAccessCommand } from './grant-assistant-access.command'
 import { Module } from '@nestjs/common'
 import { CqrsModule, CommandHandler, ICommandHandler } from '@nestjs/cqrs'

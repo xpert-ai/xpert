@@ -2,6 +2,7 @@ import type { AnalyticsVersionedSourceRef, JSONValue } from '@xpert-ai/contracts
 import { createRuntimeCapability } from '../../core/runtime-capability'
 import type { DataSourceActor } from '../datasource/workbench'
 import type { WorkspaceFilesApi } from '../../runtime/capabilities/workspace-files'
+import type { AnalyticsDefinitionSharingApi } from './analytics-definition-sharing'
 
 /** Captured by host middleware, never accepted from model arguments. */
 export interface AnalyticsAuthoringScope {
@@ -55,6 +56,8 @@ export interface AnalyticsDefinitionReceipt {
   }
 }
 export interface AnalyticsDefinitionAuthoringApi {
+  /** Human-authorized definition visibility management; absent on hosts without this capability. */
+  sharing?: AnalyticsDefinitionSharingApi
   catalog(scope: AnalyticsAuthoringScope): Promise<AnalyticsAuthoringCandidate[]>
   inspect(
     scope: AnalyticsAuthoringScope,

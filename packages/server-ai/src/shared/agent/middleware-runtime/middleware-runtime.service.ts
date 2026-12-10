@@ -1,5 +1,8 @@
 import { ICopilotModel, IXpertAgentExecution } from '@xpert-ai/contracts'
 import { Inject, Injectable } from '@nestjs/common'
+import { CommandBus } from '@nestjs/cqrs'
+import { scopedPipelineCommands } from './pipeline-commands'
+import { ProjectPipelineCommandsRuntimeCapability } from '@xpert-ai/plugin-sdk'
 import {
     ActorTokenRuntimeFactoryCapability,
     AgentInvocationRuntimeCapability,
@@ -70,7 +73,8 @@ export class AgentMiddlewareRuntimeService {
         @Inject(ExecutionObservationService)
         private readonly executionObservation: Pick<ExecutionObservationService, 'createScopedApi'>,
         @Inject(ExecutionReviewService) private readonly reviews: Pick<ExecutionReviewService, 'forView'>,
-        @Inject(ConversationRuntimeService) private readonly conversations: Pick<ConversationRuntimeService, 'forTurn'>
+        @Inject(ConversationRuntimeService) private readonly conversations: Pick<ConversationRuntimeService, 'forTurn'>,
+        private readonly commands: CommandBus
     ) {}
 
     createModelClient<T = AgentMiddlewareModelClient>(
@@ -150,6 +154,12 @@ export class AgentMiddlewareRuntimeService {
             ],
             this.platformCapabilities
         )
+        const pipelines = this.platformCapabilities.get(ProjectPipelineCommandsRuntimeCapability)
+        if (pipelines && scope.projectId)
+            capabilities.register(
+                ProjectPipelineCommandsRuntimeCapability,
+                scopedPipelineCommands(pipelines, this.commands, scope, conversationTurn)
+            )
         const skills = this.platformCapabilities.get(SkillEngineeringRuntimeCapability)
         if (skills)
             capabilities.register(

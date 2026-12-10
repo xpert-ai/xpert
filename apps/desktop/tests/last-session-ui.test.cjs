@@ -28,7 +28,7 @@ async function mount(
   global.document = dom.window.document
   global.IS_REACT_ACT_ENVIRONMENT = true
   let state = {
-    config: { apiUrl: 'https://example.com', locale: 'en', theme: 'light' },
+    config: { apiUrl: 'https://example.com', webUrl: 'https://web.example.com', locale: 'en', theme: 'light' },
     profile: { user: { id: 'user', tenantId: 'tenant' }, organizationId: 'org', organizations: [] }
   }
   const scope = () => JSON.stringify([state.config.apiUrl, 'tenant', 'user', state.profile.organizationId])
@@ -58,6 +58,17 @@ async function mount(
       HostError: class HostError extends Error {},
       invoke: async (method, input) => {
         if (method === 'state') return state
+        if (method === 'projectExpert') return { id: input.assistantId, name: 'Project expert' }
+        if (method === 'projectPage')
+          return {
+            project: { id: input.projectId, name: 'Project' },
+            access: { capabilities: { canUse: true, canEdit: true } },
+            experts: [],
+            activities: [],
+            taskTotal: 0,
+            conversationTotal: 0,
+            automationTotal: 0
+          }
         if (method === 'bosiSetup')
           return typeof view.bosiSetup === 'function' ? view.bosiSetup(state.profile.organizationId) : view.bosiSetup
         if (method === 'resolveWorkbenchEntry')
@@ -133,6 +144,16 @@ async function mount(
     './FirstRunLanguage': { FirstRunLanguage: () => null },
     './CatalogDialog': { CatalogDialog: () => null }
   }
+  const { projectRenderer } = require('./helpers/project-renderer.cjs')
+  const loadProject = (name) =>
+    projectRenderer(name, {
+      host: imports['./host'],
+      i18n,
+      globals: { window: dom.window, document: dom.window.document },
+      ChatPanel: imports['./ChatPanel'].ChatPanel
+    })
+  imports['./projects/useProjectNavigation'] = loadProject('useProjectNavigation')
+  imports['./projects/ProjectWorkspace'] = loadProject('ProjectWorkspace')
   const hook = {}
   runInNewContext(
     ts.transpileModule(readFileSync(join(__dirname, '../src/bosi/useBosiEntry.ts'), 'utf8'), {
@@ -384,6 +405,49 @@ test('same Assistant/Project notification refocuses Workbench without resetting 
   assert.equal(view.chat.selectionVersion, version)
   assert.equal(view.chat.initialThread, 'previous-thread')
   assert.notEqual(view.chat.initialWorkbench.requestId, first)
+})
+
+test('Pipeline lifecycle notices restore the originating project chat even when its Assistant is outside the sidebar', async (t) => {
+  const { view, saved, scope } = await mount(t)
+  const previous = saved.get(scope())
+  let target
+  view.openProject = async (input) => {
+    target = input
+    return {
+      assistantId: input.assistantId,
+      organizationId: 'org',
+      projectId: 'project',
+      viewKey: input.viewKey,
+      source: input,
+      bot: { id: input.assistantId, name: 'Origin Assistant' }
+    }
+  }
+  await React.act(() =>
+    view.notifications.onOpen({
+      kind: 'pipeline.event',
+      source: { projectId: 'project' },
+      presentation: { workbench: { organizationId: 'org' } },
+      action: {
+        type: 'open_conversation',
+        assistantId: 'outside-sidebar',
+        conversationId: 'original-conversation',
+        threadId: 'original-thread'
+      }
+    })
+  )
+  assert.equal(target.assistantId, 'outside-sidebar')
+  assert.equal(target.projectId, 'project')
+  assert.equal(view.chat.bot.id, 'outside-sidebar')
+  assert.equal(view.chat.initialThread, 'original-thread')
+  assert.equal(view.chat.initialVoice.conversationId, 'original-conversation')
+  assert.equal(view.chat.initialVoice.projectId, 'project')
+  assert.equal(
+    view.chat.authority.source,
+    target,
+    'ChatPanel revalidates the host and conversation when minting its session'
+  )
+  assert.equal(view.chat.initialWorkbench, null, 'return to the conversation, without forcing a View')
+  assert.deepEqual(saved.get(scope()), previous, 'do not overwrite the ordinary saved sidebar conversation')
 })
 
 test('a late notification navigation cannot replace a newer user selection', async (t) => {

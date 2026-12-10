@@ -4,7 +4,7 @@ import { QueryBus } from '@nestjs/cqrs'
 import { OnEvent } from '@nestjs/event-emitter'
 import { RequestContext } from '@xpert-ai/server-core'
 import { ResolveDefaultModelQuery } from '../copilot'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from '../xpert/types'
+import { EventNameXpertValidate, XpertDraftValidateEvent } from '../xpert/shared/index'
 
 @Injectable()
 export class XpertAgentNodeValidator {

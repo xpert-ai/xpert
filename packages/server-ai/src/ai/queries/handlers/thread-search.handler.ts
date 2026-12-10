@@ -8,7 +8,7 @@ import { SearchThreadsQuery } from '../thread-search.query'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
-import { PublishedXpertAccessService } from '../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 
 @QueryHandler(SearchThreadsQuery)
 export class SearchThreadsHandler implements IQueryHandler<SearchThreadsQuery> {

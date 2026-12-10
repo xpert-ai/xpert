@@ -1,3 +1,4 @@
+import type { IXpert } from '@xpert-ai/contracts'
 jest.mock('../../../@core', () => ({
   AssistantBindingScope: {
     USER: 'user'
@@ -30,7 +31,7 @@ import { signal } from '@angular/core'
 import type { XpertExtensionViewManifest, XpertViewQuery } from '@xpert-ai/contracts'
 import { createWorkbenchProjectNavigation } from '../clawxpert/workbench-project-navigation'
 import type { ClawXpertWorkspaceTab } from '../clawxpert/conversation-detail/workspace/tabs'
-import { BehaviorSubject, Subject, of, throwError } from 'rxjs'
+import { BehaviorSubject, Subject, map, of, throwError } from 'rxjs'
 import { TranslateService } from '@ngx-translate/core'
 import type { ChatKitControl } from '@xpert-ai/chatkit-angular'
 import { TXpertProjectAccessSummary, XpertWorkbenchInitialLayoutEnum } from '@xpert-ai/contracts'
@@ -62,6 +63,7 @@ describe('XpertWorkbenchFacade', () => {
   let xpertService: { getMyAll: jest.Mock }
   let assistantBindingService: {
     getAvailableXperts: jest.Mock
+    resolveAvailableXpert: jest.Mock
   }
   let conversationService: {
     findAllByXpert: jest.Mock
@@ -95,6 +97,13 @@ describe('XpertWorkbenchFacade', () => {
       selectOrganizationId: jest.fn(() => of('org-1'))
     }
     assistantBindingService = {
+      resolveAvailableXpert: jest.fn((identifier: string) =>
+        assistantBindingService
+          .getAvailableXperts()
+          .pipe(
+            map((items: IXpert[]) => items.find((item) => item.slug === identifier || item.id === identifier) ?? null)
+          )
+      ),
       getAvailableXperts: jest.fn(() =>
         of([
           {

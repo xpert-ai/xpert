@@ -14,6 +14,8 @@ import { ObservationUsageService } from './observation-usage.service'
 import { observationBase, selectObservations } from './observation-query'
 import { selectObservationActivity } from './observation-activity'
 import { DisplaySnapshotCapture } from '../../shared/stream/display-snapshot/display-snapshot.capture'
+import { checkpointObservationCases } from './observation-checkpoint.test-fixture'
+import { observationQueryCases } from './observation-query.test-fixture'
 
 const postgres = process.env.EXECUTION_OBSERVABILITY_PG_E2E === '1' ? describe : describe.skip
 const shared = { tenantId: { type: 'uuid' as const }, organizationId: { type: 'uuid' as const } }
@@ -49,7 +51,9 @@ const schemas = [
             createdAt: { type: 'timestamptz' },
             completedAt: { type: 'timestamptz', nullable: true },
             elapsedTime: { type: 'double precision', nullable: true },
-            error: { type: String, nullable: true }
+            error: { type: String, nullable: true },
+            category: { type: String, nullable: true },
+            type: { type: String, nullable: true }
         }
     }),
     new EntitySchema<Xpert>({
@@ -149,8 +153,18 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             "tenantId" uuid, "organizationId" uuid, snapshot jsonb, "savedAt" timestamptz,
             PRIMARY KEY ("threadId", "runId"))`)
         await runner.query(
-            `CREATE TEMP TABLE observation_execution_fixture (id uuid PRIMARY KEY, ${common}, "xpertId" uuid, "parentId" uuid, "threadId" text, title text, status text, metadata jsonb, "createdById" uuid, "createdAt" timestamptz, "completedAt" timestamptz, "elapsedTime" double precision, error text)`
+            `CREATE TEMP TABLE observation_execution_fixture (id uuid PRIMARY KEY, ${common}, "xpertId" uuid, "parentId" uuid, "threadId" text, title text, status text, metadata jsonb, "createdById" uuid, "createdAt" timestamptz, "completedAt" timestamptz, "elapsedTime" double precision, error text, category text, type text)`
         )
+        await runner.query(`CREATE TEMP TABLE chat_message (id uuid PRIMARY KEY, ${common}, "executionId" uuid,
+            role text, "deletedAt" timestamptz, "createdAt" timestamptz, "updatedAt" timestamptz, content json, events json,
+            "createdInThreadId" text)`)
+        await runner.query(`CREATE TEMP TABLE copilot_checkpoint (id uuid PRIMARY KEY, ${common}, thread_id text,
+            checkpoint_ns text, checkpoint_id text, "createdAt" timestamptz,
+            UNIQUE ("tenantId", "organizationId", thread_id, checkpoint_ns, checkpoint_id))`)
+        await runner.query(`CREATE TEMP TABLE copilot_checkpoint_writes (id uuid PRIMARY KEY, ${common}, thread_id text,
+            checkpoint_ns text, checkpoint_id text, type text, channel text, "createdAt" timestamptz, "updatedAt" timestamptz)`)
+        await runner.query('CREATE INDEX ON copilot_checkpoint_writes (thread_id, checkpoint_ns, checkpoint_id)')
+        await runner.query('CREATE INDEX ON observation_execution_fixture ("parentId", "tenantId", "organizationId")')
         await runner.query(
             `CREATE TEMP TABLE observation_assistant_fixture (id uuid PRIMARY KEY, ${common}, "deletedAt" timestamptz, name text, title text, avatar json, "workspaceId" uuid)`
         )
@@ -279,6 +293,9 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
         await runner?.release()
         await db?.destroy()
     })
+
+    checkpointObservationCases(() => ({ runner, api }))
+    observationQueryCases(() => ({ runner, api }))
 
     it('filters scope and half-open edges while retaining executions of a soft-deleted Assistant', async () => {
         const first = await api.query(input),
@@ -557,6 +574,168 @@ postgres('execution observability PostgreSQL contract (connection-local fixtures
             )
             await runner.query('DELETE FROM observation_control_fixture')
             await runner.query('UPDATE observation_thread_fixture SET "runControl" = NULL, metadata = NULL')
+        }
+    })
+    it('reads scoped persisted tools, nested executions and reply timestamps without fabricating completion', async () => {
+        const root = uuid(9100),
+            child = uuid(9101),
+            grandchild = uuid(9102)
+        const add = (
+            id: string,
+            parent: string | null,
+            start: number,
+            end: number | null,
+            status = 'running',
+            org = organization,
+            ownTenant = tenant
+        ) =>
+            runner.query(
+                `INSERT INTO observation_execution_fixture
+                (id,"parentId","tenantId","organizationId","xpertId","threadId",title,status,category,type,"createdAt","completedAt","elapsedTime")
+                VALUES ($1,$2,$3,$4,$5,'stored-fixture','Stored fixture',$6,'workflow','tool',$7,$8,999999)`,
+                [id, parent, ownTenant, org, assistant, status, at(start), end === null ? null : at(end)]
+            )
+        const message = (
+            id: number,
+            content: object[],
+            events: object[] = [],
+            org = organization,
+            ownTenant = tenant,
+            role = 'ai',
+            deleted = false
+        ) =>
+            runner.query(
+                `INSERT INTO chat_message (id,"tenantId","organizationId","executionId",role,"deletedAt","createdAt","updatedAt",content,events)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9)`,
+                [
+                    uuid(id),
+                    ownTenant,
+                    org,
+                    root,
+                    role,
+                    deleted ? at(44) : null,
+                    at(44),
+                    JSON.stringify(content),
+                    JSON.stringify(events)
+                ]
+            )
+        const reply = (minute: number) => ({
+            type: 'text',
+            text: 'private reply \u0000 body',
+            created_date: at(minute)
+        })
+        const tool = (start: number, end: number) => ({
+            category: 'Tool',
+            type: 'tool',
+            status: 'success',
+            created_date: at(start),
+            end_date: at(end),
+            output: { created_date: at(44), secret: 'private payload' }
+        })
+        const query = { ...input, search: 'Stored fixture' }
+        try {
+            jest.useFakeTimers({
+                now: new Date(at(45)),
+                doNotFake: [
+                    'hrtime',
+                    'nextTick',
+                    'performance',
+                    'queueMicrotask',
+                    'setImmediate',
+                    'clearImmediate',
+                    'setInterval',
+                    'clearInterval',
+                    'setTimeout',
+                    'clearTimeout'
+                ]
+            })
+            await add(root, null, 0, null)
+            await runner.query("UPDATE observation_execution_fixture SET category='agent', type=NULL WHERE id=$1", [
+                root
+            ])
+            await add(child, root, 2, 3, 'success')
+            await add(grandchild, child, 6, null)
+            await add(uuid(9103), grandchild, 44, null, 'pending')
+            await add(uuid(9104), root, 44, 44, 'success', uuid(99))
+            await add(uuid(9105), root, 44, 44, 'success', organization, uuid(99))
+            await add(uuid(9106), root, 60, 61, 'success')
+            await message(
+                9200,
+                [{ type: 'component', data: tool(8, 9), executionId: grandchild }, reply(10)],
+                [tool(12, 13)]
+            )
+            await message(9201, [reply(44)], [], uuid(99))
+            await message(9202, [reply(44)], [], organization, uuid(99))
+            await message(9203, [reply(44)], [], organization, tenant, 'human')
+            await message(9204, [reply(44)], [], organization, tenant, 'ai', true)
+            await message(9205, [
+                { ...reply(44), executionId: uuid(999) },
+                { ...reply(44), created_date: 'not-a-date' },
+                reply(60)
+            ])
+            const item = (await api.query(query)).items[0]
+            expect(item).toMatchObject({
+                completedAt: null,
+                activity: {
+                    lastToolStartedAt: at(12),
+                    lastToolCompletedAt: at(13),
+                    lastEventAt: at(10),
+                    lastActivityAt: at(13)
+                },
+                assessment: { state: 'suspected_stale', endAt: at(13) }
+            })
+            expect(JSON.stringify(item)).not.toMatch(/private reply|private payload/)
+            const overview = await api.overview(query)
+            expect(overview.summary.overlap).toMatchObject([{ start: at(0), end: at(13), count: 1 }])
+            expect(overview.assistants[0].overlap).toEqual(overview.summary.overlap)
+            expect((await api.get({ executionId: root })).item.activity).toEqual(item.activity)
+            // Database saves and text without a receipt timestamp are not reply events.
+            await message(9206, [{ type: 'text', text: 'placeholder' }])
+            expect((await api.query(query)).items[0].activity).toEqual(item.activity)
+            await message(9207, [reply(44)])
+            const resumed = (await api.query(query)).items[0]
+            expect(resumed).toMatchObject({
+                status: 'running',
+                completedAt: null,
+                activity: { lastEventAt: at(44) },
+                assessment: { state: 'running', endAt: at(45) }
+            })
+            expect((await api.overview(query)).summary.overlap).toMatchObject([{ start: at(0), end: at(45), count: 1 }])
+            await runner.query('DELETE FROM chat_message WHERE "executionId"=$1', [root])
+            expect((await api.query(query)).items[0]).toMatchObject({
+                activity: { lastToolStartedAt: at(6), lastToolCompletedAt: at(3), lastActivityAt: at(6) },
+                assessment: { endAt: at(6) }
+            })
+            await runner.query(`INSERT INTO chat_run_display_snapshot VALUES ('stored-fixture',$1,$2,$3,$4,$5)`, [
+                grandchild,
+                tenant,
+                organization,
+                JSON.stringify({
+                    lastEventAt: at(40),
+                    messages: [
+                        {
+                            role: 'ai',
+                            executionId: grandchild,
+                            content: [{ ...reply(41), text: 'snapshot reply' }],
+                            events: []
+                        }
+                    ]
+                }),
+                at(44)
+            ])
+            expect((await api.query(query)).items[0].activity.lastEventAt).toBe(at(41))
+            await runner.query('DELETE FROM chat_run_display_snapshot WHERE "runId"=$1', [grandchild])
+            // An execution row alone supplies a creation point, not a last reply or completion.
+            await runner.query('DELETE FROM observation_execution_fixture WHERE "parentId"=$1 OR id=$2', [child, child])
+            expect((await api.query(query)).items[0].assessment).toEqual({ state: 'unverified', endAt: null })
+        } finally {
+            jest.useRealTimers()
+            await runner.query('DELETE FROM chat_message WHERE "executionId"=$1', [root])
+            await runner.query('DELETE FROM chat_run_display_snapshot WHERE "runId"=$1', [grandchild])
+            await runner.query('DELETE FROM observation_execution_fixture WHERE id >= $1 AND id <= $2', [
+                root,
+                uuid(9105)
+            ])
         }
     })
     it('counts new reply events, preserves a continuous span, and ignores save times or other execution scopes', async () => {

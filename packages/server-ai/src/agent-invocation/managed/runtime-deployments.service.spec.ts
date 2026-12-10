@@ -1,7 +1,7 @@
 import { getConfig, setConfig } from '@xpert-ai/server-config'
 import { AgentInvocationScope, AgentRuntimeDeploymentSpec, IAgentRuntimeStrategy } from '@xpert-ai/plugin-sdk'
 import { RuntimeDeploymentsService } from './runtime-deployments.service'
-import { mkdtemp, rm, realpath } from 'node:fs/promises'
+import { mkdtemp, rm, realpath, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -90,4 +90,25 @@ it('rejects mismatched or malformed plugin output at the SDK boundary without ex
             scope
         )
     ).rejects.toMatchObject({ code: 'ProviderUnavailable' })
+})
+
+it('admits explicit sandbox declarations without allocating a host process workspace', async () => {
+    const original = getConfig(),
+        root = await mkdtemp(join(tmpdir(), 'sandbox-deployment-'))
+    try {
+        setConfig({ assetOptions: { ...original.assetOptions, dataPath: root } })
+        const service = new RuntimeDeploymentsService()
+        const deployment = await service.resolve(
+            'sandbox-fixture',
+            { ...profile, environment: 'sandbox' },
+            strategy({ type: 'sandbox', command: '/bin/echo', args: ['fixture'], environment: {}, timeoutMs: 5000 }),
+            source,
+            scope
+        )
+        expect(await service.prepare(deployment, scope)).toMatchObject({ type: 'sandbox', workspaceRoot: '' })
+        await expect(access(join(root, 'agent-runtimes'))).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+        setConfig(original)
+        await rm(root, { recursive: true, force: true })
+    }
 })

@@ -5,7 +5,7 @@ import { lookup } from 'mime-types'
 import JSZip from 'jszip'
 import { workspaceRelativePath } from './file-activity-snapshot'
 
-export const FILE_PRESENTATION_DESCRIPTION = `File operations record workspace changes but do not create output cards. After completing and checking the requested deliverables, call present_files from SandboxFile with only their workspace-relative paths. Select the files the user needs; exclude drafts, scripts and QA files unless requested. Existing unchanged files may also be presented. Present again after edits to deliver a new saved version. Do not add delivery or deliverables arguments to writing or shell tools.`
+export const FILE_PRESENTATION_DESCRIPTION = `File operations record workspace changes but do not create output cards. After completing and checking the requested deliverables, call present_files from SandboxFile with their paths in the current workspace. Select the files the user needs; exclude drafts, scripts and QA files unless requested. Existing unchanged files may also be presented. Present again after edits to deliver a new saved version. Do not add delivery or deliverables arguments to writing or shell tools.`
 
 /** File format selects validation and rendering, never whether a file should be delivered. */
 export function getFileOutputRule(workspacePath: string): SandboxFileOutputRule {

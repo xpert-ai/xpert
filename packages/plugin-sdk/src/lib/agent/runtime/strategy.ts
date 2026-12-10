@@ -48,6 +48,21 @@ export interface AgentRuntimeStart {
   previous?: AgentRuntimeHandle
 }
 
+/** Identity and capability availability for passive admission inspection; no execution authority. */
+export interface AgentRuntimeAdmissionContext {
+  invocationId: string
+  scope: Readonly<AgentInvocationScope>
+  signal?: AbortSignal
+  capabilities: Pick<RuntimeCapabilityRegistry, 'has'>
+}
+
+/** Original target of an invocation whose startup receipt is absent. */
+export interface AgentRuntimeAdmissionInspection {
+  target: Readonly<AgentTarget>
+  operationId: string
+  cancellationRequested: boolean
+}
+
 /**
  * Extension point for native and third-party runtimes. Strategies may serve concurrent calls;
  * keep per-invocation state isolated. The host owns authorization and persistence.
@@ -67,6 +82,13 @@ export interface IAgentRuntimeStrategy {
   readonly capabilities: AgentRuntimeCapabilities
   /** Launch or recover approved work; checkpoint the handle as soon as it is known. */
   start(request: AgentRuntimeStart, context: AgentRuntimeContext): Promise<AgentRuntimeObservation>
+  /** Passive proof of rejected admission without a receipt. Never launch or acquire resources;
+   * return undefined when absence of execution cannot be established. Completion needs provider evidence.
+   */
+  inspectUnstarted?(
+    request: AgentRuntimeAdmissionInspection,
+    context: AgentRuntimeAdmissionContext
+  ): Promise<AgentRuntimeObservation | undefined>
   /** Reconcile existing work without relaunching it. Return unknown if its outcome cannot be established. */
   inspect(handle: AgentRuntimeHandle, context: AgentRuntimeContext): Promise<AgentRuntimeObservation>
   /** Required when cancellation is supported. Return cancelled only after termination is confirmed. */

@@ -9,7 +9,7 @@ import { t } from 'i18next'
 import { AgentPluginPackage } from '../persistence/agent-plugin.entity'
 import { readVerifiedAgentPluginFile } from '../packages/agent-plugin-storage-error'
 import { normalizeAssistantTemplate } from '../../xpert-template/definition/normalize-assistant-template'
-import { resolveDraftAgentNode } from '../../xpert/draft-agent.utils'
+import { resolveDraftAgentNode } from '../../xpert/shared/index'
 import { AgentStateAnnotation } from '../../shared/agent/state'
 
 /** Pinned server-side declaration. It is not a grant and contains no host paths or credentials. */

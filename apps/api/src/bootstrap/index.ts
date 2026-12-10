@@ -244,7 +244,6 @@ export async function preBootstrapPlugins(options: { failOnPluginGroupError?: bo
     { name: '@xpert-ai/plugin-vlm-default', source: 'code' as const, level: 'system' },
     { name: '@xpert-ai/plugin-github-integration', source: 'code' as const, level: 'system' },
     { name: '@xpert-ai/plugin-execution-observability', source: 'code' as const, level: 'system' },
-    { name: '@xpert-ai/plugin-coding-project', source: 'code' as const, level: 'system' },
     { name: '@xpert-ai/plugin-skill-engineering', source: 'code' as const, level: 'system' }
   ]
   const defaultGlobalPlugins = defaultPlugins.filter((plugin) => plugin.level !== 'system')

@@ -263,6 +263,9 @@ class PocProbe:
                 "appDataProtection": True,
                 "storageBudget": True,
                 "atomicWorkspaceFiles": True,
+                "processPrivateFiles": True,
+                "processStartup": True,
+                "processCancellation": True,
             },
         }, result
 

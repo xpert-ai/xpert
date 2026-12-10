@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator'
 import {
     AssistantBindingScope,
     AssistantBindingSourceScope,
@@ -19,7 +20,7 @@ import { TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
 import { BadRequestException, ForbiddenException, Injectable, OnModuleInit } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { DataSource, DeepPartial, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { Xpert } from '../xpert/xpert.entity'
 import { AssistantBinding } from './assistant-binding.entity'
 import { AssistantBindingUserPreference } from './assistant-binding-user-preference.entity'
@@ -235,12 +236,26 @@ export class AssistantBindingService
         return false
     }
 
+    async resolveAvailableXpert(identifier: string) {
+        this.requireUserScope()
+        const items = await this.publishedXpertAccessService.findAccessiblePublishedCatalog({
+            where: {
+                type: XpertTypeEnum.Agent,
+                latest: true,
+                ...(isUUID(identifier) ? { id: identifier } : { slug: identifier })
+            },
+            relations: ['businessArea'],
+            take: 1
+        })
+        return items[0] ?? null
+    }
+
     async getAvailableXperts(scope: AssistantBindingScope, code: AssistantCode) {
         if (scope === AssistantBindingScope.USER) {
             this.ensureUserManagedCode(code)
             this.requireUserScope()
 
-            return this.publishedXpertAccessService.findAccessiblePublishedXperts({
+            return this.publishedXpertAccessService.findAccessiblePublishedCatalog({
                 where: {
                     type: XpertTypeEnum.Agent,
                     latest: true

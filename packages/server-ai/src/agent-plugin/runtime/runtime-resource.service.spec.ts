@@ -15,7 +15,7 @@ import {
 import { AgentPluginService } from '../packages/agent-plugin.service'
 import { RuntimeResourceService } from './runtime-resource.service'
 import { ChatConversationService } from '../../chat-conversation/conversation.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
 import { ViewExtensionService } from '@xpert-ai/server-core'
@@ -28,7 +28,9 @@ jest.mock('../packages/agent-plugin.service', () => ({
 }))
 jest.mock('../../chat-conversation/conversation.service', () => ({ ChatConversationService: class {} }))
 jest.mock('../../chat-conversation/conversation.entity', () => ({ ChatConversation: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 jest.mock('../../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
 jest.mock('../../mcp-consumer/auth/mcp-consumer-oauth.service', () => ({ McpConsumerOAuthService: class {} }))
 // These tests exercise catalog, selection and execution authorization, not MCP schema conversion.

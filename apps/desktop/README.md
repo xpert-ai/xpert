@@ -78,6 +78,8 @@ credentials, without changing system certificate trust or the daily app account.
 
 For personal Assistant setup, optional services, and appearance customization, see [Desktop onboarding and public appearance](../../docs/en/guides/bosi-desktop-onboarding.md) · [桌面端首次设置与公开形象](../../docs/zh-Hans/guides/bosi-desktop-onboarding.md).
 
+For project discovery, pins, sorting, project experts, and shared Workbench tabs, see [Project navigation and workspace](../../docs/en/guides/project-navigation.mdx) · [项目导航与工作区](../../docs/zh-Hans/guides/project-navigation.mdx). File operations and supported host scopes are documented in [Shared Files Workbench View](../../docs/en/guides/shared-files-workbench.mdx) · [共享文件 Workbench View](../../docs/zh-Hans/guides/shared-files-workbench.mdx).
+
 Bosi on macOS 14 and later supports the following features.
 
 | Feature         | English                                                                               | 简体中文                                                             |

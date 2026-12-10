@@ -11,7 +11,10 @@
         "outputPath": "packages/contracts/dist",
         "project": "packages/contracts/package.json",
         "main": "packages/contracts/src/index.ts",
-        "additionalEntryPoints": ["packages/contracts/src/view-extension/context-event.ts"],
+        "additionalEntryPoints": [
+          "packages/contracts/src/view-extension/context-event.ts",
+          "packages/contracts/src/user-notification-protocol.ts"
+        ],
         "generateExportsField": true,
         "tsConfig": "packages/contracts/tsconfig.lib.json",
         "assets": [

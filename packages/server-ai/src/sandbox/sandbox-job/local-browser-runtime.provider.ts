@@ -197,7 +197,10 @@ export class LocalBrowserRuntimeProvider implements ISandboxRuntimeProvider {
         if (!isLocalBinding(input.binding, input.definition.name)) {
             return { available: false, reason: 'Local Browser Runtime Binding does not match the Definition.' }
         }
-        const supervisionFailure = localSupervisionFailure()
+        const supervisionFailure = localSupervisionFailure(
+            process.platform,
+            input.definition.name === DEFAULT_BROWSER_RUNTIME_PROFILE
+        )
         if (supervisionFailure) return { available: false, reason: supervisionFailure }
         const cacheKey = `${input.definition.name}:${input.definition.sandboxRuntimeVersion}:${JSON.stringify(input.definition.expectedManifest)}`
         const cached = this.healthCache.get(cacheKey)
@@ -267,7 +270,8 @@ export class LocalBrowserRuntimeProvider implements ISandboxRuntimeProvider {
                 timeoutMs,
                 maxOutputBytes: 256 * 1024,
                 cwd: runtime.root,
-                env: runtime.environment
+                env: runtime.environment,
+                supervise: process.platform === 'darwin' && definition.name === DEFAULT_BROWSER_RUNTIME_PROFILE
             })
             if (browserResult.exitCode !== 0) {
                 return {
@@ -285,7 +289,10 @@ export class LocalBrowserRuntimeProvider implements ISandboxRuntimeProvider {
     async create(options: SandboxRuntimeCreateOptions): Promise<SandboxRuntimeInstance> {
         requireDevelopmentRuntime()
         if (options.controlTarget) {
-            const supervisionFailure = localSupervisionFailure()
+            const supervisionFailure = localSupervisionFailure(
+                process.platform,
+                options.definition.name === DEFAULT_BROWSER_RUNTIME_PROFILE
+            )
             if (supervisionFailure) throw new Error(supervisionFailure)
         }
         if (!isLocalBinding(options.binding, options.definition.name)) {

@@ -4,7 +4,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { DataSource } from 'typeorm'
 import { t } from 'i18next'
 import { Xpert } from '../xpert.entity'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { AssistantAppearanceInput } from './assistant-appearance.schema'
 

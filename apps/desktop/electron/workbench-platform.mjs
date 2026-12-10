@@ -24,7 +24,11 @@ export function platformCommandUrl(webUrl, payload) {
     }
     if (
       (payload.pipelineInstanceId !== undefined || payload.pipelineRoundId !== undefined) &&
-      !['pipelineNodeId', 'pipelineInstanceId', 'pipelineRoundId'].every((key) => payload[key] !== undefined)
+      !(
+        payload.target === 'project.pipelines'
+          ? ['pipelineInstanceId', 'pipelineRoundId']
+          : ['pipelineNodeId', 'pipelineInstanceId', 'pipelineRoundId']
+      ).every((key) => payload[key] !== undefined)
     )
       return null
     for (const key of ['pipelineNodeId', 'pipelineInstanceId', 'pipelineRoundId']) {

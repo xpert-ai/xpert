@@ -23,7 +23,7 @@ import { ProjectPipelineAssistantBridgeService } from './pipeline-assistant-brid
 import { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'
 import { ProjectPipelineOperationStore } from './pipeline-operation.store'
 import { XpertProjectAccessService } from '../../services/project-access.service'
-import { PublishedXpertAccessService } from '../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 import { ResolveAssistantPrincipalCommand } from '../../../xpert/assistant-principal/resolve-assistant-principal.command'
 
 const modules: TestingModule[] = []

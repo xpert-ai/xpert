@@ -11,6 +11,7 @@ const { seedContentDocuments, verifyContentDocuments } = require('./schema-migra
 const { verifyLegacyCompatibility } = require('./schema-migration-compatibility-fixture.cjs')
 const { verifyCatalogRevisions } = require('./schema-migration-catalog-fixture.cjs')
 const { verifyArtifactGrantMigrations } = require('./schema-migration-artifact-grants-fixture.cjs')
+const { verifyDatabaseSuperset } = require('./schema-migration-superset-fixture.cjs')
 const root = path.resolve(__dirname, '../..')
 const silent = {
   log() {},
@@ -172,6 +173,7 @@ async function main() {
       sources.push(source)
       return source
     }
+    await verifyDatabaseSuperset(admin, connect, synchronizeWithMigrations)
     const source = await connect(entity())
     const constraintCheck =
       "SELECT 'owned-check' AS missing WHERE NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='sql_owned'::regclass AND conname='owned_positive')"
@@ -510,7 +512,7 @@ async function main() {
 
     // Reconstruct the pre-runner deployment path, independently of the new baseline SQL.
     // The inventory pins the historical scripts, so this is not a freshly migrated DB with its history deleted.
-    // Notifications and artifact grants came later; current entities must not pre-create their SQL-owned tables.
+    // Notifications, artifact grants and lifecycle delivery came later; current entities must not pre-create their tables.
     const { USER_NOTIFICATION_ENTITIES } = require(
       path.join(root, 'packages/server-ai/src/user-notification/notification.entities')
     )
@@ -520,7 +522,8 @@ async function main() {
       'agent_evolution_execution_review',
       'artifact_use_grant',
       'artifact_use_grant_audit',
-      'resource_analysis_execution'
+      'resource_analysis_execution',
+      'xpert_project_pipeline_event_delivery'
     ]
     await admin.query('CREATE DATABASE legacy')
     const historical = await connect(

@@ -13,7 +13,7 @@ import type {
 import { DataSource, In, IsNull, LessThanOrEqual } from 'typeorm'
 import { z } from 'zod/v3'
 import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/conversation-assert-access.query'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { AgentEventBinding } from './agent-event.entity'
 import { FollowUpTimer } from './follow-up-timer.entity'
 

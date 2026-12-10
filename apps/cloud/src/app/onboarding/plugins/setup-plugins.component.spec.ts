@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing'
 import { DOCUMENT } from '@angular/common'
+import { ActivatedRoute, convertToParamMap } from '@angular/router'
 import { HttpErrorResponse } from '@angular/common/http'
 import { TranslateModule } from '@ngx-translate/core'
 import { of, throwError } from 'rxjs'
@@ -22,6 +23,7 @@ describe('SetupPluginsComponent final step', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: SetupPluginsService, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
         { provide: DOCUMENT, useValue: { defaultView: { location: { assign } } } }
       ]
     })
@@ -42,6 +44,19 @@ describe('SetupPluginsComponent final step', () => {
     await jest.advanceTimersByTimeAsync(1500)
     expect(api.start).toHaveBeenCalledWith([], false)
     expect(assign).toHaveBeenCalledWith('/')
+  })
+
+  it('retains the intended App after plugin activation and rejects an external redirect', async () => {
+    const route = { snapshot: { queryParamMap: convertToParamMap({}) } }
+    TestBed.overrideProvider(ActivatedRoute, { useValue: route })
+    const destination = '/explore/apps/sample?plugin=%40sample%2Fapp&setup=1'
+    route.snapshot.queryParamMap = convertToParamMap({ returnUrl: destination })
+    const component = TestBed.runInInjectionContext(() => new SetupPluginsComponent())
+    component.enterOrganization()
+    expect(assign).toHaveBeenLastCalledWith(destination)
+    route.snapshot.queryParamMap = convertToParamMap({ returnUrl: 'https://external.test' })
+    component.enterOrganization()
+    expect(assign).toHaveBeenLastCalledWith('/')
   })
 
   it('tolerates restart disconnections and redirects only after activation completes', async () => {
@@ -119,7 +134,10 @@ describe('SetupPluginsComponent progress display', () => {
     jest.resetAllMocks()
     TestBed.configureTestingModule({
       imports: [SetupPluginsComponent, TranslateModule.forRoot()],
-      providers: [{ provide: SetupPluginsService, useValue: api }]
+      providers: [
+        { provide: SetupPluginsService, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } }
+      ]
     })
     api.status.mockReturnValue(of(response('idle')))
     api.catalog.mockReturnValue(

@@ -68,21 +68,32 @@ describe('ThreadRunControlService', () => {
             save: jest.fn(async () => thread)
         } as unknown as EntityManager
         const cancellations = { cancelExecutions: jest.fn() }
+        const controls = {
+            tasks: { execution: jest.fn().mockResolvedValue(null), bind: jest.fn(), restoreAttempt: jest.fn() },
+            has: jest.fn(),
+            root: jest.fn().mockResolvedValue({ desired: 'running' }),
+            intent: jest.fn(),
+            end: jest.fn().mockResolvedValue(true),
+            settleOrphan: jest.fn().mockResolvedValue(true),
+            drainedExecution: jest.fn().mockResolvedValue(true)
+        }
         const service = new ThreadRunControlService(
             { findOne: jest.fn(async () => thread) } as unknown as Repository<ChatConversationThread>,
             { transaction: async (work: (m: EntityManager) => Promise<unknown>) => work(manager) } as DataSource,
-            {
-                tasks: { execution: jest.fn().mockResolvedValue(null), bind: jest.fn(), restoreAttempt: jest.fn() },
-                has: jest.fn(),
-                root: jest.fn().mockResolvedValue({ desired: 'running' }),
-                intent: jest.fn(),
-                end: jest.fn().mockResolvedValue(true),
-                settleOrphan: jest.fn().mockResolvedValue(true),
-                drainedExecution: jest.fn().mockResolvedValue(true)
-            } as unknown as ExecutionControlStore,
+            controls as unknown as ExecutionControlStore,
             cancellations as unknown as ExecutionCancelService
         )
-        return { thread, service, manager, cancellations, checkpointRepository, threadRepository, accounts, usage }
+        return {
+            thread,
+            service,
+            manager,
+            controls,
+            cancellations,
+            checkpointRepository,
+            threadRepository,
+            accounts,
+            usage
+        }
     }
 
     it.each([
@@ -378,6 +389,31 @@ describe('ThreadRunControlService', () => {
         expect(await service.finish('thread', 'run', 'idle')).toBe('error')
         await expect(service.shouldPause('thread', 'run')).rejects.toThrow('Execution ownership ended')
         expect(await service.recoverExpiredRun('thread')).toBe(false)
+    })
+
+    it('marks an unsettled expired thread terminating once without repeated writes or cancel broadcasts', async () => {
+        const { thread, service, manager, controls, cancellations } = setup()
+        controls.settleOrphan.mockResolvedValue(false)
+        thread.metadata = {
+            ...thread.metadata,
+            [RUN_LEASE_KEY]: {
+                owner: 'dead-process',
+                executionId: 'run',
+                expiresAt: new Date(0).toISOString()
+            }
+        }
+        expect(await service.recoverExpiredRun('thread')).toBe(true)
+        const firstBlockedAt = thread.runtimeContinuationBlockedAt
+        expect(firstBlockedAt).toBeInstanceOf(Date)
+        expect(thread.runControl).toMatchObject({ executionId: 'run', state: 'terminating' })
+        expect(thread.encryptedRunContext).toBeNull()
+        expect(manager.save).toHaveBeenCalledTimes(1)
+        expect(cancellations.cancelExecutions).toHaveBeenCalledTimes(1)
+
+        expect(await service.recoverExpiredRun('thread')).toBe(false)
+        expect(thread.runtimeContinuationBlockedAt).toBe(firstBlockedAt)
+        expect(manager.save).toHaveBeenCalledTimes(1)
+        expect(cancellations.cancelExecutions).toHaveBeenCalledTimes(1)
     })
 
     it.each(['busy', 'pausing', 'paused'] as const)(

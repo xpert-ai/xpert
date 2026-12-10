@@ -30,7 +30,7 @@ export class ModelAccessService {
   readonly #scopeRefresh$ = this.#copilotServer.refresh$.pipe(switchMap(() => this.#store.selectOrganizationId()))
 
   readonly catalog$ = this.#scopeRefresh$.pipe(
-    switchMap(() => this.#http.get<IModelAccessCatalog>(`${API_MODEL_ACCESS}/catalog`)),
+    switchMap(() => this.getCatalog()),
     tap((catalog) => this.scheduleExpirationRefresh(catalog)),
     shareReplay({ bufferSize: 1, refCount: true })
   )
@@ -44,6 +44,10 @@ export class ModelAccessService {
     switchMap(() => this.#http.get<IUserModelGrant[]>(`${API_MODEL_ACCESS}/grants/my`)),
     shareReplay({ bufferSize: 1, refCount: true })
   )
+
+  getCatalog() {
+    return this.#http.get<IModelAccessCatalog>(`${API_MODEL_ACCESS}/catalog`)
+  }
 
   createRequest(input: TModelAccessRequestCreateInput) {
     return this.#http.post<IModelAccessRequest>(`${API_MODEL_ACCESS}/requests`, input).pipe(tap(() => this.refresh()))

@@ -194,3 +194,13 @@ The disable dialog inventories the owning tenant, including its organizations. F
 Saved model bindings count database records, not distinct models, executions or affected resources. The breakdown separates bindings with direct current references, historical-only direct references, and no discovered direct reference. Current resources are deduplicated by resource type and ID; historical Assistant versions and deleted records are listed separately. Multiple configuration fields can reference the same resource or binding.
 
 Expand the reference groups or search by resource, ID, model or field. Details include the resource, organization, model/type, binding ID, field path and draft/published/historical status. JSON matches in Assistant drafts, published graphs and other saved configuration snapshots remain explicitly unresolved: a nested snapshot is not proof of effective runtime use. Bindings without direct references are not proven unused and are never automatically deleted or migrated. This inventory covers default settings, direct model-binding relationships and Assistant configuration JSON; it does not count execution or usage history.
+
+## Plan-provided platform connections
+
+In organization configuration, the existing provider cards also show tenant-level connections whose models are included in the current account's membership plan. A compact summary and badges distinguish **Plan-provided** connections from **Organization-configured** connections. Model benefits links to the existing available-model catalog.
+
+The connection menu keeps organization editing actions and adds a **Plan-provided · Platform-managed** group. These entries are read-only in this organization view. Selecting one only changes the viewed connection; it does not change defaults or saved Agent bindings. Only models explicitly included in the plan are displayed, with their current unavailable reasons. Having access to one model does not grant access to every model or to the connection's credentials or management operations.
+
+Included and currently available counts are separate: an allowed model with a quota or other unavailable reason is not counted as currently available. Organization configuration filters and counts retain their existing scope. Tenant management continues to use its existing editable connection list without duplicate plan entries.
+
+The page reuses the existing model-access catalog and provider APIs. Plan metadata loading failures show a separate retry state and do not prevent organization connection management. Changing organization clears previous plan metadata and ignores stale responses. No billing, entitlement or server authorization rules are changed.

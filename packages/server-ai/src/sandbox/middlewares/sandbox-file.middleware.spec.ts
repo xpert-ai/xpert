@@ -171,8 +171,11 @@ describe('SandboxFileMiddleware', () => {
             multiEdit: jest.fn()
         }
         const config = { configurable: { sandbox: { backend } } }
-        for (const file_path of ['  .html', '../page.html', '/workspace/page.html']) {
+        for (const file_path of ['  .html', '../page.html', '/workspace/../page.html']) {
             await expect(fileTool.invoke({ ...valid, file_path }, config)).rejects.toThrow('file_path')
+        }
+        for (const file_path of ['/workspace-sibling/page.html', '/workspace', '/other/page.html']) {
+            await expect(fileTool.invoke({ ...valid, file_path }, config)).rejects.toThrow('working directory')
         }
         for (const args of invalid) {
             await expect(fileTool.invoke({ file_path: 'page.html', ...args }, config)).rejects.toThrow()
@@ -204,7 +207,7 @@ describe('SandboxFileMiddleware', () => {
         const operation = created.tools.find((tool) => tool.name === name)
         const backend = { workingDirectory: '/workspace', listDir: jest.fn(), glob: jest.fn(), grep: jest.fn() }
         const config = { configurable: { sandbox: { backend } } }
-        for (const path of ['/workspace/.xpert/skills', '../other', 'data/../other', 'data//nested', ' data']) {
+        for (const path of ['/workspace-sibling/.xpert/skills', '../other', 'data/../other', 'data//nested', ' data']) {
             await expect(operation.invoke({ ...valid, [argument]: path }, config)).rejects.toThrow()
         }
         for (const method of [backend.listDir, backend.glob, backend.grep]) expect(method).not.toHaveBeenCalled()
@@ -223,7 +226,10 @@ describe('SandboxFileMiddleware', () => {
         }
         const config = { configurable: { sandbox: { backend } } }
         expect(
-            await list.invoke({ dir_path: '.xpert/skills/production-quality/', offset: 2, limit: 3, depth: 1 }, config)
+            await list.invoke(
+                { dir_path: '/workspace/project/.xpert/skills/production-quality/', offset: 2, limit: 3, depth: 1 },
+                config
+            )
         ).toBe(output)
         expect(backend.listDir).toHaveBeenLastCalledWith('/workspace/project/.xpert/skills/production-quality', 2, 3, 1)
         const listedFile = output.split('\n')[1]
@@ -235,7 +241,7 @@ describe('SandboxFileMiddleware', () => {
             undefined,
             undefined
         )
-        await list.invoke({ dir_path: '.' }, config)
+        await list.invoke({ dir_path: '/workspace/project/' }, config)
         expect(backend.listDir).toHaveBeenLastCalledWith('/workspace/project', undefined, undefined, undefined)
     })
 
@@ -249,6 +255,21 @@ describe('SandboxFileMiddleware', () => {
             .invoke({ pattern: 'recipe', path: './' }, config)
         expect(backend.glob).toHaveBeenCalledWith('*.md', '/workspace/project')
         expect(backend.grep).toHaveBeenCalledWith('recipe', '/workspace/project', undefined)
+    })
+
+    it('resolves absolute search directories using the backend acquired for each call', async () => {
+        const created = await createFileTools()
+        const glob = created.tools.find((tool) => tool.name === 'sandbox_glob')
+        const grep = created.tools.find((tool) => tool.name === 'sandbox_grep')
+        for (const workingDirectory of ['/mnt/data', '/Users/example/My Projects/酒店']) {
+            const backend = { workingDirectory, glob: jest.fn(), grep: jest.fn() }
+            const config = { configurable: { sandbox: { backend } } }
+            const path = workingDirectory + '/reports'
+            await glob.invoke({ path, pattern: '*.json' }, config)
+            await grep.invoke({ path, pattern: 'sales' }, config)
+            expect(backend.glob).toHaveBeenCalledWith('*.json', path)
+            expect(backend.grep).toHaveBeenCalledWith('sales', path, undefined)
+        }
     })
 
     it('returns edit size and actual diff without rejecting unchanged replacements', async () => {
@@ -266,7 +287,7 @@ describe('SandboxFileMiddleware', () => {
             })
         }
         const output = await operation.invoke(
-            { file_path: 'body.md', old_string: '“三检制”', new_string: '“三检制”' },
+            { file_path: '/workspace/body.md', old_string: '“三检制”', new_string: '“三检制”' },
             { configurable: { sandbox: { backend } } }
         )
         expect(backend.edit).toHaveBeenCalledWith('/workspace/body.md', '“三检制”', '“三检制”', undefined)
@@ -297,7 +318,7 @@ describe('SandboxFileMiddleware', () => {
         }
         const output = await operation.invoke(
             {
-                file_path: 'body.md',
+                file_path: '/workspace/body.md',
                 edits: [
                     { oldString: 'old', newString: 'new' },
                     { oldString: 'same', newString: 'same' }

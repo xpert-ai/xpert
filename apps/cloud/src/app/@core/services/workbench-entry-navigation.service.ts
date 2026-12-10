@@ -2,7 +2,13 @@ import { Injectable, inject } from '@angular/core'
 import { HttpClient } from '@angular/common/http'
 import { Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
-import { parseWorkbenchEntry, parseWorkbenchEntryTarget, type WorkbenchEntryTarget } from '@xpert-ai/contracts'
+import {
+  parseWorkbenchEntry,
+  parseWorkbenchEntryTarget,
+  type WorkbenchEntryTarget,
+  type OpenConversationAction
+} from '@xpert-ai/contracts'
+import { openConversation } from '../../@shared/notifications/open-conversation'
 import { API_PREFIX } from '../state/constants'
 import { Store } from '../state'
 import { OrganizationsService } from './organizations.service'
@@ -20,17 +26,8 @@ export class WorkbenchEntryNavigation {
 
   async open(value: WorkbenchEntryTarget) {
     const target = parseWorkbenchEntryTarget(value)
-    const revision = ++this.revision
-    const userId = this.store.user?.id
-    const current = () => revision === this.revision && userId === this.store.user?.id
-    if (target.organizationId && target.organizationId !== this.store.organizationId) {
-      const organization = await firstValueFrom(this.organizations.getById(target.organizationId))
-      if (!current() || organization.isActive === false) return false
-      await this.scope.switchToOrganization(organization)
-    } else if (!target.organizationId && this.store.organizationId) {
-      await this.scope.switchToTenant()
-    }
-    if (!current()) return false
+    const current = await this.activateScope(target.organizationId)
+    if (!current?.()) return false
     if (target.target === 'project.pipelines') {
       return this.router.navigate(['/project', target.projectId, 'pipelines'], {
         queryParams: {
@@ -40,6 +37,30 @@ export class WorkbenchEntryNavigation {
         }
       })
     }
+    return this.openView(target, current)
+  }
+
+  async openConversation(action: OpenConversationAction, scope: { organizationId: string | null; projectId: string }) {
+    const current = await this.activateScope(scope.organizationId)
+    if (!current?.()) return false
+    return openConversation(this.router, action, scope.projectId)
+  }
+
+  private async activateScope(organizationId: string | null) {
+    const revision = ++this.revision
+    const userId = this.store.user?.id
+    const current = () => revision === this.revision && userId === this.store.user?.id
+    if (organizationId && organizationId !== this.store.organizationId) {
+      const organization = await firstValueFrom(this.organizations.getById(organizationId))
+      if (!current() || organization.isActive === false) return null
+      await this.scope.switchToOrganization(organization)
+    } else if (!organizationId && this.store.organizationId) {
+      await this.scope.switchToTenant()
+    }
+    return () => current() && (this.store.organizationId ?? null) === organizationId
+  }
+
+  private async openView(target: Extract<WorkbenchEntryTarget, { target: 'workbench.view' }>, current: () => boolean) {
     const { projectId, viewKey, selectionId, parameters } = target
     const entry = parseWorkbenchEntry(
       await firstValueFrom(

@@ -121,6 +121,7 @@ export interface WorkbenchSessionInput {
   threadId?: string
   source?: import('./workbench-entry').WorkbenchNavigation
   sourceAssistantId?: string
+  projectEntry?: { projectId: string; assistantId: string; organizationId: string }
 }
 export interface WorkbenchSession {
   assistantId: string
@@ -277,9 +278,60 @@ export interface HostMethods {
   botProfileViews: { input: string; output: XpertExtensionViewManifest[] }
   workbenchInboxConversation: { input: { assistantId: string; viewKey: string; payload: unknown }; output: unknown }
   personalInboxViews: { input: void; output: XpertExtensionViewManifest[] }
+  projectDirectory: { input: { organizationId: string }; output: import('@xpert-ai/contracts').ProjectDirectoryItem[] }
+  projectDirectoryPreferences: {
+    input: { organizationId: string }
+    output: import('./projects/project-directory-model').ProjectDirectoryPreferences
+  }
+  saveProjectDirectoryPreferences: {
+    input: {
+      organizationId: string
+      preferences: import('./projects/project-directory-model').ProjectDirectoryPreferences
+    }
+    output: import('./projects/project-directory-model').ProjectDirectoryPreferences
+  }
+  createProject: {
+    input: { organizationId: string; name: string; description: string; managementMode: 'simple' | 'advanced' }
+    output: import('@xpert-ai/contracts').ProjectDirectoryItem
+  }
+  projectPage: {
+    input: import('./projects/project-types').ProjectScope
+    output: import('./projects/project-types').ProjectPageData
+  }
+  setProjectDefaultAssistant: {
+    input: import('./projects/project-types').ProjectScope & { assistantId: string }
+    output: { assistantId: string }
+  }
+  projectConversations: {
+    input: import('./projects/project-types').ProjectScope
+    output: import('./projects/project-types').ProjectConversation[]
+  }
+  projectConversation: {
+    input: import('./projects/project-types').ProjectScope & { conversationId: string }
+    output: import('./projects/project-types').ProjectConversation
+  }
+  projectExpert: { input: { organizationId: string; projectId: string; assistantId: string }; output: Bot }
+  projectChatSession: {
+    input: { organizationId: string; projectId: string; assistantId: string }
+    output: { secret: string; organizationId: string }
+  }
   resolveWorkbenchEntry: {
     input: import('./workbench-entry').WorkbenchNavigation
     output: import('./workbench-entry').ResolvedWorkbenchTarget
+  }
+  projectViewManifest: {
+    input: import('./projects/project-types').ProjectScope & { viewKey: string }
+    output: XpertExtensionViewManifest
+  }
+  openProjectView: {
+    input: import('./projects/project-types').ProjectScope & { viewKey: string }
+    output: ProfileViewSession
+  }
+  closeProjectView: { input: string; output: { closed: boolean } }
+  projectViewRequest: { input: import('./projects/project-view-types').ProjectViewRequest; output: unknown }
+  projectViewCommand: {
+    input: { sessionId: string; commandKey: string; payload: unknown }
+    output: import('./projects/project-view-types').ProjectViewNavigation
   }
   openProfileView: {
     input: { botId: string; viewKey: string } | { scope: 'personal-inbox'; viewKey: string }

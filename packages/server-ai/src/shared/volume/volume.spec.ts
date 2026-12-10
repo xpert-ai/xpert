@@ -286,6 +286,36 @@ describe('Volume runtime clients', () => {
         expect(xpert.serverRoot).toBe(legacyRoot)
     })
 
+    it.each(['scoped', 'legacy-flat'])(
+        'keeps plugin operations separate from user and project storage: %s',
+        (layout) => {
+            mockEnvironment.env.IS_DOCKER = 'false'
+            mockEnvironment.envName = 'dev'
+            mockEnvironment.env.SANDBOX_VOLUME_LAYOUT = layout === 'legacy-flat' ? layout : undefined
+            mockEnvironment.sandboxConfig.volume = ''
+            const client = new DevVolumeClient()
+            const operation = {
+                tenantId: 'tenant-1',
+                catalog: 'plugin-operations' as const,
+                userId: 'user-1',
+                operationId: 'operation-1'
+            }
+            const roots = [
+                operation,
+                { ...operation, operationId: 'operation-2' },
+                { ...operation, userId: 'user-2' },
+                { tenantId: 'tenant-1', catalog: 'projects' as const, projectId: 'project-1' },
+                { tenantId: 'tenant-1', catalog: 'users' as const, userId: 'user-1' }
+            ].map((scope) => client.resolve(scope).serverRoot)
+            expect(roots[0]).toContain('/plugin-operations/user-1/operation-1')
+            expect(roots.slice(0, 3).every((root) => !roots.slice(3).includes(root))).toBe(true)
+            expect(new Set(roots.slice(0, 3)).size).toBe(3)
+            expect(() => client.resolve({ ...operation, operationId: '../escape' })).toThrow()
+            expect(() => client.resolve({ ...operation, userId: undefined })).toThrow()
+            expect(() => client.resolve({ ...operation, operationId: undefined })).toThrow()
+        }
+    )
+
     it('keeps runtime jobs isolated even in the opted-in legacy flattened local development layout', () => {
         mockEnvironment.env.IS_DOCKER = 'false'
         mockEnvironment.envName = 'dev'

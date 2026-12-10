@@ -9,7 +9,8 @@ import {
   ZardStepperImports,
   type ZardStepperSelectionEvent
 } from '@xpert-ai/headless-ui'
-import { Router } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { matchWithValidator } from '@cloud/app/auth'
 import { injectOrganization, ITenant, Store } from '@cloud/app/@core/state'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
@@ -55,6 +56,7 @@ export class TenantDetailsComponent {
   private readonly authStrategy = inject(AuthStrategy)
   private readonly _formBuilder = inject(FormBuilder)
   private readonly router = inject(Router)
+  private readonly route = inject(ActivatedRoute)
   private readonly toastrService = inject(ToastrService)
   readonly currentLanguage = injectLanguage()
   readonly helpWebsite = injectHelpWebsite()
@@ -149,7 +151,10 @@ export class TenantDetailsComponent {
       console.error(error)
       this.toastrService.error(getErrorMessage(error))
       this.loading.set(false)
-      await this.router.navigate(['/auth/login'], { queryParams: { returnUrl: '/onboarding/plugins' } })
+      const returnUrl = this.router
+        .createUrlTree(['/onboarding/plugins'], { queryParams: this.resumeParams() })
+        .toString()
+      await this.router.navigate(['/auth/login'], { queryParams: { returnUrl } })
       return
     }
 
@@ -172,7 +177,12 @@ export class TenantDetailsComponent {
 
   navigateHome() {
     this.navigating.set(true)
-    this.router.navigate(['/onboarding/plugins'])
+    this.router.navigate(['/onboarding/plugins'], { queryParams: this.resumeParams() })
+  }
+
+  private resumeParams() {
+    const returnUrl = applicationSetupTarget(this.route.snapshot.queryParamMap.get('returnUrl'))
+    return returnUrl ? { returnUrl } : {}
   }
 
   async startAiModelSetup() {

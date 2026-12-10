@@ -116,17 +116,17 @@ Assistant 身份、对话及业务状态独立于模板版本。已有文件范�
 
 以下路径相对 `xpert` 仓库：
 
-| 路径                                                                     | 职责                                         |
-| ------------------------------------------------------------------------ | -------------------------------------------- |
-| `packages/contracts/src/ai/assistant-template*.ts`                       | 定义、依赖、manifest、setup 与 overview 契约 |
-| `packages/contracts/src/ai/template-installation.model.ts`               | 安装状态、请求与依赖锁                       |
-| `packages/contracts/src/agent-plugin.ts`                                 | Agent Plugin Xpert 扩展与运行绑定            |
-| `packages/server-ai/src/xpert-template/`                                 | 目录、详情、能力预检和定义解析               |
-| `packages/server-ai/src/plugin-resource/template-installation/`          | 安装编排、来源锁与依赖安装                   |
-| `packages/server-ai/src/xpert/template-setup/`                           | 首次配置、连接与例行任务                     |
-| `packages/server-ai/src/xpert/template-lifecycle/`                       | 可移植发布、升级、迁移与恢复                 |
-| `packages/server-ai/src/xpert/template-workspace-initializer.service.ts` | 初始文件与台账                               |
-| `apps/desktop/electron/catalog.cjs`                                      | Desktop 目录和安装衔接                       |
+| 路径                                                                                        | 职责                                         |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `packages/contracts/src/ai/assistant-template*.ts`                                          | 定义、依赖、manifest、setup 与 overview 契约 |
+| `packages/contracts/src/ai/template-installation.model.ts`                                  | 安装状态、请求与依赖锁                       |
+| `packages/contracts/src/agent-plugin.ts`                                                    | Agent Plugin Xpert 扩展与运行绑定            |
+| `packages/server-ai/src/xpert-template/`                                                    | 目录、详情、能力预检和定义解析               |
+| `packages/server-ai/src/plugin-resource/template-installation/`                             | 安装编排、来源锁与依赖安装                   |
+| `packages/server-ai/src/xpert/template-setup/`                                              | 首次配置、连接与例行任务                     |
+| `packages/server-ai/src/xpert/template-lifecycle/`                                          | 可移植发布、升级、迁移与恢复                 |
+| `packages/server-ai/src/xpert/assistant-template/template-workspace-initializer.service.ts` | 初始文件与台账                               |
+| `apps/desktop/electron/catalog.cjs`                                                         | Desktop 目录和安装衔接                       |
 
 安装相关增量 SQL 位于 `plugin-resource/template-installation/migrations/`；生命周期 SQL 位于 `xpert/template-lifecycle/migrations/`，均相对上述 `packages/server-ai/src/`。由部署流程按目标数据库当前版本执行，外部迁移模式下不能依赖自动 schema sync 补齐。后端、Web 与 Desktop 需采用兼容契约版本。
 

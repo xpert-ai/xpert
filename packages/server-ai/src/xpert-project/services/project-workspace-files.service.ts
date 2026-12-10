@@ -23,9 +23,13 @@ export class XpertProjectWorkspaceFilesService {
         return client.list('', { path: filePath, deepth })
     }
 
-    async read(projectId: string, filePath: string) {
+    async read(projectId: string, filePath: string, options?: { metadataOnly?: boolean }) {
         const client = await this.createReadClient(projectId)
-        return client.readFile('', filePath)
+        return client.readFile('', filePath, options)
+    }
+
+    async download(projectId: string, filePath: string) {
+        return (await this.createReadClient(projectId)).getDownloadTarget('', filePath)
     }
 
     async save(projectId: string, filePath: string, content: string) {

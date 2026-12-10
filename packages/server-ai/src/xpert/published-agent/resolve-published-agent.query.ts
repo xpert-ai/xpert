@@ -1,6 +1,6 @@
 import { Query, QueryHandler, type IQueryHandler } from '@nestjs/cqrs'
 import type { AgentMiddlewarePublishedAgentTarget, AgentMiddlewareResolvedAgent } from '@xpert-ai/plugin-sdk'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { resolvePublishedAgent } from './resolve-published-agent'
 
 /** Resolve a published Agent entrypoint within the requester's authorized workspace resources. */

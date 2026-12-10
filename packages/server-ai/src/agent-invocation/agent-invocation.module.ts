@@ -1,4 +1,8 @@
 import { RuntimeDeploymentsService } from './managed/runtime-deployments.service'
+import { AgentSandboxProcessService } from './sandbox/sandbox-process.service'
+import { SandboxModule } from '../sandbox/sandbox.module'
+import { SandboxManagedServiceEntity } from '../sandbox/sandbox-managed-service.entity'
+import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
 import { RecordRunnerTerminationHandler } from './runner-termination.handler'
 import { TaskControlCoordinator } from './task-control-coordinator.service'
 import { ManagedRuntimeService } from './managed/managed-runtime.service'
@@ -57,12 +61,15 @@ import { ReadTrailActivityHandler } from './execution-view/read-trail-activity.h
 
 @Module({
     imports: [
+        SandboxModule,
+        XpertProjectAccessModule,
         TaskControlModule,
         RuntimeControlModule,
         ArtifactsModule,
         DiscoveryModule,
         CqrsModule,
         TypeOrmModule.forFeature([
+            SandboxManagedServiceEntity,
             InvocationActivityItem,
             InvocationActivityState,
             AgentRuntimeDelivery,
@@ -78,6 +85,7 @@ import { ReadTrailActivityHandler } from './execution-view/read-trail-activity.h
     ],
     controllers: [RuntimeDeliveryController, AgentRuntimeBindingsController, AgentInvocationsController],
     providers: [
+        AgentSandboxProcessService,
         RecordRunnerTerminationHandler,
         ManagedRuntimeService,
         RuntimeDeploymentsService,

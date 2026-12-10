@@ -1,3 +1,8 @@
+import { WorkspaceFilesBindingService } from '../workspace-files-view/files-binding.service'
+import { WorkspaceFilesViewProvider } from '../workspace-files-view/files-view.provider'
+import { ProjectDesktopController } from './desktop/project-desktop.controller'
+import { ProjectDefaultAssistantController } from './default-assistant/default-assistant.controller'
+import { ProjectDefaultAssistantService } from './default-assistant/default-assistant.service'
 import { SkillSnapshotStoreModule } from '../skill-package/governance/snapshot-store.module'
 import { ProjectManagedSkillStore } from './services/project-managed-skill.store'
 import { ProjectConfigurationProviderRegistry } from '@xpert-ai/plugin-sdk'
@@ -53,6 +58,7 @@ import {
     FeatureModule,
     IntegrationModule,
     RedisModule,
+    RuntimeControlModule,
     TenantModule,
     User,
     UserOrganization,
@@ -189,6 +195,9 @@ import { ProjectPipelineProviderActionsService } from './pipeline/provider-actio
 import { ProjectPipelineProviderActionWorkerService } from './pipeline/provider-actions/provider-action-worker.service'
 import { ProjectPipelineProviderActionsController } from './pipeline/provider-actions/provider-actions.controller'
 
+import { PipelineEventIdentity } from './pipeline/events/pipeline-event-identity'
+import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
+
 @Module({
     imports: [
         SkillSnapshotStoreModule,
@@ -232,6 +241,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         forwardRef(() => ModelExecutionModule),
         TenantModule,
         RedisModule,
+        RuntimeControlModule,
         FeatureModule,
         CqrsModule,
         IntegrationModule,
@@ -248,6 +258,8 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         forwardRef(() => XpertModule)
     ],
     controllers: [
+        ProjectDesktopController,
+        ProjectDefaultAssistantController,
         ProjectConfigurationController,
         ProjectPipelineModelBudgetManagementController,
         ProjectPipelineCommandsController,
@@ -264,6 +276,8 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         ProjectTaskGraphController
     ],
     providers: [
+        PipelineEventWorker,
+        PipelineEventIdentity,
         ProjectManagedSkillStore,
         ProjectConfigurationService,
         ProjectConfigurationProviderRegistry,
@@ -364,6 +378,7 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         ProjectProvisioningRuntimeService,
         XpertProjectPurgeService,
         XpertProjectService,
+        ProjectDefaultAssistantService,
         XpertProjectContentService,
         XpertProjectMembershipService,
         XpertProjectInvitationService,
@@ -377,6 +392,8 @@ import { ProjectPipelineProviderActionsController } from './pipeline/provider-ac
         XpertProjectAutomationProcessor,
         VcsService,
         ProjectViewHostDefinition,
+        WorkspaceFilesBindingService,
+        WorkspaceFilesViewProvider,
         XpertProjectFeatureGuard,
         XpertProjectOwnerGuard,
         XpertProjectPermissionGuard,
