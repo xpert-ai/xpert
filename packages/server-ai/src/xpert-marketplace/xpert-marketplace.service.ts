@@ -1,5 +1,5 @@
 import { catalogThumbnail } from '../shared/catalog-thumbnail'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { CommandBus } from '@nestjs/cqrs'
 import { GrantAssistantAccessCommand } from '../xpert/sharing/grant-assistant-access.command'
 import {

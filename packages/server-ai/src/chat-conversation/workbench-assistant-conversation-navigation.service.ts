@@ -5,7 +5,7 @@ import { ForbiddenException, Injectable, Optional } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { HasProjectTaskConversationQuery } from '../xpert-project/queries/has-project-task-conversation.query'
 import { ChatConversationService } from './conversation.service'
-import { directExternalAssistantIds } from '../xpert/external-assistant-binding'
+import { directExternalAssistantIds } from '../xpert/shared/template/index'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../xpert-project/services/project-xpert-binding.service'
 

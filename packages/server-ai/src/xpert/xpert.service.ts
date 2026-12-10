@@ -33,11 +33,10 @@ import { MyXpertWorkspaceQuery, XpertWorkspaceAccessService, XpertWorkspaceBaseS
 import type { XpertWorkspace } from '../xpert-workspace/workspace.entity'
 import { XpertPublishCommand } from './commands'
 import { XpertIdentiDto } from './dto'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from './types'
+import { EventNameXpertValidate, XpertDraftValidateEvent, normalizeXpertExecutionConfig } from './shared/index'
 import { FreeNodeValidator } from './validators'
 import { Xpert } from './xpert.entity'
 import { assertValidTagAssociations } from '../shared/tag-associations'
-import { normalizeXpertExecutionConfig } from './xpert-execution-config'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 

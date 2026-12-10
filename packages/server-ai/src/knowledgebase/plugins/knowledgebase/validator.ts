@@ -10,7 +10,7 @@ import { RequestContext } from '@xpert-ai/server-core'
 import { Inject, Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
 import { QueryBus } from '@nestjs/cqrs'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/types'
+import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/shared/index'
 import { CopilotGetOneQuery } from '../../../copilot'
 import { KnowledgebaseGetOneQuery } from '../../queries'
 

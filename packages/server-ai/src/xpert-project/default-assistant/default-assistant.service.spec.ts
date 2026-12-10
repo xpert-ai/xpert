@@ -5,7 +5,7 @@ jest.mock('../services/project-access.service', () => ({
 jest.mock('../services/project-xpert-binding.service', () => ({
     XpertProjectXpertBindingService: class XpertProjectXpertBindingService {}
 }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
     PublishedXpertAccessService: class PublishedXpertAccessService {}
 }))
 
@@ -16,7 +16,7 @@ import { ProjectDefaultAssistantService } from './default-assistant.service'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { XpertProjectXpertBindingService } from '../services/project-xpert-binding.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 
 describe('Project shared default assistant', () => {
     async function fixture() {

@@ -1,6 +1,6 @@
 import { WorkflowNodeTypeEnum, XpertTypeEnum, type IXpert } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { PublishedAgentContextHandler, PublishedAgentContextQuery } from './published-agent-context.query'
 
 function fixture() {

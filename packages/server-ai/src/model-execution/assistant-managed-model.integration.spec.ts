@@ -20,7 +20,7 @@ import { ResolveAssistantExecutionIdentityHandler } from './resolve-assistant-ex
 import { ModelExecutionGrantService } from './execution-grant.service'
 import { ModelExecutionSourceService } from './execution-source.service'
 import { ModelExecutionGrant } from './execution.entity'
-import { getAssistantModelId } from '../xpert/assistant-model-selection.util'
+import { getAssistantModelId } from '../xpert/shared/index'
 import { runWithCapturedRequestContext } from '../shared/request-context'
 
 async function setup() {

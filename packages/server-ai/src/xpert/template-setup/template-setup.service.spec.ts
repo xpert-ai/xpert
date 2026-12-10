@@ -3,8 +3,8 @@ import { CommandBus } from '@nestjs/cqrs'
 import { ForbiddenException } from '@nestjs/common'
 import { AssistantTemplateSetupService } from './template-setup.service'
 import { AssistantTemplateSetupCommand } from './template-setup.command'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
-import { AssistantUserPreferenceService } from '../assistant-user-preference.service'
+import { PublishedXpertAccessService } from '../published-access/index'
+import { AssistantUserPreferenceService } from '../user-preferences/index'
 import type { AssistantTemplateSetupState } from '@xpert-ai/contracts'
 
 describe('per-user Assistant template setup', () => {

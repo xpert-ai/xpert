@@ -3,7 +3,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     RequestContext: { currentTenantId: () => 'tenant', getOrganizationId: jest.fn(() => 'org') }
 }))
 jest.mock('../xpert.entity', () => ({ Xpert: class {} }))
-jest.mock('../published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../published-access/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
 jest.mock('../../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
 import { ForbiddenException, ConflictException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'

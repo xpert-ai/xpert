@@ -3,7 +3,7 @@ import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
-import { appUserRuntimeAssistant } from '../xpert/runtime-dto'
+import { appUserRuntimeAssistant } from '../xpert/dto/index'
 import {
     AssistantBindingScope,
     AssistantCode,

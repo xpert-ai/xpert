@@ -54,7 +54,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
     }
 }))
 
-jest.mock('../xpert/published-xpert-access.service', () => ({
+jest.mock('../xpert/published-access/published-xpert-access.service', () => ({
     PublishedXpertAccessService: class PublishedXpertAccessService {}
 }))
 

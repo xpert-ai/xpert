@@ -1,4 +1,4 @@
-jest.mock('../xpert/published-xpert-query', () => ({
+jest.mock('../xpert/published-access/published-xpert-query', () => ({
     executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
 }))
 
@@ -10,7 +10,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Xpert } from '../xpert/xpert.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { FileAssetAccessService } from './file-asset-access.service'
 import { CreateWorkspaceFileAssetHandler } from './commands/handlers/create-workspace-file-asset.handler'
 import { CreateWorkspaceFileAssetCommand } from './commands/create-workspace-file-asset.command'

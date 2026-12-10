@@ -2,7 +2,7 @@ import { ChecklistItem, IWFNTrigger, TXpertGraph, TXpertTeamNode, WorkflowNodeTy
 import { Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
 import { RequestContext, WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/types'
+import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/shared/index'
 
 @Injectable()
 export class WorkflowTriggerValidator {

@@ -16,7 +16,7 @@ import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { ChatMessage } from '../chat-message/chat-message.entity'
 import { groupConflict, groupDenied } from './group.errors'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { RUNTIME_CAPABILITY_XPERT_RELATIONS } from '../xpert/runtime-capabilities/runtime-capabilities.helpers'
 import { RuntimeResourceService } from '../agent-plugin/runtime/runtime-resource.service'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
@@ -25,7 +25,7 @@ import { XpertProjectWorkspaceFilesService } from '../xpert-project/services/pro
 import { XpertProjectService } from '../xpert-project/project.service'
 import { XpertProjectTypeService } from '../xpert-project/services/project-type.service'
 import { RuntimeResourcesSelection } from '@xpert-ai/contracts'
-import { XpertWorkspaceFilesService } from '../xpert/xpert-workspace-files.service'
+import { XpertWorkspaceFilesService } from '../xpert/assistant-files/index'
 
 /**
  * Reuses ordinary Composer services after group and Assistant authorization.

@@ -1,7 +1,7 @@
 import type { IXpert } from '@xpert-ai/contracts'
 import type { AgentMiddlewareAssistantTaskApi } from '@xpert-ai/plugin-sdk'
-import type { PublishedXpertAccessService } from '../published-xpert-access.service'
-import { resolveTemplateSourceFromOptions } from '../template-source'
+import type { PublishedXpertAccessService } from '../published-access/index'
+import { resolveTemplateSourceFromOptions } from '../shared/template/index'
 
 type Input = Parameters<NonNullable<AgentMiddlewareAssistantTaskApi['resolvePublishedAgent']>>[0]
 type Access = Pick<PublishedXpertAccessService, 'getAccessiblePublishedXpert' | 'findAccessiblePublishedResources'>

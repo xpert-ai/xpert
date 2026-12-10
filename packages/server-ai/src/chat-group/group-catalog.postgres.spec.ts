@@ -5,7 +5,7 @@ import { UserType } from '@xpert-ai/contracts'
 import { GroupParticipant } from './group.entity'
 import { GroupCatalogService } from './group-catalog.service'
 import { GroupAccessService } from './group-access.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 
 // Use a disposable local PostgreSQL database, never a platform database.
 const databaseUrl = process.env.GROUP_TEST_DATABASE_URL

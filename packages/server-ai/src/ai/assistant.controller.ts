@@ -38,7 +38,7 @@ import { isNil, omitBy, pick } from 'lodash-es'
 import { t } from 'i18next'
 import { AssistantModelSelectionService, PublishedXpertAccessService } from '../xpert'
 import { applyAssistantScope } from './assistant-request-context'
-import { appUserRuntimeAssistant } from '../xpert/runtime-dto'
+import { appUserRuntimeAssistant } from '../xpert/dto/index'
 import {
     getRuntimePrimaryAgentKey,
     RUNTIME_CAPABILITY_XPERT_RELATIONS

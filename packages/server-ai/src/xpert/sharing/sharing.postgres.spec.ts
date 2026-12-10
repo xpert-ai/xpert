@@ -31,7 +31,7 @@ import { User, UserGroup, UserOrganization } from '@xpert-ai/server-core'
 import { Xpert } from '../xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { AssistantSharingService } from './sharing.service'
 
 const postgres = process.env.XPERT_SHARING_TEST_DATABASE_URL ? describe : describe.skip

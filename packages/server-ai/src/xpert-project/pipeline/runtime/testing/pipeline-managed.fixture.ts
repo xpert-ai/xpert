@@ -42,7 +42,7 @@ import {
     type ProjectPipelineOperationContext
 } from '@xpert-ai/plugin-sdk'
 import { XpertProjectAccessService } from '../../../services/project-access.service'
-import { PublishedXpertAccessService } from '../../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../../xpert/published-access/index'
 import { runWithCapturedRequestContext } from '../../../../shared/request-context'
 import { ProjectAccessRuntimeService } from '../../../services/project-access-runtime.service'
 import { XpertProject } from '../../../entities/project.entity'

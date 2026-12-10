@@ -64,32 +64,15 @@ export class AssistantPrincipalAccessService {
             if (!project || project.status === 'archived' || !project.xperts.some((item) => item.id === assistant.id))
                 return null
             assistants = (
-                await this.database
-                    .getRepository(Xpert)
-                    .findBy({
-                        tenantId: actor.tenantId,
-                        organizationId: actor.organizationId,
-                        id: In(project.xperts.map((item) => item.id)),
-                        active: true
-                    })
+                await this.database.getRepository(Xpert).findBy({
+                    tenantId: actor.tenantId,
+                    organizationId: actor.organizationId,
+                    id: In(project.xperts.map((item) => item.id)),
+                    active: true
+                })
             ).filter((item) => item.publishAt)
         }
         if (target?.assistantId && !assistants.some((item) => item.id === target.assistantId)) return null
         return { user: projectExecutionUser(user), assistant, assistants }
     }
-}
-
-/** Catalog constraint for an Assistant's own published resources, including disabled principals. */
-export function assistantPrincipalPredicate(alias: string, active = true) {
-    const base = `principal."tenantId" = :tenantId AND principal."userId" = :userId`
-    if (!active) return `EXISTS (SELECT 1 FROM xpert principal WHERE ${base})`
-    return `EXISTS (SELECT 1 FROM xpert principal
-        INNER JOIN "user" principal_user ON principal_user.id = principal."userId"
-            AND principal_user."tenantId" = principal."tenantId" AND principal_user."isActive" = true
-            AND principal_user."deletedAt" IS NULL AND principal_user.type = '${UserType.COMMUNICATION}'
-        INNER JOIN organization principal_org ON principal_org.id = principal."organizationId"
-            AND principal_org."tenantId" = principal."tenantId" AND principal_org."isActive" = true
-        WHERE ${base} AND principal."organizationId" = :organizationId
-            AND principal.latest = true AND principal.active = true AND principal."publishAt" IS NOT NULL
-            AND ${alias}."userId" = principal."userId" AND ${alias}.active = true)`
 }

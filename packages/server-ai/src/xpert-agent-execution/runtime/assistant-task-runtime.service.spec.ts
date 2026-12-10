@@ -1,4 +1,4 @@
-jest.mock('../../xpert/published-xpert-query', () => ({
+jest.mock('../../xpert/published-access/published-xpert-query', () => ({
     executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
 }))
 
@@ -46,7 +46,7 @@ import { ChatExecutionAdmissionService } from '../../chat-conversation/chat-exec
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { ThreadRunControlService } from '../../chat-conversation/thread-run-control.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertChatCommand } from '../../xpert/commands/chat.command'
 import { GetXpertWorkflowQuery } from '../../xpert/queries/get-xpert-workflow.query'
 import { XpertAgentExecutionUpsertCommand } from '../commands/upsert.command'

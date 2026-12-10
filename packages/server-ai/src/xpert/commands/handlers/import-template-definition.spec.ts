@@ -1,6 +1,6 @@
 jest.mock('@xpert-ai/plugin-sdk', () => ({ RequestContext: jest.requireMock('@xpert-ai/server-core').RequestContext }))
 
-jest.mock('../../types', () => ({
+jest.mock('../../shared/types', () => ({
     XpertNameInvalidException: class XpertNameInvalidException extends Error {}
 }))
 

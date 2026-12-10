@@ -27,7 +27,7 @@ import {
 import { t } from 'i18next'
 import { ChatConversationSidebarService } from '../../chat-conversation/conversation-sidebar.service'
 import { ChatConversationService } from '../../chat-conversation/conversation.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { ConversationDTO } from '../dto/conversation.dto'
 import {
     assertPublicXpertSessionConversationAccess,

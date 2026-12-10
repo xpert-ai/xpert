@@ -1,0 +1,119 @@
+---
+title: 'Assistant sharing and runtime access'
+description: 'Share published Assistants with people or organization groups, and understand runtime, authoring workspace and file access boundaries.'
+---
+
+**Sharing & access** grants permission to use a specific Assistant. Recipients can discover and run its published version without joining its authoring workspace. Sharing itself grants no prompt inspection, draft editing, publication or workspace management rights.
+
+An access group is an organization authorization subject. Chat membership, Project membership and Assistant access groups govern separate resource scopes. See [Group chat](/en/guides/group-chat) and [User groups and business area access](/en/guides/business-area-access).
+
+## Configure sharing in Cloud
+
+1. Select the Assistant's organization and open **Sharing & access** in its authoring page.
+2. Under **Personal sharing**, search for organization members, select recipients and share. Candidates are ordinary users with active membership in this organization and no deleted account.
+3. Under **User groups**, select existing organization groups and save. Organization settings own group membership; binding a group does not copy its members into personal shares.
+4. Under **Inherited access**, inspect access from the creator, workspace members or an organization-shared workspace. Removing a personal share cannot revoke these sources.
+5. Confirm that the Assistant is published before recipients open it from the Assistant catalog or an existing entry point. Configuring sharing in advance does not make an unpublished draft runnable.
+
+The personal sharing list also includes individual access granted through approved access requests. Sharing relations synchronize across the same Assistant's version family; adding or removing recipients does not require republishing its workflow.
+
+## Who can manage sharing
+
+The operator needs an ordinary signed-in session, active organization membership, and the relevant platform and resource permissions. API keys and client secrets cannot manage sharing.
+
+| Operation                                      | Current requirements                                                                                 |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Open the sharing page and read its state       | `XPERT_VIEW`, `XPERT_EDIT`, and authoring-resource read access for this Assistant                    |
+| Add or remove personal shares                  | Also requires authoring workspace management; the creator manages an Assistant without a workspace   |
+| Select and save existing groups                | Sharing management plus `ORG_USERS_VIEW`                                                             |
+| Maintain organization groups and their members | `ORG_USERS_EDIT`; organization user administration alone does not grant Assistant sharing management |
+| Receive a share and chat                       | `CHAT_VIEW` plus valid resource access to the target published Assistant                             |
+
+Personal sharing does not require `ORG_USERS_VIEW` or `ORG_USERS_EDIT`. Workspace editing also does not imply sharing management: a private workspace member may edit resources without managing their access grants.
+
+The page becomes read-only when the operator lacks resource management. This does not mean that `XPERT_VIEW` alone opens a complete read-only Studio. See [Roles and permissions](/en/guides/role-permissions) for platform permission combinations.
+
+## Access sources and revocation
+
+One resource policy resolves published-Assistant access. Sources for ordinary organization users can include the creator, workspace owner/member relationships, an organization-shared workspace, valid personal or group shares, and business area consumption grants. Tenant-shared Assistants retain their separate scope rules.
+
+These are conditional sources. Tenant, organization, publication, business area, managed application and credential scope still constrain the result. For an Assistant assigned to a business area, creator or workspace membership alone cannot bypass area consumption requirements. An explicit Assistant share remains an independent consumption source. Managed publications such as DataXpert also enforce their own audience policy.
+
+- **Removing a personal share** removes personal and historical approval sources across that Assistant family. It does not remove the user from manually maintained organization groups.
+- **Removing a group binding** removes that group's grant for this Assistant family. It does not delete the group or change its membership.
+- **Leaving a group** removes only that source. Other personal, group, workspace or business area grants remain subject to their own rules.
+- Subsequent authorization queries check current organization membership and account deletion for personal and group shares. An inactive organization membership cannot keep runtime access through a stale group relation.
+- Revocation does not delete conversations or files, or automatically terminate every task already running.
+
+Personal sharing and approval grants use resource-owned managed groups internally. These groups are absent from ordinary organization group candidates, and copying their relation to another Assistant cannot grant access to that other Assistant.
+
+Saving a group selection includes a revision check. A `409` means another operation changed the grants; refresh and review the selection before retrying.
+
+## Why runtime access does not open the authoring workspace
+
+Runtime performs two independent checks: permission to use **this published Assistant**, then permission to read its runtime dependencies in the owning authoring workspace.
+
+For a private authoring workspace in the same tenant and organization, resource relationships provide the following capabilities. This table excludes independent grant sources and does not imply platform feature permissions.
+
+| Resource relationship                                   | Read authoring resources | Run | Edit | Manage |
+| ------------------------------------------------------- | ------------------------ | --- | ---- | ------ |
+| Workspace owner                                         | Yes                      | Yes | Yes  | Yes    |
+| Workspace member                                        | Yes                      | Yes | Yes  | No     |
+| Only a personal or group share of a published Assistant | No                       | Yes | No   | No     |
+| None of these or other valid grants                     | No                       | No  | No   | No     |
+
+Effective capabilities intersect platform permissions: `canRead` requires `XPERT_VIEW`, `canWrite` and `canManage` require `XPERT_EDIT`, and `canRun` requires `CHAT_VIEW`. This runtime grant cannot open a cross-tenant, wrong-organization or archived workspace. Organization-shared and tenant-shared workspaces use their own visibility policies, rather than this private-workspace membership table.
+
+A share of a published Assistant in the workspace can provide `canRun`, without adding the other three capabilities. The query scopes the Assistant, workspace and group to the tenant and organization, and checks group membership, active organization membership and managed-group ownership. Business area consumption can also provide runtime access; see [Business area access](/en/guides/business-area-access).
+
+`canRun` permits reading dependencies such as workflows, skills and connectors for execution. It cannot list authoring resources, save drafts or manage the workspace. Runtime access obtained through Assistant A does not authorize an unshared Assistant B in the same workspace; every target still needs its own resource authorization.
+
+## Assistant file workspaces
+
+The authoring resource container, `XpertWorkspace`, differs from the Assistant file workspace that stores runtime files. File operations use the target Assistant's authorization and persisted data scope. Authoring workspace `canRead` or `canRun` cannot substitute for file authorization.
+
+- `workspaceDataScope=shared`: authorized users can collaboratively read, upload, modify and delete files in the same Assistant volume.
+- `workspaceDataScope=user`: each user operates within their own isolated volume; creator status cannot select another user's directory.
+- File access grants no Assistant editing rights. Project delegation alone cannot open the independent Assistant volume.
+
+Independent file operations recheck user access, including `USER_XPERT` delegated sessions. Issued content links retain their own session/grant expiry and revocation rules; group changes do not imply immediate invalidation of every historical link. See [Shared files workbench](/en/guides/shared-files-workbench) for file UI and storage boundaries.
+
+## APIs and runtime integration
+
+The following paths use the platform's `/api` prefix. `:id` is the Assistant's `xpert.id`.
+
+| Endpoint                                                                | Purpose                                                                     |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /api/xpert/:id/sharing`                                            | Sharing state, capabilities, personal/group grants and inherited sources    |
+| `GET /api/xpert/:id/sharing/users`, `GET /api/xpert/:id/sharing/groups` | Authorized managers search organization candidates with `search` and `skip` |
+| `POST /api/xpert/:id/sharing/users`                                     | Add personal shares using `userIds`                                         |
+| `DELETE /api/xpert/:id/sharing/users/:userId`                           | Remove personal and historical approval sources                             |
+| `PUT /api/xpert/:id/sharing/groups`                                     | Save `groupIds`, passing the state's `groupRevision` as `revision`          |
+| `GET /api/xpert/accessible/:id`                                         | Lightweight access check for the current principal and published Assistant  |
+
+An access check returns `200` on success, `404` when the target is absent from the current tenant or unpublished, and `403` when resource or credential scope denies access. Credential audiences may reject a request before loading the resource, so callers must not use these responses to infer existence outside their scope.
+
+`/api/ai/assistants/*` and thread run entry points use the same published-Assistant boundary. API keys, public Chat Apps, enterprise sessions and delegated sessions retain their respective audiences. External callers cannot treat an internal Assistant Binding as a general access grant.
+
+Server runtime dependency reads use `findOneForRuntime()`, `getAllByWorkspaceForRuntime()` or `assertCanRun()`. Main and follow-up chat execution, workflow compilation, skill discovery and connector execution use the corresponding runtime entry points. Ordinary `findOne()` still requires `read`, `getAllByWorkspace()` requires `authoring/write`, and editing, deletion and publication retain authoring checks.
+
+After one `run` check, runtime list reads query with tenant, organization and workspace constraints. They must not call the generic `findAll()` that repeats authoring `read` authorization and rejects recipients who have only runtime access.
+
+## Troubleshoot access failures
+
+1. Confirm the request selects the correct authorized organization. Successful login alone does not establish organization context.
+2. Confirm publication, personal shares, group bindings, group membership and organization membership. Check business area or managed application consumption scope where applicable.
+3. Check `CHAT_VIEW` and the credential's bound Assistant, Project or workspace audience.
+4. If an Assistant opens but execution reports `Access denied to workspace`, inspect the dependency workspace and whether the caller incorrectly uses an authoring read method.
+5. For file failures, inspect independent file authorization and data isolation. Do not add authoring workspace membership or editing privileges to repair a runtime access error.
+
+## Implementation and verification
+
+| Responsibility                                                    | Source                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sharing management, candidates and version-family synchronization | [sharing.service.ts](../../../packages/server-ai/src/xpert/sharing/sharing.service.ts), [sharing.controller.ts](../../../packages/server-ai/src/xpert/sharing/sharing.controller.ts)                                                                                                                                                             |
+| Published-Assistant access                                        | [published-xpert-access.service.ts](../../../packages/server-ai/src/xpert/published-access/published-xpert-access.service.ts)                                                                                                                                                                                                                    |
+| Workspace capabilities and runtime grants                         | [workspace-access.service.ts](../../../packages/server-ai/src/xpert-workspace/workspace-access.service.ts), [workspace-base.service.ts](../../../packages/server-ai/src/xpert-workspace/workspace-base.service.ts)                                                                                                                               |
+| Chat, workflows and skill discovery                               | [chat.handler.ts](../../../packages/server-ai/src/xpert/commands/handlers/chat.handler.ts), [get-xpert-workflow.handler.ts](../../../packages/server-ai/src/xpert/queries/handlers/get-xpert-workflow.handler.ts), [runtime-capabilities.service.ts](../../../packages/server-ai/src/xpert/runtime-capabilities/runtime-capabilities.service.ts) |
+
+[Sharing integration tests](../../../packages/server-ai/src/xpert/sharing/sharing.postgres.spec.ts) cover personal/group grants, approval compatibility, revocation, concurrency and cross-family denial. [Workspace capability tests](../../../packages/server-ai/src/xpert-workspace/workspace-access.service.spec.ts) and [resource query tests](../../../packages/server-ai/src/xpert-workspace/workspace-base.service.spec.ts) cover runtime/authoring separation. [File integration tests](../../../packages/server-ai/src/xpert/assistant-files/assistant-files.integration.spec.ts) cover shared-recipient file operations and scope restrictions.

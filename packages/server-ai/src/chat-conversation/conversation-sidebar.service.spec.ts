@@ -1,7 +1,7 @@
 import { ForbiddenException, BadRequestException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { In, IsNull, Repository } from 'typeorm'
-import { AssistantUserPreference } from '../xpert/assistant-user-preference.entity'
+import { AssistantUserPreference } from '../xpert/user-preferences/index'
 import { ChatConversationService } from './conversation.service'
 import { ChatConversationSidebarService } from './conversation-sidebar.service'
 

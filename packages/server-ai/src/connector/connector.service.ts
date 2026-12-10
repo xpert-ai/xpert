@@ -54,7 +54,7 @@ import type {
     RuntimeI18nText
 } from '@xpert-ai/plugin-sdk'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { ConnectorOAuthSession } from './connector-oauth-session.entity'
 import { ConnectorPersonalAccount } from './connector-personal-account.entity'

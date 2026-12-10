@@ -25,7 +25,7 @@ import {
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { assistantRuntimeCredential } from '@xpert-ai/server-core'
 import { Xpert } from '../xpert/xpert.entity'
-import { applyAssistantRuntimeCredential } from '../xpert/assistant-runtime-compatibility'
+import { applyAssistantRuntimeCredential } from '../xpert/shared/index'
 import { XpertWorkspace } from './workspace.entity'
 import { currentServiceOperation, serviceWorkspaceScopeAllows } from '../shared/service-operation'
 

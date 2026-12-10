@@ -229,6 +229,8 @@ OpenAI 兼容入口 [ModelGatewayOpenAIController](../../../packages/server-ai/s
 
 工作空间能力的交集规则是：`canRead = 资源可读 ∩ XPERT_VIEW`，`canWrite = 资源可写 ∩ XPERT_EDIT`，`canManage = 资源可管理 ∩ XPERT_EDIT`，`canRun = 资源可运行 ∩ CHAT_VIEW`。`XPERT_WORKSPACE_MANAGE` 参与资源管理授权计算，不替代 `XPERT_EDIT`，也不取消租户／组织边界。
 
+已发布 Assistant 的个人分享和用户组授权提供运行访问，不授予创作工作空间成员身份。分享管理还要求资源管理能力，组织用户管理权限本身不能替代。配置步骤、有效授权与撤销规则见 [Assistant 分享与运行访问](/zh-Hans/guides/assistant-sharing)。
+
 ## 已确认的边界与容易误配之处
 
 这些是当前源码的使用边界；本文没有对它们额外改造，也不把本清单视为完整安全审计。

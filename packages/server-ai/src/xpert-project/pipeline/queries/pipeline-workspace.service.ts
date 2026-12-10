@@ -11,7 +11,7 @@ import {
 import { ProjectPipelineRuntimeAdapterRegistry, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import { XpertProjectTypeService } from '../../services/project-type.service'
 import { XpertProjectAccessService } from '../../services/project-access.service'
-import { PublishedXpertAccessService } from '../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 import { projectionScope } from '../../services/task-projection/project-task-projection.writer'
 import {
     ProjectPipelineInstanceEntity,

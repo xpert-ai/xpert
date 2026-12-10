@@ -14,11 +14,11 @@ import type { AgentChatRealtimeService } from '../handoff/agent-chat-realtime.se
 import type { HandoffQueueService } from '../handoff/message-queue.service'
 import type { PromptWorkflowService } from '../prompt-workflow'
 import { XpertController } from './xpert.controller'
-import type { XpertFrequentQuestionsService } from './xpert-frequent-questions.service'
-import type { XpertPrincipalService } from './xpert-principal.service'
+import type { XpertFrequentQuestionsService } from './frequent-questions/index'
+import type { XpertPrincipalService } from './assistant-principal/index'
 import type { XpertService } from './xpert.service'
-import type { XpertTemplateWorkspaceInitializer } from './template-workspace-initializer.service'
-import type { XpertWorkspaceFilesService } from './xpert-workspace-files.service'
+import type { XpertTemplateWorkspaceInitializer } from './assistant-template/index'
+import type { XpertWorkspaceFilesService } from './assistant-files/index'
 import type { XpertDraftDslDTO } from './dto'
 import { FindCopilotModelsQuery } from '../copilot/queries'
 import { FindExecutionsByXpertQuery } from '../xpert-agent-execution/queries'
@@ -78,7 +78,7 @@ jest.mock('./guards/xpert-workspace-auth.guard', () => ({
     XpertWorkspaceAuthGuard: class {}
 }))
 
-jest.mock('../xpert-workspace/', () => ({
+jest.mock('../xpert-workspace/index', () => ({
     WorkspaceAuthoringGuard: class {}
 }))
 
@@ -86,19 +86,19 @@ jest.mock('./xpert.service', () => ({
     XpertService: class {}
 }))
 
-jest.mock('./xpert-frequent-questions.service', () => ({
+jest.mock('./frequent-questions/xpert-frequent-questions.service', () => ({
     XpertFrequentQuestionsService: class {}
 }))
 
-jest.mock('./xpert-principal.service', () => ({
+jest.mock('./assistant-principal/xpert-principal.service', () => ({
     XpertPrincipalService: class {}
 }))
 
-jest.mock('./template-workspace-initializer.service', () => ({
+jest.mock('./assistant-template/template-workspace-initializer.service', () => ({
     XpertTemplateWorkspaceInitializer: class {}
 }))
 
-jest.mock('./xpert-workspace-files.service', () => ({
+jest.mock('./assistant-files/xpert-workspace-files.service', () => ({
     XpertWorkspaceFilesService: class {}
 }))
 
@@ -110,11 +110,11 @@ jest.mock('../copilot-usage/copilot-usage.service', () => ({
     CopilotUsageService: class {}
 }))
 
-jest.mock('../environment', () => ({
+jest.mock('../environment/index', () => ({
     EnvironmentService: class {}
 }))
 
-jest.mock('../prompt-workflow', () => ({
+jest.mock('../prompt-workflow/index', () => ({
     PromptWorkflowService: class {}
 }))
 
@@ -127,7 +127,7 @@ jest.mock('../core/entities/internal', () => ({
     XpertAgentExecution: class {}
 }))
 
-jest.mock('./dto', () => ({
+jest.mock('./dto/index', () => ({
     XpertDraftDslDTO: class {},
     XpertPublicDTO: class {
         constructor(value: unknown) {
@@ -136,7 +136,7 @@ jest.mock('./dto', () => ({
     }
 }))
 
-jest.mock('../chat-conversation', () => ({
+jest.mock('../chat-conversation/index', () => ({
     ChatConversationDeleteCommand: class {
         constructor(public readonly where: unknown) {}
     },
@@ -170,7 +170,7 @@ jest.mock('../chat-conversation', () => ({
     StatisticsUserSatisfactionRateQuery: class {}
 }))
 
-jest.mock('../chat-conversation/dto', () => ({
+jest.mock('../chat-conversation/dto/index', () => ({
     ChatConversationPublicDTO: class {
         constructor(value: unknown) {
             Object.assign(this, value)

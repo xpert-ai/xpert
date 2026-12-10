@@ -9,7 +9,7 @@ import {
 } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from '../xpert/types'
+import { EventNameXpertValidate, XpertDraftValidateEvent } from '../xpert/shared/index'
 
 export const AGENT_SUBGRAPH_BUILD_CYCLE = 'AGENT_SUBGRAPH_BUILD_CYCLE'
 

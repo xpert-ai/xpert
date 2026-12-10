@@ -11,7 +11,7 @@ import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-acc
 import { assertValidTagAssociations } from '../../shared/tag-associations'
 import { XpertAgent } from '../../xpert-agent/xpert-agent.entity'
 import { Xpert } from '../xpert.entity'
-import { normalizeXpertExecutionConfig } from '../xpert-execution-config'
+import { normalizeXpertExecutionConfig } from '../shared/index'
 
 @Injectable()
 export class XpertPublicationPersistence {

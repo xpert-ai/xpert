@@ -17,7 +17,7 @@ import {
 } from '../../chat-conversation/bind-empty-conversation-project'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { AssertChatConversationAccessQuery } from '../../chat-conversation/queries/conversation-assert-access.query'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectFeatureGuard } from '../guards/project-feature.guard'
 import { XpertProjectContentService } from './project-content.service'

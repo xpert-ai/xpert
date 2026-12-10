@@ -1,5 +1,5 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs'
-import { PublishedXpertAccessService } from '../../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../published-access/index'
 import { IsPublishedXpertInFamilyQuery } from '../is-published-xpert-in-family.query'
 
 @QueryHandler(IsPublishedXpertInFamilyQuery)

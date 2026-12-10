@@ -21,7 +21,7 @@ import { sanitizeMessageContentForPersistence } from '../../chat-message/message
 import { CopilotCheckpointSaver } from '../../copilot-checkpoint/checkpoint-saver'
 import { ConversationFileLink } from '../../file-understanding/entities/conversation-file-link.entity'
 import { FileAssetAccessService } from '../../file-understanding/file-asset-access.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { assertPublicXpertSessionConversationAccess } from '../../ai/public-xpert-principal'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../../xpert/queries/get-xpert-workflow.query'

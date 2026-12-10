@@ -12,7 +12,7 @@ import {
     RuntimeCapabilityProvider,
     type AssistantMiddlewareAccessApi
 } from '@xpert-ai/plugin-sdk'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { Xpert } from '../xpert.entity'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { requireAssistantMiddleware } from './assistant-middleware'

@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing'
 import { CqrsModule, QueryBus } from '@nestjs/cqrs'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { ResolvePublishedAgentHandler, ResolvePublishedAgentQuery } from './resolve-published-agent.query'
 
 describe('published Agent CQRS wiring', () => {

@@ -13,7 +13,7 @@ import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { AssistantTriggerService } from './assistant-trigger.service'
 import { parseTriggerMutation } from './assistant-trigger.validation'
-import { connectionTrigger } from '../trigger-connection.graph'
+import { connectionTrigger } from '../shared/index'
 import { XpertPublishTriggersCommand } from '../commands/publish-triggers.command'
 
 jest.mock('@xpert-ai/plugin-sdk', () => ({

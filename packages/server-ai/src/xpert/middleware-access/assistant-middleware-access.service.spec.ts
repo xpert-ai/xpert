@@ -14,7 +14,7 @@ import { UserOrganization } from '@xpert-ai/server-core'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../../xpert-project/services/project-xpert-binding.service'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { inspectAssistantMiddlewares } from './assistant-middleware'
 
 const actor = { tenantId: 'tenant', organizationId: 'organization', userId: 'human' }

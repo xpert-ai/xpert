@@ -21,7 +21,9 @@ jest.mock('../../xpert-template/capabilities/assistant-capability.service', () =
     AssistantCapabilityService: class {}
 }))
 jest.mock('../../xpert-workspace/workspace.service', () => ({ XpertWorkspaceService: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 jest.mock('../../chat-message/chat-message.entity', () => ({ ChatMessage: class ChatMessage {} }))
 jest.mock('../../xpert/xpert.entity', () => ({ Xpert: class Xpert {} }))
 jest.mock('../../xpert-agent-execution/agent-execution.entity', () => ({

@@ -6,7 +6,7 @@ import { AGENT_WORKBENCH_SLOT, type AssistantWorkbenchViewInput, type WorkbenchE
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ViewExtensionService } from '@xpert-ai/server-core'
 import { t } from 'i18next'
-import { PublishedXpertAccessService } from '../../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../published-access/index'
 import { XpertProjectAccessService } from '../../../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../../../xpert-project/services/project-xpert-binding.service'
 

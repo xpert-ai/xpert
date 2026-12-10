@@ -88,7 +88,7 @@ export class AgentPluginService {
                 }))
         )
         const experts = await this.modules
-            .get((await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
+            .get((await import('../../xpert/published-access/index')).PublishedXpertAccessService, {
                 strict: false
             })
             .findAccessiblePublishedXperts({ where: { latest: true } })
@@ -289,7 +289,7 @@ export class AgentPluginService {
         const expertVersions: AgentResourceBinding['expertVersions'] = {}
         const definition = input.definition
         const experts = this.modules.get(
-            (await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService,
+            (await import('../../xpert/published-access/index')).PublishedXpertAccessService,
             { strict: false }
         )
         const registry = this.modules.get(AgentMiddlewareRegistry, { strict: false })

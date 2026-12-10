@@ -48,7 +48,7 @@ import { ScheduledTaskExecution, ScheduledTaskExecutionStatus } from './schedule
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../xpert-project/services/project-xpert-binding.service'
 import { XpertProject } from '../xpert-project/entities/project.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { ConnectorService } from '../connector/connector.service'
 import type { RuntimeCapabilitiesSelection, TXpertChatState } from '@xpert-ai/chatkit-types'
 

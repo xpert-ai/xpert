@@ -6,10 +6,10 @@ jest.mock('../../../xpert-agent-execution/observability/observation.service', ()
 jest.mock('../../../xpert-project/services/conversation-project.service', () => ({
     ConversationProjectService: class {}
 }))
-jest.mock('../../../xpert/published-xpert-access.service', () => ({
+jest.mock('../../../xpert/published-access/published-xpert-access.service', () => ({
     PublishedXpertAccessService: class {}
 }))
-import { PublishedXpertAccessService } from '../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 import { GetAccessiblePublishedXpertQuery } from '../../../xpert/published-agent/get-accessible-published-xpert.query'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import { AgentRuntimeRegistry, BUILTIN_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
@@ -24,7 +24,7 @@ jest.mock('@langchain/core/callbacks/dispatch', () => ({
     dispatchCustomEvent: jest.fn().mockResolvedValue(undefined)
 }))
 
-jest.mock('../../../metrics', () => ({
+jest.mock('../../../metrics/index', () => ({
     applicationMetrics: {
         recordLlmUsage: jest.fn()
     }
