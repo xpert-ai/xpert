@@ -827,4 +827,93 @@ describe('createMapStreamEvents', () => {
         expect(eventData).not.toHaveProperty('tags')
         expect(eventData).not.toHaveProperty('name')
     })
+
+    it('attaches canonical taskSummary.todos on write_todos start while keeping input preview bounded', () => {
+        const subscriber = { next: jest.fn() }
+        const mapStreamEvent = createMapStreamEvents(
+            logger as unknown as Logger,
+            subscriber as unknown as Subscriber<MessageEvent>,
+            {
+                agent: { key: 'Agent_root' } as unknown as IXpertAgent,
+                unmutes: []
+            }
+        )
+
+        const todos = Array.from({ length: 6 }, (_, index) => ({
+            content: index === 0 ? 'Call API with Bearer secret-token-value' : `Step ${index + 1}`,
+            status: index === 0 ? 'in_progress' : 'pending',
+            internalNote: 'hidden'
+        }))
+
+        mapStreamEvent({
+            event: 'on_tool_start',
+            name: 'write_todos',
+            tags: [],
+            data: {
+                id: 'call-todos-1',
+                input: { todos }
+            },
+            metadata: {
+                toolset: 'todoListMiddleware'
+            },
+            run_id: 'tool-run-todos-1'
+        })
+
+        const emitted = subscriber.next.mock.calls[0][0].data.data
+        expect(emitted.id).toBe('call-todos-1')
+        expect(emitted.data.input).toEqual({ todos: [{}, {}, {}, {}, {}] })
+        expect(emitted.data.presentation.input).toMatchObject({ format: 'json', truncated: true })
+        expect(emitted.data.taskSummary).toMatchObject({
+            version: 1,
+            todos: {
+                componentId: 'call-todos-1',
+                title: 'write_todos'
+            }
+        })
+        expect(emitted.data.taskSummary.todos.items).toHaveLength(6)
+        expect(emitted.data.taskSummary.todos.items[0].content).not.toContain('secret-token-value')
+        expect(JSON.stringify(emitted.data.taskSummary)).not.toContain('hidden')
+
+        mapStreamEvent({
+            event: 'on_tool_start',
+            name: 'write_todos',
+            tags: [],
+            data: {
+                id: 'call-todos-withheld',
+                input: { todos: [{ content: 'Private task', status: 'pending' }] }
+            },
+            metadata: {
+                toolset: 'todoListMiddleware',
+                publicToolPresentation: { tool: 'write_todos' }
+            },
+            run_id: 'tool-run-todos-2'
+        })
+
+        const withheld = subscriber.next.mock.calls[1][0].data.data
+        expect(withheld.data).not.toHaveProperty('taskSummary')
+        expect(withheld.data.presentation.input).toEqual({ state: 'not-public', truncated: false })
+
+        mapStreamEvent({
+            event: 'on_tool_start',
+            name: 'write_todos',
+            tags: [],
+            data: {
+                id: 'call-todos-clear',
+                input: { todos: [] }
+            },
+            metadata: {
+                toolset: 'todoListMiddleware'
+            },
+            run_id: 'tool-run-todos-3'
+        })
+
+        const cleared = subscriber.next.mock.calls[2][0].data.data
+        expect(cleared.data.taskSummary).toMatchObject({
+            version: 1,
+            todos: {
+                componentId: 'call-todos-clear',
+                items: []
+            }
+        })
+    })
 })

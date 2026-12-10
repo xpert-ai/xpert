@@ -25,6 +25,7 @@ import { Subscriber } from 'rxjs'
 import { instanceToPlain } from 'class-transformer'
 import { AgentStateAnnotation, createTextChunk } from '../shared'
 import { getSkillUsageSummary } from '../skill-package/plugins/skills-middleware/skill-usage'
+import { getWriteTodosTaskSummary } from '../xpert-middleware/todo-list-summary'
 
 import { parseToolIcon } from './tool-icon'
 import { presentToolChangeSummary, presentToolValue, toolPresentation } from './tool-presentation'
@@ -419,12 +420,22 @@ export function createMapStreamEvents(
                     }
                     const policy = presentationFor(tool_call_id, rest.name, metadata.publicToolPresentation)
                     const preview = presentToolValue(policy, 'input', input)
+                    const created_date = new Date()
+                    const title = presentToolChangeSummary(policy, input) ?? rest.name
+                    const taskSummary = getWriteTodosTaskSummary({
+                        toolName: rest.name,
+                        toolCallId: tool_call_id,
+                        title,
+                        input: preview,
+                        updatedAt: created_date
+                    })
                     sendToolStep(
                         tool_call_id,
                         rest.name,
                         {
-                            title: presentToolChangeSummary(policy, input) ?? rest.name,
-                            created_date: new Date(),
+                            ...(taskSummary ? { taskSummary } : {}),
+                            title,
+                            created_date,
                             status: 'running'
                         },
                         { input: preview },
