@@ -11,6 +11,7 @@ const { seedContentDocuments, verifyContentDocuments } = require('./schema-migra
 const { verifyLegacyCompatibility } = require('./schema-migration-compatibility-fixture.cjs')
 const { verifyCatalogRevisions } = require('./schema-migration-catalog-fixture.cjs')
 const { verifyArtifactGrantMigrations } = require('./schema-migration-artifact-grants-fixture.cjs')
+const { verifyDatabaseSuperset } = require('./schema-migration-superset-fixture.cjs')
 const root = path.resolve(__dirname, '../..')
 const silent = {
   log() {},
@@ -172,6 +173,7 @@ async function main() {
       sources.push(source)
       return source
     }
+    await verifyDatabaseSuperset(admin, connect, synchronizeWithMigrations)
     const source = await connect(entity())
     const constraintCheck =
       "SELECT 'owned-check' AS missing WHERE NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='sql_owned'::regclass AND conname='owned_positive')"

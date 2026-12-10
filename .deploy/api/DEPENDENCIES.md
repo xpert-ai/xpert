@@ -76,9 +76,10 @@ corepack pnpm run api:image:check
 This builds the production image, then checks `/api/health/ready` and
 `/api/health` in a disposable Compose project with its own Postgres and Redis.
 Before API startup it runs the image's `schema-sync` command and the ordered
-Project Pipeline SQL migrations against that disposable database. API startup
-uses `DB_SCHEMA_SYNC_MODE=external` so ORM synchronization cannot remove the
-migration-owned constraints. A schema or migration failure stops acceptance.
+SQL migrations against that disposable database, followed by schema verification.
+API initialization disables automatic ORM synchronization and migrations; the
+separate schema command protects SQL-managed tables from ORM changes. A schema
+or migration failure stops acceptance.
 It publishes no host ports, uses generated temporary secrets, and removes only
 its own containers and volumes afterward. Existing services and `.env` files
 are untouched. API/database/cache/Redis must all be healthy. On failure,
@@ -100,6 +101,31 @@ The dependency workflow performs the same build/start/health check on Linux
 AMD64. The image also includes a Docker healthcheck for normal deployments.
 Health proves startup and required infrastructure connectivity, not every
 business operation or plugin's readiness.
+
+## Databases with additional tables
+
+Xpert can use a database that also contains tables managed by other applications. During
+`schema-sync`, historical SQL-owned tables without entities registered in the
+current application remain outside its ORM synchronization scope. Their tables,
+data and migration history are preserved without an external table-name allowlist.
+Only the current bundle's migrations, checksums and schema checks are evaluated.
+
+A registered entity whose table was historically SQL-owned must still appear in
+the current bundle's `managedTables`, even if its metadata disables synchronization.
+Otherwise `SQL_TABLE_OWNERSHIP_REMOVED` stops the operation before synchronization.
+Ownership and shared migration checksum checks apply to `apply`, `verify` and
+`baseline`. Schema verification still rejects pending migrations and failed
+schema checks, so these failures continue to block startup.
+
+Keep the shared schema compatible when changing the application using a database. Extra
+tables do not imply that arbitrary changes to shared columns or constraints are
+safe: ordinary shared tables still synchronize against the current entity
+metadata. Applications sharing these tables must use compatible migrations and entity definitions.
+
+Run `node tools/scripts/test-schema-migrations.cjs` for the disposable PostgreSQL
+regression suite. It covers an extended application → base application upgrade → extended application, preserving
+extension rows, columns, indexes, constraints and existing migration records while
+retaining ownership and checksum enforcement.
 
 ## Workflow JavaScript runtime
 
