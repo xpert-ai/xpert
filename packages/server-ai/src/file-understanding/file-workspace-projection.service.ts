@@ -10,11 +10,17 @@ import {
     VolumeHandle,
     VolumeSubtreeClient
 } from '../shared/volume'
-import { XpertWorkAreaResolver } from '../shared/volume/work-area'
+import { XpertWorkAreaResolver, type XpertRuntimeWorkArea } from '../shared/volume/work-area'
 import { normalizeFileName, normalizeRelativePath } from '../shared/file-upload-targets/utils'
 import { readPageImageFileName, readPageImageStorageKey, readWorkspaceProvider } from './domain/page-image-artifact'
 import { resolveFileAssetWorkspaceRelativePath, resolveFileAssetWorkspaceVolumeScope } from './domain/workspace-file'
 import { FileArtifact, FileAsset } from './entities'
+import {
+    readWorkspaceProjection,
+    resolveProjectionScope,
+    resolveCurrentWorkspaceFile,
+    workspacePromptPath
+} from './domain/workspace-projection'
 import { FileAssetAccessService, FileAssetAuthority } from './file-asset-access.service'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 
@@ -104,14 +110,8 @@ export class FileWorkspaceProjectionService {
             let assetFolderRelativePath = normalizeRelativePath(baseRelativePath, 'files', asset.id)
             const projectionScope = resolveProjectionScope(workArea.volumeScope)
             const existingProjection = readWorkspaceProjection(asset.metadata)
-            const existingRelativePath =
-                existingProjection?.catalog === projectionScope.catalog &&
-                existingProjection.scopeId === projectionScope.scopeId
-                    ? normalizeWorkspaceRelativePath(existingProjection.relativePath)
-                    : null
-            const hasCurrentProjection = existingRelativePath
-                ? await volumeFileExists(workArea.volume, existingRelativePath)
-                : false
+            const existingRelativePath = await resolveCurrentWorkspaceFile(asset, workArea, this.volumeClient)
+            const hasCurrentProjection = Boolean(existingRelativePath)
 
             if (!hasCurrentProjection) {
                 const existingFileName =
@@ -171,6 +171,12 @@ export class FileWorkspaceProjectionService {
             )
             return asset
         }
+    }
+
+    /** Resolves display-only paths without projecting bytes or changing persisted locators. */
+    async resolvePromptPath(asset: FileAsset, workArea: XpertRuntimeWorkArea): Promise<string | undefined> {
+        const relativePath = await resolveCurrentWorkspaceFile(asset, workArea, this.volumeClient)
+        return relativePath ? workspacePromptPath(workArea, relativePath) : undefined
     }
 
     private async readStorageFile(storageFile: StorageFile) {
@@ -276,56 +282,6 @@ function resolveProjectionAuthority(input: ProjectFileAssetToWorkspaceInput): Fi
     return { kind: 'current-owner' }
 }
 
-type WorkspaceProjectionMetadata = {
-    relativePath?: unknown
-    workspacePath?: unknown
-    catalog?: unknown
-    scopeId?: unknown
-}
-
-function readWorkspaceProjection(metadata?: Record<string, unknown>): WorkspaceProjectionMetadata | null {
-    const workspace = metadata?.workspace
-    if (!workspace || typeof workspace !== 'object' || Array.isArray(workspace)) {
-        return null
-    }
-    return {
-        relativePath: 'relativePath' in workspace ? workspace.relativePath : undefined,
-        workspacePath: 'workspacePath' in workspace ? workspace.workspacePath : undefined,
-        catalog: 'catalog' in workspace ? workspace.catalog : undefined,
-        scopeId: 'scopeId' in workspace ? workspace.scopeId : undefined
-    }
-}
-
-function resolveProjectionScope(scope: {
-    catalog: string
-    environmentId?: string
-    projectId?: string
-    xpertId?: string
-}) {
-    const scopeId = scope.environmentId ?? scope.projectId ?? scope.xpertId
-    if (!scopeId) {
-        throw new Error(`Workspace projection scope "${scope.catalog}" does not have an id`)
-    }
-    return {
-        catalog: scope.catalog,
-        scopeId
-    }
-}
-
-async function volumeFileExists(volume: VolumeHandle, relativePath: string) {
-    let openedFile: Awaited<ReturnType<typeof VolumeHandle.openExistingFile>> | null = null
-    try {
-        openedFile = await VolumeHandle.openExistingFile(volume.serverRoot, relativePath, {
-            boundaryRoot: volume.serverRoot
-        })
-        return openedFile.fileStat.isFile()
-    } catch {
-        return false
-    } finally {
-        await openedFile?.fileHandle.close()
-    }
-}
-
 async function writeProjectedVolumeFile(volume: VolumeHandle, relativePath: string, buffer: Buffer) {
     await volume.writeFile(relativePath, buffer, {
         assertCanWrite: (canonicalRelativePath, fileStat) => {
@@ -337,15 +293,4 @@ async function writeProjectedVolumeFile(volume: VolumeHandle, relativePath: stri
             }
         }
     })
-}
-
-function normalizeWorkspaceRelativePath(value: unknown) {
-    if (typeof value !== 'string' || !value.trim()) {
-        return null
-    }
-    const normalized = value.trim().replace(/\\/g, '/').replace(/^\/+/, '')
-    if (!normalized || normalized === '.' || normalized.startsWith('../') || normalized === '..') {
-        return null
-    }
-    return normalized
 }

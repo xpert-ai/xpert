@@ -1,11 +1,11 @@
 ---
 title: '工作区文件工具'
-description: '让智能体在当前文件工作区查找、读取和编辑文件，使用统一的相对路径，并在编辑失败后恢复。'
+description: '让智能体在当前文件工作区查找、读取和编辑文件，支持相对路径和工作区内的绝对路径，并在编辑失败后恢复。'
 ---
 
 工作区文件工具通过平台的 `SandboxFile` 中间件，让智能体查找目录和文件、读取文本，以及创建、追加和修改文件。它适用于维护 HTML 页面、脚本、配置和文本资料等任务。
 
-所有 Agent 工具路径都以当前 Assistant 的文件工作区为根。目录列表和搜索返回的文件路径可以直接用于后续读取或编辑，模型无需知道服务器或容器的实际目录。
+工具接受相对路径，也接受当前沙箱工作目录内的绝对路径。实际工作目录由本次执行的沙箱后端决定。目录列表和搜索返回的文件路径可以直接用于后续读取或编辑，模型无需知道服务器或容器的实际目录。
 
 ## 启用与作用范围
 
@@ -28,9 +28,11 @@ Assistant 必须启用 Sandbox 功能并配置 `SandboxFile` 中间件，运行�
 
 写入和追加的参数必须是单个对象，`content` 必须是一整段字符串，可以为空。不能传入内容数组、使用 `html` 等别名或添加未声明字段。编辑和批量编辑同样拒绝未声明字段；批量编辑的每个条目也会校验。
 
-## 统一的相对路径
+## 工作区路径
 
-文件路径最多 1024 个字符，使用 `/` 分隔，允许中文等 Unicode 名称以及名称内部的空格。路径片段不能为空，也不能包含 `.`、`..`、首尾空白、反斜杠或控制字符；绝对路径和 Windows 盘符路径会被拒绝。
+附件卡片中的 `workspacePath` 相对于当前工作目录，仅在投影归属和实际文件位置通过当前 WorkArea 校验后提供。调用文件工具时直接使用该值。校验失败或旧绝对路径存在多种有效解释时，卡片省略路径；已授权的文件 ID 仍可用于文件解析工具。
+
+文件路径最多 1024 个字符，使用 `/` 分隔，允许中文等 Unicode 名称以及名称内部的空格。路径片段不能为空，也不能包含 `.`、`..`、首尾空白、反斜杠或控制字符；POSIX 绝对路径必须位于当前工作目录内。工具会拒绝 Windows 盘符路径。
 
 目录参数遵循相同规则，并允许用 `.` 表示工作区根目录、用末尾 `/` 表示目录。末尾的一个 `/` 会被移除，因此 `./` 也表示根目录；文件参数不接受这些目录写法。
 
@@ -40,7 +42,7 @@ Assistant 必须启用 Sandbox 功能并配置 `SandboxFile` 中间件，运行�
 | `资料/项目说明.md`                         | 有效的 Unicode 文件路径。            |
 | `reports/`                                 | 有效的目录参数，规范化为 `reports`。 |
 | `.` 或 `./`                                | 目录工具的工作区根目录。             |
-| `/workspace/reports/summary.md`            | 无效：绝对路径。                     |
+| `/workspace/reports/summary.md`            | 当前工作目录为 /workspace 时有效。   |
 | `../summary.md` 或 `reports/../summary.md` | 无效：包含父目录跳转。               |
 | `reports//summary.md` 或 `./reports`       | 无效：存在空片段或嵌入的 `.` 片段。  |
 | ` reports/summary.md`                      | 无效：路径片段有首尾空白。           |
@@ -111,7 +113,7 @@ reports/archive/
 
 ## 插件与后端接入约定
 
-SDK 提供 `workspaceRelativeFilePathSchema` 和 `workspaceRelativeDirectoryPathSchema`，供接入方复用同一输入规则。参数校验不能代替宿主授权、文件系统范围校验或符号链接保护。
+SDK 提供 `workspaceToolFilePathSchema` 和 `workspaceToolDirectoryPathSchema` 校验工具输入。原有的 `workspaceRelativeFilePathSchema` 和 `workspaceRelativeDirectoryPathSchema` 仍只接受相对路径。参数校验不能代替宿主授权、文件系统范围校验或符号链接保护。
 
 四个修改文件的工具通过 `workspaceFileMutationMetadata` 声明修改意图：
 

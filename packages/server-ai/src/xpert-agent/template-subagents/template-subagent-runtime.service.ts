@@ -216,8 +216,12 @@ export class TemplateSubagentRuntimeService {
                                     workspaceBinding: { ...area.workspaceBinding, workspacePath: task.workingDirectory }
                                 })
                             )
+                        const executionContext = {
+                            sandbox,
+                            workArea: { ...area, workingDirectory: task.workingDirectory }
+                        }
                         const result = await withExecutionContext(
-                            { sandbox },
+                            executionContext,
                             wrapAgentExecution(
                                 async () => {
                                     abort.controller.signal.throwIfAborted()
@@ -256,7 +260,7 @@ export class TemplateSubagentRuntimeService {
                                     )
                                     const childConfig = {
                                         ...config,
-                                        context: { sandbox },
+                                        context: executionContext,
                                         signal: abort.controller.signal,
                                         recursionLimit: getXpertAgentRecursionLimit(draft.team.agentConfig),
                                         metadata: {

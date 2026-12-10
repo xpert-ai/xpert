@@ -1,11 +1,11 @@
 ---
 title: 'Workspace File Tools'
-description: 'Find, read and edit files in the current file workspace with consistent relative paths and recovery after failed edits.'
+description: 'Find, read and edit files in the current file workspace with relative or absolute workspace paths and recovery after failed edits.'
 ---
 
 Workspace file tools let an agent list directories, find and read text files, and create, append or edit files through the platform's `SandboxFile` middleware. Use them to maintain HTML pages, scripts, configuration and text documents.
 
-Every Agent tool path is relative to the current Assistant's file workspace. File paths returned by directory listing and search can be reused directly for reading or editing, without knowing the server or container directory.
+Tools accept relative paths and absolute paths inside the active sandbox working directory. The sandbox provider determines that directory. File paths returned by directory listing and search can be reused directly for reading or editing, without knowing the server or container directory.
 
 ## Enablement and scope
 
@@ -28,22 +28,24 @@ A file workspace means the Volume containing runtime files and its sandbox mappi
 
 Write and append arguments must be one object with `content` as a single string, including an empty string. Content arrays, aliases such as `html`, and undeclared fields are rejected. Edit and multi-edit also reject undeclared fields, including inside each batch entry.
 
-## Consistent relative paths
+## Workspace paths
 
-File paths have at most 1024 characters and use `/` separators. Unicode names and spaces inside names are supported. Segments cannot be empty or contain `.` or `..` as a complete segment, surrounding whitespace, backslashes or control characters. Absolute paths and Windows drive paths are rejected.
+Attachment cards expose `workspacePath` relative to the active working directory only after the file's projection scope and actual file location have been verified against the current WorkArea. Pass it unchanged to file tools. If verification fails or a legacy absolute path has multiple valid interpretations, the card omits the path; the authorized file ID remains available to parsed-file tools.
+
+File paths have at most 1024 characters and use `/` separators. Unicode names and spaces inside names are supported. Segments cannot be empty or contain `.` or `..` as a complete segment, surrounding whitespace, backslashes or control characters. Absolute POSIX paths must be inside the current working directory. Windows drive paths are rejected.
 
 Directory arguments follow the same rules, with `.` for the workspace root and an optional trailing `/`. One trailing `/` is removed, so `./` also denotes the root. File arguments do not accept these directory forms.
 
-| Input                                      | Result                                             |
-| ------------------------------------------ | -------------------------------------------------- |
-| `reports/summary.md`                       | Valid file path.                                   |
-| `资料/项目说明.md`                         | Valid Unicode file path.                           |
-| `reports/`                                 | Valid directory argument, normalized to `reports`. |
-| `.` or `./`                                | Workspace root for directory tools.                |
-| `/workspace/reports/summary.md`            | Invalid: absolute path.                            |
-| `../summary.md` or `reports/../summary.md` | Invalid: parent traversal.                         |
-| `reports//summary.md` or `./reports`       | Invalid: empty or embedded `.` segment.            |
-| ` reports/summary.md`                      | Invalid: surrounding whitespace in a segment.      |
+| Input                                      | Result                                               |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `reports/summary.md`                       | Valid file path.                                     |
+| `资料/项目说明.md`                         | Valid Unicode file path.                             |
+| `reports/`                                 | Valid directory argument, normalized to `reports`.   |
+| `.` or `./`                                | Workspace root for directory tools.                  |
+| `/workspace/reports/summary.md`            | Valid if the active working directory is /workspace. |
+| `../summary.md` or `reports/../summary.md` | Invalid: parent traversal.                           |
+| `reports//summary.md` or `./reports`       | Invalid: empty or embedded `.` segment.              |
+| ` reports/summary.md`                      | Invalid: surrounding whitespace in a segment.        |
 
 Paths returned by `sandbox_list_dir`, `sandbox_glob` and `sandbox_grep` are relative to the **workspace root**, even when searching a nested directory. Do not prepend the search directory again or add a host absolute path.
 
@@ -111,7 +113,7 @@ Plugins should consume platform files through `WorkspaceFilesRuntimeCapability` 
 
 ## Plugin and backend integration
 
-The SDK exports `workspaceRelativeFilePathSchema` and `workspaceRelativeDirectoryPathSchema` for the shared input contract. Argument validation does not replace host authorization, filesystem containment or symbolic-link protection.
+The SDK exports `workspaceToolFilePathSchema` and `workspaceToolDirectoryPathSchema` for tool inputs. The `workspaceRelativeFilePathSchema` and `workspaceRelativeDirectoryPathSchema` contracts remain relative-only. Argument validation does not replace host authorization, filesystem containment or symbolic-link protection.
 
 The four mutating file tools declare mutation intent through `workspaceFileMutationMetadata`:
 

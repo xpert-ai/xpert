@@ -370,7 +370,10 @@ describe('explicit file presentation and independent change observation', () => 
     })
 
     it('deduplicates normalized paths and reuses a version when presenting unchanged bytes again', async () => {
-        await presentFiles(storage, context, backend, 'first', ['./outputs/final.json', 'outputs/final.json'])
+        await presentFiles(storage, context, backend, 'first', [
+            './outputs/final.json',
+            '/workspace/outputs/final.json'
+        ])
         expect(files.uploadBuffer).toHaveBeenCalledTimes(1)
         artifactApi.listArtifactVersions.mockResolvedValue([{ id: 'version-1' }])
         await presentFiles(storage, context, backend, 'second', ['outputs/final.json'])
@@ -452,14 +455,18 @@ describe('explicit file presentation and independent change observation', () => 
             expect.objectContaining({ data: expect.objectContaining({ status: 'error' }) })
         )
     })
-    it.each(['../private.json', '/workspace/file.json', '.xpert/internal.json', 'a\\b.json'])(
-        'rejects unsafe path %s before access',
-        async (path) => {
-            await expect(presentFiles(storage, context, backend, 'call', [path])).rejects.toThrow()
-            expect(snapshotWorkspace).not.toHaveBeenCalled()
-            expect(backend.downloadFiles).not.toHaveBeenCalled()
-        }
-    )
+    it.each([
+        '../private.json',
+        '/workspace-other/file.json',
+        '/workspace/../file.json',
+        '/workspace/.xpert/internal.json',
+        '.xpert/internal.json',
+        'a\\b.json'
+    ])('rejects unsafe path %s before access', async (path) => {
+        await expect(presentFiles(storage, context, backend, 'call', [path])).rejects.toThrow()
+        expect(snapshotWorkspace).not.toHaveBeenCalled()
+        expect(backend.downloadFiles).not.toHaveBeenCalled()
+    })
     it.each([
         { files: [], complete: false, skipped: 1 },
         { files: [], complete: true, skipped: 0 },

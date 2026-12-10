@@ -4,7 +4,11 @@ import { t } from 'i18next'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import { ChatMessageEventTypeEnum } from '@xpert-ai/contracts'
 import type { ChatTaskSummaryOutput, TMessageContentFileActivity } from '@xpert-ai/chatkit-types'
-import type { IAgentMiddlewareContext, SandboxBackendProtocol } from '@xpert-ai/plugin-sdk'
+import {
+    relativeWorkspaceToolPath,
+    type IAgentMiddlewareContext,
+    type SandboxBackendProtocol
+} from '@xpert-ai/plugin-sdk'
 import { FileActivityStorage } from './file-activity-storage.service'
 import { MAX_DELIVERY_FILE_BYTES, snapshotWorkspace, workspaceRelativePath } from './file-activity-snapshot'
 import { getFileOutputRule, validateFilePresentationFormat } from './file-presentation-format'
@@ -30,7 +34,8 @@ export async function presentFiles(
         }
         const normalized = paths.map((path) => {
             try {
-                return workspaceRelativePath(path)
+                const relative = path.startsWith('/') ? relativeWorkspaceToolPath(path, backend.workingDirectory) : path
+                return workspaceRelativePath(relative)
             } catch {
                 throw new FilePresentationError(t('server-ai:Error.FilePresentationPath'))
             }

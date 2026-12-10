@@ -10,9 +10,10 @@ import {
     IAgentMiddlewareContext,
     IAgentMiddlewareStrategy,
     PromiseOrValue,
-    workspaceRelativeFilePathSchema,
-    workspaceRelativeDirectoryPathSchema,
-    workspaceFileMutationMetadata
+    workspaceToolFilePathSchema,
+    workspaceToolDirectoryPathSchema,
+    workspaceFileMutationMetadata,
+    relativeWorkspaceToolPath
 } from '@xpert-ai/plugin-sdk'
 import { resolve } from 'node:path'
 import { z } from 'zod/v3'
@@ -23,9 +24,9 @@ import { FILE_PRESENTATION_DESCRIPTION } from './file-presentation-format'
 import { assertSandboxFeatureEnabled } from './xpert-feature-gate'
 
 const SANDBOX_FILE_MIDDLEWARE_NAME = 'SandboxFile'
-const WORKSPACE_RELATIVE_PATH_REQUIREMENT =
-    'Use a workspace-relative path under the sandbox working directory (for example, outline.yaml). Never pass /workspace/... or a host absolute path.'
-const WORKSPACE_RELATIVE_DIRECTORY_REQUIREMENT = `${WORKSPACE_RELATIVE_PATH_REQUIREMENT} Use . for the workspace root. A trailing directory slash is allowed.`
+const WORKSPACE_PATH_REQUIREMENT =
+    'Use a workspace-relative path or an absolute path within the active sandbox working directory.'
+const WORKSPACE_DIRECTORY_REQUIREMENT = `${WORKSPACE_PATH_REQUIREMENT} Use . for the workspace root. A trailing directory slash is allowed.`
 
 const indentationSchema = z
     .object({
@@ -47,7 +48,7 @@ const indentationSchema = z
     .optional()
 
 const readToolSchema = z.object({
-    file_path: workspaceRelativeFilePathSchema.describe(WORKSPACE_RELATIVE_PATH_REQUIREMENT),
+    file_path: workspaceToolFilePathSchema.describe(WORKSPACE_PATH_REQUIREMENT),
     offset: z.number().optional().describe('The 1-indexed line number to start reading from (defaults to 1)'),
     limit: z.number().optional().describe('Maximum number of lines to return (defaults to 2000)'),
     mode: z
@@ -62,22 +63,22 @@ const globToolSchema = z.object({
         .string()
         .min(1, 'Pattern is required.')
         .describe('The glob pattern to match files against (e.g., "**/*.ts", "src/*.py")'),
-    path: workspaceRelativeDirectoryPathSchema
+    path: workspaceToolDirectoryPathSchema
         .optional()
-        .describe(`${WORKSPACE_RELATIVE_DIRECTORY_REQUIREMENT} Defaults to the workspace root if not specified.`)
+        .describe(`${WORKSPACE_DIRECTORY_REQUIREMENT} Defaults to the workspace root if not specified.`)
 })
 
 const grepToolSchema = z.object({
     pattern: z.string().min(1, 'Pattern is required.').describe('The regex pattern to search for in file contents'),
-    path: workspaceRelativeDirectoryPathSchema
+    path: workspaceToolDirectoryPathSchema
         .optional()
-        .describe(`${WORKSPACE_RELATIVE_DIRECTORY_REQUIREMENT} Defaults to the workspace root if not specified.`),
+        .describe(`${WORKSPACE_DIRECTORY_REQUIREMENT} Defaults to the workspace root if not specified.`),
     include: z.string().optional().describe('File pattern to include in the search (e.g. "*.js", "*.{ts,tsx}")')
 })
 
 const editToolSchema = z
     .object({
-        file_path: workspaceRelativeFilePathSchema.describe(WORKSPACE_RELATIVE_PATH_REQUIREMENT),
+        file_path: workspaceToolFilePathSchema.describe(WORKSPACE_PATH_REQUIREMENT),
         old_string: z.string().describe('Exact text to replace (must match file content)'),
         new_string: z.string().describe('Replacement text'),
         replace_all: z.boolean().optional().describe('Replace all occurrences (default false)')
@@ -86,7 +87,7 @@ const editToolSchema = z
 
 const multiEditToolSchema = z
     .object({
-        file_path: workspaceRelativeFilePathSchema.describe(WORKSPACE_RELATIVE_PATH_REQUIREMENT),
+        file_path: workspaceToolFilePathSchema.describe(WORKSPACE_PATH_REQUIREMENT),
         edits: z
             .array(
                 z
@@ -107,7 +108,7 @@ const multiEditToolSchema = z
 
 const writeToolSchema = z
     .object({
-        file_path: workspaceRelativeFilePathSchema.describe(WORKSPACE_RELATIVE_PATH_REQUIREMENT),
+        file_path: workspaceToolFilePathSchema.describe(WORKSPACE_PATH_REQUIREMENT),
         content: z
             .string()
             .describe(
@@ -118,7 +119,7 @@ const writeToolSchema = z
 
 const appendToolSchema = z
     .object({
-        file_path: workspaceRelativeFilePathSchema.describe(WORKSPACE_RELATIVE_PATH_REQUIREMENT),
+        file_path: workspaceToolFilePathSchema.describe(WORKSPACE_PATH_REQUIREMENT),
         content: z
             .string()
             .describe(
@@ -128,7 +129,7 @@ const appendToolSchema = z
     .strict()
 
 const listDirToolSchema = z.object({
-    dir_path: workspaceRelativeDirectoryPathSchema.describe(WORKSPACE_RELATIVE_DIRECTORY_REQUIREMENT),
+    dir_path: workspaceToolDirectoryPathSchema.describe(WORKSPACE_DIRECTORY_REQUIREMENT),
     offset: z.number().optional().describe('1-indexed entry number to start from (defaults to 1)'),
     limit: z.number().optional().describe('Maximum number of entries to return (defaults to 25)'),
     depth: z.number().optional().describe('Maximum depth to traverse (defaults to 2)')
@@ -149,13 +150,10 @@ function getWorkingDirectory(config: any): string {
     return backend.workingDirectory || configurable?.sandbox?.workingDirectory
 }
 
-function resolveSandboxPath(config: any, fileOrDirPath?: string): string {
-    const workingDirectory = getWorkingDirectory(config)
-    if (!fileOrDirPath) {
-        return workingDirectory
-    }
-    // Agent paths are validated as workspace-relative before backend resolution.
-    return resolve(workingDirectory, fileOrDirPath)
+function resolveSandboxPath(config: any, input: string, directory = false) {
+    const root = getWorkingDirectory(config)
+    const relativePath = relativeWorkspaceToolPath(input, root, directory)
+    return { relativePath, absolutePath: resolve(root, relativePath) }
 }
 
 function stringifyPortableFileResult(result: unknown, filePath: string) {
@@ -210,9 +208,12 @@ export class SandboxFileMiddleware implements IAgentMiddlewareStrategy {
         assertSandboxFeatureEnabled(context, SANDBOX_FILE_MIDDLEWARE_NAME)
 
         const readTool = tool(
-            async ({ file_path, offset, limit, mode, indentation }, config) => {
+            async ({ file_path: inputPath, offset, limit, mode, indentation }, config) => {
                 const backend = getBackend(config)
-                const resolvedFilePath = resolveSandboxPath(config, file_path)
+                const { absolutePath: resolvedFilePath, relativePath: file_path } = resolveSandboxPath(
+                    config,
+                    inputPath
+                )
                 return withToolMessage(
                     getToolCallId(config),
                     'sandbox_read_file',
@@ -237,7 +238,7 @@ export class SandboxFileMiddleware implements IAgentMiddlewareStrategy {
         const globTool = tool(
             async ({ pattern, path }, config) => {
                 const backend = getBackend(config)
-                const resolvedPath = resolveSandboxPath(config, path)
+                const { absolutePath: resolvedPath } = resolveSandboxPath(config, path ?? '.', true)
                 return withToolMessage(getToolCallId(config), 'sandbox_glob', pattern, { pattern, path }, () =>
                     backend.glob(pattern, resolvedPath)
                 )
@@ -258,7 +259,7 @@ export class SandboxFileMiddleware implements IAgentMiddlewareStrategy {
         const grepTool = tool(
             async ({ pattern, path, include }, config) => {
                 const backend = getBackend(config)
-                const resolvedPath = resolveSandboxPath(config, path)
+                const { absolutePath: resolvedPath } = resolveSandboxPath(config, path ?? '.', true)
                 return withToolMessage(getToolCallId(config), 'sandbox_grep', pattern, { pattern, path, include }, () =>
                     backend.grep(pattern, resolvedPath, include)
                 )
@@ -277,10 +278,13 @@ export class SandboxFileMiddleware implements IAgentMiddlewareStrategy {
         )
 
         const editTool = tool(
-            async ({ file_path, old_string, new_string, replace_all }, config) => {
+            async ({ file_path: inputPath, old_string, new_string, replace_all }, config) => {
                 const toolCallId = getToolCallId(config)
                 const backend = getBackend(config)
-                const resolvedFilePath = resolveSandboxPath(config, file_path)
+                const { absolutePath: resolvedFilePath, relativePath: file_path } = resolveSandboxPath(
+                    config,
+                    inputPath
+                )
                 return withToolMessage(toolCallId, 'sandbox_edit_file', file_path, { file_path }, async () => {
                     const result = await observeFileChanges(
                         this.fileActivityStorage,
@@ -309,10 +313,13 @@ export class SandboxFileMiddleware implements IAgentMiddlewareStrategy {
         )
 
         const writeTool = tool(
-            async ({ file_path, content }, config) => {
+            async ({ file_path: inputPath, content }, config) => {
                 const toolCallId = getToolCallId(config)
                 const backend = getBackend(config)
-                const resolvedFilePath = resolveSandboxPath(config, file_path)
+                const { absolutePath: resolvedFilePath, relativePath: file_path } = resolveSandboxPath(
+                    config,
+                    inputPath
+                )
                 return withToolMessage(toolCallId, 'sandbox_write_file', file_path, { file_path }, async () => {
                     const result = await observeFileChanges(
                         this.fileActivityStorage,
@@ -360,10 +367,13 @@ INCORRECT format (DO NOT USE):
         )
 
         const appendTool = tool(
-            async ({ file_path, content }, config) => {
+            async ({ file_path: inputPath, content }, config) => {
                 const toolCallId = getToolCallId(config)
                 const backend = getBackend(config)
-                const resolvedFilePath = resolveSandboxPath(config, file_path)
+                const { absolutePath: resolvedFilePath, relativePath: file_path } = resolveSandboxPath(
+                    config,
+                    inputPath
+                )
                 return withToolMessage(toolCallId, 'sandbox_append_file', file_path, { file_path }, async () => {
                     const result = await observeFileChanges(
                         this.fileActivityStorage,
@@ -398,10 +408,13 @@ CRITICAL FORMAT REQUIREMENTS:
         )
 
         const multiEditTool = tool(
-            async ({ file_path, edits }, config) => {
+            async ({ file_path: inputPath, edits }, config) => {
                 const toolCallId = getToolCallId(config)
                 const backend = getBackend(config)
-                const resolvedFilePath = resolveSandboxPath(config, file_path)
+                const { absolutePath: resolvedFilePath, relativePath: file_path } = resolveSandboxPath(
+                    config,
+                    inputPath
+                )
                 return withToolMessage(toolCallId, 'sandbox_multi_edit_file', file_path, { file_path }, async () => {
                     const result = await observeFileChanges(
                         this.fileActivityStorage,
@@ -445,7 +458,7 @@ CRITICAL FORMAT REQUIREMENTS:
         const listDirTool = tool(
             async ({ dir_path, offset, limit, depth }, config) => {
                 const backend = getBackend(config)
-                const resolvedDirPath = resolveSandboxPath(config, dir_path)
+                const { absolutePath: resolvedDirPath } = resolveSandboxPath(config, dir_path, true)
                 return withToolMessage(
                     getToolCallId(config),
                     'sandbox_list_dir',

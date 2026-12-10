@@ -551,7 +551,7 @@
         "FilePresentationFailed": "无法交付所选文件，未添加输出卡片，请重试。",
         "FilePresentationFormat": "文件尚未完整写入或与其格式不符：{{path}}",
         "FilePresentationSize": "所选文件总大小超过 64 MiB，请分批交付。",
-        "FilePresentationPath": "请使用工作区相对路径，不能包含上级目录或内部目录。",
+        "FilePresentationPath": "请使用当前沙箱工作目录内的相对或绝对文件路径，避开上级目录跳转和内部目录。",
         "FilePresentationCount": "请选择 1 至 {{count}} 个文件。",
         "FileOutputUnavailable": "无法交付文件：文件不存在、为空、路径不安全或超过 25 MiB：{{path}}",
         "FileOutputReadFailed": "无法读取所选文件：{{path}}",

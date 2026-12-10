@@ -12,6 +12,7 @@ import { ListFilePageImagesHandler } from './list-file-page-images.handler'
 import { ReadFileChunkHandler } from './read-file-chunk.handler'
 import { ReadFileAssetSourceHandler } from './read-file-asset-source.handler'
 import { ResolveAuthorizedFileAssetHandler } from './resolve-authorized-file-asset.handler'
+import { ResolveAttachmentWorkspacePathHandler } from './resolve-attachment-workspace-path.handler'
 import { SearchFileChunksHandler } from './search-file-chunks.handler'
 import { ValidateFileUnderstandingReferencesHandler } from './validate-file-understanding-references.handler'
 
@@ -29,6 +30,7 @@ export const QueryHandlers = [
     ListFilePageImagesHandler,
     ReadFileAssetSourceHandler,
     ResolveAuthorizedFileAssetHandler,
+    ResolveAttachmentWorkspacePathHandler,
     ReadFileChunkHandler,
     SearchFileChunksHandler,
     ValidateFileUnderstandingReferencesHandler

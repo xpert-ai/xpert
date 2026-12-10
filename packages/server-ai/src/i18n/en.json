@@ -551,7 +551,7 @@
         "FilePresentationFailed": "Could not present the selected files. No output cards were added; please retry.",
         "FilePresentationFormat": "The file is incomplete or does not match its format: {{path}}",
         "FilePresentationSize": "The selected files exceed the 64 MiB batch limit. Present fewer files at a time.",
-        "FilePresentationPath": "Use workspace-relative file paths without parent traversal or internal directories.",
+        "FilePresentationPath": "Use relative or absolute file paths inside the current sandbox working directory. Parent traversal and internal directories are excluded.",
         "FilePresentationCount": "Select between 1 and {{count}} files.",
         "FileOutputUnavailable": "Cannot present this file: it is missing, empty, unsafe, or larger than 25 MiB: {{path}}",
         "FileOutputReadFailed": "Cannot read the selected file: {{path}}",

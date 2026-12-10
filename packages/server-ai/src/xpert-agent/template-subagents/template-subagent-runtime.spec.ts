@@ -1,3 +1,5 @@
+// Execution persistence is provided by the in-memory command fixture below.
+jest.mock('../../xpert-agent-execution/agent-execution.service', () => ({ XpertAgentExecutionService: class {} }))
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 jest.mock('../../xpert-middleware/thread-reference.runtime', () => ({
     createThreadReferenceMiddleware: jest.fn(async () => ({ key: 'references', middleware: { name: 'References' } }))
@@ -30,7 +32,9 @@ import { ResolveTemplateConnectorsCommand } from '../../connector/template-conne
 import { XpertWorkAreaResolver, XpertRuntimeWorkArea } from '../../shared/volume/work-area'
 import { VolumeHandle } from '../../shared/volume/volume'
 import { ExecutionCancelService } from '../../execution-control/execution-cancel.service'
+import type { ExecutionControlStore } from '../../execution-control/execution-control.store'
 import { AgentStateAnnotation } from '../../shared/agent/state'
+import { getExecutionContext } from '../../shared/agent/execution-context'
 import { TemplateSubagentRuntimeService } from './template-subagent-runtime.service'
 import { createTemplateSubagentsMiddleware, templateSubagentToolName } from './template-subagents.middleware'
 import type { RuntimeTemplateDescriptor } from '../../agent-plugin/templates/runtime-template'
@@ -101,12 +105,16 @@ describe('template invocation lifecycle', () => {
             connections: [],
             template: { schemaVersion: 2, dependencies: {} }
         }
-        const calls: Array<{ state: typeof AgentStateAnnotation.State; config: RunnableConfig }> = []
+        const calls: Array<{
+            state: typeof AgentStateAnnotation.State
+            config: RunnableConfig
+            workArea?: XpertRuntimeWorkArea | null
+        }> = []
         const saver = new MemorySaver()
         const graph = new StateGraph(AgentStateAnnotation)
             .addNode('review', async (state, config) => {
                 if (pause) interrupt('Approve review')
-                calls.push({ state, config })
+                calls.push({ state, config, workArea: getExecutionContext()?.workArea })
                 return { messages: [new AIMessage(`Reviewed ${state.human.input}`)] }
             })
             .addEdge(START, 'review')
@@ -245,6 +253,9 @@ describe('template invocation lifecycle', () => {
         expect(f.calls[0].state.human).toEqual({ input: 'case' })
         expect(f.calls[0].state.sys).not.toHaveProperty('profile')
         expect(f.calls[0].state.sys.workspace_path).toContain('/agent-tasks/')
+        expect(f.calls[0].workArea?.workingDirectory).toBe(f.calls[0].state.sys.workspace_path)
+        expect(f.calls[0].workArea?.volumeScope).toMatchObject({ tenantId: 'tenant', xpertId: 'owner' })
+        expect(f.calls[0].state).not.toHaveProperty('workArea')
         expect([...f.executions.values()][0].xpert.id).toBe('owner')
         expect([...f.executions.values()][0].metadata.templateSource.templateKey).toBe('reviewer')
     })
@@ -407,7 +418,9 @@ describe('template invocation lifecycle', () => {
             queryBus,
             {} as RuntimeResourceService,
             f.invocations,
-            new NativeAgentCompiler(commandBus, queryBus),
+            new NativeAgentCompiler(commandBus, queryBus, {
+                runAttached: <T>(_child: string, _parent: string, run: () => Promise<T>) => run()
+            } as ExecutionControlStore),
             f.cancellations as unknown as ExecutionCancelService
         )
         const handler = new XpertAgentSubgraphHandler(
