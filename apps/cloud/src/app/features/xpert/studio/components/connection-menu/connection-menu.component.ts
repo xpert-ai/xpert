@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CdkListboxModule } from '@angular/cdk/listbox'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
@@ -5,14 +6,20 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { FormsModule } from '@angular/forms'
 import { FConnectionComponent } from '@foblex/flow'
 import { TranslateModule } from '@ngx-translate/core'
-import { getEnabledTools, IXpertAgent, IXpertToolset, TXpertTeamConnection, TXpertTeamNode } from '@cloud/app/@core/types'
+import {
+  getEnabledTools,
+  IXpertAgent,
+  IXpertToolset,
+  TXpertTeamConnection,
+  TXpertTeamNode
+} from '@cloud/app/@core/types'
 import { derivedAsync } from 'ngxtension/derived-async'
 import { catchError, of } from 'rxjs'
 import { XpertStudioApiService } from '../../domain'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, FormsModule, CdkMenuModule, CdkListboxModule],
+  imports: [ZardIconComponent, TranslateModule, FormsModule, CdkMenuModule, CdkListboxModule],
   selector: 'xpert-studio-connection-menu',
   templateUrl: './connection-menu.component.html',
   styleUrls: ['./connection-menu.component.scss'],
@@ -68,21 +75,21 @@ export class XpertStudioConnectionMenuComponent {
   readonly #allTools = computed(() => this.tools()?.map((_) => _.name))
 
   readonly agent = computed(() => this.agentNode()?.entity)
-  readonly availableTools = computed(
-    () => {
-      const availableTools = this.agent()?.options?.availableTools?.[this.toolsetName()] ?? []
-      if (!availableTools.length) {
-        return this.#allTools()
-      }
-      return availableTools.filter((name) => this.#allTools()?.find((_) => _ === name))
+  readonly availableTools = computed(() => {
+    const availableTools = this.agent()?.options?.availableTools?.[this.toolsetName()] ?? []
+    if (!availableTools.length) {
+      return this.#allTools()
     }
-  )
+    return availableTools.filter((name) => this.#allTools()?.find((_) => _ === name))
+  })
 
-  readonly selectedAll = computed(() => this.#allTools()?.every((_) => this.availableTools().some((name) => name === _)))
+  readonly selectedAll = computed(() =>
+    this.#allTools()?.every((_) => this.availableTools().some((name) => name === _))
+  )
 
   updateAvailableTools(tools: string[]) {
     if (this.connection().readonly) return
-    
+
     const options = this.agent().options ?? {}
     this.studioService.updateXpertAgent(this.agentKey(), {
       options: {

@@ -99,7 +99,7 @@
               [cdkMenuTriggerData]="{ menuTrigger: menuTrigger }"
               (click)="setConnectionCenterPosition(connection); $event.stopPropagation()"
             >
-              <i class="ri-add-line text-sm"></i>
+              <z-icon zType="huge-add" class="size-[14px]" />
             </button>
           }
           <!-- Toolset connection info below the button -->
@@ -170,7 +170,7 @@
               class="flex items-center justify-center w-6 h-6 p-0.5 rounded-md cursor-pointer hover:bg-red-500/10 hover:text-red-500"
               (click)="removeNode(node.key)"
             >
-              <i class="ri-close-line"></i>
+              <z-icon zType="huge-close" class="size-[16px]" />
             </button>
 
             <button
@@ -180,7 +180,7 @@
               [cdkMenuTriggerData]="{ node: node }"
               (click)="$event.stopPropagation()"
             >
-              <i class="ri-more-line"></i>
+              <z-icon zType="huge-more" class="size-[16px]" />
             </button>
           </div>
         }
@@ -238,15 +238,15 @@
             class="shrink-0 mr-2 rounded-lg overflow-hidden shadow-sm"
           />
           @if (isDisableOutput(group)) {
-            <i
-              class="ri-volume-mute-fill mr-1 text-lg text-sky-500"
+            <z-icon
+              zType="huge-volume-off"
+              class="size-[18px] mr-1 text-sky-500"
               [zTooltip]="
                 'XP.Xpert.DisableOutputTip'
                   | translate: { Default: 'Disable returning the agent\'s output to the user' }
               "
               zPosition="top"
-            >
-            </i>
+            />
           }
           <span class="truncate text-text-secondary">{{ group.entity.title || group.entity.name }}</span>
         </div>
@@ -326,9 +326,9 @@
             (click)="expandXpertTeam(group)"
           >
             @if (group.expanded) {
-              <i class="ri-collapse-vertical-line"></i>
+              <z-icon zType="huge-fold-vertical" class="size-[16px]" />
             } @else {
-              <i class="ri-expand-vertical-line"></i>
+              <z-icon zType="huge-unfold-vertical" class="size-[16px]" />
             }
           </div>
 
@@ -336,7 +336,7 @@
             class="flex items-center justify-center w-6 h-6 p-0.5 rounded-md cursor-pointer hover:bg-red-500/10 hover:text-red-500"
             (click)="removeNode(group.key)"
           >
-            <i class="ri-close-line"></i>
+            <z-icon zType="huge-close" class="size-[16px]" />
           </div>
         </div>
       </div>
@@ -437,7 +437,7 @@
           [fOutputMultiple]="true"
         >
           <div class="inner-dot cursor-crosshair">
-            <i class="ri-add-line text-sm text-white"></i>
+            <z-icon zType="huge-add" class="size-[14px] text-white" />
           </div>
         </div>
 
@@ -448,7 +448,7 @@
             class="flex items-center justify-center w-6 h-6 p-0.5 rounded-md cursor-pointer hover:bg-red-500/10 hover:text-red-500"
             (click)="removeNode(group.key)"
           >
-            <i class="ri-close-line"></i>
+            <z-icon zType="huge-close" class="size-[16px]" />
           </div>
         </div>
       </div>
@@ -489,10 +489,12 @@
   <div cdkMenu class="cdk-menu__medium">
     @if (node.type === 'agent' || node.type === 'workflow') {
       <div cdkMenuItem (click)="copyNode(node)">
-        <i class="ri-clipboard-line mr-1"></i> {{ 'XP.ACTIONS.Copy' | translate: { Default: 'Copy' } }}
+        <z-icon zType="huge-clipboard" class="size-[16px] mr-1" />
+        {{ 'XP.ACTIONS.Copy' | translate: { Default: 'Copy' } }}
       </div>
       <div cdkMenuItem (click)="duplicateNode(node)">
-        <i class="ri-file-copy-2-line mr-1"></i> {{ 'XP.ACTIONS.Duplicate' | translate: { Default: 'Duplicate' } }}
+        <z-icon zType="huge-copy" class="size-[16px] mr-1" />
+        {{ 'XP.ACTIONS.Duplicate' | translate: { Default: 'Duplicate' } }}
       </div>
     }
 
@@ -500,7 +502,7 @@
       <div class="h-[1px] bg-divider-regular my-1"></div>
 
       <div cdkMenuItem class="danger" (click)="deleteNode(node)">
-        <i class="ri-delete-bin-3-line mr-1"></i>
+        <z-icon zType="huge-trash" class="size-[16px] mr-1" />
         <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
       </div>
     }
@@ -512,7 +514,8 @@
       [href]="helpUrl() + '/docs/ai/workflow/' + (node.type === 'workflow' ? node.entity.type : node.type)"
       target="_blank"
     >
-      <i class="ri-question-line mr-1"></i> {{ 'XP.ACTIONS.HelpLink' | translate: { Default: 'Help Link' } }}
+      <z-icon zType="huge-help" class="size-[16px] mr-1" />
+      {{ 'XP.ACTIONS.HelpLink' | translate: { Default: 'Help Link' } }}
     </a>
   </div>
 </ng-template>
@@ -521,10 +524,10 @@
   <div cdkMenu class="cdk-menu__medium border-divider-deep">
     <div cdkMenuItem (click)="expandXpertTeam(node)">
       @if (node.expanded) {
-        <i class="ri-collapse-vertical-line mr-1"></i>
+        <z-icon zType="huge-fold-vertical" class="size-[16px] mr-1" />
         {{ 'XP.ACTIONS.Collapse' | translate: { Default: 'Collapse' } }}
       } @else {
-        <i class="ri-expand-vertical-line mr-1"></i>
+        <z-icon zType="huge-unfold-vertical" class="size-[16px] mr-1" />
         {{ 'XP.ACTIONS.Expand' | translate: { Default: 'Expand' } }}
       }
     </div>
@@ -532,7 +535,7 @@
     <div class="h-[1px] bg-divider-regular my-1"></div>
 
     <div cdkMenuItem class="danger" (click)="removeNode(node.key)">
-      <i class="ri-delete-bin-3-line mr-1"></i>
+      <z-icon zType="huge-trash" class="size-[16px] mr-1" />
       <span>{{ 'XP.ACTIONS.Remove' | translate: { Default: 'Remove' } }}</span>
     </div>
   </div>

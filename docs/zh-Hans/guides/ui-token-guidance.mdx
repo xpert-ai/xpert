@@ -121,6 +121,10 @@ Angular 使用 `xpDialogFooter`，间距由 `packages/ui/src/lib/components/dial
 
 ## 文字和图标
 
+通用 UI 图标统一使用 **Hugeicons Free / Stroke Rounded**。通过 `z-icon` 的 `huge-*` 名称使用，例如 `<z-icon zType="huge-settings" />`。在 `packages/ui/src/lib/components/icon/hugeicons.ts` 中逐个静态导入，不导入整套图标目录。默认线宽为 1.5，颜色继承 `currentColor`。选中态通过按钮背景、前景色与 `aria-pressed` 表达，图形继续保持描边风格。
+
+已迁移 Cloud 侧边栏及导航浮层/用户菜单、设置页面框架及动态生成的个人导航，以及 Studio 内层侧栏、助手切换器、顶部/画布工具栏、展开的添加/右键菜单、节点操作、命令/变量/环境面板、版本对话框和检查清单。内置工作流菜单图标遵循同一标准；专用分支/JSON 示意图和画布几何图形保留原有渲染。渐进迁移期间兼容原有 Lucide、Remix 和旧名称；ChatKit-JS 暂不调整。品牌标识、插件传入图标、头像、图表及会员额度环等数据图形保留原有资源。
+
 | 场景                                  | 推荐 token                                | 说明                                     |
 | ------------------------------------- | ----------------------------------------- | ---------------------------------------- |
 | 主标题、正文、主要图标                | `text-foreground`                         | zard 新页面默认前景                      |

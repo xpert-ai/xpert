@@ -10,7 +10,7 @@ import {
 } from '@angular/core'
 import { type ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms'
 
-import { ZardIconComponent } from '../icon'
+import { ZardIconComponent, type ZardIcon } from '../icon'
 import { ZardInputDirective } from '../input'
 import { ZardInputGroupComponent } from '../input-group'
 import type { ZardInputSizeVariants } from '../input/input.variants'
@@ -23,7 +23,7 @@ type SearchInputTouched = () => void
   imports: [ZardIconComponent, ZardInputDirective, ZardInputGroupComponent],
   template: `
     <ng-template #searchIcon>
-      <z-icon zType="search" class="size-4 text-muted-foreground" />
+      <z-icon [zType]="zSearchIcon()" class="size-4 text-muted-foreground" />
     </ng-template>
 
     <ng-template #clearButton>
@@ -33,7 +33,7 @@ type SearchInputTouched = () => void
         [attr.aria-label]="clearLabel()"
         (click)="clear()"
       >
-        <z-icon zType="x" class="size-3.5" />
+        <z-icon [zType]="zClearIcon()" class="size-3.5" />
       </button>
     </ng-template>
 
@@ -78,6 +78,8 @@ export class ZardSearchInputComponent implements ControlValueAccessor {
   readonly zAriaLabel = input('', { alias: 'aria-label' })
   readonly zAutocomplete = input('off')
   readonly clearLabel = input('Clear search')
+  readonly zSearchIcon = input<ZardIcon>('search')
+  readonly zClearIcon = input<ZardIcon>('x')
   readonly zDisabled = input(false, { alias: 'disabled', transform: booleanAttribute })
   readonly zClearable = input(true, { transform: booleanAttribute })
   readonly zSize = input<ZardInputSizeVariants>('default')

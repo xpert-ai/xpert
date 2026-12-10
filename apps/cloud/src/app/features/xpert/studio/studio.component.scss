@@ -171,7 +171,7 @@
   .f-group.f-component {
     .f-component.f-node-output {
       svg,
-      .ri-add-line {
+      z-icon {
         visibility: hidden;
       }
 
@@ -193,7 +193,7 @@
           height: var(--output-size);
           @apply rounded-full border-[0.5px] border-primary-300;
           svg,
-          .ri-add-line {
+          z-icon {
             visibility: visible;
           }
           &:hover {

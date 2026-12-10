@@ -34,7 +34,7 @@
     [cdkMenuTriggerData]="{ trigger: mt1 }"
     (cdkMenuOpened)="onMenuOpened(mt1)"
   >
-    <i class="ri-links-line text-lg"></i>
+    <z-icon class="size-5" zType="huge-link" aria-hidden="true" />
   </button>
 
   <button
@@ -43,7 +43,7 @@
     [disabled]="!xpert() || apiService.settingsEditing()"
     (click)="openSettings()"
   >
-    <i class="ri-settings-3-line text-lg mr-1" aria-hidden="true"></i>
+    <z-icon class="size-5 mr-1" aria-hidden="true" zType="huge-settings" />
     {{ 'XP.XpertSettings.Title' | translate }}
   </button>
 
@@ -54,7 +54,7 @@
     [zTooltip]="'XP.PromptWorkflow.Commands' | translate: { Default: 'Commands' }"
     (click)="toggleCommands()"
   >
-    <i class="ri-message-3-line text-lg text-text-secondary"></i>
+    <z-icon class="size-5 text-text-secondary" zType="huge-message" aria-hidden="true" />
   </button>
 
   <button
@@ -63,31 +63,7 @@
     [ngClass]="sidePanel() === 'variables' ? 'text-primary-500' : ''"
     (click)="toggleVariables()"
   >
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      class="w-4 h-4 text-text-secondary"
-    >
-      <g id="Icon L">
-        <g id="Vector">
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M3.33463 3.33333C2.96643 3.33333 2.66796 3.63181 2.66796 4V10.6667C2.66796 11.0349 2.96643 11.3333 3.33463 11.3333H4.66796C5.03615 11.3333 5.33463 11.6318 5.33463 12V12.8225L7.65833 11.4283C7.76194 11.3662 7.8805 11.3333 8.00132 11.3333H12.0013C12.3695 11.3333 12.668 11.0349 12.668 10.6667C12.668 10.2985 12.9665 10 13.3347 10C13.7028 10 14.0013 10.2985 14.0013 10.6667C14.0013 11.7713 13.1058 12.6667 12.0013 12.6667H8.18598L5.01095 14.5717C4.805 14.6952 4.5485 14.6985 4.33949 14.5801C4.13049 14.4618 4.00129 14.2402 4.00129 14V12.6667H3.33463C2.23006 12.6667 1.33463 11.7713 1.33463 10.6667V4C1.33463 2.89543 2.23006 2 3.33463 2H6.66798C7.03617 2 7.33464 2.29848 7.33464 2.66667C7.33464 3.03486 7.03617 3.33333 6.66798 3.33333H3.33463Z"
-            fill="currentColor"
-          ></path>
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M8.74113 2.66667C8.74113 2.29848 9.03961 2 9.4078 2H10.331C10.9721 2 11.5177 2.43571 11.6859 3.04075L11.933 3.93004L12.8986 2.77189C13.3045 2.28508 13.9018 2 14.536 2H14.5954C14.9636 2 15.2621 2.29848 15.2621 2.66667C15.2621 3.03486 14.9636 3.33333 14.5954 3.33333H14.536C14.3048 3.33333 14.08 3.43702 13.9227 3.6257L12.367 5.49165L12.8609 7.2689C12.8746 7.31803 12.9105 7.33333 12.9312 7.33333H13.8543C14.2225 7.33333 14.521 7.63181 14.521 8C14.521 8.36819 14.2225 8.66667 13.8543 8.66667H12.9312C12.29 8.66667 11.7444 8.23095 11.5763 7.62591L11.3291 6.73654L10.3634 7.89478C9.95758 8.38159 9.36022 8.66667 8.72604 8.66667H8.66666C8.29847 8.66667 7.99999 8.36819 7.99999 8C7.99999 7.63181 8.29847 7.33333 8.66666 7.33333H8.72604C8.95723 7.33333 9.18204 7.22965 9.33935 7.04096L10.8951 5.17493L10.4012 3.39777C10.3876 3.34863 10.3516 3.33333 10.331 3.33333H9.4078C9.03961 3.33333 8.74113 3.03486 8.74113 2.66667Z"
-            fill="currentColor"
-          ></path>
-        </g>
-      </g>
-    </svg>
+    <z-icon zType="huge-variable" class="text-text-secondary size-5" aria-hidden="true" />
   </button>
 
   <button
@@ -96,49 +72,7 @@
     [ngClass]="sidePanel() === 'environments' ? 'text-primary-500' : ''"
     (click)="toggleEnvs()"
   >
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      class="w-4 h-4 mr-1 text-text-secondary"
-    >
-      <g id="env">
-        <g id="Vector">
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M1.33325 3.33325C1.33325 2.22868 2.22868 1.33325 3.33325 1.33325H12.6666C13.7712 1.33325 14.6666 2.22869 14.6666 3.33325V3.66659C14.6666 4.03478 14.3681 4.33325 13.9999 4.33325C13.6317 4.33325 13.3333 4.03478 13.3333 3.66659V3.33325C13.3333 2.96506 13.0348 2.66659 12.6666 2.66659H3.33325C2.96506 2.66659 2.66659 2.96506 2.66659 3.33325V3.66659C2.66659 4.03478 2.36811 4.33325 1.99992 4.33325C1.63173 4.33325 1.33325 4.03478 1.33325 3.66659V3.33325Z"
-            fill="currentColor"
-          ></path>
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M14.6666 12.6666C14.6666 13.7712 13.7712 14.6666 12.6666 14.6666L3.33325 14.6666C2.22866 14.6666 1.33325 13.7711 1.33325 12.6666L1.33325 12.3333C1.33325 11.9651 1.63173 11.6666 1.99992 11.6666C2.36811 11.6666 2.66659 11.9651 2.66659 12.3333V12.6666C2.66659 13.0348 2.96505 13.3333 3.33325 13.3333L12.6666 13.3333C13.0348 13.3333 13.3333 13.0348 13.3333 12.6666V12.3333C13.3333 11.9651 13.6317 11.6666 13.9999 11.6666C14.3681 11.6666 14.6666 11.9651 14.6666 12.3333V12.6666Z"
-            fill="currentColor"
-          ></path>
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M1.33325 5.99992C1.33325 5.63173 1.63173 5.33325 1.99992 5.33325H4.33325C4.70144 5.33325 4.99992 5.63173 4.99992 5.99992C4.99992 6.36811 4.70144 6.66658 4.33325 6.66658H2.66659V7.33325H3.99992C4.36811 7.33325 4.66659 7.63173 4.66659 7.99992C4.66659 8.36811 4.36811 8.66658 3.99992 8.66658H2.66659V9.33325H4.33325C4.70144 9.33325 4.99992 9.63173 4.99992 9.99992C4.99992 10.3681 4.70144 10.6666 4.33325 10.6666H1.99992C1.63173 10.6666 1.33325 10.3681 1.33325 9.99992V5.99992Z"
-            fill="currentColor"
-          ></path>
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M6.4734 5.36186C6.75457 5.27673 7.05833 5.38568 7.22129 5.63012L8.66659 7.79807V5.99992C8.66659 5.63173 8.96506 5.33325 9.33325 5.33325C9.70144 5.33325 9.99992 5.63173 9.99992 5.99992V9.99992C9.99992 10.2937 9.80761 10.5528 9.52644 10.638C9.24527 10.7231 8.94151 10.6142 8.77855 10.3697L7.33325 8.20177V9.99992C7.33325 10.3681 7.03478 10.6666 6.66659 10.6666C6.2984 10.6666 5.99992 10.3681 5.99992 9.99992V5.99992C5.99992 5.70614 6.19222 5.44699 6.4734 5.36186Z"
-            fill="currentColor"
-          ></path>
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M11.0768 5.38453C11.4167 5.24292 11.807 5.40364 11.9486 5.74351L12.9999 8.26658L14.0512 5.74351C14.1928 5.40364 14.5831 5.24292 14.923 5.38453C15.2629 5.52614 15.4236 5.91646 15.282 6.25633L13.6153 10.2563C13.5118 10.5048 13.2691 10.6666 12.9999 10.6666C12.7308 10.6666 12.488 10.5048 12.3845 10.2563L10.7179 6.25633C10.5763 5.91646 10.737 5.52614 11.0768 5.38453Z"
-            fill="currentColor"
-          ></path>
-        </g>
-      </g>
-    </svg>
+    <z-icon zType="huge-environment" class="mr-1 text-text-secondary size-5" aria-hidden="true" />
 
     <span>{{ environment()?.name }}</span>
   </button>
@@ -151,18 +85,7 @@
       [ngClass]="sidePanel() === 'preview' ? 'bg-primary-50 text-primary-500' : ''"
       (click)="togglePreview()"
     >
-      <svg
-        viewBox="0 0 24 24"
-        xmlns="http://www.w3.org/2000/svg"
-        width="24"
-        height="24"
-        fill="currentColor"
-        class="mr-1 w-5 h-5"
-      >
-        <path
-          d="M8 18.3915V5.60846L18.2264 12L8 18.3915ZM6 3.80421V20.1957C6 20.9812 6.86395 21.46 7.53 21.0437L20.6432 12.848C21.2699 12.4563 21.2699 11.5436 20.6432 11.152L7.53 2.95621C6.86395 2.53993 6 3.01878 6 3.80421Z"
-        ></path>
-      </svg>
+      <z-icon zType="huge-play" class="mr-1 size-5" aria-hidden="true" />
       {{ 'XP.Xpert.Preview' | translate: { Default: 'Preview' } }}
     </div>
     <div class="mx-0.5 w-[1px] h-3.5 bg-divider-regular"></div>
@@ -173,21 +96,7 @@
         [cdkMenuTriggerFor]="conversationsMenu"
         (cdkMenuOpened)="onMenuOpened(conversationsTrigger)"
       >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5">
-          <g id="Icon" clip-path="url(#clip0_635_10941)">
-            <path
-              id="Vector"
-              d="M14.6334 8.66683C14.6552 8.44756 14.6663 8.22516 14.6663 8.00016C14.6663 4.31826 11.6816 1.3335 7.99967 1.3335C4.31778 1.3335 1.33301 4.31826 1.33301 8.00016C1.33301 11.6821 4.31778 14.6668 7.99967 14.6668C8.11145 14.6668 8.22258 14.6641 8.33301 14.6586C8.44487 14.6531 8.556 14.6449 8.66634 14.6339M7.99967 4.00016V8.00016L5.42265 9.25534M11.853 9.97346L14.4308 11.9068C14.6238 12.0515 14.7203 12.1239 14.7548 12.2126C14.785 12.2904 14.785 12.3766 14.7548 12.4543C14.7203 12.543 14.6238 12.6154 14.4308 12.7601L11.853 14.6935C11.5784 14.8995 11.441 15.0024 11.3261 15.0001C11.226 14.998 11.1322 14.9511 11.0706 14.8723C10.9997 14.7818 10.9997 14.6101 10.9997 14.2668V10.4001C10.9997 10.0568 10.9997 9.88516 11.0706 9.79463C11.1322 9.71585 11.226 9.66895 11.3261 9.66687C11.441 9.66448 11.5784 9.76747 11.853 9.97346Z"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </g>
-          <defs>
-            <clipPath id="clip0_635_10941"><rect width="16" height="16" fill="white"></rect></clipPath>
-          </defs>
-        </svg>
+        <z-icon zType="huge-history" class="size-5" aria-hidden="true" />
       </div>
     </div>
     <div class="relative ml-0.5 flex items-center justify-center w-7 h-7 rounded-md">
@@ -197,7 +106,7 @@
         [cdkMenuTriggerFor]="checklistMenu"
         (cdkMenuOpened)="onMenuOpened(checklistTrigger)"
       >
-        <i class="ri-list-check-3"></i>
+        <z-icon class="size-5" zType="huge-checklist" aria-hidden="true" />
         @if (checklist()?.length) {
           <div
             class="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-divider-regular bg-[#F79009] text-[11px] font-semibold text-white"
@@ -216,18 +125,7 @@
     (cdkMenuOpened)="onMenuOpened(publishTrigger)"
   >
     <span>{{ 'XP.Xpert.Publish' | translate: { Default: 'Publish' } }}</span>
-    <svg
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      fill="currentColor"
-      class="inline-block w-4 h-4 ml-0.5"
-    >
-      <path
-        d="M11.9999 13.1714L16.9497 8.22168L18.3639 9.63589L11.9999 15.9999L5.63599 9.63589L7.0502 8.22168L11.9999 13.1714Z"
-      ></path>
-    </svg>
+    <z-icon zType="huge-chevron-down" class="inline-block ml-0.5 size-5" aria-hidden="true" />
   </button>
 </div>
 
@@ -257,11 +155,13 @@
           @if (version()) {
             {{ 'XP.KEY_WORDS.Version' | translate: { Default: 'Version' } }}: {{ version() }}
             @if (latest()) {
-              <i
-                class="ri-lightbulb-flash-fill text-lg mx-1 text-text-success"
+              <z-icon
+                class="size-5 mx-1 text-text-success"
                 [zTooltip]="'XP.Xpert.LatestVersion' | translate: { Default: 'Latest Version' }"
                 zPosition="right"
-              ></i>
+                zType="huge-idea"
+                aria-hidden="true"
+              />
             }
           } @else {
             <span
@@ -299,16 +199,7 @@
       >
         <span>{{ 'XP.Xpert.Release' | translate: { Default: 'Release' } }}</span>
 
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          class="inline-block w-4 h-4 ml-1"
-        >
-          <path
-            d="M21.7267 2.95694L16.2734 22.0432C16.1225 22.5716 15.7979 22.5956 15.5563 22.1126L11 13L1.9229 9.36919C1.41322 9.16532 1.41953 8.86022 1.95695 8.68108L21.0432 2.31901C21.5716 2.14285 21.8747 2.43866 21.7267 2.95694ZM19.0353 5.09647L6.81221 9.17085L12.4488 11.4255L15.4895 17.5068L19.0353 5.09647Z"
-          ></path>
-        </svg>
+        <z-icon zType="huge-rocket" class="inline-block ml-1 size-5" aria-hidden="true" />
       </button>
       <!-- 
       <div class="mt-8 pt-2 border-t-[0.5px] border-t-black/5">
@@ -354,19 +245,23 @@
             <span class="mx-1">{{ 'XP.Xpert.Draft' | translate: { Default: 'Draft' } }}</span>
           }
           @if (item.version === version()) {
-            <i
-              class="ri-checkbox-circle-fill text-lg mx-1 text-primary-500"
+            <z-icon
+              class="size-5 mx-1 text-primary-500"
               [zTooltip]="'XP.Xpert.CurrentVersion' | translate: { Default: 'Current Version' }"
               zPosition="right"
-            ></i>
+              zType="huge-check-circle"
+              aria-hidden="true"
+            />
           }
 
           @if (item.latest) {
-            <i
-              class="ri-lightbulb-flash-fill text-lg mx-1 text-text-success"
+            <z-icon
+              class="size-5 mx-1 text-text-success"
               [zTooltip]="'XP.Xpert.LatestVersion' | translate: { Default: 'Latest Version' }"
               zPosition="right"
-            ></i>
+              zType="huge-idea"
+              aria-hidden="true"
+            />
           }
         </div>
       </button>
@@ -381,7 +276,7 @@
       class="btn rounded-xl justify-center absolute top-2 right-2 w-8 h-8 z-20"
       (click)="refreshConv$.next()"
     >
-      <i class="ri-restart-line"></i>
+      <z-icon class="size-5" zType="huge-refresh" aria-hidden="true" />
     </button>
 
     @if (loadingConv()) {
@@ -428,7 +323,7 @@
         <div
           class="w-8 h-8 flex justify-center items-center mb-2 rounded-xl bg-background-default-subtle shadow-sm text-text-warning"
         >
-          <i class="ri-error-warning-line"></i>
+          <z-icon class="size-5" zType="huge-alert" aria-hidden="true" />
         </div>
         <div class="text-sm text-text-warning">{{ diagram.error }}</div>
       }
@@ -440,7 +335,7 @@
       class="btn rounded-xl justify-center absolute top-2 right-2 w-8 h-8"
       (click)="refreshDiagram$.next()"
     >
-      <i class="ri-restart-line"></i>
+      <z-icon class="size-5" zType="huge-refresh" aria-hidden="true" />
     </button>
   </div>
 </ng-template>

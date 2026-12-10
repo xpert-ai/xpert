@@ -1,10 +1,28 @@
 import type { SettingsMenuItem } from '../menus'
+import { TestBed } from '@angular/core/testing'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { buildSettingsNavigation, findSettingsNavigationItem } from './settings-navigation'
 
 const account: SettingsMenuItem = { path: 'account', label: 'Account', icon: 'user' }
 const access = { membership: true, models: true, gateway: true }
 
 describe('settings navigation', () => {
+  it('renders every generated personal entry with the standard rounded SVG provider', () => {
+    const groups = buildSettingsNavigation([account], { ...access, personalApiKeys: true })
+    const fixture = TestBed.createComponent(ZardIconComponent)
+    for (const item of groups[0].items) {
+      fixture.componentRef.setInput('zType', item.icon)
+      fixture.detectChanges()
+      const host: HTMLElement = fixture.nativeElement
+      const svg = host.querySelector('hugeicons-icon svg')
+      expect({ path: item.path, stroke: svg?.getAttribute('stroke-width') }).toEqual({
+        path: item.path,
+        stroke: '1.5'
+      })
+      expect(host.querySelector('i, lucide-angular')).toBeNull()
+    }
+  })
+
   it('retains only the supplied management entries, including extension menus', () => {
     const allowed: SettingsMenuItem[] = [
       account,

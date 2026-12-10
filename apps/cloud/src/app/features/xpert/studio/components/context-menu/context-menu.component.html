@@ -1,7 +1,9 @@
 <ng-template let-menuTrigger="menuTrigger" let-fromNode="fromNode">
   <div #menu="cdkMenu" cdkMenu class="cdk-menu__large bg-components-panel-bg-blur">
     <div cdkMenuItem class="text-text-secondary hover:text-text-primary" (click)="createAgent(menu, fromNode)">
-      <i class="ri-robot-3-line mr-1"></i><span>{{ 'XP.Xpert.NewAgent' | translate: { Default: 'New Agent' } }}</span>
+      <z-icon zType="huge-bot" class="size-[16px] mr-1" /><span>{{
+        'XP.Xpert.NewAgent' | translate: { Default: 'New Agent' }
+      }}</span>
     </div>
     <div
       cdkMenuItem
@@ -17,9 +19,9 @@
         }
       ]"
     >
-      <i class="ri-user-add-line mr-1"></i>
+      <z-icon zType="huge-user-add" class="size-[16px] mr-1" />
       <span class="grow">{{ 'XP.Xpert.AddExternalExpert' | translate: { Default: 'Add External Expert' } }}</span>
-      <i class="ri-arrow-drop-right-fill ml-4"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px] ml-4" />
     </div>
     <div
       cdkMenuItem
@@ -35,9 +37,9 @@
         }
       ]"
     >
-      <i class="ri-book-shelf-line mr-1"></i>
+      <z-icon zType="huge-library" class="size-[16px] mr-1" />
       <span class="grow">{{ 'XP.Xpert.AddKnowledgebase' | translate: { Default: 'Add Knowledgebase' } }}</span>
-      <i class="ri-arrow-drop-right-fill ml-4"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px] ml-4" />
     </div>
     <div
       cdkMenuItem
@@ -53,9 +55,9 @@
         }
       ]"
     >
-      <i class="ri-hammer-line mr-1"></i>
+      <z-icon zType="huge-tools" class="size-[16px] mr-1" />
       <span class="grow">{{ 'XP.Xpert.AddToolset' | translate: { Default: 'Add Toolset' } }}</span>
-      <i class="ri-arrow-drop-right-fill ml-4"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px] ml-4" />
     </div>
 
     <div
@@ -72,9 +74,9 @@
         }
       ]"
     >
-      <i class="ri-stack-line mr-1"></i>
+      <z-icon zType="huge-layers" class="size-[16px] mr-1" />
       <span class="grow">{{ 'XP.Xpert.AddMiddleware' | translate: { Default: 'Add Middleware' } }}</span>
-      <i class="ri-arrow-drop-right-fill ml-4"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px] ml-4" />
     </div>
 
     <div
@@ -92,9 +94,9 @@
         }
       ]"
     >
-      <i class="ri-flow-chart mr-1"></i>
+      <z-icon zType="huge-workflow" class="size-[16px] mr-1" />
       <span class="grow">{{ 'XP.Xpert.AddWorkflow' | translate: { Default: 'Add Workflow' } }}</span>
-      <i class="ri-arrow-drop-right-fill ml-4"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px] ml-4" />
     </div>
 
     @if (xpertType() === eXpertTypeEnum.Knowledge) {
@@ -113,24 +115,27 @@
           }
         ]"
       >
-        <i class="ri-folder-transfer-line mr-1"></i>
+        <z-icon zType="huge-folder-transfer" class="size-[16px] mr-1" />
         <span class="grow">{{
           'XP.Xpert.AddKnowledgePipeline' | translate: { Default: 'Add Knowledge Pipeline' }
         }}</span>
-        <i class="ri-arrow-drop-right-fill ml-4"></i>
+        <z-icon zType="huge-chevron-right" class="size-[16px] ml-4" />
       </div>
     }
 
     @if (node) {
       <div cdkMenuItem class="danger" (click)="deleteNode(menu, node)">
-        <i class="ri-delete-bin-3-line mr-1"></i><span>{{ 'XP.Xpert.Remove' | translate: { Default: 'Remove' } }}</span>
+        <z-icon zType="huge-trash" class="size-[16px] mr-1" /><span>{{
+          'XP.Xpert.Remove' | translate: { Default: 'Remove' }
+        }}</span>
       </div>
     }
 
     <div class="h-[1px] bg-divider-regular my-1"></div>
 
     <div cdkMenuItem class="text-text-secondary hover:text-text-primary" (click)="pasteNode()">
-      <i class="ri-clipboard-line mr-1"></i> {{ 'XP.ACTIONS.PasteHere' | translate: { Default: 'Paste Here' } }}
+      <z-icon zType="huge-clipboard" class="size-[16px] mr-1" />
+      {{ 'XP.ACTIONS.PasteHere' | translate: { Default: 'Paste Here' } }}
     </div>
   </div>
 </ng-template>
@@ -194,7 +199,7 @@
       <div class="text-text-primary grow">
         {{ 'XP.Workflow.Trigger' | translate: { Default: 'Trigger' } }}
       </div>
-      <i class="ri-arrow-drop-right-fill"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px]" />
     </div>
     <div
       cdkMenuItem
@@ -370,7 +375,7 @@
       <div class="text-text-primary grow">
         {{ 'XP.KEY_WORDS.Database' | translate: { Default: 'Database' } }}
       </div>
-      <i class="ri-arrow-drop-right-fill"></i>
+      <z-icon zType="huge-chevron-right" class="size-[16px]" />
     </div>
 
     <div class="flex items-start px-2 mt-2 font-medium text-text-tertiary">
@@ -587,6 +592,8 @@
       <span>{{ 'XP.Xpert.AgentMiddlewares' | translate: { Default: 'Agent Middlewares' } }}</span>
 
       <z-search-input
+        zSearchIcon="huge-search"
+        zClearIcon="huge-close"
         class="ml-4 w-[160px]"
         [placeholder]="'XP.ACTIONS.Search' | translate: { Default: 'Search' }"
         [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
@@ -595,7 +602,7 @@
     </div>
     @if (agentMiddlewares() === undefined) {
       <div class="flex items-center justify-center gap-2 px-4 py-8 text-sm text-text-tertiary">
-        <i class="ri-loader-4-line animate-spin"></i>
+        <z-icon zType="huge-loader" class="size-[16px] animate-spin" />
         {{ 'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' } }}
       </div>
     } @else {
@@ -619,10 +626,10 @@
             >
               {{ group.middlewares.length }}
             </span>
-            <i
-              class="text-base text-text-quaternary"
-              [class]="isMiddlewareGroupCollapsed(group.key) ? 'ri-arrow-right-s-line' : 'ri-arrow-down-s-line'"
-            ></i>
+            <z-icon
+              class="size-[16px] text-text-quaternary"
+              [zType]="isMiddlewareGroupCollapsed(group.key) ? 'huge-chevron-right' : 'huge-chevron-down'"
+            />
           </button>
 
           @if (!isMiddlewareGroupCollapsed(group.key)) {
@@ -651,7 +658,7 @@
                       <div
                         class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-components-panel-bg text-text-tertiary"
                       >
-                        <i class="ri-stack-line text-sm"></i>
+                        <z-icon zType="huge-layers" class="size-[14px]" />
                       </div>
                     }
                     @if (middleware.meta.label | i18n; as label) {
@@ -665,8 +672,9 @@
                       </div>
                     }
                     @if (middleware.meta.deprecated) {
-                      <i
-                        class="ri-alert-line shrink-0 text-text-warning"
+                      <z-icon
+                        zType="huge-alert"
+                        class="size-[16px] shrink-0 text-text-warning"
                         [zTooltip]="
                           middleware.meta.deprecationMessage
                             ? (middleware.meta.deprecationMessage | i18n)
@@ -678,7 +686,7 @@
                                   })
                         "
                         zPosition="top"
-                      ></i>
+                      />
                     }
                     <button
                       type="button"
@@ -686,7 +694,7 @@
                       [attr.aria-label]="'Pro.ViewDetails' | translate: { Default: 'View details' }"
                       (click)="$event.stopPropagation(); openMiddlewareDetail(middleware, overlayTrigger)"
                     >
-                      <i class="ri-arrow-right-s-line"></i>
+                      <z-icon zType="huge-chevron-right" class="size-[16px]" />
                     </button>
                   }
                 </div>
@@ -731,7 +739,7 @@
           <div
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-components-panel-bg text-text-tertiary"
           >
-            <i class="ri-stack-line text-lg"></i>
+            <z-icon zType="huge-layers" class="size-[18px]" />
           </div>
         }
 
@@ -744,7 +752,7 @@
               {{ middleware.meta.label | i18n }}
             </div>
             @if (middleware.meta.deprecated) {
-              <i class="ri-alert-line shrink-0 text-text-warning"></i>
+              <z-icon zType="huge-alert" class="size-[16px] shrink-0 text-text-warning" />
             }
           </div>
           <div
@@ -765,7 +773,7 @@
         <div
           class="mt-4 flex gap-2 rounded-lg border border-divider-regular bg-background-default-subtle px-3 py-2 text-sm leading-5 text-text-warning"
         >
-          <i class="ri-alert-line shrink-0"></i>
+          <z-icon zType="huge-alert" class="size-[16px] shrink-0" />
           <span>
             {{
               middleware.meta.deprecationMessage

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, ViewEncaps
 
 import type { ClassValue } from 'clsx'
 import { LucideAngularModule } from 'lucide-angular'
+import { HugeiconsIconComponent } from '@hugeicons/angular'
 
 import { mergeClasses } from '../../utils/merge-classes'
 
@@ -9,10 +10,11 @@ import { ZARD_ICON_ASSETS, mergeZardIconAssets } from './icon-assets'
 import { iconVariants, type ZardIconSizeVariants } from './icon.variants'
 import { resolveLegacyIcon } from './legacy-icons'
 import { ZARD_ICONS, type ZardIcon } from './icons'
+import { HUGE_ICONS } from './hugeicons'
 
 @Component({
   selector: 'z-icon, [z-icon]',
-  imports: [LucideAngularModule],
+  imports: [LucideAngularModule, HugeiconsIconComponent],
   styles: [
     `
       [dir='rtl'] .z-icon.z-icon-rtl-mirror {
@@ -22,6 +24,18 @@ import { ZARD_ICONS, type ZardIcon } from './icons'
   ],
   template: `
     @switch (resolvedIcon()?.kind) {
+      @case ('hugeicons') {
+        @if (hugeIcon(); as icon) {
+          <hugeicons-icon
+            [icon]="icon"
+            [strokeWidth]="strokeWidth()"
+            [absoluteStrokeWidth]="zAbsoluteStrokeWidth()"
+            [class]="innerClasses()"
+            style="width: 100%; height: 100%"
+            aria-hidden="true"
+          />
+        }
+      }
       @case ('asset') {
         <img [src]="assetSrc()" alt="" [class]="innerClasses()" />
       }
@@ -32,7 +46,7 @@ import { ZARD_ICONS, type ZardIcon } from './icons'
         @if (resolvedIcon()?.kind === 'lucide') {
           <lucide-angular
             [img]="lucideIcon()"
-            [strokeWidth]="zStrokeWidth()"
+            [strokeWidth]="strokeWidth()"
             [absoluteStrokeWidth]="zAbsoluteStrokeWidth()"
             [class]="innerClasses()"
           />
@@ -52,13 +66,22 @@ export class ZardIconComponent {
 
   readonly zType = input<ZardIcon | null>(null)
   readonly zSize = input<ZardIconSizeVariants>('default')
-  readonly zStrokeWidth = input<number>(2)
+  readonly zStrokeWidth = input<number>()
   readonly zAbsoluteStrokeWidth = input<boolean>(false)
   readonly svgIcon = input<string | null>(null, { alias: 'svgIcon' })
   readonly color = input<string | null>(null, { alias: 'color' })
   readonly class = input<ClassValue>('')
 
   private readonly assets = computed(() => mergeZardIconAssets(this.injectedAssets ?? []))
+
+  protected readonly strokeWidth = computed(
+    () => this.zStrokeWidth() ?? (this.resolvedIcon()?.kind === 'hugeicons' ? 1.5 : 2)
+  )
+
+  protected readonly hugeIcon = computed(() => {
+    const icon = this.resolvedIcon()
+    return icon?.kind === 'hugeicons' ? icon.icon : null
+  })
 
   protected readonly hostClasses = computed(() =>
     mergeClasses(
@@ -105,6 +128,10 @@ export class ZardIconComponent {
 
     if (type && typeof type !== 'string') {
       return { kind: 'lucide', icon: type } as const
+    }
+
+    if (typeof type === 'string' && HUGE_ICONS[type]) {
+      return { kind: 'hugeicons', icon: HUGE_ICONS[type] } as const
     }
 
     if (typeof type === 'string' && ZARD_ICONS[type]) {

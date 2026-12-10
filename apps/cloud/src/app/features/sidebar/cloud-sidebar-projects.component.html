@@ -11,10 +11,11 @@
   xpSidebarPanelKey="projects"
   (panelSelected)="openDefault()"
 >
-  <i
-    class="ri-group-2-line inline-flex size-[20px] shrink-0 items-center justify-center text-[20px] leading-none"
+  <z-icon
+    class="inline-flex size-[20px] shrink-0 items-center justify-center leading-none"
     aria-hidden="true"
-  ></i>
+    zType="huge-users"
+  />
   @if (!collapsed()) {
     <span class="truncate">{{ 'XP.MENU.Project' | translate }}</span>
   }
@@ -31,7 +32,9 @@
           class="mb-2 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg"
           (click)="browsing.set(true)"
         >
-          <i class="ri-arrow-left-line sidebar-panel-icon"></i>{{ 'XP.Sidebar.ChooseProject' | translate }}
+          <span class="sidebar-panel-icon"
+            ><z-icon class="size-[20px]" zType="huge-arrow-left" aria-hidden="true" /></span
+          >{{ 'XP.Sidebar.ChooseProject' | translate }}
         </button>
         <h3 class="mb-3 truncate px-[12px] text-base font-semibold" [title]="current.name">{{ current.name }}</h3>
         <xp-sidebar-panel-links [items]="projectLinks()" [query]="query" />
@@ -63,7 +66,9 @@
             [title]="project.name"
             (click)="selectProject()"
           >
-            <i class="ri-folder-line sidebar-panel-icon" aria-hidden="true"></i>
+            <span class="sidebar-panel-icon"
+              ><z-icon class="size-[20px]" aria-hidden="true" zType="huge-folder"
+            /></span>
             <span class="min-w-0 flex-1 truncate">{{ project.name }}</span>
           </a>
         </li>
@@ -77,6 +82,7 @@
     routerLink="/project"
     (click)="selectProject()"
   >
-    <i class="ri-folder-open-line sidebar-panel-icon" aria-hidden="true"></i>{{ 'XP.XProject.AllProjects' | translate }}
+    <span class="sidebar-panel-icon"><z-icon class="size-[20px]" aria-hidden="true" zType="huge-folder-open" /></span
+    >{{ 'XP.XProject.AllProjects' | translate }}
   </a>
 </ng-template>

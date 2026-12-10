@@ -25,13 +25,13 @@ export function buildSettingsNavigation(
             path: 'account/usage',
             label: 'Usage overview',
             translationKey: 'XP.Membership.UsageOverview',
-            icon: 'activity'
+            icon: 'huge-activity'
           },
           {
             path: 'account/billing',
             label: 'Usage & billing',
             translationKey: 'XP.Membership.UsageBilling',
-            icon: 'credit-card'
+            icon: 'huge-credit-card'
           }
         ]
       : []),
@@ -41,7 +41,7 @@ export function buildSettingsNavigation(
             path: 'account/models',
             label: 'Available models',
             translationKey: 'XP.Membership.AllowedModels',
-            icon: 'robot_2'
+            icon: 'huge-bot'
           }
         ]
       : []),
@@ -51,7 +51,7 @@ export function buildSettingsNavigation(
             path: 'account/api',
             label: 'External API',
             translationKey: 'XP.ModelGateway.ExternalApi',
-            icon: 'code-xml'
+            icon: 'huge-code'
           }
         ]
       : []),
@@ -59,7 +59,7 @@ export function buildSettingsNavigation(
       path: 'account/profile',
       label: 'Personal information',
       translationKey: 'XP.KEY_WORDS.PersonalInformation',
-      icon: 'user'
+      icon: 'huge-user'
     },
     ...(account.personalApiKeys
       ? [
@@ -67,11 +67,11 @@ export function buildSettingsNavigation(
             path: 'account/api-keys',
             label: 'Personal API keys',
             translationKey: 'XP.PersonalApiKeys.Title',
-            icon: 'ri-key-2-line'
+            icon: 'huge-key'
           }
         ]
       : []),
-    { path: 'account/password', label: 'Password', translationKey: 'XP.KEY_WORDS.Password', icon: 'lock' }
+    { path: 'account/password', label: 'Password', translationKey: 'XP.KEY_WORDS.Password', icon: 'huge-lock' }
   ]
   const groups: SettingsNavigationGroup[] = [
     { key: 'Personal', label: 'Personal', items: menus.some((item) => item.path === 'account') ? personal : [] },

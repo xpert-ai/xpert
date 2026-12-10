@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody [attr.inert]="loading() ? '' : null" [attr.aria-busy]="loading()">
@@ -40,14 +40,14 @@
                 [disabled]="loading() || env.isDefault"
                 (click)="setDefault(env)"
               >
-                <z-icon [zType]="env.isDefault ? 'circle-check' : 'circle'" aria-hidden="true" />
+                <z-icon [zType]="env.isDefault ? 'huge-check-circle' : 'huge-circle'" aria-hidden="true" />
               </button>
             </div>
           }
         </div>
         <div xpDialogActionGroup="inline" class="flex flex-wrap">
           <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="addEnvironment()">
-            <z-icon zType="plus" aria-hidden="true" />{{
+            <z-icon zType="huge-add" aria-hidden="true" />{{
               'XP.Environment.AddEnvironment' | translate: { Default: 'Add Environment' }
             }}
           </button>
@@ -81,7 +81,7 @@
             </div>
             <div xpDialogActionGroup="inline">
               <button z-button zType="default" type="button" [zDisabled]="loading()" (click)="addVar()">
-                <z-icon zType="plus" aria-hidden="true" />{{
+                <z-icon zType="huge-add" aria-hidden="true" />{{
                   'XP.Environment.AddVariable' | translate: { Default: 'Add Variable' }
                 }}
               </button>
@@ -128,7 +128,7 @@
                     [zDisabled]="loading()"
                     (click)="removeVar(i)"
                   >
-                    <z-icon zType="x" aria-hidden="true" />
+                    <z-icon zType="huge-close" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -146,7 +146,7 @@
     }
     @if (loading()) {
       <span role="status" class="flex items-center gap-2 text-muted-foreground"
-        ><z-icon zType="loader-circle" class="animate-spin" aria-hidden="true" />{{
+        ><z-icon zType="huge-loader" class="animate-spin" aria-hidden="true" />{{
           'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' }
         }}</span
       >

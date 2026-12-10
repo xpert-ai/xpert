@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import {
   ChangeDetectionStrategy,
@@ -23,7 +24,7 @@ let nextGroupSectionId = 0
 @Component({
   standalone: true,
   selector: 'xp-sidebar-groups',
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   templateUrl: './cloud-sidebar-groups.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' }

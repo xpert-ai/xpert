@@ -71,7 +71,7 @@ export function addWorkspaceConnectorMenuItem(groups: CloudSidebarMenuGroup[], w
 
   const connector: CloudMenuItem = {
     title: 'Connectors',
-    icon: 'ri-share-line',
+    icon: 'huge-share',
     link: buildWorkspaceModuleMenuLink('connectors', normalizedWorkspaceId),
     pathMatch: 'prefix',
     data: {
@@ -99,7 +99,7 @@ export function addWorkspaceSkillMenuItem(groups: CloudSidebarMenuGroup[], works
 
   const skill: CloudMenuItem = {
     title: 'Skills',
-    icon: 'ri-pencil-ruler-line',
+    icon: 'huge-pencil-ruler',
     link: buildWorkspaceModuleMenuLink('skills', normalizedWorkspaceId),
     pathMatch: 'prefix',
     data: {
@@ -127,7 +127,7 @@ export function addWorkspaceSkillMenuItem(groups: CloudSidebarMenuGroup[], works
 export function addWorkspaceExpertSkillsConnectorsMenuItem(groups: CloudSidebarMenuGroup[]) {
   const expertTools: CloudMenuItem = {
     title: 'Experts, Skills and Connectors',
-    icon: 'ri-team-line',
+    icon: 'huge-users',
     link: '/explore',
     pathMatch: 'prefix',
     data: {
@@ -160,15 +160,15 @@ export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], worksp
   const normalizedWorkspaceId = workspaceId?.trim()
   const more: CloudMenuItem = {
     title: 'More',
-    icon: 'ri-apps-2-line',
+    icon: 'huge-apps',
     data: {
       translationKey: 'More'
     },
     children: [
-      createWorkspaceChild('Resource library', 'Library', 'ri-book-open-line', 'files', normalizedWorkspaceId),
+      createWorkspaceChild('Resource library', 'Library', 'huge-book-open', 'files', normalizedWorkspaceId),
       {
         title: 'My knowledgebases',
-        icon: 'ri-book-2-line',
+        icon: 'huge-book',
         link: '/xpert/knowledges',
         pathMatch: 'prefix',
         data: {
@@ -177,7 +177,7 @@ export function addWorkspaceMoreMenuItem(groups: CloudSidebarMenuGroup[], worksp
       },
       {
         title: 'Assistant settings',
-        icon: 'ri-equalizer-line',
+        icon: 'huge-sliders',
         data: { translationKey: 'Assistant settings', action: 'openAssistantSettings' }
       }
     ]

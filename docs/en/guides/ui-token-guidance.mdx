@@ -121,6 +121,10 @@ For menus, select content, popovers, and dialogs, prefer `popover` rather than `
 
 ## Text and icons
 
+General UI icons use **Hugeicons Free / Stroke Rounded**. Use `z-icon` with an explicit `huge-*` name (for example, `<z-icon zType="huge-settings" />`). Register individual static imports in `packages/ui/src/lib/components/icon/hugeicons.ts`; do not import the entire icon catalogue. The default stroke width is 1.5, and icons inherit `currentColor`. Indicate selected states with button background, foreground, and `aria-pressed`, keeping outline glyphs consistent.
+
+Migrated surfaces include the Cloud sidebar and its navigation panels/user menu, the settings shell and generated personal navigation, and Studio's inner sidebar, assistant switcher, header/canvas toolbars, nested add/context menus, node actions, command/variable/environment panels, version dialog and checklist. Built-in workflow menu glyphs follow the same standard; specialized branch/JSON diagrams and canvas geometry retain their own rendering. Existing Lucide, Remix and legacy names remain compatible during staged migration; ChatKit-JS is unchanged. Brand marks, plugin-supplied icons, avatars, charts and data-driven indicators such as the membership usage ring retain their own assets.
+
 | Context                                                     | Recommended tokens                        | Notes                                                   |
 | ----------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
 | Main headings, body text, and primary icons                 | `text-foreground`                         | Default foreground for new zard pages                   |

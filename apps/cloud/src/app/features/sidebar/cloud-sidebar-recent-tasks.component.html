@@ -31,10 +31,11 @@
     aria-controls="cloud-sidebar-recent-tasks-popup"
     (click)="menuOpen.set(!menuOpen())"
   >
-    <i
-      class="ri-history-line inline-flex size-5 items-center justify-center text-xl leading-none"
+    <z-icon
+      class="inline-flex size-5 items-center justify-center text-xl leading-none"
       aria-hidden="true"
-    ></i>
+      zType="huge-history"
+    />
   </button>
   <ng-template
     cdkConnectedOverlay
@@ -75,18 +76,20 @@
         aria-controls="cloud-sidebar-recent-tasks-list"
         (click)="toggleExpanded()"
       >
-        <i
-          class="ri-history-line inline-flex size-5 shrink-0 items-center justify-center text-xl leading-none"
+        <z-icon
+          class="inline-flex size-5 shrink-0 items-center justify-center text-xl leading-none"
           aria-hidden="true"
-        ></i>
+          zType="huge-history"
+        />
         <span class="min-w-0 flex-1 truncate">{{
           'XP.Sidebar.RecentTasks' | translate: { Default: 'Recent tasks' }
         }}</span>
-        <i
-          class="ri-arrow-right-s-line cloud-sidebar-recent-tasks__chevron"
+        <z-icon
+          class="cloud-sidebar-recent-tasks__chevron size-4"
           [class.is-open]="expanded()"
           aria-hidden="true"
-        ></i>
+          zType="huge-chevron-right"
+        />
       </button>
     </h2>
 

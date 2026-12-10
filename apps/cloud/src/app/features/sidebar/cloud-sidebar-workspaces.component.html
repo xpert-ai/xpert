@@ -13,10 +13,11 @@
   (panelSelected)="openDefault()"
   data-onboarding-target="workspace"
 >
-  <i
-    class="ri-apps-line inline-flex size-[20px] shrink-0 items-center justify-center text-[20px] leading-none"
+  <z-icon
+    class="inline-flex size-[20px] shrink-0 items-center justify-center leading-none"
     aria-hidden="true"
-  ></i>
+    zType="huge-apps"
+  />
   @if (!collapsed()) {
     <span class="truncate">{{ 'XP.MENU.Workspace' | translate }}</span>
   }
@@ -33,7 +34,9 @@
           class="mb-2 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg"
           (click)="browsing.set(true)"
         >
-          <i class="ri-arrow-left-line sidebar-panel-icon"></i>{{ 'XP.Sidebar.ChooseWorkspace' | translate }}
+          <span class="sidebar-panel-icon"
+            ><z-icon class="size-[20px]" zType="huge-arrow-left" aria-hidden="true" /></span
+          >{{ 'XP.Sidebar.ChooseWorkspace' | translate }}
         </button>
         <h3 class="mb-3 truncate px-[12px] text-base font-semibold" [title]="current.name">{{ current.name }}</h3>
         <xp-sidebar-panel-links [items]="workspaceLinks()" [query]="query" />
@@ -44,7 +47,8 @@
           [disabled]="!canWriteWorkspace()"
           (click)="openEnvironments()"
         >
-          <i class="ri-code-box-line sidebar-panel-icon"></i
+          <span class="sidebar-panel-icon"
+            ><z-icon class="size-[20px]" zType="huge-code-square" aria-hidden="true" /></span
           >{{ 'XP.Environment.Environments' | translate: { Default: 'Environments' } }}
         </button>
       } @else {
@@ -77,7 +81,7 @@
             [title]="workspace.name"
             (click)="selectWorkspace()"
           >
-            <i class="ri-apps-line sidebar-panel-icon" aria-hidden="true"></i>
+            <span class="sidebar-panel-icon"><z-icon class="size-[20px]" aria-hidden="true" zType="huge-apps" /></span>
             <span class="min-w-0 flex-1 truncate">{{ workspace.name }}</span>
           </a>
         </li>
@@ -100,11 +104,9 @@
         class="mt-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         (click)="showAll.set(!showAll())"
       >
-        <i
-          class="sidebar-panel-icon"
-          [class]="showAll() ? 'ri-history-line' : 'ri-layout-grid-line'"
-          aria-hidden="true"
-        ></i>
+        <span class="sidebar-panel-icon"
+          ><z-icon class="size-[20px]" [zType]="showAll() ? 'huge-history' : 'huge-apps'" aria-hidden="true"
+        /></span>
         {{ (showAll() ? 'XP.Sidebar.RecentWorkspaces' : 'XP.Sidebar.AllWorkspaces') | translate }}
       </button>
     }

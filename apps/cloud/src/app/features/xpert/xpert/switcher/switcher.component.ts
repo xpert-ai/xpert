@@ -5,7 +5,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { rxResource } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
-import { OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { IXpert, IXpertWorkspace, OrderTypeEnum, XpertAPIService, XpertTypeEnum } from 'apps/cloud/src/app/@core'
 import { EmojiAvatarComponent } from 'apps/cloud/src/app/@shared/avatar'
 import { map, of } from 'rxjs'
@@ -15,7 +15,7 @@ import { XpertService } from '../xpert.service'
 @Component({
   selector: 'xp-header-switcher',
   standalone: true,
-  imports: [CommonModule, CdkMenuModule, TranslateModule, EmojiAvatarComponent],
+  imports: [ZardIconComponent, CommonModule, CdkMenuModule, TranslateModule, EmojiAvatarComponent],
   templateUrl: './switcher.component.html',
   animations: [...OverlayAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush

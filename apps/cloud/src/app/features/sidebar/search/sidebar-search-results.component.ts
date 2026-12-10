@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
@@ -10,7 +11,7 @@ import { SidebarSearchContext, SidebarSearchPage, SidebarSearchSource } from './
 @Component({
   standalone: true,
   selector: 'xp-sidebar-search-results',
-  imports: [RouterLink, TranslateModule],
+  imports: [ZardIconComponent, RouterLink, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section
@@ -29,7 +30,7 @@ import { SidebarSearchContext, SidebarSearchPage, SidebarSearchSource } from './
           [queryParams]="item.queryParams"
           [title]="item.title"
         >
-          <i class="sidebar-panel-icon" [class]="item.icon" aria-hidden="true"></i>
+          <span class="sidebar-panel-icon"><z-icon class="size-[20px]" [zType]="item.icon" aria-hidden="true" /></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate">{{ item.title }}</span>
             @if (item.description) {
