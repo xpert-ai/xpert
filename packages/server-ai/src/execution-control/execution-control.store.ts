@@ -1,16 +1,16 @@
 // Invariants: the root row serializes child registration, control and tool admission.
 // Termination is a tombstone; notices are hints, never the source of truth.
-// A wrapper ending does not settle its tools. Only tool completion receipts drain work.
-// An orphan's graph receipt may be reconciled only after fencing and complete owned-work evidence.
+// A wrapper ending does not settle its tools; while ownership holds, only tool callbacks drain work.
+// After root lease expiry and fencing, orphan recovery closes attached same-process work as owner_lost without fabricating settledAt.
 import { z } from 'zod'
 import { Injectable } from '@nestjs/common'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { readRunLease } from '../chat-conversation/thread-run-lease'
-import { TExecutionControlIntent, TExecutionOwnership } from '@xpert-ai/contracts'
+import { TExecutionControlIntent, TExecutionOwnership, TExecutionWorkReceipt } from '@xpert-ai/contracts'
 import { DataSource, EntityManager, In, IsNull } from 'typeorm'
 import { ExecutionCancelledError } from './execution-cancelled.error'
 import { ExecutionControl } from './execution-control.entity'
-import { TaskControlStore, currentTaskControl } from '@xpert-ai/server-core'
+import { ExecutionTaskControl, TaskControlStore, currentTaskControl } from '@xpert-ai/server-core'
 
 export type ExecutionControlScope = { tenantId?: string; organizationId?: string | null; threadId: string }
 
@@ -251,6 +251,7 @@ export class ExecutionControlStore {
             if (work && !work.settled) {
                 work.settled = true
                 work.settledAt = settledAt
+                work.resolution = 'callback'
                 await manager.save(record.root)
             }
         })
@@ -292,8 +293,10 @@ export class ExecutionControlStore {
         )
             this.reject(executionId)
 
-        // Lock both ledgers and fence admission before considering the missing local graph receipt.
-        // Expiry alone never settles a tool, child handler or external operation.
+        // Lock both ledgers and fence admission before reconciling a vanished root owner.
+        // Cross-process children (non-execution tasks and separately rooted or non-draining executions) remain fail-closed;
+        // attached same-process executions share the expired root lease and can only settle via dead in-process callbacks,
+        // so once no cross-process descendants remain open, their work is closed as owner_lost without fabricating settledAt.
         await this.intent(manager, executionId, 'terminated')
         if ((await this.tasks.read(task.id, manager)).currentExecutionId !== executionId) this.reject(executionId)
         const family = await this.tasks.descendants(task.id, manager)
@@ -306,7 +309,9 @@ export class ExecutionControlStore {
                     child.rootId !== task.rootId ||
                     (child.kind === 'execution' &&
                         (!child.currentExecutionId || !child.attempts.includes(child.currentExecutionId))) ||
-                    (child.id !== task.id && child.state !== 'completed')
+                    (child.id !== task.id &&
+                        !this.isInProcessAttachedChildTask(child, task.id, scope) &&
+                        child.state !== 'completed')
             )
         )
             return false
@@ -320,9 +325,29 @@ export class ExecutionControlStore {
             where: [{ rootExecutionId: executionId }, { executionId: In([...executions.keys()]) }]
         })
         controls.forEach(validateExecutionControl)
+        const controlsByExecutionId = new Map(controls.map((control) => [control.executionId, control]))
+        const inProcessChildTasks = family.filter((child) => this.isInProcessAttachedChildTask(child, task.id, scope))
+        const inProcessExecutionIds = new Set<string>([executionId])
+        for (const childTask of inProcessChildTasks) {
+            const belongsToRootProcess = childTask.attempts.every((attempt) => {
+                const control = controlsByExecutionId.get(attempt)
+                return (
+                    control?.rootExecutionId === executionId &&
+                    control.ownership.policy === 'attached' &&
+                    control.threadId === scope.threadId
+                )
+            })
+            if (belongsToRootProcess) {
+                for (const attempt of childTask.attempts) inProcessExecutionIds.add(attempt)
+            }
+        }
         // Missing child ledgers and unregistered attached graphs remain uncertain, even with settled tools.
         if (
             controls.length !== executions.size ||
+            inProcessChildTasks.some(
+                (childTask) =>
+                    !inProcessExecutionIds.has(childTask.currentExecutionId) && childTask.state !== 'completed'
+            ) ||
             controls.some(
                 (control) =>
                     !executions.has(control.executionId) ||
@@ -330,16 +355,79 @@ export class ExecutionControlStore {
                     control.organizationId !== (scope.organizationId ?? null) ||
                     control.threadId !== executions.get(control.executionId).threadId ||
                     !executions.has(control.rootExecutionId) ||
-                    (control.executionId !== executionId && !control.graphEnded) ||
-                    !this.drained(control) ||
+                    (!inProcessExecutionIds.has(control.executionId) && !control.graphEnded) ||
+                    !this.drainedForOrphan(control, executionId, inProcessExecutionIds) ||
                     control.work.some((work) => !executions.has(work.executionId))
             )
         )
             return false
 
+        const rootControl = controlsByExecutionId.get(executionId)
+        if (!rootControl) return false
+        if (rootControl.work.some((work) => !work.settled && inProcessExecutionIds.has(work.executionId))) {
+            const nextWork: TExecutionWorkReceipt[] = rootControl.work.map((work) =>
+                !work.settled && inProcessExecutionIds.has(work.executionId)
+                    ? { ...work, settled: true, resolution: 'owner_lost' }
+                    : work
+            )
+            const updated = await manager.update(
+                ExecutionControl,
+                {
+                    id: rootControl.id,
+                    executionId,
+                    tenantId: scope.tenantId,
+                    organizationId: scope.organizationId ?? IsNull(),
+                    revision: rootControl.revision
+                },
+                { work: nextWork }
+            )
+            if (updated.affected !== 1) this.reject(executionId)
+        }
+        const openInProcessChildren = controls
+            .filter(
+                (control) =>
+                    control.executionId !== executionId &&
+                    inProcessExecutionIds.has(control.executionId) &&
+                    !control.graphEnded
+            )
+            .sort((a, b) => a.executionId.localeCompare(b.executionId))
+        for (const control of openInProcessChildren) {
+            await this.end(manager, control.executionId)
+        }
+        const openInProcessTasks = inProcessChildTasks
+            .filter(
+                (childTask) =>
+                    inProcessExecutionIds.has(childTask.currentExecutionId) && childTask.state !== 'completed'
+            )
+            .sort((a, b) => a.id.localeCompare(b.id))
+        for (const childTask of openInProcessTasks) {
+            await this.tasks.receipt(childTask.id, 'completed', undefined, manager)
+        }
+
         await this.end(manager, executionId)
         await this.tasks.receipt(task.id, 'completed', undefined, manager)
         return true
+    }
+
+    private isInProcessAttachedChildTask(
+        child: ExecutionTaskControl,
+        rootTaskId: string,
+        scope: ExecutionControlScope
+    ) {
+        return (
+            child.id !== rootTaskId &&
+            child.kind === 'execution' &&
+            child.policy === 'attached' &&
+            child.drainOnPause === true &&
+            child.threadId === scope.threadId
+        )
+    }
+
+    private drainedForOrphan(control: ExecutionControl, rootExecutionId: string, inProcessExecutionIds: Set<string>) {
+        return control.work.every(
+            (work) =>
+                work.settled || (control.executionId === rootExecutionId && inProcessExecutionIds.has(work.executionId))
+        )
     }
 
     private drained(root: ExecutionControl) {
@@ -419,7 +507,8 @@ export function validateExecutionControl(record: ExecutionControl) {
                     executionId: z.string().min(1),
                     settled: z.boolean(),
                     startedAt: z.string().datetime().optional(),
-                    settledAt: z.string().datetime().optional()
+                    settledAt: z.string().datetime().optional(),
+                    resolution: z.enum(['callback', 'owner_lost']).optional()
                 })
             )
         })

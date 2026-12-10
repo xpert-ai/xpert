@@ -42,4 +42,21 @@ describe('interrupted tool projection', () => {
         expect(interruptedToolContent(content, [receipt])).toBe(content)
         expect(interruptedToolContent([component], [{ ...receipt, settled: false }])).toEqual([component])
     })
+    it('closes a running tool card for an owner_lost receipt without fabricating end_date', () => {
+        const ownerLost = {
+            id: 'run',
+            executionId: 'execution',
+            settled: true,
+            startedAt: '2026-11-13T08:00:00.000Z',
+            resolution: 'owner_lost' as const
+        }
+        const result = interruptedToolContent([component], [ownerLost])
+        expect(result).toEqual([
+            expect.objectContaining({
+                data: expect.objectContaining({ status: 'fail', output: 'preserved' })
+            })
+        ])
+        expect(result[0]).not.toHaveProperty('data.end_date')
+        expect(interruptedToolContent(result, [ownerLost])).toBe(result)
+    })
 })
