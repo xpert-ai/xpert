@@ -1,7 +1,5 @@
 // Invariants: the root row serializes child registration, control and tool admission.
 // Termination is a tombstone; notices are hints, never the source of truth.
-// A wrapper ending does not settle its tools; while ownership holds, only tool callbacks drain work.
-// After root lease expiry and fencing, orphan recovery closes attached same-process work as owner_lost without fabricating settledAt.
 import { z } from 'zod'
 import { Injectable } from '@nestjs/common'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
@@ -293,10 +291,6 @@ export class ExecutionControlStore {
         )
             this.reject(executionId)
 
-        // Lock both ledgers and fence admission before reconciling a vanished root owner.
-        // Cross-process children (non-execution tasks and separately rooted or non-draining executions) remain fail-closed;
-        // attached same-process executions share the expired root lease and can only settle via dead in-process callbacks,
-        // so once no cross-process descendants remain open, their work is closed as owner_lost without fabricating settledAt.
         await this.intent(manager, executionId, 'terminated')
         if ((await this.tasks.read(task.id, manager)).currentExecutionId !== executionId) this.reject(executionId)
         const family = await this.tasks.descendants(task.id, manager)

@@ -1,5 +1,4 @@
 // Invariants: only an exact execution/run receipt authorizes tool finalization.
-// A settled receipt authorizes closing a running card without claiming business success; missing exit times remain unknown.
 // Callers retain the thread fence and child-completion checks in the same transaction.
 import type { TMessageContentComponent, TMessageComponentStep, TExecutionWorkReceipt } from '@xpert-ai/contracts'
 import { t } from 'i18next'
