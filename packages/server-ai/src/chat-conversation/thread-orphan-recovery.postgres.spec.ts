@@ -78,7 +78,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
     }
 
-    async function expectFinalized() {
+    async function expectFinalized(expectedContent: ChatMessage['content'] = content) {
         const thread = await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId })
         expect(thread).toMatchObject({ status: 'error', runControl: null, operation: null })
         expect(thread.runtimeContinuationBlockedAt).toBeInstanceOf(Date)
@@ -94,7 +94,7 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         })
         expect(await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })).toMatchObject({
             status: 'aborted',
-            content
+            content: expectedContent
         })
         expect(await f.db.manager.findOneByOrFail(AgentInvocationWaitEntity, { threadId: f.threadId })).toMatchObject({
             state: 'stale',
@@ -137,16 +137,40 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         }
     )
 
-    it('waits for a real tool receipt and then recovers an already-terminating run', async () => {
+    it('finalizes an expired root run with unsettled in-process root work as owner_lost without fabricating settledAt', async () => {
         await f.execution.admit(f.executionId, 'unfinished-tool')
+        const runningContent: ChatMessage['content'] = [
+            {
+                id: 'call-1',
+                type: 'component',
+                executionId: f.executionId,
+                runId: 'unfinished-tool',
+                data: { category: 'Tool', status: 'running', output: 'partial' }
+            }
+        ]
+        const initialMessage = await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })
+        initialMessage.content = runningContent
+        await f.db.manager.save(initialMessage)
         await expire()
         await replacement.maintainLeases()
-        await expectWaiting()
-        await replacement.maintainLeases()
-        await expectWaiting()
-        await f.execution.settle(f.executionId, 'unfinished-tool')
-        await replacement.maintainLeases()
-        await expectFinalized()
+        await expectFinalized([
+            expect.objectContaining({
+                runId: 'unfinished-tool',
+                data: expect.objectContaining({ status: 'fail', output: 'partial' })
+            })
+        ])
+        const savedMessage = await f.db.manager.findOneByOrFail(ChatMessage, { executionId: f.executionId })
+        expect(savedMessage.content[0]).not.toHaveProperty('data.end_date')
+        const control = await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })
+        expect(control.work).toEqual([
+            expect.objectContaining({
+                id: 'unfinished-tool',
+                executionId: f.executionId,
+                settled: true,
+                resolution: 'owner_lost'
+            })
+        ])
+        expect(control.work[0].settledAt).toBeUndefined()
     })
 
     it.each(['queued', 'running', 'paused', 'unknown'] as const)('preserves a %s attached child', async (state) => {
@@ -161,25 +185,39 @@ integration('orphan finalization / PostgreSQL (#1337)', () => {
         await expire()
         await replacement.maintainLeases()
         await expectWaiting()
+        const firstBlockedAt = (await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId }))
+            .runtimeContinuationBlockedAt
+        await replacement.maintainLeases()
+        await expectWaiting()
+        expect(
+            (await f.db.manager.findOneByOrFail(ChatConversationThread, { threadId: f.threadId }))
+                .runtimeContinuationBlockedAt
+        ).toEqual(firstBlockedAt)
         expect((await f.tasks.read(child.id)).state).toBe(state)
         await f.tasks.receipt(child.id, 'completed')
         await replacement.maintainLeases()
         await expectFinalized()
     })
 
-    it('requires attached child graph evidence even after its task receipt is completed', async () => {
+    it('finalizes an expired attached in-process child execution and its unsettled work once fenced', async () => {
         const childId = randomUUID()
         await f.execution.attach(childId, f.executionId, 'attached')
-        const child = await f.tasks.execution(childId)
-        await f.tasks.receipt(child.id, 'completed')
+        await f.execution.admit(childId, 'child-unfinished-tool', f.executionId)
         await expire()
         await replacement.maintainLeases()
-        await expectWaiting()
-        expect(await f.control.finish(f.threadId, f.executionId, 'idle')).toBe('busy')
-        await expectWaiting()
-        await f.db.transaction((manager) => f.execution.end(manager, childId))
-        await replacement.maintainLeases()
         await expectFinalized()
+        expect((await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: childId })).graphEnded).toBe(true)
+        expect((await f.tasks.execution(childId)).state).toBe('completed')
+        const root = await f.db.manager.findOneByOrFail(ExecutionControl, { executionId: f.executionId })
+        expect(root.work).toEqual([
+            expect.objectContaining({
+                id: 'child-unfinished-tool',
+                executionId: childId,
+                settled: true,
+                resolution: 'owner_lost'
+            })
+        ])
+        expect(root.work[0].settledAt).toBeUndefined()
     })
 
     it.each(['missing-task', 'missing-control'] as const)(
