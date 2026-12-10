@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/plugin-execution-observability",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "license": "AGPL-3.0",
   "description": "Built-in, administrator-scoped Assistant execution timeline and read-only analysis tools.",

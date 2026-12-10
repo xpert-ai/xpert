@@ -1,5 +1,17 @@
 # @xpert-ai/xpert-api
 
+## 3.42.0
+
+### Patch Changes
+
+- 5934ee4: Configure declared Agent App pipelines during the existing Project creation lifecycle and record the correct personal or organization installation association. Reuse direct and managed Project provisioning; existing conversations and creation retries do not backfill missing application metadata or pipeline bindings. Preserve explicit configuration and human approval gates.
+- de2c261: Bound checkpoint retention transactions by stored checkpoint and pending-write payload size. Retry statement timeouts with smaller batches only after rollback succeeds, while preserving retention settings, reference protection, and existing per-run limits.
+- 782db84: Expose scoped execution activity timestamps and a separate inactivity assessment without rewriting execution status. Record tool admission and captured reply-event times in existing receipts and display snapshot JSON. Assess 15 minutes without activity events as no recent activity; new replies/events update the display and preserve one continuous execution span. Share semantic state colors and keep unavailable timestamps explicit.
+- 782db84: Assess execution activity at sampling time independently of the timeline cutoff, preserving completed intervals and recovery after new activity. Batch scoped receipt and ancestry aggregation to avoid repeated scans, and open unlinked records by execution ID without broadening their query scope.
+- 67da3df: Release the API and Web application with extensible notification channels, application approval settings, localized configuration forms and channel decision delivery. Deploy compatible channel plugins and apply the notification configuration migrations before restoring external delivery.
+- End observation of confirmed obsolete Pipeline subjects while retaining successful execution receipts and inspecting uncertain effects without replay. Back off unchanged observations, skip busy Project locks, and serialize observation claims within each Project across workers. Include the persisted observation counter and Project lease index migration.
+- 0cdb6f6: Separate task acceptance from implementation exit status. Let the responsible Assistant or authorized user assess retained work after a settled execution failure, while preserving permissions, evidence revisions and human approval gates. Expose execution termination and requested delivery context, clarify diagnostics, and align the task acceptance UI.
+
 ## 3.41.0
 
 ### Patch Changes
