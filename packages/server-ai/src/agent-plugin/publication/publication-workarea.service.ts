@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common'
+import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { RequestContext, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
@@ -12,6 +12,9 @@ import { AssertProjectAssistantAccessCommand } from '../../xpert-project/command
 import { captureWorkareaPackage } from './workarea-snapshot'
 import { publicationError } from './publication-error'
 import { createPublicationStaging } from './publication-staging'
+import { ContentFileOwnershipService } from '../../shared/volume/content-file-ownership.service'
+import { VolumeHandle } from '../../shared/volume/volume'
+import { assertPublicWorkspacePath } from '../../shared/volume/workspace-managed-path'
 
 export interface PipelineAuthoringScope {
     context: ProjectPipelineContext
@@ -23,7 +26,9 @@ export class PipelinePublicationWorkarea {
     constructor(
         private readonly areas: XpertWorkAreaResolver,
         private readonly access: ProjectAccessRuntimeService,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        @Inject(ContentFileOwnershipService)
+        private readonly ownership: Pick<ContentFileOwnershipService, 'assertUnmanaged'>
     ) {}
 
     async authorize(scope: PipelineAuthoringScope) {
@@ -74,5 +79,44 @@ export class PipelinePublicationWorkarea {
             await rm(root, { recursive: true, force: true })
             throw error
         }
+    }
+
+    /** Create-only writes permit retrying a partial copy without overwriting authored files. */
+    async copy(scope: PipelineAuthoringScope, directory: string, files: Array<{ path: string; data: Buffer }>) {
+        agentPluginFilePathSchema.parse(directory)
+        assertPublicWorkspacePath(directory)
+        await this.authorize(scope)
+        const { context, xpertId } = scope
+        const area = await this.areas.resolve(
+            { ...context.actor, projectId: context.projectId, xpertId },
+            { createDirectories: true }
+        )
+        for (const file of files) {
+            agentPluginFilePathSchema.parse(file.path)
+            const path = [area.defaultPath.relativePath, directory, file.path].filter(Boolean).join('/')
+            const authorize = async () => {
+                await this.authorize(scope)
+                await this.ownership.assertUnmanaged(context.actor.tenantId, context.projectId, path, false)
+            }
+            await authorize()
+            const created = await area.volume.writeFile(path, file.data, { createOnly: true, beforeCommit: authorize })
+            if (!created) {
+                const existing = await VolumeHandle.openExistingFile(area.volume.serverRoot, path, {
+                    boundaryRoot: area.volume.serverRoot
+                })
+                try {
+                    assertPublicWorkspacePath(existing.volumeRelativePath, existing.fileStat)
+                    if (
+                        !existing.fileStat.isFile() ||
+                        existing.fileStat.size !== file.data.length ||
+                        !(await existing.fileHandle.readFile()).equals(file.data)
+                    )
+                        throw new ConflictException(t('server-ai:Error.PipelineCopyConflict'))
+                } finally {
+                    await existing.fileHandle.close()
+                }
+            }
+        }
+        await this.authorize(scope)
     }
 }

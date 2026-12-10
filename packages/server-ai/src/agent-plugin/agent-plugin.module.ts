@@ -52,6 +52,8 @@ import { AgentPluginPublicationService } from './publication/publication.service
 import { PipelinePublicationWorkarea } from './publication/publication-workarea.service'
 import { VolumeModule } from '../shared/volume/volume.module'
 import { ProjectPipelineRegistryModule } from '../xpert-project/pipeline/pipeline-registry.module'
+import { PipelineTemplateManagement } from './pipeline-templates/template-management.service'
+import { PipelineTemplateManagementController } from './pipeline-templates/template-management.controller'
 
 @Global()
 @Module({
@@ -65,8 +67,9 @@ import { ProjectPipelineRegistryModule } from '../xpert-project/pipeline/pipelin
         ConnectorModule,
         PluginResourceModule
     ],
-    controllers: [AgentPluginController, AgentPluginMaintenanceController],
+    controllers: [AgentPluginController, AgentPluginMaintenanceController, PipelineTemplateManagementController],
     providers: [
+        PipelineTemplateManagement,
         AgentPipelineTemplateResources,
         AgentPipelineTemplateValidation,
         PipelinePublicationWorkarea,

@@ -28,7 +28,8 @@ import {
 import { getConfig, resetConfig, setConfig } from '@xpert-ai/server-config'
 import { RolesEnum, configureProjectPipelineFromForm, AGENT_PROJECT_ADAPTERS as refs } from '@xpert-ai/contracts'
 import { DiscoveryService, ModuleRef, Reflector } from '@nestjs/core'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { PipelineTemplateManagement } from '../pipeline-templates/template-management.service'
 import { ForbiddenException } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import { cp, mkdtemp, mkdir, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises'
@@ -46,6 +47,8 @@ import { AgentPipelineTemplateValidation } from '../pipeline-templates/template-
 import { AgentPipelineTemplateResources } from '../pipeline-templates/template-resources.service'
 import { RetainAgentPipelineTemplateHandler } from '../pipeline-templates/commands/handlers/retain-pipeline-template.handler'
 import { RetainAgentPipelineTemplateCommand } from '../pipeline-templates/commands/retain-pipeline-template.command'
+import { ListAgentPipelineTemplatesHandler } from '../pipeline-templates/queries/handlers/list-pipeline-templates.handler'
+import { ListAgentPipelineTemplatesQuery } from '../pipeline-templates/queries/list-pipeline-templates.query'
 import { pipelineTemplateContribution } from '../pipeline-templates/template-contribution'
 import { writePipelineTemplateFixture } from '../pipeline-templates/template-fixture'
 import { AgentProjectPipelineContribution } from '../projects/project-pipeline.contribution'
@@ -63,11 +66,12 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
     const previousConfig = getConfig()
     let database: DataSource, root: string, source: string
     let plugins: AgentPluginService, publication: AgentPluginPublicationService
-    let installations: AgentPluginInstallationsService
+    let installations: AgentPluginInstallationsService, management: PipelineTemplateManagement
+    const ownership = { assertUnmanaged: jest.fn() }
     let workarea: PipelinePublicationWorkarea,
         validation: AgentPipelineTemplateValidation,
         resources: AgentPipelineTemplateResources
-    let retainTemplate: RetainAgentPipelineTemplateHandler
+    let retainTemplate: RetainAgentPipelineTemplateHandler, listTemplates: ListAgentPipelineTemplatesHandler
     let adapters: ProjectPipelineRuntimeAdapterRegistry
     const manage = jest.fn(async () => ({ role: 'owner', applicationKey: 'platform', projectTypeKey: 'general' }))
     const assistant = jest.fn(async () => undefined)
@@ -185,7 +189,7 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
             { assertManage: manage }
         )
         const commands = Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute: assistant })
-        workarea = new PipelinePublicationWorkarea(areas, access, commands)
+        workarea = new PipelinePublicationWorkarea(areas, access, commands, ownership)
         const discovery = Object.create(DiscoveryService.prototype) as DiscoveryService
         const contributions = new ProjectPipelineContributionRegistry(discovery, new Reflector())
         contributions.upsert(new AgentProjectPipelineContribution())
@@ -227,6 +231,13 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
         )
         resources = new AgentPipelineTemplateResources(installations)
         retainTemplate = new RetainAgentPipelineTemplateHandler(resources, installations)
+        listTemplates = new ListAgentPipelineTemplatesHandler(resources, installations)
+        management = new PipelineTemplateManagement(
+            installations,
+            resources,
+            workarea,
+            Object.create(QueryBus.prototype)
+        )
         publication = makePublication()
     })
     beforeEach(async () => {
@@ -248,6 +259,7 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
         runtimeCall.mockClear()
         assistant.mockClear()
         manage.mockClear()
+        ownership.assertUnmanaged.mockReset()
     })
     afterEach(() => jest.restoreAllMocks())
     afterAll(async () => {
@@ -260,6 +272,45 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
         setConfig(previousConfig)
     })
     const publish = (requestId: string = randomUUID()) => publication.publish(scope, { directory: 'draft', requestId })
+    it('manages historical versions, verifies files, retries copies and preserves edited destinations', async () => {
+        const one = await publish()
+        await writePipelineTemplateFixture(source, '2.0.0')
+        const two = await publish()
+        expect(
+            (await listTemplates.execute(new ListAgentPipelineTemplatesQuery())).map(
+                (v) => v.template.declaration.version
+            )
+        ).toEqual(['2.0.0'])
+        expect(
+            (await listTemplates.execute(new ListAgentPipelineTemplatesQuery(undefined, true)))
+                .map((v) => v.template.declaration.version)
+                .sort()
+        ).toEqual(['1.0.0', '2.0.0'])
+        const versions = await management.list()
+        expect(versions.map((v) => v.declaration.version).sort()).toEqual(['1.0.0', '2.0.0'])
+        expect(JSON.stringify(versions)).not.toContain(root)
+        const input = {
+            reference: one.templates[0],
+            projectId: scope.context.projectId,
+            xpertId: scope.xpertId,
+            directory: 'copies/' + randomUUID()
+        }
+        await management.copy(input)
+        await management.copy(input)
+        const copied = join(root, 'workarea', input.directory, 'skills/example/produce.md')
+        expect(await readFile(copied, 'utf8')).toContain('Produce')
+        await writeFile(copied, 'User edit')
+        await expect(management.copy(input)).rejects.toThrow()
+        expect(await readFile(copied, 'utf8')).toBe('User edit')
+        await expect(management.file(one.templates[0], '../private')).rejects.toThrow()
+        ownership.assertUnmanaged.mockRejectedValueOnce(new ForbiddenException())
+        await expect(management.copy({ ...input, directory: 'copies/' + randomUUID() })).rejects.toThrow()
+        await plugins.setEnabled(two.reference.bindingId, false)
+        expect((await management.list()).every((v) => !v.enabled)).toBe(true)
+        expect(await listTemplates.execute(new ListAgentPipelineTemplatesQuery(undefined, true))).toEqual([])
+        expect((await management.file(one.templates[0], 'skills/example/produce.md')).content).toContain('Produce')
+        await expect(management.copy({ ...input, directory: 'copies/' + randomUUID() })).rejects.toThrow()
+    })
     it('rejects a request ID owned by another publication context without exposing or changing its receipt', async () => {
         const one = await publish()
         const another = { ...scope, xpertId: randomUUID() }
@@ -281,6 +332,29 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
         }
         expect(await publication.status(scope, one.requestId)).toEqual(one)
         expect(await database.getRepository(AgentPluginPublication).count()).toBe(1)
+    })
+    it('keeps a shadowed tenant package out of organization version management', async () => {
+        const receipt = await publish()
+        const repository = database.getRepository(AgentPluginPackage)
+        const original = await repository.findOneByOrFail({ digest: receipt.digest })
+        await repository.save({ ...original, id: randomUUID(), organizationId: null })
+        const versions = await management.list()
+        expect(versions).toHaveLength(1)
+        expect(versions[0].packageId).toBe(original.id)
+        expect(versions[0].canManage).toBe(true)
+        expect(await listTemplates.execute(new ListAgentPipelineTemplatesQuery(undefined, true))).toHaveLength(1)
+    })
+    it('does not expose managed version metadata or files across scopes or to non-administrators', async () => {
+        const receipt = await publish()
+        jest.spyOn(RequestContext, 'getOrganizationId')
+            .mockReturnValueOnce(randomUUID())
+            .mockReturnValueOnce(randomUUID())
+        expect(await management.list()).toEqual([])
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ role: { name: RolesEnum.VIEWER } } as ReturnType<
+            typeof RequestContext.currentUser
+        >)
+        await expect(management.list()).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(management.file(receipt.templates[0], 'plugin.json')).rejects.toBeInstanceOf(ForbiddenException)
     })
     it('validates and publishes without executing adapters, persists a receipt and leaves no snapshot files', async () => {
         const capabilities = await validation.capabilities(scope.context, 'pipeline')

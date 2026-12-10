@@ -1752,6 +1752,8 @@
         "PipelineTemplateRefExpected": "Use this declared templateRef: {{ref}}. The immutable package reference is a separate field.",
         "PipelineConfigurationKeys": "Use exactly these declared keys: {{keys}}. An empty list requires an empty object.",
         "PipelinePublicationRequestContextConflict": "This publication request ID is reserved by another publication context. This call did not change that receipt. Use a fresh random UUID for a separate publication, not an example, project or Assistant ID.",
+        "PipelineResourcePreviewLimit": "File exceeds the preview size limit.",
+        "PipelineCopyConflict": "The destination contains edited files. Choose another directory; existing files were preserved.",
         "PipelineAuthoringFailed": "The operation could not complete. Correct the reported fields or inspect the existing request receipt before retrying."
     },
     "Mcp": {
