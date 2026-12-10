@@ -25,6 +25,7 @@ import { FindExecutionsByXpertQuery } from '../xpert-agent-execution/queries'
 import { XpertExportCommand, XpertImportCommand, XpertSyncTemplateCommand } from './commands'
 
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../server/src/shared/pipes/zod-validation.pipe'),
     CrudController: class {
         constructor() {}
     },
@@ -78,7 +79,7 @@ jest.mock('./guards/xpert-workspace-auth.guard', () => ({
     XpertWorkspaceAuthGuard: class {}
 }))
 
-jest.mock('../xpert-workspace/index', () => ({
+jest.mock('../xpert-workspace/', () => ({
     WorkspaceAuthoringGuard: class {}
 }))
 
@@ -110,11 +111,11 @@ jest.mock('../copilot-usage/copilot-usage.service', () => ({
     CopilotUsageService: class {}
 }))
 
-jest.mock('../environment/index', () => ({
+jest.mock('../environment', () => ({
     EnvironmentService: class {}
 }))
 
-jest.mock('../prompt-workflow/index', () => ({
+jest.mock('../prompt-workflow', () => ({
     PromptWorkflowService: class {}
 }))
 
@@ -127,7 +128,7 @@ jest.mock('../core/entities/internal', () => ({
     XpertAgentExecution: class {}
 }))
 
-jest.mock('./dto/index', () => ({
+jest.mock('./dto', () => ({
     XpertDraftDslDTO: class {},
     XpertPublicDTO: class {
         constructor(value: unknown) {
@@ -136,7 +137,7 @@ jest.mock('./dto/index', () => ({
     }
 }))
 
-jest.mock('../chat-conversation/index', () => ({
+jest.mock('../chat-conversation', () => ({
     ChatConversationDeleteCommand: class {
         constructor(public readonly where: unknown) {}
     },
@@ -170,7 +171,7 @@ jest.mock('../chat-conversation/index', () => ({
     StatisticsUserSatisfactionRateQuery: class {}
 }))
 
-jest.mock('../chat-conversation/dto/index', () => ({
+jest.mock('../chat-conversation/dto', () => ({
     ChatConversationPublicDTO: class {
         constructor(value: unknown) {
             Object.assign(this, value)

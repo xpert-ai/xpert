@@ -64,7 +64,7 @@ describe('technical principal attachment authorization', () => {
             leftJoin: jest.fn().mockReturnThis(),
             where: jest.fn().mockReturnThis(),
             andWhere: jest.fn().mockReturnThis(),
-            getCount: jest.fn(async () => (readers.has(queryUserId) ? 1 : 0))
+            getCount: jest.fn(async () => (xpert.createdById === queryUserId || readers.has(queryUserId) ? 1 : 0))
         }
         query.leftJoin.mockImplementation(
             (_relation: string, _alias: string, _on?: string, values?: { userId?: string }) => {
@@ -200,6 +200,7 @@ describe('technical principal attachment authorization', () => {
         const { access, xpert } = fixture()
         principal.apiKey.type = ApiKeyBindingType.WORKSPACE
         principal.apiKey.entityId = 'bound-workspace'
+        principal.resourceScope = { kind: 'workspace', workspaceId: 'bound-workspace' }
         xpert.workspaceId = 'other-workspace'
         await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(ForbiddenException)
     })
@@ -212,6 +213,7 @@ describe('technical principal attachment authorization', () => {
             principal.clientSecretBindingType = bindingType
             principal.apiKey.type = ApiKeyBindingType.ASSISTANT
             principal.apiKey.entityId = 'bound-assistant'
+            principal.resourceScope = { kind: 'assistant', xpertId: 'bound-assistant' }
             await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(
                 ForbiddenException
             )

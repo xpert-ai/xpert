@@ -10,7 +10,7 @@ describe('XpertModelAccessValidator', () => {
         jest.restoreAllMocks()
     })
 
-    it('collects exact configured models across team, agent, fallback, speech, memory and workflow fields', () => {
+    it('collects exact configured models across team, agent, fallback, speech and nested middleware fields', () => {
         const draft = {
             team: {
                 copilotModel: {
@@ -27,13 +27,6 @@ describe('XpertModelAccessValidator', () => {
                                 model: 'selectable-main'
                             }
                         ]
-                    }
-                },
-                memory: {
-                    copilotModel: {
-                        copilotId: 'embedding-copilot',
-                        modelType: AiModelTypeEnum.TEXT_EMBEDDING,
-                        model: 'embedding-main'
                     }
                 },
                 features: {
@@ -99,6 +92,12 @@ describe('XpertModelAccessValidator', () => {
                             vision: {
                                 copilotId: 'vision-copilot',
                                 model: 'vision-main'
+                            },
+                            retrieval: {
+                                embeddingModel: {
+                                    copilotId: 'embedding-copilot',
+                                    model: 'embedding-main'
+                                }
                             }
                         }
                     }
@@ -109,16 +108,14 @@ describe('XpertModelAccessValidator', () => {
 
         expect(
             collectDraftModelReferences(draft, {
-                VisionMiddleware: [{ path: 'vision', modelType: AiModelTypeEnum.LLM }]
+                VisionMiddleware: [
+                    { path: 'vision', modelType: AiModelTypeEnum.LLM },
+                    { path: 'retrieval.embeddingModel', modelType: AiModelTypeEnum.TEXT_EMBEDDING }
+                ]
             })
         ).toEqual([
             expect.objectContaining({ copilotId: 'llm-copilot', copilotModelId: 'llm-main' }),
             expect.objectContaining({ copilotId: 'selectable-copilot', copilotModelId: 'selectable-main' }),
-            expect.objectContaining({
-                copilotId: 'embedding-copilot',
-                copilotModelId: 'embedding-main',
-                modelType: AiModelTypeEnum.TEXT_EMBEDDING
-            }),
             expect.objectContaining({
                 copilotId: 'tts-copilot',
                 copilotModelId: 'tts-main',
@@ -127,7 +124,13 @@ describe('XpertModelAccessValidator', () => {
             expect.objectContaining({ copilotId: 'agent-copilot', copilotModelId: 'agent-main' }),
             expect.objectContaining({ copilotId: 'fallback-copilot', copilotModelId: 'fallback-main' }),
             expect.objectContaining({ copilotId: 'classifier-copilot', copilotModelId: 'classifier-main' }),
-            expect.objectContaining({ copilotId: 'vision-copilot', copilotModelId: 'vision-main' })
+            expect.objectContaining({ copilotId: 'vision-copilot', copilotModelId: 'vision-main' }),
+            expect.objectContaining({
+                label: 'nodes.middleware-1.options.retrieval.embeddingModel',
+                copilotId: 'embedding-copilot',
+                copilotModelId: 'embedding-main',
+                modelType: AiModelTypeEnum.TEXT_EMBEDDING
+            })
         ])
     })
 

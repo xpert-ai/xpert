@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     AiModelTypeEnum,
+    AIPermissionsEnum,
     ModelFeature,
     ParameterType,
     type ModelExecutionModel,
@@ -80,7 +81,24 @@ async function fixture(
         {
             findOne: async () => ({ id: conversationId, xpert: assistant, threadId: 'thread', projectId: 'project' })
         } as never,
-        { execute: async () => ({ id: actor.userId }) } as never,
+        {
+            execute: async () => ({
+                id: actor.userId,
+                tenantId: actor.tenantId,
+                roleId: 'editor-role',
+                role: {
+                    id: 'editor-role',
+                    rolePermissions: [
+                        {
+                            permission: AIPermissionsEnum.XPERT_EDIT,
+                            enabled: true,
+                            tenantId: actor.tenantId,
+                            roleId: 'editor-role'
+                        }
+                    ]
+                }
+            })
+        } as never,
         {
             findOneBy: async () => ({
                 id: copilotId,

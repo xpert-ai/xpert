@@ -1,10 +1,18 @@
+jest.mock('../agent-plugin/installations/agent-plugin-installations.service', () => ({
+    AgentPluginInstallationsService: class {}
+}))
+
 import { CommandBus } from '@nestjs/cqrs'
-import { Test } from '@nestjs/testing'
+import { CACHE_MANAGER } from '@nestjs/cache-manager'
+import { Test, TestingModule } from '@nestjs/testing'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { User, UserOrganization } from '@xpert-ai/server-core'
+import { ResolveExecutionIdentityCommand, User, UserOrganization } from '@xpert-ai/server-core'
+import { executionIdentityFixture } from '../shared/testing/execution-identity.fixture'
 import { DataSource } from 'typeorm'
+import { AgentPluginInstallationsService } from '../agent-plugin/installations/agent-plugin-installations.service'
+import { RuntimeResourceCatalogCache } from '../agent-plugin/catalog/runtime-catalog.cache'
 import { AgentPluginService } from '../agent-plugin/packages/agent-plugin.service'
 import { RuntimeResourceService } from '../agent-plugin/runtime/runtime-resource.service'
 import { assertAssistantAudience } from '../ai/assistant-audience'
@@ -57,15 +65,51 @@ describe('group Composer with real credential and resource policies', () => {
     }
     const selection = { revision: 0, resources: [] }
     const participants = { findOneBy: jest.fn() }
-    const assistantRows = { findOne: jest.fn() }
+    const assistantRows = {
+        findOne: jest.fn(),
+        createQueryBuilder: jest.fn(),
+        manager: { connection: { options: { type: 'sqlite' } } }
+    }
+    const installations = {
+        catalogInventory: jest.fn(),
+        catalogPackages: jest.fn(),
+        catalogConnectorReferences: jest.fn()
+    }
     const bindings = { findOneBy: jest.fn(), find: jest.fn() }
     const validateMiddleware = jest.fn()
+    let module: TestingModule
     let composer: GroupComposerService
     let resources: RuntimeResourceService
 
     beforeEach(async () => {
         jest.clearAllMocks()
         bindings.find.mockResolvedValue([])
+        installations.catalogInventory.mockImplementation(async (workspaceId: string) => {
+            expect(workspaceId).toBe('workspace')
+            expect(RequestContext.currentTenantId()).toBe(scope.tenantId)
+            expect(RequestContext.getOrganizationId()).toBe(scope.organizationId)
+            expect(RequestContext.currentUserId()).toBe(human.id)
+            expect(RequestContext.currentApiPrincipal()).toBeFalsy()
+            return []
+        })
+        installations.catalogPackages.mockResolvedValue([])
+        installations.catalogConnectorReferences.mockResolvedValue(new Map())
+        assistantRows.createQueryBuilder.mockImplementation(() => {
+            let queryUserId: string
+            const query = {
+                leftJoin: jest.fn((_relation: string, _alias: string, _on?: string, values?: { userId?: string }) => {
+                    queryUserId = values?.userId ?? queryUserId
+                    return query
+                }),
+                where: jest.fn().mockReturnThis(),
+                andWhere: jest.fn().mockReturnThis(),
+                getCount: jest.fn(async () => {
+                    const assistant: Xpert = await assistantRows.findOne()
+                    return assistant.createdById === queryUserId ? 1 : 0
+                })
+            }
+            return query
+        })
         participants.findOneBy.mockImplementation(async (where: Partial<GroupParticipant>) =>
             where.subjectId === human.id ? actor : member
         )
@@ -80,20 +124,33 @@ describe('group Composer with real credential and resource policies', () => {
                 agent: { key: 'main' }
             })
         )
-        const module = await Test.createTestingModule({
+        module = await Test.createTestingModule({
             providers: [
                 GroupComposerService,
                 GroupAccessService,
                 PublishedXpertAccessService,
                 RuntimeResourceService,
+                RuntimeResourceCatalogCache,
+                { provide: CACHE_MANAGER, useValue: { get: jest.fn(), set: jest.fn() } },
+                { provide: AgentPluginInstallationsService, useValue: installations },
                 { provide: getRepositoryToken(Xpert), useValue: assistantRows },
                 { provide: AgentPluginService, useValue: { bindings, validateMiddleware } },
                 {
                     provide: AgentMiddlewareRegistry,
                     useValue: { list: () => [], get: () => ({ meta: { name: 'audit' } }) }
                 },
+                {
+                    provide: CommandBus,
+                    useValue: {
+                        execute: jest.fn(async (command: unknown) => {
+                            if (!(command instanceof ResolveExecutionIdentityCommand))
+                                throw new Error('Unexpected command')
+                            expect(command.actor).toEqual({ ...scope, userId: human.id, kind: 'user' })
+                            return executionIdentityFixture(command.actor)
+                        })
+                    }
+                },
                 ...[
-                    CommandBus,
                     XpertProjectFeatureGuard,
                     XpertProjectAccessService,
                     XpertProjectTypeService,
@@ -125,6 +182,8 @@ describe('group Composer with real credential and resource policies', () => {
         composer = module.get(GroupComposerService)
         resources = module.get(RuntimeResourceService)
     })
+
+    afterEach(async () => module?.close())
 
     const inGroup = (task: () => Promise<void>) =>
         runWithCapturedRequestContext(
@@ -200,7 +259,7 @@ describe('group Composer with real credential and resource policies', () => {
                 items: [],
                 total: 0
             })
-            expect(bindings.find).toHaveBeenCalledWith({ where: scope, order: { title: 'ASC', id: 'ASC' } })
+            expect(installations.catalogInventory).toHaveBeenCalledWith('workspace')
             expect(RequestContext.currentApiPrincipal()?.resourceScope).toEqual(principal.resourceScope)
             await expect(resources.resolve(member.subjectId, selected)).rejects.toMatchObject({ status: 403 })
         })
@@ -242,7 +301,14 @@ describe('group Composer with real credential and resource policies', () => {
                     selection
                 )
             ).rejects.toMatchObject({ status: 403 })
-            bindings.findOneBy.mockResolvedValue({ workspaceIds: [] })
+            bindings.findOneBy.mockResolvedValue({
+                ...scope,
+                id: '11111111-1111-4111-8111-111111111111',
+                version: 'a'.repeat(64),
+                enabled: true,
+                workspaceIds: [],
+                definition: { kind: 'middleware', provider: 'audit', options: {} }
+            })
             await expect(
                 composer.validateResources(member, {
                     revision: 0,

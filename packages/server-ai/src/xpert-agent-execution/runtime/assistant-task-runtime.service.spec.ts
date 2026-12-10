@@ -465,12 +465,17 @@ describe('Assistant Task workspace scope', () => {
             }
             const manager = {
                 getRepository: (entity: unknown) =>
-                    entity === ChatConversationThread ? threadRepository : executionRepository,
+                    entity === ChatConversationThread
+                        ? threadRepository
+                        : entity === ChatConversation
+                          ? { findOne: async () => conversation }
+                          : executionRepository,
                 save: jest.fn()
             }
             const module = await Test.createTestingModule({
                 providers: [
                     ChatExecutionAdmissionService,
+                    { provide: QueryBus, useValue: f.queries },
                     {
                         provide: DataSource,
                         useValue: {

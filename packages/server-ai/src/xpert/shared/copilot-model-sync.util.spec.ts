@@ -177,6 +177,12 @@ describe('Assistant model inheritance during initialization', () => {
             }
         ])
 
+        expect(catalog.Summary).toEqual([
+            { path: 'model', modelType: AiModelTypeEnum.LLM },
+            { path: 'nested.copilotModel', modelType: AiModelTypeEnum.LLM },
+            { path: 'embeddingModel', modelType: AiModelTypeEnum.TEXT_EMBEDDING },
+            { path: 'rerankModel', modelType: AiModelTypeEnum.RERANK }
+        ])
         expect(syncDraftLlmModelConfigsWithTeamSelection(draft, copilots, catalog)).toBe(true)
         expect(agent.copilotModel).toBeNull()
         expect(agent.options.fallback.copilotModel).toEqual(modelA)
