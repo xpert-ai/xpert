@@ -91,7 +91,8 @@ beforeEach(() => {
     failSave = failNavigation = false
     jest.mocked(request).mockImplementation(async (method, args: { actionKey?: string }) => {
         if (method === 'invokeClientCommand') return { success: !failNavigation }
-        if (args.actionKey === 'pipeline-catalog') return { success: true, data: catalog }
+        if (args.actionKey === 'pipeline-catalog' || args.actionKey === 'pipeline-template-versions')
+            return { success: true, data: catalog }
         if (args && 'actionKey' in args && args.actionKey === 'pipeline-configure') {
             if (failSave) {
                 catalog = { ...catalog, commandCapability: restricted }
@@ -134,6 +135,36 @@ async function fill() {
     await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
     expect(button('保存配置').disabled).toBe(false)
 }
+
+it('discovers historical file versions and saves their exact reference without a start action', async () => {
+    const reference = {
+        kind: 'pipeline_template',
+        bindingId: projectId,
+        version: 'historical',
+        key: 'delivery',
+        digest: 'a'.repeat(64),
+        contentDigest: 'b'.repeat(64)
+    }
+    catalog.items[0].configuration.binding.parameters.pipelineTemplate = reference
+    await mount()
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+    expect(request).toHaveBeenCalledWith('executeAction', {
+        actionKey: 'pipeline-template-versions',
+        input: { protocol: 3 }
+    })
+    const item = catalog.items[0]
+    await select(
+        container.querySelector('select')!,
+        JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
+    )
+    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    await act(async () => button('保存配置').click())
+    expect(request).toHaveBeenCalledWith('executeAction', {
+        actionKey: 'pipeline-configure',
+        input: expect.objectContaining({ reference, templateRef: item.configuration.binding.templateRef })
+    })
+    expect(jest.mocked(request).mock.calls.some(([, input]) => input?.actionKey === 'pipeline-start')).toBe(false)
+})
 
 it('explains a scoped session before input and navigates only to the current Project management target', async () => {
     catalog.commandCapability = restricted

@@ -24,6 +24,15 @@ jest.mock('@xpert-ai/shadcn-ui', () => {
         DialogFooter: box,
         DialogClose: box,
         Label: box,
+        Checkbox: ({
+            onCheckedChange,
+            ...props
+        }: React.InputHTMLAttributes<HTMLInputElement> & { onCheckedChange: (checked: boolean) => void }) =>
+            React.createElement('input', {
+                ...props,
+                type: 'checkbox',
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) => onCheckedChange(event.target.checked)
+            }),
         DialogTitle: box,
         DialogDescription: box,
         Select: () => null,

@@ -1,4 +1,6 @@
 const zh = {
+    includeVersions: '包含文件模板历史版本',
+    versionNotice: '选择旧版会新建配置；已有绑定和运行继续使用原版本。',
     configure: '配置流水线',
     currentBinding: '当前绑定模板',
     templateInfo: '模板信息',
@@ -21,6 +23,10 @@ const zh = {
     saved: '配置已保存，可由接入应用使用此配置发起流水线。',
     failed: '配置未保存，请检查输入和当前权限后重试。',
     unavailable: '无法读取流水线配置，请重试。',
+    incompatibleHost:
+        '当前服务未确认支持此模板所需的流水线能力。请由管理员完成服务升级后重试，原有配置和执行记录会保留。',
+    managePipelines: '在平台管理流水线',
+    unavailableRuntimeBindings: '已保存的 Runtime 或工作空间当前不可用，请重新选择。原配置未更改。',
     lines: '每行一项',
     saving: '正在保存…',
     version: '版本',
@@ -32,6 +38,9 @@ const zh = {
         '以下角色的已保存绑定在当前会话中不可选。原配置未更改；请在 Project 管理页面配置，或重新选择当前可用的智能体：'
 }
 const en: { [K in keyof typeof zh]: string } = {
+    includeVersions: 'Include historical file template versions',
+    versionNotice:
+        'Selecting an older version creates a new configuration. Existing bindings and runs keep their pinned versions.',
     configure: 'Configure pipeline',
     currentBinding: 'Current template binding',
     templateInfo: 'Template information',
@@ -55,6 +64,11 @@ const en: { [K in keyof typeof zh]: string } = {
     saved: 'Configuration saved. The connected application can use it to start a pipeline.',
     failed: 'Configuration was not saved. Check the inputs and your current access, then retry.',
     unavailable: 'Unable to load pipeline configuration. Please retry.',
+    incompatibleHost:
+        'This service has not confirmed support for the pipeline capabilities required by this template. Ask an administrator to finish the service upgrade, then retry. Saved configurations and executions are preserved.',
+    managePipelines: 'Manage pipelines in platform',
+    unavailableRuntimeBindings:
+        'A saved Runtime or workspace is unavailable. Select an available grant. The saved configuration is unchanged.',
     lines: 'One item per line',
     saving: 'Saving…',
     version: 'Version',

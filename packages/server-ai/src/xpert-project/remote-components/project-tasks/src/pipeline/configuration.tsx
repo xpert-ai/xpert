@@ -25,6 +25,7 @@ import {
     checkProjectPipelineHostCompatibility,
     configureProjectPipelineFromForm,
     projectPipelineCatalogSchema,
+    agentPipelineTemplateReferenceSchema,
     projectPipelineConfigurationPageSchema,
     type ProjectPipelineCatalog,
     type ProjectPipelineNativeModelBudget,
@@ -66,6 +67,7 @@ export function PipelineConfiguration({
         [open, setOpen] = useState(initialOpen)
     const [selected, setSelected] = useState(''),
         [assistants, setAssistants] = useState<Record<string, string>>({})
+    const [includeVersions, setIncludeVersions] = useState(false)
     const [runtimes, setRuntimes] = useState<Record<string, ProjectPipelineRuntimeSelection>>({})
     const [parameters, setParameters] = useState<Record<string, ProjectPipelineJsonValue>>({})
     const [nativeModelBudget, setNativeModelBudget] = useState<ProjectPipelineNativeModelBudget>()
@@ -79,7 +81,10 @@ export function PipelineConfiguration({
     const commandUnavailable = catalog?.commandCapability?.allowed !== true
     useEffect(() => {
         let active = true
-        void request('executeAction', { actionKey: 'pipeline-catalog', input: { protocol: 3 } })
+        void request('executeAction', {
+            actionKey: includeVersions ? 'pipeline-template-versions' : 'pipeline-catalog',
+            input: { protocol: 3 }
+        })
             .then((value) => {
                 const result = z.object({ success: z.literal(true), data: projectPipelineCatalogSchema }).parse(value)
                 if (active) {
@@ -93,7 +98,7 @@ export function PipelineConfiguration({
         return () => {
             active = false
         }
-    }, [open, t.unavailable])
+    }, [open, includeVersions, t.unavailable])
     useEffect(() => {
         if (!open || !catalog?.canManage) return
         let active = true
@@ -189,12 +194,16 @@ export function PipelineConfiguration({
                 parameters,
                 nativeModelBudget
             })
+            const reference = agentPipelineTemplateReferenceSchema.safeParse(
+                item.configuration.binding.parameters?.pipelineTemplate
+            )
             const input = {
                 contributionKey: item.contributionKey,
                 templateRef: item.configuration.binding.templateRef,
                 assistants,
                 runtimes,
                 parameters,
+                ...(reference.success ? { reference: reference.data } : {}),
                 ...(item.form.nativeModelBudget ? { nativeModelBudget } : {})
             }
             const key = JSON.stringify(input)
@@ -216,9 +225,12 @@ export function PipelineConfiguration({
             setError(t.failed)
             // A session may change after discovery. Recheck the same server policy without discarding form input.
             try {
-                const result = z
-                    .object({ success: z.literal(true), data: projectPipelineCatalogSchema })
-                    .parse(await request('executeAction', { actionKey: 'pipeline-catalog', input: { protocol: 3 } }))
+                const result = z.object({ success: z.literal(true), data: projectPipelineCatalogSchema }).parse(
+                    await request('executeAction', {
+                        actionKey: includeVersions ? 'pipeline-template-versions' : 'pipeline-catalog',
+                        input: { protocol: 3 }
+                    })
+                )
                 setCatalog(result.data)
                 if (result.data.commandCapability?.allowed === false) setError('')
             } catch {
@@ -265,6 +277,19 @@ export function PipelineConfiguration({
                     )}
                 </DialogHeader>
                 <div className="min-h-0 space-y-5 overflow-y-auto">
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                            checked={includeVersions}
+                            disabled={busy}
+                            onCheckedChange={(checked) => {
+                                setIncludeVersions(checked === true)
+                                setSelected('')
+                                setSaved(false)
+                            }}
+                        />
+                        {t.includeVersions}
+                    </label>
+                    {includeVersions && <p className="text-sm text-muted-foreground">{t.versionNotice}</p>}
                     {catalog && (
                         <PipelineCommandAccess
                             capability={catalog.commandCapability}
@@ -299,9 +324,7 @@ export function PipelineConfiguration({
                         <>
                             {incompatible && (
                                 <p role="alert" className="text-sm text-destructive">
-                                    {locale.startsWith('zh')
-                                        ? '当前服务未确认支持此模板所需的流水线能力。请由管理员完成服务升级后重试，原有配置和执行记录会保留。'
-                                        : 'This service has not confirmed support for the pipeline capabilities required by this template. Ask an administrator to finish the service upgrade, then retry. Saved configurations and executions are preserved.'}
+                                    {t.incompatibleHost}
                                 </p>
                             )}
                             {item.form ? (
@@ -335,9 +358,7 @@ export function PipelineConfiguration({
                                                         ).catch(() => setError(t.unavailable))
                                                     }}
                                                 >
-                                                    {locale.startsWith('zh')
-                                                        ? '在平台管理流水线'
-                                                        : 'Manage pipelines in platform'}
+                                                    {t.managePipelines}
                                                 </Button>
                                             )}
                                             {item.form.assistantSlots.map((field) => (
@@ -384,9 +405,7 @@ export function PipelineConfiguration({
                                     )}
                                     {!!runtimeState.unavailable.length && (
                                         <p role="alert" className="text-sm text-destructive">
-                                            {locale.startsWith('zh')
-                                                ? '已保存的 Runtime 或工作空间当前不可用，请重新选择。原配置未更改。'
-                                                : 'A saved Runtime or workspace is unavailable. Select an available grant. The saved configuration is unchanged.'}
+                                            {t.unavailableRuntimeBindings}
                                         </p>
                                     )}
                                     <RuntimeConfiguration
@@ -426,9 +445,7 @@ export function PipelineConfiguration({
                                                     ).catch(() => setError(t.unavailable))
                                                 }}
                                             >
-                                                {locale.startsWith('zh')
-                                                    ? '在平台管理流水线'
-                                                    : 'Manage pipelines in platform'}
+                                                {t.managePipelines}
                                             </Button>
                                         )}
                                     {!!item.form.parameters.length && (
