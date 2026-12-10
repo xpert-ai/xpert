@@ -419,6 +419,159 @@ describe('extractChatMessageTaskSummary', () => {
 
         expect(summary).toEqual({ version: 1 })
     })
+
+    it('merges explicit single-field taskSummary contributions without clobbering sibling fields', () => {
+        const summary = extractChatMessageTaskSummary(
+            message({
+                content: [
+                    {
+                        id: 'plan-1',
+                        type: 'component',
+                        data: {
+                            taskSummary: {
+                                version: 1,
+                                plan: {
+                                    title: 'Rollout plan',
+                                    excerpt: 'Ship server and client changes together.'
+                                },
+                                sources: [
+                                    {
+                                        id: 'source-1',
+                                        kind: 'web_page',
+                                        title: 'Spec doc'
+                                    }
+                                ]
+                            }
+                        }
+                    },
+                    {
+                        id: 'call-todos-1',
+                        type: 'component',
+                        data: {
+                            tool: 'write_todos',
+                            input: { todos: [{}, {}] },
+                            taskSummary: {
+                                version: 1,
+                                todos: {
+                                    componentId: 'call-todos-1',
+                                    title: 'write_todos',
+                                    items: [
+                                        { id: 'todo-1', content: 'Update chatkit-ui', status: 'completed' },
+                                        { id: 'todo-2', content: 'Update server-ai', status: 'in_progress' }
+                                    ],
+                                    updatedAt: '2026-07-13T01:01:00.000Z'
+                                }
+                            }
+                        }
+                    },
+                    {
+                        id: 'output-part-1',
+                        type: 'component',
+                        data: {
+                            taskSummary: {
+                                version: 1,
+                                outputs: [
+                                    {
+                                        id: 'output-1',
+                                        kind: 'document',
+                                        title: 'Summary',
+                                        resource: { type: 'artifact', artifactId: 'artifact-1' }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ]
+            })
+        )
+
+        expect(summary.plan).toMatchObject({ title: 'Rollout plan' })
+        expect(summary.sources?.map((source) => source.id)).toEqual(['source-1'])
+        expect(summary.outputs?.map((output) => output.id)).toEqual(['output-1'])
+        expect(summary.todos).toEqual({
+            componentId: 'call-todos-1',
+            title: 'write_todos',
+            items: [
+                { id: 'todo-1', content: 'Update chatkit-ui', status: 'completed' },
+                { id: 'todo-2', content: 'Update server-ai', status: 'in_progress' }
+            ],
+            messageId: 'message-1',
+            updatedAt: '2026-07-13T01:01:00.000Z'
+        })
+    })
+
+    it('preserves explicit empty taskSummary.todos clears while ignoring all-invalid non-empty arrays', () => {
+        const cleared = extractChatMessageTaskSummary(
+            message({
+                content: [
+                    {
+                        id: 'call-1',
+                        type: 'component',
+                        data: {
+                            tool: 'write_todos',
+                            input: { todos: [{}] },
+                            taskSummary: {
+                                version: 1,
+                                todos: {
+                                    componentId: 'call-1',
+                                    items: [{ id: 'todo-1', content: 'Initial step', status: 'in_progress' }],
+                                    updatedAt: '2026-07-13T01:01:00.000Z'
+                                }
+                            }
+                        }
+                    },
+                    {
+                        id: 'call-2',
+                        type: 'component',
+                        data: {
+                            tool: 'write_todos',
+                            input: { todos: [] },
+                            taskSummary: {
+                                version: 1,
+                                todos: {
+                                    componentId: 'call-2',
+                                    items: [],
+                                    updatedAt: '2026-07-13T01:02:00.000Z'
+                                }
+                            }
+                        }
+                    }
+                ]
+            })
+        )
+
+        expect(cleared.todos).toEqual({
+            componentId: 'call-2',
+            title: undefined,
+            items: [],
+            messageId: 'message-1',
+            updatedAt: '2026-07-13T01:02:00.000Z'
+        })
+
+        const invalid = extractChatMessageTaskSummary(
+            message({
+                content: [
+                    {
+                        id: 'call-invalid',
+                        type: 'component',
+                        data: {
+                            tool: 'write_todos',
+                            input: { todos: [{}] },
+                            taskSummary: {
+                                version: 1,
+                                todos: {
+                                    componentId: 'call-invalid',
+                                    items: [{ id: 'todo-1', content: 'Bad status', status: 'doing' }]
+                                }
+                            }
+                        }
+                    }
+                ]
+            })
+        )
+
+        expect(invalid.todos).toBeUndefined()
+    })
 })
 
 function message(

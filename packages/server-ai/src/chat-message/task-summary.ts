@@ -360,7 +360,7 @@ function normalizeTodos(value: unknown, messageId?: string, updatedAt?: string):
         const content = readString(item.content)
         return id && content && isTodoStatus(item.status) ? [{ id, content, status: item.status }] : []
     })
-    return items.length
+    return items.length > 0 || candidate.items.length === 0
         ? {
               componentId,
               title: readString(candidate.title),
@@ -915,21 +915,27 @@ export function extractChatMessageTaskSummary(
         }
         return readExplicitContribution(part.data as ComponentData, messageId, updatedAt) ?? []
     })
-    // A skill-only tool completion must not replace an earlier plan or output contribution.
-    const latestExplicit =
-        normalizeContribution(message.taskSummary, messageId, updatedAt) ??
-        explicitContributions
-            .filter((summary) => summary.plan || summary.todos || summary.outputs?.length || summary.sources?.length)
-            .at(-1)
-    const plan = latestExplicit?.plan ?? extractPlan(message.content, messageId, updatedAt)
-    const todos =
-        latestExplicit?.todos ?? parts.flatMap((part) => extractTodos(part, messageId, updatedAt) ?? []).at(-1)
+    const messageExplicit = normalizeContribution(message.taskSummary, messageId, updatedAt)
+    // Single-field tool contributions (such as read_skill_file or write_todos) must not replace earlier fields.
+    const latestExplicitPlan =
+        messageExplicit?.plan ?? explicitContributions.flatMap((summary) => summary.plan ?? []).at(-1)
+    const latestExplicitTodos =
+        messageExplicit?.todos ?? explicitContributions.flatMap((summary) => summary.todos ?? []).at(-1)
+    const latestExplicitFileChanges =
+        messageExplicit?.fileChanges !== undefined || messageExplicit?.fileChangeCoverage !== undefined
+            ? messageExplicit
+            : explicitContributions
+                  .filter((summary) => summary.fileChanges !== undefined || summary.fileChangeCoverage !== undefined)
+                  .at(-1)
+    const plan = latestExplicitPlan ?? extractPlan(message.content, messageId, updatedAt)
+    const todos = latestExplicitTodos ?? parts.flatMap((part) => extractTodos(part, messageId, updatedAt) ?? []).at(-1)
     const outputs = dedupeById([
-        ...(latestExplicit?.outputs ?? []),
+        ...(messageExplicit?.outputs ?? []),
         ...parts.flatMap((part) => partOutputs(part, messageId, updatedAt))
     ])
     const sources = dedupeById([
-        ...(latestExplicit?.sources ?? []),
+        ...(messageExplicit?.sources ?? []),
+        ...explicitContributions.flatMap((summary) => summary.sources ?? []),
         ...(message.references ?? []).map((reference) => referenceSource(reference, messageId, updatedAt)),
         ...(message.fileAssets ?? []).flatMap((file) => fileSource(file, messageId, updatedAt) ?? []),
         ...(message.attachments ?? []).flatMap((file) => fileSource(file, messageId, updatedAt) ?? []),
@@ -941,8 +947,8 @@ export function extractChatMessageTaskSummary(
 
     return projectMessageFileActivity(message, {
         version: SUMMARY_VERSION,
-        fileChanges: latestExplicit?.fileChanges,
-        fileChangeCoverage: latestExplicit?.fileChangeCoverage,
+        fileChanges: latestExplicitFileChanges?.fileChanges,
+        fileChangeCoverage: latestExplicitFileChanges?.fileChangeCoverage,
         ...(plan ? { plan } : {}),
         ...(todos ? { todos } : {}),
         ...(outputs.length ? { outputs } : {}),

@@ -63,7 +63,7 @@ export function selectObservationActivity(qb: SelectQueryBuilder<XpertAgentExecu
             SELECT root."tenantId", root."organizationId", root."executionId" AS "rootId",
                 receipt->>'executionId' AS "executionId",
                 MAX(receipt->>'startedAt') AS "lastToolStartedAt",
-                MAX(receipt->>'settledAt') FILTER (WHERE receipt->>'settled' = 'true') AS "lastToolCompletedAt"
+                MAX(receipt->>'settledAt') FILTER (WHERE receipt->>'settled' = 'true' AND receipt->>'resolution' IS DISTINCT FROM 'owner_lost') AS "lastToolCompletedAt"
             FROM observation_roots selected
             JOIN ${controls} root ON root."executionId" = selected."__rootId"
                 AND root."tenantId" = selected."__tenantId" AND root."organizationId" = selected."__organizationId"
