@@ -92,6 +92,8 @@ export interface AgentPluginDiagnostic {
   component: string
   code: string
   message: string
+  /** Safe, structured file/field diagnostics, when supplied by the component parser. */
+  issues?: import('./agent-plugin-pipeline').AgentPluginAuthoringIssue[]
 }
 
 /** Contextual resource descriptor. Selection identity is bindingId plus version. */
@@ -118,6 +120,7 @@ export interface RuntimeResourceCatalogItem extends RuntimeResourceReference {
       | 'external_xpert'
       | 'assistant_template'
       | 'project_app'
+      | 'pipeline_template'
       | 'project_type'
       | 'application'
     title?: string
@@ -149,7 +152,9 @@ export interface RuntimeResourceCatalog {
  */
 export interface AgentPluginXpertExtension {
   /** Extension schema version, independent of the Agent Plugins spec version. */
-  version: 1 | 2 | 3
+  version: 1 | 2 | 3 | 4
+  /** Version 4: independent Pipeline templates applicable to existing project types. */
+  pipelineTemplates?: Array<{ key: string; path: string }>
   /** Version 3: optional App catalog entry and host-owned setup for a template in this package. */
   appConfig?: AgentPluginAppConfig
   /** Version 3: independent Project classifications, without workflow or Assistant dependencies. */
