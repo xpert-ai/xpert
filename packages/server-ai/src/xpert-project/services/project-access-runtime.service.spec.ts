@@ -128,3 +128,116 @@ describe('installation bindings on managed projects', () => {
         expect(findOne).toHaveBeenCalledTimes(1)
     })
 })
+
+describe('readable Project Assistant filter', () => {
+    const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'member' }
+    const rows = [
+        { projectId: 'bound', role: 'member', status: 'active' },
+        { projectId: 'unbound', role: 'member', status: 'active' },
+        { projectId: 'archived', role: 'owner', status: 'archived' }
+    ]
+    function query() {
+        return {
+            leftJoin: jest.fn().mockReturnThis(),
+            innerJoin: jest.fn().mockReturnThis(),
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockReturnThis(),
+            select: jest.fn().mockReturnThis(),
+            addSelect: jest.fn().mockReturnThis(),
+            getRawMany: jest.fn().mockResolvedValue([]),
+            getMany: jest.fn().mockResolvedValue([])
+        }
+    }
+    function humanFixture(readable = rows) {
+        const membership = query(),
+            bindings = query()
+        membership.getRawMany.mockResolvedValue(readable)
+        const projects = { createQueryBuilder: jest.fn().mockReturnValueOnce(membership).mockReturnValue(bindings) }
+        const assistantBoundProjects = jest.fn().mockResolvedValue(new Set(['bound', 'archived', 'outside']))
+        const service = new ProjectAccessRuntimeService(
+            projects as never,
+            { assistantBoundProjects } as never,
+            noAssistantPrincipal
+        )
+        return { service, projects, membership, bindings, assistantBoundProjects }
+    }
+
+    it.each([undefined, {}])('preserves existing membership and archive behavior for filter %p', async (filter) => {
+        const f = humanFixture()
+        const result = await f.service.listReadable({ actor, filter })
+        expect(result.map((item) => item.projectId)).toEqual(['bound', 'unbound', 'archived'])
+        expect(result[2]).toMatchObject({ archived: true, canManage: false })
+        expect(f.assistantBoundProjects).not.toHaveBeenCalled()
+    })
+
+    it('only narrows readable projects, uses one batch check and retains bound archived projects', async () => {
+        const f = humanFixture()
+        const result = await f.service.listReadable({ actor, filter: { assistantId: 'assistant' } })
+        expect(result.map((item) => item.projectId)).toEqual(['bound', 'archived'])
+        expect(result[0]).toMatchObject({ role: 'member', canManage: false })
+        expect(result[1]).toMatchObject({ archived: true, canManage: false })
+        expect(f.assistantBoundProjects).toHaveBeenCalledTimes(1)
+        expect(f.assistantBoundProjects).toHaveBeenCalledWith(actor, ['bound', 'unbound', 'archived'], 'assistant')
+        expect(f.bindings.where).toHaveBeenCalledWith('project.id IN (:...projectIds)', {
+            projectIds: ['bound', 'archived']
+        })
+    })
+
+    it('intersects the Assistant filter with the existing project ID restriction', async () => {
+        const f = humanFixture([rows[0]])
+        expect(
+            await f.service.listReadable({ actor, projectIds: ['bound'], filter: { assistantId: 'assistant' } })
+        ).toHaveLength(1)
+        expect(f.membership.andWhere).toHaveBeenCalledWith('project.id IN (:...projectIds)', { projectIds: ['bound'] })
+        expect(f.assistantBoundProjects).toHaveBeenCalledWith(actor, ['bound'], 'assistant')
+    })
+
+    it('preserves an explicitly empty project restriction without issuing queries', async () => {
+        const f = humanFixture()
+        expect(await f.service.listReadable({ actor, projectIds: [], filter: { assistantId: 'assistant' } })).toEqual(
+            []
+        )
+        expect(f.projects.createQueryBuilder).not.toHaveBeenCalled()
+        expect(f.assistantBoundProjects).not.toHaveBeenCalled()
+    })
+
+    it('returns no results for missing bindings and propagates query failures', async () => {
+        const empty = humanFixture()
+        empty.assistantBoundProjects.mockResolvedValue(new Set())
+        expect(await empty.service.listReadable({ actor, filter: { assistantId: 'missing' } })).toEqual([])
+        expect(empty.projects.createQueryBuilder).toHaveBeenCalledTimes(1)
+        const failed = humanFixture()
+        failed.assistantBoundProjects.mockRejectedValue(new Error('database unavailable'))
+        await expect(failed.service.listReadable({ actor, filter: { assistantId: 'assistant' } })).rejects.toThrow(
+            'database unavailable'
+        )
+    })
+
+    it.each<[string | undefined, string[]]>([
+        [undefined, ['first', 'second']],
+        ['allowed', ['first']],
+        ['other', []]
+    ])('uses explicit principal grants for Assistant filter %p', async (assistantId, expected) => {
+        const access = { assistantBoundProjects: jest.fn() }
+        const projects = query()
+        projects.getMany.mockResolvedValue([{ id: 'first' }, { id: 'second' }])
+        const service = new ProjectAccessRuntimeService(
+            { createQueryBuilder: () => projects } as never,
+            access as never,
+            {
+                isPrincipal: jest.fn().mockResolvedValue(true),
+                find: jest.fn(async (_actor, input?: { projectId: string }) =>
+                    input
+                        ? { assistants: input.projectId === 'first' ? [{ id: 'allowed' }] : [] }
+                        : { assistant: { id: 'principal-assistant' } }
+                )
+            } as never
+        )
+        const result = await service.listReadable({ actor, filter: { assistantId } })
+        expect(result.map((item) => item.projectId)).toEqual(expected)
+        expect(projects.andWhere).toHaveBeenCalledWith('assistant.id = :assistantId', {
+            assistantId: 'principal-assistant'
+        })
+        expect(access.assistantBoundProjects).not.toHaveBeenCalled()
+    })
+})

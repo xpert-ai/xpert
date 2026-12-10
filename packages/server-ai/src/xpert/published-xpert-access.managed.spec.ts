@@ -19,6 +19,10 @@ jest.mock('./xpert.entity', () => ({
     Xpert: class Xpert {}
 }))
 
+jest.mock('./published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { ForbiddenException } from '@nestjs/common'
 import { RolesEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -64,17 +68,27 @@ describe('Published Assistant delivery and delegation boundaries', () => {
     })
 
     it('authorizes hidden resources only inside a live web-user delegation and revokes them without changing identity', async () => {
-        const parent = { id: 'parent', tenantId: 'tenant-1', organizationId: 'org-requested',
-            createdById: 'user-1', publishAt: new Date() }
+        const parent = {
+            id: 'parent',
+            tenantId: 'tenant-1',
+            organizationId: 'org-requested',
+            createdById: 'user-1',
+            publishAt: new Date()
+        }
         const child = { ...parent, id: 'child', createdById: 'maintenance' }
         let granted = true
         const repository = {
-            findOne: jest.fn(async ({ where }) => where.id === 'parent' ? parent : child),
+            findOne: jest.fn(async ({ where }) => (where.id === 'parent' ? parent : child)),
             createQueryBuilder: jest.fn(() => {
                 const qb = createQueryBuilderMock()
-                qb.getCount.mockImplementation(async () => granted && qb.andWhere.mock.calls.some(
-                    ([, parameters]) => parameters?.platformParent === 'parent' || parameters?.id === 'parent'
-                ) ? 1 : 0)
+                qb.getCount.mockImplementation(async () =>
+                    granted &&
+                    qb.andWhere.mock.calls.some(
+                        ([, parameters]) => parameters?.platformParent === 'parent' || parameters?.id === 'parent'
+                    )
+                        ? 1
+                        : 0
+                )
                 return qb
             })
         }
@@ -94,13 +108,19 @@ describe('Published Assistant delivery and delegation boundaries', () => {
         ;(RequestContext.currentUser as jest.Mock).mockReturnValue({ role: { name: RolesEnum.APP_USER } })
         const qb = createQueryBuilderMock()
         const repository = {
-            findOne: jest.fn().mockResolvedValue({ id: 'unassigned', tenantId: 'tenant-1',
-                organizationId: 'org-requested', createdById: 'user-1', publishAt: new Date() }),
+            findOne: jest
+                .fn()
+                .mockResolvedValue({
+                    id: 'unassigned',
+                    tenantId: 'tenant-1',
+                    organizationId: 'org-requested',
+                    createdById: 'user-1',
+                    publishAt: new Date()
+                }),
             createQueryBuilder: jest.fn().mockReturnValue(qb)
         }
         const service = new PublishedXpertAccessService(asXpertRepository(repository))
         await expect(service.getAccessiblePublishedXpert('unassigned')).rejects.toThrow(ForbiddenException)
         expect(qb.getCount).toHaveBeenCalled()
     })
-
 })

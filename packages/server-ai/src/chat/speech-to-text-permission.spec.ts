@@ -1,3 +1,7 @@
+jest.mock('../xpert/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CqrsModule, QueryBus } from '@nestjs/cqrs'
 import { Test, TestingModule } from '@nestjs/testing'

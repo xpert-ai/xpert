@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator'
 import {
     AssistantBindingScope,
     AssistantBindingSourceScope,
@@ -235,12 +236,26 @@ export class AssistantBindingService
         return false
     }
 
+    async resolveAvailableXpert(identifier: string) {
+        this.requireUserScope()
+        const items = await this.publishedXpertAccessService.findAccessiblePublishedCatalog({
+            where: {
+                type: XpertTypeEnum.Agent,
+                latest: true,
+                ...(isUUID(identifier) ? { id: identifier } : { slug: identifier })
+            },
+            relations: ['businessArea'],
+            take: 1
+        })
+        return items[0] ?? null
+    }
+
     async getAvailableXperts(scope: AssistantBindingScope, code: AssistantCode) {
         if (scope === AssistantBindingScope.USER) {
             this.ensureUserManagedCode(code)
             this.requireUserScope()
 
-            return this.publishedXpertAccessService.findAccessiblePublishedXperts({
+            return this.publishedXpertAccessService.findAccessiblePublishedCatalog({
                 where: {
                     type: XpertTypeEnum.Agent,
                     latest: true

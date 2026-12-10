@@ -61,6 +61,16 @@ export class AssistantBindingController {
             : assistants.map((assistant) => new AssistantBindingXpertDTO(assistant))
     }
 
+    @Get('xperts/resolve/:identifier')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    async resolveAvailableXpert(@Param('identifier') identifier: string) {
+        const assistant = await this.service.resolveAvailableXpert(identifier)
+        if (!assistant) return null
+        return RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW)
+            ? new AssistantBindingXpertDTO(assistant)
+            : appUserRuntimeAssistant(assistant)
+    }
+
     @Get(':code/preference')
     @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async getBindingPreference(

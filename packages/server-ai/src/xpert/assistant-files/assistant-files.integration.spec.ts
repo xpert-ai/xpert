@@ -1,3 +1,7 @@
+jest.mock('../published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { AssertAppPlatformUploadHandler } from '../../plugin-resource/app-platform/app-platform-upload.handler'
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs'

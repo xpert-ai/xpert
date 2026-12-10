@@ -1,3 +1,5 @@
+import { loadPublishedXpertCatalog } from './published-xpert-catalog'
+import { executePublishedXpertQuery } from './published-xpert-query'
 import { assistantPrincipalPredicate } from './assistant-principal/assistant-principal-access.service'
 import { businessAreaAccessSql } from '@xpert-ai/server-core'
 import { publishedAgentDelegation } from './published-agent/with-published-agent'
@@ -13,16 +15,7 @@ import {
 import { ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { uniq } from 'lodash'
-import {
-    Brackets,
-    FindOneOptions,
-    FindOptionsRelations,
-    In,
-    IsNull,
-    Not,
-    Repository,
-    SelectQueryBuilder
-} from 'typeorm'
+import { Brackets, FindOneOptions, FindOptionsRelations, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm'
 import { Xpert } from './xpert.entity'
 import { RequestContext, type OrganizationRuntimeActor } from '@xpert-ai/plugin-sdk'
 import { assistantRuntimeCredential, UserOrganization } from '@xpert-ai/server-core'
@@ -554,25 +547,8 @@ export class PublishedXpertAccessService {
         return qb
     }
 
-    private async loadByIds(ids: string[], relations?: FindOneOptions<Xpert>['relations']) {
-        if (!ids.length) {
-            return []
-        }
-
-        const items = await this.repository.find({
-            where: {
-                id: In(ids)
-            },
-            relations: Array.isArray(relations) ? uniq(relations) : (relations ?? [])
-        })
-        const byId = new Map(items.map((item) => [item.id, item]))
-
-        return Promise.all(
-            ids
-                .map((id) => byId.get(id))
-                .filter((item): item is Xpert => !!item)
-                .map((item) => this.enrichWorkspaceAccess(item))
-        )
+    private loadByIds(ids: string[], relations?: FindOneOptions<Xpert>['relations'], summary = false) {
+        return loadPublishedXpertCatalog(this.repository, ids, relations, this.workspaceAccessService, summary)
     }
 
     private normalizeRelations(relations?: FindOneOptions<Xpert>['relations']) {
@@ -596,19 +572,6 @@ export class PublishedXpertAccessService {
         }
     }
 
-    private async enrichWorkspaceAccess(xpert: Xpert) {
-        if (!xpert.workspace || !this.workspaceAccessService) {
-            return xpert
-        }
-
-        const access = await this.workspaceAccessService.buildAccess(xpert.workspace).catch(() => null)
-        if (access) {
-            xpert.workspace = access.workspace
-        }
-
-        return xpert
-    }
-
     async getPublishedXpertInTenant(id: string, options?: Omit<FindOneOptions<Xpert>, 'where'>) {
         const tenantId = this.currentTenantId()
         const xpert = await this.repository.findOne({
@@ -618,7 +581,8 @@ export class PublishedXpertAccessService {
                 tenantId,
                 publishAt: Not(IsNull())
             },
-            relations: this.normalizeRelations(options?.relations)
+            relations: this.normalizeRelations(options?.relations),
+            relationLoadStrategy: 'query'
         })
 
         if (!xpert) {
@@ -646,29 +610,40 @@ export class PublishedXpertAccessService {
         if (!partial && xpert.options?.dataXpert?.managedBy !== 'data-xpert') return
         const query = this.repository.createQueryBuilder('xpert').where('xpert.id = :id', { id })
         this.applyBoundGroupAudience(query, anonymous)
-        if (!(await query.getCount())) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
+        if (!(await this.countAccess(query)))
+            throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
     }
 
     async accessiblePublishedIds(ids: string[]): Promise<Set<string>> {
         if (!ids.length) return new Set()
-        const rows = await this.buildAccessibleQuery()
+        const query = this.buildAccessibleQuery()
             .andWhere('xpert.id IN (:...cardIds)', { cardIds: ids })
             .select('xpert.id', 'id')
             .distinct(true)
-            .getRawMany<{ id: string }>()
+        const rows = await executePublishedXpertQuery(this.repository, query, (scoped) =>
+            scoped.getRawMany<{ id: string }>()
+        )
         return new Set(rows.map((row) => row.id))
     }
 
     async countAccessiblePublishedXperts(where?: PublishedXpertQueryOptions['where'], search?: string) {
-        return this.buildAccessibleQuery({ where, search })
+        const query = this.buildAccessibleQuery({ where, search })
             .andWhere('xpert.active = true')
             .select('xpert.id')
             .distinct(true)
-            .getCount()
+        return this.countAccess(query)
+    }
+
+    private countAccess(query: SelectQueryBuilder<Xpert>) {
+        return executePublishedXpertQuery(this.repository, query, (scoped) => scoped.getCount())
     }
 
     async findAccessiblePublishedXperts(options?: PublishedXpertQueryOptions) {
         return this.readCatalogPage(this.catalogQuery(options), options)
+    }
+
+    async findAccessiblePublishedCatalog(options?: PublishedXpertQueryOptions) {
+        return this.readCatalogPage(this.catalogQuery(options), options, true)
     }
 
     private catalogQuery(options?: PublishedXpertQueryOptions, parentId?: string) {
@@ -682,7 +657,11 @@ export class PublishedXpertAccessService {
         return query
     }
 
-    private async readCatalogPage(query: SelectQueryBuilder<Xpert>, options?: PublishedXpertQueryOptions) {
+    private async readCatalogPage(
+        query: SelectQueryBuilder<Xpert>,
+        options?: PublishedXpertQueryOptions,
+        summary = false
+    ) {
         Object.keys(options?.order ?? {}).forEach((name) => {
             query.addSelect(`xpert.${name}`, `order_${name}`)
         })
@@ -691,11 +670,14 @@ export class PublishedXpertAccessService {
         // DISTINCT precedes LIMIT, so multiple access grants cannot consume page slots.
         if (!options?.order?.id) query.addOrderBy('xpert.id', 'ASC')
         query.limit(options?.take).offset(options?.skip)
-        const rows = await query.getRawMany<{ id: string }>()
+        const rows = await executePublishedXpertQuery(this.repository, query, (scoped) =>
+            scoped.getRawMany<{ id: string }>()
+        )
 
         return this.loadByIds(
             rows.map((row) => row.id),
-            this.normalizeRelations(options?.relations)
+            this.normalizeRelations(options?.relations),
+            summary
         )
     }
 
@@ -747,7 +729,9 @@ export class PublishedXpertAccessService {
     async pageAccessiblePublishedResources(options: PublishedXpertQueryOptions, parentId?: string) {
         if (parentId !== undefined) await this.assertResourceParent(parentId)
         const query = this.catalogQuery(options, parentId)
-        const [total, items] = await Promise.all([query.clone().getCount(), this.readCatalogPage(query, options)])
+        // The repository can belong to a caller's transaction; do not overlap savepoints.
+        const total = await this.countAccess(query.clone())
+        const items = await this.readCatalogPage(query, options)
         return { items, total }
     }
 
@@ -758,7 +742,7 @@ export class PublishedXpertAccessService {
 
     async getAccessiblePublishedResource(id: string, parentId: string) {
         await this.assertResourceParent(parentId)
-        const count = await this.buildAccessibleQuery({ where: { id } }, parentId).getCount()
+        const count = await this.countAccess(this.buildAccessibleQuery({ where: { id } }, parentId))
         if (!count) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
         return this.getPublishedXpertInTenant(id, { relations: ['agent'] })
     }
@@ -773,7 +757,7 @@ export class PublishedXpertAccessService {
         }
         // Explicit actors may outlive their organization membership (jobs and collaboration
         // recipients). Check it in the same ACL query, without resolving content groups.
-        const count = await this.buildAccessibleQuery({ where: { id } }, undefined, actor)
+        const query = this.buildAccessibleQuery({ where: { id } }, undefined, actor)
             .leftJoin(
                 UserOrganization,
                 'actorMembership',
@@ -781,7 +765,7 @@ export class PublishedXpertAccessService {
                 { actorMembershipActive: true }
             )
             .andWhere(`(actorMembership.id IS NOT NULL OR ${assistantPrincipalPredicate('xpert')})`)
-            .getCount()
+        const count = await this.countAccess(query)
         if (!count) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
         const xpert = await this.repository.findOne({
             where: { id, tenantId: actor.tenantId, publishAt: Not(IsNull()) },
@@ -841,7 +825,7 @@ export class PublishedXpertAccessService {
             if (
                 !credential.allowed ||
                 credential.assistantId !== id ||
-                !(await this.buildAccessibleQuery({ where: { id } }).getCount())
+                !(await this.countAccess(this.buildAccessibleQuery({ where: { id } })))
             ) {
                 throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
             }
@@ -861,7 +845,8 @@ export class PublishedXpertAccessService {
                 .andWhere('xpert.publishAt IS NOT NULL')
             this.applyBoundGroupAudience(query)
             applyAppPlatformPublishedFilter(query, xpert.tenantId, xpert.organizationId, this.currentAccessUserId())
-            if (!(await query.getCount())) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
+            if (!(await this.countAccess(query)))
+                throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
             // SecretTokenStrategy restores the issuing user and the immutable
             // tenant/organization scope. Matching the exact token audience is
             // the capability grant used by ChatKit metadata and runtime reads.
@@ -915,12 +900,7 @@ export class PublishedXpertAccessService {
         const query = this.buildAccessibleQuery({ where: { organizationId } })
             .andWhere('xpert.id = ANY(:fileIds)', { fileIds: ids })
             .select(['xpert.id', 'xpert.tenantId', 'xpert.workspaceDataScope', 'xpert.options'])
-        // The JSON delivery predicates inflate planner estimates for a small, bounded catalog.
-        // Compiling the grant expression on each heartbeat costs more than executing it.
-        return this.repository.manager.transaction(async (manager) => {
-            await manager.query('SET LOCAL jit = off')
-            return query.setQueryRunner(manager.queryRunner!).getMany()
-        })
+        return executePublishedXpertQuery(this.repository, query, (scoped) => scoped.getMany())
     }
 
     private async assertCurrentUserAccess(id: string, xpert: Xpert) {
@@ -937,16 +917,19 @@ export class PublishedXpertAccessService {
                 .andWhere('xpert.organizationId IS NULL AND xpert.publishAt IS NOT NULL')
             this.applyBoundGroupAudience(query)
             applyAppPlatformPublishedFilter(query, tenantId, RequestContext.getOrganizationId(), userId)
-            if (!(await query.getCount())) throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
+            if (!(await this.countAccess(query)))
+                throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
             return xpert
         }
 
         if (!xpert.organizationId) {
-            const count = await this.buildAccessibleQuery({
-                where: {
-                    id
-                }
-            }).getCount()
+            const count = await this.countAccess(
+                this.buildAccessibleQuery({
+                    where: {
+                        id
+                    }
+                })
+            )
 
             if (!count) {
                 throw new ForbiddenException('You do not have access to this assistant.')
@@ -959,11 +942,13 @@ export class PublishedXpertAccessService {
             throw new ForbiddenException('You do not have access to this assistant.')
         }
 
-        const count = await this.buildAccessibleQuery({
-            where: {
-                id
-            }
-        }).getCount()
+        const count = await this.countAccess(
+            this.buildAccessibleQuery({
+                where: {
+                    id
+                }
+            })
+        )
 
         if (!count) {
             throw new ForbiddenException('You do not have access to this assistant.')

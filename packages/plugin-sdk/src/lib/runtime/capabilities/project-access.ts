@@ -17,7 +17,15 @@ export interface ProjectHumanAccess extends XpertProjectClassification {
 }
 /** Project membership, Assistant execution access and explicit Assistant bindings. Feature activation remains Assistant-owned. */
 export interface ProjectAccessApi {
-  listReadable(input: { actor: ProjectAccessActor; projectIds?: string[] }): Promise<ProjectHumanAccess[]>
+  /** Projects readable by the actor; optional constraints only narrow that access. */
+  listReadable(input: {
+    actor: ProjectAccessActor
+    projectIds?: string[]
+    filter?: {
+      /** Required Assistant binding under the actor's access policy, including published family identity where applicable. */
+      assistantId?: string
+    }
+  }): Promise<ProjectHumanAccess[]>
   assertEdit(input: { actor: ProjectAccessActor; projectId: string }): Promise<ProjectHumanAccess>
   /**
    * Require project management access and return the actor's access record for that project.

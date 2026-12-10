@@ -104,7 +104,7 @@ describe('AssistantBindingService', () => {
         query: jest.Mock
     }
     let publishedXpertAccessService: {
-        findAccessiblePublishedXperts: jest.Mock
+        findAccessiblePublishedCatalog: jest.Mock
         getAccessiblePublishedXpert: jest.Mock
     }
     let service: AssistantBindingService
@@ -130,7 +130,7 @@ describe('AssistantBindingService', () => {
             query: jest.fn(async () => [{ name: null }])
         }
         publishedXpertAccessService = {
-            findAccessiblePublishedXperts: jest.fn(),
+            findAccessiblePublishedCatalog: jest.fn(),
             getAccessiblePublishedXpert: jest.fn()
         }
 
@@ -261,12 +261,12 @@ describe('AssistantBindingService', () => {
     })
 
     it('returns accessible published xperts for user bindings', async () => {
-        publishedXpertAccessService.findAccessiblePublishedXperts.mockResolvedValue([{ id: 'xpert-1' }])
+        publishedXpertAccessService.findAccessiblePublishedCatalog.mockResolvedValue([{ id: 'xpert-1' }])
 
         const result = await service.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.CLAWXPERT)
 
         expect(result).toEqual([{ id: 'xpert-1' }])
-        expect(publishedXpertAccessService.findAccessiblePublishedXperts).toHaveBeenCalledWith(
+        expect(publishedXpertAccessService.findAccessiblePublishedCatalog).toHaveBeenCalledWith(
             expect.objectContaining({ relations: ['businessArea'] })
         )
     })

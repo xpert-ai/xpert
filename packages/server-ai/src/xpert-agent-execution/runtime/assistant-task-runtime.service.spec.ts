@@ -1,3 +1,7 @@
+jest.mock('../../xpert/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { unknownExecutionControl } from '@xpert-ai/contracts'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 
@@ -118,13 +122,11 @@ function fixture(external: boolean) {
         scopeKey: BUILTIN_GLOBAL_SCOPE
     })
     const runtime = new AgentInvocationRuntime(store, registry)
-    const published = jest.fn(
-        async (id: string, _options?: Omit<FindOneOptions<Xpert>, 'where'>): Promise<IXpert> => {
-            const result = id === callerId ? caller : target
-            if (!result.publishAt) throw new ForbiddenException()
-            return result
-        }
-    )
+    const published = jest.fn(async (id: string, _options?: Omit<FindOneOptions<Xpert>, 'where'>): Promise<IXpert> => {
+        const result = id === callerId ? caller : target
+        if (!result.publishAt) throw new ForbiddenException()
+        return result
+    })
     const publishedResource = jest.fn(async (id: string, _parentId: string) => published(id))
     const accessHandler = new GetAccessiblePublishedXpertHandler({
         getAccessiblePublishedXpert: published,

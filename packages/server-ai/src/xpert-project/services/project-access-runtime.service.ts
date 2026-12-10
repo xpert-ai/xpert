@@ -25,8 +25,9 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
         private readonly principals: Pick<AssistantPrincipalAccessService, 'isPrincipal' | 'find'>
     ) {}
 
-    async listReadable(input: { actor: ProjectAccessActor; projectIds?: string[] }): Promise<ProjectHumanAccess[]> {
+    async listReadable(input: Parameters<ProjectAccessApi['listReadable']>[0]): Promise<ProjectHumanAccess[]> {
         const { actor, projectIds } = input
+        const assistantId = input.filter?.assistantId
         if (!actor.tenantId || !actor.userId || projectIds?.length === 0) return []
         if (await this.principals.isPrincipal(actor)) {
             if (!actor.organizationId) return []
@@ -40,7 +41,7 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
                 .andWhere("project.status <> 'archived'")
             if (projectIds) query.andWhere('project.id IN (:...projectIds)', { projectIds })
             const projects = await query.getMany()
-            return Promise.all(
+            const readable = await Promise.all(
                 projects.map(async (project) => {
                     const access = await this.principals.find(
                         { ...actor, organizationId: actor.organizationId },
@@ -58,9 +59,20 @@ export class ProjectAccessRuntimeService implements ProjectAccessApi {
                     }
                 })
             )
+            return assistantId === undefined
+                ? readable
+                : readable.filter((project) => project.assistantIds.includes(assistantId))
         }
         const query = this.readableQuery(input, this.projects)
-        const rows = await query.getRawMany<ProjectHumanAccess & { status: string }>()
+        let rows = await query.getRawMany<ProjectHumanAccess & { status: string }>()
+        if (assistantId !== undefined) {
+            const bound = await this.access.assistantBoundProjects(
+                actor,
+                rows.map((row) => row.projectId),
+                assistantId
+            )
+            rows = rows.filter((row) => bound.has(row.projectId))
+        }
         const bindings = rows.length
             ? await this.projects
                   .createQueryBuilder('project')

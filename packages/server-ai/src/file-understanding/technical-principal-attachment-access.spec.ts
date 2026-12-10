@@ -1,3 +1,7 @@
+jest.mock('../xpert/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { ApiKeyBindingType, IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/server-core'

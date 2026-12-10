@@ -120,8 +120,16 @@ export class XpertProjectTypeService {
         const xpert = xpertId ? await this.xperts.getAccessiblePublishedXpert(xpertId) : null
         const defaultProjectType = xpert?.options?.workspaceScope?.projectType
         // An unavailable App must not silently fall back to creating a generic Project.
-        if (defaultProjectType) await this.resolve(defaultProjectType)
         let catalog = await this.catalog()
+        if (
+            defaultProjectType &&
+            !catalog.some(
+                (type) =>
+                    type.applicationKey === defaultProjectType.applicationKey &&
+                    type.projectTypeKey === defaultProjectType.projectTypeKey
+            )
+        )
+            throw new NotFoundException(t('server-ai:Error.ProjectTypeUnavailable'))
         if (!RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT)) {
             const assistants = xpert ? [xpert] : await this.xperts.findAccessiblePublishedXperts()
             const types = assistants.flatMap((assistant) => {
