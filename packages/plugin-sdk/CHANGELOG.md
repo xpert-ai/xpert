@@ -1,5 +1,34 @@
 # @xpert-ai/plugin-sdk
 
+## 3.43.0
+
+### Minor Changes
+
+- 3556a2f: Expose optional owner-authorized analytics definition sharing through the existing authoring capability. Validate exact references and atomically update a bounded batch of organization visibility grants with revision checks, preserving immutable versions and upstream permissions.
+- e82a6fa: Distinguish a definitive pre-launch rejection from an unknown process result. Preserve generation-bound cancellation evidence, seal unstarted process identities against replay, and retain ordinary managed-service restart behavior.
+- 33d8f2c: Define explicit service and process startup modes for sandbox managed-service adapters. Keep service readiness as the default, and separate observable process termination from private file attachments. Process mode excludes port and log readiness conditions and requires a compatible host and Runner implementation.
+- b6a7e1e: Add optional passive admission inspection for invocations without a startup receipt. Authorize the original target and resolve the pinned provider; inspect only when no handle or reported outcome exists and the startup lease is absent or expired. The inspection context exposes identity and capability availability without launch or checkpoint authority.
+
+  Accept only invocation-bound provider evidence of failed or cancelled admission, including the original attempt target for version 2 completion. Save against the exact inspected revision so a concurrent checkpoint or lease renewal invalidates stale proof. Providers without proof retain the existing unresolved behavior; no task replay, storage schema or HTTP API is added.
+
+- e82a6fa: Return persisted Project Pipeline error and end events to the initiating Assistant conversation, independently notify the initiating account, and expose authorized read/present tools for committed output references. Background delivery shares existing thread admission, preserves user stops and credential audiences, and reconciles durable execution identities without replaying uncertain turns.
+
+  Centralize cumulative user-notification protocol profiles and client preference order in a shared contract. Use versioned names across the server, Web and Desktop; preserve existing wire profiles and notification behavior while adding v4 pipeline events. Replace feature-named Accept exports with USER_NOTIFICATION_ACCEPT_V1 through USER_NOTIFICATION_ACCEPT_V4 and the current USER_NOTIFICATION_ACCEPT default.
+
+- e4673a3: Add an optional assistantId filter to ProjectAccessApi.listReadable. Apply existing actor access and Assistant binding policies in bulk while preserving unfiltered and archived-project behavior.
+
+  Reduce Workbench loading time with deduplicated Assistant requests, smaller published Assistant queries and batched project authorization.
+
+- 3b5785c: Add sandbox deployment declarations, invocation-scoped process and file contracts, optional process-private attachments, scoped trusted-plugin operations and passive sandbox reconnection. Capability identity remains stable across SDK copies; older adapters without these optional capabilities remain unsupported rather than falling back to host execution.
+
+  These declarations require separately deployed host and sandbox implementations. They do not activate execution, change storage schemas or provide Coding-specific account behavior.
+
+### Patch Changes
+
+- Updated dependencies [e82a6fa]
+- Updated dependencies [fd30d53]
+  - @xpert-ai/contracts@3.43.0
+
 ## 3.42.0
 
 ### Minor Changes

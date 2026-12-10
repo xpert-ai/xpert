@@ -1,5 +1,24 @@
 # @xpert-ai/nsjail-runner
 
+## 0.5.0
+
+### Minor Changes
+
+- 33d8f2c: Add process-bound private tmpfs attachments outside business workspaces, with a 64 MiB capacity and a 4 MiB file channel. Bind handles to the original environment generation and process, enforce bounded no-follow file access and compare-and-swap writes, seal attachments at startup, and require confirmed process-tree termination before collection or release.
+
+  Keep ordinary executions unchanged and advertise the optional processPrivateFiles capability. Include private-file unit checks in the Runner test command and real isolation, capacity, cancellation and generation-loss checks in image verification. Credentials and Coding-specific behavior remain owned by plugins.
+
+  Advertise processStartup separately and honor the explicit startupMode contract. Process launches preserve quick-exit results independently of attachments; ordinary services still require readiness. Reject contradictory process/readiness requests before reserving or claiming an attachment, and do not report a service that exits during the default readiness grace period as running.
+
+### Patch Changes
+
+- e82a6fa: Distinguish a definitive pre-launch rejection from an unknown process result. Preserve generation-bound cancellation evidence, seal unstarted process identities against replay, and retain ordinary managed-service restart behavior.
+- 292a6e0: Connect existing sandbox environments after host process loss without creating or replaying them. Preserve tenant, environment and conversation cache identity and restore workspace and storage-policy adapters. Older providers remain cache-only when they do not implement passive discovery.
+
+  Wire the NsJail host to explicit process startup and bounded process-private files. Check Runner capabilities, validate attachment ownership and file responses, preserve create-only/CAS writes, and keep log reads, cancellation and private-file operations out of runtime recreation. Enforced storage budgets continue to reject unsupported unbounded sessions and private-file writes.
+
+  Return a stable private_attachment_unavailable error code from the Runner. Treat release as idempotent only for confirmed absence of the original runtime or attachment; preserve unrelated 404, authorization and transport failures. Account, Coding and workflow logic remain outside this adapter.
+
 ## 0.4.7
 
 ### Patch Changes

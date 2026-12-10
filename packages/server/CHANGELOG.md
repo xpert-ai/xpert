@@ -1,5 +1,26 @@
 # @xpert-ai/server-core
 
+## 3.43.0
+
+### Patch Changes
+
+- 7a256e3: Extract the ChatKit file browser into a platform-owned Workbench View shared by Project and Agent hosts. Replace duplicate project file panels with the iframe entry and retain domain authorization, bounded file transfer, managed project content, and extensible volume bindings. ChatKit source remains unchanged.
+
+    Unify Web project navigation around the shared Files view and four overview metrics: tasks, project experts, project conversations, and automations. Preserve existing asset records and legacy asset links through a redirect.
+
+- Updated dependencies [3556a2f]
+- Updated dependencies [e82a6fa]
+- Updated dependencies [33d8f2c]
+- Updated dependencies [b6a7e1e]
+- Updated dependencies [e82a6fa]
+- Updated dependencies [fd30d53]
+- Updated dependencies [e4673a3]
+- Updated dependencies [3b5785c]
+    - @xpert-ai/plugin-sdk@3.43.0
+    - @xpert-ai/contracts@3.43.0
+    - @xpert-ai/server-common@3.43.0
+    - @xpert-ai/server-config@3.43.0
+
 ## 3.42.0
 
 ### Patch Changes
