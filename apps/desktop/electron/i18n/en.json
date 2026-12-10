@@ -1634,6 +1634,7 @@
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.",
   "Application": "Application",
   "Project application": "Project application",
+  "Pipeline template": "Pipeline template",
   "Project type": "Project type",
   "Sidebar density": "Sidebar density",
   "Adjust sidebar controls, avatars and spacing.": "Adjust sidebar controls, avatars and spacing.",

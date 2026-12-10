@@ -194,6 +194,32 @@ describe('AgentPluginsComponent installation configuration', () => {
     component.openGroup(component.groups()[0])
     expect(TestBed.inject(Dialog).openDialogs).toHaveLength(1)
   })
+  it('keeps pipeline templates inside the package instead of a separate top-level tab', () => {
+    expect(fixture.nativeElement.querySelector('[z-tab-nav-bar]')).toBeNull()
+    expect(fixture.nativeElement.textContent).not.toContain('XP.PipelineTemplates.Title')
+  })
+  it('opens a pipeline template resource detail within the package dialog and returns to the package', async () => {
+    component.openGroup(component.groups()[0])
+    component.openPipelineTemplate('sop')
+    fixture.detectChanges()
+    http.expectOne((request) => request.url.endsWith('/agent-plugins/pipelines')).flush([])
+    http
+      .expectOne((request) => request.url.endsWith('/agent-plugins/pipelines/projects'))
+      .flush({
+        projects: [],
+        usages: []
+      })
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(component.pipelineResource()).toEqual({ key: 'sop', packageId: 'old' })
+    expect(dialogElement().querySelector('xp-pipeline-template-detail')).not.toBeNull()
+    expect(dialogElement().querySelector('xp-agent-plugin-capabilities')).toBeNull()
+    component.pipelineResource.set(null)
+    fixture.detectChanges()
+    expect(dialogElement().querySelector('xp-agent-plugin-capabilities')).not.toBeNull()
+    component.closeDetails()
+    expect(component.pipelineResource()).toBeNull()
+  })
   it.each(['escape', 'backdrop', 'close button'])('dismisses details with %s', (action) => {
     component.openGroup(component.groups()[0])
     fixture.detectChanges()

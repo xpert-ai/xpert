@@ -5,16 +5,29 @@
         <h1 class="text-[1.75rem] font-semibold">{{ 'XP.AgentPlugins.PageTitle' | translate }}</h1>
         <p class="mt-1.5 text-sm text-text-secondary">{{ 'XP.AgentPlugins.ManageIntro' | translate }}</p>
       </div>
-      <button
-        type="button"
-        z-button
-        zType="secondary"
-        class="shrink-0 gap-1.5"
-        [zDisabled]="busy() || updating()"
-        (click)="openImport(importTemplate)"
-      >
-        <i class="ri-add-line text-lg" aria-hidden="true"></i>{{ 'XP.AgentPlugins.Import' | translate }}
-      </button>
+      <div class="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          z-button
+          zType="secondary"
+          class="gap-1.5"
+          [zDisabled]="busy() || updating()"
+          (click)="openImport(importTemplate)"
+        >
+          <i class="ri-add-line text-lg" aria-hidden="true"></i>{{ 'XP.AgentPlugins.Import' | translate }}
+        </button>
+        <button
+          type="button"
+          z-button
+          zType="outline"
+          class="gap-1.5"
+          [zDisabled]="busy() || updating()"
+          (click)="publishPipelineTemplate()"
+        >
+          <i class="ri-upload-2-line text-lg" aria-hidden="true"></i
+          >{{ 'XP.PipelineTemplates.PublishFromWorkarea' | translate }}
+        </button>
+      </div>
     </header>
     @if (desktopScopeMismatch()) {
       <p role="alert" class="my-4 text-sm text-text-destructive">
@@ -276,245 +289,144 @@
           <z-icon zType="close" />
         </button>
       </header>
-      <div xpDialogBody>
-        @if (group.currentBindings.length > 1 || !replacesBindingId()) {
-          <label class="mb-4 flex flex-col gap-1.5 text-xs text-text-secondary">
-            {{ 'XP.AgentPlugins.PublishingConfiguration' | translate }}
-            <z-select
-              [zDisabled]="busy() || updating()"
-              [zValue]="replacesBindingId()"
-              (zSelectionChange)="chooseBinding($event)"
-            >
-              @for (item of group.currentBindings; track item.id) {
-                <z-select-item [zValue]="item.id">
-                  {{ $index + 1 }}. {{ item.title }} · {{ bindingVersion(item) }}
-                </z-select-item>
-              }
-              <z-select-item zValue="">{{ 'XP.AgentPlugins.NewConfiguration' | translate }}</z-select-item>
-            </z-select>
-          </label>
-        }
-        <label class="mb-4 flex flex-col gap-1.5 text-xs text-text-secondary">
-          {{ 'XP.AgentPlugins.SelectedVersion' | translate }}
-          <span class="flex items-center gap-3">
-            <z-select
-              class="min-w-0 flex-1"
-              [zValue]="selectedPackageId()"
-              [zDisabled]="busy() || updating()"
-              (zSelectionChange)="changeVersion($event)"
-            >
-              @for (pkg of group.packages; track pkg.id) {
-                <z-select-item [zValue]="pkg.id">{{ versionLabel(pkg) }}</z-select-item>
-              }
-            </z-select>
-            <button type="button" class="shrink-0 text-sm text-text-accent" (click)="detailTab.set('history')">
-              {{ 'XP.AgentPlugins.VersionHistory' | translate }}
-            </button>
-          </span>
-        </label>
-        @if (selectedPackage(); as pkg) {
-          <div class="mb-5 flex flex-col gap-3 border-b border-divider-regular pb-5">
-            @if (pkg.source?.kind === 'git') {
-              <label class="flex flex-col gap-1.5 text-sm">
-                {{ 'XP.AgentPlugins.UpdateBranch' | translate }}
-                <input z-input [formControl]="updateBranch" />
-              </label>
-              <button
-                z-button
-                zType="outline"
-                [disabled]="busy() || updating() || updateBranch.invalid"
-                (click)="updatePlugin()"
+      @if (pipelineResource(); as resource) {
+        <div xpDialogBody>
+          <xp-pipeline-template-detail
+            [packageName]="group.name"
+            [templateKey]="resource.key"
+            [packageId]="resource.packageId"
+            (back)="pipelineResource.set(null)"
+          />
+        </div>
+      } @else {
+        <div xpDialogBody>
+          @if (group.currentBindings.length > 1 || !replacesBindingId()) {
+            <label class="mb-4 flex flex-col gap-1.5 text-xs text-text-secondary">
+              {{ 'XP.AgentPlugins.PublishingConfiguration' | translate }}
+              <z-select
+                [zDisabled]="busy() || updating()"
+                [zValue]="replacesBindingId()"
+                (zSelectionChange)="chooseBinding($event)"
               >
-                {{ (updating() ? 'XP.AgentPlugins.Updating' : 'XP.AgentPlugins.UpdateLatest') | translate }}
-              </button>
-              <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.UpdateHint' | translate }}</p>
-            } @else {
-              <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.ZipUpdateHint' | translate }}</p>
-            }
-            @if (
-              updateBelongsToSelected() && updateProgress()?.phase === 'completed' && updateProgress()?.result;
-              as result
-            ) {
-              <p role="status" class="text-sm text-text-success">
-                {{ 'XP.AgentPlugins.UpdateResult_' + result.status | translate }}
-              </p>
-            }
-            <button z-button zType="outline" [disabled]="busy() || updating()" (click)="previewCleanup()">
-              {{ 'XP.AgentPlugins.PreviewCleanup' | translate }}
-            </button>
-            @if (cleanupPreview(); as preview) {
-              <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.CleanupHint' | translate }}</p>
-              <ul class="divide-y divide-divider-regular text-sm">
-                @for (item of preview.items; track item.packageId) {
-                  <li class="flex justify-between gap-3 py-2">
-                    <span>{{ item.version }}</span>
-                    <span>{{
-                      'XP.AgentPlugins.Cleanup_' + (preview.deleted.includes(item.packageId) ? 'deleted' : item.reason)
-                        | translate
-                    }}</span>
-                  </li>
+                @for (item of group.currentBindings; track item.id) {
+                  <z-select-item [zValue]="item.id">
+                    {{ $index + 1 }}. {{ item.title }} · {{ bindingVersion(item) }}
+                  </z-select-item>
                 }
-              </ul>
-              @if (preview.pendingFileCleanup) {
-                <p role="status" class="text-sm text-text-secondary">
-                  {{ 'XP.AgentPlugins.CleanupPending' | translate: { count: preview.pendingFileCleanup } }}
+                <z-select-item zValue="">{{ 'XP.AgentPlugins.NewConfiguration' | translate }}</z-select-item>
+              </z-select>
+            </label>
+          }
+          <label class="mb-4 flex flex-col gap-1.5 text-xs text-text-secondary">
+            {{ 'XP.AgentPlugins.SelectedVersion' | translate }}
+            <span class="flex items-center gap-3">
+              <z-select
+                class="min-w-0 flex-1"
+                [zValue]="selectedPackageId()"
+                [zDisabled]="busy() || updating()"
+                (zSelectionChange)="changeVersion($event)"
+              >
+                @for (pkg of group.packages; track pkg.id) {
+                  <z-select-item [zValue]="pkg.id">{{ versionLabel(pkg) }}</z-select-item>
+                }
+              </z-select>
+              <button type="button" class="shrink-0 text-sm text-text-accent" (click)="detailTab.set('history')">
+                {{ 'XP.AgentPlugins.VersionHistory' | translate }}
+              </button>
+            </span>
+          </label>
+          @if (selectedPackage(); as pkg) {
+            <div class="mb-5 flex flex-col gap-3 border-b border-divider-regular pb-5">
+              @if (pkg.source?.kind === 'git') {
+                <label class="flex flex-col gap-1.5 text-sm">
+                  {{ 'XP.AgentPlugins.UpdateBranch' | translate }}
+                  <input z-input [formControl]="updateBranch" />
+                </label>
+                <button
+                  z-button
+                  zType="outline"
+                  [disabled]="busy() || updating() || updateBranch.invalid"
+                  (click)="updatePlugin()"
+                >
+                  {{ (updating() ? 'XP.AgentPlugins.Updating' : 'XP.AgentPlugins.UpdateLatest') | translate }}
+                </button>
+                <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.UpdateHint' | translate }}</p>
+              } @else {
+                <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.ZipUpdateHint' | translate }}</p>
+              }
+              @if (
+                updateBelongsToSelected() && updateProgress()?.phase === 'completed' && updateProgress()?.result;
+                as result
+              ) {
+                <p role="status" class="text-sm text-text-success">
+                  {{ 'XP.AgentPlugins.UpdateResult_' + result.status | translate }}
                 </p>
               }
-              <button
-                z-button
-                zType="outline"
-                [disabled]="busy() || updating() || (!cleanupCandidates().length && !preview.pendingFileCleanup)"
-                (click)="cleanupOldVersions()"
-              >
-                {{ 'XP.AgentPlugins.CleanupOldVersions' | translate: { count: cleanupCandidates().length } }}
+              <button z-button zType="outline" [disabled]="busy() || updating()" (click)="previewCleanup()">
+                {{ 'XP.AgentPlugins.PreviewCleanup' | translate }}
               </button>
-            }
-          </div>
-        }
-        <nav
-          class="mb-6 flex gap-6 border-b border-divider-regular"
-          [attr.aria-label]="'XP.AgentPlugins.PluginDetails' | translate"
-        >
-          <button
-            type="button"
-            class="border-b-2 px-2 py-3 text-sm"
-            [class]="
-              detailTab() === 'overview' ? 'border-text-primary font-semibold' : 'border-transparent text-text-tertiary'
-            "
-            [attr.aria-pressed]="detailTab() === 'overview'"
-            (click)="detailTab.set('overview')"
-          >
-            {{ 'XP.AgentPlugins.Overview' | translate }}
-          </button>
-          @if (detailTab() === 'history') {
-            <span class="border-b-2 border-text-primary px-2 py-3 text-sm font-semibold">{{
-              'XP.AgentPlugins.History' | translate
-            }}</span>
-          }
-        </nav>
-        @if (detailTab() === 'overview') {
-          <p class="mb-4 text-sm text-text-secondary">{{ 'XP.AgentPlugins.ScopeAvailabilityHint' | translate }}</p>
-          @if (selectedBinding(); as item) {
-            <div class="mb-4 flex items-center justify-between gap-2 border-b border-divider-regular py-3 text-sm">
-              <span>{{
-                (item.enabled ? 'XP.AgentPlugins.Status_published' : 'XP.AgentPlugins.Status_disabled') | translate
-              }}</span>
-              <button
-                type="button"
-                class="btn btn-ghost btn-small"
-                [disabled]="busy() || updating()"
-                (click)="toggleBinding(item)"
-              >
-                {{ (item.enabled ? 'XP.AgentPlugins.Disable' : 'XP.AgentPlugins.Enable') | translate }}
-              </button>
-            </div>
-          }
-          @if (selectedPackage(); as pkg) {
-            <form [formGroup]="binding" class="mb-5 flex flex-col gap-4">
-              <label class="flex flex-col gap-1.5 text-sm"
-                >{{ 'XP.AgentPlugins.Title' | translate }}<input formControlName="title" z-input
-              /></label>
-              <label class="flex flex-col gap-1.5 text-sm"
-                >{{ 'XP.AgentPlugins.Description' | translate
-                }}<textarea formControlName="description" z-input class="min-h-24" rows="3"></textarea>
-              </label>
-            </form>
-            @if (selectedBinding()) {
-              <button
-                type="button"
-                class="btn btn-secondary btn-small mb-5 self-start"
-                [disabled]="busy() || updating()"
-                (click)="loadBinding(); detailTab.set('overview')"
-              >
-                {{ 'XP.AgentPlugins.NewConfiguration' | translate }}
-              </button>
-            }
-            <h3 class="mb-3 font-semibold">{{ 'XP.AgentPlugins.IncludedCapabilities' | translate }}</h3>
-            <xp-agent-plugin-capabilities
-              class="mb-5 block"
-              [descriptor]="pkg.descriptor"
-              (navigate)="closeDetails()"
-            />
-            @for (expert of pkg.descriptor.extension?.experts || []; track expert.key) {
-              <label class="mb-4 flex flex-col gap-1.5 text-sm"
-                >{{ expert.reference }}
-                <z-select
-                  [zValue]="expertMappings()[expert.reference] || ''"
-                  (zSelectionChange)="mapExpert(expert.reference, $event)"
-                >
-                  <z-select-item zValue="">{{ 'XP.AgentPlugins.SelectExpert' | translate }}</z-select-item>
-                  @for (item of options().experts; track item.id) {
-                    <z-select-item [zValue]="item.id">{{ item.name }}</z-select-item>
+              @if (cleanupPreview(); as preview) {
+                <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.CleanupHint' | translate }}</p>
+                <ul class="divide-y divide-divider-regular text-sm">
+                  @for (item of preview.items; track item.packageId) {
+                    <li class="flex justify-between gap-3 py-2">
+                      <span>{{ item.version }}</span>
+                      <span>{{
+                        'XP.AgentPlugins.Cleanup_' +
+                          (preview.deleted.includes(item.packageId) ? 'deleted' : item.reason) | translate
+                      }}</span>
+                    </li>
                   }
-                </z-select>
-              </label>
-            }
-            @if (pkg.descriptor.diagnostics.length) {
-              <details class="mb-4 border-t border-divider-regular pt-4 text-sm">
-                <summary class="cursor-pointer">{{ 'XP.AgentPlugins.Diagnostics' | translate }}</summary>
-                @for (diagnostic of pkg.descriptor.diagnostics; track $index) {
-                  <p class="mt-2 break-words text-xs text-text-secondary">
-                    {{ diagnostic.component }}: {{ diagnostic.message }}
+                </ul>
+                @if (preview.pendingFileCleanup) {
+                  <p role="status" class="text-sm text-text-secondary">
+                    {{ 'XP.AgentPlugins.CleanupPending' | translate: { count: preview.pendingFileCleanup } }}
                   </p>
                 }
-              </details>
-            }
-            @if (pkg.source; as source) {
-              <details class="mb-4 border-t border-divider-regular pt-4 text-sm">
-                <summary class="cursor-pointer">{{ 'XP.AgentPlugins.Source' | translate }}</summary>
-                <p class="mt-2 break-all text-xs text-text-secondary">
-                  {{ source.kind === 'git' ? source.url : 'ZIP' }}
-                </p>
-                @if (source.ref) {
-                  <p class="mt-1 break-all text-xs text-text-secondary">{{ source.ref }}</p>
-                }
-              </details>
-            }
+                <button
+                  z-button
+                  zType="outline"
+                  [disabled]="busy() || updating() || (!cleanupCandidates().length && !preview.pendingFileCleanup)"
+                  (click)="cleanupOldVersions()"
+                >
+                  {{ 'XP.AgentPlugins.CleanupOldVersions' | translate: { count: cleanupCandidates().length } }}
+                </button>
+              }
+            </div>
           }
-        } @else {
-          <h3 class="mb-3 font-semibold">{{ 'XP.AgentPlugins.VersionHistory' | translate }}</h3>
-          @for (pkg of group.packages; track pkg.id) {
+          <nav
+            class="mb-6 flex gap-6 border-b border-divider-regular"
+            [attr.aria-label]="'XP.AgentPlugins.PluginDetails' | translate"
+          >
             <button
               type="button"
-              class="mb-1 flex w-full items-center justify-between gap-2 rounded-lg px-3 py-3 text-left text-sm hover:bg-hover-bg"
-              [disabled]="busy() || updating()"
-              [class]="selectedPackageId() === pkg.id ? 'bg-background-default-subtle' : ''"
-              (click)="selectVersion(pkg.id); detailTab.set('overview')"
+              class="border-b-2 px-2 py-3 text-sm"
+              [class]="
+                detailTab() === 'overview'
+                  ? 'border-text-primary font-semibold'
+                  : 'border-transparent text-text-tertiary'
+              "
+              [attr.aria-pressed]="detailTab() === 'overview'"
+              (click)="detailTab.set('overview')"
             >
-              <span
-                >{{ versionLabel(pkg)
-                }}<span class="mt-1 block text-xs text-text-tertiary">{{
-                  pkg.createdAt | date: 'yyyy-MM-dd'
-                }}</span></span
-              >
-              @if (selectedPackageId() === pkg.id) {
-                <i class="ri-check-line" aria-hidden="true"></i>
-              }
+              {{ 'XP.AgentPlugins.Overview' | translate }}
             </button>
-          }
-          @if (group.bindings.length) {
-            <h3 class="mb-2 mt-6 border-t border-divider-regular pt-4 font-semibold">
-              {{ 'XP.AgentPlugins.PublishingHistory' | translate }}
-            </h3>
-            @for (item of group.bindings; track item.id) {
-              <div class="flex items-center justify-between gap-3 border-b border-divider-regular py-3 text-sm">
-                <span class="min-w-0"
-                  ><span class="block truncate">{{ item.title }}</span
-                  ><span class="text-xs text-text-tertiary"
-                    >{{ bindingVersion(item) }} ·
-                    {{
-                      (item.supersededById
-                        ? 'XP.AgentPlugins.Replaced'
-                        : item.enabled
-                          ? 'XP.AgentPlugins.Status_published'
-                          : 'XP.AgentPlugins.Status_disabled'
-                      ) | translate
-                    }}</span
-                  ></span
-                >
+            @if (detailTab() === 'history') {
+              <span class="border-b-2 border-text-primary px-2 py-3 text-sm font-semibold">{{
+                'XP.AgentPlugins.History' | translate
+              }}</span>
+            }
+          </nav>
+          @if (detailTab() === 'overview') {
+            <p class="mb-4 text-sm text-text-secondary">{{ 'XP.AgentPlugins.ScopeAvailabilityHint' | translate }}</p>
+            @if (selectedBinding(); as item) {
+              <div class="mb-4 flex items-center justify-between gap-2 border-b border-divider-regular py-3 text-sm">
+                <span>{{
+                  (item.enabled ? 'XP.AgentPlugins.Status_published' : 'XP.AgentPlugins.Status_disabled') | translate
+                }}</span>
                 <button
                   type="button"
-                  class="btn btn-ghost btn-small shrink-0"
+                  class="btn btn-ghost btn-small"
                   [disabled]="busy() || updating()"
                   (click)="toggleBinding(item)"
                 >
@@ -522,37 +434,152 @@
                 </button>
               </div>
             }
+            @if (selectedPackage(); as pkg) {
+              <form [formGroup]="binding" class="mb-5 flex flex-col gap-4">
+                <label class="flex flex-col gap-1.5 text-sm"
+                  >{{ 'XP.AgentPlugins.Title' | translate }}<input formControlName="title" z-input
+                /></label>
+                <label class="flex flex-col gap-1.5 text-sm"
+                  >{{ 'XP.AgentPlugins.Description' | translate
+                  }}<textarea formControlName="description" z-input class="min-h-24" rows="3"></textarea>
+                </label>
+              </form>
+              @if (selectedBinding()) {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-small mb-5 self-start"
+                  [disabled]="busy() || updating()"
+                  (click)="loadBinding(); detailTab.set('overview')"
+                >
+                  {{ 'XP.AgentPlugins.NewConfiguration' | translate }}
+                </button>
+              }
+              <h3 class="mb-3 font-semibold">{{ 'XP.AgentPlugins.IncludedCapabilities' | translate }}</h3>
+              <xp-agent-plugin-capabilities
+                class="mb-5 block"
+                [descriptor]="pkg.descriptor"
+                (navigate)="closeDetails()"
+                (openPipelineTemplate)="openPipelineTemplate($event)"
+              />
+              @for (expert of pkg.descriptor.extension?.experts || []; track expert.key) {
+                <label class="mb-4 flex flex-col gap-1.5 text-sm"
+                  >{{ expert.reference }}
+                  <z-select
+                    [zValue]="expertMappings()[expert.reference] || ''"
+                    (zSelectionChange)="mapExpert(expert.reference, $event)"
+                  >
+                    <z-select-item zValue="">{{ 'XP.AgentPlugins.SelectExpert' | translate }}</z-select-item>
+                    @for (item of options().experts; track item.id) {
+                      <z-select-item [zValue]="item.id">{{ item.name }}</z-select-item>
+                    }
+                  </z-select>
+                </label>
+              }
+              @if (pkg.descriptor.diagnostics.length) {
+                <details class="mb-4 border-t border-divider-regular pt-4 text-sm">
+                  <summary class="cursor-pointer">{{ 'XP.AgentPlugins.Diagnostics' | translate }}</summary>
+                  @for (diagnostic of pkg.descriptor.diagnostics; track $index) {
+                    <p class="mt-2 break-words text-xs text-text-secondary">
+                      {{ diagnostic.component }}: {{ diagnostic.message }}
+                    </p>
+                  }
+                </details>
+              }
+              @if (pkg.source; as source) {
+                <details class="mb-4 border-t border-divider-regular pt-4 text-sm">
+                  <summary class="cursor-pointer">{{ 'XP.AgentPlugins.Source' | translate }}</summary>
+                  <p class="mt-2 break-all text-xs text-text-secondary">
+                    {{ source.kind === 'git' ? source.url : 'ZIP' }}
+                  </p>
+                  @if (source.ref) {
+                    <p class="mt-1 break-all text-xs text-text-secondary">{{ source.ref }}</p>
+                  }
+                </details>
+              }
+            }
+          } @else {
+            <h3 class="mb-3 font-semibold">{{ 'XP.AgentPlugins.VersionHistory' | translate }}</h3>
+            @for (pkg of group.packages; track pkg.id) {
+              <button
+                type="button"
+                class="mb-1 flex w-full items-center justify-between gap-2 rounded-lg px-3 py-3 text-left text-sm hover:bg-hover-bg"
+                [disabled]="busy() || updating()"
+                [class]="selectedPackageId() === pkg.id ? 'bg-background-default-subtle' : ''"
+                (click)="selectVersion(pkg.id); detailTab.set('overview')"
+              >
+                <span
+                  >{{ versionLabel(pkg)
+                  }}<span class="mt-1 block text-xs text-text-tertiary">{{
+                    pkg.createdAt | date: 'yyyy-MM-dd'
+                  }}</span></span
+                >
+                @if (selectedPackageId() === pkg.id) {
+                  <i class="ri-check-line" aria-hidden="true"></i>
+                }
+              </button>
+            }
+            @if (group.bindings.length) {
+              <h3 class="mb-2 mt-6 border-t border-divider-regular pt-4 font-semibold">
+                {{ 'XP.AgentPlugins.PublishingHistory' | translate }}
+              </h3>
+              @for (item of group.bindings; track item.id) {
+                <div class="flex items-center justify-between gap-3 border-b border-divider-regular py-3 text-sm">
+                  <span class="min-w-0"
+                    ><span class="block truncate">{{ item.title }}</span
+                    ><span class="text-xs text-text-tertiary"
+                      >{{ bindingVersion(item) }} ·
+                      {{
+                        (item.supersededById
+                          ? 'XP.AgentPlugins.Replaced'
+                          : item.enabled
+                            ? 'XP.AgentPlugins.Status_published'
+                            : 'XP.AgentPlugins.Status_disabled'
+                        ) | translate
+                      }}</span
+                    ></span
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-small shrink-0"
+                    [disabled]="busy() || updating()"
+                    (click)="toggleBinding(item)"
+                  >
+                    {{ (item.enabled ? 'XP.AgentPlugins.Disable' : 'XP.AgentPlugins.Enable') | translate }}
+                  </button>
+                </div>
+              }
+            }
           }
-        }
-      </div>
-      <footer xpDialogFooter class="flex-col items-stretch">
-        @if (notice()) {
-          <p role="status" class="text-sm text-text-success">{{ 'XP.AgentPlugins.Saved' | translate }}</p>
-        }
-        @if (error()) {
-          <p role="alert" class="break-words text-sm text-text-destructive">{{ error() }}</p>
-        }
-        @if (missingMappings()) {
-          <p role="alert" class="text-xs text-text-destructive">
-            {{ 'XP.AgentPlugins.CompleteMappings' | translate }}
-          </p>
-        }
-        <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.VersionHint' | translate }}</p>
-        <div class="flex items-center justify-end gap-2">
-          <button type="button" z-button zType="outline" [zDisabled]="busy() || updating()" (click)="closeDetails()">
-            {{ 'XP.AgentPlugins.Cancel' | translate }}
-          </button>
-          <button
-            type="button"
-            z-button
-            [zLoading]="busy()"
-            [zDisabled]="busy() || updating() || loading() || binding.invalid || missingMappings()"
-            (click)="saveConfiguration()"
-          >
-            {{ 'XP.AgentPlugins.SaveConfiguration' | translate }}
-          </button>
         </div>
-      </footer>
+        <footer xpDialogFooter class="flex-col items-stretch">
+          @if (notice()) {
+            <p role="status" class="text-sm text-text-success">{{ 'XP.AgentPlugins.Saved' | translate }}</p>
+          }
+          @if (error()) {
+            <p role="alert" class="break-words text-sm text-text-destructive">{{ error() }}</p>
+          }
+          @if (missingMappings()) {
+            <p role="alert" class="text-xs text-text-destructive">
+              {{ 'XP.AgentPlugins.CompleteMappings' | translate }}
+            </p>
+          }
+          <p class="text-xs text-text-tertiary">{{ 'XP.AgentPlugins.VersionHint' | translate }}</p>
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" z-button zType="outline" [zDisabled]="busy() || updating()" (click)="closeDetails()">
+              {{ 'XP.AgentPlugins.Cancel' | translate }}
+            </button>
+            <button
+              type="button"
+              z-button
+              [zLoading]="busy()"
+              [zDisabled]="busy() || updating() || loading() || binding.invalid || missingMappings()"
+              (click)="saveConfiguration()"
+            >
+              {{ 'XP.AgentPlugins.SaveConfiguration' | translate }}
+            </button>
+          </div>
+        </footer>
+      }
     </section>
   }
 </ng-template>

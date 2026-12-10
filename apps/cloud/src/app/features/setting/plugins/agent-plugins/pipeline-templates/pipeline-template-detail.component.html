@@ -1,0 +1,172 @@
+<section class="space-y-5 text-foreground" [attr.aria-label]="'XP.PipelineTemplates.Details' | translate">
+  <button
+    type="button"
+    class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    (click)="back.emit()"
+  >
+    <i class="ri-arrow-left-s-line" aria-hidden="true"></i>{{ 'XP.PipelineTemplates.BackToResources' | translate }}
+  </button>
+  @if (error()) {
+    <p role="alert" class="break-words text-sm text-destructive">{{ error() }}</p>
+  }
+  @if (selected(); as item) {
+    <header class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <h3 class="text-lg font-semibold">{{ title(item) }}</h3>
+          <span class="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">{{
+            'XP.PipelineTemplates.ResourceType' | translate
+          }}</span>
+        </div>
+        <p class="mt-1 break-all text-xs text-muted-foreground">{{ item.packageName }}</p>
+      </div>
+      <button z-button zType="secondary" [zDisabled]="!item.enabled" (click)="openCopy()">
+        <i class="ri-file-copy-line" aria-hidden="true"></i>{{ 'XP.PipelineTemplates.Copy' | translate }}
+      </button>
+    </header>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="flex min-w-0 items-center gap-2 text-sm">
+        <span class="text-muted-foreground">{{ 'XP.PipelineTemplates.Version' | translate }}</span>
+        <z-select class="w-64" [zValue]="key(item)" (zSelectionChange)="selectVersion(value($event))">
+          @for (version of versionOptions(); track key(version)) {
+            <z-select-item [zValue]="key(version)"
+              >v{{ version.declaration.version }} ·
+              {{
+                (version.current ? 'XP.PipelineTemplates.Current' : 'XP.PipelineTemplates.Historical') | translate
+              }}</z-select-item
+            >
+          }
+        </z-select>
+      </label>
+      <span class="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{{
+        (item.enabled ? 'XP.PipelineTemplates.Enabled' : 'XP.PipelineTemplates.Disabled') | translate
+      }}</span>
+    </div>
+    <nav
+      z-tab-nav-bar
+      alignTabs="start"
+      stretchTabs="false"
+      disableRipple
+      class="border-b border-border"
+      [attr.aria-label]="'XP.PipelineTemplates.Details' | translate"
+    >
+      <button z-tab-link type="button" [active]="detailTab() === 'overview'" (click)="showDetail('overview')">
+        {{ 'XP.PipelineTemplates.Overview' | translate }}
+      </button>
+      <button z-tab-link type="button" [active]="detailTab() === 'files'" (click)="showDetail('files')">
+        {{ 'XP.PipelineTemplates.FilesAndCompare' | translate }}
+      </button>
+    </nav>
+    @if (detailTab() === 'overview') {
+      <div class="space-y-6">
+        <dl class="grid gap-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="text-muted-foreground">{{ 'XP.PipelineTemplates.ProjectTypes' | translate }}</dt>
+            <dd class="mt-1.5 flex flex-wrap gap-2">
+              @for (type of item.declaration.projectTypes; track type.applicationKey + type.projectTypeKey) {
+                <span class="rounded-md bg-muted px-2 py-1 text-xs">{{ type.projectTypeKey }}</span>
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground">{{ 'XP.PipelineTemplates.PublishedAt' | translate }}</dt>
+            <dd class="mt-2">{{ item.createdAt | date: 'medium' }}</dd>
+          </div>
+        </dl>
+        <section class="space-y-2">
+          <h4 class="text-sm font-medium">
+            {{ 'XP.PipelineTemplates.Usage' | translate }}
+            <span class="ml-1 text-muted-foreground">{{ usages().length }}</span>
+          </h4>
+          @for (usage of usages(); track usage.projectId) {
+            <a
+              class="flex items-center justify-between gap-2 rounded-md py-2 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              [routerLink]="['/project', usage.projectId, 'pipelines']"
+            >
+              <span>{{ projectName(usage.projectId) }}</span
+              ><i class="ri-arrow-right-up-line text-muted-foreground" aria-hidden="true"></i>
+            </a>
+          } @empty {
+            <p class="text-sm text-muted-foreground">{{ 'XP.PipelineTemplates.NoUsage' | translate }}</p>
+          }
+          <p class="text-xs text-muted-foreground">{{ 'XP.PipelineTemplates.UsageNotice' | translate }}</p>
+        </section>
+        <details class="group border-t border-border pt-4">
+          <summary
+            class="flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <i class="ri-arrow-right-s-line transition-transform group-open:rotate-90" aria-hidden="true"></i
+            >{{ 'XP.PipelineTemplates.SourceAndDependencies' | translate }}
+          </summary>
+          <dl class="mt-4 space-y-3 text-sm">
+            <div>
+              <dt class="text-muted-foreground">{{ 'XP.PipelineTemplates.Source' | translate }}</dt>
+              <dd class="mt-1 break-all">
+                {{ 'XP.PipelineTemplates.Source_' + item.source.kind | translate }}
+                @if (item.source.url) {
+                  · {{ item.source.url }}
+                }
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">{{ 'XP.PipelineTemplates.ProjectTypes' | translate }}</dt>
+              <dd class="mt-1 space-y-1 break-all">
+                @for (type of item.declaration.projectTypes; track type.applicationKey + type.projectTypeKey) {
+                  <p>{{ type.applicationKey }} / {{ type.projectTypeKey }}</p>
+                }
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted-foreground">{{ 'XP.PipelineTemplates.Dependencies' | translate }}</dt>
+              <dd class="mt-1 break-all">
+                {{ item.declaration.dependencies.join(', ') || ('XP.PipelineTemplates.None' | translate) }}
+              </dd>
+            </div>
+          </dl>
+        </details>
+      </div>
+    } @else {
+      <div class="space-y-4">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="flex min-w-0 flex-col gap-1.5 text-sm"
+            >{{ 'XP.PipelineTemplates.File' | translate }}
+            <z-select [zValue]="file()" (zSelectionChange)="read(value($event))">
+              @for (path of filePaths(); track path) {
+                <z-select-item [zValue]="path">{{ path }}</z-select-item>
+              }
+            </z-select>
+          </label>
+          @if (versions().length) {
+            <label class="flex min-w-0 flex-col gap-1.5 text-sm"
+              >{{ 'XP.PipelineTemplates.Compare' | translate }}
+              <z-select
+                [zValue]="comparison() || 'none'"
+                (zSelectionChange)="compare(value($event) === 'none' ? '' : value($event))"
+              >
+                <z-select-item zValue="none">{{ 'XP.PipelineTemplates.None' | translate }}</z-select-item>
+                @for (version of versions(); track key(version)) {
+                  <z-select-item [zValue]="key(version)">v{{ version.declaration.version }}</z-select-item>
+                }
+              </z-select>
+            </label>
+          }
+        </div>
+        @if (fileLoading()) {
+          <p role="status" class="text-sm text-muted-foreground">
+            {{ 'XP.PipelineTemplates.LoadingFile' | translate }}
+          </p>
+        }
+        @if (previous() !== null) {
+          <p class="text-xs text-muted-foreground">{{ 'XP.PipelineTemplates.DiffNotice' | translate }}</p>
+        }
+        <pre class="max-h-96 overflow-auto rounded-lg bg-muted p-4 text-xs leading-relaxed" aria-live="polite">{{
+          previous() !== null ? difference() : contents()
+        }}</pre>
+      </div>
+    }
+  } @else if (loading()) {
+    <p role="status" class="py-5 text-sm text-muted-foreground">{{ 'XP.PipelineTemplates.Loading' | translate }}</p>
+  } @else if (!error()) {
+    <p class="py-5 text-sm text-muted-foreground">{{ 'XP.PipelineTemplates.Empty' | translate }}</p>
+  }
+</section>

@@ -2,6 +2,7 @@ import { resolveI18nText } from '@xpert-ai/contracts'
 import type {
   AgentPluginAppConfig,
   AgentPluginDiagnostic,
+  AgentPipelineTemplate,
   AgentPluginXpertExtension,
   AgentProjectApp,
   RuntimeResourceBindingInput
@@ -22,6 +23,7 @@ export interface PackageSummary {
     templates?: Array<{ key: string; path: string }>
     appConfig?: AgentPluginAppConfig
     projectApps?: AgentProjectApp[]
+    pipelineTemplates?: AgentPipelineTemplate[]
     extension?: AgentPluginXpertExtension
   }
 }
