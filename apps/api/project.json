@@ -24,6 +24,11 @@
           },
           "apps/api/src/assets",
           {
+            "glob": "darwin-browser-supervisor.py",
+            "input": "packages/server-ai/src/sandbox/sandbox-job",
+            "output": "."
+          },
+          {
             "glob": "**/app.{js,css}",
             "input": "packages/server-ai/src/agent-event/remote-components",
             "output": "remote-components"

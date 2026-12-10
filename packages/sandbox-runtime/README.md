@@ -37,7 +37,9 @@ node packages/sandbox-runtime/scripts/verify-image.mjs --family browser-video --
 
 Other browser/document families retain their declared platform lists. Current CI smoke checks and release workflows still build and publish only `linux/amd64`; declaring ARM64 in image metadata does not publish an ARM64 release. Release workflows use the digest-pinned defaults from the Dockerfile.
 
-Pro development binds the video profile to `xpert-sandbox-browser-video:local`. Build and verify that exact image before restarting the API. This uses the Docker provider with offline networking, non-root execution, a read-only root, resource limits and execution settlement; it does not bypass the macOS local-process provider's inability to prove descendant exit. Production continues to require a released digest in the Runtime lock.
+On macOS, a development API in a logged-in GUI session can run the base Browser profile natively. Each Job starts a private launchd agent. Its resource coalition tracks Chromium processes even after reparenting or process-group changes. The supervisor signals by PID version and checks kernel task counts before reporting exit. Runtime health probes use the same supervision path. The local provider requires a working system Python 3 with Unix descriptor passing and the macOS coalition APIs.
+
+Pro development binds the video profile to `xpert-sandbox-browser-video:local`. Build and verify that exact image before restarting the API. This uses the Docker provider with offline networking, non-root execution, a read-only root, resource limits and execution settlement; macOS native supervision is enabled only for the base Browser profile. Production continues to require a released digest in the Runtime lock.
 
 Production OCI Providers consume the released Runtime Artifact Catalog and must pin artifacts with `@sha256:`. Provider release CI turns those catalogs into its own immutable lock file. There is no production image/profile environment-variable override; mutable tags are aliases for development and release discovery only.
 

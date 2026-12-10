@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { supervisedProcess } from './sandbox-supervised-process'
 import { t } from 'i18next'
 import type { SandboxRuntimeExecuteResponse } from '@xpert-ai/plugin-sdk'
 
@@ -9,16 +10,19 @@ export type LocalRuntimeProcessResult = SandboxRuntimeExecuteResponse & { signal
 export async function runLocalRuntimeProcess(
     command: string,
     args: string[],
-    options: { timeoutMs: number; maxOutputBytes: number; cwd: string; env: NodeJS.ProcessEnv }
+    options: { timeoutMs: number; maxOutputBytes: number; cwd: string; env: NodeJS.ProcessEnv; supervise?: boolean }
 ): Promise<LocalRuntimeProcessResult> {
     return new Promise((resolve, reject) => {
         const processGroup = process.platform !== 'win32'
-        const child = spawn(command, args, {
-            cwd: options.cwd,
-            env: options.env,
-            detached: processGroup,
-            stdio: ['ignore', 'pipe', 'pipe']
-        })
+        const supervisor = options.supervise ? supervisedProcess(command, args, options.cwd, options.env) : undefined
+        const child =
+            supervisor?.child ??
+            spawn(command, args, {
+                cwd: options.cwd,
+                env: options.env,
+                detached: processGroup,
+                stdio: ['ignore', 'pipe', 'pipe']
+            })
         let output = ''
         let truncated = false
         let timedOut = false
@@ -34,6 +38,10 @@ export async function runLocalRuntimeProcess(
         child.stderr.on('data', append)
         const timeout = setTimeout(() => {
             timedOut = true
+            if (supervisor) {
+                supervisor.stop()
+                return
+            }
             if (processGroup && child.pid) {
                 try {
                     process.kill(-child.pid, 'SIGKILL')
@@ -49,9 +57,16 @@ export async function runLocalRuntimeProcess(
             clearTimeout(timeout)
             reject(error)
         })
-        child.once('close', (exitCode, signal) => {
+        child.once('close', async (exitCode, signal) => {
             clearTimeout(timeout)
-            resolve({ output: output.trim(), exitCode, signal, truncated, timedOut })
+            const receipt = await supervisor?.finished
+            resolve({
+                output: output.trim(),
+                exitCode: supervisor ? (receipt?.exitCode ?? 1) : exitCode,
+                signal,
+                truncated,
+                timedOut
+            })
         })
     })
 }
