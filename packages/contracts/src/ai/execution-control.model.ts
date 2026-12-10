@@ -9,15 +9,17 @@ export type TExecutionOwnership = {
 
 export type TExecutionControlIntent = 'running' | 'paused' | 'terminated'
 
-/** Local tool receipts describe actual calls, not aborted LangChain wrappers. */
+export type TExecutionWorkResolution = 'callback' | 'owner_lost'
+
 export type TExecutionWorkReceipt = {
   id: string
   executionId: string
   settled: boolean
   /** Actual tool callback admission time; absent on historical receipts. */
   startedAt?: string
-  /** Actual tool callback exit time; absent on historical receipts. */
+  /** Actual tool callback exit time; absent on historical and owner-lost receipts. */
   settledAt?: string
+  resolution?: TExecutionWorkResolution
 }
 
 /** Internal control facts; public clients receive a separate control view. */

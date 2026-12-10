@@ -37,7 +37,12 @@ it('records callback admission and completion once, preserving timestamps on dup
         jest.advanceTimersByTime(120000)
         await store.settle('run', 'call')
         expect(root.work).toMatchObject([
-            { startedAt: '2026-12-07T00:00:00.000Z', settledAt: '2026-12-07T00:02:00.000Z', settled: true }
+            {
+                startedAt: '2026-12-07T00:00:00.000Z',
+                settledAt: '2026-12-07T00:02:00.000Z',
+                settled: true,
+                resolution: 'callback'
+            }
         ])
         jest.advanceTimersByTime(120000)
         await store.settle('run', 'call')

@@ -184,6 +184,13 @@ export class ThreadRunControlService implements OnModuleInit, OnModuleDestroy {
                 return null
             if (['settling', 'input_wait'].includes(thread.runControl?.state)) return null
             if (!(await this.controls.settleOrphan(manager, thread, lease.executionId))) {
+                if (
+                    thread.runControl.state === 'terminating' &&
+                    thread.status === 'busy' &&
+                    thread.encryptedRunContext === null &&
+                    Boolean(thread.runtimeContinuationBlockedAt)
+                )
+                    return null
                 thread.runControl.state = 'terminating'
                 thread.status = 'busy'
                 thread.encryptedRunContext = null
