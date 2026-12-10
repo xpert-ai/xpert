@@ -43,16 +43,23 @@ import { AgentProjectEvidence } from './projects/project-evidence.service'
 import { agentProjectStageAdapters } from './projects/project-stage.adapters'
 import { ListAgentPluginApplicationsHandler } from './applications/queries/handlers/list-applications.handler'
 import { AgentProjectPipelineContribution } from './projects/project-pipeline.contribution'
-
 import { AgentPipelineTemplateResources } from './pipeline-templates/template-resources.service'
+import { AgentPipelineTemplateValidation } from './pipeline-templates/template-validation.service'
 import { QueryHandlers as PipelineTemplateQueryHandlers } from './pipeline-templates/queries/handlers'
 import { CommandHandlers as PipelineTemplateCommandHandlers } from './pipeline-templates/commands/handlers'
+import { AgentPluginPublication } from './persistence/agent-plugin-publication.entity'
+import { AgentPluginPublicationService } from './publication/publication.service'
+import { PipelinePublicationWorkarea } from './publication/publication-workarea.service'
+import { VolumeModule } from '../shared/volume/volume.module'
+import { ProjectPipelineRegistryModule } from '../xpert-project/pipeline/pipeline-registry.module'
 
 @Global()
 @Module({
     imports: [
         CqrsModule,
-        TypeOrmModule.forFeature([AgentPluginPackage, AgentResourceBinding]),
+        TypeOrmModule.forFeature([AgentPluginPackage, AgentResourceBinding, AgentPluginPublication]),
+        VolumeModule,
+        ProjectPipelineRegistryModule,
         XpertProjectAccessModule,
         ArtifactsModule,
         ConnectorModule,
@@ -61,6 +68,9 @@ import { CommandHandlers as PipelineTemplateCommandHandlers } from './pipeline-t
     controllers: [AgentPluginController, AgentPluginMaintenanceController],
     providers: [
         AgentPipelineTemplateResources,
+        AgentPipelineTemplateValidation,
+        PipelinePublicationWorkarea,
+        AgentPluginPublicationService,
         ...PipelineTemplateQueryHandlers,
         ...PipelineTemplateCommandHandlers,
         ListAgentPluginApplicationsHandler,
@@ -98,7 +108,10 @@ import { CommandHandlers as PipelineTemplateCommandHandlers } from './pipeline-t
         { provide: 'XpertRuntimeResourceService', useExisting: RuntimeResourceService }
     ],
     exports: [
+        AgentPluginPublicationService,
         AgentPipelineTemplateResources,
+        AgentPipelineTemplateValidation,
+        PipelinePublicationWorkarea,
         AgentPluginInstallationsService,
         RuntimeResourceCommandsService,
         AgentPluginService,

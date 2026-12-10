@@ -130,6 +130,7 @@ import { ProjectPipelineWorkbenchHandler } from './pipeline/queries/pipeline-wor
 import { ProjectListViewProvider } from './views/project-list.provider'
 import { ProjectTasksViewProvider } from './views/project-tasks.provider'
 import { ProjectTasksMiddleware } from './plugins/project-tasks/project-tasks.middleware'
+import { PipelineAuthoringMiddleware } from './plugins/pipeline-authoring/pipeline-authoring.middleware'
 import { ProjectMiddleware } from './plugins/project/project.middleware'
 import { ProjectCapabilityProvider } from './plugins/project/project.capability'
 import { ProjectSelectionService } from './services/project-selection-request'
@@ -153,7 +154,7 @@ import { ProjectPipelineRecoveryNotificationWorker } from './pipeline/recovery/p
 import { ProjectPluginDeploymentAdapters } from './pipeline/plugin-deployment/plugin-deployment.adapters'
 import { ProjectPluginTestAccessService } from './pipeline/plugin-deployment/plugin-test-access.service'
 import { ArtifactsModule } from '../artifacts/artifacts.module'
-import { ProjectPipelineContributionRegistry, ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
+import { ProjectPipelineRegistryModule } from './pipeline/pipeline-registry.module'
 import { ProjectPipelineEvidenceAccessService } from './pipeline/runtime/pipeline-evidence-access.service'
 import { ProjectPipelineConfigurationController } from './pipeline/configuration/project-pipeline-configuration.controller'
 import { ProjectPipelineConfigurationService } from './pipeline/configuration/project-pipeline-configuration.service'
@@ -200,6 +201,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
 
 @Module({
     imports: [
+        ProjectPipelineRegistryModule,
         SkillSnapshotStoreModule,
         ActionNotificationModule,
         ProjectReviewModule,
@@ -316,8 +318,6 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineQueryService,
         ProjectPipelineAnalyticsService,
         ProjectPipelinePortfolioService,
-        ProjectPipelineContributionRegistry,
-        ProjectPipelineRuntimeAdapterRegistry,
         ProjectPipelineEvidenceAccessService,
         ProjectPipelineConfigurationService,
         ProjectPipelineCatalogService,
@@ -345,6 +345,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectRuntimeObservationHandler,
         ProjectTaskCardProvider,
         ProjectTasksMiddleware,
+        PipelineAuthoringMiddleware,
         ProjectMiddleware,
         ProjectSelectionService,
         ProjectCapabilityProvider,

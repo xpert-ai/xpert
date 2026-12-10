@@ -1750,7 +1750,9 @@
         "ProjectDefaultAssistantUnavailable": "请选择已加入此项目且已发布的专家。",
         "PipelinePublicationConflict": "流水线发布未完成（{{code}}）。请查询回执或修正文件包后重试。",
         "PipelineTemplateRefExpected": "请使用声明中的 templateRef：{{ref}}。不可变包引用使用单独的 reference 字段。",
-        "PipelineConfigurationKeys": "请仅提供这些声明字段：{{keys}}。空列表对应空对象。"
+        "PipelineConfigurationKeys": "请仅提供这些声明字段：{{keys}}。空列表对应空对象。",
+        "PipelinePublicationRequestContextConflict": "此发布请求编号已被另一个发布上下文占用。本次操作未改写原回执；请为独立的新发布使用新的随机 UUID，不要沿用示例、项目或 Assistant 编号。",
+        "PipelineAuthoringFailed": "操作未完成。请根据错误修正字段；重试写入前先查询原请求回执。"
     },
     "Mcp": {
         "Test": {

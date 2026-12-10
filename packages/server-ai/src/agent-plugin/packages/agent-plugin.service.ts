@@ -175,7 +175,8 @@ export class AgentPluginService {
         root: string,
         source: AgentPluginPackage['source'],
         activate = false,
-        manager: EntityManager = this.packages.manager
+        manager: EntityManager = this.packages.manager,
+        onImported?: (manager: EntityManager, pkg: AgentPluginPackage) => Promise<void>
     ) {
         const scope = requireResourceAdmin()
         try {
@@ -213,6 +214,7 @@ export class AgentPluginService {
                         (previous?.definition.kind !== 'agent_plugin' || previous.definition.packageId !== saved.id)
                     )
                         await activatePackage(manager, saved, previous)
+                    if (onImported) await onImported(manager, saved)
                     const { rootPath: storedPath, ...item } = saved
                     return {
                         ...item,
@@ -233,7 +235,14 @@ export class AgentPluginService {
                     .catch(() => undefined)
                 return result
             } finally {
-                if (!committed && stagedPath) await removePackageFiles(stagedPath, scope)
+                if (!committed && stagedPath) {
+                    // A lost COMMIT response is not proof of rollback. Retain files if durability cannot be observed.
+                    const retained = await this.packages
+                        .findOneBy({ ...agentPluginScopeWhere(scope), rootPath: stagedPath })
+                        .then((pkg) => Boolean(pkg))
+                        .catch(() => true)
+                    if (!retained) await removePackageFiles(stagedPath, scope)
+                }
             }
         } catch (error) {
             if (error instanceof ConflictException || error instanceof ForbiddenException) throw error

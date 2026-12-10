@@ -1,4 +1,5 @@
 import { SKILL_GOVERNANCE_ENTITIES } from '../../skill-package/governance/skill-governance.entities'
+import { AgentPluginPublication } from '../../agent-plugin/persistence/agent-plugin-publication.entity'
 import { XpertProjectConfiguration } from '../../xpert-project/configuration/project-configuration.entity'
 import { USER_NOTIFICATION_ENTITIES } from '../../user-notification/notification.entities'
 import { ModelReplacementOperation } from '../../xpert/model-replacement/operation.entity'
@@ -189,6 +190,7 @@ import {
 } from './internal'
 
 export const ALL_AI_ENTITIES = [
+    AgentPluginPublication,
     ...USER_NOTIFICATION_ENTITIES,
     ContentResourceEntry,
     ContentResourceOperation,

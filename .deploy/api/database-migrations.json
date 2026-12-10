@@ -11,6 +11,7 @@
     "agent_output_message",
     "agent_output_preference",
     "agent_plugin_package",
+    "agent_plugin_publication",
     "agent_resource_binding",
     "agent_runtime_binding",
     "agent_runtime_delivery",
@@ -140,6 +141,7 @@
     "ai/model-execution/migrations/checks/20261112160000-cli-native-authentication.sql",
     "ai/agent-evolution/migrations/checks/20261115010000-execution-review.sql",
     "ai/agent-evolution/migrations/checks/20261115020000-execution-review-audit.sql",
-    "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql"
+    "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql",
+    "ai/agent-plugin/migrations/checks/20261209020000-pipeline-publication.sql"
   ]
 }
