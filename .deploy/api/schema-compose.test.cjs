@@ -33,3 +33,16 @@ for (const file of ['docker-compose.yml', 'docker/docker-compose.yml', 'docker/d
     assert.equal(api.depends_on['schema-sync'].condition, 'service_completed_successfully')
   })
 }
+
+test('image health check provides the external application catalog required at startup', () => {
+  const file = path.join(__dirname, 'compose.health.yml')
+  const { services } = parse(fs.readFileSync(file, 'utf8'))
+  const catalog = services.api.volumes.find(
+    (mount) => typeof mount !== 'string' && mount.target === '/srv/xpert/config/applications.json'
+  )
+  assert.equal(catalog?.type, 'bind')
+  assert.equal(catalog.read_only, true)
+  assert.equal(catalog.bind.create_host_path, false)
+  const applications = JSON.parse(fs.readFileSync(path.resolve(path.dirname(file), catalog.source), 'utf8'))
+  assert.ok(Array.isArray(applications))
+})
