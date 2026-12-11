@@ -48,6 +48,7 @@
                 "pages": [
                   "en/guides/project-pipelines/overview",
                   "en/guides/project-pipelines/architecture",
+                  "en/guides/project-pipelines/events-and-delivery",
                   "en/guides/project-pipelines/operations"
                 ]
               },
@@ -92,6 +93,7 @@
                   "en/guides/bosi-macos-computer-use",
                   "en/guides/assistant-templates",
                   "en/guides/assistant-template-authoring",
+                  "en/guides/project-navigation",
                   "en/guides/project-application-types",
                   "en/guides/agent-plugin-project-types",
                   "en/guides/agent-plugin-project-inputs",
@@ -107,6 +109,7 @@
                   "en/guides/agent-outbox",
                   "en/guides/human-decisions",
                   "en/guides/notifications",
+                  "en/guides/notification-delivery",
                   "en/guides/conversation-trail",
                   "en/guides/project-tasks",
                   "en/guides/group-project-tasks",
@@ -118,6 +121,8 @@
                   "en/guides/sso-architecture",
                   "en/guides/organization-bootstrap",
                   "en/guides/business-area-access",
+                  "en/guides/assistant-sharing",
+                  "en/guides/shared-files-workbench",
                   "en/guides/volume-workspace-architecture",
                   "en/guides/workspace-file-tools",
                   "en/guides/file-upload-architecture",
@@ -229,6 +234,7 @@
                 "pages": [
                   "zh-Hans/guides/project-pipelines/overview",
                   "zh-Hans/guides/project-pipelines/architecture",
+                  "zh-Hans/guides/project-pipelines/events-and-delivery",
                   "zh-Hans/guides/project-pipelines/operations"
                 ]
               },
@@ -273,6 +279,7 @@
                   "zh-Hans/guides/bosi-macos-computer-use",
                   "zh-Hans/guides/assistant-templates",
                   "zh-Hans/guides/assistant-template-authoring",
+                  "zh-Hans/guides/project-navigation",
                   "zh-Hans/guides/project-application-types",
                   "zh-Hans/guides/agent-plugin-project-types",
                   "zh-Hans/guides/agent-plugin-project-inputs",
@@ -288,6 +295,7 @@
                   "zh-Hans/guides/agent-outbox",
                   "zh-Hans/guides/human-decisions",
                   "zh-Hans/guides/notifications",
+                  "zh-Hans/guides/notification-delivery",
                   "zh-Hans/guides/conversation-trail",
                   "zh-Hans/guides/project-tasks",
                   "zh-Hans/guides/group-project-tasks",
@@ -299,6 +307,8 @@
                   "zh-Hans/guides/sso-architecture",
                   "zh-Hans/guides/organization-bootstrap",
                   "zh-Hans/guides/business-area-access",
+                  "zh-Hans/guides/assistant-sharing",
+                  "zh-Hans/guides/shared-files-workbench",
                   "zh-Hans/guides/volume-workspace-architecture",
                   "zh-Hans/guides/workspace-file-tools",
                   "zh-Hans/guides/file-upload-architecture",

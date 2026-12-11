@@ -1,3 +1,4 @@
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { inject } from '@angular/core'
 import { CanActivateFn, Router } from '@angular/router'
 import { firstValueFrom } from 'rxjs'
@@ -17,7 +18,10 @@ export const setupApplicationsGuard: CanActivateFn = async (route) => {
   try {
     if (route.queryParamMap.get('returnTo') !== 'bosi') {
       const { step } = await progress.restore()
-      if (step === 'model') return router.createUrlTree(['/onboarding/models'])
+      if (step === 'model') {
+        const returnUrl = applicationSetupTarget(route.queryParamMap.get('returnUrl'))
+        return router.createUrlTree(['/onboarding/models'], { queryParams: returnUrl ? { returnUrl } : undefined })
+      }
     }
     const { organization } = await firstValueFrom(api.context())
     store.setOrganizationScope(organization)

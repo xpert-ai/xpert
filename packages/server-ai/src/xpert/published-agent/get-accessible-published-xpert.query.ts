@@ -1,6 +1,6 @@
 import { Query, QueryHandler, type IQueryHandler } from '@nestjs/cqrs'
 import type { IXpert } from '@xpert-ai/contracts'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 
 /** Load a published Assistant through the current actor's audience and live access checks. */
 export class GetAccessiblePublishedXpertQuery extends Query<IXpert> {

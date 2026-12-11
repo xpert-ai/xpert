@@ -6,16 +6,48 @@
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <button z-button zType="outline" (click)="bulkReplace()">
-        <i class="ri-arrow-left-right-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.BulkReplace' | translate }}
+        <z-icon zType="huge-exchange" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.Copilot.Management.BulkReplace' | translate
+        }}
       </button>
       <button z-button zType="outline" (click)="defaults()">
-        <i class="ri-brain-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.DefaultModels' | translate }}
+        <z-icon zType="huge-brain" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.Copilot.Management.DefaultModels' | translate
+        }}
       </button>
       <button z-button (click)="addProvider()">
-        <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.AddProvider' | translate }}
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.Copilot.Management.AddProvider' | translate
+        }}
       </button>
     </div>
   </header>
+  @if (planLoading()) {
+    <p role="status" class="mb-4 text-sm text-muted-foreground">
+      {{ 'XP.Copilot.PlanConnections.Loading' | translate }}
+    </p>
+  } @else if (planError()) {
+    <div role="alert" class="mb-4 flex flex-wrap items-center gap-2 text-sm text-text-warning">
+      {{ 'XP.Copilot.PlanConnections.LoadFailed' | translate }} {{ planError() }}
+      <button z-button zType="ghost" (click)="loadPlanConnections()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+    </div>
+  } @else if (planConnections().length) {
+    <div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
+      <z-icon
+        zType="huge-box"
+        class="inline-flex size-[1em] text-[length:inherit] text-muted-foreground"
+        aria-hidden="true"
+      />
+      <span>{{
+        'XP.Copilot.PlanConnections.Summary'
+          | translate: { connections: planConnections().length, models: planModelCount() }
+      }}</span>
+      <a z-button zType="link" routerLink="/settings/account/models"
+        >{{ 'XP.Copilot.PlanConnections.ViewBenefits' | translate
+        }}<z-icon zType="huge-arrow-up-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></a>
+    </div>
+  }
   <div class="mb-6 flex flex-wrap items-center gap-3">
     <input
       z-input
@@ -62,7 +94,18 @@
   <div class="space-y-3">
     @for (group of filtered(); track group.id) {
       <section class="overflow-hidden rounded-xl border border-border bg-muted/30">
-        @if (active(group); as connection) {
+        @if (activePlan(group); as plan) {
+          <xp-plan-provider [connection]="plan" [schema]="group.schema" [search]="search()">
+            <div provider-version class="flex flex-wrap items-center gap-2">
+              <ng-container *ngTemplateOutlet="providerVersion; context: { $implicit: group }" />
+            </div>
+            <div connection-controls>
+              <ng-container
+                *ngTemplateOutlet="connectionControls; context: { $implicit: group, selectedId: plan.id }"
+              />
+            </div>
+          </xp-plan-provider>
+        } @else if (active(group); as connection) {
           <copilot-provider
             [providerId]="connection.modelProvider.id"
             [modelSearch]="search()"
@@ -71,45 +114,31 @@
             (addedModel)="refresh()"
             (modelsImported)="refresh()"
           >
-            <xp-provider-plugin-version
-              provider-version
-              [source]="group.schema.plugin"
-              [plugin]="providerPlugin(group.schema)"
-              (updated)="refresh()"
-            />
-            <xp-provider-connections
-              connection-controls
-              [connections]="group.connections"
-              [selectedId]="connection.id"
-              [catalogs]="catalogs()"
-              [catalogErrors]="catalogErrors()"
-              (selected)="choose(group, $event)"
-              (edit)="editConnection(group.schema, $event)"
-              (toggle)="toggleConnection($event)"
-              (remove)="deleteConnection($event)"
-              (add)="addProvider(group.schema)"
-            />
+            <div provider-version class="flex flex-wrap items-center gap-2">
+              <ng-container *ngTemplateOutlet="providerVersion; context: { $implicit: group }" />
+            </div>
+            <div connection-controls>
+              <ng-container
+                *ngTemplateOutlet="connectionControls; context: { $implicit: group, selectedId: connection.id }"
+              />
+            </div>
           </copilot-provider>
-        } @else {
+        } @else if (group.schema; as schema) {
           <div class="flex flex-wrap items-center justify-between gap-4 p-5">
             <div>
               <div class="flex flex-wrap items-center gap-3">
-                @if (group.schema.icon_small) {
-                  <img
-                    [src]="group.schema.icon_small | i18n"
-                    [alt]="group.schema.label | i18n"
-                    class="h-8 w-8 object-contain"
-                  />
+                @if (schema.icon_small) {
+                  <img [src]="schema.icon_small | i18n" [alt]="schema.label | i18n" class="h-8 w-8 object-contain" />
                 }
-                <h3 class="text-lg font-semibold">{{ group.schema.label | i18n }}</h3>
+                <h3 class="text-lg font-semibold">{{ schema.label | i18n }}</h3>
                 <xp-provider-plugin-version
-                  [source]="group.schema.plugin"
-                  [plugin]="providerPlugin(group.schema)"
+                  [source]="schema.plugin"
+                  [plugin]="providerPlugin(schema)"
                   (updated)="refresh()"
                 />
               </div>
               <div class="mt-3 flex flex-wrap gap-2 text-xs text-text-tertiary">
-                @for (type of group.schema.supported_model_types; track type) {
+                @for (type of schema.supported_model_types; track type) {
                   <z-badge zType="outline">{{
                     'XP.ModelAccess.ModelTypeValue.' + type | translate: { Default: type }
                   }}</z-badge>
@@ -123,13 +152,20 @@
                 {{ 'XP.Copilot.Management.ApiKeyRequired' | translate }}
               </p>
               <button z-button class="w-full gap-2 pointer-coarse:min-h-[44px]" (click)="addProvider(group.schema)">
-                <i class="ri-equalizer-line" aria-hidden="true"></i>{{ 'XP.Copilot.Management.AddApiKey' | translate }}
+                <z-icon
+                  zType="huge-sliders"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />{{ 'XP.Copilot.Management.AddApiKey' | translate }}
               </button>
             </div>
           </div>
           <p class="flex items-center gap-2 border-t border-border px-5 py-3 text-sm text-text-tertiary">
-            <i class="ri-information-fill text-primary" aria-hidden="true"></i
-            >{{ 'XP.Copilot.Management.PendingHint' | translate }}
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] text-primary"
+              aria-hidden="true"
+            />{{ 'XP.Copilot.Management.PendingHint' | translate }}
           </p>
         }
       </section>
@@ -149,3 +185,34 @@
     }
   }
 </div>
+
+<ng-template #providerVersion let-group>
+  @if (group.schema; as schema) {
+    <xp-provider-plugin-version [source]="schema.plugin" [plugin]="providerPlugin(schema)" (updated)="refresh()" />
+  }
+  @if (group.planConnections.length) {
+    <z-badge zType="outline">{{
+      'XP.Copilot.PlanConnections.PlanCount' | translate: { count: group.planConnections.length }
+    }}</z-badge>
+    @if (group.connections.length) {
+      <z-badge zType="outline">{{
+        'XP.Copilot.PlanConnections.OrganizationCount' | translate: { count: group.connections.length }
+      }}</z-badge>
+    }
+  }
+</ng-template>
+<ng-template #connectionControls let-group let-selectedId="selectedId">
+  <xp-provider-connections
+    [connections]="group.connections"
+    [planConnections]="group.planConnections"
+    [organizationScope]="!!organizationId()"
+    [selectedId]="selectedId"
+    [catalogs]="catalogs()"
+    [catalogErrors]="catalogErrors()"
+    (selected)="choose(group, $event)"
+    (edit)="editConnection(group.schema, $event)"
+    (toggle)="toggleConnection($event)"
+    (remove)="deleteConnection($event)"
+    (add)="addProvider(group.schema)"
+  />
+</ng-template>

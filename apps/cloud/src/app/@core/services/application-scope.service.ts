@@ -30,7 +30,7 @@ export class ApplicationScopeService {
       await import('@cloud/app/@shared/applications/application-scope-dialog.component')
     const selection = await firstValueFrom(
       this.#dialog.open<ApplicationScopeSelection>(ApplicationScopeDialogComponent, {
-        data: { allowTenant: !organizationOnly && this.#scope.canUseTenantScope() },
+        data: { allowTenant: !organizationOnly && this.#scope.canUseTenantScope(), autoSelectSingle: organizationOnly },
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',
         maxWidth: 'calc(100vw - 32px)'

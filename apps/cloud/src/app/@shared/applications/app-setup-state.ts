@@ -34,6 +34,9 @@ export abstract class ApplicationSetupState {
   #setupPollDeadline = 0
   #resumeSetupFromScope: string | null = null
   #loadedScopeKey: string | null = null
+  #setupScopeRequested = false
+  #operationId: string | undefined
+  #operationInput: string | undefined
   readonly #route = inject(ActivatedRoute)
   readonly #router = inject(Router)
   readonly #applications = inject(PluginApplicationService)
@@ -92,6 +95,12 @@ export abstract class ApplicationSetupState {
   readonly presentation = computed(() => this.application()?.config.presentation ?? null)
   readonly status = computed(() => this.detail()?.status.status ?? 'not_installed')
   readonly isReady = computed(() => this.status() === 'ready')
+  readonly setupComplete = computed(() => this.isReady() && !this.settingsOnly())
+  readonly setupScopeName = computed(() =>
+    this.application()?.scope === 'organization'
+      ? this.#scope.organizationName() || this.scopeLabel()
+      : this.scopeLabel()
+  )
   readonly modelRequirements = computed(() => this.detail()?.preflight.modelRequirements ?? {})
   readonly primaryModels = computed(() => this.detail()?.preflight.primaryModels ?? [])
   readonly primaryModelId = computed(() => pluginApplicationModelId(this.primaryModel()))
@@ -117,7 +126,7 @@ export abstract class ApplicationSetupState {
       !this.configuringToolsets() &&
       !this.discarding() &&
       !this.loading() &&
-      (this.status() !== 'initializing' || !!this.currentSetupFlow()) &&
+      (this.status() !== 'initializing' || !this.isApplicationSetup || !!this.currentSetupFlow()) &&
       !this.initializing()
   )
 
@@ -143,6 +152,9 @@ export abstract class ApplicationSetupState {
         this.refreshingToolsets.set(false)
         this.initializing.set(false)
         this.discarding.set(false)
+        this.setupError.set(null)
+        this.#operationId = undefined
+        this.#operationInput = undefined
         void this.load()
       })
     })
@@ -178,6 +190,7 @@ export abstract class ApplicationSetupState {
         return
       }
       this.detail.set(detail)
+      if (detail.status.status === 'ready') this.setupError.set(null)
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
       )
@@ -225,11 +238,23 @@ export abstract class ApplicationSetupState {
         this.#resumeSetupFromScope = null
         this.setupOpen.set(true)
       }
-      if (!this.isApplicationSetup && this.setupOpen() && this.isReady() && !this.needsSettings())
-        this.openApplication(detail.status)
+      if (
+        !this.isApplicationSetup &&
+        this.setupOpen() &&
+        detail.preflight.reason === 'organization_scope_required' &&
+        !this.#setupScopeRequested
+      ) {
+        this.#setupScopeRequested = true
+        void this.primaryAction()
+      }
+      if (!this.isApplicationSetup && detail.status.status === 'initializing') this.scheduleStatusRefresh()
     } catch (error) {
       if (version !== this.loadVersion) return
-      if (options.preserveSetup) return
+      if (options.preserveSetup) {
+        if (!this.setupError()) this.setupError.set(getErrorMessage(error))
+        if (!this.isApplicationSetup && this.status() === 'initializing') this.scheduleStatusRefresh()
+        return
+      }
       this.#resumeSetupFromScope = null
       this.detail.set(null)
       this.resetPresentation()
@@ -290,6 +315,7 @@ export abstract class ApplicationSetupState {
       const detail = await firstValueFrom(this.#applications.getDetail(app.pluginName, app.appName, app.scope))
       if (version !== this.loadVersion) return
       this.detail.set(detail)
+      if (detail.status.status === 'ready') this.setupError.set(null)
       this.toolsetSelections.update((previous) =>
         reconcileApplicationToolsets(detail.preflight.toolsetRequirements ?? [], previous)
       )
@@ -308,9 +334,29 @@ export abstract class ApplicationSetupState {
     if (this.detail()?.preflight.reason === 'organization_scope_required') {
       this.#resumeSetupFromScope = this.#scope.key()
       if (!(await this.#scope.choose(true))) this.#resumeSetupFromScope = null
+      else await this.setupLink()
       return
     }
+    await this.setupLink()
     this.setupOpen.set(true)
+  }
+
+  private setupLink() {
+    if (this.setupContext) return Promise.resolve(true)
+    return this.#router.navigate([], {
+      relativeTo: this.#route,
+      queryParams: { setup: '1' },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    })
+  }
+
+  private scheduleStatusRefresh() {
+    clearTimeout(this.#setupPollTimer)
+    const version = this.loadVersion
+    this.#setupPollTimer = setTimeout(() => {
+      if (version === this.loadVersion && !this.initializing()) void this.load({ preserveSetup: true })
+    }, 3000)
   }
 
   primaryActionLabel() {
@@ -441,22 +487,27 @@ export abstract class ApplicationSetupState {
     const version = this.loadVersion
     const flow = this.currentSetupFlow()
     if (flow) this.#setupFlow.update(flow, 'initializing')
+    const input = {
+      pluginName: app.pluginName,
+      appName: app.appName,
+      installationScope: app.scope,
+      primaryModelId: this.primaryModelId() ?? undefined,
+      embeddingModelId: this.embeddingModelId() ?? undefined,
+      visionModelId: this.visionModelId() ?? undefined,
+      speechToTextModelId: this.speechToTextModelId() ?? undefined,
+      toolsets: this.toolsetSelections(),
+      ...(this.notifications() ? { notifications: this.notifications()! } : {}),
+      ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {})
+    }
+    const fingerprint = JSON.stringify(input)
+    if (!this.#operationId || this.#operationInput !== fingerprint) {
+      this.#operationId = createSecureUuid()
+      this.#operationInput = fingerprint
+    }
     this.initializing.set(true)
     try {
       const status = await firstValueFrom(
-        this.#applications.initialize({
-          pluginName: app.pluginName,
-          appName: app.appName,
-          installationScope: app.scope,
-          primaryModelId: this.primaryModelId() ?? undefined,
-          embeddingModelId: this.embeddingModelId() ?? undefined,
-          visionModelId: this.visionModelId() ?? undefined,
-          speechToTextModelId: this.speechToTextModelId() ?? undefined,
-          toolsets: this.toolsetSelections(),
-          ...(this.notifications() ? { notifications: this.notifications()! } : {}),
-          ...(this.organizationSettings() ? { organizationSettings: this.organizationSettings()! } : {}),
-          operationId: flow?.operationId ?? createSecureUuid()
-        })
+        this.#applications.initialize({ ...input, operationId: flow?.operationId ?? this.#operationId })
       )
       if (version !== this.loadVersion) return
       this.detail.update((detail) => (detail ? { ...detail, status } : detail))
@@ -468,10 +519,14 @@ export abstract class ApplicationSetupState {
           })
         )
         this.initializing.set(false)
-        if (!this.setupContext) await this.closeSetup()
-        this.openApplication(status)
+        if (this.isApplicationSetup) {
+          if (!this.setupContext) await this.closeSetup()
+          this.openApplication(status)
+        }
       } else if (status.status === 'initializing' && this.setupContext) {
         this.setupContext.close(status)
+      } else if (status.status === 'initializing') {
+        this.scheduleStatusRefresh()
       }
     } catch (error) {
       if (version !== this.loadVersion) return
@@ -617,6 +672,7 @@ export abstract class ApplicationSetupState {
     if (this.initializing()) {
       return this.#translate.instant('XP.Explore.Application.Action.Initializing', { Default: 'Initializing…' })
     }
+    if (this.status() === 'initializing') return this.#translate.instant('XP.Explore.Application.Setup.Resume')
     if (this.status() === 'degraded') {
       return this.#translate.instant('XP.Explore.Application.Action.RepairAndReinitialize', {
         Default: 'Repair and reinitialize'

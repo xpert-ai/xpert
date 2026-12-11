@@ -1,5 +1,22 @@
 # @xpert-ai/server-core
 
+## 3.42.0
+
+### Patch Changes
+
+- 67da3df: Add portable application notification channel declarations and installation-owned settings. Expose the string-keyed channel decision intake capability for authenticated transport adapters without requiring an Assistant event binding.
+
+    Keep host integration permission resolution independent of plugin-local adapters that reuse the public service token.
+
+- Updated dependencies [67da3df]
+- Updated dependencies [782db84]
+- Updated dependencies [782db84]
+- Updated dependencies [67da3df]
+    - @xpert-ai/contracts@3.42.0
+    - @xpert-ai/plugin-sdk@3.42.0
+    - @xpert-ai/server-common@3.42.0
+    - @xpert-ai/server-config@3.42.0
+
 ## 3.41.0
 
 ### Patch Changes

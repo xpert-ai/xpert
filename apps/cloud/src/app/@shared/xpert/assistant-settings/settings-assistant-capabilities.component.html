@@ -6,8 +6,11 @@
   }
   @if (loading()) {
     <p role="status" class="flex items-center gap-2 text-text-secondary">
-      <i class="ri-loader-4-line animate-spin" aria-hidden="true"></i
-      >{{ 'XP.XpertSettings.Capabilities.Loading' | translate }}
+      <z-icon
+        zType="huge-loader"
+        class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+        aria-hidden="true"
+      />{{ 'XP.XpertSettings.Capabilities.Loading' | translate }}
     </p>
   }
   @if (configuration(); as state) {
@@ -83,8 +86,11 @@
   }
   @if (applying()) {
     <p role="status" class="flex items-center gap-2 text-text-secondary">
-      <i class="ri-loader-4-line animate-spin" aria-hidden="true"></i
-      >{{ 'XP.XpertSettings.Capabilities.Applying' | translate }}
+      <z-icon
+        zType="huge-loader"
+        class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+        aria-hidden="true"
+      />{{ 'XP.XpertSettings.Capabilities.Applying' | translate }}
     </p>
   }
   @if (error()) {

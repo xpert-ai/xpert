@@ -12,7 +12,7 @@ import { I18nService } from 'nestjs-i18n'
 import { XpertService } from '../../xpert.service'
 import { CopilotGetOneQuery } from '../../../copilot'
 import { GetXpertWorkflowQuery, TXpertWorkflowQueryOutput } from '../get-xpert-workflow.query'
-import { resolveDraftAgentNode } from '../../draft-agent.utils'
+import { resolveDraftAgentNode } from '../../shared/index'
 
 @QueryHandler(GetXpertWorkflowQuery)
 export class GetXpertWorkflowHandler implements IQueryHandler<GetXpertWorkflowQuery> {

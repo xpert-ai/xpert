@@ -1,0 +1,119 @@
+---
+title: 'Assistant 分享与运行访问'
+description: '向个人或组织用户组分享已发布 Assistant，理解运行权限、创作工作空间和文件工作区的边界。'
+---
+
+Assistant 的「分享与访问」用于授予指定 Assistant 的使用权。接收者可以发现并运行已发布版本，无须加入它的创作工作空间；分享本身不会授予查看提示词、编辑草稿、发布或管理工作空间的权限。
+
+这里的用户组是组织授权对象。聊天群成员、Project 成员和 Assistant 访问用户组分别管理自己的资源范围，参见[群聊](/zh-Hans/guides/group-chat)和[用户组与业务域授权](/zh-Hans/guides/business-area-access)。
+
+## 在 Cloud 配置分享
+
+1. 切换到 Assistant 所属组织，打开其创作页面中的 **分享与访问**。
+2. 在 **个人分享** 中搜索并选择组织成员，点击 **分享**。候选人限于当前组织中成员关系有效、未删除的普通用户。
+3. 在 **用户组** 中选择已有组织用户组并保存。组成员由组织设置统一维护；绑定组不会把它的成员复制为个人分享。
+4. 在 **继承访问** 中查看创建者、工作空间成员或组织共享工作空间提供的访问来源。这些来源不能通过删除一条个人分享来撤销。
+5. 确认 Assistant 已发布，再让接收者从 Assistant 目录或已有入口打开。预先配置分享不会让未发布草稿变成可运行版本。
+
+个人分享列表也整合了访问申请审批授予的个人使用权。分享关系在同一 Assistant 的版本家族内同步，不需要为了增减接收者重新发布工作流。
+
+## 谁可以管理分享
+
+操作人需要正常登录、有效组织成员身份，以及相应平台功能和资源权限。API key 或 client secret 不能用来管理分享。
+
+| 操作                       | 当前要求                                                            |
+| -------------------------- | ------------------------------------------------------------------- |
+| 进入分享页面、读取分享状态 | `XPERT_VIEW`、`XPERT_EDIT`，以及该 Assistant 的创作资源读取权限     |
+| 添加或移除个人分享         | 还需创作工作空间的管理能力；无工作空间的 Assistant 由创建者管理     |
+| 选择和保存已有用户组       | 分享管理能力及 `ORG_USERS_VIEW`                                     |
+| 维护组织用户组及组成员     | `ORG_USERS_EDIT`；组织用户管理权限本身不授予 Assistant 分享管理能力 |
+| 接收分享并聊天             | `CHAT_VIEW` 及目标已发布 Assistant 的有效资源授权                   |
+
+个人分享不要求 `ORG_USERS_VIEW` 或 `ORG_USERS_EDIT`。已有工作空间编辑权也不等于分享管理权：例如，私有工作空间 member 可以编辑资源，但不能因此更改访问授权。
+
+页面会在缺少资源管理能力时显示只读状态；这不代表仅有 `XPERT_VIEW` 就能进入完整 Studio。平台权限组合见[角色与权限](/zh-Hans/guides/role-permissions)。
+
+## 授权来源与撤销
+
+已发布 Assistant 的访问由统一资源策略计算。普通组织用户的来源可以包括创建者、工作空间 owner/member、组织共享工作空间、有效的个人或用户组分享，以及业务域消费授权；租户共享 Assistant 仍受其独立范围规则约束。
+
+这些来源不是无条件的放行规则。租户、组织、发布状态、业务域、托管应用和凭据范围仍会限制最终结果。已归属业务域的 Assistant，创建者或工作空间成员身份本身不能绕过业务域消费要求；具体 Assistant 分享仍是独立的消费授权来源。DataXpert 等托管发布还会检查其专属受众策略。
+
+- **移除个人分享**会移除该 Assistant 版本家族内的个人分享及历史审批来源，不会把用户移出手工维护的组织用户组。
+- **取消用户组绑定**会移除该组对这个 Assistant 家族的授权，不会删除用户组或改变组成员。
+- **退出用户组**只失去该组来源。其他个人分享、组授权、工作空间或业务域来源仍按各自规则生效。
+- 个人和组分享在后续授权查询中检查当前组织成员关系及账号是否删除。失效的组织成员关系不能继续依靠旧组关联获得运行权。
+- 撤销分享不删除对话或文件，也不等于自动终止所有正在运行的任务。
+
+个人分享和审批来源在内部使用资源专属的托管组保存。这些组不出现在普通组织用户组候选列表中，也不能因被复制到另一个 Assistant 而授予那个 Assistant 的访问权。
+
+用户组选择保存带有版本校验；收到 `409` 表示授权已被其他操作修改，应刷新后重新确认选择，避免覆盖他人的变更。
+
+## 为什么能运行却不能进入创作工作空间
+
+运行有两道独立检查：先确认用户可以使用**这个已发布 Assistant**，再确认它的运行依赖可在所属创作工作空间中读取。
+
+对同一租户、同一组织下的私有创作工作空间，资源关系提供以下能力。表格不包含其他独立授权来源，也不代表已经具备平台功能权限。
+
+| 资源关系                                | 可读创作资源 | 可运行 | 可编辑 | 可管理 |
+| --------------------------------------- | ------------ | ------ | ------ | ------ |
+| 工作空间 owner                          | 是           | 是     | 是     | 是     |
+| 工作空间 member                         | 是           | 是     | 是     | 否     |
+| 仅有已发布 Assistant 的个人或用户组分享 | 否           | 是     | 否     | 否     |
+| 无上述及其他有效授权来源                | 否           | 否     | 否     | 否     |
+
+最终能力还取平台权限交集：`canRead` 需要 `XPERT_VIEW`，`canWrite`、`canManage` 需要 `XPERT_EDIT`，`canRun` 需要 `CHAT_VIEW`。跨租户、组织不匹配或已归档工作空间不能通过这条运行授权获得访问。组织共享、租户共享工作空间按各自可见性策略计算，不套用私有工作空间的成员表。
+
+工作空间中的已发布 Assistant 分享可以补充 `canRun`，不会补充其他三项能力。查询同时限制 Assistant、工作空间、用户组的租户和组织，检查组成员、有效组织成员关系及托管组归属。业务域消费授权也可提供运行能力，详见[业务域授权](/zh-Hans/guides/business-area-access)。
+
+`canRun` 用于读取运行所需的工作流、技能和连接器等依赖，不能用于列出创作资源、保存草稿或管理工作空间。因 Assistant A 获得某工作空间的运行能力，也不能启动未向该用户授权的 Assistant B；每个目标仍须经过独立资源授权。
+
+## Assistant 文件工作区
+
+创作工作空间 `XpertWorkspace` 与存储运行文件的 Assistant 文件工作区是不同对象。文件操作按目标 Assistant 的访问授权和持久化数据范围判断，不以创作工作空间 `canRead` 或 `canRun` 代替文件授权。
+
+- `workspaceDataScope=shared`：已授权用户协作读取、上传、修改和删除同一 Assistant 文件卷中的文件。
+- `workspaceDataScope=user`：每位用户在自己的隔离文件卷内操作；创建者身份不允许选择其他用户的目录。
+- 文件权限不授予 Assistant 编辑权。仅有 Project 委托也不能据此打开独立 Assistant 文件卷。
+
+独立文件操作会重新检查用户授权，包括 `USER_XPERT` 委托会话。已签发的内容链接仍受各自 session/grant 有效期及撤销规则约束，不能把用户组变更解释为所有历史链接立即失效。文件界面和存储边界见[共享文件工作台](/zh-Hans/guides/shared-files-workbench)。
+
+## API 与运行时集成
+
+以下路径使用平台的 `/api` 前缀。`:id` 是 Assistant 的 `xpert.id`。
+
+| 接口                                                                    | 用途                                                                          |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `GET /api/xpert/:id/sharing`                                            | 分享状态、可用操作、个人及用户组授权和继承来源                                |
+| `GET /api/xpert/:id/sharing/users`、`GET /api/xpert/:id/sharing/groups` | 有权管理该资源时查询当前组织候选人或组，支持 `search`、`skip`                 |
+| `POST /api/xpert/:id/sharing/users`                                     | 通过 `userIds` 添加个人分享                                                   |
+| `DELETE /api/xpert/:id/sharing/users/:userId`                           | 移除个人及历史审批分享来源                                                    |
+| `PUT /api/xpert/:id/sharing/groups`                                     | 使用 `groupIds` 和读取状态时返回的 `groupRevision` 作为 `revision` 保存组选择 |
+| `GET /api/xpert/accessible/:id`                                         | 轻量检查当前请求主体是否可以访问目标已发布 Assistant                          |
+
+访问检查成功返回 `200`；目标在当前租户下不存在或未发布时返回 `404`，资源或凭据范围不允许访问时返回 `403`。凭据 audience 可以在加载资源之前拒绝请求，因此调用方不应据此探测其他范围的资源是否存在。
+
+`/api/ai/assistants/*` 及线程 run 入口使用同一已发布 Assistant 访问边界。API key、公开 Chat App、企业会话和委托会话保留各自 audience；内部 Assistant Binding 不能被外部调用方当作普遍授权。
+
+服务端运行依赖读取使用 `findOneForRuntime()`、`getAllByWorkspaceForRuntime()` 或 `assertCanRun()`。Chat 主调用及 follow-up、工作流编译、技能发现和连接器执行已经接入对应运行入口。普通 `findOne()` 仍要求 `read`，`getAllByWorkspace()` 要求 `authoring/write`，编辑、删除和发布继续使用创作授权。
+
+运行态列表通过一次 `run` 校验后，直接执行带租户、组织和工作空间范围的查询。不得再调用会重复触发创作态 `read` 校验的通用 `findAll()`，否则只有运行权的分享接收者会再次被拒绝。
+
+## 排查访问失败
+
+1. 先确认请求选中了正确且获准访问的组织；登录成功不代表已建立组织上下文。
+2. 确认目标已发布，并检查个人分享、组绑定、组成员及组织成员关系。若已归属业务域或托管应用，继续检查相应消费范围。
+3. 核对 `CHAT_VIEW` 以及凭据绑定的 Assistant、Project 或工作空间范围。
+4. 能打开 Assistant 但运行时报 `Access denied to workspace` 时，检查运行依赖是否落在允许的工作空间，以及调用方是否误用了创作读取方法。
+5. 文件访问失败时检查独立文件授权和数据隔离范围。不要为了修复运行错误而把接收者加入创作工作空间或授予编辑权限。
+
+## 实现与验证入口
+
+| 责任                             | 源码                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 分享管理、候选查询和版本家族同步 | [sharing.service.ts](../../../packages/server-ai/src/xpert/sharing/sharing.service.ts)、[sharing.controller.ts](../../../packages/server-ai/src/xpert/sharing/sharing.controller.ts)                                                                                                                                                             |
+| 已发布 Assistant 访问            | [published-xpert-access.service.ts](../../../packages/server-ai/src/xpert/published-access/published-xpert-access.service.ts)                                                                                                                                                                                                                    |
+| 工作空间能力及运行权限桥接       | [workspace-access.service.ts](../../../packages/server-ai/src/xpert-workspace/workspace-access.service.ts)、[workspace-base.service.ts](../../../packages/server-ai/src/xpert-workspace/workspace-base.service.ts)                                                                                                                               |
+| Chat、工作流和技能发现           | [chat.handler.ts](../../../packages/server-ai/src/xpert/commands/handlers/chat.handler.ts)、[get-xpert-workflow.handler.ts](../../../packages/server-ai/src/xpert/queries/handlers/get-xpert-workflow.handler.ts)、[runtime-capabilities.service.ts](../../../packages/server-ai/src/xpert/runtime-capabilities/runtime-capabilities.service.ts) |
+
+[分享集成测试](../../../packages/server-ai/src/xpert/sharing/sharing.postgres.spec.ts)覆盖个人与组授权、审批兼容、撤销、并发及跨家族拒绝；[工作空间能力测试](../../../packages/server-ai/src/xpert-workspace/workspace-access.service.spec.ts)和[资源查询测试](../../../packages/server-ai/src/xpert-workspace/workspace-base.service.spec.ts)覆盖运行与创作权限分离；[文件集成测试](../../../packages/server-ai/src/xpert/assistant-files/assistant-files.integration.spec.ts)覆盖分享接收者的文件操作和范围限制。

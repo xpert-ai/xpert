@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   ZardBadgeComponent,
@@ -33,13 +34,14 @@ type PluginMarketplaceSkillDetailDialogData = {
 
 const DEFAULT_SKILL_ICON = {
   type: 'font',
-  value: 'ri-puzzle-line'
+  value: 'huge-puzzle'
 } satisfies IconDefinition
 
 @Component({
   standalone: true,
   selector: 'xp-plugin-marketplace-skill-detail-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     MarkdownModule,

@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
@@ -31,6 +32,7 @@ import { CopilotAiProviderAuthComponent } from '../provider-authorization/author
   templateUrl: './providers.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     XpDialogActionGroupDirective,

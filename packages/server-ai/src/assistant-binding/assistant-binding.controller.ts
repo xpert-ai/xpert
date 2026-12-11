@@ -3,7 +3,7 @@ import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
-import { appUserRuntimeAssistant } from '../xpert/runtime-dto'
+import { appUserRuntimeAssistant } from '../xpert/dto/runtime-dto'
 import {
     AssistantBindingScope,
     AssistantCode,
@@ -66,6 +66,16 @@ export class AssistantBindingController {
         return appUser
             ? assistants.map(appUserRuntimeAssistant)
             : assistants.map((assistant) => new AssistantBindingXpertDTO(assistant))
+    }
+
+    @Get('xperts/resolve/:identifier')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    async resolveAvailableXpert(@Param('identifier') identifier: string) {
+        const assistant = await this.service.resolveAvailableXpert(identifier)
+        if (!assistant) return null
+        return RequestContext.hasPermission(AIPermissionsEnum.XPERT_VIEW)
+            ? new AssistantBindingXpertDTO(assistant)
+            : appUserRuntimeAssistant(assistant)
     }
 
     @Get(':code/preference')

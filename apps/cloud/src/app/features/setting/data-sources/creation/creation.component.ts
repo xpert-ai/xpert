@@ -62,7 +62,7 @@ export class XpDataSourceCreationComponent implements OnInit {
   private dataSourceService = inject(DataSourceService)
   private toastrService = inject(ToastrService)
   private translateService = inject(TranslateService)
-  private data = inject<IDataSource | null>(DIALOG_DATA, { optional: true })
+  private data = inject<Partial<Pick<IDataSource, 'id' | 'typeId'>> | null>(DIALOG_DATA, { optional: true })
   public dialogRef = inject<DialogRef<Partial<IDataSource>, XpDataSourceCreationComponent>>(DialogRef)
   private dataSourceConnection = inject(DataSourceConnectionService)
 
@@ -130,6 +130,8 @@ export class XpDataSourceCreationComponent implements OnInit {
       })
       this.formGroup.patchValue(omit(dataSource, 'id'))
       this.model = dataSource.options
+    } else if (this.data?.typeId) {
+      this.typeFormGroup.patchValue({ type: this.data.typeId })
     }
   }
 

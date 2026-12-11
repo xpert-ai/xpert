@@ -1,3 +1,7 @@
+jest.mock('../published-access/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { AssertAppPlatformUploadHandler } from '../../plugin-resource/app-platform/app-platform-upload.handler'
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs'
@@ -25,10 +29,10 @@ import { DataSource, FindOneOptions, Repository } from 'typeorm'
 import { VOLUME_CLIENT, VolumeHandle, XpertDataVolumeScope } from '../../shared/volume'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import { Xpert } from '../xpert.entity'
 import { XpertService } from '../xpert.service'
-import { XpertWorkspaceFilesService } from '../xpert-workspace-files.service'
+import { XpertWorkspaceFilesService } from './xpert-workspace-files.service'
 import { CommandHandlers } from './commands/handlers/index'
 import {
     InitializeAssistantTemplateFilesCommand,

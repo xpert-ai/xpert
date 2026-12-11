@@ -136,7 +136,7 @@ describe('getSettingsMenuItems', () => {
     )
 
     expect(tenantGateway).toMatchObject({
-      icon: 'code-xml',
+      icon: 'huge-code',
       scopeContext: 'dual-scope',
       data: {
         featureKey: AiFeatureEnum.FEATURE_MODEL_GATEWAY,
@@ -196,7 +196,7 @@ describe('getFeatureMenus', () => {
 
     expect(plugins).toMatchObject({
       title: 'Plugins',
-      icon: 'ri-plug-line',
+      icon: 'huge-plug',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })
@@ -214,7 +214,7 @@ describe('getFeatureMenus', () => {
     expect(chat).toBeUndefined()
     expect(newTask).toMatchObject({
       title: 'New task',
-      icon: 'ri-chat-new-line',
+      icon: 'huge-new-message',
       pathMatch: 'full',
       data: {
         action: 'newBosiConversation'
@@ -222,7 +222,7 @@ describe('getFeatureMenus', () => {
     })
     expect(tasks).toMatchObject({
       title: 'Automations',
-      icon: 'ri-alarm-line',
+      icon: 'huge-alarm',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })
@@ -238,7 +238,7 @@ describe('getFeatureMenus', () => {
     expect(menus[pluginIndex + 1]?.link).toBe('/operations')
     expect(operations).toMatchObject({
       title: 'MCP Management',
-      icon: 'ri-pulse-line',
+      icon: 'huge-activity',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })
@@ -252,7 +252,7 @@ describe('getFeatureMenus', () => {
 
     expect(modelProviders).toMatchObject({
       title: 'Model Providers',
-      icon: 'psychology',
+      icon: 'huge-brain',
       pathMatch: 'prefix',
       admin: true,
       scopeContext: 'dual-scope'
@@ -270,7 +270,7 @@ describe('getFeatureMenus', () => {
 
     expect(requests).toMatchObject({
       title: 'Xpert Access Requests',
-      icon: 'approval',
+      icon: 'huge-approval',
       admin: true,
       scopeContext: 'organization-only'
     })
@@ -296,7 +296,7 @@ describe('getFeatureMenus', () => {
 
     expect(evolution).toMatchObject({
       title: 'Agent Evolution',
-      icon: 'ri-dna-line',
+      icon: 'huge-dna',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope'
     })

@@ -24,7 +24,7 @@
         </z-segmented>
         @if (canCreate() && types().length) {
           <button z-button type="button" z-menu [zMenuTriggerFor]="createMenu" zPlacement="bottomRight">
-            <z-icon zType="plus" />{{ 'XP.XProject.NewProject' | translate }}
+            <z-icon zType="huge-add" />{{ 'XP.XProject.NewProject' | translate }}
           </button>
         }
         @if (canAuthor()) {
@@ -38,7 +38,7 @@
             zPlacement="bottomRight"
             [attr.aria-label]="'XP.XProject.ListView.MoreActions' | translate"
           >
-            <z-icon zType="ellipsis" />
+            <z-icon zType="huge-more" />
           </button>
         }
       </div>
@@ -57,9 +57,9 @@
           aria-controls="project-list-filters"
           (click)="filtersOpen.set(!filtersOpen())"
         >
-          <z-icon zType="filter" />{{ 'XP.XProject.ListView.Filters' | translate }}
+          <z-icon zType="huge-filter" />{{ 'XP.XProject.ListView.Filters' | translate }}
           @if (hasFilters()) {
-            <z-icon zType="check" />
+            <z-icon zType="huge-check" />
           }
         </button>
         <label class="flex items-center gap-2">
@@ -102,7 +102,7 @@
 
     @if (facade.loading()) {
       <div class="flex min-h-72 items-center justify-center gap-2 text-sm text-text-secondary" role="status">
-        <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+        <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
           'XP.XProject.LoadingProjects' | translate
         }}
       </div>
@@ -115,7 +115,7 @@
       </div>
     } @else if (!visibleProjects().length) {
       <div class="flex min-h-72 flex-col items-center justify-center gap-4 text-center">
-        <z-icon zType="folder-open" class="size-8 text-text-tertiary" />
+        <z-icon zType="huge-folder-open" class="size-8 text-text-tertiary" />
         <p class="font-medium">{{ 'XP.XProject.NoProjects' | translate }}</p>
         @if (hasFilters() || search()) {
           <button z-button zType="outline" type="button" (click)="resetFilters()">
@@ -196,7 +196,7 @@
                       class="shrink-0"
                       [routerLink]="['/project', project.id]"
                       [attr.aria-label]="('XP.XProject.ProjectWorkspace' | translate) + ': ' + project.name"
-                      ><z-icon zType="chevron-right"
+                      ><z-icon zType="huge-chevron-right"
                     /></a>
                     @if (project.applicationKey && project.projectTypeKey) {
                       <button
@@ -211,7 +211,7 @@
                         zPlacement="bottomRight"
                         [attr.aria-label]="('XP.XProject.ListView.MoreActions' | translate) + ': ' + project.name"
                       >
-                        <z-icon zType="ellipsis" />
+                        <z-icon zType="huge-more" />
                       </button>
                     }
                   </div>
@@ -238,7 +238,7 @@
           [disabled]="skip() === 0 || facade.loading()"
           (click)="page(-1)"
         >
-          <z-icon zType="chevron-left" />
+          <z-icon zType="huge-chevron-left" />
         </button>
         <button
           z-button
@@ -249,7 +249,7 @@
           [disabled]="skip() + 50 >= facade.projectsTotal() || facade.loading()"
           (click)="page(1)"
         >
-          <z-icon zType="chevron-right" />
+          <z-icon zType="huge-chevron-right" />
         </button>
       </div>
     </footer>
@@ -270,17 +270,17 @@
 <ng-template #moreMenu>
   <div z-menu-content>
     <button z-menu-item type="button" (menuItemTriggered)="openImport()">
-      <z-icon zType="upload" />{{ 'XP.XProject.ImportDSL' | translate }}
+      <z-icon zType="huge-upload" />{{ 'XP.XProject.ImportDSL' | translate }}
     </button>
     <button z-menu-item type="button" (menuItemTriggered)="openExecutionAnalysis()">
-      <z-icon zType="account_tree" />{{ 'XP.XProject.Portfolio.Compare' | translate }}
+      <z-icon zType="huge-network" />{{ 'XP.XProject.Portfolio.Compare' | translate }}
     </button>
   </div>
 </ng-template>
 <ng-template #projectMenu let-project="project">
   <div z-menu-content>
     <button z-menu-item type="button" (menuItemTriggered)="openApplication(project)">
-      <z-icon zType="open_in_new" />{{ 'XP.XProject.ListView.OpenApplication' | translate }}
+      <z-icon zType="huge-external-link" />{{ 'XP.XProject.ListView.OpenApplication' | translate }}
     </button>
   </div>
 </ng-template>

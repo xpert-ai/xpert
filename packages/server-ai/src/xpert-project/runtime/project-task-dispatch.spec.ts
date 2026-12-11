@@ -708,11 +708,15 @@ describe('explicit Project task delegation', () => {
         )
         expect(f.start.mock.calls[0][0]).toEqual(f.start.mock.calls[1][0])
     })
-    it.each(['native report', 'pinned legacy rework'])(
-        'waits for the actual named Project skill before reserving a rewritten retry: %s',
-        async (source) => {
+    it.each(
+        ['codex-computer', 'qwen-computer', 'opencode', 'external-test-runtime', 'xpert-task'].flatMap((provider) =>
+            ['native report', 'pinned legacy rework'].map((source) => ({ provider, source }))
+        )
+    )(
+        'waits for the named Project skill before reserving a rewritten retry: $provider / $source',
+        async ({ provider, source }) => {
             const f = await fixture()
-            f.target.provider = 'codex-computer'
+            f.target.provider = provider
             const first = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
             const invocation = f.invocations[0].invocation
             invocation.status = 'succeeded'

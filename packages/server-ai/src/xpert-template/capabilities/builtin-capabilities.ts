@@ -18,7 +18,7 @@ import {
 import { t } from 'i18next'
 import { SandboxService } from '../../sandbox/sandbox.service'
 import { REQUEST_USER_INPUT_MIDDLEWARE_NAME } from '../../shared/agent/user-input'
-import { EventNameXpertValidate, type XpertDraftValidateEvent } from '../../xpert/types'
+import { EventNameXpertValidate, type XpertDraftValidateEvent } from '../../xpert/shared/index'
 
 @Injectable()
 @AssistantCapabilityProvider('request-user-input')

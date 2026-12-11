@@ -291,6 +291,73 @@ describe('NsjailSandboxProvider', () => {
         ).rejects.toThrow('explicit workspace binding')
         expect(fetchSpy).not.toHaveBeenCalled()
     })
+
+    const reconnectOptions = {
+        tenantId: 'tenant-1',
+        environmentId: 'environment-1',
+        workFor: { id: 'project-1', type: 'project' as const },
+        workingDirectory: '/workspace/session/',
+        workspaceBinding: {
+            volumeRoot: '/sandbox/tenant-1/project/project-1',
+            workspaceRoot: '/workspace',
+            workspacePath: '/workspace/session'
+        }
+    }
+    const jsonResponse = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+            status,
+            headers: { 'content-type': 'application/json' }
+        })
+    function reconnectResponses(response: () => Promise<Response>) {
+        process.env.NSJAIL_RUNNER_URL = 'http://runner:8090'
+        process.env.NSJAIL_RUNNER_TOKEN = 'secret'
+        fetchSpy.mockImplementation((url) =>
+            String(url).endsWith('/health') ? Promise.resolve(jsonResponse(protectedRunnerHealth)) : response()
+        )
+    }
+
+    it('connects the exact creation identity after worker loss using only GET requests', async () => {
+        reconnectResponses(async () => jsonResponse({ runtimeId: 'runtime' }, 201))
+        const original = await new NsjailSandboxProvider().create(reconnectOptions)
+        const createBody = JSON.parse(String(fetchSpy.mock.calls.at(-1)?.[1]?.body))
+        fetchSpy.mockClear()
+        reconnectResponses(async () => jsonResponse([]))
+        const connected = await new NsjailSandboxProvider().findExisting(reconnectOptions)
+        expect(connected?.id).toBe(original.id)
+        expect(connected?.environmentId).toBe(original.environmentId)
+        expect(connected?.workingDirectory).toBe('/workspace/session')
+        expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+            'http://runner:8090/health',
+            `http://runner:8090/v1/runtimes/${createBody.runtimeId}/services`
+        ])
+        expect(fetchSpy.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true)
+    })
+
+    it('returns null only when the Runner confirms that the original runtime is absent', async () => {
+        reconnectResponses(async () => jsonResponse({ error: 'NsJail runtime not found' }, 404))
+        expect(await new NsjailSandboxProvider().findExisting(reconnectOptions)).toBeNull()
+        expect(fetchSpy.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true)
+    })
+
+    it.each([403, 500, 404])('preserves Runner failure %s without creating or claiming absence', async (status) => {
+        reconnectResponses(async () => jsonResponse({ error: 'different failure' }, status))
+        await expect(new NsjailSandboxProvider().findExisting(reconnectOptions)).rejects.toMatchObject({ status })
+        expect(fetchSpy.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true)
+    })
+
+    it('preserves network failure and checks protection capabilities during passive connection', async () => {
+        const error = new TypeError('connection interrupted')
+        reconnectResponses(async () => {
+            throw error
+        })
+        await expect(new NsjailSandboxProvider().findExisting(reconnectOptions)).rejects.toBe(error)
+        fetchSpy.mockClear()
+        fetchSpy.mockResolvedValue(jsonResponse({ status: 'ok' }))
+        await expect(new NsjailSandboxProvider().findExisting(reconnectOptions)).rejects.toThrow(
+            'read-only Project Content'
+        )
+        expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
 })
 
 describe('NsjailWorkspacePathMapper', () => {

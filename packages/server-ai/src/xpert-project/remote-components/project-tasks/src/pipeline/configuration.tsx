@@ -1,7 +1,7 @@
 import { participantTexts } from './participant-i18n'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useEffect, useRef, useState } from 'react'
-import { Settings2 } from 'lucide-react'
+import { Settings2 } from '@/icons/hugeicons'
 import {
     Button,
     Dialog,

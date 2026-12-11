@@ -20,7 +20,7 @@ import { ChatConversationThreadService } from '../../chat-conversation/conversat
 import { ChatMessageUpsertCommand } from '../../chat-message/commands/upsert.command'
 import { publicChatMessage } from '../../chat-message/message-branching'
 import { XpertAgentExecutionUpsertCommand } from '../../xpert-agent-execution/commands/upsert.command'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { RedisSseStreamService } from '../../shared/stream/redis-sse.service'
 

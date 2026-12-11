@@ -27,7 +27,7 @@
       routerLink="/xpert/w"
     >
       {{ 'XP.Chat.GotoNewXpert' | translate: { Default: 'Go to New Digital Expert' } }}
-      <i class="ri-corner-up-right-fill ml-1 text-lg"></i>
+      <z-icon zType="huge-redo" class="inline-flex size-[1em] ml-1 text-lg" aria-hidden="true" />
     </button>
   }
 </div>
@@ -39,7 +39,7 @@
       [zTooltip]="'XP.Chat.ShowMoreXperts' | translate: { Default: 'Show more experts' }"
       (click)="showMore()"
     >
-      <i class="ri-arrow-down-wide-line"></i>
+      <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   }
   @if (xperts()?.length > pageSize()) {
@@ -49,7 +49,7 @@
       [zTooltip]="'XP.Chat.ShowLessXperts' | translate: { Default: 'Show less experts' }"
       (click)="showLess()"
     >
-      <i class="ri-arrow-up-wide-line"></i>
+      <z-icon zType="huge-chevron-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   }
 </div>

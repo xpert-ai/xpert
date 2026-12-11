@@ -45,6 +45,28 @@ The host pins actual identity, published Assistant version, workspace and stable
 
 Resource claims coordinate canonical resource occupancy; they are not an operating-system sandbox. Executors must enforce filesystem, process and identity isolation. The mechanism does not promise exactly-once external effects or automatic recovery from every unknown result.
 
+## Lifecycle events and conversation return
+
+A platform-managed start persists `Run.origin` from a trusted conversation turn, fixing the initiating user and optional Assistant conversation. The invocation-scoped `ProjectPipelineCommandsRuntimeCapability` carries host functionality to plugin tools. Inside the platform, `StartConversationPipelineHandler` validates identity and the original execution before launch. Input schemas accept no model-selected recipient, conversation or callback destination; idempotent replay retains the first origin.
+
+State transitions use `writePipelineAudit()` to store `pipeline.error` / `pipeline.ended` in the existing audit's `payload.lifecycleEvents`. Under the same Project lock and database transaction, the host commits state, audit facts, Assistant delivery intent, `UserNotification` and the shared notification Outbox. Model execution and broadcasts follow commit.
+
+| Component                                          | Responsibility and boundary                                                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pipeline/events/pipeline-event-writer.ts`         | Produces events from operation observations, round advancement, model budget denial and converged cancellation; stable event identities suppress repeated observations |
+| `xpert_project_pipeline_event_delivery`            | Tracks conversation delivery state, stable consumer execution ID and lease, without storing a second pipeline state machine                                            |
+| `pipeline/events/pipeline-event-worker.ts`         | Restores identity, checks current access and existing execution, then uses `XpertChatCommand` and shared conversation admission to deliver background context          |
+| `user-notification/`                               | Independently persists and presents account notifications, using the shared Outbox, Redis/SSE and snapshot queries                                                     |
+| `queries/handlers/read-pipeline-result.handler.ts` | Reads committed outputs, revalidates evidence and presents selected results through runtime adapter `resourceCards`                                                    |
+
+Pipeline and result-query paths are relative to `packages/server-ai/src/xpert-project/`; `user-notification/` is under `packages/server-ai/src/`. Plugins retain domain outputs and business completion rules.
+
+`TChatMessageEnvelope.source.type = 'pipeline_event'` records provenance. `presentation = 'runtime'` controls background-context presentation without changing model roles or granting access. Business event kinds, message provenance and notification kinds are separate contracts: `pipeline.error` / `pipeline.ended`, `pipeline_event`, and `pipeline.event`.
+
+`packages/contracts/src/user-notification-protocol.ts` centralizes protocol versions, cumulative capabilities and client preference order for Web, Desktop and the server. V4 adds `pipeline.event` while retaining earlier capabilities; the shared notification service remains independent of Pipeline producers.
+
+See [Events and deliverables](./events-and-delivery) for event semantics, Agent context, delivery states and result tools.
+
 ## ProjectDelivery domain integration
 
 ProjectDelivery connects business operations to Project pipelines through platform-internal Command/Query entry points. It reuses `ProjectPipelineCommandsService` and the existing persistence model for applicable binding selection, delivery start and recovery, and task authorization before domain writes.

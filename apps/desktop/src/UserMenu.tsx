@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Bell, ExternalLink, Inbox, LogOut, MoreHorizontal, Settings2 } from 'lucide-react'
+import { Bell, ExternalLink, Inbox, LogOut, MoreHorizontal, Settings2 } from '@/icons/hugeicons'
 import { openWorkspace } from './host'
 import type { Profile } from './types'
 

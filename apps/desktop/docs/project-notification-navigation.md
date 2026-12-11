@@ -27,7 +27,9 @@ The Assistant resolver lives under `xpert/workbench-navigation/queries`. It chec
 
 ## Protocol compatibility
 
-`xpert-notifications-v3` opts into generic Workbench targets. v2 receives Project pipeline actions only; legacy output clients receive their existing notification kinds. List, pending counts and read responses respect the negotiated target support. Updated clients try v3, then v2, then the output profile, retaining the negotiated profile for pagination and reads. This prevents unsupported targets from breaking an older client's entire snapshot.
+Notification protocol profiles are defined in `packages/contracts/src/user-notification-protocol.ts`. `USER_NOTIFICATION_ACCEPT_V1` through `USER_NOTIFICATION_ACCEPT_V4` identify cumulative versions, and `USER_NOTIFICATION_ACCEPT` selects the current default. V1 adds Agent outputs, v2 adds action notifications, v3 adds generic Workbench targets, and v4 adds Pipeline lifecycle events. Pipeline is one notification producer, not the owner of the notification protocol.
+
+The server resolves response capabilities from this shared configuration. Web and Desktop use the same preference order (v4, v3, v2, v1), retaining the negotiated profile for pagination and reads. Existing hosts acknowledge action-capable profiles through `pendingCount`; absent acknowledgement causes fallback. The v1 wire profile retains its existing `xpert-agent-output-v1` value. Unsupported profiles retain base notifications, and capabilities never grant resource access. Desktop imports the dependency-free protocol entry point, which is also included by its isolated release build.
 
 Business sources remain responsible for resolving current presentation and resource access before a notification is listed or clicked. Marking a notification read does not approve or complete the action.
 

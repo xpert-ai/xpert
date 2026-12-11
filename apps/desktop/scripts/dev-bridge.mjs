@@ -20,6 +20,7 @@ export function desktopBridge() {
       server.middlewares.use('/__desktop', async (req, res) => {
         const origin = `http://${req.headers.host}`
         const port = server.config.server.port
+        const projectView = req.url?.split('?')[0] === '/project-view'
         const zipUpload = req.url?.split('?')[0] === '/plugin-zip'
         if (
           req.headers.host !== `127.0.0.1:${port}` ||
@@ -89,9 +90,10 @@ export function desktopBridge() {
             let input = ''
             for await (const chunk of req) {
               input += chunk
-              if (input.length > 16384) throw new Error('Request too large')
+              if (input.length > (projectView ? 36 * 1024 * 1024 : 16384)) throw new Error('Request too large')
             }
             command = JSON.parse(input)
+            if (projectView && command.method !== 'projectViewRequest') throw new Error('Invalid view request')
           }
           res.end(JSON.stringify(await dispatch(current.service, command.method, command.argument)))
         } catch {

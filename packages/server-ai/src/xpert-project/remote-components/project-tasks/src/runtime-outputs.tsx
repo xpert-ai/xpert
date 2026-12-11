@@ -1,7 +1,7 @@
 import { CodingToolIcon } from '../../../../shared/coding-tools/coding-tool-icon'
 import { executionProviderLabel } from './execution-provider'
 import { z } from 'zod/v3'
-import { FileText } from 'lucide-react'
+import { FileText } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 
 // Only committed artifacts are files. Result prose and declared paths are not download grants.

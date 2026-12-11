@@ -1,7 +1,7 @@
-import { BadRequestException, ForbiddenException, type ExecutionContext, UnauthorizedException } from '@nestjs/common'
+import { registerVolumeRouteTests } from './sandbox-volume-routes.test-fixture'
+import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { SandboxManagedServiceErrorCode } from '@xpert-ai/contracts'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
-import { Test } from '@nestjs/testing'
 import { EventEmitter } from 'events'
 import type { Request, Response } from 'express'
 import { I18nService } from 'nestjs-i18n'
@@ -322,27 +322,30 @@ describe('SandboxController', () => {
         expect(RuntimeVolumeHandle.openFileSnapshot).not.toHaveBeenCalled()
     })
 
-    it('rejects a public-path symlink that resolves into a private xpert subtree', async () => {
-        const close = jest.fn().mockResolvedValue(undefined)
-        jest.spyOn(RuntimeVolumeHandle, 'openFileSnapshot').mockResolvedValueOnce({
-            fileHandle: { close } as never,
-            filePath: '/sandbox/tenant-1/user/user-1/xpert/xpert-1/report.txt',
-            volumeRelativePath: 'user/user-1/xpert/xpert-1/report.txt',
-            descriptorPath: '/proc/self/fd/10',
-            fileStat: { isFile: () => true, size: 1 } as never
-        })
+    it.each(['user/user-1/xpert/xpert-1/report.txt', 'plugin-operations/user-1/operation-1/report.txt'])(
+        'rejects a public-path symlink that resolves into a private subtree: %s',
+        async (target) => {
+            const close = jest.fn().mockResolvedValue(undefined)
+            jest.spyOn(RuntimeVolumeHandle, 'openFileSnapshot').mockResolvedValueOnce({
+                fileHandle: { close } as never,
+                filePath: `/sandbox/tenant-1/${target}`,
+                volumeRelativePath: target,
+                descriptorPath: '/proc/self/fd/10',
+                fileStat: { isFile: () => true, size: 1 } as never
+            })
 
-        await expect(
-            controller.getVolumeFile(
-                ['xpert', 'shared-xpert', 'leak', 'report.txt'],
-                'tenant-1',
-                undefined,
-                { headers: {} } as Request,
-                {} as Response
-            )
-        ).rejects.toBeInstanceOf(ForbiddenException)
-        expect(close).toHaveBeenCalledTimes(1)
-    })
+            await expect(
+                controller.getVolumeFile(
+                    ['xpert', 'shared-xpert', 'leak', 'report.txt'],
+                    'tenant-1',
+                    undefined,
+                    { headers: {} } as Request,
+                    {} as Response
+                )
+            ).rejects.toBeInstanceOf(ForbiddenException)
+            expect(close).toHaveBeenCalledTimes(1)
+        }
+    )
 
     it('rejects a public Xpert symlink that resolves into a Project subtree', async () => {
         const close = jest.fn().mockResolvedValue(undefined)
@@ -497,174 +500,16 @@ describe('SandboxController', () => {
         expect(response.status).toHaveBeenCalledWith(404)
     })
 
-    describe('registered volume routes', () => {
-        it('keeps the Project route authenticated while the compatibility wildcard remains public', () => {
-            expect(Reflect.getMetadata('isPublic', SandboxController.prototype.getProjectVolumeFile)).not.toBe(true)
-            expect(Reflect.getMetadata('isPublic', SandboxController.prototype.getVolumeFile)).toBe(true)
-        })
-
-        it('routes anonymous Project URLs to the authenticated Project handler', async () => {
-            const app = await startRouteTestApp()
-            try {
-                const response = await fetch(`${await app.getUrl()}/volume/project/project-1/project.md`)
-                expect(response.status).toBe(401)
-                expect(projectAccessService.assertCanRead).not.toHaveBeenCalled()
-            } finally {
-                await app.close()
-            }
-        })
-
-        it('rejects runtime-job snapshots through the anonymous volume route', async () => {
-            const app = await startRouteTestApp()
-            try {
-                const response = await fetch(
-                    `${await app.getUrl()}/volume/runtime-jobs/job-1/.platform/inputs/source.snapshot`
-                )
-                expect(response.status).toBe(403)
-                expect(RuntimeVolumeHandle.openFileSnapshot).not.toHaveBeenCalled()
-            } finally {
-                await app.close()
-            }
-        })
-
-        it.each(['non-member', 'removed member', 'cross-tenant actor'])(
-            'rejects a %s through the registered Project route',
-            async () => {
-                projectAccessService.assertCanRead.mockRejectedValueOnce(new ForbiddenException('project unavailable'))
-                const app = await startRouteTestApp()
-                try {
-                    const response = await fetch(`${await app.getUrl()}/volume/project/project-1/project.md`, {
-                        headers: { authorization: 'Bearer test' }
-                    })
-                    expect(response.status).toBe(403)
-                    expect(projectAccessService.assertCanRead).toHaveBeenCalledWith('project-1')
-                    expect(volumeClient.resolve).not.toHaveBeenCalled()
-                } finally {
-                    await app.close()
-                }
-            }
-        )
-
-        it.each(['project.md', 'skills/pdf/SKILL.md', 'shared/report.txt', 'agents/xpert-1/output.txt'])(
-            'protects Project content through the registered route: %s',
-            async (filePath) => {
-                volumeClient.resolve.mockReturnValue({ serverRoot: '/missing/project-1' })
-                const app = await startRouteTestApp()
-                try {
-                    const response = await fetch(`${await app.getUrl()}/volume/project/project-1/${filePath}`, {
-                        headers: { authorization: 'Bearer test' }
-                    })
-                    expect(response.status).toBe(404)
-                    expect(projectAccessService.assertCanRead).toHaveBeenCalledWith('project-1')
-                    expect(volumeClient.resolve).toHaveBeenCalledWith({
-                        tenantId: 'tenant-1',
-                        catalog: 'projects',
-                        projectId: 'project-1'
-                    })
-                } finally {
-                    await app.close()
-                }
-            }
-        )
-
-        it('rejects a caller-selected tenant through the registered Project route', async () => {
-            const app = await startRouteTestApp()
-            try {
-                const response = await fetch(
-                    `${await app.getUrl()}/volume/project/project-1/shared/report.txt?tenant=tenant-2`,
-                    { headers: { authorization: 'Bearer test' } }
-                )
-                expect(response.status).toBe(403)
-                expect(volumeClient.resolve).not.toHaveBeenCalled()
-            } finally {
-                await app.close()
-            }
-        })
-
-        it('ignores a matching tenant hint when resolving the registered Project route', async () => {
-            volumeClient.resolve.mockReturnValue({ serverRoot: '/missing/project-1' })
-            const app = await startRouteTestApp()
-            try {
-                const response = await fetch(
-                    `${await app.getUrl()}/volume/project/project-1/shared/report.txt?tenant=tenant-1`,
-                    { headers: { authorization: 'Bearer test' } }
-                )
-                expect(response.status).toBe(404)
-                expect(volumeClient.resolve).toHaveBeenCalledWith({
-                    tenantId: 'tenant-1',
-                    catalog: 'projects',
-                    projectId: 'project-1'
-                })
-            } finally {
-                await app.close()
-            }
-        })
-
-        it('rejects an anonymous Xpert symlink whose canonical target is Project content', async () => {
-            const close = jest.fn().mockResolvedValue(undefined)
-            jest.spyOn(RuntimeVolumeHandle, 'openFileSnapshot').mockResolvedValueOnce({
-                fileHandle: { close } as never,
-                filePath: '/sandbox/tenant-1/project/project-1/project.md',
-                volumeRelativePath: 'project/project-1/project.md',
-                descriptorPath: '/proc/self/fd/12',
-                fileStat: { isFile: () => true, size: 1 } as never
-            })
-            const app = await startRouteTestApp()
-            try {
-                const response = await fetch(
-                    `${await app.getUrl()}/volume/xpert/xpert-1/project-link/project.md?tenant=tenant-1`
-                )
-                expect(response.status).toBe(403)
-                expect(close).toHaveBeenCalledTimes(1)
-            } finally {
-                await app.close()
-            }
-        })
-
-        it('keeps the old shared Xpert URL on the anonymous compatibility route', async () => {
-            const app = await startRouteTestApp()
-            try {
-                const response = await fetch(`${await app.getUrl()}/volume/xpert/xpert-1/report.txt?tenant=tenant-1`)
-                expect(response.status).toBe(404)
-                expect(projectAccessService.assertCanRead).not.toHaveBeenCalled()
-                expect(RuntimeVolumeHandle.openFileSnapshot).toHaveBeenCalledWith(
-                    '/sandbox/tenant-1',
-                    'xpert/xpert-1/report.txt'
-                )
-            } finally {
-                await app.close()
-            }
-        })
-
-        async function startRouteTestApp() {
-            const moduleRef = await Test.createTestingModule({
-                controllers: [SandboxController],
-                providers: [
-                    { provide: I18nService, useValue: {} },
-                    { provide: CommandBus, useValue: commandBus },
-                    { provide: QueryBus, useValue: queryBus },
-                    { provide: SandboxConversationContextService, useValue: sandboxConversationContextService },
-                    { provide: SandboxManagedServiceService, useValue: sandboxManagedServiceService },
-                    { provide: SandboxPreviewSessionService, useValue: sandboxPreviewSessionService },
-                    { provide: SuperAdminOrganizationScopeService, useValue: organizationScopeService },
-                    { provide: WorkspacePathMapperFactory, useValue: {} },
-                    { provide: XpertProjectAccessService, useValue: projectAccessService },
-                    { provide: VOLUME_CLIENT, useValue: volumeClient }
-                ]
-            }).compile()
-            const app = moduleRef.createNestApplication()
-            app.useGlobalGuards({
-                canActivate(context: ExecutionContext) {
-                    if (Reflect.getMetadata('isPublic', context.getHandler())) return true
-                    const request = context.switchToHttp().getRequest<Request>()
-                    if (request.headers.authorization) return true
-                    throw new UnauthorizedException()
-                }
-            })
-            await app.listen(0, '127.0.0.1')
-            return app
-        }
-    })
+    registerVolumeRouteTests(() => ({
+        commandBus,
+        queryBus,
+        sandboxConversationContextService,
+        sandboxManagedServiceService,
+        sandboxPreviewSessionService,
+        organizationScopeService,
+        projectAccessService,
+        volumeClient
+    }))
 
     it('acquires the sandbox backend using the conversation xpert sandbox provider', async () => {
         commandBus.execute.mockResolvedValue({

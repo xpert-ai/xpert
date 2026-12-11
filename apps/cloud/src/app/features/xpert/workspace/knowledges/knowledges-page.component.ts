@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Dialog } from '@angular/cdk/dialog'
 import { KnowledgeDocumentDialogService } from '../../knowledge/knowledgebase/documents/import/document-dialog.service'
 import { CommonModule } from '@angular/common'
@@ -27,7 +28,7 @@ type DocumentSort = 'updatedAt' | 'name'
 @Component({
   standalone: true,
   selector: 'xp-xpert-workspace-knowledges-page',
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [ZardIconComponent, CommonModule, FormsModule, TranslateModule],
   templateUrl: './knowledges-page.component.html',
   styleUrl: './knowledges-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -252,24 +253,24 @@ export class XpertWorkspaceKnowledgesPageComponent {
 
   documentIcon(document: IKnowledgeDocument) {
     if (this.isFolder(document)) {
-      return 'ri-folder-3-line'
+      return 'huge-folder'
     }
 
     switch (this.documentTypeLabel(document)) {
       case 'PDF':
-        return 'ri-file-pdf-2-line'
+        return 'huge-file-pdf'
       case 'DOC':
       case 'DOCX':
-        return 'ri-file-word-2-line'
+        return 'huge-file-doc'
       case 'XLS':
       case 'XLSX':
       case 'CSV':
-        return 'ri-file-excel-2-line'
+        return 'huge-file-spreadsheet'
       case 'PPT':
       case 'PPTX':
-        return 'ri-file-ppt-2-line'
+        return 'huge-file-presentation'
       default:
-        return 'ri-file-text-line'
+        return 'huge-file-text'
     }
   }
 

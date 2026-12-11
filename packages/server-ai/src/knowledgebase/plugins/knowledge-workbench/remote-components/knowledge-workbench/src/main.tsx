@@ -19,7 +19,7 @@ import {
     TooltipProvider,
     cn
 } from '@xpert-ai/shadcn-ui'
-import { ArrowDownUp, ChevronLeft, ChevronRight, FilePlus2, FolderPlus, RefreshCw, Search } from 'lucide-react'
+import { ArrowDownUp, ChevronLeft, ChevronRight, FilePlus2, FolderPlus, RefreshCw, Search } from '@/icons/hugeicons'
 import {
     executeAction,
     executeFileAction,

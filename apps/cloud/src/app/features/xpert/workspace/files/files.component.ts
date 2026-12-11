@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule } from '@ngx-translate/core'
@@ -17,7 +18,7 @@ import {
 @Component({
   standalone: true,
   selector: 'xp-xpert-workspace-files',
-  imports: [TranslateModule, FileWorkbenchComponent],
+  imports: [ZardIconComponent, TranslateModule, FileWorkbenchComponent],
   templateUrl: './files.component.html',
   styleUrl: './files.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

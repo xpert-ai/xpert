@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../../components/icon'
 import { ZardButtonComponent, XpDialogFrameImports } from '../../../../../components'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
@@ -12,7 +13,14 @@ import { XpCountdownModule } from '../../countdown'
   selector: 'xp-countdown-confirmation',
   templateUrl: 'countdown.component.html',
   providers: [CountdownTimer],
-  imports: [XpCountdownModule, TranslateModule, ...XpDialogFrameImports, ZardButtonComponent, DragDropModule]
+  imports: [
+    ZardIconComponent,
+    XpCountdownModule,
+    TranslateModule,
+    ...XpDialogFrameImports,
+    ZardButtonComponent,
+    DragDropModule
+  ]
 })
 export class XpCountdownConfirmationComponent {
   protected dialogRef: DialogRef<'continue'> = inject(DialogRef)

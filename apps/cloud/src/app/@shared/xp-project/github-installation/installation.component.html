@@ -38,7 +38,7 @@
           [title]="'Add new organization'"
           (click)="handleInstallApp()"
         >
-          <i class="ri-add-line"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
 
         <button
@@ -48,7 +48,7 @@
           [disabled]="installationsLoading()"
           (click)="refreshInstallations()"
         >
-          <i class="ri-refresh-line"></i>
+          <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -70,10 +70,10 @@
               class="inline-flex items-center rounded-md bg-background-default-subtle px-2 py-1 text-xs font-medium text-text-secondary inset-ring inset-ring-gray-500/10"
             >
               @if (currentInstallation.accountType === 'Organization') {
-                <i class="ri-community-line"></i>
+                <z-icon zType="huge-building" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 Organization
               } @else {
-                <i class="ri-user-line"></i>
+                <z-icon zType="huge-user" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 Personal
               }
             </span>

@@ -1,7 +1,9 @@
+import { ModelAccessService } from '../../../../@core/services/model-access.service'
 import { Dialog } from '@angular/cdk/dialog'
 import { TestBed } from '@angular/core/testing'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum, IAiProviderEntity, ICopilot } from '@xpert-ai/contracts'
+import { planModel } from './plan-connections.fixture'
 import { of, Subject, throwError } from 'rxjs'
 import { CopilotProviderService, CopilotServerService, Store, ToastrService } from '../../../../@core'
 import { CopilotBasicComponent } from './basic.component'
@@ -16,6 +18,7 @@ describe('model provider overview', () => {
     modelProvider: { id: 'provider-id', providerName: 'provider' }
   } as ICopilot
   function setup() {
+    const access = { getCatalog: jest.fn().mockReturnValue(of({ items: [] })) }
     const server = {
       refreshAiProviders: jest.fn().mockResolvedValue([schema]),
       getAllInOrg: jest.fn().mockReturnValue(of({ items: [connection] })),
@@ -31,6 +34,7 @@ describe('model provider overview', () => {
     TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot()],
       providers: [
+        { provide: ModelAccessService, useValue: access },
         {
           provide: PluginAPIService,
           useValue: {
@@ -45,9 +49,57 @@ describe('model provider overview', () => {
         { provide: ToastrService, useValue: { success: jest.fn(), error: jest.fn() } }
       ]
     })
-    return { component: TestBed.runInInjectionContext(() => new CopilotBasicComponent()), server, providers, dialog }
+    return {
+      component: TestBed.runInInjectionContext(() => new CopilotBasicComponent()),
+      server,
+      providers,
+      dialog,
+      access
+    }
   }
   afterEach(() => TestBed.resetTestingModule())
+  it('adds only membership metadata, preserves management counts, and switches to read-only plan models', async () => {
+    const { component, access, providers, server } = setup()
+    access.getCatalog.mockReturnValue(of({ items: [planModel] }))
+    await component.load()
+    await component.loadPlanConnections()
+    expect(component.count('configured')).toBe(1)
+    expect(component.planModelCount()).toBe(1)
+    const group = component.groups()[0]
+    component.choose(group, planModel.copilotId)
+    expect(component.active(group)).toBeUndefined()
+    expect(component.activePlan(group)?.id).toBe(planModel.copilotId)
+    expect(providers.getModels).toHaveBeenCalledTimes(1)
+    expect(providers.getModels).toHaveBeenCalledWith('provider-id')
+    expect(server.update).not.toHaveBeenCalled()
+    component.search.set('shared connection')
+    expect(component.filtered()).toHaveLength(1)
+    expect(component.activePlan(group)?.id).toBe(planModel.copilotId)
+  })
+  it('does not let a failed plan catalog block organization management or masquerade as an empty plan', async () => {
+    const { component, access } = setup()
+    access.getCatalog.mockReturnValue(throwError(() => new Error('Plan catalog unavailable')))
+    await component.load()
+    await component.loadPlanConnections()
+    expect(component.connections()).toEqual([connection])
+    expect(component.planError()).toBe('Plan catalog unavailable')
+    expect(component.planLoading()).toBe(false)
+  })
+  it('discards a late catalog response after an organization reload and retains catalog-only providers', async () => {
+    const { component, access } = setup()
+    const late = new Subject<{ items: (typeof planModel)[] }>()
+    access.getCatalog.mockReturnValueOnce(late)
+    const loading = component.loadPlanConnections()
+    access.getCatalog.mockReturnValue(of({ items: [{ ...planModel, provider: 'catalog-only' }] }))
+    await component.load()
+    await component.loadPlanConnections()
+    late.next({ items: [planModel] })
+    late.complete()
+    await loading
+    expect(component.planConnections()[0].provider).toBe('catalog-only')
+    expect(component.groups().find((group) => group.id === 'catalog-only')?.schema).toBeUndefined()
+    expect(component.count('all')).toBe(1)
+  })
   it('searches connection names and model IDs within a provider group', async () => {
     const { component } = setup()
     await component.load()

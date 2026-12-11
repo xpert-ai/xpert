@@ -1,5 +1,6 @@
 import { toSignal } from '@angular/core/rxjs-interop'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -48,6 +49,7 @@ import { ProjectInstallXpertComponent } from './xpert/xpert.component'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     DragDropModule,

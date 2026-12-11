@@ -39,7 +39,7 @@ import { XpertTemplateService } from '../../xpert-template/xpert-template.servic
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
 import { BOSI_TEMPLATE_ID } from '../../xpert-template/capabilities/bosi-template'
 import { XpertWorkspaceService } from '../../xpert-workspace/workspace.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { Xpert } from '../../xpert/xpert.entity'
 import { PluginTemplateInstallCommand } from '../../plugin-resource/commands/install-template.command'
 import type { PluginResourceInstallResult } from '../../plugin-resource/installation/plugin-resource-installer.service'

@@ -61,7 +61,7 @@ function normalizeIcon(value: PluginMarketplaceItem['icon']): TPlugin['icon'] {
 
   return {
     type: 'font',
-    value: 'ri-puzzle-2-line'
+    value: 'huge-puzzle'
   }
 }
 

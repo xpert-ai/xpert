@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http'
 import { Component, computed, effect, inject, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { injectOrganizationId } from '@cloud/app/@core/state'
-import { myRxResource } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, myRxResource } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { ChatMessageStepCategory, injectApiBaseUrl } from '@cloud/app/@core'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
@@ -10,7 +10,7 @@ import { of } from 'rxjs'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, EmojiAvatarComponent],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, EmojiAvatarComponent],
   selector: 'chat-message-step-icon',
   templateUrl: 'icon.component.html',
   styleUrls: ['icon.component.scss']

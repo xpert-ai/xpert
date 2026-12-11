@@ -15,6 +15,7 @@ import type {
   TXpertProjectTaskStatus
 } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardInputDirective,
@@ -51,6 +52,7 @@ type BoardLane = {
   selector: 'xp-project-plan',
   styleUrl: './project-plan.component.scss',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -109,25 +111,47 @@ type BoardLane = {
                 </span>
               }
               <button z-button zType="outline" type="button" (click)="addPlan()">
-                <i class="ri-file-add-line mr-1"></i>{{ 'XP.XProject.AddPlan' | translate }}
+                <z-icon
+                  zType="huge-file-add"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />{{ 'XP.XProject.AddPlan' | translate }}
               </button>
               <button z-button zType="outline" type="button" (click)="addSprint()">
-                <i class="ri-timer-line mr-1"></i>{{ 'XP.XProject.AddSprint' | translate }}
+                <z-icon
+                  zType="huge-timer"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />{{ 'XP.XProject.AddSprint' | translate }}
               </button>
               <button z-button zType="outline" type="button" [disabled]="!activePlan()" (click)="addMilestone()">
-                <i class="ri-flag-line mr-1"></i>{{ 'XP.XProject.AddMilestone' | translate }}
+                <z-icon
+                  zType="huge-flag"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />{{ 'XP.XProject.AddMilestone' | translate }}
               </button>
               <button z-button zType="ghost" type="button" [disabled]="!activePlan()" (click)="editPlan()">
-                <i class="ri-edit-line mr-1"></i>{{ 'XP.XProject.EditPlan' | translate }}
+                <z-icon
+                  zType="huge-edit"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />{{ 'XP.XProject.EditPlan' | translate }}
               </button>
               @if (activeMilestone()) {
                 <button z-button zType="ghost" type="button" (click)="editMilestone()">
-                  <i class="ri-flag-2-line mr-1"></i>{{ 'XP.XProject.EditMilestone' | translate }}
+                  <z-icon
+                    zType="huge-flag"
+                    class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                    aria-hidden="true"
+                  />{{ 'XP.XProject.EditMilestone' | translate }}
                 </button>
               }
             }
             <button z-button zType="default" type="button" (click)="addTask()">
-              <i class="ri-add-line mr-1"></i>{{ 'XP.XProject.AddTask' | translate }}
+              <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />{{
+                'XP.XProject.AddTask' | translate
+              }}
             </button>
           </div>
         </div>
@@ -142,7 +166,7 @@ type BoardLane = {
           >
             @for (option of viewOptions; track option.value) {
               <z-toggle-group-item [value]="option.value" [attr.aria-label]="option.label | translate">
-                <i [class]="option.icon" aria-hidden="true"></i>
+                <z-icon [zType]="option.icon" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 <span>{{ option.label | translate }}</span>
               </z-toggle-group-item>
             }
@@ -162,13 +186,20 @@ type BoardLane = {
             </div>
             @if (activeSprint()) {
               <span class="text-text-secondary">
-                <i class="ri-timer-line mr-1" aria-hidden="true"></i
-                >{{ 'XP.XProject.SprintStatus.' + activeSprint()?.status | translate }}
+                <z-icon
+                  zType="huge-timer"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />{{ 'XP.XProject.SprintStatus.' + activeSprint()?.status | translate }}
               </span>
             }
             @if (activePlan()?.dueDate) {
               <span class="text-text-secondary">
-                <i class="ri-calendar-line mr-1" aria-hidden="true"></i>{{ activePlan()?.dueDate | date: 'mediumDate' }}
+                <z-icon
+                  zType="huge-calendar"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />{{ activePlan()?.dueDate | date: 'mediumDate' }}
               </span>
             }
           </div>
@@ -273,7 +304,11 @@ type BoardLane = {
                       [title]="'XP.XProject.CollapseCompleted' | translate"
                       (click)="toggleCompletedCollapsed()"
                     >
-                      <i [class]="completedCollapsed() ? 'ri-expand-up-down-line' : 'ri-collapse-up-down-line'"></i>
+                      <z-icon
+                        [zType]="completedCollapsed() ? 'huge-unfold-vertical' : 'huge-fold-vertical'"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   }
                   <button
@@ -286,7 +321,7 @@ type BoardLane = {
                     [title]="'XP.XProject.AddTask' | translate"
                     (click)="addTask(lane)"
                   >
-                    <i class="ri-add-line"></i>
+                    <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -325,10 +360,12 @@ type BoardLane = {
                         task.title || task.name
                       }}</span>
                       @if (isRiskTask(task)) {
-                        <i
-                          class="ri-alert-line shrink-0 text-text-warning"
+                        <z-icon
+                          zType="huge-alert"
+                          class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-warning"
                           [attr.title]="'XP.XProject.TaskRisk' | translate"
-                        ></i>
+                          aria-hidden="true"
+                        />
                       }
                     </div>
                     @if (task.description) {
@@ -336,7 +373,11 @@ type BoardLane = {
                     }
                     @if (taskAssistantName(task); as assistantName) {
                       <div class="mt-2 flex min-w-0 items-center gap-1 text-[11px] text-text-tertiary">
-                        <i class="ri-sparkling-2-line shrink-0"></i>
+                        <z-icon
+                          zType="huge-sparkles"
+                          class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                          aria-hidden="true"
+                        />
                         <span class="truncate">{{ assistantName }}</span>
                       </div>
                     }
@@ -361,7 +402,11 @@ type BoardLane = {
                         class="project-task-drag-preview rounded-lg border border-primary/60 bg-background p-3 text-sm shadow-xl"
                       >
                         <div class="flex items-center gap-2">
-                          <i class="ri-drag-move-2-line shrink-0 text-primary"></i>
+                          <z-icon
+                            zType="huge-move"
+                            class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-primary"
+                            aria-hidden="true"
+                          />
                           <span class="min-w-0 flex-1 truncate font-medium text-text-primary">
                             {{ task.title || task.name }}
                           </span>
@@ -372,7 +417,11 @@ type BoardLane = {
                           </span>
                           @if (taskAssistantName(task); as assistantName) {
                             <span class="flex min-w-0 items-center gap-1 truncate">
-                              <i class="ri-sparkling-2-line shrink-0"></i>
+                              <z-icon
+                                zType="huge-sparkles"
+                                class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                                aria-hidden="true"
+                              />
                               <span class="truncate">{{ assistantName }}</span>
                             </span>
                           }
@@ -391,7 +440,11 @@ type BoardLane = {
                     class="min-h-20 w-full rounded-lg border border-dashed border-divider-regular text-xs text-text-tertiary"
                     (click)="addTask(lane)"
                   >
-                    <i class="ri-add-line mr-1"></i>{{ 'XP.XProject.NoTasks' | translate }}
+                    <z-icon
+                      zType="huge-add"
+                      class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                      aria-hidden="true"
+                    />{{ 'XP.XProject.NoTasks' | translate }}
                   </button>
                 }
               </div>
@@ -445,7 +498,12 @@ type BoardLane = {
                 </td>
                 <td z-table-cell class="text-right">
                   <button z-button zType="ghost" type="button" (click)="selectTask(task)">
-                    {{ 'XP.XProject.Details' | translate }}<i class="ri-arrow-right-line ml-1"></i>
+                    {{ 'XP.XProject.Details' | translate
+                    }}<z-icon
+                      zType="huge-arrow-right"
+                      class="inline-flex size-[1em] text-[length:inherit] ml-1"
+                      aria-hidden="true"
+                    />
                   </button>
                 </td>
               </tr>
@@ -539,7 +597,11 @@ type BoardLane = {
       >
         <div class="flex items-start justify-between gap-2">
           <span class="min-w-0 flex-1 text-sm font-medium text-text-primary">{{ task.title || task.name }}</span
-          ><i class="ri-more-2-line shrink-0 text-text-tertiary"></i>
+          ><z-icon
+            zType="huge-more-vertical"
+            class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+            aria-hidden="true"
+          />
         </div>
         <div class="mt-2 flex items-center justify-between gap-2 text-xs text-text-tertiary">
           <span [class]="priorityClass(task.priority)">{{
@@ -567,11 +629,11 @@ export class XpertProjectPlanComponent implements OnInit {
   readonly selectedMilestoneId = signal('')
   readonly completedCollapsed = signal(false)
   readonly viewOptions = [
-    { value: 'board' as const, label: 'XP.XProject.Board', icon: 'ri-kanban-view-2-line' },
-    { value: 'table' as const, label: 'XP.XProject.Table', icon: 'ri-table-line' },
-    { value: 'gantt' as const, label: 'XP.XProject.Gantt', icon: 'ri-bar-chart-horizontal-line' },
-    { value: 'calendar' as const, label: 'XP.XProject.Calendar', icon: 'ri-calendar-line' },
-    { value: 'list' as const, label: 'XP.XProject.List', icon: 'ri-list-unordered' }
+    { value: 'board' as const, label: 'XP.XProject.Board', icon: 'huge-kanban' },
+    { value: 'table' as const, label: 'XP.XProject.Table', icon: 'huge-table' },
+    { value: 'gantt' as const, label: 'XP.XProject.Gantt', icon: 'huge-chart-bar' },
+    { value: 'calendar' as const, label: 'XP.XProject.Calendar', icon: 'huge-calendar' },
+    { value: 'list' as const, label: 'XP.XProject.List', icon: 'huge-list' }
   ]
   readonly statusOptions = ['all', 'todo', 'in_progress', 'paused', 'review', 'done', 'blocked', 'cancelled']
   readonly calendarDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

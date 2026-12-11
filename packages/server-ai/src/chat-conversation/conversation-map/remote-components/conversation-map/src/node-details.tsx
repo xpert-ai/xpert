@@ -1,5 +1,5 @@
 import React from 'react'
-import { Clock3, MessageSquare, MessagesSquare } from 'lucide-react'
+import { Clock3, MessageSquare, MessagesSquare } from '@/icons/hugeicons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@xpert-ai/shadcn-ui'
 import type { MapNode, MapPage } from '../../../schema'
 import { formatLocale, type Labels } from './i18n'

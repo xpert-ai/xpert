@@ -1,6 +1,7 @@
-const actionAccept = 'application/json; profile="xpert-notifications-v2"'
-const outputAccept = 'application/json; profile="xpert-notifications-v3"'
-const legacyOutputAccept = 'application/json; profile="xpert-agent-output-v1"'
+const {
+  USER_NOTIFICATION_ACCEPT,
+  USER_NOTIFICATION_PROTOCOLS
+} = require('@xpert-ai/contracts/user-notification-protocol')
 // The main process owns credentials, the single live stream and durable dismissal retries.
 // Stream messages only invalidate snapshots; missed/duplicate messages never change read counts.
 const { EventEmitter } = require('node:events')
@@ -153,23 +154,22 @@ class UserNotifications extends EventEmitter {
         this.dismissals[account] = (this.dismissals[account] || []).filter((value) => value !== id)
         this.service.persist()
       }
-      let snapshot = await this.service.request('/api/user-notifications/sync?client=desktop', {
-        accept: outputAccept
-      })
-      if (revision !== this.revision) return null
-      let negotiatedAccept = outputAccept
-      if (snapshot?.supported === true && snapshot.pendingCount === undefined) {
-        negotiatedAccept = actionAccept
-        snapshot = await this.service.request('/api/user-notifications/sync?client=desktop', { accept: actionAccept })
-      }
-      if (revision !== this.revision) return null
-      if (snapshot?.supported === true && snapshot.pendingCount === undefined) {
-        negotiatedAccept = legacyOutputAccept
+      let snapshot
+      let negotiatedAccept = USER_NOTIFICATION_ACCEPT
+      for (const protocol of USER_NOTIFICATION_PROTOCOLS) {
         snapshot = await this.service.request('/api/user-notifications/sync?client=desktop', {
-          accept: legacyOutputAccept
+          accept: protocol.accept
         })
+        if (revision !== this.revision) return null
+        negotiatedAccept = protocol.accept
+        // Existing hosts acknowledge action-capable profiles by returning pendingCount.
+        if (
+          snapshot?.supported !== true ||
+          !protocol.capabilities.actionNotifications ||
+          snapshot.pendingCount !== undefined
+        )
+          break
       }
-      if (revision !== this.revision) return null
       if (
         !snapshot ||
         snapshot.supported !== true ||
@@ -266,7 +266,7 @@ function createNotificationMethods(ClientError) {
     },
     notificationList(value) {
       return this.request(`/api/user-notifications?offset=${offset(value)}`, {
-        accept: this.userNotifications?.accept || outputAccept,
+        accept: this.userNotifications?.accept || USER_NOTIFICATION_ACCEPT,
         prefer: 'return=representation'
       })
     },
@@ -274,7 +274,7 @@ function createNotificationMethods(ClientError) {
       const result = await this.request(`/api/user-notifications/${id(value)}/read`, {
         method: 'PUT',
         body: {},
-        accept: this.userNotifications?.accept || outputAccept
+        accept: this.userNotifications?.accept || USER_NOTIFICATION_ACCEPT
       })
       this.userNotifications.schedule()
       return result

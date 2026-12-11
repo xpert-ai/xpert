@@ -1,7 +1,7 @@
 import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { Dialog } from '@angular/cdk/dialog'
-import { provideRouter, Router } from '@angular/router'
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router'
 import { provideNoopAnimations } from '@angular/platform-browser/animations'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum, PLUGIN_LEVEL, RequestScopeLevel, RolesEnum } from '@xpert-ai/contracts'
@@ -114,6 +114,19 @@ describe('onboarding provider catalog and model handoff', () => {
     return fixture
   }
 
+  it('carries the requested application to the final onboarding step', async () => {
+    const target = '/explore/apps/review?plugin=%40xpert-ai%2Freview&setup=1'
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { snapshot: { queryParamMap: convertToParamMap({ returnUrl: target }) } }
+    })
+    const fixture = await render()
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
+    jest.spyOn(fixture.componentInstance, 'blockingReason').mockReturnValue(null)
+    jest.spyOn(fixture.componentInstance.form(), 'canSubmit').mockReturnValue(false)
+    await fixture.componentInstance.continue()
+    expect(navigate).toHaveBeenCalledWith(['/onboarding/apps'], { queryParams: { returnUrl: target } })
+  })
+
   it('shows installed providers above installable model providers, with no plugin-management link', async () => {
     const fixture = await render()
     const root: HTMLElement = fixture.nativeElement
@@ -171,7 +184,7 @@ describe('onboarding provider catalog and model handoff', () => {
     expect(navigate).not.toHaveBeenCalled()
     expect(fixture.componentInstance.error()).toBe('Save failed')
     await fixture.componentInstance.continue()
-    expect(navigate).toHaveBeenCalledWith(['/onboarding/apps'])
+    expect(navigate).toHaveBeenCalledWith(['/onboarding/apps'], { queryParams: undefined })
   })
   it('explains the first required action in an empty environment without showing a dead model form', async () => {
     server.refreshAiProviders.mockResolvedValue([])

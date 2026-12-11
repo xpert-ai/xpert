@@ -122,7 +122,7 @@ export class ZardAccordionHeaderComponent {
   )
 
   protected readonly iconType = computed(() =>
-    this.item.effectiveTogglePosition() === 'before' ? 'chevron-right' : 'chevron-down'
+    this.item.effectiveTogglePosition() === 'before' ? 'huge-chevron-right' : 'huge-chevron-down'
   )
 
   protected readonly iconClasses = computed(() =>
@@ -185,7 +185,7 @@ export interface ZardAccordionItemLike {
         @if (!effectiveHideToggle() && effectiveTogglePosition() === 'before') {
           <z-icon
             data-slot="accordion-chevron"
-            zType="chevron-right"
+            zType="huge-chevron-right"
             class="text-muted-foreground pointer-events-none size-4 shrink-0 transition-transform duration-200"
             [class.rotate-90]="expanded"
           />
@@ -200,7 +200,7 @@ export interface ZardAccordionItemLike {
         @if (!effectiveHideToggle() && effectiveTogglePosition() !== 'before') {
           <z-icon
             data-slot="accordion-chevron"
-            zType="chevron-down"
+            zType="huge-chevron-down"
             class="text-muted-foreground pointer-events-none size-4 shrink-0 transition-transform duration-200"
             [class.rotate-180]="expanded"
           />

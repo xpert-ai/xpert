@@ -7,9 +7,7 @@ import { ChatKitControl } from '@xpert-ai/chatkit-angular'
 import { firstValueFrom } from 'rxjs'
 import { filter, map, startWith } from 'rxjs/operators'
 import {
-  AssistantBindingScope,
   AssistantBindingService,
-  AssistantCode,
   XpertAPIService,
   XpertTypeEnum,
   OrderTypeEnum,
@@ -451,7 +449,7 @@ export class XpertWorkbenchFacade implements WorkbenchChatFacade {
                 order: { createdAt: OrderTypeEnum.DESC }
               })
               .pipe(map(({ items }) => items))
-          : this.#assistantBindingService.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.BOSI)
+          : this.#assistantBindingService.resolveAvailableXpert(slug).pipe(map((item) => (item ? [item] : [])))
       )
       const normalizedXperts = normalizeXperts(xperts)
       const matchedXpert = normalizedXperts.find((item) => item.slug === slug || item.id === slug)

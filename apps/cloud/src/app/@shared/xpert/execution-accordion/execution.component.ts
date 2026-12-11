@@ -14,11 +14,12 @@ import {
 import { EmojiAvatarComponent } from '../../avatar'
 import { XpertWorkflowIconComponent } from '../../workflow'
 import { XpertAgentExecutionComponent } from '../execution/execution.component'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     EmojiAvatarComponent,

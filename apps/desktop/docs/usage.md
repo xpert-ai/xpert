@@ -1,32 +1,32 @@
-# 用量与积分
+# Usage and credits
 
-入口：设置 → 用量与积分。页面复用当前登录用户、服务地址和已选择的组织；切换身份或组织后会清空之前的页面数据。
+Open **Settings → Usage and credits**. The page uses the signed-in user, server address and selected organization. Switching the user or organization clears the previous page data.
 
-## 已接入的能力
+## Available features
 
-| 页面     | 数据                                                | 现有接口                               |
-| -------- | --------------------------------------------------- | -------------------------------------- |
-| 概览     | 当前套餐、权益、周期额度、已扣/剩余积分、个人积分   | `GET /api/membership/me`               |
-| 概览     | 当前与历史套餐周期                                  | `GET /api/membership/me/periods`       |
-| 用量分析 | 7/30 天积分趋势，会话/Assistant/模型积分消耗前 5 名 | `GET /api/membership/me/overview`      |
-| 扣费明细 | 按小时、会话和模型等维度聚合的记录，分页与模型筛选  | `GET /api/membership/me/usage-summary` |
-| 扣费明细 | 所选分组的逐笔扣费积分及其来源                      | `GET /api/membership/me/usage`         |
+| Page                       | Data                                                                                                      | Existing endpoint                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Overview                   | Current plan, benefits, period allowance, deducted and remaining credits, personal credits                | `GET /api/membership/me`               |
+| Overview                   | Current and historical plan periods                                                                       | `GET /api/membership/me/periods`       |
+| Overview / Usage analytics | 7/30-day usage totals and credit trends; top 5 conversations, Assistants and models by credits consumed   | `GET /api/membership/me/overview`      |
+| Deduction details          | Records aggregated by hour, conversation, model and other dimensions, with pagination and model filtering | `GET /api/membership/me/usage-summary` |
+| Deduction details          | Individual credit deductions and their sources within the selected group                                  | `GET /api/membership/me/usage`         |
 
-没有增加数据库字段、埋点或服务端统计。自动充值、限额重置、代码审查、插件调用和技能使用统计不在本次范围内。现有消息统计接口面向管理场景或单个 Assistant，也没有作为个人全局统计展示。
+This feature adds no database fields, event instrumentation or server-side statistics. Automatic top-ups, allowance resets, code review metrics, plugin invocation metrics and skill usage metrics are outside its scope. Existing message statistics endpoints serve administration or individual Assistants and are not exposed as account-wide personal statistics.
 
-## 统计口径
+## Reporting rules
 
-- 用户界面统一展示积分，不显示 Token 数量或提供 Token 指标切换；底层已有统计接口保持不变。
-- 积分余额、周期记录、汇总、排行、每日数据及逐笔扣费统一四舍五入到整数并使用千位分隔；图表坐标和提示同样显示整数。计算与汇总仍使用接口原始精度，剩余百分比保留最多两位小数。
-- 套餐积分属于当前组织。个人积分是账号在当前租户下的共享余额，分开显示。
-- 分析和扣费查询均显式限制当前组织及当前用户。用户身份和组织请求头由 Electron host 构造，renderer 不能指定其他用户或组织。
-- 日图表按服务端的 UTC 日期分桶，时间范围包含今天；会员周期和逐笔记录时间按本机时区显示。
-- 积分消耗与积分扣除可能不同，尤其是存在未扣费的模型消耗时。分析展示服务端 overview 的口径，明细仅展示已有扣费台账，不从 `callCount` 推算消息数。
-- 排行展示服务端排序后的前 5 项，因此没有伪造“更多”排行或完整模型列表。模型筛选支持完整名称，也可点击排行直接带入会话、Assistant 或模型条件查看扣费记录。
-- 明细保留全部分组维度。API 无法表达的空维度由 host 在每页结果中精确匹配，继续分页使用原始记录游标，避免混入其他分组。
-- 无限额度保留为不限额；权限拒绝、接口未提供、未登录及无记录分别展示，不将接口错误当作零用量。
+- The overview shows total Tokens alongside credits consumed. Trends, rankings and deduction records use credits, with no Token metric toggle. Existing statistics APIs remain unchanged.
+- Credit balances, period records, summaries, rankings, daily values and individual deductions are rounded to whole numbers and formatted with thousands separators. Chart axes and tooltips also use whole numbers. Calculations and aggregation retain the original API precision; remaining percentages show up to two decimal places.
+- Plan credits belong to the current organization. Personal credits are the account's shared balance within the current tenant and are displayed separately.
+- Analytics and deduction queries are explicitly scoped to the current organization and user. The Electron host constructs the user identity and organization headers; the renderer cannot select another user or organization.
+- Daily charts use the server's UTC date buckets, and the date range includes today. Membership periods and individual record timestamps use the local timezone.
+- Credits consumed can differ from credits deducted, particularly when model usage has not been charged. Analytics follow the server's overview figures; deduction details show only existing ledger entries. Message counts are not inferred from `callCount`.
+- Rankings show the top 5 entries returned in server order. They do not imply additional rankings or a complete model list. Model filtering accepts a full model name; selecting a ranking entry opens deduction records filtered by conversation, Assistant or model.
+- Deduction details preserve every grouping dimension. For empty dimensions that the API cannot express, the host matches each page's results exactly and retains the original record cursor for pagination, preventing records from other groups from appearing.
+- Unlimited allowances display “No allowance limit” without a progress indicator. Access denied, unavailable endpoints, signed-out sessions and empty results have distinct states. API errors are never presented as zero usage.
 
-## 开发和验证
+## Development and validation
 
 ```sh
 corepack pnpm --filter @xpert-ai/desktop build
@@ -34,18 +34,22 @@ NODE_OPTIONS=--experimental-strip-types corepack pnpm --filter @xpert-ai/desktop
 node apps/desktop/scripts/preview-usage.mjs
 ```
 
-当前 Node 22.17.1 运行仓库已有 TypeScript 导入测试需要 `--experimental-strip-types`。预览地址为 `http://127.0.0.1:4396/tests/fixtures/usage-preview.html`，使用独立测试数据和正式页面组件，不访问真实账户。页面顶部可选择正常、空记录、403、404、无限额度及未开通会员场景；测试入口不进入生产构建。
+On Node 22.17.1, the repository's tests that import TypeScript require `--experimental-strip-types`. The preview runs at `http://127.0.0.1:4396/tests/fixtures/usage-preview.html`. It uses isolated test data and production page components without accessing real accounts. Controls at the top select normal, empty, 403, 404, unlimited allowance, personal-credit-only and no-membership scenarios, as well as theme and density. The test entry point is excluded from production builds.
 
-实际接口已完成只读联调：会员、周期、overview 和汇总记录均通过。当前授权组织无扣费记录，因此逐笔扣费和有数据分页由 fixture/host 测试覆盖；没有为验收制造真实扣费。
+Read-only integration checks passed for membership, periods, overview and usage summaries. The authorized organization had no deduction records, so individual deductions and pagination with records were covered by fixture and host tests. No real charges were created for acceptance testing.
 
-图表随用量页面延迟加载，避免进入应用启动包。已验证生产构建和浏览器 renderer；未制作新的安装包或执行打包后原生应用验收。
+Charts load lazily with the usage page to keep them out of the application startup bundle. Production builds, the browser renderer and the native development app have been validated. No new installer was produced, and packaged native app acceptance has not been performed.
 
-## 开发进程更新
+## Restarting the development process
 
-Vite 只会热更新 renderer。变更 `electron/usage.cjs`、`service.cjs` 或 `dispatch.cjs` 后，需要退出并重新启动桌面开发进程。旧主进程会以 `Unsupported operation.`（403）拒绝新增方法；页面现在保留错误标识并明确提示重启，不再把这种情况解释为组织权限不足。共享 Tabs 使用 `line` 变体，避免默认卡片选中阴影叠加到下划线样式。
+Vite hot-reloads only the renderer. After changing `electron/usage.cjs`, `service.cjs` or `dispatch.cjs`, quit and restart the desktop development process. An outdated main process rejects newly added methods with `Unsupported operation.` (403). The page preserves the error identifier and explicitly asks for a restart instead of treating this as insufficient organization permissions. Shared Tabs use the `line` variant to prevent the default selected-card shadow from overlapping the underline style.
 
-## 有用量但无扣费记录
+## Usage without deduction records
 
-`me/overview` 汇总模型使用事实及去重后的扣费数据；`me/usage-summary` 和 `me/usage` 仅查询 `usage`、`personal_usage` 扣费流水。因此分析有积分消耗，不代表当前用户和组织一定有扣费流水。明细页在无记录时解释这一差异，提供清除筛选和查看用量分析入口，不展示空明细选择器与无效分页。
+`me/overview` aggregates model usage and deduplicated deduction data. `me/usage-summary` and `me/usage` query only `usage` and `personal_usage` ledger entries. Credits consumed in analytics therefore do not necessarily imply deduction records for the current user and organization. When no records exist, the details page explains this distinction and offers actions to clear filters or open usage analytics. It hides empty detail selectors and inactive pagination.
 
-通用模型使用台账接口受 `MODEL_USAGE_MONITOR` 管理权限保护，当前个人页面未接入该接口。没有改变服务端统计、结算或权限。
+The general model usage ledger endpoint requires the `MODEL_USAGE_MONITOR` administrative permission and is not used by this personal usage page. Server-side statistics, settlement and permissions remain unchanged.
+
+## Compact overview
+
+The overview brings together the plan, balances and recent usage. Historical periods are collapsed by default. It also calls the existing overview endpoint to show Tokens and credits consumed over the last 7 or 30 days, labeled separately from credits deducted in the current plan period. See the [English feature guide](../../../docs/en/guides/bosi-usage-and-credits.mdx) and the [Simplified Chinese feature guide](../../../docs/zh-Hans/guides/bosi-usage-and-credits.mdx).

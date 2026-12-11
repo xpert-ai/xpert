@@ -1,3 +1,5 @@
+import type { PipelineOrigin } from '../events/pipeline-origin'
+import type { ProjectPipelineLifecycleEvent } from '@xpert-ai/contracts'
 import type { PipelineRuntimeIntent } from '../runtime/pipeline-runtime-intent.schema'
 import { Column, Entity, Index } from 'typeorm'
 import type {
@@ -74,6 +76,7 @@ export class ProjectPipelineRunEntity extends ProjectPipelineBaseEntity {
     /** Decode persisted JSON with projectPipelineJsonSchema before dispatch. */
     @Column({ type: 'jsonb', default: '{}' }) context: unknown
     @Column({ type: 'varchar' }) state: ProjectPipelineProjection['run']['state']
+    @Column({ type: 'jsonb', nullable: true }) origin: PipelineOrigin | null
 }
 
 @Entity('xpert_project_pipeline_round')
@@ -123,6 +126,7 @@ export class ProjectPipelineEventEntity extends ProjectPipelineBaseEntity {
         | 'model.admission_resumed'
         | 'model.budget_increased'
     @Column({ type: 'jsonb' }) payload: {
+        lifecycleEvents?: ProjectPipelineLifecycleEvent[]
         sourceEpoch?: string
         sourceSequence?: number
         snapshotDigest?: string
@@ -294,7 +298,24 @@ export class ProjectPipelineNativeGrantEntity extends ProjectPipelineBaseEntity 
     @Column({ type: 'timestamptz', nullable: true }) consumedAt: Date | null
 }
 
+/** Only Assistant delivery needs admission tracking; user notifications reuse the existing outbox. */
+@Entity('xpert_project_pipeline_event_delivery')
+@Index(['eventId'], { unique: true })
+@Index(['state', 'nextAttemptAt'])
+export class PipelineEventDelivery extends ProjectPipelineBaseEntity {
+    @Column('uuid') auditId: string
+    @Column('uuid') eventId: string
+    @Column('uuid') runId: string
+    @Column('uuid') executionId: string
+    @Column('varchar') state: 'pending' | 'admitted' | 'settled' | 'blocked'
+    @Column({ type: 'uuid', nullable: true }) leaseId: string | null
+    @Column({ type: 'timestamptz', nullable: true }) leaseUntil: Date | null
+    @Column('timestamptz') nextAttemptAt: Date
+    @Column({ type: 'varchar', nullable: true }) lastError: string | null
+}
+
 export const ProjectPipelineEntities = [
+    PipelineEventDelivery,
     ProjectPipelineDefinitionEntity,
     ProjectPipelineBindingEntity,
     ProjectPipelineInstanceEntity,

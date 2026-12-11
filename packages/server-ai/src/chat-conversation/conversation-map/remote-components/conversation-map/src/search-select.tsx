@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ChevronsUpDown, Loader2 } from 'lucide-react'
+import { ChevronsUpDown, Loader2 } from '@/icons/hugeicons'
 import {
     Button,
     Command,

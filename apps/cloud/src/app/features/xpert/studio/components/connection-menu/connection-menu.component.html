@@ -49,7 +49,7 @@
 @if (!connection().readonly) {
   <div class="w-full my-1 border-b border-solid border-divider-regular"></div>
   <div cdkMenuItem class="xp-cdk-menu-item danger" (click)="removeConnection()">
-    <i class="ri-delete-bin-line mr-1"></i>
+    <z-icon zType="huge-trash" class="size-[16px] mr-1" />
     <span>{{ 'XP.Xpert.RemoveConnection' | translate: { Default: 'Remove connection' } }}</span>
   </div>
 }

@@ -16,7 +16,7 @@
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="closeConnectorDialog()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody class="relative min-h-24">
@@ -84,7 +84,7 @@
           </div>
         } @else if (filteredDefinitions().length === 0) {
           <div class="flex min-h-56 flex-col items-center justify-center gap-2 text-center">
-            <z-icon zType="search" class="size-8 text-text-tertiary" />
+            <z-icon zType="huge-search" class="size-8 text-text-tertiary" />
             <p class="text-sm font-medium text-text-primary">
               {{ 'XP.Xpert.NoMatchingConnectors' | translate: { Default: 'No matching connectors found.' } }}
             </p>
@@ -157,7 +157,7 @@
                       @if (isConnecting(binding, definition)) {
                         <z-icon [zType]="loadingIcon" class="!size-5 animate-spin" />
                       } @else {
-                        <z-icon zType="plus" class="!size-5" />
+                        <z-icon zType="huge-add" class="!size-5" />
                       }
                     </button>
                   }
@@ -172,7 +172,7 @@
                     [zDisabled]="loading() || !canManageWorkspace()"
                     (click)="openPendingAuthorizationUrl(binding)"
                   >
-                    <z-icon zType="arrow-up-right" class="!size-5" />
+                    <z-icon zType="huge-arrow-up-right" class="!size-5" />
                     {{ 'XP.Xpert.ConnectorOpenAuthorization' | translate: { Default: 'Continue authorization' } }}
                   </button>
                 } @else if (binding.status === 'active' && canManageWorkspace()) {
@@ -208,7 +208,7 @@
                     @if (isConnecting(binding)) {
                       <z-icon [zType]="loadingIcon" class="!size-5 animate-spin" />
                     } @else {
-                      <z-icon zType="plus" class="!size-5" />
+                      <z-icon zType="huge-add" class="!size-5" />
                     }
                   </button>
                 }
@@ -273,7 +273,7 @@
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="closeConnectorDialog()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
 
@@ -387,7 +387,7 @@
             <div xpDialogActionGroup="inline" class="flex flex-wrap items-center gap-2">
               @if (authorizationLink) {
                 <button z-button type="button" zType="default" (click)="openPendingAuthorizationUrl(binding)">
-                  <z-icon zType="arrow-up-right" />
+                  <z-icon zType="huge-arrow-up-right" />
                   {{ 'XP.Xpert.ConnectorOpenAuthorization' | translate: { Default: 'Continue authorization' } }}
                 </button>
               }
@@ -458,7 +458,7 @@
                   rel="noopener noreferrer"
                 >
                   {{ help.label | i18n }}
-                  <z-icon zType="arrow-up-right" class="size-3.5" />
+                  <z-icon zType="huge-arrow-up-right" class="size-3.5" />
                 </a>
               }
             </form>
@@ -497,7 +497,7 @@
               [zDisabled]="!authorizationLink"
               (click)="copyPendingAuthorizationUrl(binding, authorizationPresentation)"
             >
-              <z-icon zType="copy" />
+              <z-icon zType="huge-copy" />
               {{ authorizationPresentation.copyLinkLabel | i18n }}
             </button>
           </div>

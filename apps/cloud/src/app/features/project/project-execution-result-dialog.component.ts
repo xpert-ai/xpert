@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { map } from 'rxjs'
 import { Store } from '@cloud/app/@core'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { ExtensionHostOutletComponent } from '@cloud/app/@shared/view-extension/extension-host-outlet.component'
 
 export interface ProjectExecutionResultDialogData {
@@ -16,7 +16,13 @@ export interface ProjectExecutionResultDialogData {
   standalone: true,
   selector: 'xp-project-execution-result-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [...XpDialogFrameImports, TranslateModule, ZardButtonComponent, ExtensionHostOutletComponent],
+  imports: [
+    ZardIconComponent,
+    ...XpDialogFrameImports,
+    TranslateModule,
+    ZardButtonComponent,
+    ExtensionHostOutletComponent
+  ],
   template: `<section xpDialogLayout="wide" class="h-[min(84vh,800px)] max-h-[calc(100vh-32px)]">
     <header xpDialogHeader>
       <h2 xpDialogHeading>{{ 'XP.XProject.TaskExecutionResult' | translate }}</h2>
@@ -28,7 +34,7 @@ export interface ProjectExecutionResultDialogData {
         [attr.aria-label]="'XP.XProject.Close' | translate"
         (click)="dialog.close()"
       >
-        <z-icon zType="x" aria-hidden="true" />
+        <z-icon zType="huge-close" aria-hidden="true" />
       </button>
     </header>
     <div xpDialogBody class="min-h-0 flex-1">

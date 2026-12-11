@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { SidebarSearchResultsComponent } from './search/sidebar-search-results.component'
 import { A11yModule } from '@angular/cdk/a11y'
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay'
@@ -27,6 +28,7 @@ const RECENT_TASK_LIMIT = 10
   templateUrl: './cloud-sidebar-recent-tasks.component.html',
   styleUrl: './cloud-sidebar-recent-tasks.component.scss',
   imports: [
+    ZardIconComponent,
     SidebarSearchResultsComponent,
     CommonModule,
     A11yModule,

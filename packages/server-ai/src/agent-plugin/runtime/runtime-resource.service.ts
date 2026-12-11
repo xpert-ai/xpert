@@ -29,7 +29,7 @@ import type { AgentPluginPackage, AgentResourceBinding } from '../persistence/ag
 import { WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
 import { applyRuntimeResourceGraph } from './runtime-resource-graph'
 import { discoverRuntimeResources, isResourceInGraph, type RuntimeResourceBinding } from './runtime-resource-discovery'
-import { isSameXpertFamily } from '../../xpert/xpert-family'
+import { isSameXpertFamily } from '../../xpert/shared/index'
 import { assertAssistantAudience } from '../../ai/assistant-audience'
 import { isGroupRuntime } from '../../chat-group/group-runtime-context'
 import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
@@ -67,7 +67,7 @@ export class RuntimeResourceService {
     private async assistant(id: string, projectId?: string | null) {
         assertAssistantAudience(id)
         const assistant = await this.modules
-            .get((await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
+            .get((await import('../../xpert/published-access/index')).PublishedXpertAccessService, {
                 strict: false
             })
             .getAccessiblePublishedXpert(id, { relations: ['agent'] })
@@ -341,7 +341,7 @@ export class RuntimeResourceService {
         const experts =
             !kind || kind === 'external_xpert'
                 ? await this.modules
-                      .get((await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService, {
+                      .get((await import('../../xpert/published-access/index')).PublishedXpertAccessService, {
                           strict: false
                       })
                       .findAccessiblePublishedResources(assistant.id, {
@@ -668,7 +668,7 @@ export class RuntimeResourceService {
         if (!id || !version) throw new BadRequestException(t('server-ai:Error.AgentResourceConfigurationRequired'))
         if (id === assistant.id) throw new BadRequestException(t('server-ai:Error.AgentResourceSelfReference'))
         const access = this.modules.get(
-            (await import('../../xpert/published-xpert-access.service')).PublishedXpertAccessService,
+            (await import('../../xpert/published-access/index')).PublishedXpertAccessService,
             { strict: false }
         )
         const expert = await access.getAccessiblePublishedResource(id, assistant.id)

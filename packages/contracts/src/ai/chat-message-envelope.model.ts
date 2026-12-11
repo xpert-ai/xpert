@@ -8,6 +8,8 @@ export type TChatMessageSource =
   | { type: 'agent'; xpertId: string; agentKey: string }
   | { type: 'runtime'; provider: string; bindingId: string; invocationId: string }
   | { type: 'automation'; taskId: string }
+  /** Persisted Project Pipeline fact, independent of an Agent Invocation. */
+  | { type: 'pipeline_event'; projectId: string; instanceId: string; eventId: string }
 
 /** Presentation does not change model roles or remove input from execution/retry history. */
 export type TChatMessagePresentation = 'message' | TChatActivityPresentation

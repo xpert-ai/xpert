@@ -1,7 +1,8 @@
 import { Component, inject, signal } from '@angular/core'
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms'
 import { ZardButtonComponent, ZardFormImports, ZardInputDirective } from '@xpert-ai/headless-ui'
-import { Router } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { matchWithValidator } from '@cloud/app/auth'
 import { ITenant, Store } from '@cloud/app/@core/state'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
@@ -45,6 +46,7 @@ export class TenantDetailsComponent {
   private readonly authStrategy = inject(AuthStrategy)
   private readonly _formBuilder = inject(FormBuilder)
   private readonly router = inject(Router)
+  private readonly route = inject(ActivatedRoute)
   private readonly toastrService = inject(ToastrService)
   readonly currentLanguage = injectLanguage()
   readonly helpWebsite = injectHelpWebsite()
@@ -114,12 +116,15 @@ export class TenantDetailsComponent {
       console.error(error)
       this.toastrService.error(getErrorMessage(error))
       this.loading.set(false)
-      await this.router.navigate(['/auth/login'], { queryParams: { returnUrl: '/onboarding/models' } })
+      const returnUrl = this.router
+        .createUrlTree(['/onboarding/models'], { queryParams: this.resumeParams() })
+        .toString()
+      await this.router.navigate(['/auth/login'], { queryParams: { returnUrl } })
       return
     }
 
     this.loading.set(false)
-    await this.router.navigate(['/onboarding/models'])
+    await this.router.navigate(['/onboarding/models'], { queryParams: this.resumeParams() })
   }
 
   async afterOnboard(organization: IOrganization) {
@@ -133,5 +138,9 @@ export class TenantDetailsComponent {
     if (!login.isSuccess()) throw new Error(login.getErrors().join(', '))
     this.#store.setOrganizationScope(organization)
     this.#copilotServer.refresh()
+  }
+  private resumeParams() {
+    const returnUrl = applicationSetupTarget(this.route.snapshot.queryParamMap.get('returnUrl'))
+    return returnUrl ? { returnUrl } : {}
   }
 }

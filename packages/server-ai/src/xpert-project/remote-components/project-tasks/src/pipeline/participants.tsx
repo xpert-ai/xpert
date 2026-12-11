@@ -1,7 +1,7 @@
 import { avatarEmoji } from '../assignee'
 import { useId, useRef, useState } from 'react'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
-import { Bot, Server, UserRound, Terminal, CircleAlert, CheckCircle2, Settings2 } from 'lucide-react'
+import { Bot, Server, UserRound, Terminal, CircleAlert, CheckCircle2, Settings2 } from '@/icons/hugeicons'
 import {
     Button,
     Label,

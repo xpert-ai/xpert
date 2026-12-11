@@ -7,8 +7,8 @@ import {
   PanelTop,
   PanelRight,
   MousePointer2,
-  type LucideIcon
-} from 'lucide-react'
+  type RoundedIcon
+} from '@/icons/hugeicons'
 
 export type SettingsSection =
   | 'general'
@@ -24,7 +24,7 @@ export interface SettingsItem {
   id: SettingsSection
   label: string
   description: string
-  icon: LucideIcon
+  icon: RoundedIcon
   macOnly?: boolean
   keywords: string[]
 }
@@ -38,7 +38,7 @@ export const settingsGroups: { label: string; items: SettingsItem[] }[] = [
         label: 'General',
         icon: Settings2,
         description: 'Set your language and everyday display preferences.',
-        keywords: ['Language', 'Desktop font size', 'Assistant list density']
+        keywords: ['Language', 'Desktop font size', 'Sidebar density']
       },
       {
         id: 'appearance',

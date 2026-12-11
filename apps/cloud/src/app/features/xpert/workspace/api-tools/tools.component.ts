@@ -6,6 +6,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import {
+  ZardIconComponent,
   XpDynamicGridDirective,
   injectConfirmUnique,
   XpCommonModule,
@@ -37,6 +38,7 @@ import { XpertWorkspaceHomeComponent } from '../home/home.component'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,

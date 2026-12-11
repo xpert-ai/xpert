@@ -4,7 +4,7 @@ import { AiModelTypeEnum, IWFNClassifier, KnowledgebaseTypeEnum, WorkflowNodeTyp
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { DataSource } from 'typeorm'
 import { Xpert } from '../xpert.entity'
-import { assistantModelCandidates } from '../assistant-model-selection.util'
+import { assistantModelCandidates } from '../shared/index'
 import { AssistantPrincipalAccessService, assistantPrincipalDenied } from './assistant-principal-access.service'
 import { KnowledgebaseGetOneQuery } from '../../knowledgebase/queries/get-one.query'
 

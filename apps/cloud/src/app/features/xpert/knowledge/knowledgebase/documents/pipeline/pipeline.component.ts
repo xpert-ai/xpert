@@ -1,4 +1,4 @@
-import { ZardButtonComponent, XpDialogFrameImports, myRxResource } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports, myRxResource } from '@xpert-ai/headless-ui'
 
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { SelectionModel } from '@angular/cdk/collections'
@@ -35,6 +35,7 @@ import { KnowledgePipelineImportResult } from '../import/import-model'
   selector: 'xp-knowledge-document-pipeline',
   templateUrl: './pipeline.component.html',
   imports: [
+    ZardIconComponent,
     ZardButtonComponent,
     FormsModule,
     TranslateModule,

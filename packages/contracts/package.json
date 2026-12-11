@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/contracts",
-  "version": "3.41.0",
+  "version": "3.42.0",
   "license": "AGPL-3.0",
   "repository": {
     "type": "git",
@@ -19,6 +19,11 @@
       "types": "./dist/context-event.d.ts",
       "module": "./dist/context-event.esm.js",
       "default": "./dist/context-event.cjs.js"
+    },
+    "./user-notification-protocol": {
+      "types": "./dist/user-notification-protocol.d.ts",
+      "module": "./dist/user-notification-protocol.esm.js",
+      "default": "./dist/user-notification-protocol.cjs.js"
     },
     "./package.json": "./package.json",
     "./*": "./*"

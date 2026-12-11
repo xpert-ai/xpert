@@ -8,7 +8,7 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import { Brackets, EntityManager, Repository, WhereExpressionBuilder } from 'typeorm'
 import { ConnectorService } from '../connector/connector.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
 import { XpertWorkspaceService } from '../xpert-workspace/workspace.service'
 import { XpertProject } from './entities/project.entity'
@@ -158,6 +158,7 @@ describe('XpertProjectService collaboration access', () => {
             id: 'project-1',
             tenantId: 'tenant-1',
             organizationId: 'org-1',
+            settings: { mode: 'plan', defaultAssistantId: 'xpert-old' },
             xperts: [{ id: 'xpert-current' }]
         } as XpertProject
         const pauseSchedules = jest.fn()
@@ -183,6 +184,7 @@ describe('XpertProjectService collaboration access', () => {
         jest.spyOn(service, 'findOne').mockResolvedValue(project)
 
         await service.removeXpert(project.id, 'xpert-old')
+        expect(project.settings).toEqual({ mode: 'plan' })
 
         expect(pauseSchedules).toHaveBeenCalledWith(
             expect.objectContaining({ projectId: project.id }),

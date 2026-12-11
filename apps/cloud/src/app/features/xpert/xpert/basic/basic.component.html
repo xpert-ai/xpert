@@ -16,7 +16,7 @@
       (click)="close()"
       [attr.aria-label]="'XP.ACTIONS.Close' | translate"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <form xpDialogBody [formGroup]="form">
@@ -110,7 +110,7 @@
           </div>
         </div>
         <button type="button" z-button zType="outline" class="shrink-0 cursor-pointer" (click)="addAllowedModel()">
-          <z-icon zType="plus" zSize="sm" />
+          <z-icon zType="huge-add" zSize="sm" />
           {{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}
         </button>
       </div>
@@ -142,7 +142,7 @@
                 zSize="icon"
                 [attr.aria-label]="'XP.Xpert.ModelSelection.Reorder' | translate: { Default: 'Reorder model' }"
               >
-                <i class="ri-draggable"></i>
+                <z-icon zType="huge-grip" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
               <copilot-model-select
                 class="min-w-0 flex-1"
@@ -161,7 +161,7 @@
                 [attr.aria-label]="'XP.Xpert.ModelSelection.MoveUp' | translate: { Default: 'Move model up' }"
                 (click)="moveAllowedModel(index, -1)"
               >
-                <z-icon zType="chevron-up" zSize="sm" />
+                <z-icon zType="huge-chevron-up" zSize="sm" />
               </button>
               <button
                 type="button"
@@ -172,7 +172,7 @@
                 [attr.aria-label]="'XP.Xpert.ModelSelection.MoveDown' | translate: { Default: 'Move model down' }"
                 (click)="moveAllowedModel(index, 1)"
               >
-                <z-icon zType="chevron-down" zSize="sm" />
+                <z-icon zType="huge-chevron-down" zSize="sm" />
               </button>
               <button
                 type="button"
@@ -182,7 +182,7 @@
                 [attr.aria-label]="'XP.Xpert.ModelSelection.Remove' | translate: { Default: 'Remove model' }"
                 (click)="removeAllowedModel(index)"
               >
-                <z-icon zType="trash" zSize="sm" />
+                <z-icon zType="huge-trash" zSize="sm" />
               </button>
             </div>
           }
@@ -232,7 +232,7 @@
         </span>
       }
 
-      <z-icon zType="save" zSize="sm"></z-icon>
+      <z-icon zType="huge-save" zSize="sm"></z-icon>
     </button>
   </footer>
 

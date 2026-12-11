@@ -52,7 +52,7 @@ describe('ProjectUpdateInputDTO', () => {
         }
     )
 
-    it.each(['instruction', 'projectAssistantId'])(
+    it.each(['instruction', 'projectAssistantId', 'defaultAssistantId'])(
         'rejects the governed settings.%s field from the ordinary update route',
         async (field) => {
             await expect(

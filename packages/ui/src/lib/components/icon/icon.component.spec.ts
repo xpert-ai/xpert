@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing'
 import { provideZardIconAssets } from './icon-assets'
 import { ZardIconComponent } from './icon.component'
 import { resolveLegacyIcon } from './legacy-icons'
+import { HUGE_ICONS } from './hugeicons'
 
 @Component({
   imports: [ZardIconComponent],
@@ -24,6 +25,49 @@ class HostLegacyMappedIconComponent {}
 class HostAssetIconComponent {}
 
 describe('ZardIconComponent', () => {
+  it('renders every registered Hugeicons Free icon as SVG with the standard stroke', () => {
+    const fixture = TestBed.createComponent(ZardIconComponent)
+
+    for (const name of Object.keys(HUGE_ICONS)) {
+      fixture.componentRef.setInput('zType', name)
+      fixture.detectChanges()
+
+      const svg = fixture.nativeElement.querySelector('hugeicons-icon svg') as SVGElement
+      expect(svg).not.toBeNull()
+      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
+      expect(svg.getAttribute('stroke-width')).toBe('1.5')
+      expect(svg.children.length).toBe(HUGE_ICONS[name].length)
+      expect(fixture.nativeElement.querySelector('i, lucide-angular')).toBeNull()
+    }
+  })
+
+  it('updates providers and honors stroke overrides without leaving stale SVG nodes', () => {
+    const fixture = TestBed.createComponent(ZardIconComponent)
+    fixture.componentRef.setInput('zType', 'huge-home')
+    fixture.componentRef.setInput('class', 'size-5 text-primary')
+    fixture.detectChanges()
+
+    expect(fixture.nativeElement.classList.contains('size-5')).toBe(true)
+    expect(fixture.nativeElement.querySelector('hugeicons-icon').getAttribute('aria-hidden')).toBe('true')
+
+    fixture.componentRef.setInput('zStrokeWidth', 2.5)
+    fixture.detectChanges()
+    const svg = fixture.nativeElement.querySelector('hugeicons-icon svg') as SVGElement
+    expect(svg.getAttribute('stroke-width')).toBe('2.5')
+    expect(svg.firstElementChild?.getAttribute('stroke-width')).toBe('2.5')
+
+    fixture.componentRef.setInput('zType', 'search')
+    fixture.componentRef.setInput('zStrokeWidth', undefined)
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('hugeicons-icon')).toBeNull()
+    expect(fixture.nativeElement.querySelector('lucide-angular svg').getAttribute('stroke-width')).toBe('2')
+
+    fixture.componentRef.setInput('zType', 'ri-github-fill')
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('lucide-angular')).toBeNull()
+    expect(fixture.nativeElement.querySelector('i').classList.contains('ri-github-fill')).toBe(true)
+  })
+
   it('renders a lucide icon using z-icon sizing and color classes on the host', async () => {
     const fixture = await TestBed.configureTestingModule({
       imports: [HostLucideIconComponent]

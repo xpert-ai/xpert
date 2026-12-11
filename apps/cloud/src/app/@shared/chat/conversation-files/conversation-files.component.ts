@@ -1,4 +1,4 @@
-import { ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
@@ -15,6 +15,7 @@ import { ChatFileListComponent } from '../file-list/file-list.component'
   selector: 'chat-conversation-files',
   templateUrl: `conversation-files.component.html`,
   imports: [
+    ZardIconComponent,
     FormsModule,
     DragDropModule,
     CdkMenuModule,

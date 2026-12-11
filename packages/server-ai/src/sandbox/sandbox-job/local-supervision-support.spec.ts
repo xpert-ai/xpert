@@ -6,3 +6,8 @@ it.each(['darwin', 'win32', 'freebsd'] as const)('does not advertise unverifiabl
 it('retains Linux subreaper support', () => {
     expect(localSupervisionFailure('linux')).toBeUndefined()
 })
+
+it('supports only the native browser profile on macOS', () => {
+    expect(localSupervisionFailure('darwin', true)).toBeUndefined()
+    expect(localSupervisionFailure('win32', true)).toBeDefined()
+})

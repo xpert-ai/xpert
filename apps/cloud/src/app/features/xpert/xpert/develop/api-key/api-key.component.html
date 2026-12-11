@@ -18,7 +18,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     }
     <p xpDialogDescription>
@@ -96,7 +96,11 @@
               "
               (click)="copy(key)"
             >
-              <i [class]="key.copied ? 'ri-check-line' : 'ri-file-copy-line'" aria-hidden="true"></i></button
+              <z-icon
+                [zType]="key.copied ? 'huge-check' : 'huge-copy'"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              /></button
             ><button
               z-button
               zType="destructive"
@@ -105,7 +109,7 @@
               [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
               (click)="delete(key)"
             >
-              <i class="ri-delete-bin-line" aria-hidden="true"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -118,7 +122,7 @@
         [zDisabled]="!resolvedBindingType() || !resolvedBindingId() || loading()"
         (click)="createApiKey()"
       >
-        <i class="ri-add-line" aria-hidden="true"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         @if (isWorkspaceBinding()) {
           {{ 'XP.Xpert.CreateWorkspaceSecretKey' | translate: { Default: 'Create workspace secret key' } }}
         } @else {

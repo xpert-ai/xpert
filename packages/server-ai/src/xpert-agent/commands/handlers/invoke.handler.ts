@@ -204,7 +204,10 @@ export class XpertAgentInvokeHandler implements ICommandHandler<XpertAgentInvoke
             await this.executionCancelService.check(execution.id)
             abortController.signal.throwIfAborted()
         }
-        const executionContext: ExecutionContext = { sandbox: sandboxContext }
+        const executionContext: ExecutionContext = {
+            sandbox: sandboxContext,
+            workArea: { ...workArea, workingDirectory: workspacePath }
+        }
         const planMode = options.planMode === true || isPlanModeEnabledFromState(state)
         const { graph, agent, xpertGraph } = await withExecutionContext(executionContext, () =>
             this.commandBus.execute(

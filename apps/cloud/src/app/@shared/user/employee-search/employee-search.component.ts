@@ -3,6 +3,7 @@ import { Component, Inject } from '@angular/core'
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ISelectOption,
   XpDialogFrameImports,
   Z_MODAL_DATA,
@@ -31,6 +32,7 @@ function isEmployee(value: unknown): value is IEmployee {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     SharedModule,
     CommonModule,

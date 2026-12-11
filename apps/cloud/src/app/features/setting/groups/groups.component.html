@@ -15,7 +15,11 @@
             </h2>
             @if (organization(); as organization) {
               <div class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <i class="ri-building-line shrink-0" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-building"
+                  class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                  aria-hidden="true"
+                />
                 <span class="truncate">{{ organization.name }}</span>
               </div>
             }
@@ -30,7 +34,7 @@
             [zDisabled]="isBusy()"
             (click)="startCreate()"
           >
-            <i class="ri-add-line" aria-hidden="true"></i>
+            <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}</span>
           </button>
         </div>
@@ -91,7 +95,7 @@
                 </span>
 
                 <span class="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                  <i class="ri-user-line" aria-hidden="true"></i>
+                  <z-icon zType="huge-user" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   {{ groupMemberCount(group) }}
                 </span>
               </button>
@@ -99,7 +103,11 @@
           </div>
         } @else if (groups().length) {
           <div class="flex min-h-40 flex-col items-center justify-center px-4 text-center">
-            <i class="ri-search-eye-line text-xl text-muted-foreground" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-search-eye"
+              class="inline-flex size-[1em] text-xl text-muted-foreground"
+              aria-hidden="true"
+            />
             <div class="mt-2 text-sm font-medium text-text-primary">
               {{ 'XP.UserGroup.NoMatchingGroups' | translate: { Default: 'No matching groups.' } }}
             </div>
@@ -109,7 +117,7 @@
             <span
               class="flex h-10 w-10 items-center justify-center rounded-lg bg-components-panel-bg text-lg text-text-secondary"
             >
-              <i class="ri-group-line" aria-hidden="true"></i>
+              <z-icon zType="huge-users" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </span>
             <div class="mt-3 text-sm font-medium text-text-primary">
               {{ 'XP.UserGroup.CreateFirst' | translate: { Default: 'Create your first group' } }}
@@ -137,11 +145,11 @@
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span class="inline-flex items-center gap-1.5">
-              <i class="ri-user-line" aria-hidden="true"></i>
+              <z-icon zType="huge-user" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ selectedMemberCount() }} {{ 'XP.UserGroup.Members' | translate: { Default: 'members' } }}
             </span>
             <span class="inline-flex items-center gap-1.5">
-              <i class="ri-robot-2-line" aria-hidden="true"></i>
+              <z-icon zType="huge-bot" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ selectedXpertCount() }}
               {{ 'XP.UserGroup.XpertAccess' | translate: { Default: 'XPERT access' } }}
             </span>
@@ -159,7 +167,7 @@
               [zDisabled]="isBusy()"
               (click)="deleteSelected()"
             >
-              <i class="ri-delete-bin-line" aria-hidden="true"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
             </button>
           }
@@ -173,7 +181,7 @@
             [zDisabled]="isBusy()"
             (click)="save()"
           >
-            <i class="ri-save-line" aria-hidden="true"></i>
+            <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}</span>
           </button>
         </div>
@@ -193,7 +201,7 @@
             aria-controls="group-panel-content"
             (click)="showPanel('details')"
           >
-            <i class="ri-information-line" aria-hidden="true"></i>
+            <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ 'XP.UserGroup.BasicInfo' | translate: { Default: 'Basic information' } }}</span>
           </button>
           <button
@@ -204,7 +212,7 @@
             aria-controls="group-panel-content"
             (click)="showPanel('members')"
           >
-            <i class="ri-user-line" aria-hidden="true"></i>
+            <z-icon zType="huge-user" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ 'XP.UserGroup.Members' | translate: { Default: 'Members' } }}</span>
             <span class="rounded-md bg-components-panel-bg px-1.5 py-0.5 text-xs text-muted-foreground">
               {{ selectedMemberCount() }}
@@ -218,7 +226,7 @@
             aria-controls="group-panel-content"
             (click)="showPanel('xperts')"
           >
-            <i class="ri-robot-2-line" aria-hidden="true"></i>
+            <z-icon zType="huge-bot" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ 'XP.UserGroup.XpertAccess' | translate: { Default: 'XPERT access' } }}</span>
             <span class="rounded-md bg-components-panel-bg px-1.5 py-0.5 text-xs text-muted-foreground">
               {{ selectedXpertCount() }}
@@ -366,7 +374,11 @@
                   <span
                     class="flex h-10 w-10 items-center justify-center rounded-lg bg-components-panel-bg text-lg text-text-secondary"
                   >
-                    <i class="ri-user-add-line" aria-hidden="true"></i>
+                    <z-icon
+                      zType="huge-user-add"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   </span>
                   <div class="mt-3 text-sm font-medium text-text-primary">
                     {{ 'XP.UserGroup.NoActiveMembers' | translate: { Default: 'No active organization members' } }}
@@ -381,7 +393,11 @@
                 </div>
               } @else if (!visibleUsers().length) {
                 <div class="flex min-h-60 flex-col items-center justify-center text-center">
-                  <i class="ri-search-eye-line text-xl text-muted-foreground" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-search-eye"
+                    class="inline-flex size-[1em] text-xl text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   <div class="mt-2 text-sm font-medium text-text-primary">
                     {{ 'XP.UserGroup.NoMatchingMembers' | translate: { Default: 'No matching members' } }}
                   </div>
@@ -489,7 +505,7 @@
                   <span
                     class="flex h-10 w-10 items-center justify-center rounded-lg bg-components-panel-bg text-lg text-text-secondary"
                   >
-                    <i class="ri-robot-2-line" aria-hidden="true"></i>
+                    <z-icon zType="huge-bot" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   </span>
                   <div class="mt-3 text-sm font-medium text-text-primary">
                     {{
@@ -500,7 +516,11 @@
                 </div>
               } @else if (!filteredXperts().length) {
                 <div class="flex min-h-60 flex-col items-center justify-center text-center">
-                  <i class="ri-search-eye-line text-xl text-muted-foreground" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-search-eye"
+                    class="inline-flex size-[1em] text-xl text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   <div class="mt-2 text-sm font-medium text-text-primary">
                     {{ 'XP.UserGroup.NoMatchingXperts' | translate: { Default: 'No matching XPERTs' } }}
                   </div>

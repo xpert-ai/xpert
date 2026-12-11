@@ -8,6 +8,7 @@ import {
   XpertWorkbenchInitialLayoutEnum
 } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardRadioComponent,
   ZardRadioGroupComponent,
   ZardSelectImports,
@@ -25,7 +26,14 @@ type WorkbenchViewOption = {
 @Component({
   selector: 'xp-xpert-workbench-initial-layout-settings',
   standalone: true,
-  imports: [FormsModule, TranslateModule, ZardRadioComponent, ZardRadioGroupComponent, ...ZardSelectImports],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    TranslateModule,
+    ZardRadioComponent,
+    ZardRadioGroupComponent,
+    ...ZardSelectImports
+  ],
   template: `
     <section
       data-xpert-workbench-initial-layout-settings
@@ -33,7 +41,7 @@ type WorkbenchViewOption = {
       [attr.aria-labelledby]="titleId"
     >
       <div class="flex items-start gap-3">
-        <i class="ri-layout-column-line mt-0.5 text-xl text-primary" aria-hidden="true"></i>
+        <z-icon zType="huge-panel-left" class="size-[20px] mt-0.5 text-primary" aria-hidden="true" />
         <div class="min-w-0">
           <div [id]="titleId" class="text-sm font-semibold leading-6 text-text-primary">
             {{ 'XP.Xpert.WorkbenchInitialLayout' | translate: { Default: 'Initial chat layout' } }}

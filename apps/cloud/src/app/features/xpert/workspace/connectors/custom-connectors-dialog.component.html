@@ -16,7 +16,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody class="flex flex-col">
@@ -33,12 +33,12 @@
         />
       </label>
       <button z-button type="button" [zDisabled]="!canManage" (click)="createMCPServer()">
-        <z-icon zType="settings" aria-hidden="true" />{{
+        <z-icon zType="huge-settings" aria-hidden="true" />{{
           'XP.Xpert.ConfigureMCP' | translate: { Default: 'Configure MCP' }
         }}
       </button>
       <button type="button" z-button zType="outline" (click)="openMCPHub()">
-        <i class="ri-external-link-line text-lg" aria-hidden="true"></i>
+        <z-icon zType="huge-external-link" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         {{ 'XP.Xpert.MCPHub' | translate: { Default: 'MCP Hub' } }}
       </button>
     </div>
@@ -79,10 +79,11 @@
                   }}
                 </span>
               </span>
-              <i
-                class="ri-arrow-right-s-line mt-1 text-lg text-text-tertiary transition-colors group-hover:text-text-primary"
+              <z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] mt-1 text-lg text-text-tertiary transition-colors group-hover:text-text-primary"
                 aria-hidden="true"
-              ></i>
+              />
             </button>
           }
         </div>
@@ -91,7 +92,7 @@
           <div
             class="flex size-16 items-center justify-center rounded-lg bg-background-default-subtle text-text-tertiary"
           >
-            <i class="ri-server-line text-4xl" aria-hidden="true"></i>
+            <z-icon zType="huge-server" class="inline-flex size-[1em] text-4xl" aria-hidden="true" />
           </div>
           @if (searchQuery().trim()) {
             <h3 class="mt-5 text-base font-semibold text-text-primary">

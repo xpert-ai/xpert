@@ -1,3 +1,4 @@
+import type { PptxTableCell } from './pptx-file.utils'
 import { textFitScale } from './pptx-editor-model.utils'
 import type { PptxDeck, PptxLineEnd, PptxRun, PptxShape, PptxTransition } from './pptx-file.utils'
 
@@ -621,4 +622,59 @@ export function pptxAnimationClasses(shape: PptxShape) {
 export function pptxAnimationTime(shape: PptxShape, field: 'duration' | 'delay') {
   const milliseconds = field === 'duration' ? shape.animation?.durationMs : shape.animation?.delayMs
   return `${Math.max(field === 'duration' ? 1 : 0, milliseconds ?? 0)}ms`
+}
+
+export const pptxView = {
+  shapeStyle: pptxShapeStyle,
+  selectionFrameStyle: pptxSelectionFrameStyle,
+  thumbnailShapeStyle: pptxThumbnailShapeStyle,
+  textPadding: pptxTextPadding,
+  runFontSize: pptxRunFontSize,
+  paragraphLineHeight: pptxParagraphLineHeight,
+  paragraphOffset: pptxParagraphOffset,
+  runTextDecoration: pptxRunTextDecoration,
+  imageStyle: pptxImageStyle,
+  animationClasses: pptxAnimationClasses,
+  animationTime: pptxAnimationTime,
+  connectorPath: pptxConnectorPath,
+  lineDashArray: pptxLineDashArray,
+  lineMarkerId: pptxLineMarkerId,
+  lineMarkerPath: pptxLineMarkerPath,
+  lineMarkerUrl: pptxLineMarkerUrl,
+  lineMarkerSides: ['start', 'end'] as const,
+  transitionClasses: pptxTransitionClasses,
+  slideBackground: pptxSlideBackground,
+  thumbnailTableCellStyle: (cell: PptxTableCell, shape: PptxShape) => {
+    const fontSize = cell.fontSizePt ?? shape.fontSizePt
+    const margin = cell.margin
+    const em = (value: number | undefined, fallback: number) =>
+      `${Math.max(0, (value ?? fallback) / 12700 / Math.max(fontSize, 1))}em`
+    return {
+      background: cell.fill ?? 'transparent',
+      color: cell.textColor || shape.textColor,
+      'font-size': `${(fontSize / Math.max(shape.fontSizePt, 1)) * 100}%`,
+      'font-family': cell.fontFamily || shape.fontFamily || 'inherit',
+      'font-weight': cell.bold ? '700' : '400',
+      'font-style': cell.italic ? 'italic' : 'normal',
+      'text-align': cell.textAlign || 'left',
+      'vertical-align': cell.verticalAlign || 'middle',
+      padding: margin
+        ? `${em(margin.top, 45720)} ${em(margin.right, 91440)} ${em(margin.bottom, 45720)} ${em(margin.left, 91440)}`
+        : undefined,
+      'border-top-color': cell.borderTopColor ?? cell.borderColor ?? shape.stroke ?? 'transparent',
+      'border-top-width': `${Math.max(0, cell.borderTopWidth ?? cell.borderWidth ?? shape.strokeWidth ?? 0)}px`,
+      'border-right-color': cell.borderRightColor ?? cell.borderColor ?? shape.stroke ?? 'transparent',
+      'border-right-width': `${Math.max(0, cell.borderRightWidth ?? cell.borderWidth ?? shape.strokeWidth ?? 0)}px`,
+      'border-bottom-color': cell.borderBottomColor ?? cell.borderColor ?? shape.stroke ?? 'transparent',
+      'border-bottom-width': `${Math.max(0, cell.borderBottomWidth ?? cell.borderWidth ?? shape.strokeWidth ?? 0)}px`,
+      'border-left-color': cell.borderLeftColor ?? cell.borderColor ?? shape.stroke ?? 'transparent',
+      'border-left-width': `${Math.max(0, cell.borderLeftWidth ?? cell.borderWidth ?? shape.strokeWidth ?? 0)}px`
+    }
+  },
+  thumbnailRowHeight: (rowHeights: number[] | undefined, index: number) => {
+    if (!rowHeights?.length) return null
+    const total = rowHeights.reduce((sum, height) => sum + Math.max(height, 0), 0)
+    return total > 0 ? (Math.max(rowHeights[index] ?? 0, 0) / total) * 100 : null
+  },
+  lineStrokeWidth: (shape: PptxShape, thumbnail = false) => Math.max(thumbnail ? 0.6 : 0.75, shape.strokeWidth || 1)
 }

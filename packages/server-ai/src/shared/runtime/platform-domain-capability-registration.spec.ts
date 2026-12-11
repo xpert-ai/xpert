@@ -30,8 +30,12 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 }))
 jest.mock('@xpert-ai/server-core', () => jest.requireActual('../../../../server/src/plugin/types'))
 jest.mock('../../xpert-project/services/project-purge.service', () => ({ XpertProjectPurgeService: class {} }))
-jest.mock('../../xpert/assistant-model-selection.service', () => ({ AssistantModelSelectionService: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/model-selection/assistant-model-selection.service', () => ({
+    AssistantModelSelectionService: class {}
+}))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 
 import {
     AssistantTaskRuntimeCapability,

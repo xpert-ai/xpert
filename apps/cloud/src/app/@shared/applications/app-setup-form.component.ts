@@ -6,6 +6,7 @@ import { XpDialogFrameImports, XpI18nPipe, ZardButtonComponent, ZardIconComponen
 import { CopilotModelSelectComponent } from '@cloud/app/@shared/copilot/copilot-model-select/select.component'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { AppNotificationsComponent } from './app-notifications.component'
+import { AppModelSetupComponent } from './app-model-setup.component'
 import { AppOrganizationSettingsComponent } from './app-organization-settings.component'
 import { ApplicationToolsetsComponent } from './app-toolsets.component'
 import type { ApplicationSetupState } from './app-setup-state'
@@ -24,6 +25,7 @@ import type { ApplicationSetupState } from './app-setup-state'
     CopilotModelSelectComponent,
     IconComponent,
     AppNotificationsComponent,
+    AppModelSetupComponent,
     AppOrganizationSettingsComponent,
     ApplicationToolsetsComponent
   ],

@@ -2,13 +2,13 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { CONNECTION_REFERENCE_KINDS, ConnectionDeletionImpact, ICopilot } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotServerService, getErrorMessage } from '../../../../@core'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, ...XpDialogFrameImports, ZardButtonComponent],
+  imports: [ZardIconComponent, TranslateModule, ...XpDialogFrameImports, ZardButtonComponent],
   templateUrl: './deletion.component.html'
 })
 export class ConnectionDeletionDialogComponent {

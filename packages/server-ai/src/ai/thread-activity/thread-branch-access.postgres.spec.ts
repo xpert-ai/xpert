@@ -28,7 +28,7 @@ import { FindThreadHandler } from '../queries/handlers/thread-find.handler'
 import { ThreadActivityService } from './thread-activity.service'
 import { EventBindingAccessService } from '../../agent-event/event-binding-access.service'
 import type { AgentEventBinding } from '../../agent-event/agent-event.entity'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { IsPublishedXpertInFamilyQuery } from '../../xpert/queries'
 
 const url = process.env.XPERT_PAUSE_TEST_DATABASE_URL

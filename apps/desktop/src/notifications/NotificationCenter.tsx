@@ -12,7 +12,7 @@ import {
   Megaphone,
   Settings,
   X
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import {
   Button,
   Dialog,
@@ -188,7 +188,12 @@ function NotificationRow({
   const isOutput = notice.kind === 'agent.output'
   const title = target
     ? localizedText(target.title, locale)
-    : (item?.title ?? (isOutput ? notice.titles.join(' · ') : t('Your scheduled task has completed')))
+    : (item?.title ??
+      (notice.kind === 'pipeline.event'
+        ? notice.presentation.title
+        : isOutput
+          ? notice.titles.join(' · ')
+          : t('Your scheduled task has completed')))
   const Icon = target ? CalendarClock : isOutput ? Box : Calendar
   const open = () => onOpen(notice, item?.id)
   const summary = (

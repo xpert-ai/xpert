@@ -16,7 +16,7 @@
 
       @if (activeTab() === 'plans') {
         <button z-button zType="default" type="button" class="self-start lg:self-auto" (click)="create()">
-          <z-icon zType="add"></z-icon>
+          <z-icon zType="huge-add"></z-icon>
           {{ 'XP.Membership.NewPlan' | translate: { Default: 'New plan' } }}
         </button>
       }
@@ -32,12 +32,12 @@
       [tabPanel]="tabPanel"
     >
       <button z-tab-link type="button" [active]="activeTab() === 'plans'" (click)="setActiveTab('plans')">
-        <z-icon zType="credit-card"></z-icon>
+        <z-icon zType="huge-credit-card"></z-icon>
         {{ 'XP.Membership.PlanManagement' | translate: { Default: 'Plan configuration' } }}
         <span class="text-xs text-muted-foreground">{{ plans().length | number }}</span>
       </button>
       <button z-tab-link type="button" [active]="activeTab() === 'users'" (click)="setActiveTab('users')">
-        <z-icon zType="users"></z-icon>
+        <z-icon zType="huge-users"></z-icon>
         {{ 'XP.Membership.UserManagement' | translate: { Default: 'User memberships' } }}
         <span class="text-xs text-muted-foreground">{{ adminMemberCount() | number }}</span>
       </button>
@@ -50,7 +50,7 @@
         <section class="flex flex-col gap-4 rounded-lg bg-components-panel-bg px-4 py-3 xl:flex-row xl:items-center">
           <div class="flex min-w-0 flex-1 items-center gap-3">
             <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-card text-text-secondary">
-              <z-icon [zType]="status.scope === 'organization' ? 'corporate_fare' : 'storage'"></z-icon>
+              <z-icon [zType]="status.scope === 'organization' ? 'huge-building' : 'huge-hard-drive'"></z-icon>
             </span>
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -144,7 +144,7 @@
               [zDisabled]="loading()"
               (click)="initializeScope()"
             >
-              <z-icon zType="settings_backup_restore"></z-icon>
+              <z-icon zType="huge-history"></z-icon>
               @if (status.activePlanCount > 0) {
                 {{ 'XP.Membership.RepairAssignments' | translate: { Default: 'Repair assignments' } }}
               } @else {
@@ -248,7 +248,7 @@
                         type="button"
                         (click)="$event.stopPropagation(); edit(plan)"
                       >
-                        <z-icon zType="edit"></z-icon>
+                        <z-icon zType="huge-edit"></z-icon>
                         {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
                       </button>
                       @if (plan.status === MembershipPlanStatusEnum.Archived) {
@@ -259,7 +259,7 @@
                           type="button"
                           (click)="$event.stopPropagation(); deletePlan(plan)"
                         >
-                          <z-icon zType="delete"></z-icon>
+                          <z-icon zType="huge-trash"></z-icon>
                           {{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}
                         </button>
                       } @else {
@@ -271,7 +271,7 @@
                           [zDisabled]="plan.isDefault"
                           (click)="$event.stopPropagation(); archive(plan)"
                         >
-                          <z-icon zType="archive"></z-icon>
+                          <z-icon zType="huge-archive"></z-icon>
                           {{ 'XP.Membership.ArchivePlan' | translate: { Default: 'Archive' } }}
                         </button>
                       }
@@ -283,13 +283,13 @@
                   class="flex min-h-52 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-components-panel-bg px-4 py-10 text-center"
                 >
                   <span class="flex size-12 items-center justify-center rounded-xl bg-card text-muted-foreground">
-                    <z-icon zType="credit-card"></z-icon>
+                    <z-icon zType="huge-credit-card"></z-icon>
                   </span>
                   <div class="text-sm font-semibold text-text-primary">
                     {{ 'XP.Membership.NoPlans' | translate: { Default: 'No membership plans yet.' } }}
                   </div>
                   <button z-button zType="default" type="button" (click)="create()">
-                    <z-icon zType="add"></z-icon>
+                    <z-icon zType="huge-add"></z-icon>
                     {{ 'XP.Membership.NewPlan' | translate: { Default: 'New plan' } }}
                   </button>
                 </div>
@@ -319,12 +319,12 @@
 
                   <div class="flex shrink-0 items-center gap-2">
                     <button z-button zType="secondary" type="button" (click)="edit(plan)">
-                      <z-icon zType="edit"></z-icon>
+                      <z-icon zType="huge-edit"></z-icon>
                       {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
                     </button>
                     @if (plan.status === MembershipPlanStatusEnum.Archived) {
                       <button z-button zType="destructive" type="button" (click)="deletePlan(plan)">
-                        <z-icon zType="delete"></z-icon>
+                        <z-icon zType="huge-trash"></z-icon>
                         {{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}
                       </button>
                     } @else {
@@ -335,7 +335,7 @@
                         [zDisabled]="plan.isDefault"
                         (click)="archive(plan)"
                       >
-                        <z-icon zType="archive"></z-icon>
+                        <z-icon zType="huge-archive"></z-icon>
                         {{ 'XP.Membership.ArchivePlan' | translate: { Default: 'Archive' } }}
                       </button>
                     }
@@ -412,7 +412,7 @@
                           }
                         </div>
                       </div>
-                      <z-icon zType="deployed_code" class="size-6 text-muted-foreground"></z-icon>
+                      <z-icon zType="huge-code" class="size-6 text-muted-foreground"></z-icon>
                     </div>
                   </section>
 
@@ -429,7 +429,7 @@
                           {{ 'XP.KEY_WORDS.Items' | translate: { Default: 'items' } }}
                         </div>
                       </div>
-                      <z-icon zType="tune" class="size-6 text-muted-foreground"></z-icon>
+                      <z-icon zType="huge-sliders" class="size-6 text-muted-foreground"></z-icon>
                     </div>
                   </section>
 
@@ -444,7 +444,7 @@
                           {{ 'XP.KEY_WORDS.Items' | translate: { Default: 'items' } }}
                         </div>
                       </div>
-                      <z-icon zType="activity" class="size-6 text-muted-foreground"></z-icon>
+                      <z-icon zType="huge-activity" class="size-6 text-muted-foreground"></z-icon>
                     </div>
                   </section>
                 </div>
@@ -543,7 +543,7 @@
             <z-card class="overflow-hidden border border-dashed border-border bg-components-panel-bg shadow-none">
               <z-card-content class="flex min-h-96 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <span class="flex size-12 items-center justify-center rounded-xl bg-card text-muted-foreground">
-                  <z-icon zType="credit-card"></z-icon>
+                  <z-icon zType="huge-credit-card"></z-icon>
                 </span>
                 <div class="text-lg font-semibold text-text-primary">
                   {{ 'XP.Membership.NoPlanSelected' | translate: { Default: 'No plan selected' } }}
@@ -555,7 +555,7 @@
                   }}
                 </div>
                 <button z-button zType="default" type="button" (click)="create()">
-                  <z-icon zType="add"></z-icon>
+                  <z-icon zType="huge-add"></z-icon>
                   {{ 'XP.Membership.NewPlan' | translate: { Default: 'New plan' } }}
                 </button>
               </z-card-content>
@@ -646,7 +646,7 @@
             </z-form-field>
             <div class="flex gap-1 md:col-span-2 xl:col-span-1">
               <button z-button zType="default" type="submit" [zDisabled]="adminMembersLoading()">
-                <z-icon zType="search"></z-icon>
+                <z-icon zType="huge-search"></z-icon>
                 <span class="sr-only">{{ 'XP.ACTIONS.Search' | translate: { Default: 'Search' } }}</span>
               </button>
               <button
@@ -658,7 +658,7 @@
                 [title]="'XP.ACTIONS.Reset' | translate: { Default: 'Reset' }"
                 (click)="resetMemberFilters()"
               >
-                <z-icon zType="refresh"></z-icon>
+                <z-icon zType="huge-refresh"></z-icon>
               </button>
             </div>
           </form>
@@ -836,7 +836,7 @@
                     "
                     [title]="'XP.Membership.ManageUserMembership' | translate: { Default: 'Manage membership' }"
                   >
-                    <z-icon zType="chevron-right"></z-icon>
+                    <z-icon zType="huge-chevron-right"></z-icon>
                   </a>
                 </div>
               } @empty {

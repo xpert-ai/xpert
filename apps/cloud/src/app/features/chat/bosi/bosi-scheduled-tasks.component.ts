@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardCardImports } from '@xpert-ai/headless-ui'
 import { ChatScheduledTaskSummaryCardComponent, XpertTaskDialogService } from '../../../@shared/chat'
 import { ChatTasksComponent } from '../tasks/tasks.component'
 import { BosiFacade } from './bosi.facade'
@@ -10,6 +10,7 @@ import { BosiFacade } from './bosi.facade'
   standalone: true,
   selector: 'xp-bosi-scheduled-tasks',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     ChatScheduledTaskSummaryCardComponent,
@@ -38,6 +39,9 @@ import { BosiFacade } from './bosi.facade'
 
 
 
+
+
+
               }})', count: facade.scheduledTaskCount() } }}
             </div>
 
@@ -47,7 +51,7 @@ import { BosiFacade } from './bosi.facade'
               (click)="collapse()"
             >
               {{ 'XP.Chat.Bosi.CollapseTasks' | translate: { Default: 'Collapse' } }}
-              <i class="ri-arrow-up-s-line text-lg"></i>
+              <z-icon zType="huge-chevron-up" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             </button>
           </div>
 

@@ -61,7 +61,11 @@
                   }
                 </span>
               </span>
-              <i class="ri-arrow-right-s-line cloud-sidebar-assistants__current-chevron" aria-hidden="true"></i>
+              <z-icon
+                class="cloud-sidebar-assistants__current-chevron size-4"
+                aria-hidden="true"
+                zType="huge-chevron-right"
+              />
             </button>
             <button
               type="button"
@@ -71,7 +75,7 @@
               zPosition="right"
               (click)="openBosiOverview($event)"
             >
-              <i class="ri-equalizer-2-line"></i>
+              <z-icon class="size-5" zType="huge-sliders" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -89,7 +93,7 @@
               zPosition="right"
               (click)="startBosiConversation($event)"
             >
-              <z-icon [zType]="isBosiConfigured() ? 'message-circle-more' : 'settings'"></z-icon>
+              <z-icon [zType]="isBosiConfigured() ? 'huge-message' : 'huge-settings'"></z-icon>
               <span class="sr-only">
                 @if (isBosiConfigured()) {
                   {{ 'XP.Assistant.NewConversation' | translate: { Default: 'New conversation' } }}
@@ -114,7 +118,7 @@
             (click)="toggleExpanded()"
           >
             <span class="cloud-sidebar-assistants__header-icon">
-              <i class="ri-robot-2-line"></i>
+              <z-icon class="size-5" zType="huge-bot" aria-hidden="true" />
             </span>
             <span class="cloud-sidebar-assistants__header-copy">
               <span class="cloud-sidebar-assistants__title">
@@ -132,7 +136,7 @@
                   : 'opacity-0 group-hover/assistants:opacity-100 group-focus-within/assistants:opacity-100 [@media(hover:none)]:opacity-100'
               "
             >
-              <i class="ri-search-line shrink-0 text-sm" aria-hidden="true"></i>
+              <z-icon class="shrink-0 size-3.5" aria-hidden="true" zType="huge-search" />
               <input
                 type="search"
                 class="w-full min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-text-primary outline-none placeholder:text-muted-foreground"
@@ -157,7 +161,7 @@
               (click)="clearBusinessAreaFilter($event)"
             >
               <span>{{ businessArea.name }}</span>
-              <i class="ri-close-line" aria-hidden="true"></i>
+              <z-icon class="size-5" aria-hidden="true" zType="huge-close" />
             </button>
           }
 
@@ -174,7 +178,7 @@
               zPosition="right"
               (click)="openCreateDigitalExpert($event)"
             >
-              <i class="ri-add-line"></i>
+              <z-icon class="size-5" zType="huge-add" aria-hidden="true" />
             </button>
           }
 
@@ -188,7 +192,7 @@
               [attr.aria-label]="'XP.Groups.Menu' | translate"
               [zTooltip]="'XP.Groups.Menu' | translate"
             >
-              <i class="ri-group-line"></i>
+              <z-icon class="size-5" zType="huge-users" aria-hidden="true" />
             </button>
             <ng-template #conversationMenu
               ><xp-workbench-assistant-menu (selected)="conversationMenuTrigger.close()"
@@ -202,14 +206,19 @@
             [attr.aria-expanded]="expanded()"
             (click)="toggleExpanded()"
           >
-            <i class="ri-arrow-down-s-line cloud-sidebar-assistants__chevron" [class.is-open]="expanded()"></i>
+            <z-icon
+              class="cloud-sidebar-assistants__chevron size-4"
+              [class.is-open]="expanded()"
+              zType="huge-chevron-down"
+              aria-hidden="true"
+            />
           </button>
         </div>
 
         @if (expanded()) {
           @if (!embedded()) {
             <label class="cloud-sidebar-assistants__search">
-              <i class="ri-search-line"></i>
+              <z-icon class="size-5" zType="huge-search" aria-hidden="true" />
               <input
                 type="search"
                 [value]="query()"
@@ -249,7 +258,11 @@
           [xpSidebarPanelTrigger]="directoryPanel"
           xpSidebarPanelKey="assistants"
         >
-          <i class="ri-team-line inline-flex size-[20px] items-center justify-center text-[20px] leading-none"></i>
+          <z-icon
+            class="inline-flex size-[20px] items-center justify-center leading-none"
+            zType="huge-users"
+            aria-hidden="true"
+          />
         </button>
       }
       @if (collapsed() || expanded()) {
@@ -284,7 +297,12 @@
                 (click)="!embedded() && openAssistant($event, xpert)"
               >
                 @if (!collapsed()) {
-                  <i class="ri-draggable cloud-sidebar-assistants__drag-handle" cdkDragHandle aria-hidden="true"></i>
+                  <z-icon
+                    class="cloud-sidebar-assistants__drag-handle size-5"
+                    cdkDragHandle
+                    aria-hidden="true"
+                    zType="huge-grip"
+                  />
                 }
                 <div class="cloud-sidebar-assistants__item-layout">
                   @if (embedded()) {
@@ -355,8 +373,8 @@
                         [title]="'XP.XProject.ConversationStatus.busy' | translate"
                       >
                         <z-icon
-                          zType="loader-circle"
-                          class="animate-spin motion-reduce:animate-none"
+                          zType="huge-loader"
+                          class="animate-spin motion-reduce:animate-none size-5"
                           aria-hidden="true"
                         />
                       </span>
@@ -375,7 +393,7 @@
                       [attr.aria-label]="'XP.XpertSettings.Title' | translate"
                       (click)="openAssistantSettings($event, xpert)"
                     >
-                      <i class="ri-equalizer-2-line"></i>
+                      <z-icon class="size-5" zType="huge-sliders" aria-hidden="true" />
                     </button>
                   }
                 }
@@ -422,7 +440,7 @@
       class="mb-2 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       (click)="openCreateDigitalExpert($event)"
     >
-      <i class="ri-add-line sidebar-panel-icon" aria-hidden="true"></i>
+      <span class="sidebar-panel-icon"><z-icon class="size-[20px]" aria-hidden="true" zType="huge-add" /></span>
       {{ 'XP.Xpert.CreateDigitalExpert' | translate }}
     </button>
   }
@@ -450,7 +468,7 @@
       class="m-2 rounded-lg px-2 py-1 text-base text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg"
       (click)="clearBusinessAreaFilter($event)"
     >
-      {{ area.name }} <i class="ri-close-line"></i>
+      {{ area.name }} <z-icon class="size-5" zType="huge-close" aria-hidden="true" />
     </button>
   }
   @for (xpert of directoryAssistants(query); track xpert.id) {
@@ -483,7 +501,7 @@
           [attr.aria-label]="'XP.XProject.ConversationStatus.busy' | translate"
           [title]="'XP.XProject.ConversationStatus.busy' | translate"
         >
-          <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none size-5" aria-hidden="true" />
         </span>
       }
       @if (canFilterByAssistantBusinessArea(xpert)) {
@@ -493,7 +511,7 @@
           [attr.aria-label]="'XP.Sidebar.FilterByBusinessArea' | translate: { Default: 'Filter by business area' }"
           (click)="filterByAssistantBusinessArea($event, xpert)"
         >
-          <i class="ri-filter-line"></i>
+          <z-icon class="size-5" zType="huge-filter" aria-hidden="true" />
         </button>
       }
     </div>
@@ -533,7 +551,8 @@
       class="mb-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       (click)="startAssistantConversation($event, xpert)"
     >
-      <i class="ri-chat-new-line sidebar-panel-icon"></i>{{ 'XP.Assistant.NewConversation' | translate }}
+      <span class="sidebar-panel-icon"><z-icon class="size-[20px]" zType="huge-new-message" aria-hidden="true" /></span
+      >{{ 'XP.Assistant.NewConversation' | translate }}
     </button>
 
     <div
@@ -563,7 +582,9 @@
             @if (item.icon) {
               <xp-icon class="sidebar-panel-icon" [icon]="item.icon" [size]="16" aria-hidden="true" />
             } @else {
-              <i class="ri-file-list-3-line sidebar-panel-icon" aria-hidden="true"></i>
+              <span class="sidebar-panel-icon"
+                ><z-icon class="size-[20px]" aria-hidden="true" zType="huge-file"
+              /></span>
             }
             <span class="min-w-0 truncate">{{ item.title }}</span>
           </button>
@@ -659,7 +680,8 @@
         class="mt-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         (click)="openAssistantSettings($event, xpert)"
       >
-        <i class="ri-equalizer-line sidebar-panel-icon"></i>{{ 'XP.XpertSettings.Title' | translate }}
+        <span class="sidebar-panel-icon"><z-icon class="size-[20px]" zType="huge-sliders" aria-hidden="true" /></span
+        >{{ 'XP.XpertSettings.Title' | translate }}
       </button>
     }
   }

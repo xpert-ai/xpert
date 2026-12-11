@@ -9,7 +9,16 @@ export interface ManagedAgentRuntimeProfile {
   title: string
   toolName: string
   description: string
-  environment: 'computer' | 'process' | 'sdk' | 'service'
+  environment: /** A platform-authorized Computer environment. */
+    | 'computer'
+    /** A directly managed host process. */
+    | 'process'
+    /** An in-process SDK execution environment. */
+    | 'sdk'
+    /** A separately authorized service endpoint. */
+    | 'service'
+    /** An Invocation-authorized isolated execution environment. */
+    | 'sandbox'
   /** Provider-validated, credential-free options pinned into a binding; never caller identity or launch permissions. */
   configuration?: { [key: string]: AgentJson }
 }
@@ -35,6 +44,19 @@ export const managedAgentRuntimeSchema = z
 
 /** Launch settings supplied by the installed strategy, never by tool input or host provider lists. */
 export const agentRuntimeDeploymentSpecSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('sandbox'),
+      command: z
+        .string()
+        .min(1)
+        .refine((value) => !value.includes('\0')),
+      args: z.array(z.string().refine((value) => !value.includes('\0'))),
+      environment: z.record(z.string(), z.string()),
+      model: z.string().min(1).optional(),
+      timeoutMs: z.number().int().min(1000).max(3600000)
+    })
+    .strict(),
   z
     .object({
       type: z.literal('process'),
@@ -86,7 +108,7 @@ export type AgentRuntimeDeployment = AgentRuntimeDeploymentSpec & {
   workspaceRoot: string
 }
 
-/** Used by SDK/process/service adapters. The host pins the target and rechecks access; no caller-selected scope. */
+/** Ephemeral deployment access for adapters; target and authorization remain host-owned. */
 export const AgentRuntimeDeploymentCapability = createRuntimeCapability<{
   resolve(): Promise<AgentRuntimeDeployment>
 }>('platform.agent_runtime.deployment')

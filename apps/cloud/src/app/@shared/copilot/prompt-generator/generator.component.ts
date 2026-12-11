@@ -1,5 +1,6 @@
 import { toSignal } from '@angular/core/rxjs-interop'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardInputDirective,
@@ -31,6 +32,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   templateUrl: './generator.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,

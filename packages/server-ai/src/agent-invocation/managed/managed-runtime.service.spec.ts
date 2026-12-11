@@ -206,6 +206,7 @@ describe('inherited managed Agent runtime admission', () => {
             new AgentInvocationRuntime(new MemoryInvocationStore(), f.registry),
             capabilities,
             f.service,
+            { forScope: jest.fn() },
             undefined,
             groups as unknown as CommandBus
         )

@@ -1,4 +1,4 @@
-import { ZardTableImports, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTableImports, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
 import { ZardSelectImports } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
@@ -20,6 +20,7 @@ import { CopilotProviderService, getErrorMessage } from '../../../@core'
   standalone: true,
   selector: 'xp-enabled-models-dialog',
   imports: [
+    ZardIconComponent,
     ...ZardTableImports,
     ZardCheckboxComponent,
     ...ZardSelectImports,

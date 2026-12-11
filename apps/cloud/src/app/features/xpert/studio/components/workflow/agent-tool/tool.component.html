@@ -9,7 +9,11 @@
     class="right group"
   >
     <div class="inner-dot cursor-crosshair">
-      <i class="ri-add-line w-2 h-2 flex justify-center items-center text-white"></i>
+      <z-icon
+        zType="huge-add"
+        class="text-[length:inherit] w-2 h-2 flex justify-center items-center text-white"
+        aria-hidden="true"
+      />
     </div>
   </div>
 </div>
@@ -19,13 +23,15 @@
     <span class="font-semibold">{{ toolName() }}</span>
 
     @if (isEnd()) {
-      <i
-        class="ri-stop-circle-line shrink-0 text-lg leading-4 text-text-secondary"
+      <z-icon
+        zType="huge-stop-circle"
+        class="inline-flex size-[1em] shrink-0 text-lg leading-4 text-text-secondary"
         [zTooltip]="
           'XP.Xpert.EndTool' | translate: { Default: 'Terminal tool, the run of chat ends when tool completed' }
         "
         zPosition="top"
-      ></i>
+        aria-hidden="true"
+      />
     }
   </div>
 

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import '@xpert-ai/chatkit-web-component'
 import type { ChatKitOptions, XpertAIChatKit } from '@xpert-ai/chatkit-types'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from '@/icons/hugeicons'
 import { invoke } from './host'
 import { getChatKitMessagePresentation, getChatKitTheme } from './theme'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
@@ -23,6 +23,8 @@ import type { DesktopLastSession } from './assistant-list-types'
 // A thin React lifecycle adapter; ChatKit owns every conversation interaction.
 export function ChatPanel({
   bot,
+  projectContext,
+  embedded = false,
   groupId,
   selectionVersion = 0,
   config,
@@ -42,6 +44,14 @@ export function ChatPanel({
   onAppearanceSaved
 }: {
   bot?: Bot
+  embedded?: boolean
+  projectContext?: {
+    projectId: string
+    projectName: string
+    organizationId: string
+    conversationId?: string
+    executionId?: string
+  }
   groupId?: string | null
   selectionVersion?: number
   config: ConnectionConfig
@@ -159,7 +169,7 @@ export function ChatPanel({
     const listeners = new AbortController()
     let activeThread = groupId ? null : initialThread
     let activeAssistant = groupId ? '' : initialVoice?.assistantId || bot?.assistantId || botId
-    let activeProject = initialWorkbench?.projectId ?? initialVoice?.projectId ?? null
+    let activeProject = projectContext?.projectId ?? initialWorkbench?.projectId ?? initialVoice?.projectId ?? null
     let activeOrganization = initialWorkbench ? initialWorkbench.organizationId : organizationId
     const publishScope = () => {
       if (!disposed)
@@ -188,7 +198,7 @@ export function ChatPanel({
     setSessionError('')
     const header = {
       enabled: true,
-      windowDrag: !!window.xpertDesktop,
+      windowDrag: !embedded && !!window.xpertDesktop,
       title: { text: name },
       character: { enabled: true, customizable: true, computers }
     }
@@ -256,6 +266,7 @@ export function ChatPanel({
                 if (!disposed) historyUpdateRef.current?.(visit, parameters)
               },
               source: () => workbenchTargetRef.current?.source,
+              projectEntry: () => (projectContext ? { ...projectContext, assistantId: activeAssistant } : undefined),
               sourceAssistantId: () => workbenchTargetRef.current?.assistantId,
               connect: (request) => connectRef.current(request)
             },
@@ -310,7 +321,10 @@ export function ChatPanel({
       api: {
         apiUrl: `${apiRootUrl(config.apiUrl)}/api/ai`,
         xpertId: activeAssistant || undefined,
-        projectId: initialWorkbench?.projectId ?? (initialThread ? initialVoice?.projectId : undefined),
+        projectId:
+          projectContext?.projectId ??
+          initialWorkbench?.projectId ??
+          (initialThread ? initialVoice?.projectId : undefined),
         getClientSecret: async () => {
           const recovered = <T,>(value: T): T => {
             if (!disposed && activeSessionKey.current === sessionKey) {
@@ -324,6 +338,8 @@ export function ChatPanel({
               return recovered(
                 await invoke('chatSession', { scope: { kind: 'conversation', conversationId: groupId } })
               )
+            if (projectContext)
+              return recovered(await invoke('projectChatSession', { ...projectContext, assistantId: activeAssistant }))
             const destination = workbenchTargetRef.current
             if (initialVoice && initialThread) {
               const session = await invoke('workbenchSession', {
@@ -362,7 +378,7 @@ export function ChatPanel({
       locale: config.locale,
       theme: getChatKitTheme(document.documentElement.classList.contains('dark'), config.appearance, accentColor),
       messagePresentation: groupId ? { mode: 'bubbles' } : getChatKitMessagePresentation(config.appearance),
-      layout: { maxWidth: 960 },
+      layout: { maxWidth: embedded ? '100%' : 960 },
       initialThread: activeThread,
       header,
       history: { enabled: true },
@@ -370,7 +386,8 @@ export function ChatPanel({
       composer: {
         projects: {
           enabled: true,
-          locked: Boolean(initialWorkbench?.source || (initialThread && initialVoice?.projectId))
+          locked: Boolean(projectContext || initialWorkbench?.source || (initialThread && initialVoice?.projectId)),
+          label: projectContext?.projectName
         },
         attachments: { enabled: true, maxCount: 5, maxSize: 50 * 1024 * 1024 },
         resources: { enabled: true, onConnect: (request) => connectRef.current(request) },
@@ -381,7 +398,19 @@ export function ChatPanel({
         onRequestPreview: ({ attachment }) => invoke('toolOutputPreview', attachment)
       },
       request: {
-        context: { source: 'desktop' }
+        context: {
+          source: 'desktop',
+          ...(projectContext?.executionId
+            ? {
+                env: {
+                  projectId: projectContext.projectId,
+                  ...(projectContext.conversationId ? { conversationId: projectContext.conversationId } : {}),
+                  ...(initialThread ? { threadId: initialThread } : {}),
+                  executionId: projectContext.executionId
+                }
+              }
+            : {})
+        }
       }
     }
     element.setOptions(options)

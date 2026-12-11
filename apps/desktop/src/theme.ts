@@ -45,6 +45,9 @@ export function desktopThemeStyle(appearance: AppearanceConfig, mode: ColorMode)
   values['--xui-radius-lg'] = `${appearance.desktop.radius}px`
   values['--xui-font-family'] = appearance.desktop.fontFamily || defaults.appearance.desktop.fontFamily
   const density = appearance.desktop.density
+  values['--desktop-control-size'] = density === 'compact' ? '1.75rem' : density === 'spacious' ? '2.25rem' : '2rem'
+  values['--desktop-navigation-gap'] =
+    density === 'compact' ? '0.25rem' : density === 'spacious' ? '0.5rem' : '0.375rem'
   values['--desktop-row-padding'] = `${density === 'compact' ? 6 : density === 'spacious' ? 14 : 10}px`
   values['--desktop-row-gap'] = `${density === 'compact' ? 0 : density === 'spacious' ? 4 : 2}px`
   values['--desktop-avatar-gap'] = `${density === 'compact' ? 8 : density === 'spacious' ? 12 : 10}px`

@@ -15,7 +15,7 @@ import {
   DialogDescription,
   DialogFooter
 } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, BookOpen, RefreshCw, FileCode2, GitBranch } from 'lucide-react'
+import { ArrowLeft, BookOpen, RefreshCw, FileCode2, GitBranch } from '@/icons/hugeicons'
 import { skillTriageSchema, type SkillRequestSummary } from '@xpert-ai/contracts'
 import { configureDebug, debug } from './debug'
 import { Feedback } from './feedback'

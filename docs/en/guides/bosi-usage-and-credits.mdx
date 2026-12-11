@@ -1,0 +1,19 @@
+---
+title: 'Bosi usage and credits'
+---
+
+Open **Settings → Usage and credits** in Bosi. The page follows the signed-in account, service and selected organization.
+
+## Overview
+
+The current plan, effective period, points deducted this period and personal balance share a compact panel. Finite allowances show remaining points and a progress indicator. Unbounded allowances show **No allowance limit** without a progress percentage; this does not mean every model is available. Personal-points-only mode omits the plan area. Missing membership information does not hide existing usage history.
+
+**View benefits** opens existing plan details. Personal points remain separate from the plan allowance.
+
+**Recent usage** shows cumulative Tokens and points consumed for the selected last 7 or 30 days, with a daily trend. This date range is explicitly shown in UTC and is independent of the membership billing period. Model usage and deducted points can differ; deduction details show the existing charge ledger. The links open the existing analytics and deduction tabs, keeping the selected time range and clearing unrelated drill-down filters.
+
+**Plan period history** is collapsed initially and expands to the existing period table. Loading errors, empty records and lack of membership remain distinct states. Spacing, history row padding and range controls follow the Desktop theme density, with theme colors shared by light and dark modes.
+
+## Existing data sources
+
+The overview reuses `membership/me`, `membership/me/periods` and `membership/me/overview` through the Desktop host. Analytics and deduction interfaces, organization authorization, model access, credit balances and billing behavior are unchanged. No SaaS/private-deployment identity flags or purchase flows are introduced.

@@ -90,7 +90,7 @@ export class SidebarSearchService {
                   id: item.id,
                   title: item.name,
                   description: item.scheduleDescription,
-                  icon: 'ri-alarm-line',
+                  icon: 'huge-alarm',
                   route: ['/chat/tasks'],
                   queryParams: { taskId: item.id }
                 })),
@@ -107,7 +107,7 @@ export class SidebarSearchService {
               id: item.id,
               title: item.name,
               description: item.description,
-              icon: 'ri-folder-line',
+              icon: 'huge-folder',
               route: ['/project', item.id]
             }))
           }))
@@ -129,7 +129,7 @@ export class SidebarSearchService {
               items: items.map((item) => ({
                 id: item.id,
                 title: item.title || this.translate.instant('XP.Sidebar.NewConversation'),
-                icon: source === 'archivedConversations' ? 'ri-archive-line' : 'ri-chat-3-line',
+                icon: source === 'archivedConversations' ? 'huge-archive' : 'huge-message',
                 route: [...context.conversationRoute, item.threadId]
               }))
             }))
@@ -152,7 +152,7 @@ export class SidebarSearchService {
                   id: `${item.level}:${item.isGlobal}:${item.name}`,
                   title: this.label(item.meta.displayName) || item.name,
                   description: item.name,
-                  icon: 'ri-plug-line',
+                  icon: 'huge-plug',
                   route: ['/plugins'],
                   queryParams: { category: 'plugins', search: item.name }
                 })),
@@ -172,7 +172,7 @@ export class SidebarSearchService {
                   id: item.name,
                   title: this.label(item.displayName) || item.name,
                   description: item.name,
-                  icon: 'ri-store-2-line',
+                  icon: 'huge-store',
                   route: pluginMarketplaceDetailCommands(item.name)
                 })),
               offset
@@ -193,7 +193,7 @@ export class SidebarSearchService {
                     id: item.name,
                     title: item.title,
                     description: item.name,
-                    icon: 'ri-puzzle-line',
+                    icon: 'huge-puzzle',
                     route: ['/plugins'],
                     queryParams: { category: 'agent-plugins', search: item.name }
                   })),
@@ -216,7 +216,7 @@ export class SidebarSearchService {
                   id: copilot.id,
                   title,
                   description: copilot.name,
-                  icon: 'ri-brain-line',
+                  icon: 'huge-brain',
                   route: ['/copilot/basic'],
                   queryParams: { copilotId: copilot.id }
                 })
@@ -229,7 +229,7 @@ export class SidebarSearchService {
                   id,
                   title: this.label(model.label) || model.model,
                   description: `${title} · ${model.model}`,
-                  icon: 'ri-cpu-line',
+                  icon: 'huge-cpu',
                   route: ['/copilot/basic'],
                   queryParams: { copilotId: copilot.id }
                 })
@@ -248,7 +248,7 @@ export class SidebarSearchService {
                   id: item.id,
                   title: item.name,
                   description: item.slug,
-                  icon: 'ri-plug-line',
+                  icon: 'huge-plug',
                   route: ['/operations'],
                   queryParams: { section: 'services', publicationId: item.id }
                 })),
@@ -277,7 +277,7 @@ export class SidebarSearchService {
                   id: item.id,
                   title: item.serverName,
                   description: item.toolsetName || item.pluginName || item.id,
-                  icon: 'ri-pulse-line',
+                  icon: 'huge-activity',
                   route: ['/operations'],
                   queryParams: { section: 'runtimes', runtimeId: item.id }
                 })),
@@ -293,7 +293,7 @@ export class SidebarSearchService {
               id: item.targetId,
               title: item.displayName,
               description: item.providerKey,
-              icon: 'ri-focus-3-line',
+              icon: 'huge-target',
               route: ['/agent-evolution/targets', item.targetId]
             }))
           }))
@@ -306,7 +306,7 @@ export class SidebarSearchService {
               id: item.eventId,
               title: item.finalOutcomeSummary || item.predictionSummary || item.eventId,
               description: item.targetId,
-              icon: 'ri-lightbulb-line',
+              icon: 'huge-idea',
               route: ['/agent-evolution/learning'],
               queryParams: { eventId: item.eventId, reviewStatus: item.reviewStatus || 'pending' }
             }))
@@ -320,7 +320,7 @@ export class SidebarSearchService {
               id: item.candidateId,
               title: item.candidateId,
               description: item.targetId,
-              icon: 'ri-git-branch-line',
+              icon: 'huge-git-branch',
               route: ['/agent-evolution/candidates', item.candidateId]
             }))
           }))
@@ -333,7 +333,7 @@ export class SidebarSearchService {
               id: item.runId,
               title: item.runId,
               description: item.status,
-              icon: 'ri-checkbox-circle-line',
+              icon: 'huge-check-circle',
               route: ['/agent-evolution/evaluations', item.runId]
             }))
           }))
@@ -364,7 +364,7 @@ export class SidebarSearchService {
                   id: item.id,
                   title: item.xpert?.title || item.xpert?.name || item.xpertId,
                   description: item.requester?.email || item.requesterId,
-                  icon: 'ri-shield-check-line',
+                  icon: 'huge-shield-check',
                   route: ['/xpert-access-requests'],
                   queryParams: { search: item.xpertId }
                 })),
@@ -443,7 +443,7 @@ export class SidebarSearchService {
           id: stage.deploymentId,
           title: name ? name + ' · ' + channel : channel,
           description: [started, stage.deploymentId].filter(Boolean).join(' · '),
-          icon: 'ri-upload-cloud-line',
+          icon: 'huge-cloud-upload',
           route: ['/agent-evolution/deployments', stage.deploymentId]
         }
       })

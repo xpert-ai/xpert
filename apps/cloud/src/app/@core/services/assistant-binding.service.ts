@@ -1,6 +1,7 @@
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, HttpErrorResponse } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
-import { map, Subject, tap } from 'rxjs'
+import { catchError, defer, finalize, map, Observable, shareReplay, Subject, tap, throwError } from 'rxjs'
+import { Store } from '../state/store.service'
 import {
   AssistantBindingScope,
   AssistantCode,
@@ -24,6 +25,8 @@ export type AssistantBindingChange = {
 @Injectable({ providedIn: 'root' })
 export class AssistantBindingService {
   readonly #http = inject(HttpClient)
+  readonly #store = inject(Store)
+  readonly #pending = new Map<string, Observable<IXpert[]>>()
   readonly #changes = new Subject<AssistantBindingChange>()
   readonly changes$ = this.#changes.asObservable()
 
@@ -66,14 +69,38 @@ export class AssistantBindingService {
   }
 
   getAvailableXperts(scope: AssistantBindingScope, code: AssistantCode) {
+    return defer(() => {
+      const key = JSON.stringify([this.#store.userId, this.#store.user?.tenantId, this.#store.activeScope, scope, code])
+      const pending = this.#pending.get(key)
+      if (pending) return pending
+      const request = this.#http
+        .get<IXpert[] | IPagination<IXpert>>(`${API_ASSISTANT_BINDING}/xperts`, {
+          params: { scope, code }
+        })
+        .pipe(
+          map((response) => unwrapAssistantBindingItems(response)),
+          finalize(() => {
+            if (this.#pending.get(key) === request) this.#pending.delete(key)
+          }),
+          shareReplay({ bufferSize: 1, refCount: true })
+        )
+      this.#pending.set(key, request)
+      return request
+    })
+  }
+
+  resolveAvailableXpert(identifier: string) {
     return this.#http
-      .get<IXpert[] | IPagination<IXpert>>(`${API_ASSISTANT_BINDING}/xperts`, {
-        params: {
-          scope,
-          code
-        }
-      })
-      .pipe(map((response) => unwrapAssistantBindingItems(response)))
+      .get<IXpert | null>(`${API_ASSISTANT_BINDING}/xperts/resolve/${encodeURIComponent(identifier)}`)
+      .pipe(
+        // During rolling upgrades an older API may not expose the single-item route yet.
+        catchError((error: unknown) => {
+          if (!(error instanceof HttpErrorResponse) || error.status !== 404) return throwError(() => error)
+          return this.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.CLAWXPERT).pipe(
+            map((items) => items.find((item) => item.slug === identifier || item.id === identifier) ?? null)
+          )
+        })
+      )
   }
 
   upsert(input: IAssistantBindingUpsertInput) {

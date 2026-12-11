@@ -42,7 +42,7 @@
             {{ 'XP.AgentEvolution.ShowConformanceFixtures' | translate }}
           </z-checkbox>
           <button z-button zType="secondary" type="button" [zDisabled]="facade.loading()" (click)="facade.load()">
-            <i class="ri-refresh-line"></i>
+            <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.AgentEvolution.Refresh' | translate }}
           </button>
           <button
@@ -53,7 +53,7 @@
             [zDisabled]="facade.synchronizing() || facade.mutating()"
             (click)="facade.synchronize()"
           >
-            <i class="ri-focus-3-line"></i>
+            <z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.AgentEvolution.SyncTargets' | translate }}
           </button>
         </div>
@@ -66,10 +66,10 @@
       <div
         class="mx-4 mt-4 flex items-start gap-3 rounded-lg border border-state-error-hover bg-state-error-hover/10 px-4 py-3 text-sm text-text-destructive lg:mx-6"
       >
-        <i class="ri-error-warning-line mt-0.5"></i>
+        <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit] mt-0.5" aria-hidden="true" />
         <div class="min-w-0 flex-1 break-words">{{ error }}</div>
         <button type="button" class="text-text-secondary hover:text-text-primary" (click)="facade.error.set(null)">
-          <i class="ri-close-line"></i>
+          <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     }

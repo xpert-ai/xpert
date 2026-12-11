@@ -1,7 +1,8 @@
 import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
-import { NO_ERRORS_SCHEMA, Pipe, signal } from '@angular/core'
+import { NO_ERRORS_SCHEMA, Pipe, getDebugNode, signal } from '@angular/core'
+import { DIALOG_DEFAULT_OPTIONS } from '@angular/cdk/dialog'
+import { OverlayContainer } from '@angular/cdk/overlay'
 import { TestBed } from '@angular/core/testing'
-import { By } from '@angular/platform-browser'
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router'
 import { TranslateService } from '@ngx-translate/core'
 import {
@@ -30,6 +31,7 @@ jest.mock('@cloud/app/@shared/copilot/copilot-model-select/select.component', ()
 }))
 jest.mock('@xpert-ai/headless-ui', () => ({
   XpI18nPipe: class XpI18nPipe {},
+  XpDialogActionGroupDirective: class XpDialogActionGroupDirective {},
   ZardAccordionImports: [],
   ZardAlertDialogService: class ZardAlertDialogService {},
   ZardButtonComponent: class ZardButtonComponent {},
@@ -46,6 +48,9 @@ jest.mock('@cloud/app/@shared/applications/app-toolsets.component', () => ({
 }))
 jest.mock('@cloud/app/@core/services/application-scope.service', () => ({
   ApplicationScopeService: class ApplicationScopeService {}
+}))
+jest.mock('@cloud/app/@shared/applications/app-model-setup.component', () => ({
+  AppModelSetupComponent: class AppModelSetupComponent {}
 }))
 jest.mock('../explore-scope.component', () => ({ ExploreScopeComponent: class ExploreScopeComponent {} }))
 
@@ -104,7 +109,7 @@ const organizationDetail: PluginApplicationDetail = {
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 describe('ApplicationDetail scope transitions', () => {
-  const scope = { key: signal('tenant'), choose: jest.fn() }
+  const scope = { key: signal('tenant'), organizationName: signal('Test organization'), choose: jest.fn() }
   const applications = {
     getDetail: jest.fn(),
     initialize: jest.fn(),
@@ -137,6 +142,7 @@ describe('ApplicationDetail scope transitions', () => {
         { provide: Router, useValue: router },
         { provide: TranslateService, useValue: { instant: (key: string) => key } },
         { provide: ZardAlertDialogService, useValue: {} },
+        { provide: DIALOG_DEFAULT_OPTIONS, useValue: { autoFocus: false } },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -254,6 +260,23 @@ describe('ApplicationDetail scope transitions', () => {
     expect(component.primaryModelId()).toBe('provider/selected')
     expect(component.initializing()).toBe(false)
     expect(mockToastr.error.mock.calls).toEqual([['Template import failed']])
+  })
+
+  it('reuses the operation for an unchanged retry and shows a ready handoff without sending a business request', async () => {
+    applications.getDetail.mockReturnValue(of(primaryDetail))
+    const component = (await create()).componentInstance
+    applications.initialize
+      .mockReturnValueOnce(throwError(() => new Error('Temporary outage')))
+      .mockReturnValueOnce(of({ appId: 'plugin:app', status: 'ready', assistantSlug: 'generic-assistant' }))
+    await component.initialize()
+    await component.initialize()
+    expect(applications.initialize.mock.calls[0][0].operationId).toBe(
+      applications.initialize.mock.calls[1][0].operationId
+    )
+    expect(component.isReady()).toBe(true)
+    expect(router.navigate).not.toHaveBeenCalled()
+    component.openApplication()
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/x', 'generic-assistant', 'c'])
   })
 
   it('still reports a detail request failure outside initialization recovery', async () => {
@@ -525,15 +548,21 @@ describe('ApplicationDetail scope transitions', () => {
       applications.organizationSettings.mockReturnValue(of(setupForm))
     })
 
+    function mountedSettings() {
+      const element = TestBed.inject(OverlayContainer)
+        .getContainerElement()
+        .querySelector('xp-app-organization-settings')
+      return element ? getDebugNode(element)?.injector.get(AppOrganizationSettingsComponent) : null
+    }
+
     async function createSetup() {
       const fixture = await create()
       fixture.componentInstance.setupOpen.set(true)
       fixture.detectChanges()
       await settle()
       fixture.detectChanges()
-      const child: AppOrganizationSettingsComponent = fixture.debugElement.query(
-        By.directive(AppOrganizationSettingsComponent)
-      ).componentInstance
+      const child = mountedSettings()!
+      expect(child).toBeTruthy()
       child.selectMembers('reviewers', ['draft-user'])
       child.selectApproval('approval', ['user:draft-user'])
       child.editQuery('report', JSON.stringify({ ...binding, payload: { query: 'unsaved draft' } }))
@@ -565,9 +594,7 @@ describe('ApplicationDetail scope transitions', () => {
         fixture.detectChanges()
         expect(component.loading()).toBe(true)
         expect(component.canSubmit()).toBe(false)
-        expect(fixture.debugElement.query(By.directive(AppOrganizationSettingsComponent))?.componentInstance).toBe(
-          child
-        )
+        expect(mountedSettings()).toBe(child)
         await component.initialize()
         expect(applications.initialize).toHaveBeenCalledTimes(1)
 
@@ -577,9 +604,7 @@ describe('ApplicationDetail scope transitions', () => {
         fixture.detectChanges()
         await settle()
 
-        expect(fixture.debugElement.query(By.directive(AppOrganizationSettingsComponent))?.componentInstance).toBe(
-          child
-        )
+        expect(mountedSettings()).toBe(child)
         expect(applications.organizationSettings).toHaveBeenCalledTimes(1)
         expect(component.organizationSettings()).toEqual(draft)
         expect(child.members()).toEqual({ reviewers: ['draft-user'] })
@@ -605,7 +630,7 @@ describe('ApplicationDetail scope transitions', () => {
       fixture.detectChanges()
       expect(fixture.componentInstance.detail()).toBeNull()
       expect(fixture.componentInstance.organizationSettings()).toBeNull()
-      expect(fixture.debugElement.query(By.directive(AppOrganizationSettingsComponent))).toBeNull()
+      expect(mountedSettings()).toBeNull()
       refresh.next(setupDetail)
       await initialization
       nextScope.next(organizationDetail)

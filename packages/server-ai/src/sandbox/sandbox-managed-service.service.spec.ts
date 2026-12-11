@@ -65,6 +65,24 @@ describe('SandboxManagedServiceService', () => {
         )
     })
 
+    it.each([null, undefined, '', ' '])(
+        'rejects an absent conversation before ORM access: %s',
+        async (conversationId) => {
+            await expect(service.listByConversationId(conversationId)).rejects.toMatchObject({
+                code: 'conversation_required'
+            })
+            await expect(service.getByConversationId(conversationId, 'process')).rejects.toMatchObject({
+                code: 'conversation_required'
+            })
+            await expect(service.stopByConversationId(conversationId, 'process')).rejects.toMatchObject({
+                code: 'conversation_required'
+            })
+            expect(repository.find).not.toHaveBeenCalled()
+            expect(repository.findOne).not.toHaveBeenCalled()
+            expect(conversationRepository.findOneBy).not.toHaveBeenCalled()
+        }
+    )
+
     it('returns an empty list after authorization without resolving any sandbox', async () => {
         await expect(service.listByConversationId('conversation-1')).resolves.toEqual([])
         expect(sandboxConversationContextService.authorizeConversation).toHaveBeenCalledWith({

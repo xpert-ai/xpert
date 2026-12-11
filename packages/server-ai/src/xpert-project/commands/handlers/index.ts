@@ -16,7 +16,10 @@ import { ExportProjectHandler } from './export.handler'
 import { EnsureXpertProjectHandler } from './ensure-project.handler'
 import { EnsureXpertProjectMemberHandler } from './ensure-project-member.handler'
 
+import { StartConversationPipelineHandler } from './start-conversation-pipeline.handler'
+
 export const CommandHandlers = [
+    StartConversationPipelineHandler,
     EnsureProjectPipelineTaskHandler,
     CollectProjectPipelineTaskHandler,
     ControlProjectTaskExecutionHandler,

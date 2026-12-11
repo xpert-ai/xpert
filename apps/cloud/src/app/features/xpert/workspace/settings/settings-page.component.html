@@ -1,18 +1,18 @@
 <main class="workspace-overview" [attr.aria-busy]="overviewLoading()">
   @if (workspace(); as currentWorkspace) {
     <nav class="workspace-overview__breadcrumb" aria-label="工作区路径">
-      <i class="ri-layout-left-line" aria-hidden="true"></i>
+      <z-icon zType="huge-panel-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <span class="workspace-overview__breadcrumb-divider" aria-hidden="true"></span>
       <span>AI 工作空间</span>
-      <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <span>{{ currentWorkspace.name }}</span>
-      <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <strong>概览</strong>
     </nav>
 
     <header class="workspace-overview__header">
       <div class="workspace-overview__title">
-        <i class="ri-dashboard-line" aria-hidden="true"></i>
+        <z-icon zType="huge-dashboard" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <h1>概览</h1>
       </div>
       <p>查看当前 AI 工作空间的资源分布与运行状态。</p>
@@ -23,7 +23,7 @@
       @for (resource of resourceModules; track resource.title) {
         <article class="workspace-resource">
           <div class="workspace-resource__title">
-            <i [class]="resource.icon" aria-hidden="true"></i>
+            <z-icon [zType]="resource.icon" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <h3>{{ resource.title }}</h3>
           </div>
           <p>{{ resource.description }}</p>
@@ -36,7 +36,7 @@
       @for (metric of metrics(); track metric.label) {
         <article class="workspace-metric">
           <div class="workspace-metric__label">
-            <i [class]="metric.icon" aria-hidden="true"></i>
+            <z-icon [zType]="metric.icon" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span>{{ metric.label }}</span>
           </div>
           <strong>{{ overviewLoading() ? '...' : (metric.value ?? '—') }}</strong>

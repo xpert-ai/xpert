@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -97,6 +98,7 @@ type KnowledgeDialogData = {
   selector: 'xp-new-knowledge',
   standalone: true,
   imports: [
+    ZardIconComponent,
     KeywordAnalyzerSettingsComponent,
     AutomaticTaggingSettingsComponent,
     KnowledgeTagsComponent,
@@ -153,35 +155,35 @@ export class XpertNewKnowledgeComponent {
   readonly activeSection = signal<SectionKey>(this.#dialogData?.initialSection ?? 'basic')
 
   readonly sections: CreateSection[] = [
-    { key: 'basic', group: 'Basic', labelKey: 'Sections.Basic', icon: 'ri-information-line', status: 'supported' },
-    { key: 'models', group: 'Basic', labelKey: 'Sections.Models', icon: 'ri-box-3-line', status: 'supported' },
+    { key: 'basic', group: 'Basic', labelKey: 'Sections.Basic', icon: 'huge-info', status: 'supported' },
+    { key: 'models', group: 'Basic', labelKey: 'Sections.Models', icon: 'huge-box', status: 'supported' },
     {
       key: 'vector-storage',
       group: 'Basic',
       labelKey: 'Sections.VectorStorage',
-      icon: 'ri-database-2-line',
+      icon: 'huge-database',
       status: 'supported'
     },
     {
       key: 'retrieval',
       group: 'Basic',
       labelKey: 'Sections.Retrieval',
-      icon: 'ri-focus-2-line',
+      icon: 'huge-target',
       status: 'supported'
     },
-    { key: 'faq', group: 'Basic', labelKey: 'Sections.FAQ', icon: 'ri-question-line', status: 'supported' },
-    { key: 'parser', group: 'Indexing', labelKey: 'Sections.Parser', icon: 'ri-file-search-line', status: 'supported' },
-    { key: 'chunk', group: 'Indexing', labelKey: 'Sections.Chunk', icon: 'ri-file-copy-2-line', status: 'supported' },
-    { key: 'image', group: 'Indexing', labelKey: 'Sections.Image', icon: 'ri-image-line', status: 'supported' },
-    { key: 'audio', group: 'Indexing', labelKey: 'Sections.Audio', icon: 'ri-volume-up-line', status: 'preview' },
+    { key: 'faq', group: 'Basic', labelKey: 'Sections.FAQ', icon: 'huge-help', status: 'supported' },
+    { key: 'parser', group: 'Indexing', labelKey: 'Sections.Parser', icon: 'huge-file-search', status: 'supported' },
+    { key: 'chunk', group: 'Indexing', labelKey: 'Sections.Chunk', icon: 'huge-copy', status: 'supported' },
+    { key: 'image', group: 'Indexing', labelKey: 'Sections.Image', icon: 'huge-image', status: 'supported' },
+    { key: 'audio', group: 'Indexing', labelKey: 'Sections.Audio', icon: 'huge-volume', status: 'preview' },
     {
       key: 'advanced',
       group: 'Indexing',
       labelKey: 'Sections.Advanced',
-      icon: 'ri-settings-3-line',
+      icon: 'huge-settings',
       status: 'supported'
     },
-    { key: 'storage', group: 'Storage', labelKey: 'Sections.Storage', icon: 'ri-hard-drive-3-line', status: 'preview' }
+    { key: 'storage', group: 'Storage', labelKey: 'Sections.Storage', icon: 'huge-hard-drive', status: 'preview' }
   ]
 
   readonly vectorStore = model<VectorTypeEnum | 'system'>(this.#initialKnowledgebase?.vectorStore ?? 'system')

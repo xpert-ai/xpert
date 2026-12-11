@@ -21,7 +21,7 @@ import { ApiKeyOrClientSecretAuthGuard, Public, UUIDValidationPipe, ZodValidatio
 import type { Response } from 'express'
 import { t } from 'i18next'
 import { AssistantFilesService } from '../xpert/assistant-files/assistant-files.service'
-import { streamWorkspaceDownload } from '../xpert/workspace-file-download'
+import { streamWorkspaceDownload } from '../xpert/assistant-files/index'
 import { AssistantFileAccess, AssistantFileAccessGuard } from './assistant-file-access.guard'
 import { WORKSPACE_FILE_UPLOAD_MAX_BYTES } from '../shared/workspace-file-limits'
 import {

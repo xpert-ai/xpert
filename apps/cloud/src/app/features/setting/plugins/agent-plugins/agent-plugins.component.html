@@ -13,7 +13,9 @@
         [zDisabled]="busy() || updating()"
         (click)="openImport(importTemplate)"
       >
-        <i class="ri-add-line text-lg" aria-hidden="true"></i>{{ 'XP.AgentPlugins.Import' | translate }}
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-lg" aria-hidden="true" />{{
+          'XP.AgentPlugins.Import' | translate
+        }}
       </button>
     </header>
     @if (desktopScopeMismatch()) {
@@ -164,8 +166,9 @@
                   class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm whitespace-nowrap"
                   [ngClass]="statusClasses[group.status]"
                 >
-                  <i class="ri-circle-fill text-[7px]" aria-hidden="true"></i
-                  >{{ 'XP.AgentPlugins.Status_' + group.status | translate }}
+                  <z-icon zType="huge-circle" class="inline-flex size-[1em] text-[7px]" aria-hidden="true" />{{
+                    'XP.AgentPlugins.Status_' + group.status | translate
+                  }}
                 </span>
               </td>
               <td class="px-3 py-5 text-text-secondary">
@@ -184,7 +187,7 @@
                   [cdkMenuTriggerFor]="rowMenu"
                   [attr.aria-label]="('XP.AgentPlugins.ManagePlugin' | translate) + ' ' + group.title"
                 >
-                  <i class="ri-more-fill" aria-hidden="true"></i>
+                  <z-icon zType="huge-more" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 </button>
                 <ng-template #rowMenu>
                   <div
@@ -212,7 +215,7 @@
           } @empty {
             <tr>
               <td colspan="5" class="py-20 text-center text-text-tertiary" role="status">
-                <i class="ri-puzzle-2-line mb-3 block text-3xl" aria-hidden="true"></i>
+                <z-icon zType="huge-puzzle" class="inline-flex size-[1em] mb-3 block text-3xl" aria-hidden="true" />
                 {{
                   (loading()
                     ? 'XP.AgentPlugins.Loading'
@@ -237,7 +240,7 @@
             (click)="page.set(currentPage() - 1)"
             [attr.aria-label]="'XP.AgentPlugins.PreviousPage' | translate"
           >
-            <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+            <z-icon zType="huge-chevron-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
           <span class="px-2">{{ currentPage() + 1 }} / {{ pageCount() }}</span>
           <button
@@ -246,7 +249,11 @@
             (click)="page.set(currentPage() + 1)"
             [attr.aria-label]="'XP.AgentPlugins.NextPage' | translate"
           >
-            <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
         </nav>
       }
@@ -273,7 +280,7 @@
           (click)="closeDetails()"
           [attr.aria-label]="'XP.AgentPlugins.Close' | translate"
         >
-          <z-icon zType="close" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody>
@@ -488,7 +495,7 @@
                 }}</span></span
               >
               @if (selectedPackageId() === pkg.id) {
-                <i class="ri-check-line" aria-hidden="true"></i>
+                <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               }
             </button>
           }
@@ -577,7 +584,7 @@
         (click)="closeImport()"
         [attr.aria-label]="'XP.AgentPlugins.Close' | translate"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>
@@ -601,7 +608,9 @@
     </div>
     <footer xpDialogFooter>
       <button type="button" z-button zType="outline" [zDisabled]="busy() || updating()" (click)="zipInput.click()">
-        <i class="ri-upload-2-line" aria-hidden="true"></i>{{ 'XP.AgentPlugins.UploadZip' | translate }}
+        <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.AgentPlugins.UploadZip' | translate
+        }}
       </button>
       <button type="submit" z-button [zLoading]="busy()" [zDisabled]="busy() || git.invalid">
         {{ 'XP.AgentPlugins.Import' | translate }}

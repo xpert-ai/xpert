@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import {
     AIMessage,
     BaseMessage,
@@ -509,7 +510,7 @@ export function buildConversationGoalMiddlewareMeta(
         name: presentation.middlewareName,
         icon: {
             type: 'svg',
-            value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>'
+            value: builtinIcon('goal')
         },
         label: presentation.label,
         description: presentation.description,

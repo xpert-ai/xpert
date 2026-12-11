@@ -7,12 +7,15 @@ import { getContextVariable, setContextVariable } from '@langchain/core/context'
 import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
 import { getConfig, type LangGraphRunnableConfig } from '@langchain/langgraph'
 import type { TSandboxConfigurable } from '@xpert-ai/contracts'
+import type { XpertRuntimeWorkArea } from '../volume/work-area'
 import { Observable, Subject, takeUntil, type Subscription } from 'rxjs'
 
 /** Add typed host context fields here; propagation needs no field-specific changes. */
 export interface ExecutionContext {
     /** Undefined permits legacy config fallback; null explicitly disables inheritance. */
     readonly sandbox?: TSandboxConfigurable | null
+    /** The authorized runtime volume and mapping; never persisted in graph state. */
+    readonly workArea?: XpertRuntimeWorkArea | null
 }
 
 const EXECUTION_CONTEXT_BRIDGE = Symbol.for('xpert:execution-context')

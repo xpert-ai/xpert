@@ -115,8 +115,8 @@ it('renders configured labels/icons and inline controls while keeping node and l
         )
     try {
         await render()
-        expect(container.querySelectorAll('svg.lucide-code')).toHaveLength(2)
-        expect(container.querySelectorAll('svg.lucide-shield-check')).toHaveLength(2)
+        expect(container.querySelectorAll('svg[data-icon-name="Code"]')).toHaveLength(2)
+        expect(container.querySelectorAll('svg[data-icon-name="ShieldCheck"]')).toHaveLength(2)
         expect(container.querySelectorAll('[role="group"][aria-label="Configured check"]')).toHaveLength(1)
         expect(container.querySelectorAll('[role="group"][aria-label="人工确认 / 批准"]')).toHaveLength(1)
         expect(container.querySelector('[role="group"][aria-label="Route"]')?.textContent).toBe('Route')

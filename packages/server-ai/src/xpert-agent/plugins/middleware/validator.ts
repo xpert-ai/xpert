@@ -11,7 +11,7 @@ import {
 import { Injectable } from '@nestjs/common'
 import { OnEvent } from '@nestjs/event-emitter'
 import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/types'
+import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/shared/index'
 import { SKILLS_MIDDLEWARE_NAME } from '../../../skill-package/types'
 
 const MULTIPLE_SKILLS_MIDDLEWARE_CONNECTED = 'MULTIPLE_SKILLS_MIDDLEWARE_CONNECTED'

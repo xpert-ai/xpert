@@ -1,6 +1,6 @@
 import { Component, computed, input, model, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { TSelectOption } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, TSelectOption } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   TAgentOutputVariable,
@@ -18,7 +18,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
  */
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, ...ZardTooltipImports, XpertMemoryAssignerComponent],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, ...ZardTooltipImports, XpertMemoryAssignerComponent],
   selector: 'xpert-variables-assigner',
   templateUrl: 'variables-assigner.component.html',
   styleUrls: ['variables-assigner.component.scss']

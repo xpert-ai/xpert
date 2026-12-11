@@ -6,10 +6,11 @@ import { TranslateModule } from '@ngx-translate/core'
 import { MarkdownModule } from 'ngx-markdown'
 import { DocumentMetadata, IKnowledgeDocumentChunk } from '../../../@core'
 import { KnowledgeDocIdComponent } from '../knowledge-doc-id/doc.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     CdkMenuModule,
     FormsModule,

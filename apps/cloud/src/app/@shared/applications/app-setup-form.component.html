@@ -1,9 +1,65 @@
 @if (state().detail(); as appDetail) {
   <div xpDialogBody [class]="inline() ? 'overflow-visible p-0' : ''">
-    @if (state().setupError(); as message) {
+    @if (!inline() && !state().settingsOnly() && !state().isReady()) {
+      <ol
+        class="grid grid-cols-3 gap-2 border-y border-border py-4"
+        [attr.aria-label]="'XP.Explore.Application.Setup.Progress' | translate"
+      >
+        <li
+          class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center"
+          [attr.aria-current]="appDetail.preflight.reason === 'organization_scope_required' ? 'step' : null"
+        >
+          <span
+            class="flex size-7 shrink-0 items-center justify-center rounded-full"
+            [class]="
+              appDetail.preflight.reason === 'organization_scope_required'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-foreground'
+            "
+          >
+            @if (appDetail.preflight.reason === 'organization_scope_required') {
+              1
+            } @else {
+              <z-icon zType="huge-check" zSize="sm" />
+            }
+          </span>
+          <span>{{ 'XP.Explore.Application.Setup.Scope' | translate }}</span>
+        </li>
+        <li
+          class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center"
+          [attr.aria-current]="appDetail.preflight.reason === 'organization_scope_required' ? null : 'step'"
+        >
+          <span
+            class="flex size-7 shrink-0 items-center justify-center rounded-full"
+            [class]="
+              appDetail.preflight.reason === 'organization_scope_required'
+                ? 'border border-border text-muted-foreground'
+                : 'bg-primary text-primary-foreground'
+            "
+            >2</span
+          >
+          <span class="font-medium text-foreground">{{ 'XP.Explore.Application.Setup.Prepare' | translate }}</span>
+        </li>
+        <li class="flex min-w-0 flex-col gap-2 text-muted-foreground sm:flex-row sm:items-center">
+          <span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-border">3</span>
+          <span>{{ 'XP.Explore.Application.Setup.Use' | translate }}</span>
+        </li>
+      </ol>
+    }
+    @if (!inline() && state().setupComplete()) {
+      <div class="space-y-3 py-4" role="status">
+        <div class="flex items-center gap-2 text-text-success">
+          <z-icon zType="huge-check-circle" zSize="sm" />
+          <span class="font-medium">{{ 'XP.Explore.Application.Setup.Complete' | translate }}</span>
+        </div>
+        <h3 class="text-2xl font-semibold text-foreground">{{ 'XP.Explore.Application.Setup.Ready' | translate }}</h3>
+        <p class="leading-6 text-muted-foreground">{{ 'XP.Explore.Application.Setup.ReadyHint' | translate }}</p>
+      </div>
+    }
+    @if (state().setupError() || appDetail.status.errorMessage; as message) {
       <p role="alert" class="mb-4 break-words text-sm text-destructive">{{ message }}</p>
     }
-    @if (appDetail.application.config.notifications; as notificationConfig) {
+    @if (!state().setupComplete() && appDetail.application.config.notifications; as notificationConfig) {
       <xp-app-notifications
         [app]="state().applicationInput()"
         [channels]="notificationConfig.channels"
@@ -23,7 +79,7 @@
         [(value)]="state().organizationSettings"
       />
     }
-    @if (!state().settingsOnly()) {
+    @if (!state().settingsOnly() && (inline() || !state().setupComplete())) {
       @if (!compact()) {
         <div class="mx-auto flex h-28 w-28 items-center justify-center rounded-full bg-primary/5 ring-1 ring-border">
           <xp-icon [icon]="appDetail.application.icon ?? null" [size]="64" />
@@ -192,6 +248,9 @@
             'speech_to_text_model_required'
           ].includes(appDetail.preflight.reason ?? '')
         ) {
+          @if (!inline()) {
+            <xp-app-model-setup (changed)="state().load({ preserveSetup: true })" />
+          }
           <a
             [routerLink]="inline() ? '/onboarding/models' : '/settings/copilot'"
             class="mt-3 inline-flex text-sm font-medium text-primary hover:underline"
@@ -202,7 +261,7 @@
 
       <div class="mt-6 rounded-xl border border-border p-4">
         <div class="flex gap-3">
-          <z-icon zType="lock" zSize="sm" class="mt-1 text-muted-foreground" />
+          <z-icon zType="huge-lock" zSize="sm" class="mt-1 text-muted-foreground" />
           <div>
             <div class="text-sm font-semibold text-foreground">
               {{ 'XP.Explore.Application.DataScope' | translate: { Default: 'Data scope' } }}
@@ -229,6 +288,11 @@
       >
         {{ 'XP.Explore.Application.OrganizationSetup.Save' | translate }}
       </button>
+    } @else if (state().isReady() && !inline()) {
+      <button z-button type="button" (click)="state().openApplication()">
+        {{ 'XP.Explore.Application.Action.Open' | translate }}
+        <z-icon zType="huge-arrow-right" />
+      </button>
     } @else if (!state().isReady()) {
       <button
         z-button
@@ -248,7 +312,7 @@
         [zDisabled]="state().initializing() || state().configuringToolsets() || state().discarding()"
         (click)="state().closeSetup()"
       >
-        {{ 'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' } }}
+        {{ (state().setupComplete() ? 'XP.Explore.Application.Setup.Later' : 'XP.ACTIONS.Cancel') | translate }}
       </button>
     }
   </footer>

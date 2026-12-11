@@ -2,7 +2,7 @@ import { Routes } from '@angular/router'
 import { projectEntryScopeGuard } from './project-entry-scope.guard'
 import { XpertProjectTaskManagementComponent } from './project-task-management.component'
 import { XpertProjectApplicationComponent } from './project-application.component'
-import { XpertProjectAssetsComponent } from './project-assets.component'
+import { XpertProjectFilesComponent } from './project-files.component'
 import { XpertProjectConfigComponent } from './project-config.component'
 import { XpertProjectListComponent } from './project-list.component'
 import { XpertProjectOverviewComponent } from './project-overview.component'
@@ -40,7 +40,8 @@ export const routes: Routes = [
       },
       { path: 'application', component: XpertProjectApplicationComponent, data: { title: 'Project application' } },
       { path: 'tasks', component: XpertProjectTasksComponent, data: { title: 'Project conversations' } },
-      { path: 'assets', component: XpertProjectAssetsComponent, data: { title: 'Project assets' } },
+      { path: 'assets', redirectTo: 'files', pathMatch: 'full' },
+      { path: 'files', component: XpertProjectFilesComponent, data: { title: 'Project files' } },
       { path: 'config', component: XpertProjectConfigComponent, data: { title: 'Project configuration' } }
     ]
   }

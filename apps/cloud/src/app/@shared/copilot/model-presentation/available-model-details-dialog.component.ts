@@ -4,7 +4,13 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule } from '@ngx-translate/core'
 import { IModelAccessCatalogItem, ParameterRule } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, XpI18nPipe, ZardButtonComponent, ZardTableImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogFrameImports,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardTableImports
+} from '@xpert-ai/headless-ui'
 import { catchError, map, Observable, of, startWith, Subject, switchMap } from 'rxjs'
 import { CopilotServerService } from '../../../@core/services/copilot-server.service'
 import { CopilotProviderService } from '../../../@core/services/copilot-provider.service'
@@ -42,6 +48,7 @@ interface ModelDetailsState {
   selector: 'xp-available-model-details-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     XpI18nPipe,

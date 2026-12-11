@@ -1,3 +1,7 @@
+jest.mock('../xpert/published-access/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { CqrsModule, QueryBus } from '@nestjs/cqrs'
 import { Test, TestingModule } from '@nestjs/testing'
@@ -15,7 +19,7 @@ import { FileStorage } from '@xpert-ai/server-core'
 import { FindOneOptions, Repository } from 'typeorm'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
 import { XpertWorkspace } from '../xpert-workspace/workspace.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertService } from '../xpert/xpert.service'
 import { Xpert } from '../xpert/xpert.entity'
 import { ResolveSpeechAssistantHandler } from '../xpert/queries/handlers/resolve-speech-assistant.handler'

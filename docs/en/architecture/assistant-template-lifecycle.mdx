@@ -116,17 +116,17 @@ Assistant identity, conversations, and business state are separate from template
 
 Paths are relative to the `xpert` repository:
 
-| Path                                                                     | Responsibility                                                  |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `packages/contracts/src/ai/assistant-template*.ts`                       | Definition, dependency, manifest, setup, and overview contracts |
-| `packages/contracts/src/ai/template-installation.model.ts`               | Installation input, state, and dependency locks                 |
-| `packages/contracts/src/agent-plugin.ts`                                 | Agent Plugin Xpert extension and runtime bindings               |
-| `packages/server-ai/src/xpert-template/`                                 | Catalog, details, capability preflight, and definition parsing  |
-| `packages/server-ai/src/plugin-resource/template-installation/`          | Installation orchestration, source locks, and dependencies      |
-| `packages/server-ai/src/xpert/template-setup/`                           | Onboarding, connections, and routines                           |
-| `packages/server-ai/src/xpert/template-lifecycle/`                       | Portable publication, upgrade, migration, and recovery          |
-| `packages/server-ai/src/xpert/template-workspace-initializer.service.ts` | Initial files and ledgers                                       |
-| `apps/desktop/electron/catalog.cjs`                                      | Desktop catalog and installation integration                    |
+| Path                                                                                        | Responsibility                                                  |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `packages/contracts/src/ai/assistant-template*.ts`                                          | Definition, dependency, manifest, setup, and overview contracts |
+| `packages/contracts/src/ai/template-installation.model.ts`                                  | Installation input, state, and dependency locks                 |
+| `packages/contracts/src/agent-plugin.ts`                                                    | Agent Plugin Xpert extension and runtime bindings               |
+| `packages/server-ai/src/xpert-template/`                                                    | Catalog, details, capability preflight, and definition parsing  |
+| `packages/server-ai/src/plugin-resource/template-installation/`                             | Installation orchestration, source locks, and dependencies      |
+| `packages/server-ai/src/xpert/template-setup/`                                              | Onboarding, connections, and routines                           |
+| `packages/server-ai/src/xpert/template-lifecycle/`                                          | Portable publication, upgrade, migration, and recovery          |
+| `packages/server-ai/src/xpert/assistant-template/template-workspace-initializer.service.ts` | Initial files and ledgers                                       |
+| `apps/desktop/electron/catalog.cjs`                                                         | Desktop catalog and installation integration                    |
 
 Additive installation SQL lives in `plugin-resource/template-installation/migrations/`; lifecycle SQL lives in `xpert/template-lifecycle/migrations/`, relative to `packages/server-ai/src/`. Apply through the deployment workflow against the destination database's actual version. External migration mode must not rely on automatic schema synchronization. Backend, Web, and Desktop must use compatible contracts.
 

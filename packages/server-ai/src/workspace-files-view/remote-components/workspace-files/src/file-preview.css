@@ -1,0 +1,81 @@
+.workspace-markdown {
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+}
+.workspace-markdown > :first-child {
+    margin-top: 0;
+}
+.workspace-markdown h1 {
+    margin: 1.2em 0 0.75em;
+    font-size: 1.8rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+.workspace-markdown h2 {
+    margin: 1.5em 0 0.75em;
+    font-size: 1.35rem;
+    font-weight: 600;
+}
+.workspace-markdown h3 {
+    margin: 1.2em 0 0.5em;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+.workspace-markdown p,
+.workspace-markdown ul,
+.workspace-markdown ol,
+.workspace-markdown pre,
+.workspace-markdown table {
+    margin: 1em 0;
+}
+.workspace-markdown ul {
+    list-style: disc;
+    padding-inline-start: 1.5em;
+}
+.workspace-markdown ol {
+    list-style: decimal;
+    padding-inline-start: 1.5em;
+}
+.workspace-markdown li + li {
+    margin-top: 0.4em;
+}
+.workspace-markdown pre {
+    overflow: auto;
+    padding: 1rem;
+    border-radius: var(--chat-item-radius, var(--radius));
+    background: var(--muted);
+    font-size: 0.875em;
+}
+.workspace-markdown :not(pre) > code {
+    border-radius: var(--chat-item-radius, var(--radius));
+    background: var(--muted);
+    padding: 0.1em 0.3em;
+    font-size: 0.9em;
+}
+.workspace-markdown blockquote {
+    border-inline-start: 3px solid var(--border);
+    padding-inline-start: 1em;
+    color: var(--muted-foreground);
+}
+.workspace-markdown th,
+.workspace-markdown td {
+    border: 1px solid var(--border);
+    padding: 0.4em 0.8em;
+}
+.workspace-markdown a {
+    color: var(--primary);
+    text-decoration: underline;
+}
+.workspace-markdown img {
+    max-width: 100%;
+}
+
+.file-preview-toolbar {
+    gap: calc(0.5rem * var(--chat-density-scale, 1));
+    padding: calc(0.75rem * var(--chat-density-scale, 1));
+}
+.file-preview-toolbar [data-slot='button'] {
+    border-radius: var(--chat-item-radius);
+    height: calc(2rem * var(--chat-density-scale, 1));
+    padding-inline: calc(0.625rem * var(--chat-density-scale, 1));
+}

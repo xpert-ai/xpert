@@ -30,7 +30,7 @@ import { templateOutputVariables } from '../../workflow/template'
 import { toolOutputVariables } from '../../workflow/tool'
 import { iteratingOutputVariables as legacyIteratingOutputVariables } from '../../workflow/iterating'
 import { iteratingOutputVariables as iteratorOutputVariables } from '../iterator/strategy'
-import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/types'
+import { EventNameXpertValidate, XpertDraftValidateEvent } from '../../../xpert/shared/index'
 
 type TWorkflowOutputVariableStrategy = {
     outputVariables(entity: IWorkflowNode): TXpertParameter[]

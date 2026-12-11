@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardInputDirective,
@@ -35,6 +36,7 @@ const AutoSaveDebounceTime = 1000
   selector: 'xpert-environment-manage',
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,

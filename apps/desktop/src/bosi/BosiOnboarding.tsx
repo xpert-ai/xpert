@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AssistantCapabilityClientRequirement, BosiCapability, BosiSetup } from '@xpert-ai/contracts'
 import { Button, Label, Switch } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, Brain, Check, ChevronDown, Laptop, LoaderCircle, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowLeft, Brain, Check, ChevronDown, Laptop, LoaderCircle, ShieldCheck, Sparkles } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { AnimatedAssistantAvatar } from '../avatar/AnimatedAssistantAvatar'

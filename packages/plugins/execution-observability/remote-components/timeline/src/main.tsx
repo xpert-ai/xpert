@@ -20,7 +20,7 @@ import {
   DialogTitle,
   DialogDescription
 } from '@xpert-ai/shadcn-ui'
-import { RefreshCw, Pause, Play, Search, SlidersHorizontal, List, ChartNoAxesGantt, X } from 'lucide-react'
+import { RefreshCw, Pause, Play, Search, SlidersHorizontal, List, ChartNoAxesGantt, X } from '@/icons/hugeicons'
 import {
   executionObservationQuerySchema,
   executionObservationOverviewSchema,
@@ -64,6 +64,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
     [summaryOpen, setSummaryOpen] = useState(false)
   const [selection, setSelection] = useState<ExecutionObservationQuery | null>(null),
     [analyzing, setAnalyzing] = useState(false)
+  const [selectionIsInterval, setSelectionIsInterval] = useState(true)
   const [rangePreset, setRangePreset] = useState(initialState.rangePreset)
   const [search, setSearch] = useState(initial.search ?? ''),
     [source, setSource] = useState(initial.source ?? '')
@@ -471,6 +472,12 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
                 changeRange={range}
                 segment={(query) => {
                   setLive(false)
+                  setSelectionIsInterval(true)
+                  setSelection(query)
+                }}
+                inspect={(query) => {
+                  setLive(false)
+                  setSelectionIsInterval(false)
                   setSelection(query)
                 }}
               />
@@ -509,6 +516,7 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
         )}
       </div>
       <ExecutionDetail
+        locate={range}
         timeZone={query.timeZone}
         id={id}
         close={() => {
@@ -523,17 +531,23 @@ function View({ initialState, viewKey, synthetic }: { initialState: ViewState; v
           if (!value) setSelection(null)
         }}
       >
-        <DialogContent showCloseButton={false} className="flex max-h-[80vh] flex-col sm:max-w-2xl">
+        <DialogContent
+          showCloseButton={false}
+          {...(!selectionIsInterval ? { 'aria-describedby': undefined } : {})}
+          className="flex max-h-[80vh] flex-col sm:max-w-2xl"
+        >
           <DialogClose asChild>
             <Button variant="ghost" size="icon-sm" className="absolute right-2 top-2" aria-label={t('close')}>
               <X />
             </Button>
           </DialogClose>
           <DialogHeader>
-            <DialogTitle>{t('segment')}</DialogTitle>
-            <DialogDescription>
-              {selection && `${date(selection.from, query.timeZone)} — ${time(selection.to, query.timeZone)}`}
-            </DialogDescription>
+            <DialogTitle>{t(selectionIsInterval ? 'segment' : 'executionRecords')}</DialogTitle>
+            {selectionIsInterval && (
+              <DialogDescription>
+                {selection && `${date(selection.from, query.timeZone)} — ${time(selection.to, query.timeZone)}`}
+              </DialogDescription>
+            )}
           </DialogHeader>
           {selection && (
             <ExecutionList

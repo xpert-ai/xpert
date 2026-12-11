@@ -1,6 +1,7 @@
 import { RefreshError } from './refresh-error'
+import { RecordCounts } from './record-counts'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, ChevronRight, GitBranch, MessageSquare } from 'lucide-react'
+import { ChevronDown, ChevronRight, GitBranch, MessageSquare } from '@/icons/hugeicons'
 import {
   executionObservationListSchema,
   type ExecutionObservationQuery,
@@ -22,7 +23,8 @@ export function ConversationRows({
   toggle,
   queued,
   open,
-  segment
+  segment,
+  inspectRecords
 }: {
   item: ExecutionObservationConversation
   query: ExecutionObservationQuery
@@ -33,6 +35,7 @@ export function ConversationRows({
   queued: ReadQueue
   open: (id: string) => void
   segment: (query: ExecutionObservationQuery) => void
+  inspectRecords: (query: ExecutionObservationQuery) => void
 }) {
   const { t } = useI18n()
   const name = item.conversationId
@@ -48,7 +51,7 @@ export function ConversationRows({
   }
   return (
     <section aria-label={name}>
-      <div className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border/70">
+      <div className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border/70">
         <div className="sticky left-0 z-20 flex min-h-[52px] items-center gap-1 border-r border-border bg-background py-1 pl-4 pr-2">
           <Button
             variant="ghost"
@@ -68,12 +71,11 @@ export function ConversationRows({
             >
               {name}
             </p>
-            <span
-              className="shrink-0 text-xs tabular-nums text-muted-foreground"
-              aria-label={t('records', { count: item.total })}
-            >
-              {t('compactRecords', { count: item.total })}
-            </span>
+            <RecordCounts
+              total={item.total}
+              unverified={item.displayStatuses.unverified}
+              inspect={() => (item.executionId ? open(item.executionId) : inspectRecords({ ...detailQuery, page: 1 }))}
+            />
           </div>
         </div>
         <div className="relative h-[52px]" data-testid="conversation-track">
@@ -153,7 +155,7 @@ function ThreadRows({
         const record = records[0],
           branch = Boolean(record.parentThreadId || record.forkedFromMessageId)
         return (
-          <div key={key} className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border/70">
+          <div key={key} className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border/70">
             <div className="sticky left-0 z-20 flex items-center gap-2 border-r border-border bg-muted/40 py-1 pl-10 pr-2">
               <GitBranch className="size-3 shrink-0 text-muted-foreground" />
               <div className="flex min-w-0 flex-1 items-baseline gap-2">

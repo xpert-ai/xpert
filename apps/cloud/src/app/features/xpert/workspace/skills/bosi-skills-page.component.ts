@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
@@ -7,7 +8,7 @@ import { BosiFacade } from '../../../chat/bosi/bosi.facade'
 @Component({
   standalone: true,
   selector: 'xp-bosi-workspace-skills-page',
-  imports: [RouterLink, TranslateModule, BosiToolPreferencesComponent],
+  imports: [ZardIconComponent, RouterLink, TranslateModule, BosiToolPreferencesComponent],
   providers: [BosiFacade],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -16,7 +17,7 @@ import { BosiFacade } from '../../../chat/bosi/bosi.facade'
         routerLink="/explore"
         class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-sm font-medium text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary"
       >
-        <i class="ri-arrow-left-s-line text-xl" aria-hidden="true"></i>
+        <z-icon zType="huge-chevron-left" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
         {{ 'XP.Explore.AllSkillsTitle' | translate: { Default: 'All skills' } }}
       </a>
 

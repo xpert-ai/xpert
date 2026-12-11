@@ -97,9 +97,13 @@
             [zMenuTriggerFor]="statusMenu"
             [attr.aria-label]="'XP.AgentEvolution.TargetRegistrationStatus' | translate"
           >
-            <i class="ri-filter-3-line" aria-hidden="true"></i
-            >{{ 'XP.AgentEvolution.Directory.Status.' + filters().status | translate
-            }}<i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+            <z-icon zType="huge-filter" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              'XP.AgentEvolution.Directory.Status.' + filters().status | translate
+            }}<z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
           <button
             type="button"
@@ -111,13 +115,16 @@
             [zMenuTriggerFor]="sortMenu"
             [attr.aria-label]="'XP.AgentEvolution.SortTargets' | translate"
           >
-            <i class="ri-arrow-up-down-line" aria-hidden="true"></i
-            >{{
+            <z-icon zType="huge-sort" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
               (filters().sort === 'displayName'
                 ? 'XP.AgentEvolution.SortTargetsByName'
                 : 'XP.AgentEvolution.SortTargetsById'
               ) | translate
-            }}<i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+            }}<z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
           @if (filtered() && rows().length) {
             <button z-button zSize="default" type="button" zType="ghost" class="px-3 text-sm" (click)="resetFilters()">
@@ -176,17 +183,17 @@
                       'XP.AgentEvolution.Directory.Registration' | translate
                     }}</span>
                     <z-badge zType="secondary" class="h-6 gap-1 rounded-md border-0 px-1.5 py-0 text-sm leading-none"
-                      ><i
-                        [class]="
+                      ><z-icon
+                        [zType]="
                           row.target.status === 'active'
-                            ? 'ri-checkbox-circle-line'
+                            ? 'huge-check-circle'
                             : row.target.status === 'disabled'
-                              ? 'ri-pause-circle-line'
-                              : 'ri-error-warning-line'
+                              ? 'huge-pause-circle'
+                              : 'huge-alert'
                         "
+                        class="inline-flex size-[1em] text-[length:inherit]"
                         aria-hidden="true"
-                      ></i
-                      >{{ 'XP.AgentEvolution.Directory.Status.' + row.target.status | translate }}</z-badge
+                      />{{ 'XP.AgentEvolution.Directory.Status.' + row.target.status | translate }}</z-badge
                     >
                   </td>
                   <td class="min-w-0 @4xl/registry:px-4">
@@ -195,7 +202,11 @@
                     }}</span>
                     @if (row.versions.length) {
                       <span class="flex min-w-0 items-center gap-2 text-sm" [title]="row.versions.join(' · ')"
-                        ><i class="ri-git-branch-line text-text-success" aria-hidden="true"></i>
+                        ><z-icon
+                          zType="huge-git-branch"
+                          class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                          aria-hidden="true"
+                        />
                         <span class="truncate font-mono">{{
                           row.versions.length === 1
                             ? shortVersion(row.versions[0], row.target.targetId)
@@ -234,8 +245,11 @@
                       [attr.aria-label]="('XP.AgentEvolution.ViewTargetDetails' | translate) + ' · ' + row.name"
                       class="inline-flex py-2 items-center gap-1.5 rounded-sm text-sm font-medium whitespace-nowrap text-text-accent hover:underline focus-visible:outline-ring"
                       >{{ 'XP.AgentEvolution.ViewTargetDetails' | translate
-                      }}<i class="ri-arrow-right-line" aria-hidden="true"></i
-                    ></a>
+                      }}<z-icon
+                        zType="huge-arrow-right"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                    /></a>
                   </td>
                 </tr>
               }
@@ -253,8 +267,9 @@
         }
       </section>
       <p class="mt-3 flex items-start gap-2 text-sm text-text-secondary">
-        <i class="ri-information-line" aria-hidden="true"></i
-        >{{ 'XP.AgentEvolution.Directory.VersionNote' | translate }}
+        <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+          'XP.AgentEvolution.Directory.VersionNote' | translate
+        }}
       </p>
     }
   </div>
@@ -265,7 +280,7 @@
       <button z-menu-item type="button" (menuItemTriggered)="update({ status })">
         {{ 'XP.AgentEvolution.Directory.Status.' + status | translate }}
         @if (filters().status === status) {
-          <i class="ri-check-line" aria-hidden="true"></i>
+          <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
       </button>
     }</div
@@ -279,7 +294,7 @@
             | translate
         }}
         @if (filters().sort === sort) {
-          <i class="ri-check-line" aria-hidden="true"></i>
+          <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
       </button>
     }</div

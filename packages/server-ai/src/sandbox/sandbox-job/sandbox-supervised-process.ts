@@ -1,4 +1,6 @@
 // Reuses the phase 3.2 supervisor: only its descendant receipt confirms physical exit.
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { AGENT_PROCESS_SUPERVISOR } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
@@ -15,7 +17,17 @@ export type ProcessExitReceipt = z.infer<typeof Receipt>
 
 /** No signal is ever sent after the supervisor exits; a live leader reserves its process group. */
 export function supervisedProcess(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) {
-    const child = spawn('python3', ['-u', '-c', AGENT_PROCESS_SUPERVISOR, String(process.pid), command, ...args], {
+    const mac = process.platform === 'darwin'
+    const localAsset = path.join(__dirname, 'darwin-browser-supervisor.py')
+    const supervisor = mac
+        ? [
+              '-I',
+              existsSync(localAsset)
+                  ? localAsset
+                  : path.resolve('packages/server-ai/src/sandbox/sandbox-job/darwin-browser-supervisor.py')
+          ]
+        : ['-u', '-c', AGENT_PROCESS_SUPERVISOR]
+    const child = spawn(mac ? '/usr/bin/python3' : 'python3', [...supervisor, String(process.pid), command, ...args], {
         cwd,
         env,
         shell: false,

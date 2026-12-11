@@ -1,3 +1,7 @@
+jest.mock('../xpert/published-access/published-xpert-query', () => ({
+    executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
+}))
+
 import { ApiKeyBindingType, IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/server-core'
@@ -6,7 +10,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Xpert } from '../xpert/xpert.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { FileAssetAccessService } from './file-asset-access.service'
 import { CreateWorkspaceFileAssetHandler } from './commands/handlers/create-workspace-file-asset.handler'
 import { CreateWorkspaceFileAssetCommand } from './commands/create-workspace-file-asset.command'
@@ -60,7 +64,7 @@ describe('technical principal attachment authorization', () => {
             leftJoin: jest.fn().mockReturnThis(),
             where: jest.fn().mockReturnThis(),
             andWhere: jest.fn().mockReturnThis(),
-            getCount: jest.fn(async () => (readers.has(queryUserId) ? 1 : 0))
+            getCount: jest.fn(async () => (xpert.createdById === queryUserId || readers.has(queryUserId) ? 1 : 0))
         }
         query.leftJoin.mockImplementation(
             (_relation: string, _alias: string, _on?: string, values?: { userId?: string }) => {
@@ -196,6 +200,7 @@ describe('technical principal attachment authorization', () => {
         const { access, xpert } = fixture()
         principal.apiKey.type = ApiKeyBindingType.WORKSPACE
         principal.apiKey.entityId = 'bound-workspace'
+        principal.resourceScope = { kind: 'workspace', workspaceId: 'bound-workspace' }
         xpert.workspaceId = 'other-workspace'
         await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(ForbiddenException)
     })
@@ -208,6 +213,7 @@ describe('technical principal attachment authorization', () => {
             principal.clientSecretBindingType = bindingType
             principal.apiKey.type = ApiKeyBindingType.ASSISTANT
             principal.apiKey.entityId = 'bound-assistant'
+            principal.resourceScope = { kind: 'assistant', xpertId: 'bound-assistant' }
             await expect(access.assertUnderstandingScope({ xpertId: 'xpert-1' })).rejects.toBeInstanceOf(
                 ForbiddenException
             )

@@ -1,4 +1,4 @@
-import { Terminal } from 'lucide-react'
+import { Terminal } from '@/icons/hugeicons'
 import { BrandIcon } from '@xpert-ai/shadcn-ui'
 import { codingToolBrand } from './branding'
 

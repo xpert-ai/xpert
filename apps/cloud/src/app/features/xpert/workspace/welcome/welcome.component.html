@@ -18,10 +18,12 @@
           <div class="group rounded-xl py-2 pl-4 pr-2 flex items-center justify-between hover:bg-hover-bg">
             <div class="text-text-primary font-medium">
               @if (me().id === workspace.ownerId) {
-                <i
-                  class="ri-user-2-fill text-text-secondary"
+                <z-icon
+                  zType="huge-user"
+                  class="inline-flex size-[1em] text-[length:inherit] text-text-secondary"
                   [zTooltip]="'XP.Xpert.YouAreOwner' | translate: { Default: 'You are owner' }"
-                ></i>
+                  aria-hidden="true"
+                />
               }
               {{ workspace.name }}
             </div>

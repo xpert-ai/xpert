@@ -1,3 +1,5 @@
+import { useProjectNavigation } from './projects/useProjectNavigation'
+import { ProjectWorkspace } from './projects/ProjectWorkspace'
 import type { OpenConversationAction } from '@xpert-ai/contracts'
 import { NotificationProvider } from './notifications/NotificationProvider'
 import type { AgentDockTarget } from './types'
@@ -7,7 +9,7 @@ import type { ConversationNotice, DesktopLastSession } from './assistant-list-ty
 import { t, useLocale, setLocale, localizeValidation, clearValidation } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { Bot as BotIcon } from 'lucide-react'
+import { Bot as BotIcon } from '@/icons/hugeicons'
 import type { DesktopWorkbenchTarget, WorkbenchNavigation, WorkbenchRuntimeScope } from './workbench-entry'
 import { PersonalEventInbox } from './profile/PersonalEventInbox'
 import { ChatPanel } from './ChatPanel'
@@ -68,6 +70,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const currentPosition = () => historyRef.current.entries[historyRef.current.index]
   const [authority, setAuthority] = useState<DesktopWorkbenchTarget>()
   const selectBot = (id: string, threadId: string | null = null, destinationWorkspace = workspaceId) => {
+    projectNavigation.leave()
     writeHistory(visit(historyRef.current, { botId: id, threadId, workspaceId: destinationWorkspace }))
     setAuthority(undefined)
     setEntryBot(null)
@@ -85,6 +88,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     rememberSession({ botId: id, threadId })
   }
   const selectGroup = (id: string) => {
+    projectNavigation.leave()
     writeHistory(visit(historyRef.current, { groupId: id, workspaceId }))
     setAuthority(undefined)
     setEntryBot(null)
@@ -152,8 +156,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     state?.profile?.organizationId ?? null
   ])
 
+  const projectNavigation = useProjectNavigation(binding, state?.profile?.organizationId ?? null)
   const bosiEntry = useBosiEntry(binding, !!state?.profile?.organizationId)
   const openBosi = () => {
+    projectNavigation.leave()
     navigationVersion.current++
     selectedRef.current = null
     setSelected(null)
@@ -231,19 +237,9 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   }, [binding, organizationId, workspaceRevision])
   const workspace = workspaceOptions.find((option) => option.id === workspaceId)
   const selectWorkspace = (id: string) => {
-    if (entryBot) {
-      setInitialWorkbench(null)
-      setSelectionVersion((value) => value + 1)
-    }
-    setEntryBot(null)
-    setInboxScope(null)
     setWorkspaceId(id)
-    const current = currentPosition()
-    if (current && 'botId' in current && !entryBot)
-      writeHistory(updatePosition(historyRef.current, { ...current, workspaceId: id }))
-    setAuthority(undefined)
-    navigationVersion.current++
   }
+
   useEffect(() => {
     setInboxScope(null)
   }, [binding])
@@ -470,7 +466,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const bot = entryBot ?? bots.find((item) => item.id === selected)
   const visibleBots = workspace ? bots.filter((item) => item.workspaceId === workspace.id) : bots
   const inboxVisible = inboxScope === binding
-  const chatVisible = !!entryBot || !workspace || (!selectedGroup && bot?.workspaceId === workspace.id)
+  const chatVisible = true
   const showOnboarding =
     !workspace && !selectedGroup && !onboardingDismissed && navigationReady && !!state.profile?.organizationId
   const revealBot = (id: string) => {
@@ -564,7 +560,8 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     activeAssistantId && (bot?.assistantId || bot?.id) !== activeAssistantId
       ? (bots.find((item) => (item.assistantId || item.id) === activeAssistantId)?.id ?? null)
       : (bot?.id ?? null)
-  const openWorkbench = async (target: WorkbenchNavigation) => {
+  const openWorkbench = async (target: WorkbenchNavigation, conversation?: OpenConversationAction) => {
+    projectNavigation.leave()
     const revision = ++navigationVersion.current
     const entry = await invoke('resolveWorkbenchEntry', target)
     if (bindingRef.current !== binding || navigationVersion.current !== revision) return false
@@ -581,7 +578,18 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     const owner = (reuse && bot) || listed || entry.bot
     const view = { ...entry, requestId: String(revision) }
     const previous = currentPosition()
-    const session = reuse && previous && 'botId' in previous ? previous : { threadId: null }
+    const session = conversation
+      ? {
+          threadId: conversation.threadId,
+          conversation: {
+            assistantId: entry.assistantId,
+            conversationId: conversation.conversationId,
+            ...(entry.projectId ? { projectId: entry.projectId } : {})
+          }
+        }
+      : reuse && previous && 'botId' in previous
+        ? previous
+        : { threadId: null }
     writeHistory(
       visit(historyRef.current, {
         ...session,
@@ -589,20 +597,20 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
         entryBot: owner,
         workspaceId: '',
         authority: view,
-        view
+        ...(conversation ? {} : { view })
       })
     )
     setAuthority(view)
     setEntryBot(owner)
-    setInitialWorkbench(view)
+    setInitialWorkbench(conversation ? null : view)
     setInboxScope(null)
     setSelectedGroup(null)
     setWorkspaceId('')
     setOnboardingDismissed(true)
-    if (!reuse) {
+    if (!reuse || conversation) {
       setNotice(undefined)
-      setInitialThread(null)
-      setInitialVoice(null)
+      setInitialThread(session.threadId)
+      setInitialVoice('conversation' in session ? (session.conversation ?? null) : null)
       setSelectionVersion((value) => value + 1)
     }
     return true
@@ -616,12 +624,26 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
             onWorkbench={openWorkbench}
             suspended={settings || catalog || createGroup}
             activeThreadId={
-              !inboxVisible && chatVisible && !selectedGroup && !settings && !catalog
+              !inboxVisible && !projectNavigation.active && chatVisible && !selectedGroup && !settings && !catalog
                 ? (notice?.threadId ?? initialThread)
                 : null
             }
             onOpen={async (item) => {
-              if (item.action) await openConversation(item.action)
+              if (item.kind === 'pipeline.event' && item.action) {
+                if (
+                  !(await openWorkbench(
+                    {
+                      target: 'workbench.view',
+                      assistantId: item.action.assistantId,
+                      organizationId: item.presentation.workbench.organizationId,
+                      projectId: item.source.projectId,
+                      viewKey: 'platform.project-tasks__timeline'
+                    },
+                    item.action
+                  ))
+                )
+                  throw new Error(t('Unavailable'))
+              } else if (item.action) await openConversation(item.action)
             }}
           >
             <VoiceProvider
@@ -663,9 +685,24 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         ? null
                         : activeBotId
                     }
-                    canGoBack={historyIndex(-1) >= 0}
-                    canGoForward={historyIndex(1) >= 0}
-                    onNavigate={navigateHistory}
+                    selectedProject={projectNavigation.current?.project.id}
+                    onSelectProject={(project) => {
+                      navigationVersion.current++
+                      setInboxScope(null)
+                      projectNavigation.open(project)
+                    }}
+                    canGoBack={projectNavigation.active || historyIndex(-1) >= 0}
+                    canGoForward={
+                      projectNavigation.active
+                        ? !!projectNavigation.current?.bot && !projectNavigation.current.chat
+                        : historyIndex(1) >= 0
+                    }
+                    onNavigate={(direction) => {
+                      if (!projectNavigation.active) navigateHistory(direction)
+                      else if (direction === 1) projectNavigation.chat()
+                      else if (projectNavigation.current?.chat) projectNavigation.page()
+                      else projectNavigation.leave()
+                    }}
                     selectedGroup={selectedGroup}
                     groupRevision={groupRevision}
                     onSelectGroup={selectGroup}
@@ -701,6 +738,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     onInbox={(opener) => {
                       navigationVersion.current++
                       inboxOpener.current = opener
+                      projectNavigation.leave()
                       setInboxScope(binding)
                     }}
                     onSettings={() => openSettings()}
@@ -732,7 +770,20 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     />
                   </main>
                 )}
-                <main className={inboxVisible ? 'hidden' : 'flex min-w-0 flex-1 flex-col'} inert={inboxVisible}>
+                {projectNavigation.current && (
+                  <ProjectWorkspace
+                    key={`${binding}:${projectNavigation.current.project.id}`}
+                    navigation={projectNavigation}
+                    onOpenWorkbench={openWorkbench}
+                    onOpenConversation={openConversation}
+                    state={state}
+                    dark={dark}
+                  />
+                )}
+                <main
+                  className={inboxVisible || projectNavigation.active ? 'hidden' : 'flex min-w-0 flex-1 flex-col'}
+                  inert={inboxVisible || projectNavigation.active}
+                >
                   {showOnboarding && state.profile.organizationId ? (
                     <BosiOnboarding
                       key={`${binding}:${bosiVisit}`}

@@ -7,7 +7,7 @@
           <div
             class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background-default-subtle text-text-secondary"
           >
-            <i class="ri-file-check-line text-xl" aria-hidden="true"></i>
+            <z-icon zType="huge-file-check" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
           </div>
           <div>
             <h3 class="text-xl font-semibold text-text-primary">
@@ -45,8 +45,11 @@
               (click)="stopJob()"
               [zTooltip]="'XP.Knowledgebase.StopEmbed' | translate: { Default: 'Stop processing' }"
             >
-              <i class="ri-stop-circle-line text-text-destructive" aria-hidden="true"></i
-              >{{ 'XP.ACTIONS.Stop' | translate: { Default: 'Stop' } }}
+              <z-icon
+                zType="huge-stop-circle"
+                class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                aria-hidden="true"
+              />{{ 'XP.ACTIONS.Stop' | translate: { Default: 'Stop' } }}
             </button>
           }
         </div>
@@ -56,15 +59,24 @@
               <div class="flex min-w-0 items-center gap-3">
                 <knowledge-doc-id [doc]="item" class="min-w-0 flex-1 text-sm text-text-secondary" />
                 @if (item.status === 'running' || item.status === 'embedding') {
-                  <i class="ri-loader-2-line animate-spin text-text-tertiary" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-loader"
+                    class="inline-flex size-[1em] text-[length:inherit] animate-spin text-text-tertiary"
+                    aria-hidden="true"
+                  />
                 } @else if (item.status === 'finish') {
-                  <i class="ri-checkbox-circle-line text-text-success" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-check-circle"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                    aria-hidden="true"
+                  />
                 } @else if (item.status === 'error') {
-                  <i
-                    class="ri-error-warning-line text-text-destructive"
+                  <z-icon
+                    zType="huge-alert"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
                     [zTooltip]="item.processMsg"
                     aria-hidden="true"
-                  ></i>
+                  />
                 } @else {
                   <span class="text-xs text-text-tertiary">{{ item.progress || 0 }}%</span>
                 }
@@ -128,8 +140,11 @@
       </section>
       <aside class="min-w-0 border-t border-divider-subtle pt-6 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
         <div class="flex items-center gap-2 text-sm font-semibold">
-          <i class="ri-book-open-line text-text-tertiary" aria-hidden="true"></i
-          >{{ 'XP.Knowledgebase.WhatDoNext' | translate: { Default: 'What to do next' } }}
+          <z-icon
+            zType="huge-book-open"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+            aria-hidden="true"
+          />{{ 'XP.Knowledgebase.WhatDoNext' | translate: { Default: 'What to do next' } }}
         </div>
         <p class="mt-3 text-sm leading-6 text-text-tertiary">
           {{
@@ -146,7 +161,11 @@
           rel="noopener noreferrer"
         >
           {{ 'XP.Knowledgebase.GotoWorkspace' | translate: { Default: 'Go to workspace' }
-          }}<i class="ri-external-link-line" aria-hidden="true"></i>
+          }}<z-icon
+            zType="huge-external-link"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
         </a>
       </aside>
     </div>
@@ -154,7 +173,7 @@
   <footer class="flex shrink-0 items-center justify-end gap-3 border-t border-divider-subtle px-6 py-4">
     <button z-button type="button" (click)="apply()">
       {{ 'XP.Knowledgebase.GotoDocuments' | translate: { Default: 'Go to documents' }
-      }}<i class="ri-arrow-right-line" aria-hidden="true"></i>
+      }}<z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </footer>
 </div>

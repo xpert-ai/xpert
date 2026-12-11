@@ -60,7 +60,10 @@ describe('NsjailRunnerClient', () => {
                 projectContentReadOnly: false,
                 appDataProtection: false,
                 storageBudget: false,
-                atomicWorkspaceFiles: false
+                atomicWorkspaceFiles: false,
+                processPrivateFiles: false,
+                processStartup: false,
+                processCancellation: false
             },
             protocolVersion: null
         })
@@ -74,7 +77,10 @@ describe('NsjailRunnerClient', () => {
                         projectContentReadOnly: true,
                         appDataProtection: true,
                         storageBudget: true,
-                        atomicWorkspaceFiles: true
+                        atomicWorkspaceFiles: true,
+                        processPrivateFiles: true,
+                        processStartup: true,
+                        processCancellation: true
                     },
                     protocolVersion: 4,
                     status: 'ok'
@@ -92,7 +98,10 @@ describe('NsjailRunnerClient', () => {
                 projectContentReadOnly: true,
                 appDataProtection: true,
                 storageBudget: true,
-                atomicWorkspaceFiles: true
+                atomicWorkspaceFiles: true,
+                processPrivateFiles: true,
+                processStartup: true,
+                processCancellation: true
             },
             protocolVersion: 4
         })

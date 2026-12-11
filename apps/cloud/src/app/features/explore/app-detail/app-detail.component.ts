@@ -1,5 +1,17 @@
+import { A11yModule } from '@angular/cdk/a11y'
+import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  TemplateRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
@@ -33,6 +45,8 @@ import { ExploreScopeComponent } from '../explore-scope.component'
   standalone: true,
   selector: 'xp-application-detail',
   imports: [
+    A11yModule,
+    DialogModule,
     ApplicationSetupFormComponent,
     AppNotificationsComponent,
     ApplicationUpdateComponent,
@@ -55,6 +69,45 @@ import { ExploreScopeComponent } from '../explore-scope.component'
   host: { class: 'block w-full min-h-full bg-background' }
 })
 export class ApplicationDetailComponent extends ApplicationSetupState {
+  readonly #dialog = inject(Dialog)
+  readonly setupTemplate = viewChild<TemplateRef<unknown>>('setupDialog')
+  #setupDialogRef: DialogRef | undefined
+  #destroyed = false
+
+  constructor() {
+    super()
+    inject(DestroyRef).onDestroy(() => {
+      this.#destroyed = true
+      this.#setupDialogRef?.close()
+    })
+    effect(() => {
+      const open = this.setupOpen()
+      const template = this.setupTemplate()
+      untracked(() => {
+        if (open && template && !this.#setupDialogRef) {
+          const ref = this.#dialog.open(template, {
+            panelClass: 'xp-overlay-pane-dialog',
+            backdropClass: 'backdrop-blur-xs-black',
+            maxWidth: 'calc(100vw - 32px)',
+            ariaLabelledBy: 'application-setup-title',
+            disableClose: true
+          })
+          this.#setupDialogRef = ref
+          ref.backdropClick.subscribe(() => void this.closeSetup())
+          ref.keydownEvents.subscribe((event) => {
+            if (event.key === 'Escape') void this.closeSetup()
+          })
+          ref.closed.subscribe(() => {
+            if (this.#setupDialogRef === ref) this.#setupDialogRef = undefined
+            if (!this.#destroyed) this.setupOpen.set(false)
+          })
+        } else if ((!open || !template) && this.#setupDialogRef) {
+          this.#setupDialogRef.close()
+        }
+      })
+    })
+  }
+
   readonly #pluginAPI = injectPluginAPI()
   readonly #translate = inject(TranslateService)
   readonly mcpProviders = signal<IPluginComponentDefinition[]>([])

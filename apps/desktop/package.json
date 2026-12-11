@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/desktop",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -22,12 +22,10 @@
   },
   "devDependencies": {
     "@emoji-mart/data": "^1.2.1",
-    "@xpert-ai/contracts": "workspace:*",
     "@xpert-ai/chatkit-types": "catalog:",
     "@xpert-ai/chatkit-web-component": "catalog:",
     "@xpert-ai/shadcn-ui": "workspace:*",
     "docx-preview": "^0.3.7",
-    "lucide-react": "^1.21.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@tailwindcss/vite": "^4.1.18",
@@ -107,10 +105,12 @@
   "author": "XpertAI",
   "license": "AGPL-3.0",
   "dependencies": {
+    "@xpert-ai/contracts": "workspace:*",
     "@xpert-ai/desktop-protocol": "workspace:*",
     "electron-updater": "6.8.9",
     "semver": "7.7.3",
-    "socket.io-client": "^4.7.5"
+    "socket.io-client": "^4.7.5",
+    "zod": "3.25.67"
   },
   "packageManager": "pnpm@10.24.0"
 }

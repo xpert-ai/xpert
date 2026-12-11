@@ -59,7 +59,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
       <z-card-content class="flex min-h-0 flex-1 flex-col p-0">
         @if (isBlocked()) {
           <div class="flex min-h-[24rem] flex-1 flex-col items-center justify-center px-6 text-center">
-            <z-icon zType="edit_note" class="text-3xl text-text-tertiary"></z-icon>
+            <z-icon zType="huge-edit" class="text-3xl text-text-tertiary"></z-icon>
             <div class="mt-4 text-lg font-semibold text-text-primary">
               {{ blockedState().titleKey | translate: { Default: blockedState().defaultTitle } }}
             </div>
@@ -145,7 +145,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
                       [disabled]="facade.savingUserPreference()"
                       (click)="startEdit()"
                     >
-                      <z-icon zType="edit"></z-icon>
+                      <z-icon zType="huge-edit"></z-icon>
                       {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
                     </button>
                   }

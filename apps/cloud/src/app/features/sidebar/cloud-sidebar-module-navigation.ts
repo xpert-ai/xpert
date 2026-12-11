@@ -15,39 +15,33 @@ export function modulePanelLinks(kind: CloudMenuData['panel'], access: SidebarMo
   switch (kind) {
     case 'evolution':
       return [
-        item('overview', 'XP.AgentEvolution.TabOverview', 'Overview', '/agent-evolution/overview', 'ri-dashboard-line'),
-        item('targets', 'XP.AgentEvolution.TabTargets', 'Targets', '/agent-evolution/targets', 'ri-focus-3-line'),
-        item(
-          'learning',
-          'XP.AgentEvolution.TabLearning',
-          'Learning',
-          '/agent-evolution/learning',
-          'ri-lightbulb-flash-line'
-        ),
+        item('overview', 'XP.AgentEvolution.TabOverview', 'Overview', '/agent-evolution/overview', 'huge-dashboard'),
+        item('targets', 'XP.AgentEvolution.TabTargets', 'Targets', '/agent-evolution/targets', 'huge-target'),
+        item('learning', 'XP.AgentEvolution.TabLearning', 'Learning', '/agent-evolution/learning', 'huge-idea'),
         item(
           'evaluation',
           'XP.AgentEvolution.TabEvaluation',
           'Evaluation',
           '/agent-evolution/evaluation',
-          'ri-flask-line'
+          'huge-flask'
         ),
-        item('release', 'XP.AgentEvolution.TabRelease', 'Release', '/agent-evolution/release', 'ri-rocket-line')
+        item('release', 'XP.AgentEvolution.TabRelease', 'Release', '/agent-evolution/release', 'huge-rocket')
       ]
     case 'plugins':
       return [
         {
-          ...item('plugins', 'XP.Plugin.Installed', 'Installed', '/plugins', 'ri-plug-line'),
+          ...item('plugins', 'XP.Plugin.Installed', 'Installed', '/plugins', 'huge-plug'),
           queryParams: { category: 'plugins' },
           queryParamDefaults: { category: 'plugins' }
         },
         {
-          ...item('marketplace', 'XP.Plugin.ExploreMarketplace', 'Marketplace', '/plugins', 'ri-store-line'),
+          ...item('marketplace', 'XP.Plugin.ExploreMarketplace', 'Marketplace', '/plugins', 'huge-store'),
           queryParams: { category: 'marketplace' }
         },
         ...(access.resourceAdmin
           ? [
               {
-                ...item('agent-plugins', 'XP.AgentPlugins.PageTitle', 'Agent Plugins', '/plugins', 'ri-robot-line'),
+                ...item('agent-plugins', 'XP.AgentPlugins.PageTitle', 'Agent Plugins', '/plugins', 'huge-bot'),
                 queryParams: { category: 'agent-plugins' }
               }
             ]
@@ -56,23 +50,23 @@ export function modulePanelLinks(kind: CloudMenuData['panel'], access: SidebarMo
     case 'mcp':
       return [
         {
-          ...item('services', 'XP.Operations.McpServices', 'MCP services', '/operations', 'orbit'),
+          ...item('services', 'XP.Operations.McpServices', 'MCP services', '/operations', 'huge-orbit'),
           queryParams: { section: 'services' },
           queryParamDefaults: { section: 'services' }
         },
         {
-          ...item('runtimes', 'XP.Operations.RuntimeInstances', 'Runtime instances', '/operations', 'activity'),
+          ...item('runtimes', 'XP.Operations.RuntimeInstances', 'Runtime instances', '/operations', 'huge-activity'),
           queryParams: { section: 'runtimes' }
         }
       ]
     case 'models':
       return [
-        item('basic', 'XP.KEY_WORDS.Basic', 'Basic', '/copilot/basic', 'generating_tokens'),
+        item('basic', 'XP.KEY_WORDS.Basic', 'Basic', '/copilot/basic', 'huge-brain'),
         ...(access.monitoring
-          ? [item('overview', 'XP.Copilot.Overview', 'Overview', '/copilot/overview', 'monitoring')]
+          ? [item('overview', 'XP.Copilot.Overview', 'Overview', '/copilot/overview', 'huge-chart')]
           : []),
         ...(access.monitoring && access.usage
-          ? [item('usage', 'XP.Copilot.UsageCenter', 'Usage center', '/copilot/usage', 'data_usage')]
+          ? [item('usage', 'XP.Copilot.UsageCenter', 'Usage center', '/copilot/usage', 'huge-pie-chart')]
           : [])
       ]
     case 'approvals':
@@ -82,7 +76,7 @@ export function modulePanelLinks(kind: CloudMenuData['panel'], access: SidebarMo
           'XP.MENU.Xpert Access Requests',
           'Assistant access requests',
           '/xpert-access-requests',
-          'approval'
+          'huge-approval'
         )
       ]
     default:

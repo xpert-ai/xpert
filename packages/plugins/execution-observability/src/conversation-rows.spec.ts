@@ -30,7 +30,7 @@ jest.mock(
   { virtual: true }
 )
 jest.mock(
-  'lucide-react',
+  '@/icons/hugeicons',
   () => ({
     CircleHelp: () => null,
     ChevronDown: () => null,
@@ -69,7 +69,8 @@ const item = executionObservationConversationSchema.parse({
 describe('current conversation summary tracks', () => {
   let container: HTMLDivElement, root: Root
   const open = jest.fn(),
-    segment = jest.fn()
+    segment = jest.fn(),
+    inspectRecords = jest.fn()
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
     container = document.createElement('div')
@@ -77,6 +78,7 @@ describe('current conversation summary tracks', () => {
     root = createRoot(container)
     open.mockClear()
     segment.mockClear()
+    inspectRecords.mockClear()
     jest.mocked(request).mockReset()
   })
   afterEach(async () => {
@@ -98,7 +100,8 @@ describe('current conversation summary tracks', () => {
             toggle: jest.fn(),
             queued: createReadQueue(1),
             open,
-            segment
+            segment,
+            inspectRecords
           })
         )
       )
@@ -127,6 +130,40 @@ describe('current conversation summary tracks', () => {
     await act(async () => bar.click())
     expect(open).toHaveBeenCalledWith('orphan')
     expect(segment).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+  })
+  it('opens historical unverified records with the original filters and conversation scope', async () => {
+    await render({
+      ...item,
+      overlap: [],
+      unknownEnds: 47,
+      total: 47,
+      displayStatuses: { ...emptyObservationDisplayCounts(), unverified: 47 }
+    })
+    const bar = container.querySelector<HTMLButtonElement>('[data-testid="record-counts"]')!
+    expect(bar.textContent).toContain('47')
+    await act(async () => bar.click())
+    expect(inspectRecords).toHaveBeenCalledWith({
+      ...query,
+      conversationId: item.conversationId,
+      threadId: undefined,
+      page: 1
+    })
+    expect(segment).not.toHaveBeenCalled()
+    expect(request).not.toHaveBeenCalled()
+  })
+  it('opens an unlinked unverified execution directly', async () => {
+    await render({
+      ...item,
+      conversationId: null,
+      executionId: 'orphan',
+      overlap: [],
+      unknownEnds: 1,
+      displayStatuses: { ...emptyObservationDisplayCounts(), unverified: 1 }
+    })
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="record-counts"]')!.click())
+    expect(open).toHaveBeenCalledWith('orphan')
+    expect(inspectRecords).not.toHaveBeenCalled()
     expect(request).not.toHaveBeenCalled()
   })
 })

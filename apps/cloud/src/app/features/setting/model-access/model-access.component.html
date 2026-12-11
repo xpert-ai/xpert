@@ -32,7 +32,7 @@
   </nav>
   @if (!canEdit()) {
     <p class="flex items-center gap-2 text-sm text-muted-foreground">
-      <z-icon zType="lock" />{{ 'XP.ModelAccessSettings.ReadOnly' | translate }}
+      <z-icon zType="huge-lock" />{{ 'XP.ModelAccessSettings.ReadOnly' | translate }}
     </p>
   }
   <form class="flex min-w-0 flex-col gap-3" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
@@ -70,7 +70,7 @@
           class="pointer-coarse:size-[44px]"
           [attr.aria-label]="'XP.ModelAccessSettings.Refresh' | translate"
         >
-          <z-icon zType="refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
+          <z-icon zType="huge-refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
         </button>
       </div>
     </div>
@@ -137,13 +137,13 @@
         role="status"
         class="flex min-h-64 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground"
       >
-        <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+        <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
           'XP.Common.Loading' | translate
         }}
       </div>
     } @else if (loadFailed()) {
       <div role="alert" class="flex flex-wrap items-center gap-3 rounded-lg border border-border p-5 text-sm">
-        <z-icon zType="circle-alert" class="text-muted-foreground" />
+        <z-icon zType="huge-alert" class="text-muted-foreground" />
         <p class="min-w-0 flex-1">{{ 'XP.ModelAccessSettings.LoadFailed' | translate }}</p>
         <button z-button zType="outline" type="button" (click)="load()">
           {{ 'XP.UserSettings.Retry' | translate }}
@@ -154,7 +154,7 @@
         class="flex min-h-64 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-6 py-10 text-center"
       >
         <span class="mb-2 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
-          ><z-icon zType="lock"
+          ><z-icon zType="huge-lock"
         /></span>
         <h2 class="text-sm font-medium">{{ 'XP.ModelAccessSettings.' + emptyTitle() | translate }}</h2>
         <p class="max-w-md text-sm text-muted-foreground">

@@ -13,7 +13,7 @@ import {
     describeExternalAssistantBinding,
     matchesExternalAssistantExpectation,
     type ResolvedExternalAssistantBinding
-} from '../../xpert/external-assistant-binding'
+} from '../../xpert/shared/template/index'
 
 /** Validate portable role expectations independently of the Project's persisted membership. */
 export async function validateProjectExternalAssistants(
@@ -35,7 +35,9 @@ export async function validateProjectExternalAssistants(
     const candidates = await Promise.all(
         projectExternalAssistantIds(requester, requesterAgentKey).map(async (candidateId) => {
             try {
-                return await queryBus.execute(new GetAccessiblePublishedXpertQuery(candidateId, ['agent'], requester.id))
+                return await queryBus.execute(
+                    new GetAccessiblePublishedXpertQuery(candidateId, ['agent'], requester.id)
+                )
             } catch {
                 return null
             }

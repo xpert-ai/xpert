@@ -32,7 +32,7 @@ function rendererModules(window) {
           return { Popover: Popover.Root, PopoverTrigger: Popover.Trigger, PopoverContent: Popover.Content }
         }
         if (id === '../i18n') return { t: (key) => key }
-        if (id === 'lucide-react')
+        if (id === '@/icons/hugeicons')
           return { ChevronLeft: () => null, ChevronRight: () => null, Shuffle: () => null, RotateCcw: () => null }
         if (id === './AnimatedAssistantAvatar') return { AnimatedAssistantAvatar: () => null }
         if (!id.startsWith('.')) return sharedRequire(id)

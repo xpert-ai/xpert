@@ -2,29 +2,59 @@ import { CommonModule } from '@angular/common'
 import { Component, computed, inject } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
 import { XpertProjectFacade } from './project.facade'
 
 @Component({
   standalone: true,
   selector: 'xp-project-overview',
-  imports: [CommonModule, RouterLink, TranslateModule, ZardBadgeComponent, ZardButtonComponent, ...ZardCardImports],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    ZardBadgeComponent,
+    ZardButtonComponent,
+    ...ZardCardImports
+  ],
   template: `
     <section class="mx-auto flex w-full flex-col gap-4 p-4 sm:p-6">
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @for (metric of metrics(); track metric.label) {
           <z-card class="border border-divider-regular bg-components-card-bg shadow-none"
             ><z-card-content class="p-4"
               ><div class="flex items-center justify-between text-xs text-text-secondary">
                 <span>{{ metric.label | translate }}</span
-                ><i [class]="metric.icon"></i>
+                ><z-icon
+                  [zType]="metric.icon"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
               </div>
               <p class="mt-3 text-2xl font-semibold tabular-nums text-text-primary">{{ metric.value }}</p>
-              <p class="mt-1 text-xs text-text-tertiary">
-                {{ metric.detail | translate: metric.params }}
-              </p></z-card-content
-            ></z-card
-          >
+              @if (metric.error) {
+                <p role="alert" class="mt-1 text-xs text-text-destructive">{{ metric.error }}</p>
+              } @else {
+                <p class="mt-1 text-xs text-text-tertiary">
+                  {{ metric.detail | translate: metric.params }}
+                </p>
+              }
+              @if (metric.path) {
+                <a
+                  z-button
+                  zType="link"
+                  zSize="sm"
+                  class="mt-2"
+                  [routerLink]="['/project', facade.project()?.id, metric.path]"
+                  queryParamsHandling="preserve"
+                  >{{ 'XP.XProject.ViewAll' | translate
+                  }}<z-icon
+                    zType="huge-arrow-up-right"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                /></a>
+              }</z-card-content
+          ></z-card>
         }
       </div>
       <div class="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
@@ -44,8 +74,11 @@ import { XpertProjectFacade } from './project.facade'
                 <div class="flex gap-3 border-b border-divider-subtle px-5 py-3 last:border-0">
                   <span
                     class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-secondary"
-                    ><i class="ri-pulse-line"></i
-                  ></span>
+                    ><z-icon
+                      zType="huge-activity"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                  /></span>
                   <div class="min-w-0">
                     <p class="text-sm text-text-primary">{{ activity.summary }}</p>
                     <p class="mt-0.5 text-xs text-text-tertiary">
@@ -104,21 +137,32 @@ export class XpertProjectOverviewComponent {
       value: this.facade.tasks().length,
       detail: 'XP.XProject.InProgressCount',
       params: { count: this.inProgress().length },
-      icon: 'ri-list-check-2-line'
+      icon: 'huge-checklist'
     },
     {
-      label: 'XP.XProject.Assets',
-      value: this.facade.assetCount(),
-      detail: 'XP.XProject.IndexedProjectFiles',
+      label: 'XP.XProject.ProjectExperts',
+      value: this.facade.project()?.xperts?.length ?? 0,
+      detail: 'XP.XProject.ProjectExpertsHint',
       params: {},
-      icon: 'ri-folder-6-line'
+      icon: 'huge-users'
+    },
+    {
+      label: 'XP.XProject.ProjectConversations',
+      value: this.facade.conversationsTotal() ?? '—',
+      detail: this.facade.conversationsLoading()
+        ? 'XP.XProject.LoadingConversations'
+        : 'XP.XProject.ProjectConversationsHint',
+      error: this.facade.conversationsError(),
+      path: 'tasks',
+      params: {},
+      icon: 'huge-message'
     },
     {
       label: 'XP.XProject.Automations',
       value: this.facade.scheduledTasks().length,
       detail: 'XP.XProject.AutomationPanelHint',
       params: {},
-      icon: 'ri-loop-right-line'
+      icon: 'huge-repeat'
     }
   ])
   formatDate(value?: Date | string) {

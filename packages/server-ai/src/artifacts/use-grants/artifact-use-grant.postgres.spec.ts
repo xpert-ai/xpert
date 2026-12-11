@@ -29,7 +29,7 @@ import { ResolveGroupProjectAccessHandler } from '../../chat-group/commands/hand
 import { ListGroupGrantTargetsHandler } from '../../chat-group/commands/handlers/group-grant-targets.handler'
 import { ArtifactUseGrantsRuntime } from '../group-references/artifact-use-grants.runtime'
 import { ContentResourceService } from '../../content-resource/content-resource.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { noAssistantPrincipal } from '../../xpert/assistant-principal/testing/no-assistant-principal.fixture'
 import { XpertProject } from '../../xpert-project/entities/project.entity'
 import { XpertProjectMembership } from '../../xpert-project/entities/project-membership.entity'

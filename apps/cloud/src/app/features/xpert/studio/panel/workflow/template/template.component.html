@@ -10,7 +10,7 @@
         class="w-6 h-6 flex justify-center items-center rounded-md cursor-pointer hover:bg-hover-bg select-none pressable"
         (click)="addInput()"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -30,7 +30,11 @@
             />
           </div>
           <div class="grow"></div>
-          <i class="ri-arrow-left-circle-line mx-1"></i>
+          <z-icon
+            zType="huge-arrow-left-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mx-1"
+            aria-hidden="true"
+          />
           <xpert-state-variable-select
             class="grow truncate opacity-90 hover:opacity-100"
             [variables]="variables()"
@@ -42,7 +46,7 @@
             class="btn hidden group-hover/item:inline-flex w-6 h-6 justify-center ml-1 p-1 rounded-md hover:bg-hover-bg cursor-pointer danger"
             (click)="removeInput(i)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </li>
       } @empty {
@@ -72,7 +76,12 @@
 <div class="p-4">
   <div class="flex items-center">
     <div class="h-4 w-4 shrink-0 flex justify-center items-center text-text-secondary">
-      <i class="ri-arrow-right-s-line" [class.rotate-90]="expandOutputVariables()"></i>
+      <z-icon
+        zType="huge-chevron-right"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        [class.rotate-90]="expandOutputVariables()"
+        aria-hidden="true"
+      />
     </div>
     <div
       class="font-semibold uppercase flex h-6 cursor-pointer items-center text-text-secondary"

@@ -47,7 +47,7 @@ function usageFixture(path, scenario = 'populated') {
       : {
           plan: { name: '专业版', description: '用于团队日常工作与模型协作。', allowedModels: [] },
           membership: { status: 'active' },
-          personalPointsOnly: false,
+          personalPointsOnly: scenario === 'personal-only',
           pointsGranted: scenario === 'unlimited' ? null : 20000,
           pointsUsed: 4690,
           pointsRemaining: scenario === 'unlimited' ? null : 15310,

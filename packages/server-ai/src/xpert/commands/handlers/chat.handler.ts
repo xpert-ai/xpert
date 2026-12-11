@@ -1,13 +1,17 @@
 import { resolveRetryInputCheckpointId } from '../../../chat-conversation/recovery/retry-checkpoint'
 import { chatStreamPersistence } from './chat-stream-persistence'
-import { assertConversationMutationAccess } from '../../conversation-mutation-access'
+import { assertConversationMutationAccess, PublishedXpertAccessService } from '../../published-access/index'
 import { visibleFollowUpReferences } from '../../../shared/agent/persisted-follow-up'
 import { bindFileActivityEvent } from '../../../chat-message/file-activity-event'
 import { bindResourceCardEvent } from '../../../chat-message/resource-card-event'
 import { bindMessageWidgetEvent, MessageWidgetTextSegments } from '../../../chat-message/widgets/message-widget-stream'
 import { ProjectResourceCardService } from '../../../xpert-project/services/project-resource-card.service'
 import type { RuntimeResourceService } from '../../../agent-plugin/runtime/runtime-resource.service'
-import { resolveAssistantExecutionModel, supportsAssistantPrimaryModelSelection } from '../../assistant-execution-model'
+import {
+    resolveAssistantExecutionModel,
+    supportsAssistantPrimaryModelSelection,
+    sanitizeAssistantModelSnapshot
+} from '../../shared/index'
 import { RunnableLambda } from '@langchain/core/runnables'
 import { BaseStore } from '@langchain/langgraph'
 import {
@@ -75,9 +79,7 @@ import { ChatMessageUpsertCommand } from '../../../chat-message/commands/upsert.
 import { XpertAgentExecutionUpsertCommand } from '../../../xpert-agent-execution/commands'
 import { XpertAgentChatCommand } from '../../../xpert-agent/commands/chat.command'
 import { XpertService } from '../../xpert.service'
-import { AssistantModelSelectionService } from '../../assistant-model-selection.service'
-import { sanitizeAssistantModelSnapshot } from '../../assistant-model-selection.util'
-import { PublishedXpertAccessService } from '../../published-xpert-access.service'
+import { AssistantModelSelectionService } from '../../model-selection/index'
 import { XpertChatCommand } from '../chat.command'
 import { CreateMemoryStoreCommand } from '../../../shared/commands/create-memory-store.command'
 import { getDisabledSkillIds } from '../../../shared/agent/tool-preference'

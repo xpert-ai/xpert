@@ -15,7 +15,7 @@ import { connectorMcpProvider } from '../../connector/connector-mcp-provider'
 import { ConnectorProviderService } from '../../connector/connector-provider.service'
 import { ResolvePluginConnectorsHandler } from './queries/handlers/resolve-plugin-connectors.handler'
 import { guardedOAuthFetch } from '../../mcp-publication/mcp-oauth.service'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 import { ForbiddenException } from '@nestjs/common'
 import type { ConnectorStrategyRuntime } from '@xpert-ai/plugin-sdk'
@@ -31,7 +31,9 @@ jest.mock('@xpert-ai/server-core', () => ({
 jest.mock('../../xpert-workspace/workspace.entity', () => ({ XpertWorkspace: class {} }))
 jest.mock('../../xpert-toolset/xpert-toolset.entity', () => ({ XpertToolset: class {} }))
 jest.mock('../../xpert-workspace/workspace-access.service', () => ({ XpertWorkspaceAccessService: class {} }))
-jest.mock('../../xpert/published-xpert-access.service', () => ({ PublishedXpertAccessService: class {} }))
+jest.mock('../../xpert/published-access/published-xpert-access.service', () => ({
+    PublishedXpertAccessService: class {}
+}))
 jest.mock('../../xpert-project/services/project-access.service', () => ({ XpertProjectAccessService: class {} }))
 
 const scope = { tenantId: 'tenant', organizationId: 'org' }

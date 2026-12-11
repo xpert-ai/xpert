@@ -34,6 +34,7 @@ import threading
 import time
 import uuid
 from atomic_upload import atomic_upload
+from process_control import cancel_process, cancelled_states, guard_start, require_generation
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from http import HTTPStatus
@@ -45,6 +46,7 @@ from network import EgressConfig, NetworkLease, NetworkManager
 from bounded_upload import upload_as_workspace_user
 from bounded_workspace import StorageBudget, StorageBudgetError, WorkspaceSnapshotUnstable, parse_budget, run_bounded
 from workspace_identity import WorkspaceIdentity
+from private_files import PrivateFiles, PrivateFilesError, clear_stale_mounts, handle_request as private_files_request, DIRECTORY as PRIVATE_DIRECTORY
 
 RUNNER_HOST = os.environ.get("XPERT_NSJAIL_RUNNER_HOST", "0.0.0.0")
 RUNNER_PORT = int(os.environ.get("XPERT_NSJAIL_RUNNER_PORT", "8090"))
@@ -122,7 +124,8 @@ def health_response() -> dict[str, Any]:
         "status": "ok",
         "protocolVersion": RUNNER_PROTOCOL_VERSION,
         "capabilities": {"projectContentReadOnly": True, "appDataProtection": True, "storageBudget": True,
-                         "atomicWorkspaceFiles": True},
+                         "atomicWorkspaceFiles": True, "processPrivateFiles": True, "processStartup": True,
+                         "processCancellation": True},
     }
 
 
@@ -132,10 +135,12 @@ class RunnerError(Exception):
         self.status = status
 
 
-def runner_error_payload(error: RunnerError | StorageBudgetError) -> dict[str, str]:
+def runner_error_payload(error: RunnerError | StorageBudgetError | PrivateFilesError) -> dict[str, str]:
     payload = {"error": str(error)}
     if isinstance(error, WorkspaceSnapshotUnstable):
         payload["code"] = "workspace_snapshot_unstable"
+    if isinstance(error, PrivateFilesError) and error.code:
+        payload["code"] = error.code
     return payload
 
 
@@ -177,6 +182,7 @@ def initialize_state_root() -> None:
     else:
         marker.write_text(STATE_MARKER_CONTENT)
 
+    clear_stale_mounts(STATE_ROOT)
     for entry in STATE_ROOT.iterdir():
         if entry == marker:
             continue
@@ -527,6 +533,7 @@ def nsjail_args(
     network: NetworkLease | None = None,
     workspace_path: pathlib.Path | None = None,
     scratch_root: pathlib.Path | None = None,
+    private_root: pathlib.Path | None = None,
 ) -> list[str]:
     workspace_path = workspace_path or runtime.workspace_path
     args = [
@@ -585,6 +592,8 @@ def nsjail_args(
         args.extend(["--bindmount", f"{scratch_root / 'tmp'}:/tmp", "--bindmount", f"{scratch_root / 'run'}:/run"])
     else:
         args.extend(["--mount", f"none:/tmp:tmpfs:size={TMPFS_MB * 1024 * 1024},mode=1777", "--tmpfsmount", "/run"])
+    if private_root:
+        args.extend(["--bindmount", f"{private_root}:{PRIVATE_DIRECTORY}"])
     if interactive:
         args.append("--skip_setsid")
     if USE_CGROUP_V2:
@@ -1134,6 +1143,8 @@ class Runtime:
     protect_project_content: bool = False
     services: dict[str, Service] = field(default_factory=dict)
     starting_service_ids: set[str] = field(default_factory=set)
+    attempted_service_ids: set[str] = field(default_factory=set)
+    cancelled_unstarted_ids: set[str] = field(default_factory=set)
     starting_terminal_ids: set[str] = field(default_factory=set)
     terminals: dict[str, Terminal] = field(default_factory=dict)
     active_processes: set[subprocess.Popen[bytes]] = field(default_factory=set)
@@ -1143,6 +1154,11 @@ class Runtime:
     last_activity_at: float = field(default_factory=time.monotonic)
     destroyed: bool = False
     lock: threading.RLock = field(default_factory=threading.RLock)
+    private_files: PrivateFiles = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.private_files = PrivateFiles(STATE_ROOT / self.runtime_id / "private", f"nsjail-{self.runtime_id}",
+                                          JAIL_UID, JAIL_GID, MAX_SERVICE_RECORDS_PER_RUNTIME)
 
     def ensure_active(self) -> None:
         with self.lock:
@@ -1201,6 +1217,7 @@ class Runtime:
             terminal.close()
         for service in services:
             service.stop()
+        self.private_files.destroy()
         shutil.rmtree(STATE_ROOT / self.runtime_id, ignore_errors=True)
 
 
@@ -1443,14 +1460,14 @@ def refresh_finished_services(runtime: Runtime) -> int:
 
 def list_service_states(runtime: Runtime) -> list[dict[str, Any]]:
     with runtime.lock:
-        services = list(runtime.services.values())
-    return [service.state() for service in services]
+        return [{**service.state(), "generation": runtime.private_files.generation} for service in runtime.services.values()] + cancelled_states(runtime, STATE_ROOT)
 
 
 def reserve_service_start(runtime: Runtime, service_id: str) -> None:
     refresh_finished_services(runtime)
     with runtime.lock:
         runtime.ensure_active()
+        guard_start(runtime, STATE_ROOT, service_id, RunnerError)
         if service_id in runtime.starting_service_ids:
             raise RunnerError("Service is already starting", HTTPStatus.CONFLICT)
         existing = runtime.services.get(service_id)
@@ -1458,7 +1475,8 @@ def reserve_service_start(runtime: Runtime, service_id: str) -> None:
             existing.refresh()
             if existing.process.poll() is None:
                 raise RunnerError("Service is already running", HTTPStatus.CONFLICT)
-        retained_service_ids = set(runtime.services).union(runtime.starting_service_ids)
+        retained_service_ids = set(runtime.services).union(runtime.starting_service_ids, runtime.attempted_service_ids)
+        retained_service_ids.update(item["serviceId"] for item in cancelled_states(runtime, STATE_ROOT))
         if service_id not in retained_service_ids and len(retained_service_ids) >= MAX_SERVICE_RECORDS_PER_RUNTIME:
             raise RunnerError("NsJail runtime service record limit reached", HTTPStatus.TOO_MANY_REQUESTS)
         active_service_count = sum(service.process.poll() is None for service in runtime.services.values())
@@ -1510,7 +1528,15 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
     ready_text = ready_pattern_value or None
     if ready_text and len(ready_text.encode()) > MAX_READY_TEXT_BYTES:
         raise RunnerError("readyPattern exceeds the Runner literal text limit")
+    startup_mode = payload.get("startupMode", "service")
+    if startup_mode not in ("service", "process"):
+        raise RunnerError("Invalid startupMode")
+    if startup_mode == "process" and (port is not None or ready_text):
+        raise RunnerError("Process startup excludes port and readyPattern")
     env = normalize_service_env(payload.get("env"))
+
+    if "generation" in payload:
+        require_generation(runtime, payload["generation"], RunnerError)
 
     reserve_service_start(runtime, service_id)
 
@@ -1521,10 +1547,14 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
     log_threads: tuple[threading.Thread, ...] = ()
     network: NetworkLease | None = None
     try:
+        private_root = runtime.private_files.claim_for_start(payload.get("privateFiles"), service_id)
         stdout_path, stderr_path = prepare_service_logs(runtime, service_id)
         network = NETWORK.acquire()
+        with runtime.lock:
+            runtime.attempted_service_ids.add(service_id)
         process = subprocess.Popen(
-            nsjail_args(runtime, command, cwd=cwd, env=env, time_limit_seconds=0, network=network),
+            nsjail_args(runtime, command, cwd=cwd, env=env, time_limit_seconds=0, network=network,
+                        private_root=private_root),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -1562,6 +1592,12 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
         raise
 
     try:
+        if startup_mode == "process":
+            assert service is not None
+            service.refresh()
+            if service.process.poll() is None:
+                service.status = "running"
+            return service
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             assert service is not None
@@ -1576,6 +1612,9 @@ def start_service(runtime: Runtime, payload: Any) -> Service:
                 return service
             if not port and not ready_text:
                 time.sleep(0.3)
+                service.refresh()
+                if service.process.poll() is not None:
+                    raise RunnerError("Managed service exited before becoming ready")
                 service.status = "running"
                 return service
             time.sleep(0.1)
@@ -1647,7 +1686,7 @@ class RunnerHandler(BaseHTTPRequestHandler):
                 self._handle_runtime(method, runtime, parts[3:], parsed.query, payload)
                 return
             raise RunnerError("Route not found", HTTPStatus.NOT_FOUND)
-        except (RunnerError, StorageBudgetError) as error:
+        except (RunnerError, StorageBudgetError, PrivateFilesError) as error:
             self._write_json(runner_error_payload(error), error.status)
         except (BrokenPipeError, ConnectionResetError):
             return
@@ -1671,6 +1710,11 @@ class RunnerHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         runtime.ensure_active()
+        if len(parts) == 2 and parts[0] == "private-files" and method == "POST":
+            with runtime.lock:
+                runtime.ensure_active()
+                self._write_json(private_files_request(runtime, parts[1], payload))
+            return
         if parts == ["exec"] and method == "POST":
             command, timeout_ms, max_output_bytes = self._execution_request(payload)
             budget = parse_budget(payload.get('storageBudget'))
@@ -1759,13 +1803,18 @@ class RunnerHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
         if parts == ["services"] and method == "POST":
-            self._write_json(start_service(runtime, payload).state(), HTTPStatus.CREATED)
+            self._write_json({**start_service(runtime, payload).state(), "generation": runtime.private_files.generation}, HTTPStatus.CREATED)
             return
         if parts == ["services"] and method == "GET":
-            self._write_json(list_service_states(runtime))
+            self._write_json(list_service_states(runtime), headers={"x-xpert-runtime-generation": runtime.private_files.generation})
             return
         if len(parts) >= 2 and parts[0] == "services":
             service_id = validate_service_id(parts[1])
+            if len(parts) == 2 and method == "DELETE" and "generation" in parse_qs(query, keep_blank_values=True):
+                generation = parse_qs(query, keep_blank_values=True)["generation"][0]
+                self._write_json(cancel_process(runtime, STATE_ROOT, service_id, generation,
+                    MAX_SERVICE_RECORDS_PER_RUNTIME, RunnerError, utc_now))
+                return
             with runtime.lock:
                 service = runtime.services.get(service_id)
             if not service:
@@ -1940,12 +1989,14 @@ class RunnerHandler(BaseHTTPRequestHandler):
         except json.JSONDecodeError as error:
             raise RunnerError("Invalid JSON request") from error
 
-    def _write_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
+    def _write_json(self, payload: Any, status: int = HTTPStatus.OK, *, headers: dict[str, str] | None = None) -> None:
         body = json.dumps(payload, separators=(",", ":")).encode()
         self.send_response(status)
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(body)))
         self.send_header("cache-control", "no-store")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 

@@ -1,0 +1,901 @@
+@if (editor().deck(); as presentation) {
+  <div class="xp-pptx-editor__toolbar" (click)="$event.stopPropagation()">
+    <div class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--quick">
+      <button
+        type="button"
+        title="Save"
+        aria-label="Save"
+        [disabled]="!editor().dirty()"
+        (click)="editor().requestSave()"
+      >
+        <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      </button>
+      <button type="button" title="Undo" aria-label="Undo" [disabled]="!editor().canUndo()" (click)="editor().undo()">
+        <z-icon zType="huge-undo" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      </button>
+      <button type="button" title="Redo" aria-label="Redo" [disabled]="!editor().canRedo()" (click)="editor().redo()">
+        <z-icon zType="huge-redo" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      </button>
+      @if (!editor().manualSaveOnly()) {
+        <button
+          type="button"
+          class="xp-pptx-editor__autosave"
+          [class.is-on]="editor().autoSave()"
+          title="Auto save"
+          (click)="editor().toggleAutoSave()"
+        >
+          <span class="xp-pptx-editor__switch" aria-hidden="true"></span><span>自动保存</span>
+        </button>
+      }
+    </div>
+    <div class="xp-pptx-editor__toolbar-tabs" aria-label="Presentation tools">
+      @for (tab of editor().toolbarTabs; track tab) {
+        <button
+          type="button"
+          [class.is-active]="editor().activeToolbarTab() === tab"
+          (click)="editor().selectToolbarTab(tab)"
+        >
+          {{ tab }}
+        </button>
+      }
+    </div>
+    @if (editor().activeToolbarTab() === '开始') {
+      <div class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format">
+        <label class="xp-pptx-editor__select-label" title="Font">
+          <select
+            [disabled]="!editor().selectedShape()"
+            [value]="editor().selectedShape()?.fontFamily || 'Arial'"
+            (change)="editor().setFontFamily($any($event.target).value)"
+          >
+            <option>Arial</option>
+            <option>Calibri</option>
+            <option>Times New Roman</option>
+            <option>Aptos</option>
+            <option>Aptos Display</option>
+          </select>
+        </label>
+        <label class="xp-pptx-editor__size-label" title="Font size">
+          <input
+            type="number"
+            min="1"
+            max="144"
+            [disabled]="!editor().selectedShape()"
+            [value]="editor().selectedFontSize()"
+            (change)="editor().setFontSize($any($event.target).value)"
+          />
+        </label>
+        <button
+          type="button"
+          title="Cut element"
+          aria-label="Cut element"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().cutSelectedShape()"
+        >
+          <z-icon zType="huge-scissors" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Copy element"
+          aria-label="Copy element"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().copySelectedShape()"
+        >
+          <z-icon zType="huge-copy" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Paste element"
+          aria-label="Paste element"
+          [disabled]="!editor().canPasteShape()"
+          (click)="editor().pasteCopiedShape()"
+        >
+          <z-icon zType="huge-clipboard" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Increase font size"
+          aria-label="Increase font size"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().adjustFontSize(2)"
+        >
+          <z-icon zType="huge-font" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Decrease font size"
+          aria-label="Decrease font size"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().adjustFontSize(-2)"
+        >
+          <z-icon zType="huge-font" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Bold"
+          aria-label="Bold"
+          [class.is-active]="editor().selectedShape()?.bold"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextFormat('bold')"
+        >
+          <z-icon zType="huge-bold" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Italic"
+          aria-label="Italic"
+          [class.is-active]="editor().selectedShape()?.italic"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextFormat('italic')"
+        >
+          <z-icon zType="huge-italic" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Underline"
+          aria-label="Underline"
+          [class.is-active]="editor().selectedShape()?.underline"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextFormat('underline')"
+        >
+          <z-icon zType="huge-underline" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Strikethrough"
+          aria-label="Strikethrough"
+          [class.is-active]="editor().selectedShape()?.strike"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextFormat('strike')"
+        >
+          <z-icon zType="huge-strikethrough" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Superscript"
+          aria-label="Superscript"
+          [class.is-active]="editor().selectedShape()?.superscript"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextFormat('superscript')"
+        >
+          <z-icon zType="huge-superscript" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Subscript"
+          aria-label="Subscript"
+          [class.is-active]="editor().selectedShape()?.subscript"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextFormat('subscript')"
+        >
+          <z-icon zType="huge-subscript" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <label class="xp-pptx-editor__color-label" title="Font color"
+          ><input
+            type="color"
+            [disabled]="!editor().selectedShape()"
+            [value]="editor().selectedShape()?.textColor || 'black'"
+            (input)="editor().setTextColor($any($event.target).value)"
+        /></label>
+        <button
+          type="button"
+          title="Align left"
+          aria-label="Align left"
+          [class.is-active]="editor().selectedShape()?.textAlign === 'left'"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().setTextAlign('left')"
+        >
+          <z-icon
+            zType="huge-text-align-left"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align center"
+          aria-label="Align center"
+          [class.is-active]="editor().selectedShape()?.textAlign === 'center'"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().setTextAlign('center')"
+        >
+          <z-icon
+            zType="huge-text-align-center"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align right"
+          aria-label="Align right"
+          [class.is-active]="editor().selectedShape()?.textAlign === 'right'"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().setTextAlign('right')"
+        >
+          <z-icon
+            zType="huge-text-align-right"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align top"
+          aria-label="Align top"
+          [class.is-active]="editor().selectedShape()?.verticalAlign === 'top'"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().setVerticalAlign('top')"
+        >
+          <z-icon zType="huge-align-top" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Align middle"
+          aria-label="Align middle"
+          [class.is-active]="editor().selectedShape()?.verticalAlign === 'middle'"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().setVerticalAlign('middle')"
+        >
+          <z-icon
+            zType="huge-align-vertical-center"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align bottom"
+          aria-label="Align bottom"
+          [class.is-active]="editor().selectedShape()?.verticalAlign === 'bottom'"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().setVerticalAlign('bottom')"
+        >
+          <z-icon zType="huge-align-bottom" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Wrap text"
+          aria-label="Wrap text"
+          [class.is-active]="editor().selectedShape()?.wrap"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().toggleTextWrap()"
+        >
+          <z-icon zType="huge-text-wrap" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Find and replace"
+          aria-label="Find and replace"
+          [disabled]="!editor().editable()"
+          (click)="editor().findReplace()"
+        >
+          <z-icon zType="huge-search" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Paste text"
+          aria-label="Paste text"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().pasteText()"
+        >
+          <z-icon zType="huge-clipboard" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+      </div>
+    } @else if (editor().activeToolbarTab() === '插入') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        <button type="button" title="Insert text box" (click)="editor().addTextBox()">
+          <z-icon zType="huge-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >文本框</span
+          >
+        </button>
+        <button type="button" title="Insert image" (click)="editor().insertImage()">
+          <z-icon zType="huge-image-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >图片</span
+          >
+        </button>
+        <label class="xp-pptx-editor__table-size" title="Table size">
+          <input
+            type="number"
+            min="1"
+            max="20"
+            [value]="editor().tableRows()"
+            (change)="editor().setTableRows($any($event.target).value)"
+            aria-label="Table rows"
+          />
+          <span>×</span>
+          <input
+            type="number"
+            min="1"
+            max="20"
+            [value]="editor().tableColumns()"
+            (change)="editor().setTableColumns($any($event.target).value)"
+            aria-label="Table columns"
+          />
+        </label>
+        <button type="button" title="Insert table" (click)="editor().addTable()">
+          <z-icon zType="huge-table" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >插入表格</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Duplicate shape"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().duplicateSelectedShape()"
+        >
+          <z-icon zType="huge-copy" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >复制</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Delete shape"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().deleteSelectedShape()"
+        >
+          <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >删除</span
+          >
+        </button>
+        <button type="button" title="New slide" (click)="editor().addBlankSlide()">
+          <z-icon zType="huge-file-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >新建幻灯片</span
+          >
+        </button>
+        <button type="button" title="Duplicate slide" (click)="editor().duplicateCurrentSlide()">
+          <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >复制幻灯片</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Delete slide"
+          [disabled]="presentation.slides.length <= 1"
+          (click)="editor().deleteCurrentSlide()"
+        >
+          <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >删除幻灯片</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Move slide earlier"
+          [disabled]="editor().selectedSlideIndex() === 0"
+          (click)="editor().moveCurrentSlide(-1)"
+        >
+          <z-icon
+            zType="huge-arrow-left"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>前移</span>
+        </button>
+        <button
+          type="button"
+          title="Move slide later"
+          [disabled]="editor().selectedSlideIndex() === presentation.slides.length - 1"
+          (click)="editor().moveCurrentSlide(1)"
+        >
+          <z-icon
+            zType="huge-arrow-right"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>后移</span>
+        </button>
+      </div>
+    } @else if (editor().activeToolbarTab() === '绘图') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        <button
+          type="button"
+          title="Select"
+          [class.is-active]="editor().drawingTool() === 'select'"
+          (click)="editor().setDrawingTool('select')"
+        >
+          <z-icon zType="huge-cursor" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >选择</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Pen"
+          [class.is-active]="editor().drawingTool() === 'pen'"
+          (click)="editor().setDrawingTool('pen')"
+        >
+          <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >画笔</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Highlighter"
+          [class.is-active]="editor().drawingTool() === 'highlighter'"
+          (click)="editor().setDrawingTool('highlighter')"
+        >
+          <z-icon
+            zType="huge-highlighter"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>荧光笔</span>
+        </button>
+        <button
+          type="button"
+          title="Eraser"
+          [class.is-active]="editor().drawingTool() === 'eraser'"
+          [disabled]="!editor().inkCount()"
+          (click)="editor().setDrawingTool('eraser')"
+        >
+          <z-icon zType="huge-rubber" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >橡皮擦</span
+          >
+        </button>
+        <label class="xp-pptx-editor__color-control" title="Ink color"
+          ><input
+            type="color"
+            [value]="editor().drawingColor()"
+            (input)="editor().setDrawingColor($any($event.target).value)"
+          /><span>笔颜色</span></label
+        >
+        <label class="xp-pptx-editor__select-label" title="Ink width">
+          <select
+            [value]="editor().drawingWidth()"
+            (change)="editor().setDrawingWidth($any($event.target).value)"
+            aria-label="Ink width"
+          >
+            <option value="1">1 px</option>
+            <option value="2">2 px</option>
+            <option value="3.5">3.5 px</option>
+            <option value="5">5 px</option>
+            <option value="6">6 px</option>
+            <option value="10">10 px</option>
+            <option value="16">16 px</option>
+          </select>
+        </label>
+        <button type="button" title="Clear ink" [disabled]="!editor().inkCount()" (click)="editor().clearInk()">
+          <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >清除墨迹</span
+          >
+        </button>
+        <button type="button" title="Rectangle" (click)="editor().addShape('rect')">
+          <z-icon zType="huge-rectangle" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >矩形</span
+          >
+        </button>
+        <button type="button" title="Rounded rectangle" (click)="editor().addShape('roundRect')">
+          <z-icon
+            zType="huge-rounded-corner"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>圆角矩形</span>
+        </button>
+        <button type="button" title="Ellipse" (click)="editor().addShape('ellipse')">
+          <z-icon zType="huge-circle" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >椭圆</span
+          >
+        </button>
+        <button type="button" title="Diamond" (click)="editor().addShape('diamond')">
+          <z-icon zType="huge-shapes" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >菱形</span
+          >
+        </button>
+        <button type="button" title="Triangle" (click)="editor().addShape('triangle')">
+          <z-icon zType="huge-triangle" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >三角形</span
+          >
+        </button>
+        <button type="button" title="Hexagon" (click)="editor().addShape('hexagon')">
+          <z-icon zType="huge-hexagon" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >六边形</span
+          >
+        </button>
+        <label class="xp-pptx-editor__color-control" title="Fill"
+          ><input
+            type="color"
+            [disabled]="!editor().selectedShape()"
+            [value]="editor().selectedShape()?.fill || editor().defaultFillColor"
+            (input)="editor().setShapeFill($any($event.target).value)"
+          /><span>填充</span></label
+        >
+        <label class="xp-pptx-editor__color-control" title="Outline"
+          ><input
+            type="color"
+            [disabled]="!editor().selectedShape()"
+            [value]="editor().selectedShape()?.stroke || editor().defaultStrokeColor"
+            (input)="editor().setShapeStroke($any($event.target).value)"
+          /><span>轮廓</span></label
+        >
+        <button
+          type="button"
+          title="No outline"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().clearShapeStroke()"
+        >
+          <z-icon
+            zType="huge-close-circle"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>无轮廓</span>
+        </button>
+        <button
+          type="button"
+          title="Align left"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().alignSelected('left')"
+        >
+          <z-icon
+            zType="huge-text-align-left"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Center"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().alignSelected('center')"
+        >
+          <z-icon
+            zType="huge-align-horizontal-center"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align right"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().alignSelected('right')"
+        >
+          <z-icon
+            zType="huge-text-align-right"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align top"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().alignSelected('top')"
+        >
+          <z-icon zType="huge-align-top" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Align middle"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().alignSelected('middle')"
+        >
+          <z-icon
+            zType="huge-align-vertical-center"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          title="Align bottom"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().alignSelected('bottom')"
+        >
+          <z-icon zType="huge-align-bottom" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Rotate clockwise"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().rotateSelected(90)"
+        >
+          <z-icon
+            zType="huge-rotate-right"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>旋转</span>
+        </button>
+        <button
+          type="button"
+          title="Flip horizontal"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().flipSelected('horizontal')"
+        >
+          <z-icon
+            zType="huge-flip-horizontal"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>水平翻转</span>
+        </button>
+        <button
+          type="button"
+          title="Bring forward"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().moveSelectedLayer('forward')"
+        >
+          <z-icon zType="huge-bring-forward" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Send backward"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().moveSelectedLayer('backward')"
+        >
+          <z-icon zType="huge-send-backward" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          title="Bring to front"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().moveSelectedLayer('front')"
+        >
+          <z-icon zType="huge-layers" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >置于顶层</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Send to back"
+          [disabled]="!editor().selectedShape()"
+          (click)="editor().moveSelectedLayer('back')"
+        >
+          <z-icon zType="huge-layers" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >置于底层</span
+          >
+        </button>
+      </div>
+    } @else if (editor().activeToolbarTab() === '视图') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        <button
+          type="button"
+          title="Thumbnail pane"
+          [class.is-active]="editor().showThumbnails()"
+          (click)="editor().showThumbnails.set(!editor().showThumbnails())"
+        >
+          <z-icon
+            zType="huge-panel-left"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>缩略图</span>
+        </button>
+        <button
+          type="button"
+          title="Gridlines"
+          [class.is-active]="editor().showGrid()"
+          (click)="editor().showGrid.set(!editor().showGrid())"
+        >
+          <z-icon zType="huge-apps" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >网格线</span
+          >
+        </button>
+        <button
+          type="button"
+          title="Guides"
+          [class.is-active]="editor().showGuides()"
+          (click)="editor().showGuides.set(!editor().showGuides())"
+        >
+          <z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >参考线</span
+          >
+        </button>
+        <button type="button" title="Reading view" (click)="editor().startSlideshow()">
+          <z-icon zType="huge-book-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >阅读视图</span
+          >
+        </button>
+        <button type="button" title="Fit slide" (click)="editor().resetZoom()">
+          <z-icon zType="huge-expand" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >适应画布</span
+          >
+        </button>
+        <button type="button" title="Zoom out" (click)="editor().updateZoom(editor().zoom() * 100 - 10)">
+          <z-icon zType="huge-zoom-out" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >缩小</span
+          >
+        </button>
+        <button type="button" title="Zoom in" (click)="editor().updateZoom(editor().zoom() * 100 + 10)">
+          <z-icon zType="huge-zoom-in" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >放大</span
+          >
+        </button>
+      </div>
+    } @else if (editor().activeToolbarTab() === '审阅') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        <button
+          type="button"
+          title="Find and replace"
+          [disabled]="!editor().editable()"
+          (click)="editor().findReplace()"
+        >
+          <z-icon zType="huge-search" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >查找替换</span
+          >
+        </button>
+      </div>
+    } @else if (editor().activeToolbarTab() === '设计') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        @for (theme of editor().themePresets; track theme.id) {
+          <button
+            type="button"
+            class="xp-pptx-editor__theme"
+            [style.background]="theme.background"
+            [style.color]="theme.text"
+            [style.border-color]="theme.accent"
+            [title]="'应用主题 ' + theme.name"
+            (click)="editor().applyDeckEdit('theme', theme.id)"
+          >
+            <strong>Aa</strong><span [style.background]="theme.accent"></span><small>{{ theme.name }}</small>
+          </button>
+        }
+        <label class="xp-pptx-editor__color-control" title="Slide background"
+          ><input
+            type="color"
+            [disabled]="!editor().editable()"
+            [value]="editor().selectedSlideBackground()"
+            (input)="editor().applyDeckEdit('background', $any($event.target).value)"
+          /><span>页面背景</span></label
+        >
+        <label class="xp-pptx-editor__select-label" title="Slide size">
+          <select
+            [value]="presentation.width / presentation.height > 1.5 ? '16:9' : '4:3'"
+            (change)="editor().applyDeckEdit('slideSize', $any($event.target).value)"
+          >
+            <option value="16:9">宽屏 16:9</option>
+            <option value="4:3">标准 4:3</option>
+          </select>
+        </label>
+      </div>
+    } @else if (editor().activeToolbarTab() === '切换') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        @for (transition of editor().transitions; track transition.value) {
+          <button
+            type="button"
+            [class.is-active]="(editor().selectedSlide()?.transition || 'none') === transition.value"
+            [title]="transition.label"
+            (click)="editor().applyDeckEdit('transition', transition.value)"
+          >
+            <z-icon
+              zType="huge-skip-forward"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            /><span>{{ transition.label }}</span>
+          </button>
+        }
+        <button
+          type="button"
+          title="Apply to all slides"
+          (click)="editor().applyDeckEdit('transitionAll', editor().selectedSlide()?.transition || 'none')"
+        >
+          <z-icon zType="huge-layers" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >应用到全部</span
+          >
+        </button>
+      </div>
+    } @else if (editor().activeToolbarTab() === '动画') {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        <button type="button" title="Preview selected slide" (click)="editor().startSlideshow()">
+          <z-icon zType="huge-play" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+            >预览放映</span
+          >
+        </button>
+        @for (animation of editor().animations; track animation.value) {
+          <button
+            type="button"
+            [class.is-active]="(editor().selectedShape()?.animation?.effect || 'none') === animation.value"
+            [disabled]="!editor().selectedShape()"
+            [title]="animation.label"
+            (click)="editor().applyDeckEdit('animationEffect', animation.value)"
+          >
+            <z-icon zType="huge-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span>{{
+              animation.label
+            }}</span>
+          </button>
+        }
+        <label class="xp-pptx-editor__select-label" title="Animation start">
+          <select
+            [disabled]="!editor().selectedShape()?.animation"
+            [value]="editor().selectedShape()?.animation?.trigger || 'onClick'"
+            (change)="editor().applyDeckEdit('animationTrigger', $any($event.target).value)"
+          >
+            @for (trigger of editor().animationTriggers; track trigger.value) {
+              <option [value]="trigger.value">{{ trigger.label }}</option>
+            }
+          </select>
+        </label>
+        <label class="xp-pptx-editor__timing" title="Animation duration">
+          <span>持续</span>
+          <input
+            type="number"
+            min="0.1"
+            max="30"
+            step="0.1"
+            [disabled]="!editor().selectedShape()?.animation"
+            [value]="(editor().selectedShape()?.animation?.durationMs || 700) / 1000"
+            (change)="editor().applyDeckEdit('animationDuration', $any($event.target).value)"
+          />
+          <span>秒</span>
+        </label>
+        <label class="xp-pptx-editor__timing" title="Animation delay">
+          <span>延迟</span>
+          <input
+            type="number"
+            min="0"
+            max="30"
+            step="0.1"
+            [disabled]="!editor().selectedShape()?.animation"
+            [value]="(editor().selectedShape()?.animation?.delayMs || 0) / 1000"
+            (change)="editor().applyDeckEdit('animationDelay', $any($event.target).value)"
+          />
+          <span>秒</span>
+        </label>
+      </div>
+    } @else {
+      <div
+        class="xp-pptx-editor__toolbar-group xp-pptx-editor__toolbar-group--format xp-pptx-editor__toolbar-group--actions"
+      >
+        <button type="button" title="Start slideshow from beginning" (click)="editor().startSlideshow(true)">
+          <z-icon
+            zType="huge-play-circle"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>从头开始</span>
+        </button>
+        <button type="button" title="Start slideshow from current slide" (click)="editor().startSlideshow()">
+          <z-icon
+            zType="huge-presentation"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>从当前页放映</span>
+        </button>
+        <button
+          type="button"
+          title="Hide slide"
+          [class.is-active]="editor().selectedSlide()?.hidden"
+          (click)="editor().applyDeckEdit('hidden', !editor().selectedSlide()?.hidden)"
+        >
+          <z-icon
+            zType="huge-eye-off"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ editor().selectedSlide()?.hidden ? '取消隐藏' : '隐藏幻灯片' }}</span>
+        </button>
+      </div>
+    }
+    <span class="xp-pptx-editor__slide-count"
+      >{{ editor().selectedSlideIndex() + 1 }} / {{ presentation.slides.length }}</span
+    >
+    <div class="xp-pptx-editor__zoom-controls">
+      <button
+        type="button"
+        title="Zoom out"
+        aria-label="Zoom out"
+        (click)="editor().updateZoom(editor().zoom() * 100 - 10)"
+      >
+        <z-icon zType="huge-minus" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      </button>
+      <button type="button" class="xp-pptx-editor__zoom-value" (click)="editor().resetZoom()">
+        {{ editor().zoomLabel() }}
+      </button>
+      <button
+        type="button"
+        title="Zoom in"
+        aria-label="Zoom in"
+        (click)="editor().updateZoom(editor().zoom() * 100 + 10)"
+      >
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      </button>
+      <button type="button" title="Fit slide" aria-label="Fit slide" (click)="editor().resetZoom()">
+        <z-icon zType="huge-expand" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+}

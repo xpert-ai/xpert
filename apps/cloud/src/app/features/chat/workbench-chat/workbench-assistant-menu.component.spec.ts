@@ -35,7 +35,10 @@ jest.mock('@xpert-ai/headless-ui', () => {
   class MenuDirective {
     @Input() zMenuTriggerFor?: unknown
   }
-  return { ZardMenuImports: [MenuDirective] }
+  return {
+    ZardIconComponent: jest.requireActual('@xpert-ai/headless-ui').ZardIconComponent,
+    ZardMenuImports: [MenuDirective]
+  }
 })
 
 describe('WorkbenchAssistantMenuComponent', () => {

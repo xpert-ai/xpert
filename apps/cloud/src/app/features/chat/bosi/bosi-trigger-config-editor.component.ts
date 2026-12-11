@@ -32,7 +32,7 @@ import { BosiFacade, BosiTriggerEditorItem } from './bosi.facade'
       <z-card-content class="flex min-h-0 flex-1 flex-col p-0">
         @if (isBlocked()) {
           <div class="flex min-h-[18rem] flex-1 flex-col items-center justify-center px-6 text-center">
-            <z-icon zType="filter_alt" class="text-3xl text-text-tertiary"></z-icon>
+            <z-icon zType="huge-filter" class="text-3xl text-text-tertiary"></z-icon>
             <div class="mt-4 text-lg font-semibold text-text-primary">
               {{ blockedState().titleKey | translate: { Default: blockedState().defaultTitle } }}
             </div>
@@ -46,7 +46,7 @@ import { BosiFacade, BosiTriggerEditorItem } from './bosi.facade'
           </div>
         } @else if (facade.triggerDraftErrorMessage()) {
           <div class="flex min-h-[18rem] flex-1 flex-col items-center justify-center px-6 text-center">
-            <z-icon zType="warning" class="text-3xl text-text-tertiary"></z-icon>
+            <z-icon zType="huge-alert" class="text-3xl text-text-tertiary"></z-icon>
             <div class="mt-4 text-lg font-semibold text-text-primary">
               {{
                 'XP.Chat.Bosi.TriggerDraftLoadFailed' | translate: { Default: 'Failed to load trigger configuration.' }
@@ -100,7 +100,7 @@ import { BosiFacade, BosiTriggerEditorItem } from './bosi.facade'
                   [disabled]="facade.savingTriggerDraft() || !addableTriggerProviders().length"
                 >
                   <span class="flex items-center gap-2">
-                    <z-icon zType="add"></z-icon>
+                    <z-icon zType="huge-add"></z-icon>
                     <span>{{ 'XP.Chat.Bosi.AddTrigger' | translate: { Default: 'Add trigger' } }}</span>
                   </span>
                 </button>
@@ -127,7 +127,7 @@ import { BosiFacade, BosiTriggerEditorItem } from './bosi.facade'
 
           @if (!workingItems().length) {
             <div class="flex min-h-[18rem] flex-1 flex-col items-center justify-center px-6 text-center">
-              <z-icon zType="notifications_off" class="text-3xl text-text-tertiary"></z-icon>
+              <z-icon zType="huge-bell-off" class="text-3xl text-text-tertiary"></z-icon>
               <div class="mt-4 text-lg font-semibold text-text-primary">
                 {{ 'XP.Chat.Bosi.NoTriggerCardsTitle' | translate: { Default: 'No triggers to configure' } }}
               </div>

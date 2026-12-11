@@ -229,14 +229,14 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     {
                         key: 'refresh',
                         label: text('Refresh', '刷新'),
-                        icon: 'ri-refresh-line',
+                        icon: 'huge-refresh',
                         placement: 'toolbar',
                         actionType: 'refresh'
                     },
                     {
                         key: 'create_folder',
                         label: text('New Folder', '新建文件夹'),
-                        icon: 'ri-folder-add-line',
+                        icon: 'huge-folder-add',
                         placement: 'toolbar',
                         actionType: 'invoke',
                         inputSchema: createFolderInputSchema
@@ -244,7 +244,7 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     {
                         key: 'upload_document',
                         label: text('Upload', '上传'),
-                        icon: 'ri-upload-line',
+                        icon: 'huge-upload',
                         placement: 'toolbar',
                         actionType: 'invoke',
                         transport: 'file'
@@ -252,7 +252,7 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
                     {
                         key: 'start_processing',
                         label: text('Process', '处理'),
-                        icon: 'ri-cpu-line',
+                        icon: 'huge-cpu',
                         placement: 'toolbar',
                         actionType: 'invoke',
                         inputSchema: documentIdsInputSchema

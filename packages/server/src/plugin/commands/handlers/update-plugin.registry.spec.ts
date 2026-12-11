@@ -20,6 +20,9 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 	RequestContext: { getOrganizationId: () => 'org-1' },
 	getErrorMessage: (error: Error) => error.message
 }))
+jest.mock('../../organization-plugin.store', () => ({
+	withOrganizationPluginStoreLock: async (_options: unknown, action: () => Promise<unknown>) => action()
+}))
 jest.mock('../../plugin-instance.service', () => ({ PluginInstanceService: class {} }))
 jest.mock('../../plugin-management.service', () => ({ PluginManagementService: class {} }))
 

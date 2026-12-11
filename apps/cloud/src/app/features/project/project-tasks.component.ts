@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import type { IChatConversation } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardInputDirective,
   ZardToggleGroupComponent,
@@ -22,6 +23,7 @@ type ConversationFilter = 'all' | 'busy' | 'idle' | 'interrupted' | 'error'
   standalone: true,
   selector: 'xp-project-tasks',
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterLink,
     TranslateModule,
@@ -52,7 +54,9 @@ type ConversationFilter = 'all' | 'busy' | 'idle' | 'interrupted' | 'error'
           [routerLink]="['/project', projectId]"
           [queryParams]="{ chat: 'open' }"
         >
-          <i class="ri-add-line mr-1"></i>{{ 'XP.XProject.StartConversation' | translate }}
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />{{
+            'XP.XProject.StartConversation' | translate
+          }}
         </a>
       </header>
 
@@ -83,11 +87,19 @@ type ConversationFilter = 'all' | 'busy' | 'idle' | 'interrupted' | 'error'
       <section class="overflow-hidden rounded-lg border border-divider-regular bg-components-card-bg shadow-none">
         @if (facade.conversationsLoading()) {
           <div class="flex min-h-52 items-center justify-center gap-2 text-sm text-text-tertiary">
-            <i class="ri-loader-4-line animate-spin"></i>{{ 'XP.XProject.LoadingConversations' | translate }}
+            <z-icon
+              zType="huge-loader"
+              class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+              aria-hidden="true"
+            />{{ 'XP.XProject.LoadingConversations' | translate }}
           </div>
         } @else if (facade.conversationsError(); as error) {
           <div class="flex min-h-52 flex-col items-center justify-center gap-2 px-5 text-center">
-            <i class="ri-error-warning-line text-2xl text-text-destructive"></i>
+            <z-icon
+              zType="huge-alert"
+              class="inline-flex size-[1em] text-2xl text-text-destructive"
+              aria-hidden="true"
+            />
             <p class="text-sm text-text-destructive">{{ error }}</p>
             <button z-button zType="outline" zSize="sm" type="button" (click)="reload()">
               {{ 'XP.XProject.RetryLoadingConversations' | translate }}
@@ -104,7 +116,11 @@ type ConversationFilter = 'all' | 'busy' | 'idle' | 'interrupted' | 'error'
                 <span
                   class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary/15"
                 >
-                  <i class="ri-chat-3-line"></i>
+                  <z-icon
+                    zType="huge-message"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </span>
                 <span class="min-w-0 flex-1">
                   <span class="flex min-w-0 items-center gap-2">
@@ -137,13 +153,19 @@ type ConversationFilter = 'all' | 'busy' | 'idle' | 'interrupted' | 'error'
                     }
                   </span>
                 </span>
-                <i
-                  class="ri-arrow-right-s-line shrink-0 text-lg text-text-tertiary transition-transform group-hover:translate-x-0.5 group-hover:text-text-primary"
-                ></i>
+                <z-icon
+                  zType="huge-chevron-right"
+                  class="inline-flex size-[1em] shrink-0 text-lg text-text-tertiary transition-transform group-hover:translate-x-0.5 group-hover:text-text-primary"
+                  aria-hidden="true"
+                />
               </button>
             } @empty {
               <div class="flex min-h-52 flex-col items-center justify-center px-5 text-center">
-                <i class="ri-chat-3-line text-3xl text-text-tertiary"></i>
+                <z-icon
+                  zType="huge-message"
+                  class="inline-flex size-[1em] text-3xl text-text-tertiary"
+                  aria-hidden="true"
+                />
                 <p class="mt-3 text-sm text-text-tertiary">{{ 'XP.XProject.NoProjectConversations' | translate }}</p>
                 <a
                   z-button

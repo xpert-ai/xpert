@@ -105,6 +105,20 @@ describe('application onboarding catalog', () => {
       .compileComponents()
   })
 
+  it('retains the requested application when revisiting models and finishing setup', async () => {
+    const target = '/explore/apps/review?plugin=%40xpert-ai%2Freview&setup=1'
+    route.snapshot.queryParamMap = convertToParamMap({ returnUrl: target })
+    const component = TestBed.createComponent(SetupApplicationsComponent).componentInstance
+    const router = TestBed.inject(Router)
+    const navigate = jest.spyOn(router, 'navigate').mockResolvedValue(true)
+    const navigateByUrl = jest.spyOn(router, 'navigateByUrl').mockResolvedValue(true)
+    await component.changeStep(1)
+    expect(navigate).toHaveBeenCalledWith(['/onboarding/models'], { queryParams: { returnUrl: target } })
+    await component.enterOrganization()
+    expect(TestBed.inject(OnboardingProgressService).finish).toHaveBeenCalledTimes(1)
+    expect(navigateByUrl).toHaveBeenCalledWith(target)
+  })
+
   it('selects installed applications into the inline panel without automatically initializing', async () => {
     const fixture = TestBed.createComponent(SetupApplicationsComponent)
     fixture.detectChanges()
@@ -207,7 +221,7 @@ describe('application onboarding catalog', () => {
     steps[0].click()
     expect(navigate).not.toHaveBeenCalled()
     steps[1].click()
-    expect(navigate).toHaveBeenCalledWith(['/onboarding/models'])
+    expect(navigate).toHaveBeenCalledWith(['/onboarding/models'], { queryParams: {} })
     directory.setPanelBusy('fixture', true)
     directory.changeStep(1)
     expect(navigate).toHaveBeenCalledTimes(1)

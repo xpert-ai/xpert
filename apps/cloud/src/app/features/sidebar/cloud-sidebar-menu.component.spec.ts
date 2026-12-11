@@ -126,7 +126,7 @@ describe('buildCloudSidebarMenuGroups', () => {
     ])
     expect(work?.items[1]).toMatchObject({
       title: 'Connectors',
-      icon: 'ri-share-line',
+      icon: 'huge-share',
       pathMatch: 'prefix',
       data: { translationKey: 'Connectors', workspaceSection: 'connectors' }
     })
@@ -192,7 +192,7 @@ describe('buildCloudSidebarMenuGroups', () => {
     })
     expect(work?.items[1]).toMatchObject({
       title: 'Skills',
-      icon: 'ri-pencil-ruler-line',
+      icon: 'huge-pencil-ruler',
       pathMatch: 'prefix',
       data: { translationKey: 'Skills', workspaceSection: 'skills' }
     })

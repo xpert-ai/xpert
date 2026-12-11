@@ -8,7 +8,7 @@ import {
     ChevronsDownUp,
     ChevronsUpDown,
     MoreHorizontal
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import {
     Button,
     Input,

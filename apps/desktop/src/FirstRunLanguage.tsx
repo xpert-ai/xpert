@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ArrowRight, ChevronDown, ChevronUp } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronUp } from '@/icons/hugeicons'
 import branding from '../electron/branding.json'
 import { defaultAppearance } from './appearance-types'
 import { BrandLogo } from './branding/BrandLogo'

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     AiModelTypeEnum,
+    AIPermissionsEnum,
     ModelFeature,
     ParameterType,
     type ModelExecutionModel,
@@ -20,7 +21,7 @@ import { AIModelGetProviderQuery } from '../ai-model/queries/get-provider.query'
 import { GetCopilotProviderModelQuery } from '../copilot-provider/queries/get-model.query'
 import { CopilotGetOneQuery } from '../copilot/queries/get-one.query'
 import { AgentMiddlewareModelRuntimeService } from '../shared/agent/middleware-runtime/model-runtime.service'
-import { getAssistantModelId } from '../xpert/assistant-model-selection.util'
+import { getAssistantModelId } from '../xpert/shared/index'
 import { AssistantExecutionPolicyService } from './assistant-execution-policy.service'
 import { ModelExecutionChatService } from './execution-chat.service'
 import { ModelExecutionGrantService } from './execution-grant.service'
@@ -80,7 +81,24 @@ async function fixture(
         {
             findOne: async () => ({ id: conversationId, xpert: assistant, threadId: 'thread', projectId: 'project' })
         } as never,
-        { execute: async () => ({ id: actor.userId }) } as never,
+        {
+            execute: async () => ({
+                id: actor.userId,
+                tenantId: actor.tenantId,
+                roleId: 'editor-role',
+                role: {
+                    id: 'editor-role',
+                    rolePermissions: [
+                        {
+                            permission: AIPermissionsEnum.XPERT_EDIT,
+                            enabled: true,
+                            tenantId: actor.tenantId,
+                            roleId: 'editor-role'
+                        }
+                    ]
+                }
+            })
+        } as never,
         {
             findOneBy: async () => ({
                 id: copilotId,

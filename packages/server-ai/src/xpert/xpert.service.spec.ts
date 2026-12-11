@@ -36,7 +36,7 @@ jest.mock('../xpert-workspace', () => ({
     }
 }))
 
-jest.mock('./types', () => ({
+jest.mock('./shared/types', () => ({
     EventNameXpertValidate: 'xpert.validate',
     XpertDraftValidateEvent: class XpertDraftValidateEvent {
         constructor(readonly draft: unknown) {}

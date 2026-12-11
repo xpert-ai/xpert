@@ -68,7 +68,7 @@
       }
     }
     @if (!interactionDisabled()) {
-      <z-icon zType="chevron-down" class="shrink-0 text-muted-foreground" />
+      <z-icon zType="huge-chevron-down" class="shrink-0 text-muted-foreground" />
     }
   </button>
   @if (!isInherit() && !interactionDisabled() && clearable()) {
@@ -80,7 +80,7 @@
       [attr.aria-label]="'XP.ACTIONS.Clear' | translate"
       (click)="delete()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   }
   @if (!interactionDisabled() && showParameters()) {
@@ -147,7 +147,11 @@
               (click)="$event.stopPropagation(); toggleModelFilter(filter.id)"
             >
               @if (filter.iconClass) {
-                <i class="mr-0.5 text-[11px] leading-none" [ngClass]="filter.iconClass"></i>
+                <z-icon
+                  [zType]="filter.iconClass"
+                  class="inline-flex size-[1em] mr-0.5 text-[11px] leading-none"
+                  aria-hidden="true"
+                />
               }
               {{ filter.defaultText }}
             </button>
@@ -337,7 +341,11 @@
                   class="flex items-center px-1 h-[18px] rounded-[5px] border border-divider-regular bg-components-panel-bg text-[10px] font-medium text-text-tertiary cursor-default whitespace-nowrap"
                 >
                   @if (tag.iconClass) {
-                    <i class="mr-0.5 text-[11px] leading-none" [ngClass]="tag.iconClass"></i>
+                    <z-icon
+                      [zType]="tag.iconClass"
+                      class="inline-flex size-[1em] mr-0.5 text-[11px] leading-none"
+                      aria-hidden="true"
+                    />
                   }
                   {{ tag.defaultText }}
                 </z-badge>
@@ -390,7 +398,11 @@
                 class="flex items-center px-1 h-[18px] rounded-[5px] border border-divider-regular bg-components-panel-bg text-[10px] font-medium text-text-tertiary cursor-default ml-1 whitespace-nowrap opacity-60"
               >
                 @if (tag.iconClass) {
-                  <i class="mr-0.5 text-[11px] leading-none" [ngClass]="tag.iconClass"></i>
+                  <z-icon
+                    [zType]="tag.iconClass"
+                    class="inline-flex size-[1em] mr-0.5 text-[11px] leading-none"
+                    aria-hidden="true"
+                  />
                 }
                 {{ tag.defaultText }}
               </z-badge>

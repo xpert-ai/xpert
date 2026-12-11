@@ -3,19 +3,27 @@
 >
   <nav [attr.aria-label]="p + 'Title' | translate" class="flex items-center gap-2 text-sm text-text-secondary">
     <span>{{ 'XP.AgentEvolution.Title' | translate }}</span
-    ><i class="ri-arrow-right-s-line" aria-hidden="true"></i
-    ><a routerLink="/agent-evolution/release" [queryParams]="historyQuery()" class="hover:underline">{{
-      'XP.AgentEvolution.TabRelease' | translate
-    }}</a
-    ><i class="ri-arrow-right-s-line" aria-hidden="true"></i
-    ><strong aria-current="page" class="font-medium text-foreground">{{ p + 'Title' | translate }}</strong>
+    ><z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><a
+      routerLink="/agent-evolution/release"
+      [queryParams]="historyQuery()"
+      class="hover:underline"
+      >{{ 'XP.AgentEvolution.TabRelease' | translate }}</a
+    ><z-icon
+      zType="huge-chevron-right"
+      class="inline-flex size-[1em] text-[length:inherit]"
+      aria-hidden="true"
+    /><strong aria-current="page" class="font-medium text-foreground">{{ p + 'Title' | translate }}</strong>
   </nav>
   <div class="flex gap-2">
     <a routerLink="/agent-evolution/release" [queryParams]="historyQuery()" z-button zType="outline" zSize="lg"
-      ><i class="ri-arrow-left-line" aria-hidden="true"></i>{{ p + 'Back' | translate }}</a
+      ><z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        p + 'Back' | translate
+      }}</a
     >
     <button type="button" z-button zType="outline" zSize="lg" [zDisabled]="!stage() || mismatch()" (click)="showRaw()">
-      <i class="ri-braces-line" aria-hidden="true"></i>{{ p + 'Raw' | translate }}
+      <z-icon zType="huge-variable" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        p + 'Raw' | translate
+      }}
     </button>
   </div>
 </header>
@@ -102,12 +110,12 @@
             class="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/35 px-4 py-2.5 text-sm"
           >
             <div class="flex flex-wrap items-center gap-2">
-              <i
-                class="ri-circle-fill text-[0.5rem]"
+              <z-icon
+                zType="huge-circle"
+                class="inline-flex size-[1em] text-[0.5rem]"
                 [class]="pointer() ? 'text-text-success' : 'text-muted-foreground'"
                 aria-hidden="true"
-              ></i
-              ><b class="font-medium">{{ p + 'Current' | translate }}</b>
+              /><b class="font-medium">{{ p + 'Current' | translate }}</b>
               @if (pointer(); as ptr) {
                 <span class="break-all font-mono" [title]="ptr.activeVersionId">{{
                   version(ptr.activeVersionId)
@@ -133,8 +141,12 @@
             @if (live(); as prod) {
               @if (prod.stage.deploymentId !== s.deploymentId) {
                 <a routerLink="/agent-evolution/release" [queryParams]="prod.query" class="font-medium hover:underline"
-                  >{{ w + 'ViewProduction' | translate }} <i class="ri-arrow-right-up-line" aria-hidden="true"></i
-                ></a>
+                  >{{ w + 'ViewProduction' | translate }}
+                  <z-icon
+                    zType="huge-arrow-up-right"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                /></a>
               }
             }
           </div>
@@ -151,7 +163,7 @@
               </p>
             </div>
             <span class="rounded border border-border px-2 text-xs font-medium"
-              ><i class="ri-focus-2-line" aria-hidden="true"></i>
+              ><z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ 'XP.AgentEvolution.DataSourceType.' + s.dataSource | translate }}</span
             >
           </header>
@@ -217,7 +229,12 @@
                   >
                     <tr>
                       <th scope="col">
-                        {{ w + 'Time' | translate }} <i class="ri-arrow-down-line" aria-hidden="true"></i>
+                        {{ w + 'Time' | translate }}
+                        <z-icon
+                          zType="huge-arrow-down"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                       </th>
                       <th scope="col">{{ w + 'Execution' | translate }}</th>
                       @if (s.channel === 'canary') {
@@ -244,7 +261,11 @@
                         }
                         <td>
                           @if (o.success) {
-                            <i class="ri-check-line text-text-success" aria-hidden="true"></i>
+                            <z-icon
+                              zType="huge-check"
+                              class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                              aria-hidden="true"
+                            />
                           }
                           {{ w + (o.success ? 'Correct' : 'Incorrect') | translate }}
                         </td>
@@ -288,7 +309,11 @@
                       [zDisabled]="currentPage() === 1"
                       (click)="page.set(currentPage() - 1)"
                     >
-                      <i class="ri-arrow-left-s-line"></i>
+                      <z-icon
+                        zType="huge-chevron-left"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                     <button
                       z-button
@@ -298,7 +323,11 @@
                       [zDisabled]="currentPage() >= pages()"
                       (click)="page.set(currentPage() + 1)"
                     >
-                      <i class="ri-arrow-right-s-line"></i>
+                      <z-icon
+                        zType="huge-chevron-right"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                 }
@@ -348,7 +377,9 @@
         </section>
         @if (s.channel === 'canary' && s.dataSource === 'runtime_telemetry') {
           <p class="flex items-start gap-2 text-sm text-text-secondary">
-            <i class="ri-information-line" aria-hidden="true"></i>{{ p + 'AttributionNote' | translate }}
+            <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              p + 'AttributionNote' | translate
+            }}
           </p>
         }
       }

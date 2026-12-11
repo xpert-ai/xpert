@@ -17,7 +17,7 @@ import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-ru
 @Component({
   standalone: true,
   selector: 'xp-provider-plugin-version',
-  imports: [TranslateModule, ZardBadgeComponent, ZardButtonComponent],
+  imports: [ZardIconComponent, TranslateModule, ZardBadgeComponent, ZardButtonComponent],
   host: { class: 'inline-flex items-center gap-2' },
   template: `
     @if (source()?.version; as version) {
@@ -25,7 +25,11 @@ import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-ru
     }
     @if (plugin()?.canUpdate && plugin()?.hasUpdate) {
       <button z-button zType="outline" class="h-7 gap-1 text-primary" (click)="update()">
-        <i class="ri-arrow-up-circle-line" aria-hidden="true"></i>{{ 'XP.ACTIONS.Update' | translate }}
+        <z-icon
+          zType="huge-arrow-up-circle"
+          class="inline-flex size-[1em] text-[length:inherit]"
+          aria-hidden="true"
+        />{{ 'XP.ACTIONS.Update' | translate }}
       </button>
     }
   `
@@ -68,7 +72,7 @@ export class ProviderPluginVersionComponent {
           (click)="dialog.close()"
           [attr.aria-label]="'XP.ACTIONS.Close' | translate"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody>

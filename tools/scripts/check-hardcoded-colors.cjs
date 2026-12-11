@@ -620,7 +620,17 @@ function formatOccurrence(entry, occurrence) {
 }
 
 function collectChangedLinesForStagedMode() {
-  const diffText = runGit(['diff', '--cached', '--no-color', '--unified=0', '--diff-filter=ACMR', '--relative'])
+  // Exclude unrelated bundles before buffering a large merge diff.
+  const diffText = runGit([
+    'diff',
+    '--cached',
+    '--no-color',
+    '--unified=0',
+    '--diff-filter=ACMR',
+    '--relative',
+    '--',
+    ...scanRoots
+  ])
   return parseDiffAddedLines(diffText)
 }
 
@@ -636,7 +646,16 @@ function collectChangedLinesForWorkingTreeMode() {
     return fileLineNumbers
   }
 
-  const diffText = runGit(['diff', '--no-color', '--unified=0', '--diff-filter=ACMR', '--relative', 'HEAD'])
+  const diffText = runGit([
+    'diff',
+    '--no-color',
+    '--unified=0',
+    '--diff-filter=ACMR',
+    '--relative',
+    'HEAD',
+    '--',
+    ...scanRoots
+  ])
   const fileLineNumbers = parseDiffAddedLines(diffText)
 
   for (const file of getUntrackedCandidateFiles()) {

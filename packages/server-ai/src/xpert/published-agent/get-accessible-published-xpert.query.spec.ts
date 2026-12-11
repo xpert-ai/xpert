@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common'
 import { CqrsModule, QueryBus } from '@nestjs/cqrs'
 import { Test, type TestingModule } from '@nestjs/testing'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../published-access/index'
 import {
     GetAccessiblePublishedXpertHandler,
     GetAccessiblePublishedXpertQuery
@@ -43,10 +43,14 @@ describe('published Assistant access query wiring', () => {
     })
     it('keeps binding inspection scoped to the authorized parent', async () => {
         access.getAccessiblePublishedResource.mockResolvedValue({ id: 'child' })
-        await expect(queries.execute(new GetAccessiblePublishedXpertQuery('child', ['agent'], 'parent'))).resolves.toEqual({ id: 'child' })
+        await expect(
+            queries.execute(new GetAccessiblePublishedXpertQuery('child', ['agent'], 'parent'))
+        ).resolves.toEqual({ id: 'child' })
         expect(access.getAccessiblePublishedResource).toHaveBeenCalledWith('child', 'parent')
         expect(access.getAccessiblePublishedXpert).not.toHaveBeenCalled()
         access.getAccessiblePublishedResource.mockRejectedValue(new ForbiddenException())
-        await expect(queries.execute(new GetAccessiblePublishedXpertQuery('other', ['agent'], 'parent'))).rejects.toThrow(ForbiddenException)
+        await expect(
+            queries.execute(new GetAccessiblePublishedXpertQuery('other', ['agent'], 'parent'))
+        ).rejects.toThrow(ForbiddenException)
     })
 })

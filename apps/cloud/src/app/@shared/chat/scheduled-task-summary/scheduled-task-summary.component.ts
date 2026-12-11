@@ -1,13 +1,20 @@
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
 import { DateRelativePipe, IXpertTask } from '../../../@core'
 
 @Component({
   standalone: true,
   selector: 'xpert-scheduled-task-summary-card',
-  imports: [CommonModule, TranslateModule, DateRelativePipe, ZardButtonComponent, ...ZardCardImports],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    TranslateModule,
+    DateRelativePipe,
+    ZardButtonComponent,
+    ...ZardCardImports
+  ],
   template: `
     <z-card class="flex min-h-0 flex-col overflow-hidden rounded-3xl border border-border shadow-none">
       <z-card-content class="flex min-h-0 flex-1 flex-col p-0">
@@ -24,12 +31,15 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
 
 
 
+
+
+
             }})', count: count() } }}
           </div>
 
           <div class="flex flex-wrap items-center justify-end gap-2">
             <button z-button zType="default" zSize="sm" type="button" (click)="create.emit()">
-              <i class="ri-add-line text-base"></i>
+              <z-icon zType="huge-add" class="inline-flex size-[1em] text-base" aria-hidden="true" />
               {{ 'XP.Xpert.NewTask' | translate: { Default: 'New Task' } }}
             </button>
 
@@ -39,7 +49,7 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
               (click)="action.emit()"
             >
               {{ 'XP.Chat.Bosi.ViewAllTasks' | translate: { Default: 'View all' } }}
-              <i class="ri-arrow-right-s-line text-lg"></i>
+              <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -51,7 +61,7 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
                 <div
                   class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-divider-regular bg-background-default-subtle text-text-secondary"
                 >
-                  <i class="ri-calendar-schedule-line text-lg"></i>
+                  <z-icon zType="huge-calendar-clock" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                 </div>
 
                 <div class="min-w-0 flex-1">

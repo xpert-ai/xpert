@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { UserNotificationsService } from '../../../@core/services/user-notifications.service'
 import { Dialog } from '@angular/cdk/dialog'
 import { CdkMenuModule } from '@angular/cdk/menu'
@@ -31,23 +32,23 @@ const THEMES = [
   {
     key: 'default',
     caption: 'System',
-    icon: 'settings_suggest'
+    icon: 'huge-sliders'
   },
   {
     key: 'light',
     caption: 'Light',
-    icon: 'light_mode'
+    icon: 'huge-sun'
   },
   {
     key: 'dark',
     caption: 'Dark',
-    icon: 'dark_mode'
+    icon: 'huge-moon'
   }
 ]
 
 @Component({
   standalone: true,
-  imports: [FormsModule, CdkMenuModule, TranslateModule, UserPipe, UserProfileInlineComponent],
+  imports: [ZardIconComponent, FormsModule, CdkMenuModule, TranslateModule, UserPipe, UserProfileInlineComponent],
   selector: 'xp-header-user',
   templateUrl: './user.component.html',
   styleUrl: './user.component.scss',

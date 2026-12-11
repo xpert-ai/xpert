@@ -10,6 +10,7 @@ import {
   formatSelectOptionValue,
   hasSelectOptionValue,
   ZardSearchInputComponent,
+  ZardIconComponent,
   XpDensityDirective,
   XpI18nPipe,
   TSelectOption
@@ -31,7 +32,8 @@ import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
     CdkMenuModule,
     XpHighlightDirective,
     XpI18nPipe,
-    ZardSearchInputComponent
+    ZardSearchInputComponent,
+    ZardIconComponent
   ],
   selector: 'xp-select',
   templateUrl: 'select.component.html',

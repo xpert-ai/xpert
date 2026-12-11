@@ -11,6 +11,7 @@ import type {
   ConnectorStrategyDefinition
 } from '@xpert-ai/plugin-sdk/connector'
 import {
+  ZardIconComponent,
   XpI18nPipe,
   ZardBadgeComponent,
   ZardButtonComponent,
@@ -32,6 +33,7 @@ type ProjectConnectorsDialogData = {
   standalone: true,
   selector: 'xp-project-connectors-dialog',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
     ReactiveFormsModule,
@@ -57,7 +59,7 @@ type ProjectConnectorsDialogData = {
           [attr.aria-label]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
@@ -144,7 +146,11 @@ type ProjectConnectorsDialogData = {
                     [zDisabled]="busy()"
                     (click)="deleteBinding(binding)"
                   >
-                    <i class="ri-delete-bin-line text-text-destructive"></i>
+                    <z-icon
+                      zType="huge-trash"
+                      class="inline-flex size-[1em] text-[length:inherit] text-text-destructive"
+                      aria-hidden="true"
+                    />
                   </button>
                 }
               </div>

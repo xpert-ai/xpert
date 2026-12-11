@@ -15,7 +15,12 @@ import {
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TXpertVariablesOptions, XpertAPIService } from '@cloud/app/@core'
-import { XpHighlightDirective, XpSpinComponent, ZardSearchInputComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpHighlightDirective,
+  XpSpinComponent,
+  ZardSearchInputComponent
+} from '@xpert-ai/headless-ui'
 import { debouncedSignal, linkedModel, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
@@ -28,6 +33,7 @@ export { TXpertVariablesOptions } from '@cloud/app/@core/services'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,

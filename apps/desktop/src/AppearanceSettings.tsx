@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { useState } from 'react'
-import { Bot, Check } from 'lucide-react'
+import { Bot, Check } from '@/icons/hugeicons'
 import type { CSSProperties } from 'react'
 import type { AppearanceConfig, ColorMode, ColorToken } from './appearance-types'
 import { desktopColors } from './theme'
@@ -87,7 +87,7 @@ export function AppearanceSettings({
             onChange={(baseSize) => update({ baseSize })}
           />
           <ThemeIconToggle
-            label={t('Assistant list density')}
+            label={t('Sidebar density')}
             value={desktop.density}
             options={densities}
             onChange={(density) => update({ density })}

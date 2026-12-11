@@ -70,7 +70,7 @@
             [attr.aria-current]="view() === 'tasks' ? 'page' : null"
             (click)="setView('tasks')"
           >
-            <i class="ri-alarm-line text-base" aria-hidden="true"></i>
+            <z-icon zType="huge-alarm" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             {{ 'XP.Chat.Automation.ScheduledTasks' | translate: { Default: 'Scheduled tasks' } }}
           </button>
           <button
@@ -84,7 +84,7 @@
             [attr.aria-current]="view() === 'history' ? 'page' : null"
             (click)="setView('history')"
           >
-            <i class="ri-calendar-check-line text-base" aria-hidden="true"></i>
+            <z-icon zType="huge-calendar-check" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             {{ 'XP.Chat.Automation.RunHistory' | translate: { Default: 'Run history' } }}
           </button>
           <button
@@ -98,7 +98,7 @@
             [attr.aria-current]="view() === 'archived' ? 'page' : null"
             (click)="setView('archived')"
           >
-            <i class="ri-archive-line text-base" aria-hidden="true"></i>
+            <z-icon zType="huge-archive" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             {{ 'XP.Chat.Automation.ArchivedTasks' | translate: { Default: 'Archived tasks' } }}
             @if (archivedTaskCount()) {
               <span class="rounded-full bg-background-default px-2 py-0.5 text-xs text-text-tertiary">
@@ -136,7 +136,7 @@
               [cdkMenuTriggerFor]="addAutomationMenu"
             >
               {{ 'XP.Chat.Automation.AddAutomation' | translate: { Default: 'Add automation' } }}
-              <i class="ri-arrow-down-s-line text-lg" aria-hidden="true"></i>
+              <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             </button>
           </div>
         } @else if (view() !== 'tasks') {
@@ -162,7 +162,7 @@
             @if (!currentTaskCount()) {
               <section class="flex min-h-[30rem] flex-col items-center justify-center px-6 py-14 text-center">
                 <span class="flex size-20 items-center justify-center text-text-tertiary" aria-hidden="true">
-                  <i class="ri-alarm-line text-7xl"></i>
+                  <z-icon zType="huge-alarm" class="inline-flex size-[1em] text-7xl" aria-hidden="true" />
                 </span>
                 <h1 class="mt-5 text-lg font-medium text-text-secondary">
                   {{ 'XP.Chat.Automation.EmptyTitle' | translate: { Default: 'Start your first automation task' } }}
@@ -175,7 +175,7 @@
                   class="mt-8 cursor-pointer"
                   (click)="newTask()"
                 >
-                  <i class="ri-add-line text-xl" aria-hidden="true"></i>
+                  <z-icon zType="huge-add" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
                   {{ 'XP.Chat.Automation.AddAutomation' | translate: { Default: 'Add automation' } }}
                 </button>
               </section>
@@ -205,7 +205,7 @@
                         {{ 'XP.Xpert.Current' | translate: { Default: 'Current' } }}
                       }
                     }
-                    <i class="ri-arrow-down-s-line text-lg" aria-hidden="true"></i>
+                    <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                   </button>
                   <span class="text-xs text-text-tertiary">
                     {{
@@ -286,7 +286,7 @@
                               [zTooltip]="'XP.ACTIONS.Edit' | translate: { Default: 'Edit' }"
                               (click)="editTask(task)"
                             >
-                              <i class="ri-pencil-line text-lg" aria-hidden="true"></i>
+                              <z-icon zType="huge-edit" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                             </button>
                             @if (task.status === eXpertTaskStatus.SCHEDULED) {
                               <button
@@ -298,7 +298,11 @@
                                 [zTooltip]="'XP.ACTIONS.Pause' | translate: { Default: 'Pause' }"
                                 (click)="pauseTask(task)"
                               >
-                                <i class="ri-pause-circle-line text-lg" aria-hidden="true"></i>
+                                <z-icon
+                                  zType="huge-pause-circle"
+                                  class="inline-flex size-[1em] text-lg"
+                                  aria-hidden="true"
+                                />
                               </button>
                             } @else {
                               <button
@@ -310,7 +314,11 @@
                                 [zTooltip]="'XP.Xpert.Schedule' | translate: { Default: 'Schedule' }"
                                 (click)="scheduleTask(task)"
                               >
-                                <i class="ri-play-circle-line text-lg" aria-hidden="true"></i>
+                                <z-icon
+                                  zType="huge-play-circle"
+                                  class="inline-flex size-[1em] text-lg"
+                                  aria-hidden="true"
+                                />
                               </button>
                             }
                             <button
@@ -322,7 +330,7 @@
                               [zTooltip]="'XP.Xpert.Archive' | translate: { Default: 'Archive' }"
                               (click)="archiveTask(task)"
                             >
-                              <i class="ri-archive-line text-lg" aria-hidden="true"></i>
+                              <z-icon zType="huge-archive" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                             </button>
                             <button
                               z-button
@@ -333,7 +341,7 @@
                               [zTooltip]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
                               (click)="deleteTask(task)"
                             >
-                              <i class="ri-delete-bin-line text-lg" aria-hidden="true"></i>
+                              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                             </button>
                           </div>
                         }
@@ -342,7 +350,11 @@
                   </div>
                 } @else {
                   <div class="flex min-h-72 flex-col items-center justify-center text-center">
-                    <i class="ri-search-line text-4xl text-text-tertiary" aria-hidden="true"></i>
+                    <z-icon
+                      zType="huge-search"
+                      class="inline-flex size-[1em] text-4xl text-text-tertiary"
+                      aria-hidden="true"
+                    />
                     <h2 class="mt-4 text-base font-semibold text-text-primary">
                       {{ 'XP.Chat.Automation.NoMatchingTasks' | translate: { Default: 'No matching tasks' } }}
                     </h2>
@@ -388,9 +400,17 @@
                         @if (record.conversation.status === 'busy') {
                           <xp-spin class="size-4" />
                         } @else if (record.conversation.status === 'error') {
-                          <i class="ri-error-warning-line text-text-danger" aria-hidden="true"></i>
+                          <z-icon
+                            zType="huge-alert"
+                            class="inline-flex size-[1em] text-[length:inherit] text-text-danger"
+                            aria-hidden="true"
+                          />
                         } @else {
-                          <i class="ri-checkbox-circle-line text-text-success" aria-hidden="true"></i>
+                          <z-icon
+                            zType="huge-check-circle"
+                            class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                            aria-hidden="true"
+                          />
                         }
                       </span>
                       <span class="min-w-0 flex-1">
@@ -420,16 +440,21 @@
                       <span class="shrink-0 text-xs text-text-tertiary">
                         {{ record.conversation.createdAt | relative }}
                       </span>
-                      <i
-                        class="ri-arrow-right-s-line text-lg text-text-tertiary transition-transform group-hover:translate-x-0.5"
+                      <z-icon
+                        zType="huge-chevron-right"
+                        class="inline-flex size-[1em] text-lg text-text-tertiary transition-transform group-hover:translate-x-0.5"
                         aria-hidden="true"
-                      ></i>
+                      />
                     </button>
                   }
                 </div>
               } @else {
                 <div class="flex min-h-[30rem] flex-col items-center justify-center px-6 text-center">
-                  <i class="ri-calendar-check-line text-6xl text-text-tertiary" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-calendar-check"
+                    class="inline-flex size-[1em] text-6xl text-text-tertiary"
+                    aria-hidden="true"
+                  />
                   <h2 class="mt-5 text-lg font-semibold text-text-primary">
                     {{ 'XP.Chat.Automation.NoRunHistory' | translate: { Default: 'No run history yet' } }}
                   </h2>
@@ -467,7 +492,7 @@
                       <span
                         class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-background-default-subtle text-text-tertiary"
                       >
-                        <i class="ri-archive-line text-xl" aria-hidden="true"></i>
+                        <z-icon zType="huge-archive" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
                       </span>
                       <button
                         type="button"
@@ -505,14 +530,18 @@
                         [zTooltip]="'XP.Xpert.Unarchive' | translate: { Default: 'Unarchive' }"
                         (click)="unarchiveTask(task)"
                       >
-                        <i class="ri-inbox-unarchive-line text-lg" aria-hidden="true"></i>
+                        <z-icon zType="huge-unarchive" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                       </button>
                     </div>
                   }
                 </div>
               } @else {
                 <div class="flex min-h-[30rem] flex-col items-center justify-center px-6 text-center">
-                  <i class="ri-archive-line text-6xl text-text-tertiary" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-archive"
+                    class="inline-flex size-[1em] text-6xl text-text-tertiary"
+                    aria-hidden="true"
+                  />
                   <h2 class="mt-5 text-lg font-semibold text-text-primary">
                     {{ 'XP.Chat.NoArchivedTasks' | translate: { Default: 'No archived tasks' } }}
                   </h2>
@@ -564,7 +593,7 @@
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="templatePickerOpen.set(false)"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody>
@@ -591,7 +620,12 @@
         <span
           class="flex size-11 shrink-0 items-center justify-center rounded-lg bg-background-default-subtle text-text-primary transition-colors group-hover:bg-components-card-bg"
         >
-          <i [class]="template.icon + ' text-2xl'" aria-hidden="true"></i>
+          <z-icon
+            [zType]="template.icon"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            [class]="'text-2xl'"
+            aria-hidden="true"
+          />
         </span>
         <span class="min-w-0 flex-1">
           <span class="block truncate text-base font-semibold text-text-primary">
@@ -601,17 +635,18 @@
             {{ template.descriptionKey | translate: { Default: template.description } }}
           </span>
           <span class="mt-2 inline-flex items-center gap-1 text-xs text-text-tertiary">
-            <i class="ri-time-line" aria-hidden="true"></i>
+            <z-icon zType="huge-clock" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{
               'XP.Xpert.Frequency_' + template.options.frequency | translate: { Default: template.options.frequency }
             }}
             {{ template.options.time }}
           </span>
         </span>
-        <i
-          class="ri-arrow-right-s-line shrink-0 text-xl text-text-tertiary transition-transform group-hover:translate-x-0.5"
+        <z-icon
+          zType="huge-chevron-right"
+          class="inline-flex size-[1em] shrink-0 text-xl text-text-tertiary transition-transform group-hover:translate-x-0.5"
           aria-hidden="true"
-        ></i>
+        />
       </button>
     }
   </div>
@@ -620,16 +655,16 @@
 <ng-template #statusIconTempl let-status="status">
   @switch (status) {
     @case (eXpertTaskStatus.SCHEDULED) {
-      <i class="ri-calendar-check-line text-xl text-text-success" aria-hidden="true"></i>
+      <z-icon zType="huge-calendar-check" class="inline-flex size-[1em] text-xl text-text-success" aria-hidden="true" />
     }
     @case (eXpertTaskStatus.PAUSED) {
-      <i class="ri-pause-circle-line text-xl text-text-secondary" aria-hidden="true"></i>
+      <z-icon zType="huge-pause-circle" class="inline-flex size-[1em] text-xl text-text-secondary" aria-hidden="true" />
     }
     @case (eXpertTaskStatus.ARCHIVED) {
-      <i class="ri-archive-line text-xl text-text-tertiary" aria-hidden="true"></i>
+      <z-icon zType="huge-archive" class="inline-flex size-[1em] text-xl text-text-tertiary" aria-hidden="true" />
     }
     @default {
-      <i class="ri-calendar-line text-xl text-text-secondary" aria-hidden="true"></i>
+      <z-icon zType="huge-calendar" class="inline-flex size-[1em] text-xl text-text-secondary" aria-hidden="true" />
     }
   }
 </ng-template>
@@ -662,10 +697,11 @@
       class="xp-cdk-menu-item group min-h-12 cursor-pointer gap-3 transition-colors duration-150 hover:bg-background-default-subtle focus-visible:bg-background-default-subtle"
       (click)="newTask()"
     >
-      <i
-        class="ri-calendar-schedule-line text-xl text-text-secondary transition-colors group-hover:text-text-primary"
+      <z-icon
+        zType="huge-calendar-clock"
+        class="inline-flex size-[1em] text-xl text-text-secondary transition-colors group-hover:text-text-primary"
         aria-hidden="true"
-      ></i>
+      />
       {{ 'XP.Chat.Automation.AddAutomation' | translate: { Default: 'Add automation' } }}
     </button>
     <button
@@ -674,10 +710,11 @@
       class="xp-cdk-menu-item group min-h-12 cursor-pointer gap-3 transition-colors duration-150 hover:bg-background-default-subtle focus-visible:bg-background-default-subtle"
       (click)="templatePickerOpen.set(true)"
     >
-      <i
-        class="ri-file-copy-2-line text-xl text-text-secondary transition-colors group-hover:text-text-primary"
+      <z-icon
+        zType="huge-copy"
+        class="inline-flex size-[1em] text-xl text-text-secondary transition-colors group-hover:text-text-primary"
         aria-hidden="true"
-      ></i>
+      />
       {{ 'XP.Chat.Automation.AddFromTemplate' | translate: { Default: 'Add from template' } }}
     </button>
   </div>
@@ -748,14 +785,18 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="closeTask()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
 
     <div xpDialogBody="section">
       <section class="border-b border-divider-regular pb-[16px]">
         <div class="flex items-start gap-3">
-          <i class="ri-calendar-schedule-line mt-0.5 text-xl text-text-secondary" aria-hidden="true"></i>
+          <z-icon
+            zType="huge-calendar-clock"
+            class="inline-flex size-[1em] mt-0.5 text-xl text-text-secondary"
+            aria-hidden="true"
+          />
           <div class="min-w-0">
             <p class="text-xs font-medium text-text-tertiary">
               {{ 'XP.Xpert.Schedule' | translate: { Default: 'Schedule' } }}
@@ -812,7 +853,11 @@
 
       <section class="border-b border-divider-regular pb-[16px]">
         <h3 class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-          <i class="ri-file-list-3-line text-text-secondary" aria-hidden="true"></i>
+          <z-icon
+            zType="huge-file-text"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-secondary"
+            aria-hidden="true"
+          />
           {{ 'XP.Xpert.Instruction' | translate: { Default: 'Instruction' } }}
         </h3>
         <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-text-secondary">
@@ -829,7 +874,7 @@
             class="cursor-pointer justify-center sm:col-span-3"
             (click)="unarchiveTask(task)"
           >
-            <i class="ri-inbox-unarchive-line" aria-hidden="true"></i>
+            <z-icon zType="huge-unarchive" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Xpert.Unarchive' | translate: { Default: 'Unarchive' } }}
           </button>
         } @else {
@@ -840,7 +885,7 @@
             class="cursor-pointer justify-center"
             (click)="editTask(task)"
           >
-            <i class="ri-pencil-line" aria-hidden="true"></i>
+            <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
           </button>
           @if (task.status === eXpertTaskStatus.SCHEDULED) {
@@ -851,7 +896,11 @@
               class="cursor-pointer justify-center"
               (click)="pauseTask(task)"
             >
-              <i class="ri-pause-circle-line" aria-hidden="true"></i>
+              <z-icon
+                zType="huge-pause-circle"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
               {{ 'XP.ACTIONS.Pause' | translate: { Default: 'Pause' } }}
             </button>
           } @else {
@@ -862,7 +911,11 @@
               class="cursor-pointer justify-center"
               (click)="scheduleTask(task)"
             >
-              <i class="ri-calendar-check-line" aria-hidden="true"></i>
+              <z-icon
+                zType="huge-calendar-check"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
               {{ 'XP.Xpert.Schedule' | translate: { Default: 'Schedule' } }}
             </button>
           }
@@ -873,7 +926,7 @@
             class="cursor-pointer justify-center"
             (click)="runTask(task)"
           >
-            <i class="ri-play-circle-line" aria-hidden="true"></i>
+            <z-icon zType="huge-play-circle" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Chat.Automation.RunNow' | translate: { Default: 'Run now' } }}
           </button>
         }
@@ -882,7 +935,11 @@
       <section class="space-y-[16px]">
         <div class="mb-3 flex items-center justify-between gap-3">
           <h3 class="flex items-center gap-2 text-sm font-semibold text-text-primary">
-            <i class="ri-history-line text-text-secondary" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-history"
+              class="inline-flex size-[1em] text-[length:inherit] text-text-secondary"
+              aria-hidden="true"
+            />
             {{ 'XP.Chat.Automation.RunHistory' | translate: { Default: 'Run history' } }}
           </h3>
           <z-badge zType="secondary" zShape="pill">{{ historyConversations().length }}</z-badge>
@@ -903,9 +960,17 @@
                     @if (history.status === 'busy') {
                       <xp-spin class="size-4" />
                     } @else if (history.status === 'error') {
-                      <i class="ri-error-warning-line text-text-danger" aria-hidden="true"></i>
+                      <z-icon
+                        zType="huge-alert"
+                        class="inline-flex size-[1em] text-[length:inherit] text-text-danger"
+                        aria-hidden="true"
+                      />
                     } @else {
-                      <i class="ri-checkbox-circle-line text-text-success" aria-hidden="true"></i>
+                      <z-icon
+                        zType="huge-check-circle"
+                        class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                        aria-hidden="true"
+                      />
                     }
                   </span>
                   <span class="min-w-0 flex-1">
@@ -932,7 +997,11 @@
             </div>
           } @else {
             <div class="flex min-h-32 flex-col items-center justify-center text-center">
-              <i class="ri-history-line text-3xl text-text-tertiary" aria-hidden="true"></i>
+              <z-icon
+                zType="huge-history"
+                class="inline-flex size-[1em] text-3xl text-text-tertiary"
+                aria-hidden="true"
+              />
               <p class="mt-2 text-sm text-text-secondary">
                 {{ 'XP.Xpert.NoRecordsYet' | translate: { Default: 'No records yet' } }}
               </p>

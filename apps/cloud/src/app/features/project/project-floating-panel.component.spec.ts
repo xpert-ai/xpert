@@ -27,7 +27,7 @@ describe('Project floating panel actions', () => {
           {
             path: 'project/:id',
             component: XpertProjectShellComponent,
-            children: ['', 'config', 'assets'].map((path) => ({ path, component: ProjectPageStubComponent }))
+            children: ['', 'config', 'files'].map((path) => ({ path, component: ProjectPageStubComponent }))
           }
         ]),
         { provide: ErrorHandler, useValue: { handleError } },
@@ -85,7 +85,7 @@ describe('Project floating panel actions', () => {
     expect(shell.chatThreadId()).toBe('thread-1')
   })
 
-  it.each(['config', 'assets'])('reveals configuration and closes the panel from %s', async (path) => {
+  it.each(['config', 'files'])('reveals configuration and closes the panel from %s', async (path) => {
     const { harness, shell, element } = await open(path)
     element.querySelector<HTMLAnchorElement>('[aria-label="XP.XProject.ViewProjectConfiguration"]')!.click()
     await harness.fixture.whenStable()

@@ -5,7 +5,7 @@
     <div class="flex flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
       <div class="flex w-[280px] items-center gap-3 rounded-[10px] bg-background-default-subtle px-3 py-3">
         <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-components-card-bg text-text-primary">
-          <i class="ri-file-3-line text-2xl"></i>
+          <z-icon zType="huge-file" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
         </div>
 
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -27,7 +27,7 @@
           class="btn btn-primary inline-flex h-9 items-center justify-center gap-1 rounded-[10px] px-3 hover:opacity-90"
           (click)="download.emit()"
         >
-          <i class="ri-download-2-line"></i>
+          <z-icon zType="huge-download" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <span class="text-sm text-current">{{ 'XP.Chat.Download' | translate: { Default: 'Download' } }}</span>
         </button>
       }

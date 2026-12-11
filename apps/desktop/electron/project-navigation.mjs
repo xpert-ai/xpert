@@ -20,11 +20,19 @@ export function parseProjectNavigation(value) {
     return null
   if (value.organizationId != null && !id(value.organizationId)) return null
   const focused = focusKeys.some((key) => value[key] !== undefined)
-  if (focused && !focusKeys.every((key) => uuid(value[key]))) return null
+  if (
+    focused &&
+    (!uuid(value.pipelineInstanceId) ||
+      !uuid(value.pipelineRoundId) ||
+      (value.pipelineNodeId !== undefined && !uuid(value.pipelineNodeId)))
+  )
+    return null
   return {
     target: 'project.pipelines',
     projectId: value.projectId,
     ...(value.organizationId !== undefined ? { organizationId: value.organizationId } : {}),
-    ...(focused ? Object.fromEntries(focusKeys.map((key) => [key, value[key]])) : {})
+    ...(focused
+      ? Object.fromEntries(focusKeys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]]))
+      : {})
   }
 }

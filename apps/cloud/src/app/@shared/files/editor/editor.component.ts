@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { booleanAttribute, Component, computed, input, model, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
@@ -17,7 +18,7 @@ type FileEditorReferenceButtonPosition = {
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, MonacoEditorModule],
+  imports: [ZardIconComponent, FormsModule, TranslateModule, MonacoEditorModule],
   selector: 'xp-file-editor',
   templateUrl: './editor.component.html',
   styleUrls: ['./editor.component.scss']

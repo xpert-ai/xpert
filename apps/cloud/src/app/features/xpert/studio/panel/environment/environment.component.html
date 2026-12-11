@@ -12,7 +12,7 @@
       <div class="max-w-[180px] truncate">
         {{ environment()?.name || ('XP.Environment.SelectEnv' | translate: { Default: 'Select an environment' }) }}
       </div>
-      <i class="ri-arrow-down-s-line"></i>
+      <z-icon zType="huge-chevron-down" class="size-[16px]" />
     </button>
 
     <a
@@ -22,13 +22,13 @@
       [zTooltip]="'XP.Xpert.HelpDocs' | translate: { Default: 'Help docs' }"
       zPosition="top"
     >
-      <i class="ri-book-open-line text-text-tertiary"></i>
+      <z-icon zType="huge-book-open" class="size-[16px] text-text-tertiary" />
     </a>
 
     <div class="mx-1 w-[1px] h-3.5 bg-divider-deep"></div>
 
     <div class="flex items-center justify-center w-6 h-6 cursor-pointer" (click)="closePanel()">
-      <i class="ri-close-line"></i>
+      <z-icon zType="huge-close" class="size-[16px]" />
     </div>
   </div>
 </div>
@@ -43,7 +43,7 @@
       #trigger="cdkMenuTriggerFor"
       [disabled]="!environments()?.length"
     >
-      <i class="ri-add-line mr-1"></i>
+      <z-icon zType="huge-add" class="size-[16px] mr-1" />
       <span class="system-sm-medium">
         {{ 'XP.Xpert.AddVariable' | translate: { Default: 'Add Variable' } }}
       </span>
@@ -63,38 +63,17 @@
       cdkDrag
       cdkDragLockAxis="y"
     >
-      <i class="ri-draggable absolute top-2 left-1 cursor-pointer opacity-0 group-hover:opacity-100"></i>
+      <z-icon
+        zType="huge-grip"
+        class="size-[16px] absolute top-2 left-1 cursor-pointer opacity-0 group-hover:opacity-100"
+      />
       <div class="flex items-center justify-between">
         <div class="grow flex gap-1 items-center">
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            class="w-4 h-4 text-text-success"
-          >
-            <g id="Icon L">
-              <g id="Vector">
-                <path
-                  fill-rule="evenodd"
-                  clip-rule="evenodd"
-                  d="M3.33463 3.33333C2.96643 3.33333 2.66796 3.63181 2.66796 4V10.6667C2.66796 11.0349 2.96643 11.3333 3.33463 11.3333H4.66796C5.03615 11.3333 5.33463 11.6318 5.33463 12V12.8225L7.65833 11.4283C7.76194 11.3662 7.8805 11.3333 8.00132 11.3333H12.0013C12.3695 11.3333 12.668 11.0349 12.668 10.6667C12.668 10.2985 12.9665 10 13.3347 10C13.7028 10 14.0013 10.2985 14.0013 10.6667C14.0013 11.7713 13.1058 12.6667 12.0013 12.6667H8.18598L5.01095 14.5717C4.805 14.6952 4.5485 14.6985 4.33949 14.5801C4.13049 14.4618 4.00129 14.2402 4.00129 14V12.6667H3.33463C2.23006 12.6667 1.33463 11.7713 1.33463 10.6667V4C1.33463 2.89543 2.23006 2 3.33463 2H6.66798C7.03617 2 7.33464 2.29848 7.33464 2.66667C7.33464 3.03486 7.03617 3.33333 6.66798 3.33333H3.33463Z"
-                  fill="currentColor"
-                ></path>
-                <path
-                  fill-rule="evenodd"
-                  clip-rule="evenodd"
-                  d="M8.74113 2.66667C8.74113 2.29848 9.03961 2 9.4078 2H10.331C10.9721 2 11.5177 2.43571 11.6859 3.04075L11.933 3.93004L12.8986 2.77189C13.3045 2.28508 13.9018 2 14.536 2H14.5954C14.9636 2 15.2621 2.29848 15.2621 2.66667C15.2621 3.03486 14.9636 3.33333 14.5954 3.33333H14.536C14.3048 3.33333 14.08 3.43702 13.9227 3.6257L12.367 5.49165L12.8609 7.2689C12.8746 7.31803 12.9105 7.33333 12.9312 7.33333H13.8543C14.2225 7.33333 14.521 7.63181 14.521 8C14.521 8.36819 14.2225 8.66667 13.8543 8.66667H12.9312C12.29 8.66667 11.7444 8.23095 11.5763 7.62591L11.3291 6.73654L10.3634 7.89478C9.95758 8.38159 9.36022 8.66667 8.72604 8.66667H8.66666C8.29847 8.66667 7.99999 8.36819 7.99999 8C7.99999 7.63181 8.29847 7.33333 8.66666 7.33333H8.72604C8.95723 7.33333 9.18204 7.22965 9.33935 7.04096L10.8951 5.17493L10.4012 3.39777C10.3876 3.34863 10.3516 3.33333 10.331 3.33333H9.4078C9.03961 3.33333 8.74113 3.03486 8.74113 2.66667Z"
-                  fill="currentColor"
-                ></path>
-              </g>
-            </g>
-          </svg>
+          <z-icon zType="huge-variable" class="size-[16px] text-text-success" />
           <div class="text-text-primary system-sm-medium">{{ item.name }}</div>
           <div class="text-text-tertiary text-sm font-medium">{{ item.type }}</div>
           @if (item.type === 'secret') {
-            <i class="ri-lock-password-line text-xs text-text-tertiary"></i>
+            <z-icon zType="huge-lock" class="size-[12px] text-text-tertiary" />
           }
         </div>
 
@@ -106,7 +85,7 @@
             [cdkMenuTriggerData]="{ trigger: trigger, index: index }"
             #trigger="cdkMenuTriggerFor"
           >
-            <i class="ri-edit-line"></i>
+            <z-icon zType="huge-edit" class="size-[16px]" />
           </button>
           <button
             type="button"
@@ -115,7 +94,7 @@
             (mouseleave)="hoverDelete.set(null)"
             (click)="removeVar(index)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="size-[16px]" />
           </button>
         </div>
       </div>
@@ -132,7 +111,7 @@
   @if (!environments()?.length) {
     <div class="grow flex justify-center items-center">
       <button type="button" class="btn disabled:btn-disabled btn-primary btn-large" (click)="openManageEnvs()">
-        <i class="ri-add-line mr-1"></i>
+        <z-icon zType="huge-add" class="size-[16px] mr-1" />
         <span class="system-sm-medium">
           {{ 'XP.Environment.NewEnvironment' | translate: { Default: 'New Environment' } }}
         </span>
@@ -167,7 +146,7 @@
     <div class="border-b border-solid border-divider-regular my-2"></div>
 
     <button cdkMenuItem class="flex items-center" (click)="openManageEnvs()">
-      <i class="ri-mail-settings-line mr-1"></i>
+      <z-icon zType="huge-environment" class="size-[16px] mr-1" />
       {{ 'XP.Environment.Manage' | translate: { Default: 'Manage' } }}
     </button>
   </div>

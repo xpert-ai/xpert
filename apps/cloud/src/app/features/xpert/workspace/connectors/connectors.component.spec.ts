@@ -478,6 +478,8 @@ describe('XpertConnectorsComponent', () => {
       definitions: [connectorDefinition, githubDefinition]
     })
     await fixture.whenStable()
+    // The host connection also refreshes bindings before closing its dialog.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(connectorService.connectBinding).toHaveBeenCalledWith('workspace-binding', { authMethodId: 'oauth2' })
     expect(connectorService.connectBinding).toHaveBeenCalledTimes(1)
     expect(closeDialog).toHaveBeenCalledWith({ status: 'connected' })

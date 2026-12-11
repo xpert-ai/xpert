@@ -3,13 +3,20 @@ import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { ConnectionImpact, ConnectionImpactReference, ICopilot } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotServerService, getErrorMessage } from '../../../@core'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, TranslateModule, ...XpDialogFrameImports, ZardButtonComponent, ZardInputDirective],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    TranslateModule,
+    ...XpDialogFrameImports,
+    ZardButtonComponent,
+    ZardInputDirective
+  ],
   templateUrl: './connection-impact.component.html'
 })
 export class ConnectionImpactDialogComponent {

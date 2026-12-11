@@ -6,7 +6,7 @@ import { ChatMessage } from '../chat-message/chat-message.entity'
 import { GroupParticipant } from './group.entity'
 import { GroupCatalogService } from './group-catalog.service'
 import { GroupAccessService } from './group-access.service'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 
 describe('group sidebar summaries', () => {
     const db = new DataSource({ type: 'postgres' })

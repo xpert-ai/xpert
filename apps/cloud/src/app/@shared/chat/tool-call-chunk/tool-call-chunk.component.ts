@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common'
 import { booleanAttribute, Component, computed, effect, input, output, signal } from '@angular/core'
 import { TMessageComponent, TMessageComponentStep } from '@cloud/app/@core'
-import { RelativeTimesPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, RelativeTimesPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxJsonViewerModule } from 'ngx-json-viewer'
 import { Copy2Component } from '../../common'
@@ -13,6 +13,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   templateUrl: `tool-call-chunk.component.html`,
   styleUrl: `tool-call-chunk.component.scss`,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     ...ZardTooltipImports,

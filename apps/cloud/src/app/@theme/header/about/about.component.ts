@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { Component, inject } from '@angular/core'
 import { Router } from '@angular/router'
 import { I18nService } from '@cloud/app/@shared/i18n'
@@ -13,7 +13,7 @@ import { environment } from '@cloud/environments/environment'
 
 @Component({
   standalone: true,
-  imports: [...XpDialogFrameImports, ZardButtonComponent, TranslateModule],
+  imports: [ZardIconComponent, ...XpDialogFrameImports, ZardButtonComponent, TranslateModule],
   selector: 'xp-header-about',
   templateUrl: './about.component.html'
 })

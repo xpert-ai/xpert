@@ -19,7 +19,7 @@
     @if (canEdit) {
       <div class="flex items-center gap-1">
         <button z-button zType="default" (click)="openMemberSelect()">
-          <z-icon zType="add"></z-icon>
+          <z-icon zType="huge-add"></z-icon>
           {{ 'XP.ACTIONS.ADD' | translate: { Default: 'Add' } }}
         </button>
       </div>
@@ -44,7 +44,7 @@
       (click)="refresh()"
       [attr.aria-label]="'XP.OrganizationSettings.RefreshMembers' | translate"
     >
-      <z-icon zType="refresh" />
+      <z-icon zType="huge-refresh" />
     </button>
   </div>
   @if (loading()) {
@@ -155,7 +155,7 @@
       (click)="removeMember(membership)"
     >
       <div class="flex items-center justify-center">
-        <z-icon zType="delete"></z-icon>
+        <z-icon zType="huge-trash"></z-icon>
       </div>
     </button>
   }

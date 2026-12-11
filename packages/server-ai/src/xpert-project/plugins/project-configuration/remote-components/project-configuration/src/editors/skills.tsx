@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { Check, PackagePlus, Upload } from 'lucide-react'
+import { Check, PackagePlus, Upload } from '@/icons/hugeicons'
 import { z } from 'zod'
 import { Badge, Button, Checkbox } from '@xpert-ai/shadcn-ui'
 import { action, mutate, useEditor, Status, Pager, Confirm, type EditorProps } from './shared'

@@ -6,9 +6,9 @@
         (click)="expandReason.set(!expandReason())"
       >
         @if (expandReason()) {
-          <i class="ri-arrow-down-s-line"></i>
+          <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         } @else {
-          <i class="ri-arrow-right-s-line"></i>
+          <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
         <div class="mr-1 leading-[18px] text-sm font-semibold uppercase">
           {{ 'XP.Chat.Reasoning' | translate: { Default: 'Reasoning' } }}
@@ -72,11 +72,13 @@
               <span class="font-semibold shrink-0">{{
                 'XP.Xpert.Component' | translate: { Default: 'Component' }
               }}</span>
-              <i
-                class="ri-information-2-line ml-1 text-text-secondary hover:text-text-primary"
+              <z-icon
+                zType="huge-info"
+                class="inline-flex size-[1em] text-[length:inherit] ml-1 text-text-secondary hover:text-text-primary"
                 [zTooltip]="'XP.Chat.DisplayOnlyData' | translate: { Default: 'Only display component data' }"
                 zPosition="top"
-              ></i>
+                aria-hidden="true"
+              />
             </div>
 
             <copy2

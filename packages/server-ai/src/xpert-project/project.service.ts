@@ -54,7 +54,7 @@ import { XpertProjectTaskService } from './services/'
 import { KnowledgebasePublicDTO } from '../knowledgebase/dto'
 import { KnowledgebaseGetOneQuery } from '../knowledgebase/queries'
 import { ExportProjectCommand } from './commands'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProjectAccessService } from './services/project-access.service'
 import { XpertProjectContentService } from './services/project-content.service'
 import { XpertTask } from '../xpert-task/xpert-task.entity'
@@ -378,6 +378,19 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         }
 
         project.xperts = project.xperts.filter((linkedXpert) => !removedXpertIds.includes(linkedXpert.id))
+        const defaultId = project.settings?.defaultAssistantId
+        if (defaultId && project.settings) {
+            const defaultXpert = await this.xpertBindingService.resolveCurrentById(defaultId, {
+                tenantId: project.tenantId,
+                organizationId: project.organizationId
+            })
+            if (
+                removedXpertIds.includes(defaultId) ||
+                (currentXpert && defaultXpert && this.xpertBindingService.isSameXpert(defaultXpert, currentXpert))
+            ) {
+                delete project.settings.defaultAssistantId
+            }
+        }
         await this.repository.save(project)
         const taskXpertIds = [xpertId, ...removedXpertIds]
         if (currentXpert) taskXpertIds.push(currentXpert.id)

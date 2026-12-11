@@ -3,7 +3,7 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs'
 import { IXpert, resolveRuntimeXpert, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
-import { PublishedXpertAccessService } from '../../published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../published-access/index'
 import { XpertService } from '../../xpert.service'
 import { ResolveSpeechAssistantQuery } from '../resolve-speech-assistant.query'
 

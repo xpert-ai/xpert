@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../components/icon'
 import { CdkListboxModule, ListboxValueChangeEvent } from '@angular/cdk/listbox'
 import { CdkMenuModule, CdkMenuTrigger } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
@@ -28,6 +29,7 @@ type TSelectOptionValue = string | { id: string }
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,

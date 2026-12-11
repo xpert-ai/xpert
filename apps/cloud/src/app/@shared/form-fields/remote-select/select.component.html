@@ -41,18 +41,7 @@
   }
 
   <div class="shrink-0 text-muted-foreground opacity-50">
-    <svg
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      fill="currentColor"
-      class="remixicon h-4 w-4"
-    >
-      <path
-        d="M11.9999 13.1714L16.9497 8.22168L18.3639 9.63589L11.9999 15.9999L5.63599 9.63589L7.0502 8.22168L11.9999 13.1714Z"
-      ></path>
-    </svg>
+    <z-icon zType="huge-chevron-down" class="h-4 w-4" aria-hidden="true" />
   </div>
 
   <button
@@ -63,7 +52,7 @@
     [zDisabled]="disabled()"
     (click)="$event.stopPropagation(); refresh()"
   >
-    <z-icon zType="refresh"></z-icon>
+    <z-icon zType="huge-refresh"></z-icon>
   </button>
 
   @if (values()?.length) {
@@ -71,7 +60,7 @@
       class="cursor-pointer p-[1px] text-muted-foreground hover:text-destructive"
       (click)="$event.stopPropagation(); clear()"
     >
-      <i class="ri-close-circle-fill"></i>
+      <z-icon zType="huge-close-circle" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   }
 </div>
@@ -87,19 +76,7 @@
         class="group flex h-8 items-center overflow-hidden rounded-md border border-input bg-transparent px-2 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]"
       >
         <div class="pointer-events-none shrink-0 flex items-center mr-1.5 justify-center w-4 h-4">
-          <svg
-            viewBox="0 0 24 24"
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            fill="currentColor"
-            aria-hidden="true"
-            class="remixicon h-3.5 w-3.5 text-muted-foreground"
-          >
-            <path
-              d="M18.031 16.6168L22.3137 20.8995L20.8995 22.3137L16.6168 18.031C15.0769 19.263 13.124 20 11 20C6.032 20 2 15.968 2 11C2 6.032 6.032 2 11 2C15.968 2 20 6.032 20 11C20 13.124 19.263 15.0769 18.031 16.6168ZM16.0247 15.8748C17.2475 14.6146 18 12.8956 18 11C18 7.1325 14.8675 4 11 4C7.1325 4 4 7.1325 4 11C4 14.8675 7.1325 18 11 18C12.8956 18 14.6146 17.2475 15.8748 16.0247L16.0247 15.8748Z"
-            ></path>
-          </svg>
+          <z-icon zType="huge-search" aria-hidden="true" class="h-3.5 w-3.5 text-muted-foreground" />
         </div>
         <input
           class="block h-[18px] grow appearance-none border-0 !bg-transparent text-[13px] text-foreground caret-primary outline-none placeholder:text-muted-foreground hover:!bg-transparent group-hover:!bg-transparent"

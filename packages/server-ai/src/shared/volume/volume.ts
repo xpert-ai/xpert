@@ -37,7 +37,16 @@ import {
 } from './volume-layout'
 
 /** Platform storage catalogs, including the tenant/Job-isolated Sandbox Runtime workspace. */
-export type VolumeCatalog = FileUploadVolumeCatalog | 'workspaces' | 'environment' | 'runtime-jobs'
+export type VolumeCatalog =
+    | FileUploadVolumeCatalog
+    /** Files owned by an authoring workspace. */
+    | 'workspaces'
+    /** Storage associated with an execution environment. */
+    | 'environment'
+    /** Isolated short-lived Sandbox Runtime job files. */
+    | 'runtime-jobs'
+    /** User-owned storage for one independent plugin operation. */
+    | 'plugin-operations'
 
 export type VolumeScope = {
     tenantId: string
@@ -51,6 +60,8 @@ export type VolumeScope = {
     workspaceId?: string
     /** Required when `catalog` is `runtime-jobs`; isolates one short-lived execution volume. */
     jobId?: string
+    /** Stable scoped managed-process identifier for independent plugin operation storage. */
+    operationId?: string
     xpertId?: string
     isolateByUser?: boolean
 }
@@ -275,6 +286,14 @@ export function getVolumeSubpath(scope: Omit<VolumeScope, 'tenantId'>) {
                 )
             }
             return `/user/${assertValidVolumeScopeId(scope.userId, 'userId')}/xpert/${assertValidVolumeScopeId(scope.xpertId, 'xpertId')}`
+        case 'plugin-operations':
+            if (!scope.operationId || !scope.userId)
+                throw new Error(
+                    t('server-ai:Error.PluginOperationVolumeScopeRequired', {
+                        defaultValue: 'Plugin operation scope is required'
+                    })
+                )
+            return `/plugin-operations/${assertValidVolumeScopeId(scope.userId, 'userId')}/${assertValidVolumeScopeId(scope.operationId, 'operationId')}`
         case 'runtime-jobs':
             if (!scope.jobId) {
                 throw new Error('jobId is required for runtime job volume access')
@@ -896,6 +915,7 @@ abstract class BaseRuntimeVolumeClient extends VolumeClient {
         const isolateCatalog =
             flattened &&
             (scope.catalog === 'runtime-jobs' ||
+                scope.catalog === 'plugin-operations' ||
                 scope.catalog === 'user-xperts' ||
                 (scope.catalog === 'xperts' && getXpertUserIsolation(scope.isolateByUser)))
 

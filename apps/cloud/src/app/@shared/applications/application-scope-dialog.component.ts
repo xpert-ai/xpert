@@ -37,13 +37,13 @@ export type ApplicationScopeSelection = { kind: 'tenant' } | { kind: 'organizati
           [attr.aria-label]="'XP.ACTIONS.Close' | translate"
           (click)="dialogRef.close()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody class="space-y-3">
         @if (data.allowTenant) {
           <button z-button zType="outline" type="button" class="w-full justify-start" (click)="selectTenant()">
-            <z-icon zType="globe" />{{ 'XP.Explore.Scope.Tenant' | translate }}
+            <z-icon zType="huge-globe" />{{ 'XP.Explore.Scope.Tenant' | translate }}
           </button>
         }
         <z-search-input [placeholder]="'XP.KEY_WORDS.Search' | translate" [(ngModel)]="search" />
@@ -66,7 +66,7 @@ export type ApplicationScopeSelection = { kind: 'tenant' } | { kind: 'organizati
                 class="w-full justify-start text-left"
                 (click)="selectOrganization(organization)"
               >
-                <z-icon zType="building-2" /><span class="truncate">{{ organization.name }}</span>
+                <z-icon zType="huge-building" /><span class="truncate">{{ organization.name }}</span>
               </button>
             } @empty {
               <p class="py-6 text-sm text-muted-foreground">
@@ -90,7 +90,7 @@ export type ApplicationScopeSelection = { kind: 'tenant' } | { kind: 'organizati
 })
 export class ApplicationScopeDialogComponent {
   readonly dialogRef = inject(DialogRef<ApplicationScopeSelection>)
-  readonly data = inject<{ allowTenant: boolean }>(DIALOG_DATA)
+  readonly data = inject<{ allowTenant: boolean; autoSelectSingle?: boolean }>(DIALOG_DATA)
   readonly #store = inject(Store)
   readonly #organizations = inject(OrganizationsService)
   readonly organizations = signal<IOrganization[]>([])
@@ -120,6 +120,9 @@ export class ApplicationScopeDialogComponent {
               .filter((membership) => membership.isActive !== false)
               .flatMap((membership) => (membership.organization ? [membership.organization] : []))
       this.organizations.set(items.filter((org) => org.isActive !== false))
+      if (this.data.autoSelectSingle && this.organizations().length === 1) {
+        this.selectOrganization(this.organizations()[0])
+      }
     } catch {
       this.failed.set(true)
     } finally {

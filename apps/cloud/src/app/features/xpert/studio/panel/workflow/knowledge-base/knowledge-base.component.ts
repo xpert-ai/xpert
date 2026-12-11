@@ -3,7 +3,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { StateVariableSelectComponent } from '@cloud/app/@shared/agent'
-import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IWFNKnowledgeBase, IWorkflowNode, KnowledgeStructureEnum } from 'apps/cloud/src/app/@core'
 import { XpertStudioApiService } from '../../../domain'
@@ -17,6 +17,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     CdkMenuModule,
     ...ZardTooltipImports,

@@ -57,7 +57,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
               [attr.aria-label]="'XP.XProject.BackToProjects' | translate"
               [title]="'XP.XProject.BackToProjects' | translate"
             >
-              <z-icon zType="arrow-left" aria-hidden="true" />
+              <z-icon zType="huge-arrow-left" aria-hidden="true" />
               <span class="hidden @min-[40rem]/project:inline">{{ 'XP.XProject.WorkspaceTitle' | translate }}</span>
             </a>
             <span class="hidden h-5 w-px shrink-0 bg-border @min-[40rem]/project:block" aria-hidden="true"></span>
@@ -98,9 +98,9 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
                 [title]="'XP.XProject.ProjectDetails' | translate"
                 aria-haspopup="dialog"
               >
-                <z-icon zType="info" class="@min-[40rem]/project:hidden" aria-hidden="true" />
+                <z-icon zType="huge-info" class="@min-[40rem]/project:hidden" aria-hidden="true" />
                 <span class="hidden @min-[40rem]/project:inline">{{ 'XP.XProject.ProjectDetails' | translate }}</span>
-                <z-icon zType="chevron-down" class="hidden @min-[40rem]/project:block" aria-hidden="true" />
+                <z-icon zType="huge-chevron-down" class="hidden @min-[40rem]/project:block" aria-hidden="true" />
               </button>
               <button
                 #chatPanelTrigger
@@ -116,7 +116,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
                 aria-haspopup="dialog"
                 (click)="toggleChatPanel()"
               >
-                <z-icon zType="users" aria-hidden="true" />
+                <z-icon zType="huge-users" aria-hidden="true" />
                 <span class="hidden @min-[40rem]/project:inline">{{ 'XP.XProject.ProjectExperts' | translate }}</span>
               </button>
             </div>
@@ -163,7 +163,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
                   [attr.aria-label]="'XP.XProject.Close' | translate"
                   (click)="projectDetailsPopover.hide()"
                 >
-                  <z-icon zType="close" aria-hidden="true" />
+                  <z-icon zType="huge-close" aria-hidden="true" />
                 </button>
               </div>
               <p class="mb-4 break-words text-sm font-medium [overflow-wrap:anywhere]">
@@ -259,7 +259,11 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
           <div
             class="flex items-center gap-2 rounded-md border border-divider-subtle bg-components-card-bg px-4 py-3 text-sm text-text-secondary shadow-sm"
           >
-            <i class="ri-loader-4-line animate-spin text-primary"></i>
+            <z-icon
+              zType="huge-loader"
+              class="inline-flex size-[1em] text-[length:inherit] animate-spin text-primary"
+              aria-hidden="true"
+            />
             <span>{{ 'XP.XProject.LoadingProject' | translate }}</span>
           </div>
         </div>
@@ -268,7 +272,11 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
           <div
             class="flex max-w-md flex-col items-center gap-3 rounded-md border border-text-destructive bg-components-card-bg px-5 py-4 text-center shadow-sm"
           >
-            <i class="ri-error-warning-line text-2xl text-text-destructive"></i>
+            <z-icon
+              zType="huge-alert"
+              class="inline-flex size-[1em] text-2xl text-text-destructive"
+              aria-hidden="true"
+            />
             <p class="text-sm text-text-destructive">{{ error }}</p>
             <button z-button zType="outline" type="button" (click)="retryProject()">
               {{ 'XP.XProject.RetryProject' | translate }}
@@ -336,7 +344,7 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
     { label: 'XP.XProject.Overview', path: '' },
     { label: 'XP.XProject.TaskTimeline', path: 'timeline' },
     { label: 'XP.XProject.Conversations', path: 'tasks' },
-    { label: 'XP.XProject.Assets', path: 'assets' },
+    { label: 'XP.XProject.Files', path: 'files' },
     { label: 'XP.XProject.Config', path: 'config' }
   ]
 

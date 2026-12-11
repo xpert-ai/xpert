@@ -17,7 +17,7 @@
       (click)="dialogRef.close()"
       [attr.aria-label]="prefix + '.Close' | translate"
     >
-      <i class="ri-close-line text-lg"></i>
+      <z-icon zType="huge-close" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
     </button>
   </header>
   @if (pipelineDocument) {
@@ -50,7 +50,7 @@
                 [zDisabled]="busy() || data.locked()"
                 [attr.aria-label]="prefix + '.AddMore' | translate"
               >
-                <i class="ri-file-add-line"></i>
+                <z-icon zType="huge-file-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             }
           </div>
@@ -80,7 +80,11 @@
         <div class="min-h-0 space-y-2 p-3 lg:flex-1 lg:overflow-auto">
           @for (item of uploads(); track item) {
             <div xpDialogActionGroup="inline" class="flex items-start gap-2 rounded-lg p-2 hover:bg-hover-bg">
-              <i class="ri-file-text-line mt-1 text-text-secondary"></i>
+              <z-icon
+                zType="huge-file-text"
+                class="inline-flex size-[1em] text-[length:inherit] mt-1 text-text-secondary"
+                aria-hidden="true"
+              />
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm" [zTooltip]="item.file.name" zPosition="right" tabindex="0">
                   {{ item.file.name }}
@@ -106,17 +110,17 @@
                 (click)="removeUpload(item)"
                 [attr.aria-label]="prefix + '.Remove' | translate"
               >
-                <i class="ri-close-line"></i>
+                <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             </div>
           }
           @for (doc of externalDocuments(); track $index) {
             <div xpDialogActionGroup="inline" class="flex items-start gap-2 rounded-lg p-2 hover:bg-hover-bg">
-              <i
-                [class]="
-                  editing ? 'ri-file-text-line mt-1 text-text-secondary' : 'ri-links-line mt-1 text-text-secondary'
-                "
-              ></i>
+              <z-icon
+                [zType]="editing ? 'huge-file-text mt-1 text-text-secondary' : 'huge-link mt-1 text-text-secondary'"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
               <p class="min-w-0 flex-1 truncate text-sm" [zTooltip]="doc.name" zPosition="right" tabindex="0">
                 {{ doc.name }}
               </p>
@@ -129,7 +133,7 @@
                   (click)="removeExternal($index)"
                   [attr.aria-label]="prefix + '.Remove' | translate"
                 >
-                  <i class="ri-close-line"></i>
+                  <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 </button>
               }
             </div>
@@ -157,7 +161,12 @@
             [attr.aria-current]="section() === item.id ? 'page' : null"
             (click)="section.set(item.id)"
           >
-            <i [class]="item.icon + ' mt-0.5'"></i>
+            <z-icon
+              [zType]="item.icon"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              [class]="'mt-0.5'"
+              aria-hidden="true"
+            />
             <span class="min-w-0"
               ><span class="block text-sm font-medium">{{ prefix + '.' + item.key | translate }}</span>
               <span class="mt-1 block text-xs text-text-tertiary">
@@ -248,7 +257,11 @@
                     (click)="toggleTag(tag.id)"
                   >
                     @if (selectedTagIds().includes(tag.id)) {
-                      <i class="ri-check-line" aria-hidden="true"></i>
+                      <z-icon
+                        zType="huge-check"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     }
                     {{ tag.name }}
                   </button>
@@ -315,7 +328,9 @@
 <ng-template #addMenu>
   <div cdkMenu class="cdk-menu__large">
     <button cdkMenuItem [cdkMenuItemDisabled]="busy() || data.locked()" (click)="fileInput.click()">
-      <i class="ri-upload-2-line mr-2"></i>{{ prefix + '.UploadFiles' | translate }}
+      <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />{{
+        prefix + '.UploadFiles' | translate
+      }}
     </button>
   </div>
 </ng-template>

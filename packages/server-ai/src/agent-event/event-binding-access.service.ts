@@ -4,7 +4,7 @@ import { parseOpenConversationAction } from '@xpert-ai/contracts'
 import { In } from 'typeorm'
 import { AssertChatConversationAccessQuery } from '../chat-conversation/queries/conversation-assert-access.query'
 import { AssertProjectAssistantAccessCommand } from '../xpert-project/commands/assert-project-assistant-access.command'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
 import { AgentEventBinding } from './agent-event.entity'
 

@@ -7,7 +7,7 @@
     <div
       class="absolute w-full h-full rounded-lg flex justify-center items-center top-0 left-0 font-extrabold transition-opacity bg-primary-50 text-primary-500 opacity-0 group-hover/back:opacity-100"
     >
-      <i class="ri-arrow-left-line"></i>
+      <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   </div>
 
@@ -17,7 +17,7 @@
     <span>{{
       selectedWorkspace()?.name || ('XP.KEY_WORDS.SelectWorkspace' | translate: { Default: 'Select Workspace' })
     }}</span>
-    <i class="ri-arrow-down-s-line mr-1"></i>
+    <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
   </div>
 </div>
 
@@ -33,11 +33,13 @@
       >
         <div class="flex-1 truncate">
           @if (me().id === item.ownerId) {
-            <i
-              class="ri-user-2-fill mr-1 text-text-secondary"
+            <z-icon
+              zType="huge-user"
+              class="inline-flex size-[1em] text-[length:inherit] mr-1 text-text-secondary"
               [zTooltip]="'XP.Xpert.YouAreOwner' | translate: { Default: 'You are owner' }"
               zPosition="left"
-            ></i>
+              aria-hidden="true"
+            />
           }
           <span>{{ item.name }}</span>
         </div>

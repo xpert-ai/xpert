@@ -12,6 +12,8 @@ export interface ProfileMessage {
   query?: unknown
   input?: unknown
   parameters?: unknown
+  state?: unknown
+  file?: unknown
   payload?: unknown
   message?: string
 }

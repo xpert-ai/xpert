@@ -19,6 +19,13 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 - Never guess types, categories, or payload meaning from names, display text, localized copy, sample data, or incidental field combinations. Logic that depends on machine-readable distinctions must use explicit typed fields defined in shared contracts, such as discriminated unions or a stable `type`.
 - If the required discriminator or type is missing, do not invent one locally and do not hard-code heuristic detection. Add the type to the shared contract first, or pause and confirm the new type before implementing downstream filtering, routing, rendering, or business logic.
 
+## Plugin SDK and Contracts change review
+
+- `packages/plugin-sdk` and `packages/contracts` define shared contracts between the host, plugins and clients. Change them cautiously and prefer existing interfaces and semantics. For performance work, assess queries, batching and internal implementation before extending a public contract.
+- Any change to either package, including optional methods, optional fields and other backward-compatible additions, requires explicit user review and approval before implementation. Present a concrete, reviewable proposal covering the actual consumer, necessity, proposed signatures or diff, responsibility boundaries relative to existing APIs, authorization semantics, compatibility impact and alternatives that preserve the contract.
+- General authorization for a feature or performance task does not approve shared-contract changes. Do not request approval again for the same explicitly approved design and scope; submit changes in contract scope or semantics for renewed review.
+- Continue read-only analysis and independent work while review is pending. Do not bypass review of an unapproved contract change through plugin-local host interface extensions, type assertions or dynamic method detection.
+
 ## SDK type documentation
 
 - SDK type definitions belong to the abstract contract layer. Comments on types, interfaces, properties and methods should describe only their role, responsibilities, scope, semantic boundaries and required principles.

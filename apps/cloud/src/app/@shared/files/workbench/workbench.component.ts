@@ -14,7 +14,7 @@ import {
   untracked,
   viewChild
 } from '@angular/core'
-import { injectConfirmDelete } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, injectConfirmDelete } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { defaultIfEmpty, finalize, firstValueFrom, from } from 'rxjs'
 import { getErrorMessage, injectToastr } from '../../../@core'
@@ -71,7 +71,7 @@ type LoadDirectoryChildrenOptions = {
   selector: 'xp-file-workbench',
   templateUrl: './workbench.component.html',
   styleUrls: ['./workbench.component.css'],
-  imports: [CommonModule, TranslateModule, FileTreeComponent, FileDocumentComponent],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, FileTreeComponent, FileDocumentComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.xp-file-workbench--tree-hidden]': '!fileTreeVisible()',

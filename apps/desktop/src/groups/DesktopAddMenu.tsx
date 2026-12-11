@@ -6,7 +6,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Plus, Users, Compass, Archive } from 'lucide-react'
+import { Plus, Users, Compass, Archive } from '@/icons/hugeicons'
 import { t } from '../i18n'
 export function DesktopAddMenu({
   onCreateGroup,
@@ -27,7 +27,7 @@ export function DesktopAddMenu({
         <Button
           size="icon"
           variant="ghost"
-          className={compact ? 'my-1 size-12 shrink-0' : 'size-7'}
+          className={compact ? 'my-1 size-12 shrink-0' : 'size-(--desktop-control-size) shrink-0'}
           aria-label={t('Add to workspace')}
           title={t('Add to workspace')}
         >

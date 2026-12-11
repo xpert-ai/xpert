@@ -1,3 +1,4 @@
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { NgTemplateOutlet } from '@angular/common'
 import {
   Component,
@@ -73,7 +74,11 @@ export class SetupApplicationsComponent implements OnInit {
   readonly returnToBosi = computed(
     () => this.embedded() || this.#route.snapshot.queryParamMap.get('returnTo') === 'bosi'
   )
-  readonly returnParams = computed(() =>
+  readonly returnParams = computed<{
+    returnTo?: string
+    workspaceDataScope?: XpertWorkspaceDataScope
+    returnUrl?: string
+  }>(() =>
     this.returnToBosi()
       ? {
           returnTo: 'bosi',
@@ -83,7 +88,7 @@ export class SetupApplicationsComponent implements OnInit {
               ? 'user'
               : 'shared'
         }
-      : {}
+      : this.applicationReturnParams()
   )
   readonly statusKeys = {
     not_installed: 'XP.Explore.Application.Status.NotInstalled',
@@ -222,8 +227,14 @@ export class SetupApplicationsComponent implements OnInit {
     return this.setup.prepare(item)
   }
 
+  private applicationReturnParams() {
+    const returnUrl = applicationSetupTarget(this.#route.snapshot.queryParamMap.get('returnUrl'))
+    return returnUrl ? { returnUrl } : {}
+  }
+
   changeStep(index: number) {
-    if (index === 1 && !this.hasActiveSetup() && !this.finishing()) return this.#router.navigate(['/onboarding/models'])
+    if (index === 1 && !this.hasActiveSetup() && !this.finishing())
+      return this.#router.navigate(['/onboarding/models'], { queryParams: this.applicationReturnParams() })
   }
 
   async enterOrganization() {
@@ -235,7 +246,8 @@ export class SetupApplicationsComponent implements OnInit {
     this.finishing.set(true)
     try {
       await this.#onboarding.finish()
-      return await this.#router.navigate(['/'])
+      const returnUrl = this.applicationReturnParams().returnUrl
+      return returnUrl ? await this.#router.navigateByUrl(returnUrl) : await this.#router.navigate(['/'])
     } catch (error) {
       this.error.set(getErrorMessage(error))
       return false

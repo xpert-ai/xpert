@@ -1,3 +1,4 @@
+import { writePipelineAudit } from '../events/pipeline-event-writer'
 // Denials commit before the callback throws. Repeated denials coalesce until another admission.
 // A later admitted request resolves the observation; prior events and usage remain immutable.
 // Project-locked revisions order new events: PostgreSQL createdAt is the transaction start, not the write order.
@@ -63,7 +64,7 @@ async function recordAdmissionEvent(
 ) {
     instance.revision += 1
     await manager.save(instance)
-    await manager.insert(ProjectPipelineEventEntity, {
+    await writePipelineAudit(manager, context, {
         ...managedAudit(context),
         id: pipelineIdentity(context, type, operation.id, String(instance.revision)),
         instanceId: instance.id,

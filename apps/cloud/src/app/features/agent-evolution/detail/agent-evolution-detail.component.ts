@@ -6,7 +6,7 @@ import { EvolutionDetailKind, EvolutionDetailResource, findEvolutionResource } f
 import { CommonModule } from '@angular/common'
 import { Component, computed, effect, inject } from '@angular/core'
 import { ActivatedRoute, Router, RouterLink } from '@angular/router'
-import { ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
 
@@ -15,7 +15,15 @@ type ResourceState = { loading: boolean; error: boolean; item: EvolutionDetailRe
 @Component({
   standalone: true,
   selector: 'xp-agent-evolution-detail',
-  imports: [CommonModule, RouterLink, TranslateModule, ZardBadgeComponent, ZardButtonComponent, ...ZardCardImports],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    ZardBadgeComponent,
+    ZardButtonComponent,
+    ...ZardCardImports
+  ],
   templateUrl: './agent-evolution-detail.component.html',
   host: { class: 'block' }
 })

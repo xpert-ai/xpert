@@ -15,7 +15,7 @@
         class="w-6 h-6 flex justify-center items-center rounded-md cursor-pointer hover:bg-hover-bg select-none pressable"
         (click)="addInput()"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -36,7 +36,11 @@
           <span class="text-sm">{{ item.name }}</span>
 
           <div class="grow"></div>
-          <i class="ri-arrow-right-circle-line mr-1"></i>
+          <z-icon
+            zType="huge-arrow-right-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mr-1"
+            aria-hidden="true"
+          />
 
           <xpert-state-variable-select
             inline
@@ -51,7 +55,7 @@
             class="btn hidden group-hover/item:inline-flex w-6 h-6 justify-center ml-1 p-1 rounded-md hover:bg-hover-bg cursor-pointer danger"
             (click)="removeInputParam(item.name)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </li>
       }
@@ -82,7 +86,11 @@
 
           <div class="grow"></div>
 
-          <i class="ri-arrow-right-circle-line mr-1"></i>
+          <z-icon
+            zType="huge-arrow-right-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mr-1"
+            aria-hidden="true"
+          />
 
           <xpert-state-variable-select
             inline
@@ -97,7 +105,7 @@
             class="btn hidden group-hover/item:inline-flex w-6 h-6 justify-center ml-1 p-1 rounded-md hover:bg-hover-bg cursor-pointer danger"
             (click)="removeRestInputParam(item)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </li>
       }
@@ -125,7 +133,7 @@
         class="w-6 h-6 flex justify-center items-center rounded-md cursor-pointer hover:bg-hover-bg select-none pressable"
         (click)="addOutput()"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -148,7 +156,11 @@
             />
           </div>
 
-          <i class="ri-arrow-left-circle-line mx-1"></i>
+          <z-icon
+            zType="huge-arrow-left-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mx-1"
+            aria-hidden="true"
+          />
 
           <xpert-state-variable-select
             inline
@@ -163,7 +175,7 @@
             class="btn hidden group-hover/item:inline-flex w-6 h-6 justify-center ml-1 p-1 rounded-md hover:bg-hover-bg cursor-pointer danger"
             (click)="removeOutputParam(item.name)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </li>
       }
@@ -184,14 +196,16 @@
         <div class="system-sm-semibold-uppercase text-text-secondary">
           {{ 'XP.Xpert.Parallelization' | translate: { Default: 'Parallelization' } }}
         </div>
-        <i
-          class="ri-question-line ml-1 text-text-quaternary hover:text-text-tertiary"
+        <z-icon
+          zType="huge-help"
+          class="inline-flex size-[1em] text-[length:inherit] ml-1 text-text-quaternary hover:text-text-tertiary"
           [zTooltip]="
             'XP.Xpert.ParallelizationTooltip'
               | translate: { Default: 'In parallel mode, tasks in an iteration support parallel execution' }
           "
           zPosition="top"
-        ></i>
+          aria-hidden="true"
+        />
       </div>
       <div class="flex"></div>
     </div>
@@ -207,8 +221,9 @@
         <div class="system-xs-medium-uppercase text-text-tertiary">
           {{ 'XP.Xpert.MaximumParallel' | translate: { Default: 'Maximum Parallel' } }}
         </div>
-        <i
-          class="ri-question-line ml-1 text-text-quaternary hover:text-text-tertiary"
+        <z-icon
+          zType="huge-help"
+          class="inline-flex size-[1em] text-[length:inherit] ml-1 text-text-quaternary hover:text-text-tertiary"
           [zTooltip]="
             'XP.Xpert.MaximumParallelTooltip'
               | translate
@@ -218,7 +233,8 @@
                   }
           "
           zPosition="top"
-        ></i>
+          aria-hidden="true"
+        />
       </div>
       <div class="flex"></div>
     </div>

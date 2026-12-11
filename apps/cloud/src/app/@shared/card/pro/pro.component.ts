@@ -1,11 +1,11 @@
 import { Component, input, output } from '@angular/core'
 import { I18nObject, injectHelpWebsite } from '../../../@core'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, XpI18nPipe],
+  imports: [ZardIconComponent, TranslateModule, XpI18nPipe],
   selector: 'card-pro',
   templateUrl: 'pro.component.html',
   styleUrls: ['pro.component.scss']

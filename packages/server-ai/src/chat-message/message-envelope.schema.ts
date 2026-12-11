@@ -13,7 +13,8 @@ export const chatMessageEnvelopeSchema = z
             z.object({ type: z.literal('assistant'), xpertId: id }).strict(),
             z.object({ type: z.literal('agent'), xpertId: id, agentKey: id }).strict(),
             z.object({ type: z.literal('runtime'), provider: id, bindingId: id, invocationId: id }).strict(),
-            z.object({ type: z.literal('automation'), taskId: id }).strict()
+            z.object({ type: z.literal('automation'), taskId: id }).strict(),
+            z.object({ type: z.literal('pipeline_event'), projectId: id, instanceId: id, eventId: id }).strict()
         ]),
         presentation: z.enum(['message', 'event', 'runtime']),
         target: z

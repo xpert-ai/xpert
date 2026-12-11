@@ -21,7 +21,6 @@ COPY --chown=node:node packages/desktop-protocol/package.json ./packages/desktop
 COPY --chown=node:node packages/plugins/cli-model-profiles/package.json ./packages/plugins/cli-model-profiles/
 COPY --chown=node:node packages/plugins/draft/package.json ./packages/plugins/draft/
 COPY --chown=node:node packages/plugins/execution-observability/package.json ./packages/plugins/execution-observability/
-COPY --chown=node:node packages/plugins/coding-project/package.json ./packages/plugins/coding-project/
 COPY --chown=node:node packages/plugins/skill-engineering/package.json ./packages/plugins/skill-engineering/
 COPY --chown=node:node packages/plugins/github-integration/package.json ./packages/plugins/github-integration/
 COPY --chown=node:node packages/plugins/vlm-default/package.json ./packages/plugins/vlm-default/
@@ -62,7 +61,7 @@ COPY --chown=node:node packages ./packages
 COPY --chown=node:node tools/remote-components ./tools/remote-components
 COPY --chown=node:node apps/api ./apps/api
 COPY --chown=node:node .deploy/api/build.mjs .deploy/api/dependencies.cjs .deploy/api/package.json .deploy/api/package-prod.json .deploy/api/pnpm-lock.build.yaml .deploy/api/pnpm-lock.production.yaml .deploy/api/database-migrations.json ./.deploy/api/
-RUN rm -rf packages/angular packages/ui packages/sandbox-runtime packages/nsjail-runner packages/plugins/local-shell-sandbox
+RUN rm -rf packages/angular packages/ui packages/sandbox-runtime packages/nsjail-runner packages/plugins/local-shell-sandbox packages/plugins/coding-project
 
 # All package manifests were installed above; reject any source-layout drift.
 RUN node .deploy/api/dependencies.cjs check && \

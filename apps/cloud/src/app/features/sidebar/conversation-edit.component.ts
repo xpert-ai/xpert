@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { A11yModule } from '@angular/cdk/a11y'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
@@ -8,6 +8,7 @@ import { TranslateModule } from '@ngx-translate/core'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,
@@ -35,7 +36,7 @@ import { TranslateModule } from '@ngx-translate/core'
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="dialog.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -25,34 +25,7 @@
           <ul class="xpert-type-list flex flex-wrap items-center gap-1.5" cdkListbox [(ngModel)]="types">
             @if (availableModes().includes(eXpertTypeEnum.Agent)) {
               <li [cdkOption]="eXpertTypeEnum.Agent" [cdkOptionDisabled]="isModeDisabled(eXpertTypeEnum.Agent)">
-                <svg
-                  width="13"
-                  height="12"
-                  viewBox="0 0 13 12"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  class="h-4 w-4 text-primary"
-                >
-                  <g id="chat-bot">
-                    <path
-                      id="Vector"
-                      d="M4.20913 2.76912L4.09542 2.83543L3.98172 2.76912C3.90566 2.72476 3.86328 2.64979 3.86328 2.57101C3.86328 2.44347 3.96789 2.33887 4.09542 2.33887C4.22296 2.33887 4.32757 2.44347 4.32757 2.57101C4.32757 2.64979 4.28519 2.72476 4.20913 2.76912Z"
-                      fill="currentColor"
-                      stroke="currentColor"
-                      stroke-width="1.25"
-                    ></path>
-                    <path
-                      id="Vector_2"
-                      d="M10.0174 6.00058C10.0123 5.98686 10.0097 5.97229 10.0046 5.95858C9.81684 5.48158 9.35398 5.14258 8.81056 5.14258H8.66784L7.52484 5.99972C7.33713 6.14029 7.11556 6.21444 6.88284 6.21444C6.29184 6.21444 5.81056 5.73358 5.81056 5.14258H2.81013C2.10127 5.14258 1.52441 5.71944 1.52441 6.42829V9.85686C1.52441 10.5657 2.10127 11.1426 2.81013 11.1426H8.81013C9.51899 11.1426 10.0958 10.5657 10.0958 9.85686V6.42829C10.0958 6.34386 10.0868 6.26158 10.071 6.18186C10.0586 6.11886 10.0384 6.05972 10.0174 6.00058ZM3.88156 8.57115C3.52713 8.57115 3.2387 8.28272 3.2387 7.92829C3.2387 7.57386 3.52713 7.28544 3.88156 7.28544C4.23599 7.28544 4.52441 7.57386 4.52441 7.92829C4.52441 8.28272 4.23599 8.57115 3.88156 8.57115ZM7.7387 8.57115C7.38427 8.57115 7.09584 8.28272 7.09584 7.92829C7.09584 7.57386 7.38427 7.28544 7.7387 7.28544C8.09313 7.28544 8.38156 7.57386 8.38156 7.92829C8.38156 8.28272 8.09313 8.57115 7.7387 8.57115Z"
-                      fill="currentColor"
-                    ></path>
-                    <path
-                      id="Vector_3"
-                      d="M6.66699 5.14314V1.71456C6.66699 1.24099 7.05056 0.857422 7.52413 0.857422H10.9527C11.4263 0.857422 11.8098 1.24099 11.8098 1.71456V3.42885C11.8098 3.90242 11.4263 4.28599 10.9527 4.28599H8.38128L7.00985 5.31456C6.86842 5.42042 6.66699 5.31971 6.66699 5.14314Z"
-                      fill="currentColor"
-                    ></path>
-                  </g>
-                </svg>
+                <z-icon zType="huge-bot" class="h-4 w-4 text-primary" aria-hidden="true" />
                 <div class="text-[13px] font-medium leading-[18px]">
                   {{ 'XP.Xpert.Agent' | translate: { Default: 'Agent' } }}
                 </div>
@@ -61,7 +34,11 @@
 
             @if (availableModes().includes(workflowMode)) {
               <li [cdkOption]="workflowMode" [cdkOptionDisabled]="isModeDisabled(workflowMode)">
-                <i class="ri-flow-chart text-xl text-text-info"></i>
+                <z-icon
+                  zType="huge-workflow"
+                  class="inline-flex size-[1em] text-xl text-text-info"
+                  aria-hidden="true"
+                />
 
                 <div class="h-5 text-[13px] font-medium leading-[18px]">
                   {{ 'XP.Xpert.Workflow' | translate: { Default: 'Workflow' } }}
@@ -71,7 +48,11 @@
 
             @if (availableModes().includes(eXpertTypeEnum.Knowledge)) {
               <li [cdkOption]="eXpertTypeEnum.Knowledge" [cdkOptionDisabled]="isModeDisabled(eXpertTypeEnum.Knowledge)">
-                <i class="ri-contacts-book-fill text-base text-text-success"></i>
+                <z-icon
+                  zType="huge-contacts"
+                  class="inline-flex size-[1em] text-base text-text-success"
+                  aria-hidden="true"
+                />
 
                 <div class="text-[13px] font-medium leading-[18px]">
                   {{ 'XP.Xpert.KnowledgePipeline' | translate: { Default: 'Knowledge Pipeline' } }}
@@ -133,7 +114,11 @@
                       [attr.aria-label]="'XP.ACTIONS.REFRESH' | translate: { Default: 'Refresh' }"
                       (click)="refreshWorkspaces()"
                     >
-                      <i class="ri-refresh-line"></i>
+                      <z-icon
+                        zType="huge-refresh"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
 
@@ -242,7 +227,7 @@
                 [zDisabled]="loading() || startStepInvalid() || basicStepInvalid()"
                 (click)="create()"
               >
-                <i class="ri-save-line"></i>
+                <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 {{
                   (completionMode === 'publish' ? 'XP.Xpert.CreateAndPublish' : 'XP.ACTIONS.SAVE')
                     | translate: { Default: completionMode === 'publish' ? 'Create and publish' : 'Save' }
@@ -287,7 +272,11 @@
                       [attr.aria-label]="'XP.ACTIONS.REFRESH' | translate: { Default: 'Refresh' }"
                       (click)="refreshWorkspaces()"
                     >
-                      <i class="ri-refresh-line"></i>
+                      <z-icon
+                        zType="huge-refresh"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
 
@@ -416,7 +405,7 @@
                 "
                 (click)="create()"
               >
-                <i class="ri-save-line"></i>
+                <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 {{
                   (completionMode === 'publish' ? 'XP.Xpert.CreateAndPublish' : 'XP.ACTIONS.SAVE')
                     | translate: { Default: completionMode === 'publish' ? 'Create and publish' : 'Save' }
@@ -461,7 +450,11 @@
                       [attr.aria-label]="'XP.ACTIONS.REFRESH' | translate: { Default: 'Refresh' }"
                       (click)="refreshWorkspaces()"
                     >
-                      <i class="ri-refresh-line"></i>
+                      <z-icon
+                        zType="huge-refresh"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
 
@@ -558,7 +551,7 @@
                 [zDisabled]="loading() || startStepInvalid() || basicStepInvalid()"
                 (click)="create()"
               >
-                <i class="ri-save-line"></i>
+                <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 {{
                   (completionMode === 'publish' ? 'XP.Xpert.CreateAndPublish' : 'XP.ACTIONS.SAVE')
                     | translate: { Default: completionMode === 'publish' ? 'Create and publish' : 'Save' }

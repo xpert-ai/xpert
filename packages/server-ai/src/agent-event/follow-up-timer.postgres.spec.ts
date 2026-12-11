@@ -17,7 +17,7 @@ import { ScheduleDifferenceReports } from '../xpert-task/schedule-difference-rep
 import { AutoTask } from '../xpert-task/auto-task.entity'
 import { reconcileDetachedAutoTasks, runOneOffAutoTask } from '../xpert-task/auto-task-once'
 import { ScheduledTaskExecution } from '../xpert-task/scheduled-task-execution.entity'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertChatCommand } from '../xpert/commands/chat.command'
 import { AGENT_EVENT_ENTITIES, AgentEventBinding } from './agent-event.entity'
 import { AgentEventBindingService } from './agent-event-binding.service'

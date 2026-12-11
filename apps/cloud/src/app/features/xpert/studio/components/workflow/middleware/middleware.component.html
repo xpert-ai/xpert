@@ -18,8 +18,9 @@
       </div>
     </div>
     @if (meta.deprecated) {
-      <i
-        class="ri-alert-line mr-1 shrink-0 text-text-warning"
+      <z-icon
+        zType="huge-alert"
+        class="inline-flex size-[1em] text-[length:inherit] mr-1 shrink-0 text-text-warning"
         [zTooltip]="
           meta.deprecationMessage
             ? (meta.deprecationMessage | i18n)
@@ -31,7 +32,8 @@
                   })
         "
         zPosition="top"
-      ></i>
+        aria-hidden="true"
+      />
     }
     @if (required()) {
       <span
@@ -47,12 +49,16 @@
         "
         zPosition="top"
       >
-        <i class="ri-shield-check-line text-xs"></i>
+        <z-icon zType="huge-shield-check" class="inline-flex size-[1em] text-xs" aria-hidden="true" />
       </span>
     }
   } @else if (notFound()) {
     <div class="grow mr-1 font-semibold text-sm text-text-primary truncate flex items-center">
-      <i class="ri-error-warning-line text-text-warning"></i>
+      <z-icon
+        zType="huge-alert"
+        class="inline-flex size-[1em] text-[length:inherit] text-text-warning"
+        aria-hidden="true"
+      />
       <div>
         {{
           'XP.Xpert.MiddlewareNotFound'
@@ -76,7 +82,9 @@
 
 <div class="relative w-full flex flex-col justify-start items-stretch gap-1">
   @if (error()) {
-    <div class="text-xs text-text-destructive"><i class="ri-error-warning-line mr-1 text-sm"></i>{{ error() }}</div>
+    <div class="text-xs text-text-destructive">
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] mr-1 text-sm" aria-hidden="true" />{{ error() }}
+    </div>
   } @else {
     @for (item of tools(); track item.name) {
       <div
@@ -86,7 +94,11 @@
         zTooltipClass="max-w-lg max-h-80 whitespace-pre-wrap overflow-auto text-left"
       >
         <div class="flex items-center gap-1 px-1 text-left">
-          <i class="ri-hammer-line text-text-tertiary"></i>
+          <z-icon
+            zType="huge-tools"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+            aria-hidden="true"
+          />
           <div
             class="border-[0.5px] border-divider-deep border-solid rounded-md px-2 text-xs font-mono truncate text-text-secondary bg-background-default-subtle"
             [title]="item.name"

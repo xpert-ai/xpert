@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import { toSignal } from '@angular/core/rxjs-interop'
 import { KnowledgebaseService } from '@cloud/app/@core'
 import { FFlowModule } from '@foblex/flow'
-import { PlusSvgComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, PlusSvgComponent } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
@@ -22,7 +22,15 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./understanding.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FFlowModule, ...ZardTooltipImports, TranslateModule, IconComponent, PlusSvgComponent, XpI18nPipe],
+  imports: [
+    ZardIconComponent,
+    FFlowModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    IconComponent,
+    PlusSvgComponent,
+    XpI18nPipe
+  ],
   host: {
     tabindex: '-1'
   }

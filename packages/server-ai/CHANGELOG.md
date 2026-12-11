@@ -1,5 +1,25 @@
 # @xpert-ai/server-ai
 
+## 3.42.0
+
+### Patch Changes
+
+- 5934ee4: Configure declared Agent App pipelines during the existing Project creation lifecycle and record the correct personal or organization installation association. Reuse direct and managed Project provisioning; existing conversations and creation retries do not backfill missing application metadata or pipeline bindings. Preserve explicit configuration and human approval gates.
+- 782db84: Expose scoped execution activity timestamps and a separate inactivity assessment without rewriting execution status. Record tool admission and captured reply-event times in existing receipts and display snapshot JSON. Assess 15 minutes without activity events as no recent activity; new replies/events update the display and preserve one continuous execution span. Share semantic state colors and keep unavailable timestamps explicit.
+- 782db84: Assess execution activity at sampling time independently of the timeline cutoff, preserving completed intervals and recovery after new activity. Batch scoped receipt and ancestry aggregation to avoid repeated scans, and open unlinked records by execution ID without broadening their query scope.
+- 0cdb6f6: Separate task acceptance from implementation exit status. Let the responsible Assistant or authorized user assess retained work after a settled execution failure, while preserving permissions, evidence revisions and human approval gates. Expose execution termination and requested delivery context, clarify diagnostics, and align the task acceptance UI.
+- Updated dependencies [67da3df]
+- Updated dependencies [782db84]
+- Updated dependencies [782db84]
+- Updated dependencies [67da3df]
+    - @xpert-ai/contracts@3.42.0
+    - @xpert-ai/plugin-sdk@3.42.0
+    - @xpert-ai/server-core@3.42.0
+    - @xpert-ai/desktop-protocol@0.5.11
+    - @xpert-ai/server-auth@3.42.0
+    - @xpert-ai/server-common@3.42.0
+    - @xpert-ai/server-config@3.42.0
+
 ## 3.41.0
 
 ### Minor Changes

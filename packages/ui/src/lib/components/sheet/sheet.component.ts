@@ -72,7 +72,7 @@ export class ZardSheetOptions<T, U> {
         class="absolute top-1 right-1 cursor-pointer"
         (click)="onCloseClick()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     }
 

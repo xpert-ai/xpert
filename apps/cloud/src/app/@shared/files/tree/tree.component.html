@@ -31,7 +31,7 @@
                 [zDisabled]="loading() || uploading()"
                 (click)="onRefreshClick()"
               >
-                <z-icon zType="refresh" [class.animate-spin]="loading()" aria-hidden="true" />
+                <z-icon zType="huge-refresh" [class.animate-spin]="loading()" aria-hidden="true" />
                 <span class="sr-only">
                   {{ 'XP.WorkspaceFiles.RefreshTree' | translate: { Default: 'Refresh file tree' } }}
                 </span>
@@ -51,7 +51,7 @@
                 [zDisabled]="uploadDisabled() || uploading()"
                 (click)="onUploadClick('file')"
               >
-                <i class="ri-upload-2-line"></i>
+                <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 <span class="sr-only">{{ 'XP.Files.UploadFiles' | translate: { Default: 'Upload files' } }}</span>
               </button>
 
@@ -67,7 +67,11 @@
                 [zDisabled]="uploadDisabled() || uploading()"
                 (click)="onUploadClick('folder')"
               >
-                <i class="ri-folder-upload-line"></i>
+                <z-icon
+                  zType="huge-folder-upload"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
                 <span class="sr-only">{{ 'XP.Files.UploadFolder' | translate: { Default: 'Upload folder' } }}</span>
               </button>
             }
@@ -98,11 +102,11 @@
               @if (item.hasChildren) {
                 <button type="button" [class]="toggleClasses()" (click)="onDirectoryToggle($event, item)">
                   @if (isDirectoryLoading(item.fullPath || item.filePath)) {
-                    <z-icon zType="loader-circle" class="animate-spin" aria-hidden="true" />
+                    <z-icon zType="huge-loader" class="animate-spin" aria-hidden="true" />
                   } @else if (item.expanded) {
-                    <z-icon zType="chevron-down" aria-hidden="true" />
+                    <z-icon zType="huge-chevron-down" aria-hidden="true" />
                   } @else {
-                    <z-icon zType="chevron-right" aria-hidden="true" />
+                    <z-icon zType="huge-chevron-right" aria-hidden="true" />
                   }
                 </button>
               } @else {
@@ -138,7 +142,7 @@
                     [attr.aria-label]="'XP.Files.MoreActions' | translate: { Default: 'More actions' }"
                     [title]="'XP.Files.MoreActions' | translate: { Default: 'More actions' }"
                   >
-                    <z-icon zType="more_horiz" aria-hidden="true" />
+                    <z-icon zType="huge-more" aria-hidden="true" />
                   </button>
                 </div>
               }
@@ -178,9 +182,9 @@
         (click)="onFileDownload($event, item)"
       >
         @if (isDownloading(item.fullPath || item.filePath)) {
-          <z-icon zType="loader-circle" class="mr-2 animate-spin" aria-hidden="true" />
+          <z-icon zType="huge-loader" class="mr-2 animate-spin" aria-hidden="true" />
         } @else {
-          <z-icon zType="file_download" class="mr-2" aria-hidden="true" />
+          <z-icon zType="huge-download" class="mr-2" aria-hidden="true" />
         }
         <span>{{ 'XP.Files.Download' | translate: { Default: 'Download' } }}</span>
       </button>
@@ -195,9 +199,9 @@
         (click)="onFileDelete($event, item)"
       >
         @if (isDeleting(item.fullPath || item.filePath)) {
-          <z-icon zType="loader-circle" class="mr-2 animate-spin" aria-hidden="true" />
+          <z-icon zType="huge-loader" class="mr-2 animate-spin" aria-hidden="true" />
         } @else {
-          <z-icon zType="delete" class="mr-2" aria-hidden="true" />
+          <z-icon zType="huge-trash" class="mr-2" aria-hidden="true" />
         }
         <span>{{ 'XP.Files.Delete' | translate: { Default: 'Delete' } }}</span>
       </button>

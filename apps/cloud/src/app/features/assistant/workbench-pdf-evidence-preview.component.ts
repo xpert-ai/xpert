@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import 'pdfjs-dist/build/pdf.worker.entry'
 
 import {
@@ -48,7 +49,7 @@ type PdfTextItem = Extract<PdfTextContentItem, { str: string }>
 @Component({
   standalone: true,
   selector: 'xp-workbench-pdf-evidence-preview',
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   template: `
     <div #scrollHost class="relative h-full min-h-0 overflow-auto bg-components-panel-bg px-6 py-5">
       @if (loading()) {
@@ -56,7 +57,7 @@ type PdfTextItem = Extract<PdfTextContentItem, { str: string }>
           <div
             class="flex items-center gap-2 rounded-xl border border-divider-regular bg-components-card-bg px-3 py-2 text-sm text-text-secondary shadow-sm"
           >
-            <i class="ri-loader-4-line animate-spin text-base"></i>
+            <z-icon zType="huge-loader" class="inline-flex size-[1em] animate-spin text-base" aria-hidden="true" />
             <span>
               {{
                 'XP.Assistant.FilePreview.RenderingEvidencePage' | translate: { Default: 'Rendering evidence page…' }
@@ -74,7 +75,7 @@ type PdfTextItem = Extract<PdfTextContentItem, { str: string }>
             <div
               class="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-background-default-subtle text-text-secondary"
             >
-              <i class="ri-file-warning-line text-xl"></i>
+              <z-icon zType="huge-alert" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
             </div>
             <h3 class="mt-3 text-sm font-semibold text-text-primary">
               {{

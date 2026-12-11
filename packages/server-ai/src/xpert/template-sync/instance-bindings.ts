@@ -14,7 +14,7 @@ import {
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
 import { get, set, unset } from 'lodash'
-import { MiddlewareModelTargetCatalog } from '../copilot-model-sync.util'
+import { MiddlewareModelTargetCatalog } from '../shared/index'
 
 export function preserveTemplateInstanceBindings(
     incoming: TXpertTeamDraft,

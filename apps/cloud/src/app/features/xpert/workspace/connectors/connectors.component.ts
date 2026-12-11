@@ -27,7 +27,7 @@ import type {
   ConnectorInstance,
   ConnectorStrategyDefinition
 } from '@xpert-ai/plugin-sdk/connector'
-import { AlertCircle, Cable, Link2Off, LoaderCircle, RefreshCw } from 'lucide-angular'
+
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, injectToastr, XpertConnectorService, XpertWorkspaceService } from 'apps/cloud/src/app/@core'
 import { IconComponent } from 'apps/cloud/src/app/@shared/avatar'
@@ -121,11 +121,11 @@ export class XpertConnectorsComponent {
   readonly pendingAuthorizationUrls = signal<Record<string, string>>({})
   readonly reloadKey = signal(0)
   readonly skeletonCards = [0, 1, 2, 3]
-  readonly connectorIcon = Cable
-  readonly refreshIcon = RefreshCw
-  readonly disconnectIcon = Link2Off
-  readonly errorIcon = AlertCircle
-  readonly loadingIcon = LoaderCircle
+  readonly connectorIcon = 'huge-cable'
+  readonly refreshIcon = 'huge-refresh'
+  readonly disconnectIcon = 'huge-link-off'
+  readonly errorIcon = 'huge-alert'
+  readonly loadingIcon = 'huge-loader'
   readonly #connectorForms = new Map<string, FormRecord<FormControl<string>>>()
   readonly #authorizationPollTimers = new Map<string, ReturnType<typeof setTimeout>>()
   readonly #authorizationPopups = new Map<string, Window>()

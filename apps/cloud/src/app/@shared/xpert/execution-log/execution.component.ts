@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CommonModule } from '@angular/common'
 import { Component, computed, input, model } from '@angular/core'
 import type { StoredMessage } from '@langchain/core/messages'
@@ -8,7 +9,7 @@ import { CopilotStoredMessageComponent } from '../../copilot'
 
 @Component({
   standalone: true,
-  imports: [CommonModule, TranslateModule, CopilotStoredMessageComponent],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, CopilotStoredMessageComponent],
   selector: 'xpert-agent-execution-log',
   templateUrl: 'execution.component.html',
   styleUrls: ['execution.component.scss']

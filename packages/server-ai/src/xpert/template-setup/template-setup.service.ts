@@ -8,8 +8,8 @@ import {
     type AssistantTemplateSetupState
 } from '@xpert-ai/contracts'
 import { t } from 'i18next'
-import { PublishedXpertAccessService } from '../published-xpert-access.service'
-import { AssistantUserPreferenceService } from '../assistant-user-preference.service'
+import { PublishedXpertAccessService } from '../published-access/index'
+import { AssistantUserPreferenceService } from '../user-preferences/index'
 import { AssistantTemplateSetupCommand } from './template-setup.command'
 import { ResolveTemplateConnectorsCommand } from '../../connector/template-connectors.command'
 import { TemplateRoutinesCommand } from '../../xpert-task/template-routines/template-routines.command'

@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { redactCredentials } from '../../shared/redact-credentials'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -43,7 +44,7 @@ export class CodingExecutionProvider implements IXpertViewExtensionProvider {
                 hostType: context.hostType,
                 slot,
                 title: { en_US: 'Coding execution', zh_Hans: '编程执行', zh_Hant: '程式執行' },
-                icon: { type: 'emoji', value: '⌘' },
+                icon: { type: 'svg', value: builtinIcon('sandbox') },
                 source: { provider: 'platform.coding-execution' },
                 ...(context.hostType === 'agent'
                     ? {

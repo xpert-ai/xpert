@@ -18,7 +18,7 @@ import type { ChatGroupSummary } from '@xpert-ai/contracts'
 import { ChatGroupService } from '../../../@core/services/chat-group.service'
 import { Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardMenuImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardMenuImports } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import {
   AssistantBindingScope,
@@ -44,7 +44,7 @@ import {
 
 @Component({
   selector: 'xp-workbench-assistant-menu',
-  imports: [TranslateModule, EmojiAvatarComponent, ...ZardMenuImports],
+  imports: [ZardIconComponent, TranslateModule, EmojiAvatarComponent, ...ZardMenuImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -53,7 +53,11 @@ import {
       class="flex max-h-[min(400px,calc(100dvh-76px))] w-80 max-w-[calc(100vw-16px)] flex-col overflow-hidden p-1"
     >
       <div class="flex shrink-0 items-center gap-2 border-b border-divider-subtle px-3 py-2">
-        <i class="ri-search-line text-text-tertiary" aria-hidden="true"></i>
+        <z-icon
+          zType="huge-search"
+          class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+          aria-hidden="true"
+        />
         <input
           #search
           type="search"
@@ -81,7 +85,11 @@ import {
             (keydown)="handleFilterKey($event)"
           >
             <span class="truncate">{{ area.name }}</span>
-            <i class="ri-close-line shrink-0" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-close"
+              class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+              aria-hidden="true"
+            />
           </button>
         </div>
       }
@@ -108,7 +116,11 @@ import {
               </span>
               <span class="truncate" [class.font-semibold]="group.unread">{{ group.title }}</span>
               @if (group.pinned) {
-                <i class="ri-pushpin-line text-text-tertiary" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-pin"
+                  class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+                  aria-hidden="true"
+                />
               }
             </button>
             <button
@@ -118,7 +130,7 @@ import {
               class="size-7 shrink-0"
               [attr.aria-label]="'XP.Groups.Options' | translate"
             >
-              <i class="ri-more-line"></i>
+              <z-icon zType="huge-more" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
             <ng-template #groupOptions
               ><div z-menu-content class="w-40">
@@ -204,7 +216,11 @@ import {
                 <span class="min-w-0 truncate text-text-primary" aria-hidden="true">{{ name(assistant) }}</span>
               </span>
               @if (assistant.id === activeId()) {
-                <i class="pointer-events-none relative ri-check-line shrink-0 text-text-primary" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-check"
+                  class="inline-flex size-[1em] text-[length:inherit] pointer-events-none relative shrink-0 text-text-primary"
+                  aria-hidden="true"
+                />
               }
             </div>
           } @empty {
@@ -222,7 +238,9 @@ import {
       @if (canUseGroups()) {
         <div class="shrink-0 border-t border-divider-subtle pt-1">
           <button z-menu-item type="button" data-create-group (click)="createGroup()">
-            <i class="ri-group-line"></i>{{ 'XP.Groups.New' | translate }}
+            <z-icon zType="huge-users" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              'XP.Groups.New' | translate
+            }}
           </button>
           <button z-menu-item type="button" (click)="showArchived.set(!showArchived())">
             {{ (showArchived() ? 'XP.Groups.Active' : 'XP.Groups.Archived') | translate }}

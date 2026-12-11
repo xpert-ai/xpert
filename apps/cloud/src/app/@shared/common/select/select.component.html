@@ -8,7 +8,7 @@
 >
   @if (icon()) {
     <div class="w-4 h-4 flex justify-center items-center mr-1 text-muted-foreground">
-      <i [class]="icon()"></i>
+      <z-icon [zType]="icon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   }
   <ng-content select="[icon]"></ng-content>
@@ -23,14 +23,14 @@
       <div class="text-muted-foreground">{{ placeholder() }}</div>
     }
   </div>
-  <i class="ri-arrow-down-s-line w-4 h-4 flex justify-center items-center text-muted-foreground"></i>
+  <z-icon zType="huge-chevron-down" class="size-4 text-muted-foreground" />
 
   @if (nullable() && values()?.length) {
     <div
       class="w-4 h-4 flex justify-center items-center cursor-pointer text-muted-foreground hover:text-foreground"
       (click)="clear(); $event.stopPropagation()"
     >
-      <i class="ri-close-circle-line"></i>
+      <z-icon zType="huge-close" class="size-4" />
     </div>
   }
 </div>
@@ -43,6 +43,8 @@
   >
     @if (searchable()) {
       <z-search-input
+        zSearchIcon="huge-search"
+        zClearIcon="huge-close"
         class="mb-2 w-full"
         [placeholder]="'XP.MODEL.Search' | translate: { Default: 'Search' }"
         [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
@@ -89,7 +91,7 @@
             </div>
           }
           @if (opElem.isSelected()) {
-            <i class="ri-checkbox-circle-line text-primary absolute right-2 top-1/2 -translate-y-1/2"></i>
+            <z-icon zType="huge-check-circle" class="size-4 text-primary absolute right-2 top-1/2 -translate-y-1/2" />
           }
         </li>
       }

@@ -30,6 +30,7 @@ describe('onboarding reload routing', () => {
           { path: 'onboarding/models', component: Page, canActivate: [onboardingModelGuard] },
           { path: 'onboarding/apps', component: Page, canActivate: [setupApplicationsGuard] },
           { path: 'auth/login', component: Page },
+          { path: 'explore/apps/:appName', component: Page },
           { path: '', component: Page },
           { path: 'onboarding/unknown', component: Page }
         ]),
@@ -72,5 +73,32 @@ describe('onboarding reload routing', () => {
     const harness = await RouterTestingHarness.create()
     await harness.navigateByUrl('/onboarding')
     expect(TestBed.inject(Router).url).toBe('/onboarding/unknown')
+  })
+  it.each(['/onboarding', '/onboarding/tenant', '/onboarding/apps'])(
+    'preserves a safe application destination while resuming models from %s',
+    async (path) => {
+      const target = '/explore/apps/review?plugin=%40xpert-ai%2Freview&setup=1'
+      const harness = await RouterTestingHarness.create()
+      await harness.navigateByUrl(`${path}?returnUrl=${encodeURIComponent(target)}`)
+      const router = TestBed.inject(Router)
+      expect(router.url.split('?')[0]).toBe('/onboarding/models')
+      expect(router.parseUrl(router.url).queryParams.returnUrl).toBe(target)
+    }
+  )
+  it.each(['/onboarding', '/onboarding/models'])(
+    'returns to the requested application only after setup is complete from %s',
+    async (path) => {
+      onboarding.restore.mockResolvedValue({ step: 'complete' })
+      const target = '/explore/apps/review?plugin=%40xpert-ai%2Freview&setup=1'
+      const harness = await RouterTestingHarness.create()
+      await harness.navigateByUrl(`${path}?returnUrl=${encodeURIComponent(target)}`)
+      expect(TestBed.inject(Router).url).toBe(TestBed.inject(Router).parseUrl(target).toString())
+    }
+  )
+  it('drops an external return destination', async () => {
+    onboarding.restore.mockResolvedValue({ step: 'complete' })
+    const harness = await RouterTestingHarness.create()
+    await harness.navigateByUrl('/onboarding?returnUrl=https%3A%2F%2Fevil.invalid')
+    expect(TestBed.inject(Router).url).toBe('/')
   })
 })

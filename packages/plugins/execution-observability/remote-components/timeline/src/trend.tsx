@@ -29,7 +29,7 @@ export function OverlapOverview({ data, view }: { data: ExecutionObservationOver
   return (
     <section
       aria-label={t('overlap')}
-      className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border bg-background"
+      className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border bg-background"
     >
       <div
         className="sticky left-0 z-40 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-r border-border bg-background px-3 py-1"

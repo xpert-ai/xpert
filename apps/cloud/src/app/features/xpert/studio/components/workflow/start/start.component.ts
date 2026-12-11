@@ -8,7 +8,7 @@ import { XpertStudioApiService } from '../../../domain'
 import { XpertStudioComponent } from '../../../studio.component'
 import { WorkflowBaseNodeComponent } from '../workflow-base.component'
 import { XpertStudioContextMenuComponent } from '../../context-menu/context-menu.component'
-import { PlusSvgComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, PlusSvgComponent } from '@xpert-ai/headless-ui'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   selector: 'xp-xpert-workflow-node-start',
@@ -16,7 +16,15 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./start.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, FFlowModule, CdkMenuModule, TranslateModule, ...ZardTooltipImports, PlusSvgComponent]
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    FFlowModule,
+    CdkMenuModule,
+    TranslateModule,
+    ...ZardTooltipImports,
+    PlusSvgComponent
+  ]
 })
 export class XpertWorkflowNodeStartComponent extends WorkflowBaseNodeComponent {
   readonly elementRef = inject(ElementRef)

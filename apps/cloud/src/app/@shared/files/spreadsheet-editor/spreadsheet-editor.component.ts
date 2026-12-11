@@ -17,7 +17,7 @@ import {
   viewChild
 } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import type { FUniver, IDisposable, IWorkbookData, Univer } from '@univerjs/presets'
 import { firstValueFrom } from 'rxjs'
 import { exportSpreadsheetFile, importSpreadsheetFile } from './spreadsheet-file.utils'
@@ -33,7 +33,7 @@ import {
 @Component({
   standalone: true,
   selector: 'xp-spreadsheet-editor',
-  imports: [TranslateModule, XpSpinComponent],
+  imports: [ZardIconComponent, TranslateModule, XpSpinComponent],
   templateUrl: './spreadsheet-editor.component.html',
   styleUrl: './spreadsheet-editor.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush

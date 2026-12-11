@@ -37,7 +37,7 @@ import {
   FSelectionChangeEvent,
   FZoomDirective
 } from '@foblex/flow'
-import { DisplayBehaviour, XpCommonModule } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, DisplayBehaviour, XpCommonModule } from '@xpert-ai/headless-ui'
 import { effectAction } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxFloatUiModule, NgxFloatUiPlacements, NgxFloatUiTriggers } from 'ngx-float-ui'
@@ -97,6 +97,7 @@ import { XpertStudioCopilotServerService } from './xpert-studio-copilot-server.s
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

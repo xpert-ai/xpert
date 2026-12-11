@@ -39,7 +39,11 @@ export interface FormlyCheckboxFieldConfig extends FormlyFieldConfig<CheckboxPro
           class="group ml-1 text-xs text-primary-500 hover:text-primary-700 hover:underline"
         >
           {{ 'FORMLY.COMMON.Help' | translate: { Default: 'Help' } }}
-          <i class="ri-external-link-line inline-block transition-transform group-hover:translate-x-1"></i>
+          <z-icon
+            zType="huge-external-link"
+            class="inline-flex size-[1em] text-[length:inherit] inline-block transition-transform group-hover:translate-x-1"
+            aria-hidden="true"
+          />
         </a>
       }
     </z-checkbox>

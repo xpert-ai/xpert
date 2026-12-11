@@ -1,3 +1,5 @@
+import { ProjectDirectory } from './projects/ProjectDirectory'
+import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { BosiEntry, type BosiNavigationEntry } from './bosi/BosiEntry'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
 import type { DiscoveryWorkspace } from './catalog-types'
@@ -9,7 +11,18 @@ import { conversationGroups, type ConversationRow } from './conversation-list-mo
 import { t } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, ArrowRight, LoaderCircle, PanelLeft, Plus, RefreshCw, Search, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  LoaderCircle,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+  Folder,
+  Users
+} from '@/icons/hugeicons'
 import { AssistantItem, type AssistantAction } from './AssistantItems'
 import { AssistantDialog } from './AssistantDialog'
 import { useAssistantList } from './useAssistantList'
@@ -23,6 +36,8 @@ import type { AppState, Bot } from './types'
 
 export function Sidebar({
   state,
+  selectedProject,
+  onSelectProject,
   bots,
   bosi,
   selected,
@@ -53,6 +68,8 @@ export function Sidebar({
   onSelectGroup,
   onCreateGroup
 }: {
+  selectedProject?: string
+  onSelectProject?: (project: ProjectDirectoryItem) => void
   canGoBack: boolean
   canGoForward: boolean
   onNavigate: (offset: -1 | 1) => void
@@ -84,6 +101,8 @@ export function Sidebar({
   onBotRemoved: () => Promise<void>
   onDescriptionSaved: (id: string, description: string) => void
 }) {
+  const [navigationTab, setNavigationTab] = useState<'experts' | 'projects'>('experts')
+  const [projectsVisited, setProjectsVisited] = useState(false)
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const list = useAssistantList(
@@ -115,6 +134,10 @@ export function Sidebar({
     !archivedGroups &&
     `${bosi.bot?.name ?? 'Bosi'} ${bosi.bot?.description ?? ''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())
   const visibleGroups = workspaceId ? [] : groupList.items
+  const conversationCount =
+    bots.length +
+    (bosi && !bots.some((bot) => bot.id === bosi.bot?.id) ? 1 : 0) +
+    visibleGroups.filter((group) => !group.archived).length
   const groups = conversationGroups(
     rows.filter((row) => !bosiNavigation || row.bot.id !== bosi?.bot?.id),
     visibleGroups,
@@ -211,7 +234,7 @@ export function Sidebar({
   return (
     <aside
       aria-label={t('Bot navigation')}
-      className="relative flex h-full shrink-0 flex-col border-r bg-muted/35"
+      className="@container/sidebar relative flex h-full shrink-0 flex-col border-r bg-muted/35"
       style={{ width: collapsed ? 72 : `min(${list.sidebar.width}px, max(240px, calc(100vw - 360px)))` }}
     >
       {!collapsed && <SidebarResizer width={list.sidebar.width} onChange={setLayout} onCommit={saveLayout} />}
@@ -257,7 +280,18 @@ export function Sidebar({
           </>
         )}
       </div>
-      {collapsed && (
+      {collapsed && navigationTab === 'projects' && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="mx-auto size-12"
+          aria-label={t('Projects')}
+          onClick={() => setCollapsed(false)}
+        >
+          <Folder />
+        </Button>
+      )}
+      {collapsed && navigationTab === 'experts' && (
         <div className="flex min-h-0 flex-1 flex-col items-center">
           <Button
             size="icon"
@@ -322,24 +356,129 @@ export function Sidebar({
         </div>
       )}
       <div id="bot-sidebar-content" className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-        <div className="shrink-0 px-5">
-          <div className="-ml-2 flex min-w-0 items-center gap-2">
-            <WorkspaceSwitcher
-              profile={profile}
-              workspaces={workspaces}
-              workspaceId={workspaceId}
-              onWorkspace={onWorkspace}
-              pending={pending}
-              error={workspaceError}
-              onRefreshOrganizations={onRefreshOrganizations}
-              onRefreshWorkspaces={retryWorkspaces}
-              onOrganization={onOrganization}
+        <div className="flex shrink-0 flex-col items-start gap-(--desktop-navigation-gap) px-4 py-(--desktop-navigation-gap)">
+          <WorkspaceSwitcher
+            mode="organization"
+            profile={profile}
+            workspaces={workspaces}
+            workspaceId={workspaceId}
+            onWorkspace={onWorkspace}
+            pending={pending}
+            error={workspaceError}
+            onRefreshOrganizations={onRefreshOrganizations}
+            onRefreshWorkspaces={retryWorkspaces}
+            onOrganization={onOrganization}
+          />
+          <div
+            role="tablist"
+            aria-label={t('Navigation')}
+            className="grid w-full grid-cols-2 gap-1 rounded-lg bg-muted p-0.5"
+          >
+            {(['experts', 'projects'] as const).map((tab) => (
+              <Button
+                key={tab}
+                role="tab"
+                id={`navigation-${tab}`}
+                aria-selected={navigationTab === tab}
+                tabIndex={navigationTab === tab ? 0 : -1}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+                  event.preventDefault()
+                  const next =
+                    event.key === 'Home'
+                      ? 'experts'
+                      : event.key === 'End'
+                        ? 'projects'
+                        : tab === 'experts'
+                          ? 'projects'
+                          : 'experts'
+                  setNavigationTab(next)
+                  if (next === 'projects') setProjectsVisited(true)
+                  document.getElementById(`navigation-${next}`)?.focus()
+                }}
+                aria-controls={`directory-${tab}`}
+                variant="ghost"
+                className={`h-(--desktop-control-size) gap-2 ${navigationTab === tab ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
+                onClick={() => {
+                  setNavigationTab(tab)
+                  if (tab === 'projects') setProjectsVisited(true)
+                }}
+              >
+                {tab === 'experts' ? <Users className="size-4" /> : <Folder className="size-4" />}
+                {t(tab === 'experts' ? 'Experts' : 'Projects')}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div
+          role="tabpanel"
+          id="directory-projects"
+          aria-labelledby="navigation-projects"
+          className={navigationTab === 'projects' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          inert={navigationTab !== 'projects'}
+        >
+          {projectsVisited && (
+            <ProjectDirectory
+              key={profile.organizationId}
+              organizationId={profile.organizationId}
+              selected={selectedProject}
+              onSelect={(project) => onSelectProject?.(project)}
             />
+          )}
+        </div>
+        <div
+          role="tabpanel"
+          id="directory-experts"
+          aria-labelledby="navigation-experts"
+          className={navigationTab === 'experts' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
+          inert={navigationTab !== 'experts'}
+        >
+          <div className="flex shrink-0 items-center gap-1 px-4 pb-(--desktop-navigation-gap)">
+            {searchOpen ? (
+              <div id="bot-search" className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  ref={searchInput}
+                  aria-label={t('Search conversations')}
+                  placeholder={t('Search conversations')}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') closeSearch()
+                  }}
+                  className="h-(--desktop-control-size) bg-background/60 pl-8 shadow-none"
+                />
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-1">
+                <WorkspaceSwitcher
+                  mode="workspace"
+                  profile={profile}
+                  workspaces={workspaces}
+                  workspaceId={workspaceId}
+                  onWorkspace={onWorkspace}
+                  pending={pending}
+                  error={workspaceError}
+                  onRefreshOrganizations={onRefreshOrganizations}
+                  onRefreshWorkspaces={retryWorkspaces}
+                  onOrganization={onOrganization}
+                />
+                {conversationCount > 0 && (
+                  <span
+                    className="hidden shrink-0 text-xs tabular-nums text-muted-foreground @min-[18rem]/sidebar:inline"
+                    aria-label={`${t('Conversations')} ${conversationCount}`}
+                    title={`${t('Conversations')} ${conversationCount}`}
+                  >
+                    {conversationCount}
+                  </span>
+                )}
+              </div>
+            )}
             <Button
               ref={searchButton}
               size="icon"
               variant="ghost"
-              className="ml-auto size-8 shrink-0 text-muted-foreground"
+              className="size-(--desktop-control-size) shrink-0 text-muted-foreground"
               aria-label={searchOpen ? t('Close search') : t('Search conversations')}
               title={searchOpen ? t('Close search') : t('Search conversations')}
               aria-expanded={searchOpen}
@@ -348,143 +487,125 @@ export function Sidebar({
             >
               {searchOpen ? <X className="size-[18px]" /> : <Search className="size-[18px]" />}
             </Button>
+            {!searchOpen && (
+              <>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-(--desktop-control-size) shrink-0 text-muted-foreground"
+                  aria-label={t('Refresh Bots')}
+                  title={t('Refresh Bots')}
+                  disabled={pending}
+                  onClick={() => {
+                    onRefresh()
+                    groupList.reload()
+                  }}
+                >
+                  <RefreshCw className={pending ? 'animate-spin' : ''} />
+                </Button>
+                <DesktopAddMenu
+                  onBrowse={onBrowse}
+                  onCreateGroup={onCreateGroup}
+                  archivedGroups={archivedGroups}
+                  onArchivedGroups={() => setArchivedGroups(!archivedGroups)}
+                  compact={false}
+                />
+              </>
+            )}
           </div>
-          {searchOpen && (
-            <div id="bot-search" className="relative mt-3">
-              <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" />
-              <Input
-                ref={searchInput}
-                aria-label={t('Search conversations')}
-                placeholder={t('Search conversations')}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') closeSearch()
-                }}
-                className="h-10 bg-background/60 pl-9 shadow-none"
-              />
-            </div>
-          )}
-          <div className="mt-4 mb-2 flex items-center justify-between">
-            <h2 className="text-[0.8125rem] leading-5 font-medium text-muted-foreground">
-              {t('Conversations')}
-              <span className="ml-1 text-xs font-normal">
-                {bots.length +
-                  (bosi && !bots.some((bot) => bot.id === bosi.bot?.id) ? 1 : 0) +
-                  visibleGroups.filter((group) => !group.archived).length || ''}
-              </span>
-            </h2>
-            <div className="flex">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-7"
-                aria-label={t('Refresh Bots')}
-                title={t('Refresh Bots')}
-                disabled={pending}
-                onClick={() => {
-                  onRefresh()
-                  groupList.reload()
-                }}
-              >
-                <RefreshCw className={pending ? 'animate-spin' : ''} />
-              </Button>
-              <DesktopAddMenu
-                onBrowse={onBrowse}
-                onCreateGroup={onCreateGroup}
-                archivedGroups={archivedGroups}
-                onArchivedGroups={() => setArchivedGroups(!archivedGroups)}
-                compact={false}
-              />
-            </div>
-          </div>
-        </div>
-        <AssistantScrollArea label={t('Conversations')} className="space-y-[var(--desktop-row-gap)] px-3 pb-2">
-          {loadingAssistants && (
-            <p role="status" className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" />
-              {t('Loading Bots…')}
-            </p>
-          )}
-          {error && (
-            <div className="px-3 py-4">
-              <p role="alert" className="text-sm text-destructive">
-                {error}
+          <AssistantScrollArea label={t('Conversations')} className="space-y-[var(--desktop-row-gap)] px-3 pb-2">
+            {loadingAssistants && (
+              <p role="status" className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
+                <LoaderCircle className="size-4 animate-spin" />
+                {t('Loading Bots…')}
               </p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                onClick={() => {
-                  onRefresh()
-                  groupList.reload()
-                }}
-              >
-                {t('Retry')}
-              </Button>
-            </div>
-          )}
-          {groupList.membershipRequired && <GroupMembershipNotice onRefresh={groupList.reload} />}
-          {groupList.error && (
-            <p role="alert" className="px-2 py-2 text-xs text-destructive">
-              {groupList.error}
-              <button className="ml-2 underline" onClick={groupList.reload}>
-                {t('Retry')}
-              </button>
-            </p>
-          )}
-          {archivedGroups && (
-            <div className="flex items-center justify-between px-2 py-2 text-xs text-muted-foreground">
-              <span>{t('Archived groups')}</span>
-              <Button variant="ghost" size="sm" onClick={() => setArchivedGroups(false)}>
-                {t('Active groups')}
-              </Button>
-            </div>
-          )}
-          {list.error && (
-            <div className="px-2 py-2 text-xs text-destructive" role="alert">
-              {list.error}
-              <button className="ml-2 underline" onClick={() => void list.refresh()}>
-                {t('Retry')}
-              </button>
-            </div>
-          )}
-          {feedback && (
-            <p role="status" className="px-2 py-1 text-xs text-muted-foreground" onClick={() => setFeedback('')}>
-              {feedback}
-            </p>
-          )}
-          {renderBosi()}
-          {pinned.length > 0 && (
-            <section aria-label={t('Pinned conversations')} className="mb-3 border-b pb-3">
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1">
-                {pinned.map((row) => renderConversation(row, 'pinned'))}
+            )}
+            {error && (
+              <div className="px-3 py-4">
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    onRefresh()
+                    groupList.reload()
+                  }}
+                >
+                  {t('Retry')}
+                </Button>
               </div>
-            </section>
-          )}
-          {sections.map(
-            (section, index) =>
-              section.rows.length > 0 && (
-                <section key={section.id} aria-label={groupLabel(section)} className={index > 0 ? 'border-t pt-2' : ''}>
-                  {(section.kind === 'domain' || sections.length > 1 || list.sidebar.sections.length > 0) && (
-                    <h3 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">{groupLabel(section)}</h3>
-                  )}
-                  <div className="space-y-[var(--desktop-row-gap)]">
-                    {section.rows.map((row) => renderConversation(row))}
-                  </div>
-                </section>
-              )
-          )}
-          {!pending && !error && !bosiVisible && !groups.some((group) => group.rows.length) && (
-            <p className="px-3 py-6 text-sm leading-6 text-muted-foreground">
-              {archivedGroups
-                ? t('No archived groups')
-                : query
-                  ? t('No matching conversations.')
-                  : t('No Bots are available in this workspace. Publish an assistant in Xpert, then refresh.')}
-            </p>
-          )}
-        </AssistantScrollArea>
+            )}
+            {groupList.membershipRequired && <GroupMembershipNotice onRefresh={groupList.reload} />}
+            {groupList.error && (
+              <p role="alert" className="px-2 py-2 text-xs text-destructive">
+                {groupList.error}
+                <button className="ml-2 underline" onClick={groupList.reload}>
+                  {t('Retry')}
+                </button>
+              </p>
+            )}
+            {archivedGroups && (
+              <div className="flex items-center justify-between px-2 py-2 text-xs text-muted-foreground">
+                <span>{t('Archived groups')}</span>
+                <Button variant="ghost" size="sm" onClick={() => setArchivedGroups(false)}>
+                  {t('Active groups')}
+                </Button>
+              </div>
+            )}
+            {list.error && (
+              <div className="px-2 py-2 text-xs text-destructive" role="alert">
+                {list.error}
+                <button className="ml-2 underline" onClick={() => void list.refresh()}>
+                  {t('Retry')}
+                </button>
+              </div>
+            )}
+            {feedback && (
+              <p role="status" className="px-2 py-1 text-xs text-muted-foreground" onClick={() => setFeedback('')}>
+                {feedback}
+              </p>
+            )}
+            {renderBosi()}
+            {pinned.length > 0 && (
+              <section aria-label={t('Pinned conversations')} className="mb-3 border-b pb-3">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1">
+                  {pinned.map((row) => renderConversation(row, 'pinned'))}
+                </div>
+              </section>
+            )}
+            {sections.map(
+              (section, index) =>
+                section.rows.length > 0 && (
+                  <section
+                    key={section.id}
+                    aria-label={groupLabel(section)}
+                    className={index > 0 ? 'border-t pt-2' : ''}
+                  >
+                    {(section.kind === 'domain' || sections.length > 1 || list.sidebar.sections.length > 0) && (
+                      <h3 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                        {groupLabel(section)}
+                      </h3>
+                    )}
+                    <div className="space-y-[var(--desktop-row-gap)]">
+                      {section.rows.map((row) => renderConversation(row))}
+                    </div>
+                  </section>
+                )
+            )}
+            {!pending && !error && !bosiVisible && !groups.some((group) => group.rows.length) && (
+              <p className="px-3 py-6 text-sm leading-6 text-muted-foreground">
+                {archivedGroups
+                  ? t('No archived groups')
+                  : query
+                    ? t('No matching conversations.')
+                    : t('No Bots are available in this workspace. Publish an assistant in Xpert, then refresh.')}
+              </p>
+            )}
+          </AssistantScrollArea>
+        </div>
       </div>
       <SidebarAccount
         profile={profile}

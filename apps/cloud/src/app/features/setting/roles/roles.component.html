@@ -14,19 +14,19 @@
             [zDisabled]="syncingDefaults"
             (click)="syncDefaultPermissions()"
           >
-            <z-icon zType="refresh-cw" class="size-4" [class.animate-spin]="syncingDefaults" />
+            <z-icon zType="huge-refresh" class="size-4" [class.animate-spin]="syncingDefaults" />
             {{ 'XP.Role.SyncDefaults' | translate }}
           </button>
         }
         <button z-button type="button" (click)="create()">
-          <z-icon zType="plus" class="size-4" />{{ 'XP.Role.CreateTitle' | translate }}
+          <z-icon zType="huge-add" class="size-4" />{{ 'XP.Role.CreateTitle' | translate }}
         </button>
       </div>
     </header>
     <div class="mb-4 flex items-center justify-between gap-3">
       <div class="relative w-full max-w-sm">
         <z-icon
-          zType="search"
+          zType="huge-search"
           class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <input
@@ -52,7 +52,7 @@
         queryParamsHandling="merge"
         class="-ml-3"
       >
-        <z-icon zType="arrow-left" class="size-4" />{{ 'XP.RoleWorkspace.AllRoles' | translate }}
+        <z-icon zType="huge-arrow-left" class="size-4" />{{ 'XP.RoleWorkspace.AllRoles' | translate }}
       </a>
       <z-combobox
         class="w-48 max-w-full"
@@ -74,7 +74,7 @@
     </div>
   } @else if (rolesLoading() && !roles().length) {
     <div class="flex justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">
-      <z-icon zType="loader-circle" class="size-4 animate-spin" />{{ 'XP.RoleWorkspace.LoadingRoles' | translate }}
+      <z-icon zType="huge-loader" class="size-4 animate-spin" />{{ 'XP.RoleWorkspace.LoadingRoles' | translate }}
     </div>
   } @else if (!requestedRoleId()) {
     <div class="overflow-hidden rounded-xl border border-border">
@@ -100,7 +100,7 @@
                 >
                   <span
                     class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                    ><z-icon [zType]="isReadonlyRole(item) ? icons.ShieldCheck : 'shield'" class="size-5"
+                    ><z-icon [zType]="isReadonlyRole(item) ? icons.ShieldCheck : 'huge-shield'" class="size-5"
                   /></span>
                   <span class="min-w-0"
                     ><span class="block break-all font-medium group-hover:underline">{{ roleLabel(item) }}</span>
@@ -132,7 +132,7 @@
                   [attr.aria-label]="('XP.RoleWorkspace.ViewPermissions' | translate) + ': ' + roleLabel(item)"
                 >
                   <span class="hidden sm:inline">{{ 'XP.RoleWorkspace.ViewPermissions' | translate }}</span
-                  ><z-icon zType="arrow-up-right" class="size-4" />
+                  ><z-icon zType="huge-arrow-up-right" class="size-4" />
                 </a>
               </td>
             </tr>
@@ -154,13 +154,13 @@
       </table>
     </div>
     <p class="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-      <z-icon zType="info" class="size-3.5" />{{ 'XP.RoleWorkspace.DirectoryHint' | translate }}
+      <z-icon zType="huge-info" class="size-3.5" />{{ 'XP.RoleWorkspace.DirectoryHint' | translate }}
     </p>
   } @else if (role(); as selected) {
     <header class="mb-5 flex items-start justify-between gap-3">
       <div class="flex min-w-0 items-center gap-3 sm:gap-4">
         <span class="flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50"
-          ><z-icon [zType]="readonlyRole() ? icons.ShieldCheck : 'shield'" class="size-6"
+          ><z-icon [zType]="readonlyRole() ? icons.ShieldCheck : 'huge-shield'" class="size-6"
         /></span>
         <div class="min-w-0">
           <h1 class="break-all text-2xl font-semibold tracking-tight">{{ roleLabel(selected) }}</h1>
@@ -184,7 +184,7 @@
         [zMenuTriggerData]="{ item: selected }"
         [attr.aria-label]="'XP.RoleWorkspace.RoleActions' | translate"
       >
-        <z-icon zType="ellipsis" />
+        <z-icon zType="huge-more" />
       </button>
     </header>
     @if (readonlyRole()) {
@@ -222,13 +222,15 @@
     </nav>
     @if (activeTab() === 'deprecated') {
       <p class="mt-4 flex items-start gap-2 text-xs leading-5 text-muted-foreground">
-        <z-icon zType="archive" class="mt-0.5 size-4 shrink-0" />{{ 'XP.RoleWorkspace.DeprecatedHint' | translate }}
+        <z-icon zType="huge-archive" class="mt-0.5 size-4 shrink-0" />{{
+          'XP.RoleWorkspace.DeprecatedHint' | translate
+        }}
       </p>
     }
     <div class="my-5 flex flex-col gap-2 sm:flex-row">
       <div class="relative min-w-0 flex-1">
         <z-icon
-          zType="search"
+          zType="huge-search"
           class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
         /><input
           z-input
@@ -264,7 +266,7 @@
     </div>
     @if (permissionsLoading()) {
       <div class="flex justify-center gap-2 py-12 text-sm text-muted-foreground" role="status">
-        <z-icon zType="loader-circle" class="size-4 animate-spin" />{{
+        <z-icon zType="huge-loader" class="size-4 animate-spin" />{{
           'XP.RoleWorkspace.LoadingPermissions' | translate
         }}
       </div>
@@ -312,7 +314,7 @@
                       class="col-start-1 row-start-2 inline-flex items-center gap-1 text-xs text-muted-foreground sm:col-start-auto sm:row-start-auto"
                     >
                       @if (row.administration) {
-                        <z-icon zType="shield" class="size-3" />
+                        <z-icon zType="huge-shield" class="size-3" />
                       }
                       {{
                         (row.administration ? 'XP.RoleWorkspace.Administration' : 'XP.RoleWorkspace.General')
@@ -330,7 +332,7 @@
                             (readonlyRole() ? 'XP.RoleWorkspace.ReadonlyTitle' : 'XP.RoleWorkspace.AdminOnly')
                               | translate
                           "
-                          ><z-icon [zType]="row.enabled ? 'check' : 'minus'" class="size-3.5" />{{
+                          ><z-icon [zType]="row.enabled ? 'huge-check' : 'huge-minus'" class="size-3.5" />{{
                             (row.enabled ? 'XP.RoleWorkspace.Status.enabled' : 'XP.RoleWorkspace.Status.disabled')
                               | translate
                           }}
@@ -363,7 +365,7 @@
           </z-accordion-item>
         } @empty {
           <div class="rounded-xl border border-dashed border-border px-4 py-12 text-center">
-            <z-icon zType="search" class="mx-auto mb-3 size-6 text-muted-foreground" />
+            <z-icon zType="huge-search" class="mx-auto mb-3 size-6 text-muted-foreground" />
             <h2 class="text-sm font-medium">{{ 'XP.RoleWorkspace.NoPermissionsFound' | translate }}</h2>
             <p class="my-2 text-xs text-muted-foreground">{{ 'XP.RoleWorkspace.NoPermissionsHint' | translate }}</p>
             <button z-button zType="outline" class="mt-2" (click)="clearFilters()">
@@ -397,10 +399,10 @@
   <ng-template #roleMenu let-item="item">
     <div z-menu-content>
       <button z-menu-item [zDisabled]="item.isSystem" (menuItemTriggered)="rename(item)">
-        <z-icon zType="pencil" class="size-4" />{{ 'XP.ACTIONS.Rename' | translate }}
+        <z-icon zType="huge-edit" class="size-4" />{{ 'XP.ACTIONS.Rename' | translate }}
       </button>
       <button z-menu-item zType="destructive" [zDisabled]="item.isSystem" (menuItemTriggered)="remove(item)">
-        <z-icon zType="trash-2" class="size-4" />{{ 'XP.Role.DeleteTitle' | translate }}
+        <z-icon zType="huge-trash" class="size-4" />{{ 'XP.Role.DeleteTitle' | translate }}
       </button>
     </div>
   </ng-template>
@@ -417,7 +419,7 @@
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="dialogRef.close(null)"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody>

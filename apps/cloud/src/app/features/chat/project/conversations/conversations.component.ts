@@ -17,7 +17,7 @@ import { derivedAsync } from 'ngxtension/derived-async'
 import { of, startWith } from 'rxjs'
 import { ChatProjectHomeComponent } from '../home/home.component'
 import { ChatProjectComponent } from '../project.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 /**
  *
@@ -25,6 +25,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     CdkMenuModule,
     TranslateModule,
@@ -32,7 +33,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
     ...ZardTooltipImports,
     UserPipe,
     DateRelativePipe
-],
+  ],
   selector: 'chat-project-conversations',
   templateUrl: './conversations.component.html',
   styleUrl: 'conversations.component.scss',

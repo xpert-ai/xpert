@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -21,7 +22,7 @@ let nextPanelId = 0
 @Component({
   standalone: true,
   selector: 'xp-cloud-sidebar-hover-panel',
-  imports: [TranslateModule, ZardSearchInputComponent, NgTemplateOutlet],
+  imports: [ZardIconComponent, TranslateModule, ZardSearchInputComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block size-full pointer-events-none' },
   template: `
@@ -66,10 +67,11 @@ let nextPanelId = 0
           [attr.aria-controls]="id + '-search'"
           (click)="toggleSearch($event)"
         >
-          <i
-            class="ri-search-line inline-flex size-[20px] items-center justify-center text-[20px] leading-none"
+          <z-icon
+            class="inline-flex size-[20px] items-center justify-center size-5 leading-none"
             aria-hidden="true"
-          ></i>
+            zType="huge-search"
+          />
         </button>
         @if (canPin()) {
           <button
@@ -88,10 +90,11 @@ let nextPanelId = 0
             [class]="pinned() ? 'text-text-primary!' : ''"
             (click)="togglePin($event)"
           >
-            <i
-              class="ri-side-bar-line inline-flex size-[20px] items-center justify-center text-[20px] leading-none"
+            <z-icon
+              class="inline-flex size-[20px] items-center justify-center size-5 leading-none"
               aria-hidden="true"
-            ></i>
+              zType="huge-panel-left"
+            />
           </button>
         } @else {
           <button
@@ -100,16 +103,19 @@ let nextPanelId = 0
             [attr.aria-label]="'XP.ACTIONS.Close' | translate"
             (click)="dismissed.emit()"
           >
-            <i
-              class="ri-close-line inline-flex size-[20px] items-center justify-center text-[20px] leading-none"
+            <z-icon
+              class="inline-flex size-[20px] items-center justify-center size-5 leading-none"
               aria-hidden="true"
-            ></i>
+              zType="huge-close"
+            />
           </button>
         }
       </header>
       @if (searchOpened()) {
         <div [id]="id + '-search'" class="shrink-0 px-3 pb-3">
           <z-search-input
+            zSearchIcon="huge-search"
+            zClearIcon="huge-close"
             #searchField
             [value]="searchQuery()"
             (valueChange)="updateSearch($event)"

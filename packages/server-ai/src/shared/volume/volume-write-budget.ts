@@ -36,6 +36,7 @@ export function volumeBudgetResource(scope: VolumeScope): StorageBudgetResource 
         case 'workspaces':
             return { ...owner, kind: 'workspace', id: scope.workspaceId! }
         case 'users':
+        case 'plugin-operations':
             return { ...owner, kind: 'user' }
         // Job volumes are temporary and governed by the immutable Sandbox Runtime profile.
         case 'runtime-jobs':

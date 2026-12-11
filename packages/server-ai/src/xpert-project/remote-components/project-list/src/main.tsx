@@ -4,7 +4,7 @@ import { parseTreeState } from '../../../../chat-conversation/project-tree/schem
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
-import { ArrowDown, ArrowUpRight, Folder, RefreshCw, Search, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, Folder, RefreshCw, Search, UserRound } from '@/icons/hugeicons'
 import {
     applyRemoteComponentTheme,
     Button,

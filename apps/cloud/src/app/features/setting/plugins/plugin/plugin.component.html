@@ -34,8 +34,12 @@
           <p class="flex items-center gap-1 truncate text-xs text-text-tertiary">
             <span class="truncate">{{ plugin.author.name }}</span>
             @if (plugin.downloads?.lastMonth != null) {
-              <span>·</span><i class="ri-download-2-line" aria-hidden="true"></i
-              ><span>{{ plugin.downloads.lastMonth | number }}</span>
+              <span>·</span
+              ><z-icon
+                zType="huge-download"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              /><span>{{ plugin.downloads.lastMonth | number }}</span>
             }
           </p>
         </div>
@@ -70,7 +74,12 @@
           (click)="viewDetails()"
           [attr.aria-label]="('XP.Plugin.Details' | translate) + ' · ' + (plugin.displayName | i18n)"
         >
-          {{ 'XP.Plugin.Details' | translate }}<i class="ri-arrow-right-up-line" aria-hidden="true"></i>
+          {{ 'XP.Plugin.Details' | translate
+          }}<z-icon
+            zType="huge-arrow-up-right"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
         </button>
       </div>
     </article>
@@ -78,7 +87,11 @@
     <xp-plugin [plugin]="displayPlugin()" [installed]="installed()" (pluginNameClick)="openPluginPage($event)">
       <div class="flex h-5 justify-between items-center gap-2">
         <div class="flex items-center space-x-1 text-text-tertiary">
-          <i class="ri-import-line shrink-0"></i>
+          <z-icon
+            zType="huge-import"
+            class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+            aria-hidden="true"
+          />
           <div class="system-xs-regular font-mono">
             @if (plugin.downloads?.lastMonth) {
               {{ plugin.downloads?.lastMonth | number }}
@@ -137,13 +150,17 @@
           [disabled]="detailLoading()"
         >
           {{ 'XP.Plugin.Details' | translate: { Default: 'Details' } }}
-          <i class="ri-list-check-3"></i>
+          <z-icon zType="huge-checklist" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       } @else if (plugin.source?.url) {
         <a target="_blank" [href]="plugin.source?.url" class="block flex-1 shrink-0">
           <button type="button" class="btn disabled:btn-disabled btn-secondary btn-medium w-full gap-0.5">
             {{ 'XP.Plugin.Details' | translate: { Default: 'Details' } }}
-            <i class="ri-corner-right-up-line"></i>
+            <z-icon
+              zType="huge-corner-right-up"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
         </a>
       }

@@ -5,6 +5,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
 import { IModelAccessModelSnapshot, ModelAccessChannelEnum, ModelAccessOwnershipScopeEnum } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   XpI18nPipe,
   ZardBadgeComponent,
@@ -40,6 +41,7 @@ export type ModelAccessActionDialogResult = {
   standalone: true,
   selector: 'xp-model-access-action-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
@@ -72,7 +74,7 @@ export type ModelAccessActionDialogResult = {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

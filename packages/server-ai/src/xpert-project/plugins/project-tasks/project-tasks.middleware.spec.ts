@@ -1,3 +1,4 @@
+import { QueryBus } from '@nestjs/cqrs'
 jest.mock('../../project.service', () => ({ XpertProjectService: class {} }))
 jest.mock('../../services/project-task.service', () => ({ XpertProjectTaskService: class {} }))
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
@@ -59,7 +60,13 @@ function fixture() {
             start: jest.fn()
         }
     )
-    const strategy = new ProjectTasksMiddleware(commands, projects, tasks, pipelineBindings, pipelineLaunch)
+    const strategy = new ProjectTasksMiddleware(
+        commands,
+        projects,
+        tasks,
+        pipelineBindings,
+        Object.create(QueryBus.prototype) as QueryBus
+    )
     const registry = new AgentMiddlewareRegistry(
         Object.create(DiscoveryService.prototype) as DiscoveryService,
         new Reflector()
@@ -112,6 +119,7 @@ it('registers Pipeline launch through injected Project services without a runtim
         providers: [
             ProjectTasksMiddleware,
             { provide: CommandBus, useValue: f.commands },
+            { provide: QueryBus, useValue: { execute: jest.fn() } },
             { provide: XpertProjectService, useValue: f.projects },
             { provide: XpertProjectTaskService, useValue: f.tasks },
             { provide: ProjectPipelineBindingsService, useValue: f.pipelineBindings },
@@ -492,6 +500,8 @@ describe('built-in Project Tasks Plugin', () => {
         const middleware = strategy.createMiddleware({}, { ...context, projectId: undefined })
         const inputs = {
             [ProjectToolEnum.StartPipeline]: {},
+            [ProjectToolEnum.GetPipeline]: { instanceId: randomUUID() },
+            [ProjectToolEnum.PresentPipelineResults]: { instanceId: randomUUID(), outputKeys: ['output'] },
             [ProjectToolEnum.ListTasks]: {},
             [ProjectToolEnum.ControlExecution]: {
                 taskId: randomUUID(),

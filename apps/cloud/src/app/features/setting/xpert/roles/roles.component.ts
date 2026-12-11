@@ -2,7 +2,7 @@ import { Component, TemplateRef, inject, signal, viewChild } from '@angular/core
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { XpCommonModule, XpConfirmDeleteService, TableColumn } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpCommonModule, XpConfirmDeleteService, TableColumn } from '@xpert-ai/headless-ui'
 import { DisplayBehaviour } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { BehaviorSubject, EMPTY, catchError, map, switchMap, tap } from 'rxjs'
@@ -26,6 +26,7 @@ type CopilotRoleRowType = Partial<IXpertRole> & { __edit__?: boolean }
   templateUrl: './roles.component.html',
   styleUrls: ['./roles.component.scss'],
   imports: [
+    ZardIconComponent,
     RouterModule,
     TranslateModule,
     SharedUiModule,

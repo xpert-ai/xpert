@@ -2,7 +2,7 @@ import type { IXpert } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
 import { normalizeSubAgentConnectionNodeKey } from '../../shared/agent/sub-agent'
-import { isSameXpertFamily } from '../../xpert/xpert-family'
+import { isSameXpertFamily } from '../../xpert/shared/index'
 import type { XpertProjectXpertScope } from './project-xpert-binding.service'
 
 /** Published External edges seed membership once; required only controls runtime selection. */

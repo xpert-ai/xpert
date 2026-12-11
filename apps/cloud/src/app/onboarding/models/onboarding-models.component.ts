@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core'
-import { Router } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
+import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { FormsModule } from '@angular/forms'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule } from '@ngx-translate/core'
@@ -47,6 +48,7 @@ export class OnboardingModelsComponent implements OnInit {
   readonly #server = inject(CopilotServerService)
   readonly #onboarding = inject(OnboardingProgressService)
   readonly #router = inject(Router)
+  readonly #route = inject(ActivatedRoute)
   readonly #destroy = inject(DestroyRef)
   readonly #i18n = new XpI18nPipe()
   private refreshVersion = 0
@@ -224,7 +226,8 @@ export class OnboardingModelsComponent implements OnInit {
       const form = this.form()
       if (form?.canSubmit() && !(await form.submit())) return
       await this.#onboarding.completeModel()
-      await this.#router.navigate(['/onboarding/apps'])
+      const returnUrl = applicationSetupTarget(this.#route.snapshot.queryParamMap.get('returnUrl'))
+      await this.#router.navigate(['/onboarding/apps'], { queryParams: returnUrl ? { returnUrl } : undefined })
     } catch (error) {
       this.error.set(getErrorMessage(error))
     } finally {

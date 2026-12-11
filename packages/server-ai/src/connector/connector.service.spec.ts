@@ -10,7 +10,7 @@ import type {
     ConnectorStrategyRuntime
 } from '@xpert-ai/plugin-sdk'
 import { FindOperator, type FindOptionsWhere } from 'typeorm'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
 import { ConnectorOAuthSession } from './connector-oauth-session.entity'
 import { ConnectorPersonalAccount } from './connector-personal-account.entity'

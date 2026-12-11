@@ -5,8 +5,8 @@ import { ForbiddenException, Global, INestApplication, Module } from '@nestjs/co
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { Test } from '@nestjs/testing'
 import {
-    AGENT_OUTPUT_ACCEPT,
-    ACTION_NOTIFICATION_ACCEPT,
+    USER_NOTIFICATION_ACCEPT_V1,
+    USER_NOTIFICATION_ACCEPT_V2,
     type ActionNotificationPresentation,
     type ActionNotificationSource,
     PermissionsEnum,
@@ -308,7 +308,7 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
                 state: actionState
             })
         )
-    const actionSnapshot = async (accept = ACTION_NOTIFICATION_ACCEPT) =>
+    const actionSnapshot = async (accept = USER_NOTIFICATION_ACCEPT_V2) =>
         parseNotificationSnapshot(
             await (
                 await fetch(origins[0] + '/api/user-notifications/sync?client=web', {
@@ -350,7 +350,7 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
         expect(result.pendingCount).toBe(31)
         expect(result.notifications).toHaveLength(30)
         expect(result.hasMoreNotifications).toBe(true)
-        expect((await actionSnapshot(AGENT_OUTPUT_ACCEPT)).notifications).toEqual([])
+        expect((await actionSnapshot(USER_NOTIFICATION_ACCEPT_V1)).notifications).toEqual([])
         expect((await actionSnapshot('application/json')).notifications).toEqual([])
         expect(
             (await request(`user-notifications/${result.notifications[0].id}/read`, 'member', {}, 'PUT')).status
@@ -607,7 +607,7 @@ integration('Notification HTTP, PostgreSQL and two-instance Redis integration', 
         const list = jest.spyOn(apps[0].get(UserNotificationService), 'list')
         try {
             for (const [accept, enabled] of [
-                [AGENT_OUTPUT_ACCEPT, true],
+                [USER_NOTIFICATION_ACCEPT_V1, true],
                 ['application/json', false]
             ] as const) {
                 for (const path of ['user-notifications/sync?client=web', 'user-notifications?offset=30']) {

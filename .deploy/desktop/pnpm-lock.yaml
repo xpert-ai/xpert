@@ -64,6 +64,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@xpert-ai/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts/dist
       '@xpert-ai/desktop-protocol':
         specifier: workspace:*
         version: link:../../packages/desktop-protocol
@@ -76,6 +79,9 @@ importers:
       socket.io-client:
         specifier: ^4.7.5
         version: 4.8.3
+      zod:
+        specifier: 3.25.67
+        version: 3.25.67
     devDependencies:
       '@emoji-mart/data':
         specifier: ^1.2.1
@@ -104,9 +110,6 @@ importers:
       '@xpert-ai/chatkit-web-component':
         specifier: 'catalog:'
         version: 0.30.0(@a2ui/lit@0.8.3(signal-polyfill@0.2.2))(@langchain/core@0.3.72(@opentelemetry/api@1.9.1)(@opentelemetry/sdk-trace-base@2.7.1(@opentelemetry/api@1.9.1))(openai@5.23.2(ws@8.18.0)(zod@3.25.67)))
-      '@xpert-ai/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts/dist
       '@xpert-ai/shadcn-ui':
         specifier: workspace:*
         version: link:../../packages/shadcn-ui
@@ -125,9 +128,6 @@ importers:
       jsdom:
         specifier: 26.1.0
         version: 26.1.0
-      lucide-react:
-        specifier: ^1.21.0
-        version: 1.21.0(react@19.3.0)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -174,6 +174,9 @@ importers:
 
   packages/shadcn-ui:
     dependencies:
+      '@hugeicons/core-free-icons':
+        specifier: 4.4.0
+        version: 4.4.0
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -183,9 +186,6 @@ importers:
       cmdk:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
-      lucide-react:
-        specifier: ^1.21.0
-        version: 1.21.0(react@18.3.1)
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -746,6 +746,9 @@ packages:
 
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
+
+  '@hugeicons/core-free-icons@4.4.0':
+    resolution: {integrity: sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ==}
 
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
@@ -4368,6 +4371,8 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
 
   '@floating-ui/utils@0.2.11': {}
+
+  '@hugeicons/core-free-icons@4.4.0': {}
 
   '@isaacs/fs-minipass@4.0.1':
     dependencies:

@@ -20,6 +20,8 @@ import { AppPlatformDelivery } from './app-platform-delivery.entity'
 import { PlatformMaintenanceActorService } from './platform-maintenance-actor.service'
 import { PlatformModelsService } from './platform-models.service'
 import { PlatformProvisionerService } from './platform-provisioner.service'
+import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
+import { PlatformEmbeddingMigrationService } from './platform-embedding-migration.service'
 import { PlatformUpdateService } from './platform-update.service'
 import { PlatformStorageUsageService } from './storage/platform-storage-usage.service'
 import { AppPlatformStorageObject, AppPlatformStorageRoot } from './storage/platform-storage-object.entity'
@@ -31,6 +33,7 @@ const platformProviders = [
     AppPlatformService,
     AppPlatformWorker,
     PlatformUpdateService,
+    PlatformEmbeddingMigrationService,
     PlatformMaintenanceActorService,
     PlatformModelsService,
     PlatformProvisionerService,
@@ -53,10 +56,11 @@ class DatabaseBoundaryModule {}
 
 @Module({
     providers: [
+        { provide: KnowledgebaseService, useValue: {} },
         { provide: MembershipService, useValue: {} },
         { provide: AssistantSharingService, useValue: {} }
     ],
-    exports: [MembershipService, AssistantSharingService]
+    exports: [MembershipService, AssistantSharingService, KnowledgebaseService]
 })
 class DomainBoundaryModule {}
 
@@ -90,9 +94,11 @@ describe('App platform registrations in PluginResourceModule', () => {
             expect.arrayContaining([expect.objectContaining({ provide: getQueueToken(APP_PLATFORM_QUEUE) })])
         )
         const entities = [AppPlatformDelivery, AppPlatformStorageObject, AppPlatformStorageRoot]
-        const ormRegistration = infrastructure.find((entry) => entry.module === TypeOrmModule)
+        const ormProviders = infrastructure
+            .filter((entry) => entry.module === TypeOrmModule)
+            .flatMap((entry) => entry.providers ?? [])
         for (const entity of entities) {
-            expect(ormRegistration.providers).toEqual(
+            expect(ormProviders).toEqual(
                 expect.arrayContaining([expect.objectContaining({ provide: getRepositoryToken(entity) })])
             )
         }

@@ -8,7 +8,7 @@ import {
     Package,
     Send,
     Workflow
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 const glyphs = new Map([
     ['git-branch', GitBranch],
     ['git-pull-request', GitPullRequest],

@@ -68,6 +68,13 @@ close controls and consumer `preventDefault()` policies remain available.
 
 ## Validation
 
+The package build uses its declared React 18 types for React, ReactDOM and the JSX
+runtimes. Its TypeScript paths resolve package-local types first, then the
+workspace's hoisted types, so nested Radix dependencies cannot mix in Desktop's
+React 19 types. These aliases only affect this package's typecheck and declaration
+build; Desktop checks shared sources with its own TypeScript configuration, and
+the remote View and Desktop runtime versions are unchanged.
+
 From the repository root:
 
 ```bash

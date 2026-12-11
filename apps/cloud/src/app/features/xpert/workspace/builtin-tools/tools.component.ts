@@ -5,7 +5,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { XpDynamicGridDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDynamicGridDirective } from '@xpert-ai/headless-ui'
 import { injectConfirmUnique, XpCommonModule } from '@xpert-ai/headless-ui'
 import { XpI18nPipe } from '@xpert-ai/headless-ui'
 import { DisplayBehaviour } from '@xpert-ai/headless-ui'
@@ -33,6 +33,7 @@ import { XpertWorkspaceHomeComponent } from '../home/home.component'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,

@@ -13,7 +13,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
         image: 'copilot.png',
         link: '',
         isEnabled: false,
-        icon: 'assistant',
+        icon: 'huge-sparkles',
         status: 'accent',
         children: [
             {
@@ -22,7 +22,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Configure and use model provider features',
                 link: 'settings/copilot',
                 isEnabled: features.FEATURE_COPILOT,
-                icon: 'psychology',
+                icon: 'huge-brain',
                 status: 'info'
             },
             {
@@ -31,7 +31,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Show Copilot usage and monitoring tabs',
                 link: 'settings/copilot/overview',
                 isEnabled: features.FEATURE_COPILOT_MONITORING,
-                icon: 'browse_activity',
+                icon: 'huge-activity',
                 status: 'info'
             },
             {
@@ -40,7 +40,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Enable membership plan quotas and point-based model usage rules',
                 link: 'settings/membership',
                 isEnabled: features.FEATURE_MEMBERSHIP_PLAN,
-                icon: 'credit_card',
+                icon: 'huge-credit-card',
                 status: 'info'
             },
             {
@@ -49,7 +49,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Enable membership plan and personal point purchases',
                 link: 'settings/purchase',
                 isEnabled: false,
-                icon: 'payments',
+                icon: 'huge-credit-card',
                 status: 'info'
             },
             {
@@ -58,7 +58,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Enable personal model access requests and grants',
                 link: 'settings/model-access',
                 isEnabled: false,
-                icon: 'approval',
+                icon: 'huge-badge-check',
                 status: 'info'
             },
             {
@@ -67,7 +67,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Publish approved tenant or organization models through an OpenAI-compatible API',
                 link: 'settings/model-gateway',
                 isEnabled: false,
-                icon: 'api',
+                icon: 'huge-code',
                 status: 'info'
             }
         ]
@@ -79,7 +79,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
         image: 'xpert.png',
         link: '',
         isEnabled: false,
-        icon: 'sparkles',
+        icon: 'huge-sparkles',
         status: 'accent',
         children: [
             {
@@ -88,7 +88,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Enable Xpert',
                 link: '/xpert',
                 isEnabled: features.FEATURE_XPERT,
-                icon: 'assistant',
+                icon: 'huge-sparkles',
                 status: 'info'
             },
             {
@@ -97,7 +97,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Enable the Xpert Project collaboration workspace',
                 link: '/project',
                 isEnabled: features.FEATURE_XPERT_PROJECT,
-                icon: 'folder_open',
+                icon: 'huge-folder-open',
                 status: 'info'
             },
             {
@@ -106,7 +106,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Show the Bosi entry in chat sidebar',
                 link: 'chat/bosi',
                 isEnabled: true,
-                icon: 'account-circle',
+                icon: 'huge-user',
                 status: 'info'
             },
             {
@@ -115,7 +115,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Show the CodeXpert entry in main navigation',
                 link: environment.codeXpertUrl,
                 isEnabled: true,
-                icon: 'code',
+                icon: 'huge-code',
                 status: 'info'
             },
             {
@@ -124,7 +124,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Show the DeepResearch entry in main navigation',
                 link: environment.deepResearchUrl,
                 isEnabled: true,
-                icon: 'search',
+                icon: 'huge-search',
                 status: 'info'
             },
             {
@@ -133,7 +133,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Show the Data & Ontology entry in main navigation',
                 link: environment.dataOntologyUrl,
                 isEnabled: features.FEATURE_XPERT_DATA_ONTOLOGY,
-                icon: 'schema',
+                icon: 'huge-network',
                 status: 'info'
             },
             {
@@ -142,7 +142,7 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 description: 'Show the agent marketplace and access approval entry points',
                 link: 'explore?tab=agent-square',
                 isEnabled: features.FEATURE_XPERT_MARKETPLACE === true,
-                icon: 'robot_2',
+                icon: 'huge-bot',
                 status: 'info'
             }
         ]

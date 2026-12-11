@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardInputDirective,
@@ -30,6 +31,7 @@ type CustomConnectorsDialogData = {
   selector: 'xpert-custom-connectors-dialog',
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,

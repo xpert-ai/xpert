@@ -35,6 +35,9 @@ jest.mock('@xpert-ai/headless-ui', () => {
   })
   class ZardSearchInputComponent {}
 
+  @Component({ standalone: true, selector: 'z-icon', template: '' })
+  class ZardIconComponent {}
+
   @Directive({
     standalone: true,
     selector: '[xpHighlight]'
@@ -55,6 +58,7 @@ jest.mock('@xpert-ai/headless-ui', () => {
     debouncedSignal: (value: unknown) => value,
     XpHighlightDirective,
     ZardSearchInputComponent,
+    ZardIconComponent,
     nonNullable: <T>(value: T | null | undefined): value is T => value != null,
     OverlayAnimation1: [],
     ZardButtonComponent

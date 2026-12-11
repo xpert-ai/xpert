@@ -1,4 +1,4 @@
-import { ZardSelectImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardSelectImports } from '@xpert-ai/headless-ui'
 import {
   XpDialogFrameImports,
   ZardButtonComponent,
@@ -58,6 +58,7 @@ export interface ProviderAuthorizationDraft {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NgTemplateOutlet,
+    ZardIconComponent,
     ...ZardSelectImports,
     ...XpDialogFrameImports,
     ZardButtonComponent,

@@ -5,14 +5,14 @@ import { FormsModule } from '@angular/forms'
 import { TKBRecallParams } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
-import { ZardSliderComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardSliderComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import type { ZardSliderValue } from '@xpert-ai/headless-ui'
 /**
  *
  */
 @Component({
   standalone: true,
-  imports: [CdkMenuModule, FormsModule, TranslateModule, ...ZardTooltipImports, ZardSliderComponent],
+  imports: [ZardIconComponent, CdkMenuModule, FormsModule, TranslateModule, ...ZardTooltipImports, ZardSliderComponent],
   selector: 'knowledge-recall-params',
   templateUrl: 'recall-params.component.html',
   styleUrls: ['recall-params.component.scss'],

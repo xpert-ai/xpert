@@ -1,0 +1,89 @@
+---
+title: 'Project navigation and workspace'
+description: 'Find projects, organize the Bosi sidebar, review project progress, and work with project experts.'
+---
+
+The project workspace brings progress, experts, conversations, files, and configuration together. In Bosi Desktop, open a project from the sidebar and choose one of its experts to work on project tasks through ChatKit. Web provides the same resource categories and four overview metrics.
+
+## Find a project in Bosi
+
+The sidebar has two directories: **Experts** and **Projects**. Use the organization button above them to switch organizations directly. Both directories use the current organization and the signed-in account's access.
+
+In **Experts**, select all experts or a specific workspace. This filter changes the list while preserving the open content. The search button replaces the filter with a conversation search field on the same row. Close search or press Escape to clear the query and restore the selected filter.
+
+In **Projects**, search project names and descriptions, refresh the directory, or open a project in the main area. Projects are grouped by project type by default. Grouping uses the application's and project type's identifiers; projects without a type appear under **Unclassified**. A workspace is an expert filter, not a container for projects.
+
+### Display, sorting, and pins
+
+Use **Project list settings** beside project search:
+
+| Setting               | Behavior                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| Group by project type | Show collapsible type groups with project counts                                   |
+| Merged list           | Show projects in one list without type headings                                    |
+| Recently updated      | Sort by the latest update time                                                     |
+| Manual order          | Reorder projects with a drag handle or the Up/Down keys while the handle has focus |
+
+Manual moves stay within the displayed group. Clear search before reordering. Switching to manual order initially preserves the displayed order.
+
+Hover over a project row or focus it to see its full title, update time, and project type. Use the pin button to move it into **Pinned projects** at the top. Unpinning returns it to the ordinary list or its type group without opening the project.
+
+Display, sort, manual order, and pins are saved locally for the service, tenant, user, and organization. They do not change other members' sidebars. Sidebar controls, project rows, and spacing follow the theme's **Sidebar density** setting.
+
+### Create a project
+
+Choose **New project** (`+`), enter a name and optional goal, and select **Simple project** or **Advanced project**. Creation uses the current organization and the normal server permission checks. On success, Bosi refreshes the directory and opens the new project. Use **Configuration** to manage its experts and other settings as permitted.
+
+If the creation response is lost or uncertain, close the dialog and refresh the directory before creating again. The dialog retains this distinction to avoid submitting another project while the first result is unknown.
+
+## Project workspace
+
+Bosi uses a native React project shell. Its task, file, and configuration areas embed shared Workbench Views in iframes. Web uses its own project shell with those same Views.
+
+| Area                    | What it provides                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview                | Tasks, project experts, project conversations, and automations, plus progress and recent activity                                                      |
+| Tasks / task management | The shared task view, including task lists, trees, boards, Gantt, pipelines, details, and execution records                                            |
+| Conversations           | Project conversation search and access to existing conversations                                                                                       |
+| Files                   | The [shared Files Workbench View](/en/guides/shared-files-workbench) for browsing, previews, uploads, editing, and downloads                           |
+| Configuration           | The existing configuration View for instructions, project type settings, experts, members, skills, connectors, and automations, subject to permissions |
+
+Both overviews use four statistic cards, arranged in four columns on wide screens and fewer columns on smaller screens. **Project conversations** uses the server's conversation total. Web displays loading or failure separately from a zero count and links the card to the project's conversations.
+
+There is no separate **Assets** tab or **Indexed assets** metric. Files are the project's volume contents; backend asset records remain a separate business resource index with their existing associations. Removing the tab does not delete or reclassify those records. Web links to `/project/:id/assets` redirect to `/project/:id/files`, preserving query parameters.
+
+## Work with project experts
+
+Select an expert in the Bosi project overview to open its ChatKit conversation with the project already bound. Describe the task there; tool use and execution follow that Assistant's capabilities and authorization. **Back to project** returns to the project page.
+
+Opening an existing project conversation resolves its actual Assistant and thread. It does not substitute that expert's latest conversation elsewhere. A missing thread, unavailable expert, or revoked runtime permission prevents opening the conversation.
+
+### Shared main assistant
+
+The Bosi project header includes **Project assistant**. A project Owner or Manager can select a published expert already bound to the project as the shared default conversation entry. Members with project-use and Assistant runtime access can then chat with it in the popover. Managers can change the selection there.
+
+This is a shared entry choice, not a shared conversation or an elevated role. Project experts remain peers; the selected expert receives no additional execution permissions or authority over the others. If the selection is missing, removed, or unpublished, a manager must choose again. The platform does not silently substitute another expert.
+
+The selection is stored in `settings.defaultAssistantId` and is available through `GET/PUT /api/xpert-project/:id/default-assistant`. Writes take `{ assistantId }` and require project management access. Ordinary project settings updates cannot change this field. The deprecated `projectAssistantId` is not used as a fallback.
+
+## State and permissions
+
+Project visibility and Assistant execution are separate permissions. Seeing a project does not grant workspace authoring access or permission to run every linked expert. The server checks project membership, the expert binding, and published Assistant runtime access when opening a conversation.
+
+In Bosi, returning from a project conversation refreshes overview data. Visited Workbench tabs remain mounted so that tab switches can retain their current view and file editor state. Hidden project View frames cannot initiate bridge operations. Switching organization or account invalidates the previous context and prevents old responses from replacing current content.
+
+State retention applies while the project remains mounted. Closing or replacing a project, reloading the app, and restarting it do not provide persistent recovery of file drafts. Bosi currently retains one project workspace rather than a multi-project navigation history.
+
+## Shared View integration
+
+| Area          | View key                                        | Project host slot       |
+| ------------- | ----------------------------------------------- | ----------------------- |
+| Tasks         | `platform.project-tasks__timeline`              | `task.management`       |
+| Files         | `platform.workspace-files__files`               | `project.files`         |
+| Configuration | `platform.project-configuration__configuration` | `project.configuration` |
+
+The Desktop host discovers the current server manifest and forwards only declared data, options, action, and file-action operations. The frame receives no account credentials. Each call checks the organization, session generation, and manifest before the server applies domain authorization. Failed writes are not automatically replayed.
+
+Task result Views can open within the project page. Conversation links are resolved against the project before ChatKit opens; application workbench links retain the current organization.
+
+See [Project tasks](/en/guides/project-tasks) for delegation and execution, [Project application types](/en/guides/project-application-types) for type-specific behavior, and [Volume and workspace architecture](/en/guides/volume-workspace-architecture) for storage ownership.

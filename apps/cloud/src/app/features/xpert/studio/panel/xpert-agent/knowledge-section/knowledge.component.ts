@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input } from '@angular/core'
@@ -15,7 +16,7 @@ import { XpertStudioPanelAgentComponent } from '../agent.component'
   styleUrls: ['./knowledge.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, TranslateModule, CdkMenuModule, KnowledgeRecallParamsComponent]
+  imports: [ZardIconComponent, FormsModule, TranslateModule, CdkMenuModule, KnowledgeRecallParamsComponent]
 })
 export class XpertStudioPanelKnowledgeSectionComponent {
   readonly elementRef = inject(ElementRef)

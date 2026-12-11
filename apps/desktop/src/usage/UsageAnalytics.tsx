@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons/hugeicons'
 import { Button } from '../ui'
 import { invoke } from '../host'
 import { t } from '../i18n'
-import { formatNumber, RangeControl, UsageState, useUsageResource } from './shared'
+import { dailyUsageBuckets, formatNumber, RangeControl, UsageState, useUsageResource } from './shared'
 import { UsageChart } from './UsageChart'
-import type { UsageQuery, UsageBucket } from './types'
+import type { UsageQuery } from './types'
 
 export function UsageAnalytics({
   query,
@@ -24,17 +24,10 @@ export function UsageAnalytics({
 }) {
   const resource = useUsageResource(`${JSON.stringify(query)}:${refresh}`, () => invoke('usageOverview', query))
   const [dimension, setDimension] = useState<'topThreads' | 'topXperts' | 'topModels'>('topThreads')
-  const buckets = useMemo(() => {
-    const existing = new Map(resource.data?.buckets.map((row) => [row.date.slice(0, 10), row]))
-    const result: UsageBucket[] = []
-    const cursor = new Date(query.start)
-    for (let i = 0; i < days; i++) {
-      const key = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}-${String(cursor.getUTCDate()).padStart(2, '0')}`
-      result.push(existing.get(key) ?? { date: key, pointsUsed: 0, tokenUsed: 0 })
-      cursor.setUTCDate(cursor.getUTCDate() + 1)
-    }
-    return result
-  }, [resource.data, query.start, days])
+  const buckets = useMemo(
+    () => dailyUsageBuckets(resource.data?.buckets ?? [], query.start, days),
+    [resource.data, query.start, days]
+  )
   const data = resource.data
   return (
     <div className="space-y-10">

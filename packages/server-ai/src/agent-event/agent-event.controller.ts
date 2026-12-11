@@ -14,7 +14,7 @@ import {
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { CommandBus } from '@nestjs/cqrs'
 import { z } from 'zod/v3'
-import { PublishedXpertAccessService } from '../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
 import { AssertProjectAssistantAccessCommand } from '../xpert-project/commands/assert-project-assistant-access.command'
 import { AgentEventSources, sourceContext } from './agent-event.runtime'

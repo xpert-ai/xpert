@@ -1,5 +1,5 @@
 import { Button, Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@xpert-ai/shadcn-ui'
-import { ZoomIn, ZoomOut } from 'lucide-react'
+import { ZoomIn, ZoomOut } from '@/icons/hugeicons'
 import { TIME_SCALES } from './timeline-layout'
 import { useI18n } from './i18n'
 export function ZoomControls({ value, onChange }: { value: number; onChange: (value: number) => void }) {

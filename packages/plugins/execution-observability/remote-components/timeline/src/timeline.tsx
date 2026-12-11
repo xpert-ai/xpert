@@ -1,9 +1,10 @@
 import { useMemo, useRef } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, ChevronRight, Focus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Focus } from '@/icons/hugeicons'
 import type { ExecutionObservationOverview, ExecutionObservationQuery } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { AssistantAvatar } from './assistant-avatar'
+import { RecordCounts } from './record-counts'
 import { useDragScroll } from './drag-scroll'
 import { createReadQueue } from './read-queue'
 import { ConversationLoader } from './conversation-loader'
@@ -25,6 +26,7 @@ export function ExecutionTimeline({
   open,
   focus,
   segment,
+  inspect,
   changeRange
 }: {
   data: ExecutionObservationOverview
@@ -38,6 +40,7 @@ export function ExecutionTimeline({
   open: (id: string) => void
   focus: (id: string) => void
   segment: (query: ExecutionObservationQuery) => void
+  inspect: (query: ExecutionObservationQuery) => void
   changeRange: (from: number, to: number) => void
 }) {
   const { t, time, day, date } = useI18n(),
@@ -85,7 +88,7 @@ export function ExecutionTimeline({
       >
         <div className="sticky top-0 z-30 bg-background">
           <OverlapOverview data={data} view={view} />
-          <div className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border bg-background">
+          <div className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border bg-background">
             <div className="sticky left-0 z-40 border-r border-border bg-background px-3 py-2 text-xs font-medium">
               {t('assistantColumn')}
             </div>
@@ -132,7 +135,7 @@ export function ExecutionTimeline({
             isExpanded = expanded.has(key)
           return (
             <section key={key} aria-label={name}>
-              <div className="grid grid-cols-[288px_minmax(0,1fr)] border-b border-border bg-background">
+              <div className="grid grid-cols-[352px_minmax(0,1fr)] border-b border-border bg-background">
                 <div className="sticky left-0 z-20 flex min-h-12 items-center gap-1 border-r border-border bg-background px-1 py-1">
                   <Button
                     variant="ghost"
@@ -157,12 +160,18 @@ export function ExecutionTimeline({
                     >
                       {name}
                     </p>
-                    <span
-                      className="shrink-0 text-xs tabular-nums text-muted-foreground"
-                      aria-label={t('records', { count: assistant.total })}
-                    >
-                      {t('compactRecords', { count: assistant.total })}
-                    </span>
+                    <RecordCounts
+                      total={assistant.total}
+                      unverified={assistant.displayStatuses.unverified}
+                      inspect={() =>
+                        inspect({
+                          ...data.query,
+                          assistantId: assistant.id ?? undefined,
+                          unknownAssistantOnly: assistant.id === null || undefined,
+                          page: 1
+                        })
+                      }
+                    />
                   </div>
                   {assistant.id && (
                     <Button
@@ -210,6 +219,7 @@ export function ExecutionTimeline({
                         key={item.key}
                         item={item}
                         segment={segment}
+                        inspectRecords={inspect}
                         refreshScope={refreshScope}
                         query={{
                           ...data.query,

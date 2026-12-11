@@ -1,14 +1,13 @@
-
 import { ChangeDetectionStrategy, Component, computed, inject, input, model } from '@angular/core'
 import { TMessageContentComplex } from '@cloud/app/@core/types'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { TranslateModule } from '@ngx-translate/core'
 import { ChatService } from '../../chat.service'
 import { TCopilotChatMessage } from '../../types'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
-  imports: [TranslateModule, ...ZardTooltipImports, EmojiAvatarComponent],
+  imports: [ZardIconComponent, TranslateModule, ...ZardTooltipImports, EmojiAvatarComponent],
   selector: 'chat-message-avatar',
   templateUrl: './avatar.component.html',
   styleUrl: 'avatar.component.scss',

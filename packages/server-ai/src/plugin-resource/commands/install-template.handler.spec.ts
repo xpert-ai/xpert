@@ -48,7 +48,7 @@ jest.mock('../../xpert-template/xpert-template.service', () => ({
     XpertTemplateService: class XpertTemplateService {}
 }))
 
-jest.mock('../../xpert/template-workspace-initializer.service', () => ({
+jest.mock('../../xpert/assistant-template/template-workspace-initializer.service', () => ({
     XpertTemplateWorkspaceInitializer: class XpertTemplateWorkspaceInitializer {}
 }))
 
@@ -69,7 +69,7 @@ import { AiModelTypeEnum, LanguagesEnum, XpertToolsetCategoryEnum, TemplateManif
 import { EnvironmentService } from '../../environment'
 import { XpertImportCommand } from '../../xpert/commands/import.command'
 import { XpertPublishCommand } from '../../xpert/commands/publish.command'
-import { XpertTemplateWorkspaceInitializer } from '../../xpert/template-workspace-initializer.service'
+import { XpertTemplateWorkspaceInitializer } from '../../xpert/assistant-template/index'
 import { PluginTemplateInstallCommand } from './install-template.command'
 import { PluginTemplateInstallHandler } from './install-template.handler'
 import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'

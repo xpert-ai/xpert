@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -51,6 +52,7 @@ import { MarkdownModule } from 'ngx-markdown'
   templateUrl: './step.component.html',
   styleUrls: ['./step.component.scss'],
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     RouterModule,

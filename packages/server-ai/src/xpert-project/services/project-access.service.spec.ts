@@ -216,3 +216,38 @@ describe('XpertProjectAccessService', () => {
         )
     }
 })
+
+describe('batch Assistant project bindings', () => {
+    it('normalizes the requested version once and compares the complete family identity', async () => {
+        const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'user' }
+        const current = {
+            id: 'current',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            workspaceId: 'workspace',
+            slug: 'assistant',
+            type: 'agent',
+            latest: true
+        }
+        const find = jest.fn().mockResolvedValue([
+            { id: 'old-binding', xperts: [{ ...current, id: 'old-version', latest: false }] },
+            { id: 'other-workspace', xperts: [{ ...current, id: 'other', workspaceId: 'different' }] },
+            { id: 'unbound', xperts: [] }
+        ])
+        const bindings = new XpertProjectXpertBindingService({} as never, {} as never)
+        const resolve = jest.spyOn(bindings, 'resolveCurrentById').mockResolvedValue(current as never)
+        const service = new XpertProjectAccessService({ find } as never, {} as never, bindings, noAssistantPrincipal)
+        const ids = ['old-binding', 'other-workspace', 'unbound']
+        expect(await service.assistantBoundProjects(actor, ids, 'requested-version')).toEqual(new Set(['old-binding']))
+        expect(resolve).toHaveBeenCalledTimes(1)
+        expect(resolve).toHaveBeenCalledWith('requested-version', actor)
+        expect(find).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ tenantId: 'tenant', organizationId: 'org' })
+            })
+        )
+        resolve.mockResolvedValue(null)
+        expect(await service.assistantBoundProjects(actor, ids, 'removed')).toEqual(new Set())
+        expect(find).toHaveBeenCalledTimes(1)
+    })
+})

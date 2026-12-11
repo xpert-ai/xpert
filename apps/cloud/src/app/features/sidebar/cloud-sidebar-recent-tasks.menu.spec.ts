@@ -49,7 +49,7 @@ describe('Collapsed recent tasks', () => {
                         {
                           id: 'old',
                           title: 'Older matching task',
-                          icon: 'ri-chat-3-line',
+                          icon: 'huge-message',
                           route: ['/chat/bosi/c/older']
                         }
                       ]
@@ -82,7 +82,7 @@ describe('Collapsed recent tasks', () => {
   }
 
   it('keeps a history icon and opens the recent conversation list on click', async () => {
-    expect(fixture.nativeElement.querySelector('.ri-history-line')).not.toBeNull()
+    expect(fixture.nativeElement.querySelector('z-icon[zType="huge-history"] hugeicons-icon svg')).not.toBeNull()
     expect(fixture.nativeElement.querySelector('button').getAttribute('aria-label')).toBe('XP.Sidebar.RecentTasks')
     expect(fixture.nativeElement.querySelector('xp-sidebar-conversation')).toBeNull()
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CircleCheck, X } from 'lucide-react'
+import { CircleCheck, X } from '@/icons/hugeicons'
 import {
   parseAnnouncement,
   parseNotificationSnapshot,
@@ -193,7 +193,12 @@ export function NotificationProvider({
     try {
       const { items = [], notification } = await invoke('notificationRead', item.id)
       if (!mounted.current) return
-      if (item.kind === 'action.required') {
+      if (item.kind === 'pipeline.event') {
+        const current = parseUserNotification(notification)
+        if (current.kind !== 'pipeline.event') throw new Error(t('Unavailable'))
+        if (current.action) await onOpen(current)
+        else if (!onWorkbench || !(await onWorkbench(current.presentation.workbench))) throw new Error(t('Unavailable'))
+      } else if (item.kind === 'action.required') {
         const current = parseUserNotification(notification)
         if (current.kind !== 'action.required' || !onWorkbench || !(await onWorkbench(current.presentation.workbench)))
           throw new Error(t('Unavailable'))
@@ -263,7 +268,7 @@ export function NotificationProvider({
           >
             <CircleCheck className="size-4 text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 break-words">
-              {hint.kind === 'action.required'
+              {hint.kind === 'action.required' || hint.kind === 'pipeline.event'
                 ? hint.presentation.title
                 : hint.kind === 'agent.output'
                   ? hint.titles.join(' · ')

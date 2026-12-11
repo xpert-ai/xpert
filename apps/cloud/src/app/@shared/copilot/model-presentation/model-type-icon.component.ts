@@ -1,32 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core'
 import { AiModelTypeEnum } from '@xpert-ai/contracts'
 import { ZardIconComponent } from '@xpert-ai/headless-ui'
-import {
-  AudioLines,
-  Binary,
-  Image,
-  LayoutGrid,
-  ListOrdered,
-  LucideIconData,
-  MessageSquareText,
-  Mic,
-  ShieldCheck,
-  Sparkles,
-  Video,
-  Volume2
-} from 'lucide-angular'
 
-const modelTypeIcons: Record<AiModelTypeEnum, LucideIconData> = {
-  [AiModelTypeEnum.REALTIME]: AudioLines,
-  [AiModelTypeEnum.LLM]: MessageSquareText,
-  [AiModelTypeEnum.TEXT_EMBEDDING]: Binary,
-  [AiModelTypeEnum.RERANK]: ListOrdered,
-  [AiModelTypeEnum.SPEECH2TEXT]: Mic,
-  [AiModelTypeEnum.MODERATION]: ShieldCheck,
-  [AiModelTypeEnum.TTS]: Volume2,
-  [AiModelTypeEnum.IMAGE]: Image,
-  [AiModelTypeEnum.TEXT2IMG]: Image,
-  [AiModelTypeEnum.VIDEO]: Video
+const modelTypeIcons: Record<AiModelTypeEnum, string> = {
+  [AiModelTypeEnum.REALTIME]: 'huge-audio-lines',
+  [AiModelTypeEnum.LLM]: 'huge-message',
+  [AiModelTypeEnum.TEXT_EMBEDDING]: 'huge-binary',
+  [AiModelTypeEnum.RERANK]: 'huge-list-ordered',
+  [AiModelTypeEnum.SPEECH2TEXT]: 'huge-mic',
+  [AiModelTypeEnum.MODERATION]: 'huge-shield-check',
+  [AiModelTypeEnum.TTS]: 'huge-volume',
+  [AiModelTypeEnum.IMAGE]: 'huge-image',
+  [AiModelTypeEnum.TEXT2IMG]: 'huge-image',
+  [AiModelTypeEnum.VIDEO]: 'huge-video'
 }
 
 @Component({
@@ -41,6 +27,6 @@ export class ModelTypeIconComponent {
   readonly type = input.required<AiModelTypeEnum | '__all__'>()
   readonly icon = computed(() => {
     const type = this.type()
-    return type === '__all__' ? LayoutGrid : (modelTypeIcons[type] ?? Sparkles)
+    return type === '__all__' ? 'huge-apps' : (modelTypeIcons[type] ?? 'huge-sparkles')
   })
 }

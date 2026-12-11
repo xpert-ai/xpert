@@ -61,7 +61,7 @@ import {
           target="_blank"
           rel="noopener noreferrer"
         >
-          <z-icon zType="plus" />{{ 'XP.AssistantSettings.CreateIntegration' | translate }}
+          <z-icon zType="huge-add" />{{ 'XP.AssistantSettings.CreateIntegration' | translate }}
         </a>
         <button
           z-button
@@ -70,7 +70,7 @@ import {
           [zDisabled]="loading() || !facade.organizationId()"
           (click)="refresh()"
         >
-          <z-icon zType="refresh" />{{ 'XP.AssistantSettings.Refresh' | translate }}
+          <z-icon zType="huge-refresh" />{{ 'XP.AssistantSettings.Refresh' | translate }}
         </button>
       </div>
     </div>
@@ -99,7 +99,7 @@ import {
                   @if (card.icon) {
                     <xp-icon [icon]="card.icon" [size]="24" class="shrink-0" />
                   } @else {
-                    <z-icon zType="zap" zSize="xl" />
+                    <z-icon zType="huge-energy" zSize="xl" />
                   }
                   <h3 class="text-base font-medium">{{ card.provider.label | i18n }}</h3>
                 </div>

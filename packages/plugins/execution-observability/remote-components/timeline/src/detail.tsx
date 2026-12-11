@@ -10,7 +10,7 @@ import {
   Button,
   Separator
 } from '@xpert-ai/shadcn-ui'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, X } from '@/icons/hugeicons'
 import {
   executionObservationDetailSchema,
   WORKBENCH_NAVIGATION_OPEN_COMMAND,
@@ -25,12 +25,14 @@ export function ExecutionDetail({
   id,
   close,
   open,
-  timeZone
+  timeZone,
+  locate
 }: {
   id: string | null
   close: () => void
   open: (id: string) => void
   timeZone: string
+  locate: (from: number, to: number) => void
 }) {
   const { t, date, number, currency } = useI18n()
   const [detail, setDetail] = useState<ExecutionObservationDetail | null>(null),
@@ -217,6 +219,18 @@ export function ExecutionDetail({
                 </div>
               )}
             </div>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                const start = Date.parse(detail.item.createdAt)
+                const end = detail.item.assessment.endAt ? Date.parse(detail.item.assessment.endAt) : start
+                const pad = Math.max(60000, (end - start) * 0.1)
+                close()
+                locate(start - pad, Math.min(Date.now(), Math.max(start + pad, end + pad)))
+              }}
+            >
+              {t('locateTime')}
+            </Button>
             {canOpenConversation ? (
               <Button disabled={busy} onClick={() => void navigate()}>
                 <ExternalLink />

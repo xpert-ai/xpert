@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CommonModule } from '@angular/common'
 import { booleanAttribute, Component, inject, input, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
@@ -11,7 +12,7 @@ import { XpertParametersFormComponent } from '../parameters-form/parameters.comp
   selector: 'xpert-parameters-card',
   templateUrl: './parameters.component.html',
   styleUrl: 'parameters.component.scss',
-  imports: [CommonModule, FormsModule, TranslateModule, XpertParametersFormComponent],
+  imports: [ZardIconComponent, CommonModule, FormsModule, TranslateModule, XpertParametersFormComponent],
   hostDirectives: [NgxControlValueAccessor]
 })
 export class XpertParametersCardComponent {

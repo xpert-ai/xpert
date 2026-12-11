@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { Announcement, createAnnouncementSchema } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardAlertComponent,
   ZardButtonComponent,
@@ -34,6 +35,7 @@ function localDate(value: string) {
   standalone: true,
   selector: 'xp-announcement-editor',
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     TranslateModule,
     ...XpDialogFrameImports,

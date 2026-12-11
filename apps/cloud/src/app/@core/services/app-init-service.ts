@@ -16,6 +16,7 @@ import { Store } from '../../@core/services/store.service'
 import { AbilityActions, RolesEnum } from '../types'
 import { ScopeService } from './scope.service'
 import { TenantService } from './tenant.service'
+import { applicationSetupTarget } from '../routing/application-setup-target'
 
 @Injectable({ providedIn: 'root' })
 export class AppInitService {
@@ -49,7 +50,7 @@ export class AppInitService {
         //When a new user registers & logs in for the first time, he/she does not have tenantId.
         //In this case, we have to redirect the user to the onboarding page to create their first organization, tenant, role.
         if (!this.user?.tenantId) {
-          this.router.navigate(['/onboarding/'])
+          this.navigateOnboarding()
           return
         }
 
@@ -102,13 +103,19 @@ export class AppInitService {
           this.router.navigate(['/onboarding/unknown'])
           return
         } else {
-          this.router.navigate(['/onboarding/'])
+          this.navigateOnboarding()
           return
         }
       }
     } catch (error) {
       console.log(error)
     }
+  }
+
+  private navigateOnboarding() {
+    const location = globalThis.location
+    const returnUrl = applicationSetupTarget(location ? location.pathname + location.search : this.router.url)
+    void this.router.navigate(['/onboarding/'], { queryParams: returnUrl ? { returnUrl } : {} })
   }
 
   private hydrateCurrentUserContextInBackground(userId: string) {

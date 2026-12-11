@@ -1,5 +1,4 @@
 import { ProjectPipelineBindingsService } from '../../../xpert-project/pipeline/configuration/pipeline-bindings.service'
-import { ProjectPipelineManagedStartService } from '../../../xpert-project/pipeline/runtime/pipeline-managed-start.service'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { AIMessage, HumanMessage } from '@langchain/core/messages'
 import { BindToolsInput } from '@langchain/core/language_models/chat_models'
@@ -65,7 +64,7 @@ it('loads project tools through the registered middleware and executes them in t
             projects,
             Object.create(XpertProjectTaskService.prototype) as XpertProjectTaskService,
             Object.create(ProjectPipelineBindingsService.prototype) as ProjectPipelineBindingsService,
-            Object.create(ProjectPipelineManagedStartService.prototype) as ProjectPipelineManagedStartService
+            Object.create(QueryBus.prototype) as QueryBus
         )
         const middlewareCreate = jest.spyOn(strategy, 'createMiddleware')
         const registry = new AgentMiddlewareRegistry(

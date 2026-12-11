@@ -8,8 +8,29 @@ import type {
   TSandboxManagedServiceTransportMode
 } from '@xpert-ai/contracts'
 import type { MaybePromise } from './protocol'
+import type { SandboxPrivateFilesHandle } from './private-files'
+
+/** Authoritative evidence that the original process did not start; observation never authorizes replay. */
+export type SandboxProcessOutcome = {
+  state: 'not_started'
+  reason: /** The transport rejected the request before issuing a launch. */
+    | 'startup_rejected'
+    /** The environment sealed the original process identity against launch. */
+    | 'cancelled'
+}
+
+/** Decode the reserved process evidence from a persisted managed-service record. */
+export function sandboxProcessOutcome(metadata: ISandboxManagedService['metadata']): SandboxProcessOutcome | undefined {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return undefined
+  const value = metadata['processOutcome']
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  return value['state'] === 'not_started' && (value['reason'] === 'startup_rejected' || value['reason'] === 'cancelled')
+    ? { state: value['state'], reason: value['reason'] }
+    : undefined
+}
 
 export type SandboxManagedServiceStateChange = {
+  processOutcome?: SandboxProcessOutcome
   actualPort?: number | null
   exitCode?: number | null
   runtimeRef?: ISandboxManagedService['runtimeRef']
@@ -20,7 +41,16 @@ export type SandboxManagedServiceStateChange = {
   transportMode?: TSandboxManagedServiceTransportMode | null
 }
 
+export type SandboxManagedServiceStartupMode =
+  /** A long-lived service whose configured readiness condition must be satisfied. */
+  | 'service'
+  /** An observable process whose termination is a result, not a readiness failure. */
+  | 'process'
+
 export type SandboxManagedServiceStartOptions = {
+  /** Defaults to service; process mode excludes port and log readiness conditions. */
+  startupMode?: SandboxManagedServiceStartupMode
+  privateFiles?: SandboxPrivateFilesHandle
   command: string
   cwd: string
   env?: TSandboxManagedServiceEnvEntry[]
@@ -33,11 +63,13 @@ export type SandboxManagedServiceStartOptions = {
 }
 
 export type SandboxManagedServiceListOptions = {
+  /** Process observations must retain the original execution generation. */
+  startupMode?: SandboxManagedServiceStartupMode
   services: ISandboxManagedService[]
 }
 
 export type SandboxManagedServiceListResult = {
-  services: ISandboxManagedService[]
+  services: Array<ISandboxManagedService & { processOutcome?: SandboxProcessOutcome }>
 }
 
 export type SandboxManagedServiceLogsOptions = {
@@ -46,6 +78,8 @@ export type SandboxManagedServiceLogsOptions = {
 }
 
 export type SandboxManagedServiceStopOptions = {
+  /** Process cancellation seals the original identity; ordinary service stop remains restartable. */
+  startupMode?: SandboxManagedServiceStartupMode
   service: ISandboxManagedService
   onStateChange?: (change: SandboxManagedServiceStateChange) => MaybePromise<void>
 }

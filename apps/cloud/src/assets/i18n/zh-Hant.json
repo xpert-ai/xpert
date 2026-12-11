@@ -839,6 +839,22 @@
           "publishing": "正在發布",
           "published": "已發布",
           "FailureHint": "已完成的步驟已儲存。解決資源或權限問題後繼續更新；若範本或草稿已變更，請先檢查衝突。"
+        },
+        "Setup": {
+          "Resume": "繼續準備",
+          "Progress": "應用使用引導",
+          "Scope": "選擇範圍",
+          "Prepare": "準備應用",
+          "Use": "開始使用",
+          "Ready": "應用已準備好",
+          "ReadyHint": "所需設定已完成，開啟應用即可開始使用。",
+          "ModelTitle": "連接模型",
+          "ModelHint": "選擇服務商和模型，驗證連線後儲存。",
+          "ConfigureModel": "配置模型服務商",
+          "SaveModel": "儲存模型並繼續",
+          "PreparingHint": "正在為你準備應用。離開後可從這裡繼續。",
+          "Complete": "準備完成",
+          "Later": "稍後再說"
         }
       }
     },
@@ -3205,6 +3221,9 @@
       "PlansLabel": "計劃",
       "InProgressCount": "{{count}} 項進行中",
       "DeliveryStructure": "交付結構",
+      "ProjectConversations": "專案對話",
+      "ProjectExpertsHint": "參與專案協作的數位專家",
+      "ProjectConversationsHint": "查看專案中的協作對話",
       "IndexedProjectFiles": "已索引項目文件",
       "ConfiguredWorkflows": "已配置工作流",
       "DeliveryPlanning": "交付規劃",
@@ -3599,6 +3618,15 @@
       "SelectEnv": "選擇環境"
     },
     "Plugin": {
+      "Operation_update": "更新",
+      "Operation_refresh": "重新載入",
+      "Operation_uninstall": "解除安裝",
+      "OperationPhase_confirming": "等待確認",
+      "OperationPhase_running": "處理中",
+      "OperationPhase_applying": "等待執行階段生效",
+      "OperationPhase_restart_required": "等待 API 重新啟動",
+      "OperationPhase_succeeded": "已完成",
+      "OperationPhase_failed": "失敗",
       "StagedVersionShort": "待生效 {{version}}",
       "VersionCheckFailedShort": "查詢失敗",
       "RunningVersion": "目前執行",

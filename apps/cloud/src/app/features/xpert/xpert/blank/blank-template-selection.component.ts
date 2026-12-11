@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, effect, input, model } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardSearchInputComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardSearchInputComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { IconDefinition, TAvatar } from '../../../../@core'
 import { EmojiAvatarComponent } from 'apps/cloud/src/app/@shared/avatar/emoji-avatar/avatar.component'
 import { IconComponent } from 'apps/cloud/src/app/@shared/avatar/icon/icon.component'
@@ -26,6 +26,7 @@ export type BlankTemplateChoice = {
   selector: 'xpert-blank-template-selection',
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -116,7 +117,11 @@ export type BlankTemplateChoice = {
                   } @else if (template.icon) {
                     <xp-icon [icon]="template.icon" [size]="28" />
                   } @else {
-                    <i class="ri-layout-grid-fill text-lg text-text-secondary"></i>
+                    <z-icon
+                      zType="huge-apps"
+                      class="inline-flex size-[1em] text-lg text-text-secondary"
+                      aria-hidden="true"
+                    />
                   }
                 </div>
 

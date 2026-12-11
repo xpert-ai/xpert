@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http'
 import { TestBed } from '@angular/core/testing'
-import type { IXpertProject } from '@xpert-ai/contracts'
+import type { IChatConversation, IXpertProject } from '@xpert-ai/contracts'
 import { of, Subject, throwError } from 'rxjs'
 import { XpertTaskService } from '../../@core'
 import { XpertProjectApiService, type XpertProjectOverview } from './project-api.service'
@@ -15,6 +15,7 @@ describe('XpertProjectFacade', () => {
     instructions: jest.Mock
     skills: jest.Mock
     access: jest.Mock
+    conversations: jest.Mock
   }
   let taskService: { getAll: jest.Mock }
 
@@ -26,7 +27,8 @@ describe('XpertProjectFacade', () => {
       overview: jest.fn(),
       instructions: jest.fn(),
       skills: jest.fn(),
-      access: jest.fn()
+      access: jest.fn(),
+      conversations: jest.fn().mockReturnValue(of({ items: [], total: 0 }))
     }
     taskService = { getAll: jest.fn() }
 
@@ -104,9 +106,44 @@ describe('XpertProjectFacade', () => {
     expect(facade.project()).toBe(project)
     expect(facade.projectLoading()).toBe(false)
     expect(facade.error()).toBeNull()
+    expect(api.conversations).toHaveBeenCalledWith(project.id)
 
     pendingOverview.next(emptyOverview(project))
     pendingOverview.complete()
+  })
+
+  it('uses the server conversation total and distinguishes a failed count from an empty project', async () => {
+    const facade = TestBed.inject(XpertProjectFacade)
+    api.conversations.mockReturnValue(of({ items: [{ id: 'conversation-1' }], total: 120 }))
+    await facade.loadConversations('project-1')
+    expect(facade.conversations()).toHaveLength(1)
+    expect(facade.conversationsTotal()).toBe(120)
+
+    api.conversations.mockReturnValue(of({ items: [], total: 0 }))
+    await facade.loadConversations('project-1')
+    expect(facade.conversationsTotal()).toBe(0)
+
+    api.conversations.mockReturnValue(throwError(() => new Error('Conversation access denied')))
+    await facade.loadConversations('project-1')
+    expect(facade.conversationsTotal()).toBeNull()
+    expect(facade.conversationsError()).toBe('Conversation access denied')
+    expect(facade.conversationsLoading()).toBe(false)
+  })
+
+  it('discards conversation responses from a previous project', async () => {
+    const pending = new Subject<{ items: IChatConversation[]; total: number }>()
+    api.conversations.mockReturnValueOnce(pending).mockReturnValueOnce(of({ items: [], total: 7 }))
+    const facade = TestBed.inject(XpertProjectFacade)
+    const first = facade.loadConversations('project-1')
+    expect(facade.conversationsTotal()).toBeNull()
+    expect(facade.conversationsLoading()).toBe(true)
+    await facade.loadConversations('project-2')
+    pending.next({ items: [], total: 99 })
+    pending.complete()
+    await first
+    expect(facade.conversationsTotal()).toBe(7)
+    expect(facade.conversationsError()).toBeNull()
+    expect(facade.conversationsLoading()).toBe(false)
   })
 })
 

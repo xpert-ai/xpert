@@ -127,44 +127,44 @@ export class FileTreeComponent {
 
   itemIconType(item: FileTreeNode) {
     if (item.hasChildren) {
-      return item.expanded ? 'folder-open' : 'folder'
+      return item.expanded ? 'huge-folder-open' : 'huge-folder'
     }
 
     const path = (item.fullPath || item.filePath || '').toLowerCase()
     const extension = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : path
 
     if (['md', 'mdx'].includes(extension)) {
-      return 'book-open-text'
+      return 'huge-book-open'
     }
     if (['js', 'jsx', 'ts', 'tsx', 'py', 'sh', 'html', 'css', 'xml', 'json', 'yml', 'yaml'].includes(extension)) {
-      return 'code'
+      return 'huge-file-code'
     }
     if (['xls', 'xlsx', 'csv', 'ods'].includes(extension)) {
-      return 'table_view'
+      return 'huge-file-spreadsheet'
     }
     if (['doc', 'docx', 'odt', 'rtf', 'txt'].includes(extension)) {
-      return 'file-text'
+      return 'huge-file-text'
     }
     if (extension === 'pdf') {
-      return 'document_scanner'
+      return 'huge-file-pdf'
     }
     if (['ppt', 'pptx', 'odp'].includes(extension)) {
-      return 'layers'
+      return 'huge-file-presentation'
     }
     if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(extension)) {
-      return 'square-library'
+      return 'huge-file-image'
     }
     if (['mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(extension)) {
-      return 'activity'
+      return 'huge-file-audio'
     }
     if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(extension)) {
-      return 'monitor'
+      return 'huge-file-video'
     }
     if (['zip', 'rar', '7z', 'tar', 'gz'].includes(extension)) {
-      return 'archive'
+      return 'huge-file-zip'
     }
 
-    return 'file'
+    return 'huge-file'
   }
 
   isDirectoryLoading(filePath: string | null | undefined) {

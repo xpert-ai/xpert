@@ -7,7 +7,7 @@
           class="cursor-pointer hover:bg-hover-bg flex h-7 items-center space-x-1 rounded-md px-2 text-text-tertiary"
           (click)="openAuth()"
         >
-          <i class="ri-settings-3-line"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <div class="text-sm font-medium text-text-tertiary">
             {{ 'XP.KEY_WORDS.Authorization' | translate: { Default: 'Authorization' }
             }}<span class="uppercase ml-1 text-text-secondary">{{ authType() }}</span>
@@ -83,7 +83,7 @@
             class="btn btn-small w-6 h-6 danger justify-center opacity-0 group-hover:opacity-100"
             (click)="removeHeader(i)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
       }
@@ -140,7 +140,7 @@
             class="btn btn-small w-6 h-6 danger justify-center opacity-0 group-hover:opacity-100"
             (click)="removeParam(i)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
       }
@@ -205,7 +205,7 @@
                 class="btn btn-small w-6 h-6 danger justify-center opacity-0 group-hover:opacity-100"
                 (click)="removeEncodedForm(i)"
               >
-                <i class="ri-delete-bin-line"></i>
+                <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             </div>
           }
@@ -240,7 +240,12 @@
 <div class="p-4">
   <div class="flex items-center">
     <div class="h-4 w-4 shrink-0 flex justify-center items-center text-text-secondary">
-      <i class="ri-arrow-right-s-line" [class.rotate-90]="expandTimeout()"></i>
+      <z-icon
+        zType="huge-chevron-right"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        [class.rotate-90]="expandTimeout()"
+        aria-hidden="true"
+      />
     </div>
     <div
       class="system-sm-semibold-uppercase flex h-6 cursor-pointer items-center text-text-secondary"
@@ -331,7 +336,12 @@
   <div class="py-4">
     <div class="flex items-center">
       <div class="h-4 w-4 shrink-0 flex justify-center items-center text-text-secondary">
-        <i class="ri-arrow-right-s-line" [class.rotate-90]="expandOutputVariables()"></i>
+        <z-icon
+          zType="huge-chevron-right"
+          class="inline-flex size-[1em] text-[length:inherit]"
+          [class.rotate-90]="expandOutputVariables()"
+          aria-hidden="true"
+        />
       </div>
       <div
         class="system-sm-semibold-uppercase flex h-6 cursor-pointer items-center text-text-secondary"

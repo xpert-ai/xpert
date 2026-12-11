@@ -12,13 +12,21 @@ import { t } from 'i18next'
 import type { FileAsset } from '../../file-understanding/entities/file-asset.entity'
 import { isZipFile } from '../../file-understanding/parsers/file-parser'
 import { UnsupportedFileContentError } from '../../file-understanding/parsers/unsupported-file-content.error'
-import type { FileAssetAuthority, FileAssetLocator } from '../../file-understanding/file-asset-access.service'
+import type {
+    AuthorizedFileAsset,
+    FileAssetAuthority,
+    FileAssetLocator
+} from '../../file-understanding/file-asset-access.service'
 import { GetFilePreviewQuery, type FilePreviewResult } from '../../file-understanding/queries/get-file-preview.query'
 import { GetOwnedStorageFileQuery } from '../../file-understanding/queries/get-owned-storage-file.query'
 import { ReadFileAssetSourceQuery } from '../../file-understanding/queries/read-file-asset-source.query'
-import { ResolveAuthorizedFileAssetQuery } from '../../file-understanding/queries/resolve-authorized-file-asset.query'
+import {
+    ResolveAuthorizedFileAssetQuery,
+    ResolveAttachmentWorkspacePathQuery
+} from '../../file-understanding/queries/index'
 import { LoadFileCommand } from '../commands'
 import { AgentStateAnnotation } from './state'
+import { getExecutionContext } from './execution-context'
 import { buildReferencedPrompt, normalizeReferences } from './human-input'
 import { isPromptWorkflowInvocationCandidate } from './prompt-workflow-invocation'
 import { ResolvePromptWorkflowInvocationQuery } from './queries/resolve-prompt-workflow-invocation.query'
@@ -34,6 +42,7 @@ type ResolvedFile = Omit<_TFile, 'filePath'> & {
     mimetype?: string
     size?: number
     workspacePath?: string
+    workspacePromptPath?: string
     fileAsset?: FileAsset
     sourceData?: Buffer
 }
@@ -79,6 +88,7 @@ async function resolveAttachmentFile(
           ? { storageFileId }
           : null
     let fileAsset: FileAsset | undefined
+    let workspacePromptPath: string | undefined
     let authorizedStorageFile: IStorageFile | undefined
     if (locator) {
         try {
@@ -86,6 +96,7 @@ async function resolveAttachmentFile(
                 new ResolveAuthorizedFileAssetQuery({ locator, authority, operation: 'read' })
             )
             fileAsset = authorized.asset
+            workspacePromptPath = await resolveAttachmentPromptPath(queryBus, authorized)
             authorizedStorageFile = authorized.storageFile
         } catch (error) {
             if (!(error instanceof ForbiddenException) || explicitAssetId || !storageFileId) {
@@ -105,6 +116,7 @@ async function resolveAttachmentFile(
             fileId: fileAsset?.id,
             fileAssetId: fileAsset?.id,
             workspacePath: fileAsset?.workspacePath,
+            workspacePromptPath,
             fileAsset
         }
     }
@@ -126,6 +138,7 @@ async function resolveAttachmentFile(
             originalName: fileAsset.originalName,
             size: fileAsset.size,
             workspacePath,
+            workspacePromptPath,
             fileAsset,
             ...(sourceData ? { sourceData } : {})
         }
@@ -156,16 +169,14 @@ async function hydrateImageReferenceWorkspacePaths(
             }
 
             try {
-                const fileAsset = (
-                    await queryBus.execute(
-                        new ResolveAuthorizedFileAssetQuery({
-                            locator: { storageFileId: reference.fileId },
-                            authority,
-                            operation: 'read'
-                        })
-                    )
-                ).asset
-                return fileAsset?.workspacePath ? { ...reference, workspacePath: fileAsset.workspacePath } : reference
+                const authorized = await queryBus.execute(
+                    new ResolveAuthorizedFileAssetQuery({
+                        locator: { storageFileId: reference.fileId },
+                        authority,
+                        operation: 'read'
+                    })
+                )
+                return { ...reference, workspacePath: await resolveAttachmentPromptPath(queryBus, authorized) }
             } catch (error) {
                 if (error instanceof ForbiddenException) {
                     return reference
@@ -174,6 +185,11 @@ async function hydrateImageReferenceWorkspacePaths(
             }
         })
     )
+}
+
+async function resolveAttachmentPromptPath(queryBus: QueryBus, file: AuthorizedFileAsset) {
+    const workArea = getExecutionContext()?.workArea
+    return workArea ? queryBus.execute(new ResolveAttachmentWorkspacePathQuery(file, workArea)) : undefined
 }
 
 async function toImageContentPart(
@@ -480,11 +496,19 @@ function resolveFileAssetAuthority(state: Partial<typeof AgentStateAnnotation.St
 }
 
 function formatAttachmentPath(file: ResolvedFile) {
-    return file.workspacePath ?? file.originalName ?? file.filePath ?? file.fileAssetId ?? file.fileId ?? 'attachment'
+    return (
+        file.workspacePromptPath ??
+        file.originalName ??
+        file.filePath ??
+        file.fileAssetId ??
+        file.fileId ??
+        'attachment'
+    )
 }
 
 function buildFileReferencePrompt(file: ResolvedFile) {
     const asset = file.fileAsset
+    const workspacePath = file.workspacePromptPath
     return [
         `Attachment File: ${file.originalName ?? asset?.originalName ?? formatAttachmentPath(file)}`,
         '<file_reference>',
@@ -493,7 +517,7 @@ function buildFileReferencePrompt(file: ResolvedFile) {
         `mimeType: ${asset?.mimeType ?? file.mimeType ?? 'application/octet-stream'}`,
         `size: ${asset?.size ?? file.size ?? 'unknown'}`,
         `status: ${asset?.status ?? 'unknown'}`,
-        file.workspacePath ? `workspacePath: ${file.workspacePath}` : '',
+        workspacePath ? `workspacePath: ${workspacePath}` : '',
         !file.workspacePath && file.filePath ? `filePath: ${file.filePath}` : '',
         t('server-ai:File.ReferenceOnlyPrompt', {
             defaultValue:
@@ -511,6 +535,7 @@ function buildFileReferencePrompt(file: ResolvedFile) {
  * embedding chunk/page content in the prompt.
  */
 function buildFileUnderstandingPrompt(file: ResolvedFile, preview: FilePreviewResult | null | undefined) {
+    const workspacePath = file.workspacePromptPath
     const asset = {
         ...(file.fileAsset ?? {}),
         ...(preview?.file ?? {})
@@ -539,11 +564,11 @@ function buildFileUnderstandingPrompt(file: ResolvedFile, preview: FilePreviewRe
         `storageFileId: ${file.storageFileId ?? file.id ?? ''}`,
         `status: ${asset?.status ?? 'unknown'}`,
         `capabilities: ${(asset?.capabilities ?? []).join(', ') || 'preview, read'}`,
-        asset?.workspacePath ? `workspacePath: ${asset.workspacePath}` : '',
+        workspacePath ? `workspacePath: ${workspacePath}` : '',
         asset?.summary ? `summary: ${truncatePromptText(asset.summary, MAX_FILE_PROMPT_SUMMARY_LENGTH)}` : '',
         anchors.length ? `availableAnchors: ${anchors.join(', ')}` : '',
         pageImages.length ? `pageImages:\n${pageImages.map((image) => `- ${image}`).join('\n')}` : '',
-        'Do not assume the summary is exhaustive. Use parsed_file_search/parsed_file_read when the user asks about parsed file contents. If workspacePath is present and sandbox_read_file is available, use it to read the original file by that path; use sandbox_shell only when command execution is necessary. If pageImages are present, use parsed_file_page_images for the complete or page-specific image list, then use a view-image tool on the listed image path or URL when visual layout, charts, screenshots, tables, or OCR are needed. Cite page/sheet/slide/path anchors when available.',
+        'Do not assume the summary is exhaustive. Use parsed_file_search/parsed_file_read when the user asks about parsed file contents. If workspacePath is present and sandbox_read_file is available, pass workspacePath unchanged as the workspace-relative file_path to read the original file; use sandbox_shell only when command execution is necessary. If pageImages are present, use parsed_file_page_images for the complete or page-specific image list, then use a view-image tool on the listed image path or URL when visual layout, charts, screenshots, tables, or OCR are needed. Cite page/sheet/slide/path anchors when available.',
         '</file_understanding>'
     ]
         .filter(Boolean)

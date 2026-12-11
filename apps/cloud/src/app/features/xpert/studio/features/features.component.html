@@ -10,14 +10,14 @@
       [zTooltip]="'XP.Xpert.HelpDocumentation' | translate: { Default: 'Help Document' }"
       zPosition="top"
     >
-      <i class="ri-book-open-line"></i>
+      <z-icon zType="huge-book-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </a>
     <button
       type="button"
       class="btn-close btn btn-secondary flex items-center justify-center w-6 h-6 ml-2 cursor-pointer z-20"
       (click)="close.emit()"
     >
-      <i class="ri-close-line"></i>
+      <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
 </div>
@@ -25,7 +25,7 @@
 <div class="flex flex-col p-5 space-y-2">
   <div class="rounded-xl bg-background-default-subtle px-3 py-3">
     <div class="flex items-center gap-2">
-      <i class="ri-chat-history-line text-lg text-text-secondary" aria-hidden="true"></i>
+      <z-icon zType="huge-history" class="inline-flex size-[1em] text-lg text-text-secondary" aria-hidden="true" />
       <span class="grow font-semibold text-text-primary">
         {{ 'XP.Xpert.AutomaticFrequentQuestions' | translate: { Default: 'Automatic frequent questions' } }}
       </span>
@@ -52,7 +52,7 @@
   >
     <div class="mb-2 flex items-center gap-2">
       <div class="shrink-0 w-6 h-6 flex justify-center items-center">
-        <i class="ri-chat-smile-ai-fill text-lg text-teal-500"></i>
+        <z-icon zType="huge-message" class="inline-flex size-[1em] text-lg text-teal-500" aria-hidden="true" />
       </div>
       <div
         class="font-semibold flex grow items-center"
@@ -69,7 +69,7 @@
           [disabled]="!opener_enabled()"
           (click)="toggleView('opener')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>
@@ -90,7 +90,7 @@
   >
     <div class="mb-2 flex items-center gap-2">
       <div class="shrink-0 w-6 h-6 flex justify-center items-center">
-        <i class="ri-chat-follow-up-fill text-lg text-teal-500"></i>
+        <z-icon zType="huge-new-message" class="inline-flex size-[1em] text-lg text-teal-500" aria-hidden="true" />
       </div>
       <div
         class="font-semibold flex grow items-center"
@@ -107,7 +107,7 @@
           [disabled]="!suggestion_enabled()"
           (click)="toggleView('suggestion')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>
@@ -126,7 +126,11 @@
   <div class="rounded-xl border-l-[0.5px] border-t-[0.5px] border-slate-100 bg-background-default-subtle">
     <div class="mb-2 flex items-center px-3 h-12 overflow-hidden">
       <div class="shrink-0 flex items-center justify-center mr-1 w-6 h-6">
-        <i class="ri-paragraph shrink-0 text-lg text-[#06AED4]"></i>
+        <z-icon
+          zType="huge-paragraph"
+          class="inline-flex size-[1em] shrink-0 text-lg text-[#06AED4]"
+          aria-hidden="true"
+        />
       </div>
       <div class="shrink-0 mr-2 whitespace-nowrap text-text-primary font-semibold">
         {{ 'XP.Xpert.ConversationSummary' | translate: { Default: 'Conversation Summary' } }}
@@ -141,7 +145,7 @@
           [disabled]="!enabledSummarize()"
           (click)="toggleView('summarize')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>
@@ -165,7 +169,7 @@
   <div class="rounded-xl border-l-[0.5px] border-t-[0.5px] border-slate-100 bg-background-default-subtle">
     <div class="mb-2 flex items-center px-3 h-12 overflow-hidden">
       <div class="shrink-0 flex items-center justify-center mr-1 w-6 h-6">
-        <i class="ri-brain-fill shrink-0 text-lg text-lime-600"></i>
+        <z-icon zType="huge-brain" class="inline-flex size-[1em] shrink-0 text-lg text-lime-600" aria-hidden="true" />
       </div>
       <div class="shrink-0 mr-2 whitespace-nowrap text-text-primary font-semibold">
         {{ 'XP.Xpert.LongTermMemory' | translate: { Default: 'Long-term Memory' } }}
@@ -194,7 +198,7 @@
       <div
         class="shrink-0 rounded-lg border-[0.5px] border-divider-subtle bg-blue-500 w-6 h-6 flex justify-center items-center shadow-xs"
       >
-        <i class="ri-attachment-2 text-lg text-white"></i>
+        <z-icon zType="huge-attachment" class="inline-flex size-[1em] text-lg text-white" aria-hidden="true" />
       </div>
       <div class="font-semibold flex grow items-center text-text-secondary">
         {{ 'XP.Xpert.FileUpload' | translate: { Default: 'File Upload' } }}
@@ -208,7 +212,7 @@
           [disabled]="!enabledAttachment()"
           (click)="toggleView('attachment')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>
@@ -252,7 +256,7 @@
   >
     <div class="mb-2 flex items-center gap-2">
       <div class="shrink-0 w-6 h-6 flex justify-center items-center">
-        <i class="ri-terminal-box-fill text-lg text-amber-500"></i>
+        <z-icon zType="huge-terminal" class="inline-flex size-[1em] text-lg text-amber-500" aria-hidden="true" />
       </div>
       <div
         class="font-semibold flex grow items-center"
@@ -269,7 +273,7 @@
           [disabled]="!sandbox_enabled()"
           (click)="toggleView('sandbox')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>
@@ -290,7 +294,7 @@
   >
     <div class="mb-2 flex items-center gap-2">
       <div class="shrink-0 w-6 h-6 flex justify-center items-center">
-        <i class="ri-speak-ai-fill text-lg text-teal-500"></i>
+        <z-icon zType="huge-speech" class="inline-flex size-[1em] text-lg text-teal-500" aria-hidden="true" />
       </div>
       <div
         class="font-semibold flex grow items-center"
@@ -307,7 +311,7 @@
           [disabled]="!textToSpeech_enabled()"
           (click)="toggleView('tts')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>
@@ -328,7 +332,7 @@
   >
     <div class="mb-2 flex items-center gap-2">
       <div class="shrink-0 w-6 h-6 flex justify-center items-center">
-        <i class="ri-mic-ai-fill text-lg text-teal-500"></i>
+        <z-icon zType="huge-transcribe" class="inline-flex size-[1em] text-lg text-teal-500" aria-hidden="true" />
       </div>
       <div
         class="font-semibold flex grow items-center"
@@ -345,7 +349,7 @@
           [disabled]="!speechToText_enabled()"
           (click)="toggleView('stt')"
         >
-          <i class="ri-settings-5-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           <div class="ml-1 leading-[18px] text-sm font-medium">
             {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
           </div>

@@ -3,7 +3,7 @@ import { pick } from '@xpert-ai/server-common'
 import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs'
 import { CopilotGetOneQuery } from '../../../copilot'
 import { isKeyEqual } from '../../../shared'
-import { resolveDraftAgentNode } from '../../draft-agent.utils'
+import { resolveDraftAgentNode } from '../../shared/index'
 import { XpertService } from '../../xpert.service'
 import { GetXpertAgentQuery } from '../get-xpert-agent.query'
 

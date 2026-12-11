@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { CopilotPromptEditorComponent } from '@cloud/app/@shared/copilot'
-import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IWFNDBDelete, IWFNDBSql } from 'apps/cloud/src/app/@core'
 import { XpertWorkflowPanelDBBaseComponent } from '../db/db.component'
@@ -13,7 +13,14 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./db-delete.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ...ZardTooltipImports, TranslateModule, CopilotPromptEditorComponent]
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    FormsModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    CopilotPromptEditorComponent
+  ]
 })
 export class XpertWorkflowPanelDBDeleteComponent extends XpertWorkflowPanelDBBaseComponent {
   // States

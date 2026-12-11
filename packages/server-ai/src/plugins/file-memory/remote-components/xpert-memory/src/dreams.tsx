@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Moon, Settings2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Moon, Settings2 } from '@/icons/hugeicons'
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@xpert-ai/shadcn-ui'
 import { DreamSettings } from './dream-settings'
 import { mutate, runs, report, useQuery } from './data'

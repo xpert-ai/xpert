@@ -63,8 +63,9 @@
           <span>
             {{ 'XP.Knowledgebase.SourceDocumentUpdate' | translate: { Default: 'Update matching source documents' } }}
           </span>
-          <i
-            class="ri-information-line text-text-tertiary"
+          <z-icon
+            zType="huge-info"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
             [zTooltip]="
               'XP.Knowledgebase.SourceDocumentUpdateTooltip'
                 | translate
@@ -74,7 +75,8 @@
                     }
             "
             zPosition="top"
-          ></i>
+            aria-hidden="true"
+          />
         </label>
         <z-switch [(ngModel)]="incrementalSyncEnabled" zSize="sm" />
       </div>
@@ -156,7 +158,11 @@
           data-embedding-migration
           class="mt-2 mb-4 flex items-start gap-x-2 rounded-md border border-text-warning bg-background-default-subtle px-3 py-2 system-sm-regular text-text-warning"
         >
-          <i class="ri-alert-line mt-0.5 shrink-0"></i>
+          <z-icon
+            zType="huge-alert"
+            class="inline-flex size-[1em] text-[length:inherit] mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
           <span>
             {{ 'XP.Knowledgebase.EmbeddingMigration.Notice' | translate: embeddingMigrationModels() }}
           </span>
@@ -326,7 +332,7 @@
           class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-divider-subtle bg-components-panel-bg px-3 py-2"
         >
           <div class="flex flex-wrap items-center gap-2 system-sm-regular text-text-secondary">
-            <i class="ri-node-tree"></i>
+            <z-icon zType="huge-network" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span class="font-semibold">
               {{ 'XP.Knowledgebase.GraphStatus' | translate: { Default: 'Graph Status' } }}
             </span>
@@ -375,7 +381,11 @@
             [disabled]="graphLoading() || graphStatus()?.status === KnowledgeGraphStatus.INDEXING"
             (click)="rebuildGraph()"
           >
-            <i class="ri-reset-right-line mr-1"></i>
+            <z-icon
+              zType="huge-rotate-right"
+              class="inline-flex size-[1em] text-[length:inherit] mr-1"
+              aria-hidden="true"
+            />
             {{ 'XP.Knowledgebase.RebuildGraph' | translate: { Default: 'Rebuild Graph' } }}
           </button>
         </div>
@@ -425,7 +435,7 @@
     </div> -->
 
   <!-- <div formGroupName="parserConfig">
-      
+
     </div> -->
 
   <!-- <xp-slider-input [label]=" 'XP.Knowledgebase.SimilarityThreshold' | translate: {Default: 'Similarity Threshold'}"
@@ -437,7 +447,7 @@
   <!-- </form> -->
 </div>
 
-<!-- 
+<!--
 <div class="grow flex flex-col justify-start pl-8">
   <xpert-knowledgebase-api class="w-full sticky top-6" [id]="knowledgebase()?.id" />
 </div> -->

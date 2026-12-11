@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { Injectable } from '@nestjs/common'
 import { MCP_APP_CLIENT_TOOLS, MCP_APP_TOOL_CALL, MCP_APP_TOOLS_LIST } from '@xpert-ai/chatkit-types'
 import type { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
@@ -11,7 +12,7 @@ import { ClientToolMiddleware } from './client-tool.middleware'
 export const MCP_APP_TOOLS_MIDDLEWARE = 'McpAppToolsMiddleware'
 const icon = {
     type: 'svg' as const,
-    value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8h18M8 8v13m5-8 3 2-3 2"/></svg>'
+    value: builtinIcon('apps')
 }
 
 /** Expose the fixed App discovery/call protocol through the existing client-tool interrupt flow.

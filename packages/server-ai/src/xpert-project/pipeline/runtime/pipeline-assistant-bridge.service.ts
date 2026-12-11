@@ -16,7 +16,7 @@ import {
     type ProjectPipelineContext,
     type AgentMiddlewareAssistantTaskResult
 } from '@xpert-ai/plugin-sdk'
-import { PublishedXpertAccessService } from '../../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../../xpert/published-access/index'
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { projectionScope } from '../../services/task-projection/project-task-projection.writer'
 import { ProjectPipelineOperationEntity } from '../persistence/pipeline.entity'

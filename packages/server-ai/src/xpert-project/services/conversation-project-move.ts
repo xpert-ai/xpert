@@ -25,7 +25,7 @@ import { z } from 'zod/v3'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
 import { XpertChatCommand } from '../../xpert/commands/chat.command'
-import { PublishedXpertAccessService } from '../../xpert/published-xpert-access.service'
+import { PublishedXpertAccessService } from '../../xpert/published-access/index'
 import { XpertProjectService } from '../project.service'
 import { assertTextConversation } from './text-conversation-eligibility'
 

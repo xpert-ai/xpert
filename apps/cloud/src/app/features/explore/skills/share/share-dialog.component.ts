@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { getErrorMessage, SkillPackageService, ToastrService } from '@cloud/app/@core'
 import type { IShareSkillPackageInput, ISkillPackage } from '@cloud/app/@core'
-import { XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 
 type ExploreSkillShareDialogData = {
@@ -18,6 +18,7 @@ type ExploreSkillShareDialogData = {
   standalone: true,
   selector: 'xp-explore-skill-share-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
@@ -57,7 +58,7 @@ type ExploreSkillShareDialogData = {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

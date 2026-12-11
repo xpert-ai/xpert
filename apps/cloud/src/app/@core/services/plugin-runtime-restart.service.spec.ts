@@ -102,6 +102,68 @@ describe('PluginRuntimeRestartService', () => {
     expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   })
 
+  it('keeps the newer generation and requirements when update responses arrive out of order', async () => {
+    jest.useFakeTimers()
+    runtimeControlAPI.pluginConvergenceStatus.mockImplementation((generation: number) =>
+      of({ generation, status: 'in_progress' })
+    )
+    const service = createService()
+    const newer = { scopeKey: 'org-1', pluginName: 'A', version: '3.0.0', state: 'loaded' as const }
+    const older = { ...newer, version: '2.0.0' }
+    const another = { ...older, pluginName: 'B' }
+    service.trackPluginConvergence({ generation: 12 }, 'A', [newer])
+    await jest.advanceTimersByTimeAsync(1000)
+    service.trackPluginConvergence({ generation: 11 }, 'B', [older, another])
+    await jest.advanceTimersByTimeAsync(1000)
+    expect(service.convergence()).toMatchObject({
+      generation: 12,
+      runtimeRequirements: expect.arrayContaining([newer, another])
+    })
+    expect(runtimeControlAPI.pluginConvergenceStatus.mock.calls.every(([generation]) => generation === 12)).toBe(true)
+    runtimeControlAPI.pluginConvergenceStatus.mockReturnValue(of({ generation: 12, status: 'completed' }))
+    await jest.advanceTimersByTimeAsync(1000)
+    expect(service.completedGeneration()).toBe(12)
+    expect(service.completedRequirements()).toEqual(expect.arrayContaining([newer, another]))
+    service.trackPluginConvergence({ generation: 11 }, 'B', [another])
+    expect(service.convergence()).toBeNull()
+    expect(service.completedRevision()).toBe(1)
+  })
+
+  it('does not revive an older generation after a newer rollout failed', async () => {
+    jest.useFakeTimers()
+    runtimeControlAPI.pluginConvergenceStatus.mockReturnValue(
+      of({ generation: 12, status: 'failed', error: 'Bootstrap failed' })
+    )
+    const service = createService()
+    const newer = { scopeKey: 'org-1', pluginName: 'A', version: '3.0.0', state: 'loaded' as const }
+    service.trackPluginConvergence({ generation: 12 }, 'A', [newer])
+    await jest.advanceTimersByTimeAsync(1000)
+    service.trackPluginConvergence({ generation: 11 }, 'A', [{ ...newer, version: '2.0.0' }])
+    expect(service.convergence()).toBeNull()
+    expect(service.pending()).toMatchObject({
+      generation: 12,
+      status: 'failed',
+      error: 'Bootstrap failed',
+      runtimeRequirements: [newer]
+    })
+    expect(service.completedGeneration()).toBe(0)
+  })
+
+  it('clears in-memory completion evidence when the organization changes', async () => {
+    jest.useFakeTimers()
+    runtimeControlAPI.pluginConvergenceStatus.mockReturnValue(of({ generation: 12, status: 'completed' }))
+    const service = createService()
+    service.trackPluginConvergence({ generation: 12 }, 'A', [
+      { scopeKey: 'org-1', pluginName: 'A', version: '2.0.0', state: 'loaded' }
+    ])
+    await jest.advanceTimersByTimeAsync(1000)
+    expect(service.completedGeneration()).toBe(12)
+    scope.next({ level: RequestScopeLevel.ORGANIZATION, organizationId: 'org-2' })
+    TestBed.tick()
+    expect(service.completedGeneration()).toBe(0)
+    expect(service.completedRequirements()).toEqual([])
+  })
+
   it('keeps polling while awaiting capacity and follows automatic resumption without requesting an outage', async () => {
     jest.useFakeTimers()
     runtimeControlAPI.pluginConvergenceStatus.mockReturnValue(of({ generation: 19, status: 'awaiting_restart' }))

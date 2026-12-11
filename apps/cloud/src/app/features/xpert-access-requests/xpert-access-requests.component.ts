@@ -27,7 +27,7 @@ import { XpertAccessRequestReviewListComponent } from './review-requests-list.co
               <div
                 class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm"
               >
-                <z-icon zType="approval" zSize="lg" />
+                <z-icon zType="huge-approval" zSize="lg" />
               </div>
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
@@ -53,7 +53,7 @@ import { XpertAccessRequestReviewListComponent } from './review-requests-list.co
                 <div
                   class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground"
                 >
-                  <z-icon zType="corporate_fare" class="size-3.5" />
+                  <z-icon zType="huge-building" class="size-3.5" />
                   <span>{{ 'XP.KEY_WORDS.ORGANIZATION' | translate: { Default: 'Organization' } }}</span>
                   <span class="font-medium text-foreground">{{ organization.name }}</span>
                 </div>
@@ -61,7 +61,7 @@ import { XpertAccessRequestReviewListComponent } from './review-requests-list.co
               <div
                 class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground"
               >
-                <z-icon zType="shield" class="size-3.5" />
+                <z-icon zType="huge-shield" class="size-3.5" />
                 <span>
                   {{
                     'XP.XpertAccessRequests.ReviewScope'

@@ -15,7 +15,7 @@
           <div
             class="pointer-events-none absolute right-3 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center text-text-secondary"
           >
-            <z-icon zType="search" />
+            <z-icon zType="huge-search" />
           </div>
         </div>
       </div>
@@ -58,7 +58,7 @@
         >
           <z-icon
             class="z-icon-rtl-mirror"
-            [zType]="treeControl.isExpanded(node) ? 'expand_more' : 'chevron_right'"
+            [zType]="treeControl.isExpanded(node) ? 'huge-chevron-down' : 'huge-chevron-right'"
           ></z-icon>
         </button>
         <span class="min-w-0 flex-1 truncate">{{ displayText(node) }}</span>
@@ -148,7 +148,7 @@
                 >
                   <z-icon
                     class="z-icon-rtl-mirror"
-                    [zType]="treeControl.isExpanded(node) ? 'expand_more' : 'chevron_right'"
+                    [zType]="treeControl.isExpanded(node) ? 'huge-chevron-down' : 'huge-chevron-right'"
                   ></z-icon>
                 </button>
                 <span class="min-w-0 flex-1 truncate">{{ displayText(node) }}</span>

@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { DisplayBehaviour } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, DisplayBehaviour } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
 import { XpertParameterTypeEnum } from '../../../@core'
@@ -10,7 +10,7 @@ import { XpertParameterTypeEnum } from '../../../@core'
   selector: 'xpert-parameter-icon',
   templateUrl: './icon.component.html',
   styleUrl: 'icon.component.scss',
-  imports: [FormsModule, TranslateModule],
+  imports: [ZardIconComponent, FormsModule, TranslateModule],
   hostDirectives: [NgxControlValueAccessor]
 })
 export class XpertParameterIconComponent {

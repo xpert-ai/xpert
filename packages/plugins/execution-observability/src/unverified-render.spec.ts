@@ -32,12 +32,12 @@ jest.mock(
   },
   { virtual: true }
 )
-jest.mock('lucide-react', () => ({ CircleHelp: () => null, CircleX: () => null }), { virtual: true })
+jest.mock('@/icons/hugeicons', () => ({ CircleHelp: () => null, CircleX: () => null }), { virtual: true })
 
 const start = Date.parse('2026-11-01T00:00:00Z'),
   end = start + 7 * 86400000
 const iso = (time: number) => new Date(time).toISOString()
-const view = makeViewport(start, end, end, 1000, 0, 1304, 'UTC')
+const view = makeViewport(start, end, end, 1000, 0, 1368, 'UTC')
 const record = executionObservationRecordSchema.parse({
   id: 'unfinished',
   assistantId: null,
@@ -78,15 +78,41 @@ const render = (node: import('react').ReactNode) => {
 }
 
 describe('unverified lifecycle presentation', () => {
-  it('shows an evidence-free record as a point without inventing an end', () => {
-    const before = JSON.stringify(record)
-    const dom = render(createElement(ExecutionTrack, { view, records: [record], open: jest.fn() }))
-    const bar = dom.querySelector('button[data-unverified="true"]')!
-    expect(bar.className).toContain('rounded-full')
-    expect(bar.getAttribute('style')).not.toContain('width:100%')
-    expect(bar.getAttribute('title')).toContain('状态待核实')
-    expect(bar.getAttribute('title')).toContain('结束时间未知')
-    expect(JSON.stringify(record)).toBe(before)
+  it('anchors an unknown end at its real creation time without inventing an interval', () => {
+    const point = { ...record, createdAt: iso(start + (end - start) / 4) }
+    const dom = render(createElement(ExecutionTrack, { view, records: [point], open: jest.fn() }))
+    const marker = dom.querySelector<HTMLButtonElement>('button[data-unverified="true"]')!
+    expect(marker.className).toContain('border-0')
+    expect(marker.style.left).toBe('25%')
+    expect(marker.style.width).toBe('')
+    expect(marker.title).toContain('结束时间未知')
+    expect(dom.querySelector('[data-testid="unverified-placeholder"]')).toBeNull()
+  })
+  it('does not move historical records into the visible window', () => {
+    const old = { ...record, createdAt: iso(start - 30 * 86400000) }
+    const panned = makeViewport(start, end, end, 8000, 4000, 1304, 'UTC')
+    const dom = render(createElement(ExecutionTrack, { view: panned, records: [old], open: jest.fn() }))
+    expect(dom.querySelectorAll('button')).toHaveLength(0)
+  })
+  it('draws only supplied real summary intervals at their proportional positions', () => {
+    const overlap = [
+      {
+        start: iso(start + (end - start) / 4),
+        end: iso(start + (end - start) / 2),
+        count: 1,
+        displayStatuses: { ...emptyObservationDisplayCounts(), success: 1 }
+      }
+    ]
+    const dom = render(createElement(SummaryTrack, { view, name: 'Mixed', overlap, select: jest.fn() }))
+    const bar = dom.querySelector<HTMLButtonElement>('button')!
+    expect(bar.style.left).toBe('25%')
+    expect(bar.style.width).toBe('25%')
+    expect(dom.querySelectorAll('button')).toHaveLength(1)
+    expect(
+      render(createElement(SummaryTrack, { view, name: 'Unknown', overlap: [], select: jest.fn() })).querySelector(
+        'button'
+      )
+    ).toBeNull()
   })
   it('does not use an age threshold and leaves completed records unmarked', () => {
     const recent = { ...record, id: 'recent', createdAt: iso(end - 60000) }

@@ -7,10 +7,10 @@ xp-cloud-sidebar-hover-panel {
   }
 
   .sidebar-panel-icon {
-    @apply inline-flex size-[20px] shrink-0 items-center justify-center text-[16px] leading-none;
+    @apply inline-flex size-[24px] shrink-0 items-center justify-center text-[20px] leading-none;
 
     > z-icon {
-      @apply size-[16px] text-[16px] leading-none;
+      @apply size-[20px] text-[20px] leading-none;
     }
   }
 }
@@ -43,7 +43,7 @@ xp-cloud-sidebar-hover-panel {
 
       > i,
       > svg,
-      .z-icon {
+      > .z-icon {
         color: var(--color-text-accent);
       }
     }

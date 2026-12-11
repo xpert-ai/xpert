@@ -37,7 +37,7 @@ import {
     triggerOutputVariables
 } from '../../workflow'
 import { XpertAgentVariablesQuery } from '../get-variables.query'
-import { getXpertAgent } from '../../../xpert/utils'
+import { getXpertAgent } from '../../../xpert/shared/index'
 import { _BaseToolset, ARRAY_FILE_ITEMS, closeToolsets } from '../../../shared'
 import { refreshWorkflowInputVariableGroups } from './get-variables.utils'
 

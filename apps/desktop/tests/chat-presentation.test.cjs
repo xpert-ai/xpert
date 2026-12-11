@@ -159,7 +159,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       './i18n': { t: (key) => key },
       '@xpert-ai/chatkit-web-component': {},
       '@xpert-ai/shadcn-ui': { Button: 'button' },
-      'lucide-react': { LoaderCircle: () => null },
+      '@/icons/hugeicons': { LoaderCircle: () => null },
       './host': {
         invoke: async (method, id) => {
           sessionRequests.push([method, id])
@@ -188,6 +188,8 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   }
   let groupId = null
   let selectionVersion = 0
+  let projectContext = undefined
+  let embedded = false
   let initialWorkbench = null
   const runtimeScopes = []
   const reads = []
@@ -202,6 +204,8 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
         dark: false,
         initialThread: 'existing-thread',
         initialWorkbench,
+        projectContext,
+        embedded,
         organizationId: 'org',
         onRuntimeScope: (scope) => runtimeScopes.push(scope),
         onConversationRead: (...args) => reads.push(args),
@@ -408,6 +412,23 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
   assert.equal(sessionRequests.at(-1)[1].source.projectId, null, 'non-Project Views still use scoped entry sessions')
   assert.equal(received.at(-1).sessionKey, scopedSession)
   initialWorkbench = null
+  projectContext = { projectId: 'project-a', projectName: 'Project A', organizationId: 'org' }
+  embedded = true
+  selectionVersion++
+  await React.act(render)
+  assert.equal(received.at(-1).api.projectId, 'project-a')
+  assert.equal(received.at(-1).header.windowDrag, false)
+  assert.equal(received.at(-1).layout.maxWidth, '100%')
+  assert.equal(received.at(-1).composer.projects.locked, true)
+  await React.act(() => received.at(-1).api.getClientSecret())
+  assert.equal(sessionRequests.at(-1)[0], 'projectChatSession')
+  assert.equal(sessionRequests.at(-1)[1].projectId, 'project-a')
+  projectContext = undefined
+  embedded = false
+  selectionVersion++
+  await React.act(render)
+  assert.equal(received.at(-1).api.projectId, undefined, 'ordinary expert does not inherit the prior Project')
+  assert.equal(received.at(-1).composer.projects.locked, false)
   for (const id of ['group-one', 'group-two', null]) {
     groupId = id
     await React.act(render)

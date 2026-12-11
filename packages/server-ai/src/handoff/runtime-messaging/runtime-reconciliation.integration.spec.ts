@@ -176,7 +176,8 @@ async function fixture(intent: TaskControlIntent = 'terminated') {
         queries,
         runtime,
         new DefaultRuntimeCapabilityRegistry(),
-        new ManagedRuntimeService(bindings, registry, undefined, queries, undefined)
+        new ManagedRuntimeService(bindings, registry, undefined, queries, undefined),
+        { forScope: jest.fn() }
     )
     const record = new AgentInvocationEntity({
         id: invocation.id,
