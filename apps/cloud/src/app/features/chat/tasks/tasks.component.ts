@@ -1,6 +1,7 @@
 import { ActivatedRoute } from '@angular/router'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -67,6 +68,7 @@ export type TasksPageView = 'tasks' | 'history' | 'archived'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     A11yModule,
     CommonModule,
     FormsModule,

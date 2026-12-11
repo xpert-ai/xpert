@@ -27,7 +27,7 @@
       [cdkMenuTriggerFor]="xpertsMenu"
     >
       {{ 'XP.XProject.IntroduceExperts' | translate: { Default: 'Introduce Experts' } }}
-      <i class="ri-apps-2-add-line ml-1 text-lg"></i>
+      <z-icon zType="huge-apps-add" class="inline-flex size-[1em] ml-1 text-lg" aria-hidden="true" />
     </button>
   }
 </div>
@@ -39,7 +39,7 @@
       [zTooltip]="'XP.Chat.ShowMoreXperts' | translate: { Default: 'Show more experts' }"
       (click)="showMore()"
     >
-      <i class="ri-arrow-down-wide-line"></i>
+      <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   }
   @if (xperts()?.length > pageSize()) {
@@ -49,7 +49,7 @@
       [zTooltip]="'XP.Chat.ShowLessXperts' | translate: { Default: 'Show less experts' }"
       (click)="showLess()"
     >
-      <i class="ri-arrow-up-wide-line"></i>
+      <z-icon zType="huge-chevron-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   }
 </div>
@@ -75,7 +75,7 @@
       zPosition="top"
       (click)="removeXpert(xpert)"
     >
-      <i class="ri-close-line"></i>
+      <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </xpert-card>
 </ng-template>

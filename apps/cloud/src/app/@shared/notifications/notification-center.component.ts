@@ -39,13 +39,13 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
       <div class="flex items-center gap-2">
         <span class="relative size-5 shrink-0" role="status">
           <z-icon
-            zType="bell"
+            zType="huge-bell"
             aria-hidden="true"
             class="absolute inset-0 size-5 transition-opacity duration-200 ease-in-out motion-reduce:transition-none"
             [class]="loading() ? 'opacity-0 delay-150' : 'opacity-100'"
           />
           <z-icon
-            zType="loader-circle"
+            zType="huge-loader"
             aria-hidden="true"
             class="absolute inset-0 size-5 animate-spin transition-opacity duration-200 ease-in-out motion-reduce:animate-none motion-reduce:transition-none"
             [class]="loading() ? 'opacity-100 delay-150' : 'opacity-0'"
@@ -63,7 +63,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
         (click)="ref.close()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="space-y-4" [attr.aria-busy]="loading()">
@@ -82,7 +82,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
                 {{ item.presentation.title }}
               </p>
               <p class="flex items-center gap-1.5 text-sm font-medium text-warning">
-                <z-icon zType="clock" zSize="sm" aria-hidden="true" />
+                <z-icon zType="huge-clock" zSize="sm" aria-hidden="true" />
                 {{ 'XP.Notifications.AwaitingDecision' | translate }}
               </p>
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -138,7 +138,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
               [class]="item.presentation.state === 'handled' ? 'text-success' : 'text-muted-foreground'"
             >
               <z-icon
-                [zType]="item.presentation.state === 'handled' ? 'circle-check' : 'archive'"
+                [zType]="item.presentation.state === 'handled' ? 'huge-check-circle' : 'huge-archive'"
                 zSize="sm"
                 aria-hidden="true"
               />
@@ -192,7 +192,7 @@ import { formatDisplayTime } from '../../../../../../libs/utils/date-time'
         </button>
       }
       @if (!loading() && !announcements().length && !notifications().length && !failed()) {
-        <z-empty zIcon="bell" [zTitle]="'XP.Notifications.Empty' | translate" />
+        <z-empty zIcon="huge-bell" [zTitle]="'XP.Notifications.Empty' | translate" />
       }
     </div>
   </section>`

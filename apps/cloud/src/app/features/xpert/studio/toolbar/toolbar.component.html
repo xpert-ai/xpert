@@ -7,18 +7,7 @@
     [zTooltip]="'XP.Xpert.ZoomOut' | translate: { Default: 'Zoom out' }"
     (click)="$event.stopPropagation(); onZoomOut()"
   >
-    <svg
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      fill="currentColor"
-      class="w-5 h-5"
-    >
-      <path
-        d="M18.031 16.6168L22.3137 20.8995L20.8995 22.3137L16.6168 18.031C15.0769 19.263 13.124 20 11 20C6.032 20 2 15.968 2 11C2 6.032 6.032 2 11 2C15.968 2 20 6.032 20 11C20 13.124 19.263 15.0769 18.031 16.6168ZM16.0247 15.8748C17.2475 14.6146 18 12.8956 18 11C18 7.1325 14.8675 4 11 4C7.1325 4 4 7.1325 4 11C4 14.8675 7.1325 18 11 18C12.8956 18 14.6146 17.2475 15.8748 16.0247L16.0247 15.8748ZM7 10H15V12H7V10Z"
-      ></path>
-    </svg>
+    <z-icon zType="huge-zoom-out" class="size-5" aria-hidden="true" />
   </div>
   <div class="w-[34px] text-center">{{ fZoomScale }}%</div>
   <div
@@ -26,18 +15,7 @@
     [zTooltip]="'XP.Xpert.ZoomIn' | translate: { Default: 'Zoom in' }"
     (click)="$event.stopPropagation(); onZoomIn()"
   >
-    <svg
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      fill="currentColor"
-      class="w-5 h-5"
-    >
-      <path
-        d="M18.031 16.6168L22.3137 20.8995L20.8995 22.3137L16.6168 18.031C15.0769 19.263 13.124 20 11 20C6.032 20 2 15.968 2 11C2 6.032 6.032 2 11 2C15.968 2 20 6.032 20 11C20 13.124 19.263 15.0769 18.031 16.6168ZM16.0247 15.8748C17.2475 14.6146 18 12.8956 18 11C18 7.1325 14.8675 4 11 4C7.1325 4 4 7.1325 4 11C4 14.8675 7.1325 18 11 18C12.8956 18 14.6146 17.2475 15.8748 16.0247L16.0247 15.8748ZM10 10V7H12V10H15V12H12V15H10V12H7V10H10Z"
-      ></path>
-    </svg>
+    <z-icon zType="huge-zoom-in" class="size-5" aria-hidden="true" />
   </div>
 </div>
 
@@ -51,18 +29,7 @@
     [disabled]="!historyHasPast()"
     (click)="undo()"
   >
-    <svg
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      fill="currentColor"
-      class="w-5 h-5"
-    >
-      <path
-        d="M5.82843 6.99955L8.36396 9.53509L6.94975 10.9493L2 5.99955L6.94975 1.0498L8.36396 2.46402L5.82843 4.99955H13C17.4183 4.99955 21 8.58127 21 12.9996C21 17.4178 17.4183 20.9996 13 20.9996H4V18.9996H13C16.3137 18.9996 19 16.3133 19 12.9996C19 9.68584 16.3137 6.99955 13 6.99955H5.82843Z"
-      ></path>
-    </svg>
+    <z-icon zType="huge-undo" class="size-5" aria-hidden="true" />
   </button>
   <button
     type="button"
@@ -71,18 +38,7 @@
     [disabled]="!historyHasFuture()"
     (click)="redo()"
   >
-    <svg
-      viewBox="0 0 24 24"
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      fill="currentColor"
-      class="w-5 h-5"
-    >
-      <path
-        d="M16 7H11C7.68629 7 5 9.68629 5 13C5 16.3137 7.68629 19 11 19H20V21H11C6.58172 21 3 17.4183 3 13C3 8.58172 6.58172 5 11 5H16V1L22 6L16 11V7Z"
-      ></path>
-    </svg>
+    <z-icon zType="huge-redo" class="size-5" aria-hidden="true" />
   </button>
   <div class="mx-[3px] w-[1px] h-3.5 bg-components-list-option-active-bg"></div>
   <div class="inline-block">
@@ -100,18 +56,7 @@
         }
       ]"
     >
-      <svg
-        viewBox="0 0 24 24"
-        xmlns="http://www.w3.org/2000/svg"
-        width="24"
-        height="24"
-        fill="currentColor"
-        class="w-5 h-5"
-      >
-        <path
-          d="M12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12H4C4 16.4183 7.58172 20 12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4C9.25022 4 6.82447 5.38734 5.38451 7.50024L8 7.5V9.5H2V3.5H4L3.99989 5.99918C5.82434 3.57075 8.72873 2 12 2ZM13 7L12.9998 11.585L16.2426 14.8284L14.8284 16.2426L10.9998 12.413L11 7H13Z"
-        ></path>
-      </svg>
+      <z-icon zType="huge-history" class="size-5" aria-hidden="true" />
     </div>
   </div>
 </div>
@@ -135,7 +80,7 @@
         }
       ]"
     >
-      <i class="ri-add-circle-fill text-lg"></i>
+      <z-icon class="size-5" zType="huge-add-circle" aria-hidden="true" />
     </div>
   </div>
 
@@ -145,7 +90,7 @@
     [zTooltip]="'XP.Xpert.ArrangeNodes' | translate: { Default: 'Arrange nodes' }"
     (click)="autoLayout()"
   >
-    <i class="ri-node-tree"></i>
+    <z-icon class="size-5" zType="huge-network" aria-hidden="true" />
   </div>
 </div>
 

@@ -9,7 +9,7 @@
 >
   <footer actions xpDialogFooter class="justify-between">
     <button z-button zType="outline" type="button" [zDisabled]="loading()" (click)="previousStep()">
-      <i class="ri-arrow-left-line" aria-hidden="true"></i>
+      <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.Knowledgebase.DocumentSource' | translate: { Default: 'Document Source' } }}
     </button>
     <button z-button type="button" [zDisabled]="loading()" [zLoading]="loading()" (click)="saveAndProcess()">

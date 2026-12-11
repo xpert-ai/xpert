@@ -30,7 +30,7 @@ jest.mock(
   { virtual: true }
 )
 jest.mock(
-  'lucide-react',
+  '@/icons/hugeicons',
   () => ({
     CircleHelp: () => null,
     ChevronDown: () => null,

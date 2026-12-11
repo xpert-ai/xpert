@@ -12,7 +12,7 @@
       class="action-btn action-btn-sm justify-center w-8 h-8 p-0.5 rounded-md pressable"
       (click)="edit()"
     >
-      <i class="ri-edit-line"></i>
+      <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
 
     <div
@@ -22,7 +22,7 @@
       [cdkMenuTriggerFor]="diagramMenu"
       [cdkMenuTriggerData]="{ trigger: mt1 }"
     >
-      <i class="ri-links-line text-lg"></i>
+      <z-icon zType="huge-link" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
     </div>
 
     <button
@@ -33,7 +33,7 @@
       "
       (click)="refresh()"
     >
-      <i class="ri-refresh-line"></i>
+      <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
 
     <div class="mx-2 w-[1px] h-3.5 bg-divider-regular"></div>
@@ -60,7 +60,7 @@
       class="flex flex-col border border-solid border-divider-regular px-3 py-2 rounded-2xl text-sm text-text-secondary"
     >
       <div class="flex items-center text-text-secondary">
-        <i class="ri-robot-2-line mr-1 text-lg"></i>
+        <z-icon zType="huge-bot" class="inline-flex size-[1em] mr-1 text-lg" aria-hidden="true" />
         <span class="font-semibold uppercase">{{ primaryAgent().title }}</span>
       </div>
       <div class="font-medium">{{ primaryAgent().name || primaryAgent().key }}</div>
@@ -79,13 +79,17 @@
   <div class="">
     <div class="flex items-center space-x-1 shrink-0">
       <div class="flex items-center justify-center w-6 h-6">
-        <i class="ri-git-commit-fill text-orange-600"></i>
+        <z-icon
+          zType="huge-git-commit"
+          class="inline-flex size-[1em] text-[length:inherit] text-orange-600"
+          aria-hidden="true"
+        />
       </div>
       <div class="text-sm font-semibold text-text-primary">{{ 'XP.Xpert.Node' | translate: { Default: 'Node' } }}</div>
     </div>
 
     <div class="flex justify-end items-center gap-1 w-full">
-      <i class="ri-volume-mute-fill text-base text-sky-500"></i>
+      <z-icon zType="huge-volume-off" class="inline-flex size-[1em] text-base text-sky-500" aria-hidden="true" />
       <div class="text-sm">{{ 'XP.Xpert.DisableOutput' | translate: { Default: 'Disable Output' } }}</div>
       <z-switch
         class="flex"
@@ -117,7 +121,7 @@
       class="btn rounded-xl justify-center absolute top-2 right-2 w-8 h-8"
       (click)="refreshDiagram$.next()"
     >
-      <i class="ri-restart-line"></i>
+      <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </div>
 </ng-template>

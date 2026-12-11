@@ -3,7 +3,13 @@ import { CdkDragDrop, DragDropModule, moveItemInArray } from '@angular/cdk/drag-
 
 import { Component, computed, effect, inject, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { XpDensityDirective, XpI18nPipe, ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDensityDirective,
+  XpI18nPipe,
+  ZardSwitchComponent,
+  ZardTooltipImports
+} from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IXpertTool, IXpertToolset } from '@cloud/app/@core/types'
 import { XpertToolNameInputComponent } from '@cloud/app/@shared/xpert'
@@ -16,6 +22,7 @@ import { MCPToolTestDialogComponent } from '../tool-test'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     DragDropModule,

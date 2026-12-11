@@ -11,7 +11,7 @@
         {{ 'XP.Copilot.ModelUsageOverview' | translate: { Default: 'Model usage overview' } }}
       </h1>
       <span class="monitor-period-chip">
-        <i class="ri-calendar-line"></i>
+        <z-icon zType="huge-calendar" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         {{ selectedTimeOption() | i18n }}
       </span>
     </div>
@@ -25,7 +25,7 @@
 
   <div class="monitor-source-badge">
     <div class="monitor-source-icon">
-      <i class="ri-database-2-line"></i>
+      <z-icon zType="huge-database" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
     <div class="min-w-0">
       <div class="text-xs font-medium uppercase tracking-[0.12em] text-text-tertiary">
@@ -43,7 +43,7 @@
     <div class="monitor-summary-header">
       <div>
         <div class="monitor-section-kicker">
-          <i class="ri-pulse-line"></i>
+          <z-icon zType="huge-activity" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <span>{{ 'XP.Copilot.UsageSummary' | translate: { Default: 'Usage summary' } }}</span>
         </div>
         <p class="mt-1 text-sm text-text-tertiary">
@@ -60,14 +60,18 @@
     <div class="monitor-primary-metrics">
       <div class="monitor-primary-metric">
         <div class="monitor-metric-label">
-          <i class="ri-bar-chart-grouped-line text-primary-600"></i>
+          <z-icon
+            zType="huge-chart"
+            class="inline-flex size-[1em] text-[length:inherit] text-primary-600"
+            aria-hidden="true"
+          />
           <span>{{ 'XP.Copilot.TotalTokens' | translate: { Default: 'Total Tokens' } }}</span>
           <span
             class="monitor-help-icon"
             [zTooltip]="'XP.Copilot.TotalTokensTooltip' | translate: { Default: 'Tokens used in the selected period.' }"
             zPosition="top"
           >
-            <i class="ri-question-line"></i>
+            <z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </span>
         </div>
         <div class="monitor-primary-value">{{ usageOverview()?.totalTokens ?? 0 | number: '1.0-0' }}</div>
@@ -75,7 +79,11 @@
 
       <div class="monitor-primary-metric monitor-primary-metric--points">
         <div class="monitor-metric-label">
-          <i class="ri-coin-line text-text-warning"></i>
+          <z-icon
+            zType="huge-coin"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-warning"
+            aria-hidden="true"
+          />
           <span>{{ 'XP.Copilot.MembershipPointsUsed' | translate: { Default: 'Membership Points Used' } }}</span>
           <span
             class="monitor-help-icon"
@@ -85,7 +93,7 @@
             "
             zPosition="top"
           >
-            <i class="ri-question-line"></i>
+            <z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </span>
         </div>
         <div class="monitor-primary-value">{{ usageOverview()?.totalMembershipPoints ?? 0 | number: '1.0-10' }}</div>
@@ -94,7 +102,9 @@
 
     <div class="monitor-summary-stats">
       <div class="monitor-summary-stat">
-        <div class="monitor-secondary-icon bg-primary-600/10 text-primary-600"><i class="ri-send-plane-line"></i></div>
+        <div class="monitor-secondary-icon bg-primary-600/10 text-primary-600">
+          <z-icon zType="huge-send" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="monitor-secondary-copy">
           <div class="monitor-kpi-label">
             {{ 'XP.Copilot.ModelCalls' | translate: { Default: 'Model calls' } }}
@@ -104,15 +114,17 @@
                 'XP.Copilot.ModelCallsTooltip' | translate: { Default: 'Model requests with recorded Token usage.' }
               "
               zPosition="top"
-              ><i class="ri-question-line"></i
-            ></span>
+              ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+            /></span>
           </div>
           <div class="monitor-secondary-value">{{ usageOverview()?.totalCalls ?? 0 | number: '1.0-0' }}</div>
         </div>
       </div>
 
       <div class="monitor-summary-stat">
-        <div class="monitor-secondary-icon bg-text-success/10 text-text-success"><i class="ri-user-star-line"></i></div>
+        <div class="monitor-secondary-icon bg-text-success/10 text-text-success">
+          <z-icon zType="huge-user-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="monitor-secondary-copy">
           <div class="monitor-kpi-label">
             {{ 'XP.Copilot.ActiveUsageUsers' | translate: { Default: 'Active usage users' } }}
@@ -123,15 +135,17 @@
                   | translate: { Default: 'Unique users with model usage in the selected period.' }
               "
               zPosition="top"
-              ><i class="ri-question-line"></i
-            ></span>
+              ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+            /></span>
           </div>
           <div class="monitor-secondary-value">{{ usageOverview()?.activeUsers ?? 0 | number: '1.0-0' }}</div>
         </div>
       </div>
 
       <div class="monitor-summary-stat">
-        <div class="monitor-secondary-icon bg-text-accent/10 text-text-accent"><i class="ri-chat-3-line"></i></div>
+        <div class="monitor-secondary-icon bg-text-accent/10 text-text-accent">
+          <z-icon zType="huge-message" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="monitor-secondary-copy">
           <div class="monitor-kpi-label">
             {{ 'XP.Copilot.UsageConversations' | translate: { Default: 'Usage conversations' } }}
@@ -142,8 +156,8 @@
                   | translate: { Default: 'Unique conversation threads with recorded model usage.' }
               "
               zPosition="top"
-              ><i class="ri-question-line"></i
-            ></span>
+              ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+            /></span>
           </div>
           <div class="monitor-secondary-value">{{ usageOverview()?.totalConversations ?? 0 | number: '1.0-0' }}</div>
         </div>
@@ -156,7 +170,7 @@
   <div class="monitor-section-heading">
     <div>
       <div class="monitor-section-kicker">
-        <i class="ri-line-chart-line"></i>
+        <z-icon zType="huge-line-chart" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.Xpert.Analysis' | translate: { Default: 'Analysis' } }}</span>
       </div>
       <div class="mt-1 text-sm text-text-tertiary">
@@ -174,21 +188,21 @@
 
   <div class="monitor-filter-bar">
     <div class="monitor-filter-label">
-      <i class="ri-equalizer-2-line"></i>
+      <z-icon zType="huge-sliders" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <span>{{ 'XP.Copilot.ModelFilters' | translate: { Default: 'Filters' } }}</span>
     </div>
     <div class="monitor-filter-controls">
       <xp-select
         class="w-full sm:w-48"
         placeholder="Select time range"
-        icon="ri-calendar-line"
+        icon="huge-calendar"
         [selectOptions]="TimeRanges"
         [(ngModel)]="timeRangeValue"
       />
       <xp-select
         class="w-full sm:w-64"
         [placeholder]="'XP.Copilot.AllModels' | translate: { Default: 'All models' }"
-        icon="ri-brain-line"
+        icon="huge-brain"
         searchable
         [selectOptions]="modelOptions()"
         [(ngModel)]="selectedModel"
@@ -201,7 +215,7 @@
   <div class="monitor-panel-header">
     <div class="monitor-panel-title-group">
       <div class="monitor-panel-icon bg-primary-600/10 text-primary-600">
-        <i class="ri-bar-chart-horizontal-line"></i>
+        <z-icon zType="huge-chart-bar" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
       <div class="min-w-0">
         <h2 class="monitor-panel-title">
@@ -219,7 +233,7 @@
       <xp-statistics-token-usage class="w-full" [buckets]="usageOverview()?.buckets" />
     } @else {
       <div class="monitor-empty-state">
-        <i class="ri-bar-chart-horizontal-line"></i>
+        <z-icon zType="huge-chart-bar" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
       </div>
     }
@@ -230,7 +244,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-primary-600/10 text-primary-600"><i class="ri-pie-chart-2-line"></i></div>
+        <div class="monitor-panel-icon bg-primary-600/10 text-primary-600">
+          <z-icon zType="huge-pie-chart" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">
             {{ 'XP.Copilot.ModelUsageByTokens' | translate: { Default: 'Token usage by provider and model' } }}
@@ -246,8 +262,8 @@
           'XP.Copilot.ModelUsageByTokensTooltip' | translate: { Default: 'Token usage grouped by provider and model.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body">
       @if (modelTokenUsage().length) {
@@ -258,8 +274,11 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-pie-chart-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
+          <z-icon
+            zType="huge-pie-chart"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
         </div>
       }
     </div>
@@ -268,7 +287,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-text-warning/10 text-text-warning"><i class="ri-donut-chart-line"></i></div>
+        <div class="monitor-panel-icon bg-text-warning/10 text-text-warning">
+          <z-icon zType="huge-donut-chart" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">
             {{
@@ -288,8 +309,8 @@
             | translate: { Default: 'Membership points grouped by provider and model.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body">
       @if (modelPointUsage().length) {
@@ -299,8 +320,11 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-donut-chart-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
+          <z-icon
+            zType="huge-donut-chart"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
         </div>
       }
     </div>
@@ -311,7 +335,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-primary-600/10 text-primary-600"><i class="ri-send-plane-line"></i></div>
+        <div class="monitor-panel-icon bg-primary-600/10 text-primary-600">
+          <z-icon zType="huge-send" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">{{ 'XP.Copilot.ModelCalls' | translate: { Default: 'Model calls' } }}</h2>
           <p class="monitor-panel-subtitle">{{ selectedTimeOption() | i18n }}</p>
@@ -323,8 +349,8 @@
           'XP.Copilot.ModelCallsTooltip' | translate: { Default: 'Daily model requests with recorded Token usage.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body monitor-chart-body--trend">
       @if (dailyCalls().length) {
@@ -335,8 +361,11 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-line-chart-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
+          <z-icon
+            zType="huge-line-chart"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
         </div>
       }
     </div>
@@ -345,7 +374,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-text-success/10 text-text-success"><i class="ri-user-star-line"></i></div>
+        <div class="monitor-panel-icon bg-text-success/10 text-text-success">
+          <z-icon zType="huge-user-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">
             {{ 'XP.Copilot.ActiveUsageUsers' | translate: { Default: 'Active usage users' } }}
@@ -360,8 +391,8 @@
             | translate: { Default: 'Unique users with model usage in the selected period.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body monitor-chart-body--trend">
       @if (dailyUsageUsers().length) {
@@ -372,8 +403,9 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-user-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
+          <z-icon zType="huge-user" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span>{{
+            'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' }
+          }}</span>
         </div>
       }
     </div>
@@ -382,7 +414,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-text-accent/10 text-text-accent"><i class="ri-chat-3-line"></i></div>
+        <div class="monitor-panel-icon bg-text-accent/10 text-text-accent">
+          <z-icon zType="huge-message" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">
             {{ 'XP.Copilot.UsageConversations' | translate: { Default: 'Usage conversations' } }}
@@ -397,8 +431,8 @@
             | translate: { Default: 'Unique conversation threads with recorded model usage.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body monitor-chart-body--trend">
       @if (dailyUsageConversations().length) {
@@ -409,8 +443,11 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-chat-3-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
+          <z-icon
+            zType="huge-message"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No usage data for this scope' } }}</span>
         </div>
       }
     </div>
@@ -419,7 +456,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-text-warning/10 text-text-warning"><i class="ri-message-3-line"></i></div>
+        <div class="monitor-panel-icon bg-text-warning/10 text-text-warning">
+          <z-icon zType="huge-message" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">{{ 'XP.Xpert.TotalMessages' | translate: { Default: 'Total messages' } }}</h2>
           <p class="monitor-panel-subtitle">{{ selectedTimeOption() | i18n }}</p>
@@ -431,8 +470,8 @@
           'XP.Xpert.TotalMessagesTooltip' | translate: { Default: 'Human and AI messages exchanged with this expert.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body monitor-chart-body--trend">
       @if (dailyMessages()?.length) {
@@ -442,8 +481,11 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-message-3-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No activity data for this scope' } }}</span>
+          <z-icon
+            zType="huge-message"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No activity data for this scope' } }}</span>
         </div>
       }
     </div>
@@ -452,7 +494,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-text-success/10 text-text-success"><i class="ri-thumb-up-line"></i></div>
+        <div class="monitor-panel-icon bg-text-success/10 text-text-success">
+          <z-icon zType="huge-thumb-up" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">
             {{ 'XP.Xpert.UserSatisfactionRate' | translate: { Default: 'Feedback index' } }}
@@ -466,8 +510,8 @@
           'XP.Xpert.UserSatisfactionRateTooltip' | translate: { Default: 'Likes minus dislikes per 1,000 AI messages.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body monitor-chart-body--trend">
       @if (userSatisfactionRate()?.length) {
@@ -477,8 +521,11 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-thumb-up-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No feedback data for this scope' } }}</span>
+          <z-icon
+            zType="huge-thumb-up"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          /><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No feedback data for this scope' } }}</span>
         </div>
       }
     </div>
@@ -487,7 +534,9 @@
   <section class="monitor-chart-card">
     <div class="monitor-panel-header">
       <div class="monitor-panel-title-group">
-        <div class="monitor-panel-icon bg-primary-600/10 text-primary-600"><i class="ri-speed-line"></i></div>
+        <div class="monitor-panel-icon bg-primary-600/10 text-primary-600">
+          <z-icon zType="huge-speed" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        </div>
         <div class="min-w-0">
           <h2 class="monitor-panel-title">
             {{ 'XP.Xpert.TokenOutputSpeed' | translate: { Default: 'Token output speed' } }}
@@ -502,8 +551,8 @@
             | translate: { Default: 'Average output speed based on generated Tokens and response latency.' }
         "
         zPosition="top"
-        ><i class="ri-question-line"></i
-      ></span>
+        ><z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+      /></span>
     </div>
     <div class="monitor-chart-body monitor-chart-body--trend">
       @if (tokensPerSecond()?.length) {
@@ -515,8 +564,9 @@
         />
       } @else {
         <div class="monitor-empty-state">
-          <i class="ri-speed-line"></i
-          ><span>{{ 'XP.Copilot.NoUsageData' | translate: { Default: 'No performance data for this scope' } }}</span>
+          <z-icon zType="huge-speed" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span>{{
+            'XP.Copilot.NoUsageData' | translate: { Default: 'No performance data for this scope' }
+          }}</span>
         </div>
       }
     </div>

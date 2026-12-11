@@ -1,7 +1,7 @@
 import { CdkMenuModule } from '@angular/cdk/menu'
 import { Component, inject } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { attrModel, IfAnimations, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, IfAnimations, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpDensityDirective } from '@xpert-ai/headless-ui'
 import { ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
@@ -14,6 +14,7 @@ import { linkedXpertFeaturesModel } from '../types'
   selector: 'xpert-studio-features-title',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     CdkMenuModule,
     TranslateModule,

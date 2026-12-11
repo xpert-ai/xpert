@@ -73,6 +73,7 @@ jest.mock('@xpert-ai/headless-ui', () => {
   }
 
   return {
+    ZardIconComponent: jest.requireActual('@xpert-ai/headless-ui').ZardIconComponent,
     XpSpinComponent,
     ZardButtonComponent,
     ZardMenuImports: [ZardMenuDirective, ZardMenuContentDirective, ZardMenuItemDirective],
@@ -358,14 +359,14 @@ describe('FileViewerComponent', () => {
 
     const button = fixture.debugElement.query(By.css('[data-sidebar-toggle-button="viewer"]'))
     expect(button).not.toBeNull()
-    expect(button.nativeElement.querySelector('i')?.classList.contains('ri-sidebar-fold-line')).toBe(true)
+    expect(button.nativeElement.querySelector('z-icon')?.getAttribute('zType')).toBe('huge-panel-close')
     ;(button.nativeElement as HTMLButtonElement).click()
     expect(toggles).toEqual([1])
 
     fixture.componentRef.setInput('sideMenuVisible', false)
     fixture.detectChanges()
 
-    expect(button.nativeElement.querySelector('i')?.classList.contains('ri-sidebar-unfold-line')).toBe(true)
+    expect(button.nativeElement.querySelector('z-icon')?.getAttribute('zType')).toBe('huge-panel-open')
   })
 
   it('emits refresh requests from the header control', () => {
@@ -493,13 +494,13 @@ describe('FileViewerComponent', () => {
     const preview = fixture.debugElement.query(By.css('xp-file-preview-content'))
     expect(component.canInspectHtmlPreview()).toBe(true)
     expect(button).not.toBeNull()
-    expect(button.nativeElement.querySelector('.ri-check-line')).toBeNull()
+    expect(button.nativeElement.querySelector('z-icon[zType="huge-check"]')).toBeNull()
     expect(preview.componentInstance.htmlInspectMode).toBe(false)
     ;(button.nativeElement as HTMLButtonElement).click()
     fixture.detectChanges()
 
     expect(component.htmlInspectMode()).toBe(true)
-    expect(button.nativeElement.querySelector('.ri-check-line')).not.toBeNull()
+    expect(button.nativeElement.querySelector('z-icon[zType="huge-check"]')).not.toBeNull()
     expect(preview.componentInstance.htmlInspectMode).toBe(true)
 
     preview.componentInstance.htmlInspectModeChange.emit(false)

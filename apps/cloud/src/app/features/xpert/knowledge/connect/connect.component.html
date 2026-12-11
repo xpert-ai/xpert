@@ -40,7 +40,7 @@
           class="btn disabled:btn-disabled btn-tertiary btn-medium absolute left-[-44px] top-1 flex h-10 w-10 items-center justify-center rounded-full p-2"
           (click)="goBack()"
         >
-          <i class="ri-arrow-left-line"></i>
+          <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
       <div class="flex flex-col gap-4 self-stretch">
@@ -254,7 +254,7 @@
           <div class="system-sm-medium text-components-button-primary-text">
             {{ 'XP.Knowledgebase.Connect' | translate: { Default: 'Connect' } }}
           </div>
-          <i class="ri-corner-up-right-line"></i>
+          <z-icon zType="huge-redo" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -270,7 +270,11 @@
       <div
         class="flex h-10 w-10 grow items-center justify-center gap-2 self-stretch rounded-lg border-[0.5px] border-divider-subtle bg-components-card-bg p-1"
       >
-        <i class="ri-book-open-line text-text-accent"></i>
+        <z-icon
+          zType="huge-book-open"
+          class="inline-flex size-[1em] text-[length:inherit] text-text-accent"
+          aria-hidden="true"
+        />
       </div>
       <p class="flex flex-col items-start gap-2 self-stretch">
         <span class="system-xl-semibold self-stretch text-text-secondary">

@@ -1,5 +1,6 @@
 import { FormsModule } from '@angular/forms'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
@@ -40,12 +41,12 @@ const DEFAULT_NAV_ITEMS: SelectDatabaseNavItem[] = [
   {
     value: 'all',
     label: 'All Databases',
-    icon: 'ri-database-2-line'
+    icon: 'huge-database'
   },
   {
     value: 'workspace',
     label: 'Workspace Databases',
-    icon: 'ri-archive-stack-line',
+    icon: 'huge-archive',
     description: 'Databases from the current workspace'
   }
 ]
@@ -80,6 +81,7 @@ const DEFAULT_ORDER_OPTIONS: SelectDatabaseFilterOption<SelectDatabaseOrder>[] =
   selector: 'xp-workspace-select-database',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ...XpDialogFrameImports,
     ZardButtonComponent,
@@ -130,7 +132,7 @@ export class WorkspaceSelectDatabaseComponent {
       items.push({
         value: element.id,
         label: element.name,
-        icon: 'ri-database-2-line',
+        icon: 'huge-database',
         description: element.name
       })
     })

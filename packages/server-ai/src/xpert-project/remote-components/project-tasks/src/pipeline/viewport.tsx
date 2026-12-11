@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Maximize, Minus, Plus } from 'lucide-react'
+import { Maximize, Minus, Plus } from '@/icons/hugeicons'
 import { Button, Separator } from '@xpert-ai/shadcn-ui'
 import { useDragScroll } from '../drag-scroll'
 import { saveTaskViewState, type PipelineFocus } from '../bridge'

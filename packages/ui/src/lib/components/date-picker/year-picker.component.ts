@@ -50,7 +50,7 @@ function getPageStart(year: number): number {
       [attr.aria-haspopup]="true"
       [attr.aria-label]="chooseYearAriaLabel()"
     >
-      <z-icon zType="calendar" />
+      <z-icon zType="huge-calendar" />
       <span [class]="textClasses()">{{ displayText() }}</span>
     </button>
 
@@ -67,7 +67,7 @@ function getPageStart(year: number): number {
               (click)="shiftPage(-12)"
               [disabled]="disabled()"
             >
-              <z-icon zType="chevron-left" />
+              <z-icon zType="huge-chevron-left" />
             </button>
             <div class="text-sm font-semibold">{{ pageStart() }} - {{ pageStart() + 11 }}</div>
             <button
@@ -79,7 +79,7 @@ function getPageStart(year: number): number {
               (click)="shiftPage(12)"
               [disabled]="disabled()"
             >
-              <z-icon zType="chevron-right" />
+              <z-icon zType="huge-chevron-right" />
             </button>
           </div>
 

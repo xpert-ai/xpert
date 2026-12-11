@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ChevronRight, Pencil } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Pencil } from '@/icons/hugeicons'
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@xpert-ai/shadcn-ui'
 import { reviews, reviewDetail, useQuery } from './data'
 import { Evidence, Notice, Pager, Status, useText } from './shared'

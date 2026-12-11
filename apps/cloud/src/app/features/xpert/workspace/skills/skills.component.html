@@ -1,5 +1,5 @@
 <ng-template #skillSearchIcon>
-  <z-icon zType="search" zSize="sm" />
+  <z-icon zType="huge-search" zSize="sm" />
 </ng-template>
 
 <div class="h-full flex flex-col gap-4 py-4 overflow-hidden">
@@ -22,19 +22,23 @@
 
     <div class="flex flex-wrap gap-2">
       <button type="button" class="btn btn-primary btn-large" (click)="openGithubInstallDialog()">
-        <i class="ri-add-line mr-1"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         <div>{{ 'XP.Skill.AddSkill' | translate: { Default: 'Add Skill' } }}</div>
       </button>
       <button type="button" class="btn btn-secondary btn-large" (click)="openUploadDialog()">
-        <i class="ri-upload-2-line mr-1"></i>
+        <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         <div>{{ 'XP.Skill.UploadSkills' | translate: { Default: 'Upload Skills' } }}</div>
       </button>
       <button type="button" class="btn btn-secondary btn-large" (click)="registerFromRepository()">
-        <i class="ri-git-repository-line mr-1"></i>
+        <z-icon
+          zType="huge-git-repository"
+          class="inline-flex size-[1em] text-[length:inherit] mr-1"
+          aria-hidden="true"
+        />
         {{ 'XP.Skill.RegisterFromRepository' | translate: { Default: 'Register from Repository' } }}
       </button>
       <button type="button" class="btn btn-secondary btn-large w-10 p-0" [cdkMenuTriggerFor]="moreMenu">
-        <i class="ri-more-line"></i>
+        <z-icon zType="huge-more" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
   </div>
@@ -50,7 +54,7 @@
       "
       (click)="mobilePane.set('skills')"
     >
-      <i class="ri-stack-line"></i>
+      <z-icon zType="huge-layers" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.Skill.SkillsPane' | translate: { Default: 'Skills' } }}
     </button>
     <button
@@ -63,7 +67,7 @@
       "
       (click)="mobilePane.set('tree')"
     >
-      <i class="ri-git-branch-line"></i>
+      <z-icon zType="huge-git-branch" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.Skill.TreePane' | translate: { Default: 'Tree' } }}
     </button>
     <button
@@ -76,7 +80,7 @@
       "
       (click)="mobilePane.set('file')"
     >
-      <i class="ri-file-code-line"></i>
+      <z-icon zType="huge-file-code" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.Skill.FilePane' | translate: { Default: 'File' } }}
     </button>
   </div>
@@ -132,7 +136,7 @@
               class="absolute right-1 top-1/2 size-8 -translate-y-1/2 text-muted-foreground"
               (click)="search.set('')"
             >
-              <z-icon zType="x" zSize="sm" />
+              <z-icon zType="huge-close" zSize="sm" />
             </button>
           }
         </div>
@@ -187,7 +191,7 @@
                           </z-badge>
                         }
                         <z-badge zType="outline" class="gap-1">
-                          <z-icon zType="star" zSize="sm" />
+                          <z-icon zType="huge-star" zSize="sm" />
                           {{ formatStat(skill.skillIndex?.stats?.stars) }}
                         </z-badge>
                       </div>
@@ -227,9 +231,9 @@
                       (click)="downloadSkillPackage(skill, $event)"
                     >
                       @if (isDownloadingSkill(skill.id)) {
-                        <z-icon zType="refresh-cw" zSize="sm" class="animate-spin" />
+                        <z-icon zType="huge-refresh" zSize="sm" class="animate-spin" />
                       } @else {
-                        <z-icon zType="file_download" zSize="sm" />
+                        <z-icon zType="huge-download" zSize="sm" />
                       }
                     </button>
 
@@ -243,7 +247,7 @@
                       [title]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
                       (click)="$event.stopPropagation(); deleteSkill(skill)"
                     >
-                      <z-icon zType="trash" zSize="sm" />
+                      <z-icon zType="huge-trash" zSize="sm" />
                     </button>
                   </div>
                 </div>
@@ -254,7 +258,7 @@
           <div
             class="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-6 py-8 text-center"
           >
-            <z-icon zType="search" class="size-8 text-muted-foreground" />
+            <z-icon zType="huge-search" class="size-8 text-muted-foreground" />
             <div class="text-base font-semibold text-foreground">
               {{ 'XP.Skill.NoSkills' | translate: { Default: 'No skills installed yet.' } }}
             </div>
@@ -277,7 +281,11 @@
       @if (mobilePane() === 'tree') {
         <div class="mb-2 lg:hidden">
           <button type="button" class="btn btn-ghost btn-small" (click)="mobilePane.set('skills')">
-            <i class="ri-arrow-left-line mr-1"></i>
+            <z-icon
+              zType="huge-arrow-left"
+              class="inline-flex size-[1em] text-[length:inherit] mr-1"
+              aria-hidden="true"
+            />
             {{ 'XP.Skill.BackToSkills' | translate: { Default: 'Back to skills' } }}
           </button>
         </div>
@@ -308,7 +316,7 @@
 <ng-template #moreMenu>
   <div cdkMenu class="cdk-menu__large">
     <div cdkMenuItem>
-      <i class="ri-file-list-3-line mr-1"></i>
+      <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ 'XP.Skill.BulkImport' | translate: { Default: 'Bulk Import' } }}
     </div>
     <button
@@ -318,7 +326,7 @@
       [disabled]="!hasSelection()"
       (click)="deleteSelectedSkills()"
     >
-      <i class="ri-delete-bin-line mr-1"></i>
+      <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ 'XP.Skill.DeleteSelected' | translate: { Default: 'Delete Selected' } }}
     </button>
   </div>
@@ -339,7 +347,7 @@
         (click)="closeGithubInstallDialog()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>
@@ -383,7 +391,7 @@
         (click)="closeRegisterDialog()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>

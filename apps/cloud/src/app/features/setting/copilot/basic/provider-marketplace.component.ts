@@ -3,7 +3,13 @@ import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { PluginMarketplaceResponse } from '@xpert-ai/contracts'
-import { XpI18nPipe, ZardButtonComponent, ZardInputDirective, ZardLoaderComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardInputDirective,
+  ZardLoaderComponent
+} from '@xpert-ai/headless-ui'
 import { lastValueFrom } from 'rxjs'
 import { getErrorMessage } from '../../../../@core'
 import { injectActiveScope, PluginAPIService } from '../../../../@core/state'
@@ -18,6 +24,7 @@ import { normalizeMarketplacePlugin } from '../../plugins/marketplace/plugin-mar
   standalone: true,
   selector: 'xp-provider-marketplace',
   imports: [
+    ZardIconComponent,
     FormsModule,
     RouterLink,
     TranslateModule,

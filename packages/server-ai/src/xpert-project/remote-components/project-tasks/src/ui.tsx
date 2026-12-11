@@ -10,7 +10,7 @@ import {
     TriangleAlert,
     ChevronDown,
     ChevronRight
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import {
     Button,
     Tooltip,

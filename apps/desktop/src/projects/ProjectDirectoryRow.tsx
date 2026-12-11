@@ -1,5 +1,5 @@
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
-import { Folder, GripVertical, Pin } from 'lucide-react'
+import { Folder, GripVertical, Pin } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { useProjectReorder } from './useProjectReorder'
 import { ProjectPreview } from './ProjectPreview'

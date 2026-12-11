@@ -3,6 +3,7 @@ import { booleanAttribute, Component, computed, inject, input, output, signal } 
 import { FormsModule } from '@angular/forms'
 import { getErrorMessage, injectToastr, KnowledgebaseService } from '@cloud/app/@core'
 import {
+  ZardIconComponent,
   attrModel,
   linkedModel,
   XpCommonModule,
@@ -42,6 +43,7 @@ export { hasEnabledKnowledgeRetrievalSource } from '../../../@core/types'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     NgTemplateOutlet,
     TranslateModule,

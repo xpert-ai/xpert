@@ -11,7 +11,7 @@ import {
     TabsTrigger,
     Textarea
 } from '@xpert-ai/shadcn-ui'
-import { Clock3, FolderOpen, RefreshCw, UserRound, UsersRound } from 'lucide-react'
+import { Clock3, FolderOpen, RefreshCw, UserRound, UsersRound } from '@/icons/hugeicons'
 import { z } from 'zod'
 import type { ProjectConfigurationOverview, ProjectConfigurationSection } from '@xpert-ai/contracts'
 import { connect, request } from '@xpert-ai/plugin-sdk/remote-component'

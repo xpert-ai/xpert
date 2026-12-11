@@ -1,7 +1,7 @@
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { X, ArrowUpRight, Copy, Loader2 } from 'lucide-react'
+import { X, ArrowUpRight, Copy, Loader2 } from '@/icons/hugeicons'
 import {
     Button,
     Tabs,

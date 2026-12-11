@@ -23,7 +23,7 @@
             {{ 'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' } }}
           </button>
           <button z-button zType="default" type="submit" [zDisabled]="vm.loading() || vm.planForm.invalid">
-            <z-icon zType="save"></z-icon>
+            <z-icon zType="huge-save"></z-icon>
             {{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
           </button>
         </div>
@@ -261,7 +261,7 @@
                 </div>
               </div>
               <button z-button zType="outline" zSize="sm" type="button" (click)="vm.addModelMultiplier()">
-                <z-icon zType="add"></z-icon>
+                <z-icon zType="huge-add"></z-icon>
                 {{ 'XP.ACTIONS.ADD' | translate: { Default: 'Add' } }}
               </button>
             </div>
@@ -314,7 +314,7 @@
                       [attr.aria-label]="'XP.ACTIONS.DELETE' | translate: { Default: 'Delete' }"
                       (click)="vm.removeModelMultiplier($index)"
                     >
-                      <z-icon zType="delete"></z-icon>
+                      <z-icon zType="huge-trash"></z-icon>
                     </button>
                   </div>
                 }
@@ -345,7 +345,7 @@
                 </div>
               </div>
               <button z-button zType="outline" zSize="sm" type="button" (click)="vm.addRateLimit()">
-                <z-icon zType="add"></z-icon>
+                <z-icon zType="huge-add"></z-icon>
                 {{ 'XP.ACTIONS.ADD' | translate: { Default: 'Add' } }}
               </button>
             </div>
@@ -415,7 +415,7 @@
                       [attr.aria-label]="'XP.ACTIONS.DELETE' | translate: { Default: 'Delete' }"
                       (click)="vm.removeRateLimit($index)"
                     >
-                      <z-icon zType="delete"></z-icon>
+                      <z-icon zType="huge-trash"></z-icon>
                     </button>
                   </div>
                 }

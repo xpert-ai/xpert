@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot } from 'lucide-react'
+import { Bot } from '@/icons/hugeicons'
 import { cn } from '@xpert-ai/shadcn-ui'
 import type { Node } from './bridge'
 import { type Attempt, owner } from './model'

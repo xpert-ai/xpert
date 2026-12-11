@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { CdkListboxModule } from '@angular/cdk/listbox'
 
@@ -9,7 +9,14 @@ import { IKnowledgebase, KDocumentSourceType } from '../../../@core/types'
 
 @Component({
   standalone: true,
-  imports: [...XpDialogFrameImports, ZardButtonComponent, FormsModule, TranslateModule, CdkListboxModule],
+  imports: [
+    ZardIconComponent,
+    ...XpDialogFrameImports,
+    ZardButtonComponent,
+    FormsModule,
+    TranslateModule,
+    CdkListboxModule
+  ],
   selector: 'knowledge-select-reference',
   templateUrl: `select.component.html`
 })

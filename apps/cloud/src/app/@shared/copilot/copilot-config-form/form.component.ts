@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, input, output, signal, viewChild }
 import { toSignal } from '@angular/core/rxjs-interop'
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms'
 import { DefaultModelRole, defaultModelDefinition, ICopilot, ICopilotModel } from '@xpert-ai/contracts'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { auditTime, distinctUntilChanged, firstValueFrom, startWith } from 'rxjs'
 import { CopilotAiProvidersComponent } from '../ai-providers/providers.component'
@@ -19,6 +19,7 @@ import { getErrorMessage, ICopilotProviderModel, injectCopilotServer, ToastrServ
     class: 'block overflow-hidden'
   },
   imports: [
+    ZardIconComponent,
     TranslateModule,
     ReactiveFormsModule,
     XpSpinComponent,

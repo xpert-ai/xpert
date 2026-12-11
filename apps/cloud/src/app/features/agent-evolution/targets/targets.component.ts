@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardComboboxComponent,
@@ -23,6 +24,7 @@ import {
   standalone: true,
   selector: 'xp-agent-evolution-targets',
   imports: [
+    ZardIconComponent,
     TranslateModule,
     RouterLink,
     ZardBadgeComponent,

@@ -1,0 +1,96 @@
+@if (runtimeRestart.isApplyingInBackground()) {
+  <div
+    class="mx-8 mb-3 flex items-center gap-3 rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-3 shadow-sm"
+    role="status"
+  >
+    <div
+      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-accent"
+    >
+      <z-icon zType="huge-loader" class="inline-flex size-[1em] animate-spin text-lg" aria-hidden="true" />
+    </div>
+    <div class="min-w-0">
+      <div class="system-sm-semibold text-text-primary">
+        {{ 'XP.Plugin.RuntimeApplyingTitle' | translate: { Default: 'Plugin changes are being applied' } }}
+      </div>
+      <div class="mt-0.5 text-sm text-text-secondary">
+        @if (runtimeRestart.backgroundPluginNames().length) {
+          {{
+            'XP.Plugin.RuntimeApplyingDescription'
+              | translate
+                : {
+                    Default: applyingDescription,
+                    pluginNames: runtimeRestart.backgroundPluginNames().join(', ')
+                  }
+          }}
+        } @else {
+          {{
+            'XP.Plugin.RuntimeApplyingGenericDescription'
+              | translate
+                : { Default: 'API replicas are restarting in background batches. You can continue using this page.' }
+          }}
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (runtimeRestart.showManualRestart()) {
+  <div
+    class="mx-8 mb-3 flex items-center justify-between gap-4 rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-3 shadow-sm"
+    role="status"
+  >
+    <div class="flex min-w-0 items-start gap-3">
+      <div
+        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-warning"
+      >
+        <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </div>
+      <div class="min-w-0">
+        <div class="system-sm-semibold text-text-primary">
+          @if (runtimeRestart.lastError()) {
+            {{ 'XP.Plugin.RestartFailedTitle' | translate: { Default: 'Restart could not be completed' } }}
+          } @else {
+            {{ 'XP.Plugin.RestartRequiredTitle' | translate: { Default: 'API restart required' } }}
+          }
+        </div>
+        <div class="mt-0.5 text-sm text-text-secondary">
+          @if (runtimeRestart.pendingPluginNames().length) {
+            {{
+              'XP.Plugin.RestartRequiredDescription'
+                | translate
+                  : {
+                      Default: restartDescription,
+                      pluginNames: runtimeRestart.pendingPluginNames().join(', ')
+                    }
+            }}
+          } @else {
+            {{
+              'XP.Plugin.RestartRequiredGenericDescription'
+                | translate: { Default: 'System plugin changes are staged. Restart the API service to activate them.' }
+            }}
+          }
+        </div>
+        @if (runtimeRestart.lastError(); as error) {
+          <div class="mt-1 whitespace-pre-wrap break-words text-xs text-text-destructive" role="alert">{{ error }}</div>
+        }
+        @if (!runtimeRestart.canRestart()) {
+          <div class="mt-1 text-xs text-text-tertiary">
+            {{
+              runtimeRestart.restartUnavailableMessageKey()
+                | translate
+                  : {
+                      Default: 'Ask a SuperAdmin in the default tenant scope to restart the API service.'
+                    }
+            }}
+          </div>
+        }
+      </div>
+    </div>
+    @if (runtimeRestart.canRestart()) {
+      <button type="button" class="btn btn-primary btn-medium shrink-0" (click)="runtimeRestart.prompt()">
+        <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
+        {{ 'XP.Plugin.RestartNow' | translate: { Default: 'Restart now' } }}
+      </button>
+    }
+  </div>
+}

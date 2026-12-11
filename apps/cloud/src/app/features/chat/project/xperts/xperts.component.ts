@@ -22,7 +22,7 @@ import { Router, RouterModule } from '@angular/router'
 import { AIPermissionsEnum, getErrorMessage, injectProjectService, injectToastr, IXpert } from '@cloud/app/@core'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { XpertCardComponent } from '@cloud/app/@shared/xpert'
-import { linkedModel, OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, linkedModel, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { XpSpinComponent, ZardSearchInputComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxPermissionsService } from 'ngx-permissions'
@@ -36,6 +36,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     FormsModule,
     ReactiveFormsModule,

@@ -18,6 +18,8 @@
     }
   ],
   "allowedNonPeerDependencies": [
+    "@hugeicons/angular",
+    "@hugeicons/core-free-icons",
     "@ng-icons/core",
     "@ng-icons/lucide",
     "class-variance-authority",

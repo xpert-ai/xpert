@@ -1,5 +1,5 @@
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
-import { ClipboardCheck } from 'lucide-react'
+import { ClipboardCheck } from '@/icons/hugeicons'
 import { useId, useRef, useState } from 'react'
 import {
     Button,

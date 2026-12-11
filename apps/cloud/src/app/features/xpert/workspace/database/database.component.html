@@ -11,7 +11,7 @@
 
   <div class="flex space-x-2">
     <button type="button" class="btn disabled:btn-disabled btn-primary btn-medium" (click)="addTable()">
-      <i class="ri-add-line mr-1"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       <div>{{ 'XP.Workspace.NewTable' | translate: { Default: 'New Table' } }}</div>
     </button>
     <!-- <div class="relative">
@@ -84,7 +84,7 @@
                 [title]="'XP.Workspace.ActivateTable' | translate: { Default: 'Activate Table' }"
                 hidden
               >
-                <i class="ri-magic-line"></i>
+                <z-icon zType="huge-magic" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
 
               <button
@@ -93,7 +93,7 @@
                 (click)="editTable(table)"
                 [title]="'XP.Workspace.EditTable' | translate: { Default: 'Edit Table' }"
               >
-                <i class="ri-edit-line"></i>
+                <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
 
               <button
@@ -102,7 +102,7 @@
                 (click)="deleteTable(table)"
                 [title]="'XP.Workspace.DeleteTable' | translate: { Default: 'Delete Table' }"
               >
-                <i class="ri-delete-bin-line"></i>
+                <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             </div>
           </td>
@@ -132,7 +132,7 @@
         class="flex justify-center items-center w-8 h-8 rounded-full hover:bg-hover-bg hover:text-text-destructive"
         (click)="closeTableDialog()"
       >
-        <i class="ri-close-line text-2xl"></i>
+        <z-icon zType="huge-close" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
       </button>
     </div>
 
@@ -202,7 +202,8 @@
           {{ 'XP.Workspace.FieldDefinition' | translate: { Default: 'Field Definition' } }}
         </h3>
         <button z-button type="button" zSize="sm" (click)="addColumn()" class="gap-1">
-          <i class="ri-add-line"></i> {{ 'XP.Workspace.AddField' | translate: { Default: 'Add Field' } }}
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+          {{ 'XP.Workspace.AddField' | translate: { Default: 'Add Field' } }}
         </button>
       </div>
 
@@ -223,7 +224,11 @@
               <!-- Field Name -->
               <div style="width: 160px">
                 <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                  <i class="ri-text text-blue-500"></i>
+                  <z-icon
+                    zType="huge-text"
+                    class="inline-flex size-[1em] text-[length:inherit] text-blue-500"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Workspace.FieldName' | translate: { Default: 'Field Name' } }}
                   <span class="text-red-500">*</span>
                 </label>
@@ -239,7 +244,11 @@
               <!-- Description -->
               <div style="width: 180px">
                 <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                  <i class="ri-file-text-line text-text-tertiary"></i>
+                  <z-icon
+                    zType="huge-file-text"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.KEY_WORDS.Description' | translate: { Default: 'Description' } }}
                 </label>
                 <input
@@ -254,7 +263,11 @@
               <!-- Data Type -->
               <div style="width: 140px">
                 <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                  <i class="ri-code-box-line text-purple-500"></i>
+                  <z-icon
+                    zType="huge-code-square"
+                    class="inline-flex size-[1em] text-[length:inherit] text-purple-500"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Workspace.DataType' | translate: { Default: 'Data Type' } }}
                   <span class="text-red-500">*</span>
                 </label>
@@ -296,7 +309,11 @@
               @if (col.type === 'enum') {
                 <div style="width: 200px">
                   <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                    <i class="ri-list-check text-purple-500"></i>
+                    <z-icon
+                      zType="huge-checklist"
+                      class="inline-flex size-[1em] text-[length:inherit] text-purple-500"
+                      aria-hidden="true"
+                    />
                     {{ 'XP.Workspace.EnumValues' | translate: { Default: 'Enum Values' } }}
                     <span class="text-red-500">*</span>
                   </label>
@@ -321,7 +338,11 @@
               @if (col.type === 'set') {
                 <div style="width: 200px">
                   <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                    <i class="ri-list-check text-purple-500"></i>
+                    <z-icon
+                      zType="huge-checklist"
+                      class="inline-flex size-[1em] text-[length:inherit] text-purple-500"
+                      aria-hidden="true"
+                    />
                     {{ 'XP.Workspace.SetValues' | translate: { Default: 'Set Values' } }}
                     <span class="text-red-500">*</span>
                   </label>
@@ -345,7 +366,11 @@
               <!-- Constraints -->
               <div style="width: 150px">
                 <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                  <i class="ri-shield-line text-indigo-500"></i>
+                  <z-icon
+                    zType="huge-shield"
+                    class="inline-flex size-[1em] text-[length:inherit] text-indigo-500"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Workspace.Constraints' | translate: { Default: 'Constraints' } }}
                 </label>
                 <div class="relative">
@@ -384,7 +409,11 @@
                         }}</span>
                       }
                     </div>
-                    <i class="ri-arrow-down-s-line text-text-tertiary ml-1 flex-shrink-0"></i>
+                    <z-icon
+                      zType="huge-chevron-down"
+                      class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary ml-1 flex-shrink-0"
+                      aria-hidden="true"
+                    />
                   </button>
 
                   <ng-template #constraintMenu>
@@ -394,7 +423,11 @@
                           class="flex items-center justify-between px-3 py-2.5 hover:bg-blue-50 rounded-lg cursor-pointer transition group"
                         >
                           <span class="text-sm flex items-center gap-2">
-                            <i class="ri-key-line text-yellow-600 text-base group-hover:scale-110 transition"></i>
+                            <z-icon
+                              zType="huge-key"
+                              class="inline-flex size-[1em] text-yellow-600 text-base group-hover:scale-110 transition"
+                              aria-hidden="true"
+                            />
                             <span class="font-medium">{{
                               'XP.Workspace.PrimaryKey' | translate: { Default: 'Primary Key' }
                             }}</span>
@@ -405,9 +438,11 @@
                           class="flex items-center justify-between px-3 py-2.5 hover:bg-blue-50 rounded-lg cursor-pointer transition group"
                         >
                           <span class="text-sm flex items-center gap-2">
-                            <i
-                              class="ri-error-warning-line text-red-600 text-base group-hover:scale-110 transition"
-                            ></i>
+                            <z-icon
+                              zType="huge-alert"
+                              class="inline-flex size-[1em] text-red-600 text-base group-hover:scale-110 transition"
+                              aria-hidden="true"
+                            />
                             <span class="font-medium">{{
                               'XP.Workspace.Required' | translate: { Default: 'Required' }
                             }}</span>
@@ -420,9 +455,11 @@
                           [class.opacity-50]="col.isPrimaryKey"
                         >
                           <span class="text-sm flex items-center gap-2">
-                            <i
-                              class="ri-shield-check-line text-blue-600 text-base group-hover:scale-110 transition"
-                            ></i>
+                            <z-icon
+                              zType="huge-shield-check"
+                              class="inline-flex size-[1em] text-blue-600 text-base group-hover:scale-110 transition"
+                              aria-hidden="true"
+                            />
                             <span class="font-medium">{{
                               'XP.Workspace.Unique' | translate: { Default: 'Unique' }
                             }}</span>
@@ -438,7 +475,11 @@
                           [class.opacity-50]="!isIntegerType(col.type)"
                         >
                           <span class="text-sm flex items-center gap-2">
-                            <i class="ri-add-circle-line text-green-600 text-base group-hover:scale-110 transition"></i>
+                            <z-icon
+                              zType="huge-add-circle"
+                              class="inline-flex size-[1em] text-green-600 text-base group-hover:scale-110 transition"
+                              aria-hidden="true"
+                            />
                             <span class="font-medium">{{
                               'XP.Workspace.AutoIncrement' | translate: { Default: 'Auto Increment' }
                             }}</span>
@@ -459,7 +500,11 @@
               <!-- Default Value -->
               <div style="width: 170px">
                 <label class="text-xs font-medium text-text-secondary block mb-1.5 flex items-center gap-1">
-                  <i class="ri-layout-column-line text-teal-500"></i>
+                  <z-icon
+                    zType="huge-columns"
+                    class="inline-flex size-[1em] text-[length:inherit] text-teal-500"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Workspace.DefaultValue' | translate: { Default: 'Default Value' } }}
                   @if (col.type === 'date' || col.type === 'time') {
                     <span
@@ -517,7 +562,11 @@
                   class="px-3 py-2 text-red-500 hover:bg-red-50 border border-transparent hover:border-red-300 rounded-lg transition group"
                   [title]="'XP.KEY_WORDS.Delete' | translate: { Default: 'Delete' }"
                 >
-                  <i class="ri-delete-bin-line text-lg group-hover:scale-110 transition"></i>
+                  <z-icon
+                    zType="huge-trash"
+                    class="inline-flex size-[1em] text-lg group-hover:scale-110 transition"
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
             </div>
@@ -526,7 +575,7 @@
 
         @if (table().columns?.length === 0) {
           <div class="text-center py-12 text-text-quaternary">
-            <i class="ri-inbox-line text-5xl mb-2"></i>
+            <z-icon zType="huge-inbox" class="inline-flex size-[1em] text-5xl mb-2" aria-hidden="true" />
             <p class="text-sm">{{ 'XP.Workspace.NoFields' | translate: { Default: 'No fields' } }}</p>
             <p class="text-xs mt-1">
               {{
@@ -550,24 +599,7 @@
 <ng-template #moreMenu>
   <div cdkMenu class="cdk-menu__large">
     <div cdkMenuItem>
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 16 16"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        class="h-4 w-4 text-text-tertiary mr-1"
-        data-icon="FilePlus02"
-        aria-hidden="true"
-      >
-        <path
-          d="M13.3333 6.99992V4.53325C13.3333 3.41315 13.3333 2.85309 13.1153 2.42527C12.9236 2.04895 12.6176 1.74299 12.2413 1.55124C11.8135 1.33325 11.2534 1.33325 10.1333 1.33325H5.86666C4.74655 1.33325 4.1865 1.33325 3.75868 1.55124C3.38235 1.74299 3.07639 2.04895 2.88464 2.42527C2.66666 2.85309 2.66666 3.41315 2.66666 4.53325V11.4666C2.66666 12.5867 2.66666 13.1467 2.88464 13.5746C3.07639 13.9509 3.38235 14.2569 3.75868 14.4486C4.1865 14.6666 4.74655 14.6666 5.86666 14.6666H7.99999M9.33332 7.33325H5.33332M6.66666 9.99992H5.33332M10.6667 4.66659H5.33332M12 13.9999V9.99992M9.99999 11.9999H14"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        ></path>
-      </svg>
+      <z-icon zType="huge-file-add" class="h-4 w-4 text-text-tertiary mr-1" data-icon="FilePlus02" aria-hidden="true" />
       {{ 'XP.Xpert.BulkImport' | translate: { Default: 'Bulk Import' } }}
     </div>
   </div>

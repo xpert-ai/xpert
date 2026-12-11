@@ -1,4 +1,10 @@
-import { ZardButtonComponent, XpDialogFrameImports, XpSpinComponent, myRxResource } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardButtonComponent,
+  XpDialogFrameImports,
+  XpSpinComponent,
+  myRxResource
+} from '@xpert-ai/headless-ui'
 
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 
@@ -28,6 +34,7 @@ type PluginInstallDialogData = {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     FormsModule,
     XpSpinComponent,

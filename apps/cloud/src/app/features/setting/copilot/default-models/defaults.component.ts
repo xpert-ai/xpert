@@ -1,4 +1,4 @@
-import { ZardSelectImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardSelectImports } from '@xpert-ai/headless-ui'
 import { DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
@@ -25,6 +25,7 @@ import { ManagementCopilotServerService } from '../copilot-form/management-copil
   selector: 'xp-default-models-dialog',
   providers: [{ provide: CopilotServerService, useClass: ManagementCopilotServerService }],
   imports: [
+    ZardIconComponent,
     ...ZardSelectImports,
     FormsModule,
     TranslateModule,

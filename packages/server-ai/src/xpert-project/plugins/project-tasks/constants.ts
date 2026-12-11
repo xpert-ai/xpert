@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../../shared/icons/builtin-icons'
 import type { I18nObject } from '@xpert-ai/contracts'
 
 export const PROJECT_TASKS_MIDDLEWARE = 'project-tasks'
@@ -41,5 +42,5 @@ export const PROJECT_TASK_TOOL_TITLES: Record<ProjectToolEnum, I18nObject> = {
 
 export const PROJECT_TASKS_ICON = {
     type: 'svg' as const,
-    value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 6 2 2 4-4m-6 9 2 2 4-4m-6 9 2 2 4-4M12 6h9M12 13h9M12 20h9"/></svg>'
+    value: builtinIcon('tasks')
 }

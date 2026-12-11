@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
@@ -39,6 +40,7 @@ import { environment } from '@cloud/environments/environment'
   selector: 'xpert-publish-dialog',
   templateUrl: './publish.component.html',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     XpDialogActionGroupDirective,

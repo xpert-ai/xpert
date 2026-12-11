@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -59,6 +60,7 @@ export type TXpertMCPManageComponentRet =
   selector: 'xpert-mcp-manage',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

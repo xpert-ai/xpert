@@ -1,4 +1,4 @@
-import { XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { Component, inject, Input } from '@angular/core'
@@ -38,6 +38,7 @@ function isUser(value: unknown): value is IUser {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     CommonModule,
     FormsModule,

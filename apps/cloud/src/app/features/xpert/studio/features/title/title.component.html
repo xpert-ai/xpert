@@ -1,6 +1,6 @@
 <div class="mb-2 flex items-center px-3 h-12 overflow-hidden">
   <div class="shrink-0 flex items-center justify-center mr-1 w-6 h-6">
-    <i class="ri-ai-generate-text shrink-0 text-lg text-primary-500"></i>
+    <z-icon zType="huge-magic" class="inline-flex size-[1em] shrink-0 text-lg text-primary-500" aria-hidden="true" />
   </div>
   <div class="shrink-0 mr-2 whitespace-nowrap text-text-primary font-semibold">
     {{ 'XP.Xpert.SummarizeTitle' | translate: { Default: 'Summarize Title' } }}
@@ -15,7 +15,7 @@
       [disabled]="!enableTitle()"
       (click)="toggleView('title')"
     >
-      <i class="ri-settings-5-line text-lg"></i>
+      <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
       <div class="ml-1 leading-[18px] text-sm font-medium">
         {{ 'XP.Xpert.Settings' | translate: { Default: 'Settings' } }}
       </div>

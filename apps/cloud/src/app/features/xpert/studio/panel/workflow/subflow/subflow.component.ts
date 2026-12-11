@@ -2,7 +2,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { StateVariableSelectComponent, TXpertVariablesOptions } from '@cloud/app/@shared/agent'
-import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   IWFNSubflow,
@@ -23,7 +23,14 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./subflow.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ...ZardTooltipImports, TranslateModule, CdkMenuModule, StateVariableSelectComponent],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    CdkMenuModule,
+    StateVariableSelectComponent
+  ],
   host: {
     tabindex: '-1'
   }

@@ -121,7 +121,7 @@ export interface ZardPaginatorLike {
                 [attr.title]="firstPageLabel()"
                 (click)="firstPage()"
               >
-                <z-icon class="z-icon-rtl-mirror" zType="chevrons-left" aria-hidden="true" />
+                <z-icon class="z-icon-rtl-mirror" zType="huge-chevrons-left" aria-hidden="true" />
               </button>
             </li>
           }
@@ -138,7 +138,7 @@ export interface ZardPaginatorLike {
               [attr.title]="previousPageLabel()"
               (click)="previousPage()"
             >
-              <z-icon class="z-icon-rtl-mirror" zType="chevron-left" aria-hidden="true" />
+              <z-icon class="z-icon-rtl-mirror" zType="huge-chevron-left" aria-hidden="true" />
             </button>
           </li>
 
@@ -154,7 +154,7 @@ export interface ZardPaginatorLike {
               [attr.title]="nextPageLabel()"
               (click)="nextPage()"
             >
-              <z-icon class="z-icon-rtl-mirror" zType="chevron-right" aria-hidden="true" />
+              <z-icon class="z-icon-rtl-mirror" zType="huge-chevron-right" aria-hidden="true" />
             </button>
           </li>
 
@@ -171,7 +171,7 @@ export interface ZardPaginatorLike {
                 [attr.title]="lastPageLabel()"
                 (click)="lastPage()"
               >
-                <z-icon class="z-icon-rtl-mirror" zType="chevrons-right" aria-hidden="true" />
+                <z-icon class="z-icon-rtl-mirror" zType="huge-chevrons-right" aria-hidden="true" />
               </button>
             </li>
           }

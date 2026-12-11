@@ -6,8 +6,9 @@
         {{ meta.label | i18n }}
       </span>
       @if (meta.deprecated) {
-        <i
-          class="ri-alert-line shrink-0 text-text-warning"
+        <z-icon
+          zType="huge-alert"
+          class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-warning"
           [zTooltip]="
             meta.deprecationMessage
               ? (meta.deprecationMessage | i18n)
@@ -19,7 +20,8 @@
                     })
           "
           zPosition="top"
-        ></i>
+          aria-hidden="true"
+        />
       }
     </div>
     <div class="text-sm text-text-tertiary leading-5">
@@ -107,10 +109,12 @@
               class="w-7 h-7 shrink-0 mr-1 flex justify-center items-center rounded-lg pressable enabled:hover:bg-hover-bg enabled:cursor-pointer"
               (click)="toggleExpand(item.name)"
             >
-              <i
-                class="ri-arrow-up-s-line text-text-tertiary transition-transform origin-center"
+              <z-icon
+                zType="huge-chevron-up"
+                class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary transition-transform origin-center"
                 [ngClass]="{ 'rotate-90': !expandTools()[item.name] }"
-              ></i>
+                aria-hidden="true"
+              />
             </button>
 
             <span class="px-2 truncate" [title]="item.description || item.name">
@@ -265,7 +269,11 @@
     <ul class="divide-y divide-divider-subtle">
       @for (feature of middlewareFeatures(); track feature.key) {
         <li class="flex items-center gap-2 py-2 text-text-secondary">
-          <i class="ri-layout-grid-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+          <z-icon
+            zType="huge-apps"
+            class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+            aria-hidden="true"
+          />
           <div class="min-w-0 flex-1">
             <div class="text-sm font-medium leading-5 text-text-primary">
               @if (feature.label) {

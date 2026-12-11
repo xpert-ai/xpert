@@ -13,7 +13,7 @@ import {
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { injectToastr, TWFCase, WorkflowLogicalOperator, XpertAPIService } from 'apps/cloud/src/app/@core'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xpert-workflow-case',
@@ -21,7 +21,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./case.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, TranslateModule, ...ZardTooltipImports]
+  imports: [ZardIconComponent, FormsModule, TranslateModule, ...ZardTooltipImports]
 })
 export class XpertWorkflowCaseComponent {
   eWorkflowLogicalOperator = WorkflowLogicalOperator

@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardInputDirective,
   XpDialogActionGroupDirective,
   ZardButtonComponent,
@@ -60,6 +61,7 @@ import { combineLatestWith, map } from 'rxjs/operators'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ZardInputDirective,
     XpDialogActionGroupDirective,
     ZardButtonComponent,

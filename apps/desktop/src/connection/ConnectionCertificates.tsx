@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LoaderCircle, ShieldAlert, ShieldCheck, Info, RotateCw } from 'lucide-react'
+import { LoaderCircle, ShieldAlert, ShieldCheck, Info, RotateCw } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { invoke } from '../host'
 import { t } from '../i18n'

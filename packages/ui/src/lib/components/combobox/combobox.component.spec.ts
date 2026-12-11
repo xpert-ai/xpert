@@ -36,6 +36,28 @@ class ComboboxProjectionHostComponent {
 }
 
 describe('ZardComboboxComponent', () => {
+  it('renders rounded controls alongside caller-provided icons without changing selection', async () => {
+    const fixture = TestBed.createComponent(ZardComboboxComponent)
+    const overlayContainer = TestBed.inject(OverlayContainer)
+    fixture.componentRef.setInput('options', [
+      { value: 'alpha', label: 'Alpha', icon: 'huge-bot' },
+      { value: 'beta', label: 'Beta', icon: 'lucideCheck' }
+    ])
+    fixture.componentRef.setInput('value', 'alpha')
+    fixture.detectChanges()
+    fixture.componentInstance.popoverDirective().show()
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    const options = overlayContainer.getContainerElement().querySelectorAll('z-command-option')
+    expect(options[0].querySelectorAll('hugeicons-icon svg')).toHaveLength(2)
+    expect(options[1].querySelector('ng-icon svg')).not.toBeNull()
+    expect(options[0].getAttribute('aria-selected')).toBe('true')
+    expect(options[1].getAttribute('aria-selected')).toBe('false')
+    expect(fixture.nativeElement.querySelector('hugeicons-icon svg')).not.toBeNull()
+    fixture.destroy()
+  })
+
   it.each([true, false])('respects zClearable=%s when selecting the current form value', (clearable) => {
     const fixture = TestBed.configureTestingModule({ imports: [ZardComboboxComponent] }).createComponent(
       ZardComboboxComponent

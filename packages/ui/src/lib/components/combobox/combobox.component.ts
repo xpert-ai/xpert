@@ -25,6 +25,7 @@ import { FormsModule, NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angu
 import { NgIcon, provideIcons, type IconName } from '@ng-icons/core'
 import { lucideCheck, lucideChevronsUpDown } from '@ng-icons/lucide'
 import type { ClassValue } from 'clsx'
+import { ZardIconComponent } from '../icon'
 
 import { XP_DIALOG_CONTEXT } from '../dialog/dialog-context'
 import { dialogControlVariants } from '../dialog/dialog-frame.variants'
@@ -75,6 +76,7 @@ export class ZardComboboxOptionTemplateDirective {
 @Component({
   selector: 'z-combobox',
   imports: [
+    ZardIconComponent,
     FormsModule,
     NgTemplateOutlet,
     NgIcon,
@@ -114,7 +116,7 @@ export class ZardComboboxOptionTemplateDirective {
       <span class="flex-1 truncate text-left">
         {{ displayValue() ?? placeholder() }}
       </span>
-      <ng-icon name="lucideChevronsUpDown" class="ml-2 shrink-0 opacity-50" />
+      <z-icon zType="huge-chevrons-up-down" class="ml-2 size-4 shrink-0 opacity-50" />
     </button>
 
     <ng-template #popoverContent>
@@ -195,15 +197,19 @@ export class ZardComboboxOptionTemplateDirective {
             }"
           />
           @if (option.value === currentValue()) {
-            <ng-icon name="lucideCheck" class="ml-auto shrink-0" />
+            <z-icon zType="huge-check" class="ml-auto size-4 shrink-0" />
           }
         } @else {
           @if (option.icon) {
-            <ng-icon [name]="option.icon" class="mr-2 shrink-0 opacity-70" />
+            @if (option.icon.startsWith('huge-')) {
+              <z-icon [zType]="option.icon" class="mr-2 size-4 shrink-0 opacity-70" />
+            } @else {
+              <ng-icon [name]="option.icon" class="mr-2 shrink-0 opacity-70" />
+            }
           }
           <span class="flex-1 truncate">{{ option.label }}</span>
           @if (option.value === currentValue()) {
-            <ng-icon name="lucideCheck" class="ml-auto shrink-0" />
+            <z-icon zType="huge-check" class="ml-auto size-4 shrink-0" />
           }
         }
       </z-command-option>

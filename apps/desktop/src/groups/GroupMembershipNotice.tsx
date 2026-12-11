@@ -1,5 +1,5 @@
 import { Button } from '@xpert-ai/shadcn-ui'
-import { Users } from 'lucide-react'
+import { Users } from '@/icons/hugeicons'
 import { t } from '../i18n'
 
 export function GroupMembershipNotice({ compact = false, onRefresh }: { compact?: boolean; onRefresh: () => void }) {

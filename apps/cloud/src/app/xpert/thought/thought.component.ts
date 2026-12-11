@@ -13,12 +13,12 @@ import { CopyComponent } from '@cloud/app/@shared/common'
 import { TranslateModule } from '@ngx-translate/core'
 import { MarkdownModule } from 'ngx-markdown'
 import { TCopilotChatMessage } from '../types'
-import { listEnterAnimation } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, listEnterAnimation } from '@xpert-ai/headless-ui'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
-  imports: [TranslateModule, MarkdownModule, ...ZardTooltipImports, CopyComponent],
+  imports: [ZardIconComponent, TranslateModule, MarkdownModule, ...ZardTooltipImports, CopyComponent],
   selector: 'chat-thought',
   templateUrl: './thought.component.html',
   styleUrl: 'thought.component.scss',

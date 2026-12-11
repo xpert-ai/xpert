@@ -12,7 +12,13 @@ import { PlanProviderComponent } from './plan-provider.component'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { IAiProviderEntity, ICopilot, IPluginDescriptor, ProviderModelCatalog } from '@xpert-ai/contracts'
-import { ZardBadgeComponent, XpI18nPipe, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardBadgeComponent,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardInputDirective
+} from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotProviderService, CopilotServerService, getErrorMessage, injectToastr } from '../../../../@core'
 import { injectOrganizationId, PluginAPIService } from '../../../../@core/state'
@@ -38,6 +44,7 @@ interface ProviderGroup {
   selector: 'xp-settings-copilot-basic',
   templateUrl: './basic.component.html',
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterLink,
     NgTemplateOutlet,

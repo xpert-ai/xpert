@@ -1,4 +1,4 @@
-import { XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { ChangeDetectionStrategy, Component, Input, ViewChild, inject } from '@angular/core'
@@ -16,6 +16,7 @@ import { ZardButtonComponent } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     FormsModule,
     TranslateModule,

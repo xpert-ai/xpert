@@ -11,7 +11,18 @@ import { conversationGroups, type ConversationRow } from './conversation-list-mo
 import { t } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft, ArrowRight, LoaderCircle, PanelLeft, Plus, RefreshCw, Search, X, Folder, Users } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  LoaderCircle,
+  PanelLeft,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+  Folder,
+  Users
+} from '@/icons/hugeicons'
 import { AssistantItem, type AssistantAction } from './AssistantItems'
 import { AssistantDialog } from './AssistantDialog'
 import { useAssistantList } from './useAssistantList'

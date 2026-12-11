@@ -2,7 +2,7 @@ import { NgModule } from '@angular/core'
 import { CommonModule } from '@angular/common'
 import { FormlyModule } from '@ngx-formly/core'
 import { ReactiveFormsModule } from '@angular/forms'
-import { ZardCheckboxComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
 import { XpFormlyCheckboxComponent } from './checkbox.type'
 import { TranslateModule } from '@ngx-translate/core'
 
@@ -13,6 +13,7 @@ import { TranslateModule } from '@ngx-translate/core'
     ReactiveFormsModule,
     TranslateModule,
     ZardCheckboxComponent,
+    ZardIconComponent,
     FormlyModule.forChild({
       types: [
         {

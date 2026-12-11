@@ -13,12 +13,12 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
     <p class="flex items-start gap-2 text-text-warning">
-      <z-icon zType="info" class="shrink-0" aria-hidden="true" />{{
+      <z-icon zType="huge-info" class="shrink-0" aria-hidden="true" />{{
         'XP.MCP.UrlOnlySSECompatibility'
           | translate: { Default: 'URL-only configs are imported as SSE for legacy compatibility.' }
       }}
@@ -39,7 +39,7 @@
     <button z-button zType="outline" type="button" (click)="close()">
       {{ 'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' } }}</button
     ><button z-button zType="default" type="button" (click)="importJson()">
-      <z-icon zType="file-code" aria-hidden="true" />{{ 'XP.MCP.NextStep' | translate: { Default: 'Next Step' } }}
+      <z-icon zType="huge-file-code" aria-hidden="true" />{{ 'XP.MCP.NextStep' | translate: { Default: 'Next Step' } }}
     </button>
   </footer>
 </section>

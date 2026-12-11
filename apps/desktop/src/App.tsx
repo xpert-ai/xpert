@@ -9,7 +9,7 @@ import type { ConversationNotice, DesktopLastSession } from './assistant-list-ty
 import { t, useLocale, setLocale, localizeValidation, clearValidation } from './i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { Bot as BotIcon } from 'lucide-react'
+import { Bot as BotIcon } from '@/icons/hugeicons'
 import type { DesktopWorkbenchTarget, WorkbenchNavigation, WorkbenchRuntimeScope } from './workbench-entry'
 import { PersonalEventInbox } from './profile/PersonalEventInbox'
 import { ChatPanel } from './ChatPanel'

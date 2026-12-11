@@ -4,7 +4,7 @@ import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay'
 
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { ZardInputDirective, ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardInputDirective, ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { XpDensityDirective } from '@xpert-ai/headless-ui'
 import { DisplayBehaviour } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
@@ -19,6 +19,7 @@ import { XpertParameterIconComponent } from '../parameter-icon/icon.component'
   templateUrl: './form.component.html',
   styleUrl: 'form.component.scss',
   imports: [
+    ZardIconComponent,
     TranslateModule,
     FormsModule,
     ReactiveFormsModule,

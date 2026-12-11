@@ -20,6 +20,7 @@ import { ActivatedRoute, IsActiveMatchOptions, NavigationEnd, Router, RouterModu
 import { XpertEnvironmentManageComponent } from '@cloud/app/@shared/environment'
 import { injectWorkspace, Store } from '@cloud/app/@core/state'
 import {
+  ZardIconComponent,
   injectConfirmUnique,
   XpCommonModule,
   ZardSearchInputComponent,
@@ -63,6 +64,7 @@ export type XpertFilterEnum = XpertToolsetCategoryEnum | XpertTypeEnum
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

@@ -1,5 +1,5 @@
 <ng-template #headerSearchIcon>
-  <z-icon zType="search" zSize="sm" />
+  <z-icon zType="huge-search" zSize="sm" />
 </ng-template>
 
 <div
@@ -35,7 +35,7 @@
             [attr.aria-pressed]="tab() === 'agent-square'"
             (click)="setTab('agent-square')"
           >
-            <i class="ri-team-line text-base"></i>
+            <z-icon zType="huge-users" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             {{ 'XP.Explore.ExpertsTab' | translate: { Default: 'Experts' } }}
           </button>
           <button
@@ -49,7 +49,7 @@
             [attr.aria-pressed]="tab() === 'skills'"
             (click)="setTab('skills')"
           >
-            <i class="ri-pencil-ruler-line text-base"></i>
+            <z-icon zType="huge-pencil-ruler" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             {{ 'XP.Explore.SkillsTab' | translate: { Default: 'Skills' } }}
           </button>
           <button
@@ -63,7 +63,7 @@
             [attr.aria-pressed]="tab() === 'connectors'"
             (click)="setTab('connectors')"
           >
-            <i class="ri-plug-line text-base"></i>
+            <z-icon zType="huge-plug" class="inline-flex size-[1em] text-base" aria-hidden="true" />
             {{ 'XP.Explore.ConnectorsTab' | translate: { Default: 'Connectors' } }}
           </button>
         </nav>
@@ -95,7 +95,7 @@
                 class="absolute right-1 top-1/2 size-7 -translate-y-1/2 cursor-pointer"
                 (click)="clearSearch()"
               >
-                <z-icon zType="x" zSize="sm" />
+                <z-icon zType="huge-close" zSize="sm" />
               </button>
             }
           </div>
@@ -109,7 +109,7 @@
               class="cursor-pointer"
               (click)="openSkillManagement()"
             >
-              <z-icon zType="archive" zSize="sm" />
+              <z-icon zType="huge-archive" zSize="sm" />
               {{ 'XP.Explore.InstalledSkills' | translate: { Default: 'Installed' } }}
               <span
                 class="ml-1 inline-flex size-6 items-center justify-center rounded-full bg-secondary px-1 text-sm font-semibold text-secondary-foreground"
@@ -126,9 +126,9 @@
               [zMenuTriggerFor]="createMenu"
               class="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              <z-icon zType="plus" zSize="sm" />
+              <z-icon zType="huge-add" zSize="sm" />
               {{ 'XP.Explore.AddSkill' | translate: { Default: 'Add skill' } }}
-              <z-icon zType="chevron-down" zSize="sm" />
+              <z-icon zType="huge-chevron-down" zSize="sm" />
             </button>
           }
 
@@ -143,15 +143,15 @@
   <ng-template #createMenu>
     <div z-menu-content class="w-64 p-2">
       <button type="button" z-menu-item (click)="openSkillManagement()">
-        <z-icon zType="upload" zSize="sm" />
+        <z-icon zType="huge-upload" zSize="sm" />
         {{ 'XP.Explore.UploadSkillPackage' | translate: { Default: 'Upload skill package' } }}
       </button>
       <button type="button" z-menu-item (click)="openInstallFromRepository()">
-        <z-icon zType="search" zSize="sm" />
+        <z-icon zType="huge-search" zSize="sm" />
         {{ 'XP.Explore.InstallFromRepository' | translate: { Default: 'Install from repository' } }}
       </button>
       <button type="button" z-menu-item (click)="openSkillManagement()">
-        <z-icon zType="folder-open" zSize="sm" />
+        <z-icon zType="huge-folder-open" zSize="sm" />
         {{ 'XP.Explore.OpenWorkspaceSkills' | translate: { Default: 'Open workspace skills' } }}
       </button>
     </div>

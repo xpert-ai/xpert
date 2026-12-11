@@ -1,9 +1,11 @@
 import { PluginOperationsService } from './plugin-operations.service'
 import { InstalledPluginsResource } from './installed-plugins.resource'
 import { PluginOperationStatusComponent } from './plugin-operation-status.component'
+import { PluginRuntimeStatusComponent } from './plugin-runtime-status.component'
 import { PluginVersionStatusComponent } from './plugin-version-status.component'
 import { PluginVersionChecks, pluginVersionCheckKey } from './plugin-version-checks'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -104,9 +106,11 @@ function parseListParam(value: string | null): string[] {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     PluginVersionStatusComponent,
     PluginOperationStatusComponent,
+    PluginRuntimeStatusComponent,
     TranslateModule,
     FormsModule,
     CdkMenuModule,
@@ -445,35 +449,35 @@ export class PluginsComponent {
       {
         key: 'skills',
         count: summary.skills,
-        icon: 'ri-book-open-line',
+        icon: 'huge-book-open',
         label: 'XP.Plugin.ComponentSkills',
         defaultLabel: 'Skills'
       },
       {
         key: 'mcpServers',
         count: summary.mcpServers,
-        icon: 'ri-server-line',
+        icon: 'huge-server',
         label: 'XP.Plugin.ComponentMcpServers',
         defaultLabel: 'MCP servers'
       },
       {
         key: 'toolsets',
         count: summary.toolsets,
-        icon: 'ri-tools-line',
+        icon: 'huge-tools',
         label: 'XP.Plugin.ResourceTypeToolset',
         defaultLabel: 'Native MCP'
       },
       {
         key: 'apps',
         count: summary.apps,
-        icon: 'ri-apps-2-line',
+        icon: 'huge-apps',
         label: 'XP.Plugin.ComponentApps',
         defaultLabel: 'Apps'
       },
       {
         key: 'hooks',
         count: summary.hooks,
-        icon: 'ri-terminal-box-line',
+        icon: 'huge-terminal',
         label: 'XP.Plugin.ComponentHooks',
         defaultLabel: 'Hooks'
       }

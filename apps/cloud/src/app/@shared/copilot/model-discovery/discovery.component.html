@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate"
       (click)="dialogRef.close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="flex flex-col gap-4">
@@ -44,7 +44,9 @@
               [zDisabled]="saving()"
               (click)="row.configured ? editModel(row) : update(row.model, { expanded: !row.expanded })"
             >
-              <i class="ri-settings-5-line"></i>{{ 'XP.Copilot.Configure' | translate }}
+              <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+                'XP.Copilot.Configure' | translate
+              }}
             </button>
           </div>
           @if (row.configuration; as config) {

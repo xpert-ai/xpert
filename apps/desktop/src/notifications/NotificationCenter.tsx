@@ -12,7 +12,7 @@ import {
   Megaphone,
   Settings,
   X
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import {
   Button,
   Dialog,

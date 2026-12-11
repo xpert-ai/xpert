@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Quote } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Quote } from '@/icons/hugeicons'
 import {
     Accordion,
     AccordionContent,

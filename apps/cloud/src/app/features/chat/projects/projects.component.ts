@@ -7,7 +7,7 @@ import { getErrorMessage, injectProjectService, injectToastr, IXpertProject, Ord
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
 import { XpertProjectInstallComponent } from '@cloud/app/@shared/chat'
 import { injectI18nService } from '@cloud/app/@shared/i18n'
-import { linkedModel, TranslatePipe, uploadYamlFile } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, linkedModel, TranslatePipe, uploadYamlFile } from '@xpert-ai/headless-ui'
 import { injectConfirmDelete, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { derivedAsync } from 'ngxtension/derived-async'
 import { EMPTY, map, startWith, switchMap } from 'rxjs'
@@ -16,7 +16,7 @@ import { EMPTY, map, startWith, switchMap } from 'rxjs'
  */
 @Component({
   standalone: true,
-  imports: [RouterModule, CdkMenuModule, TranslatePipe, XpSpinComponent, EmojiAvatarComponent],
+  imports: [ZardIconComponent, RouterModule, CdkMenuModule, TranslatePipe, XpSpinComponent, EmojiAvatarComponent],
   selector: 'xp-chat-projects',
   templateUrl: './projects.component.html',
   styleUrl: 'projects.component.scss',

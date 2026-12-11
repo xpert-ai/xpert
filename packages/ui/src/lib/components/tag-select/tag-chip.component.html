@@ -7,7 +7,7 @@
   <span class="block truncate" [title]="label()">{{ label() }}</span>
   @if (removable()) {
     <button type="button" zChipRemove [attr.aria-label]="'Remove ' + label()" (mousedown)="$event.preventDefault()">
-      <z-icon zType="x" class="size-3" />
+      <z-icon zType="huge-close" class="size-3" />
     </button>
   }
 </z-chip-row>

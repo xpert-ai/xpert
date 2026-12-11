@@ -1,4 +1,10 @@
-import { XpDialogFrameImports, ZardButtonComponent, XpI18nPipe, XpSpinComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogFrameImports,
+  ZardButtonComponent,
+  XpI18nPipe,
+  XpSpinComponent
+} from '@xpert-ai/headless-ui'
 import { DialogRef, DIALOG_DATA } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { Component, computed, inject, model, signal, viewChild } from '@angular/core'
@@ -18,6 +24,7 @@ type TPluginConfigureDialogData = {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     CommonModule,

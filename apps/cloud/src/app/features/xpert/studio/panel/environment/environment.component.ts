@@ -6,7 +6,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { XpertEnvironmentManageComponent, XpertEnvVariableFormComponent } from '@cloud/app/@shared/environment'
-import { AsteriskPipe, XpSpinComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, AsteriskPipe, XpSpinComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 import { isNil } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
@@ -23,6 +23,7 @@ import { XpertStudioPanelComponent } from '../panel.component'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,

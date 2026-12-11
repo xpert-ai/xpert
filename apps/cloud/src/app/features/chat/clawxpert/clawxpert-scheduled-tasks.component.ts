@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardCardImports } from '@xpert-ai/headless-ui'
 import { ChatScheduledTaskSummaryCardComponent, XpertTaskDialogService } from '../../../@shared/chat'
 import { ChatTasksComponent } from '../tasks/tasks.component'
 import { ClawXpertFacade } from './clawxpert.facade'
@@ -10,6 +10,7 @@ import { ClawXpertFacade } from './clawxpert.facade'
   standalone: true,
   selector: 'xp-clawxpert-scheduled-tasks',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     ChatScheduledTaskSummaryCardComponent,
@@ -36,6 +37,9 @@ import { ClawXpertFacade } from './clawxpert.facade'
                         Default: 'Scheduled tasks({{count
 
 
+
+
+
               }})', count: facade.scheduledTaskCount() } }}
             </div>
 
@@ -45,7 +49,7 @@ import { ClawXpertFacade } from './clawxpert.facade'
               (click)="collapse()"
             >
               {{ 'XP.Chat.ClawXpert.CollapseTasks' | translate: { Default: 'Collapse' } }}
-              <i class="ri-arrow-up-s-line text-lg"></i>
+              <z-icon zType="huge-chevron-up" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             </button>
           </div>
 

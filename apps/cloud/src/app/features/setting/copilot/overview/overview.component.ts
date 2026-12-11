@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, model } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
 import { UsersService } from '@cloud/app/@core/state'
-import { calcTimeRange, TimeRangeEnum, TimeRangeOptions } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, calcTimeRange, TimeRangeEnum, TimeRangeOptions } from '@xpert-ai/headless-ui'
 import { XpI18nPipe, TSelectOption } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { CopilotUsageService, IUser, XpertAPIService } from 'apps/cloud/src/app/@core'
@@ -23,6 +23,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   templateUrl: './overview.component.html',
   styleUrls: ['./overview.component.scss'],
   imports: [
+    ZardIconComponent,
     DecimalPipe,
     RouterModule,
     TranslateModule,

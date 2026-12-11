@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons/hugeicons'
 import { t, languages } from '../i18n'
 import { ThemeSelect, fontSizes } from '../ThemeFields'
 import { defaultAppearance } from '../appearance-types'

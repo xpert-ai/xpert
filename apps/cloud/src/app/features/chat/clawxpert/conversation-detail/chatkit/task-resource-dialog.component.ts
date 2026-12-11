@@ -2,7 +2,7 @@ import { Dialog, DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import type { TChatElementReference } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { ClawXpertConversationPreviewComponent } from '../../clawxpert-conversation-preview.component'
 import { FileChangeReviewComponent } from '../../file-change-review.component'
 import type { FileChangeReviewTab } from '../../file-change-review.types'
@@ -16,6 +16,7 @@ type TaskResourcePreview =
   standalone: true,
   selector: 'xp-chatkit-task-resource-dialog',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     TranslateModule,
@@ -36,7 +37,7 @@ type TaskResourcePreview =
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="ref.close()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody="section" class="min-h-0 flex-1 overflow-hidden">

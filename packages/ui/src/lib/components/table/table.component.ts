@@ -188,11 +188,11 @@ export class ZardTableSortHeaderComponent {
   protected readonly iconName = computed(() => {
     switch (this.zDirection()) {
       case 'asc':
-        return 'chevron-up'
+        return 'huge-chevron-up'
       case 'desc':
-        return 'chevron-down'
+        return 'huge-chevron-down'
       default:
-        return 'chevrons-up-down'
+        return 'huge-chevrons-up-down'
     }
   })
 

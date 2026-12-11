@@ -24,7 +24,11 @@
           } @else {
             {{ 'XP.Workflow.Or' | translate: { Default: 'Or' } }}
           }
-          <i class="ri-refresh-line text-sm ml-0.5 w-4 h-4 flex justify-center items-center"></i>
+          <z-icon
+            zType="huge-refresh"
+            class="text-sm ml-0.5 w-4 h-4 flex justify-center items-center"
+            aria-hidden="true"
+          />
         </div>
       </div>
     }
@@ -44,7 +48,7 @@
 <div class="flex items-center justify-between pr-[30px] pl-[60px]">
   <div class="inline-block" data-state="closed">
     <button type="button" class="btn disabled:btn-disabled btn-secondary btn-small" (click)="addCondition()">
-      <i class="ri-add-line"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       {{ 'XP.Workflow.AddCondition' | translate: { Default: 'Add Condition' } }}
     </button>
   </div>
@@ -55,7 +59,7 @@
     (mouseleave)="hoverDelete.set(false)"
     (click)="deleted.emit()"
   >
-    <i class="ri-delete-bin-5-line"></i>
+    <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     {{ 'XP.Workflow.Remove' | translate: { Default: 'Remove' } }}
   </button>
 </div>

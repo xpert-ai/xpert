@@ -12,7 +12,7 @@ import {
 } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { XpDisplayBehaviourComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDisplayBehaviourComponent } from '@xpert-ai/headless-ui'
 import { ISelectOption } from '@xpert-ai/headless-ui'
 import { FieldType, FormlyModule } from '@ngx-formly/core'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
@@ -46,6 +46,7 @@ const isNonNullable = <T>(value: T | null | undefined): value is T => value !== 
     class: 'xp-formly-select'
   },
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     ScrollingModule,

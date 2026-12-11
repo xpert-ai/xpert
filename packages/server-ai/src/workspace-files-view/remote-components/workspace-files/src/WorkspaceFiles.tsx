@@ -12,7 +12,7 @@ import {
     RefreshCw,
     Trash2,
     Upload
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { Input } from '@xpert-ai/shadcn-ui'
 import {

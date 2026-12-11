@@ -240,7 +240,7 @@ test('sidebar ignores DOM focus and keeps rows and conversation mounted during n
       './theme': { applyDesktopTheme() {} },
       './appearance-types': { defaultAppearance: () => ({}) },
       '@xpert-ai/shadcn-ui': { Button: 'button' },
-      'lucide-react': { Bot: () => null, LoaderCircle: () => null },
+      '@/icons/hugeicons': { Bot: () => null, LoaderCircle: () => null },
       './Sidebar': {
         Sidebar: ({ bots, pending, error, onRefresh }) => {
           useAssistantList('binding', bots.map((bot) => bot.id).join(','))

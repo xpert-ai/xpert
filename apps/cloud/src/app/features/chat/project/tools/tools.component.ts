@@ -19,6 +19,7 @@ import { MCPMarketplaceComponent, TXpertMCPManageComponentRet, XpertMCPManageCom
 import { ToolsetCardComponent } from '@cloud/app/@shared/xpert'
 import { XpertToolConfigureBuiltinComponent } from '@cloud/app/features/xpert/tools'
 import {
+  ZardIconComponent,
   DisappearFadeOut,
   XpDynamicGridDirective,
   listAnimation,
@@ -44,6 +45,7 @@ import { ZardSearchInputComponent, ZardTooltipImports } from '@xpert-ai/headless
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     ReactiveFormsModule,
     FormsModule,

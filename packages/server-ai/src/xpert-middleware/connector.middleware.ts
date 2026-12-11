@@ -1,4 +1,5 @@
 import { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import {
     AgentMiddleware,
     AgentMiddlewareRegistry,
@@ -28,8 +29,8 @@ export class ConnectorMiddleware implements IAgentMiddlewareStrategy<ConnectorMi
             zh_Hans: '连接器'
         },
         icon: {
-            type: 'font',
-            value: 'ri-plug-line'
+            type: 'svg',
+            value: builtinIcon('apps')
         },
         description: {
             en_US: 'Select a connector and let its provider plugin prepare runtime credentials and tools.',

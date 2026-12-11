@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../../shared/icons/builtin-icons'
 import { ConfigurationEditorsService } from './services/configuration-editors.service'
 import { ConfigurationAutomationService } from './services/configuration-automation.service'
 import { ConfigurationConnectorsService } from './services/configuration-connectors.service'
@@ -62,7 +63,7 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
                 refreshable: true,
                 icon: {
                     type: 'svg',
-                    value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h2m6 0h8M4 17h8m6 0h2M6 4h6v6H6zM12 14h6v6h-6z"/></svg>'
+                    value: builtinIcon('settings')
                 },
                 ...(agent
                     ? {
@@ -80,8 +81,17 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
                 dataSource: { mode: 'platform', cache: { enabled: false } },
                 actions: [
                     { key: 'instructions', label: text('Save instructions', '保存指令'), actionType: 'invoke' },
-                    { key: 'skill-upload', label: text('Upload skill package', '上传技能包'), actionType: 'invoke', transport: 'file' },
-                    ...PROJECT_CONFIGURATION_ACTIONS.map((key) => ({ key, label: text('Project configuration', '项目配置'), actionType: 'invoke' as const }))
+                    {
+                        key: 'skill-upload',
+                        label: text('Upload skill package', '上传技能包'),
+                        actionType: 'invoke',
+                        transport: 'file'
+                    },
+                    ...PROJECT_CONFIGURATION_ACTIONS.map((key) => ({
+                        key,
+                        label: text('Project configuration', '项目配置'),
+                        actionType: 'invoke' as const
+                    }))
                 ]
             }
         ]
@@ -99,7 +109,11 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
     }
 
     async getViewData(context: XpertResolvedViewHostContext) {
-        return { item: await this.capabilities.require(ProjectConfigurationRuntimeCapability).getOverview(this.scope(context)) }
+        return {
+            item: await this.capabilities
+                .require(ProjectConfigurationRuntimeCapability)
+                .getOverview(this.scope(context))
+        }
     }
 
     async executeViewAction(
@@ -112,7 +126,8 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
         if (actionKey !== 'instructions') {
             if (!PROJECT_CONFIGURATION_ACTIONS.some((key) => key === actionKey))
                 throw new BadRequestException(t('server-ai:Error.ProjectTaskActionUnsupported'))
-            const service = this[PROJECT_CONFIGURATION_ACTION_HANDLERS[projectConfigurationActionSchema.parse(actionKey)]]
+            const service =
+                this[PROJECT_CONFIGURATION_ACTION_HANDLERS[projectConfigurationActionSchema.parse(actionKey)]]
             const data = await service.execute(api, this.scope(context), actionKey, request.input ?? {})
             return { success: true, data }
         }
@@ -123,8 +138,13 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
         await api.updateInstructions(this.scope(context), input.content)
         return { success: true }
     }
-    async executeViewFileAction(context: XpertResolvedViewHostContext, _viewKey: string, actionKey: string,
-        _request: XpertViewActionRequest, file: XpertViewFileActionFile) {
+    async executeViewFileAction(
+        context: XpertResolvedViewHostContext,
+        _viewKey: string,
+        actionKey: string,
+        _request: XpertViewActionRequest,
+        file: XpertViewFileActionFile
+    ) {
         const api = this.capabilities.require(ProjectConfigurationRuntimeCapability)
         if (actionKey !== 'skill-upload' || file.buffer.length > 25 * 1024 * 1024)
             throw new BadRequestException(t('server-ai:Error.ProjectSkillArchiveRequired'))

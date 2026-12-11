@@ -4,7 +4,9 @@
     <span class="text-sm text-text-tertiary">{{ agents().length }}</span>
   </h3>
   <button z-button zType="outline" [zDisabled]="dirty()" (click)="edit()">
-    <i class="ri-add-line" aria-hidden="true"></i>{{ 'XP.XpertSettings.Delegation.AddAgent' | translate }}
+    <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+      'XP.XpertSettings.Delegation.AddAgent' | translate
+    }}
   </button>
 </div>
 <div class="space-y-2">
@@ -23,7 +25,7 @@
           {{ agent.entity.copilotModel?.model || ('XP.XpertSettings.Delegation.InheritModel' | translate) }}
         </p>
       </div>
-      <i class="ri-arrow-right-s-line text-lg" aria-hidden="true"></i>
+      <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
     </button>
   } @empty {
     <p
@@ -116,6 +118,7 @@
     [routerLink]="['/xpert/x', editor.source.id, 'agents']"
     target="_blank"
     rel="noopener noreferrer"
-    >{{ 'XP.XpertSettings.Delegation.OpenStudio' | translate }}<i class="ri-external-link-line" aria-hidden="true"></i
-  ></a>
+    >{{ 'XP.XpertSettings.Delegation.OpenStudio' | translate
+    }}<z-icon zType="huge-external-link" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true"
+  /></a>
 </div>

@@ -6,14 +6,14 @@
     </div>
     <div class="flex flex-wrap gap-2">
       <button z-button zType="outline" [disabled]="loading()" (click)="refresh()">
-        <z-icon zType="refresh" />{{ 'XP.PromptWorkflow.Refresh' | translate }}
+        <z-icon zType="huge-refresh" />{{ 'XP.PromptWorkflow.Refresh' | translate }}
       </button>
       @if (canWriteWorkspace()) {
         <button z-button zType="outline" (click)="openPanel('templates')">
           {{ 'XP.PromptWorkflow.FromTemplate' | translate }}
         </button>
         <button z-button (click)="edit()">
-          <z-icon zType="plus" />{{ 'XP.PromptWorkflow.NewPrompt' | translate }}
+          <z-icon zType="huge-add" />{{ 'XP.PromptWorkflow.NewPrompt' | translate }}
         </button>
       }
     </div>
@@ -65,7 +65,7 @@
     <div
       class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-divider-regular px-6 py-16 text-center"
     >
-      <z-icon zType="message-square" class="size-8 text-text-tertiary" />
+      <z-icon zType="huge-message" class="size-8 text-text-tertiary" />
       <h2 class="text-lg font-medium">
         {{
           (activeWorkflows().length ? 'XP.PromptWorkflow.NoMatches' : 'XP.PromptWorkflow.LibraryEmptyTitle') | translate
@@ -147,7 +147,7 @@
                   [zMenuTriggerData]="{ workflow: workflow }"
                   [attr.aria-label]="'XP.PromptWorkflow.Actions' | translate"
                 >
-                  <z-icon zType="more_vert" />
+                  <z-icon zType="huge-more-vertical" />
                 </button>
               </td>
             </tr>
@@ -167,7 +167,7 @@
         [disabled]="saving()"
         [attr.aria-label]="'XP.PromptWorkflow.Back' | translate"
       >
-        <z-icon zType="arrow-left" />
+        <z-icon zType="huge-arrow-left" />
       </button>
       <div>
         <p class="text-sm text-text-tertiary">
@@ -327,7 +327,7 @@
           aria-controls="prompt-advanced"
           (click)="showAdvanced.set(!showAdvanced())"
         >
-          <z-icon [zType]="showAdvanced() ? 'chevron-down' : 'chevron-right'" />{{
+          <z-icon [zType]="showAdvanced() ? 'huge-chevron-down' : 'huge-chevron-right'" />{{
             'XP.PromptWorkflow.Advanced' | translate
           }}
         </button>
@@ -388,7 +388,7 @@
           [zDisabled]="saving()"
           [attr.aria-label]="'XP.PromptWorkflow.Close' | translate"
         >
-          <z-icon zType="close" />
+          <z-icon zType="huge-close" />
         </button>
       }
     </header>

@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { SidebarSearchResultsComponent } from './search/sidebar-search-results.component'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import { CloudSidebarPanelLinksComponent, SidebarPanelLink } from './cloud-sidebar-panel-links.component'
@@ -31,6 +32,7 @@ const LOADING_STATE: RecentProjectsState = { items: [], loading: true, error: ''
   standalone: true,
   selector: 'xp-cloud-sidebar-projects',
   imports: [
+    ZardIconComponent,
     SidebarSearchResultsComponent,
     CloudSidebarPanelTriggerDirective,
     CloudSidebarPanelLinksComponent,
@@ -114,11 +116,11 @@ export class CloudSidebarProjectsComponent {
     const id = this.currentProject()?.id
     return id
       ? [
-          ['', 'Overview', 'ri-dashboard-line'],
-          ['timeline', 'TaskTimeline', 'ri-time-line'],
-          ['tasks', 'Conversations', 'ri-chat-3-line'],
-          ['files', 'Files', 'ri-folder-line'],
-          ['config', 'Config', 'ri-settings-3-line']
+          ['', 'Overview', 'huge-dashboard'],
+          ['timeline', 'TaskTimeline', 'huge-clock'],
+          ['tasks', 'Conversations', 'huge-message'],
+          ['files', 'Files', 'huge-folder'],
+          ['config', 'Config', 'huge-settings']
         ].map(([path, label, icon]) => ({
           icon,
           id: path || 'overview',

@@ -5,7 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { type ActiveCapabilityPointer, type CapabilityVersion } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { injectActiveScope, injectOrganization } from '@cloud/app/@core/state'
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
@@ -18,6 +18,7 @@ import { TargetReplaySlicesComponent } from './target-replay-slices.component'
 
 @Component({
   imports: [
+    ZardIconComponent,
     TranslateModule,
     JsonPipe,
     RouterLink,

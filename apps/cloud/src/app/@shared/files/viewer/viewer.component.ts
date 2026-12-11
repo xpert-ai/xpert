@@ -14,7 +14,7 @@ import {
   signal,
   viewChild
 } from '@angular/core'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardButtonComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { MarkdownModule } from 'ngx-markdown'
@@ -44,6 +44,7 @@ type FileViewerPreviewSelection = {
   templateUrl: './viewer.component.html',
   styleUrls: ['./viewer.component.css'],
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     MarkdownModule,

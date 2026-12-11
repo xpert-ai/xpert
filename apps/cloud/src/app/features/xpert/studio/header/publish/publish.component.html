@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="relative" [attr.inert]="loading() ? '' : null">
@@ -67,17 +67,19 @@
               <span class="mr-1">{{ 'XP.Xpert.Draft' | translate: { Default: 'Draft' } }}</span>
             }
             @if (item.version === version()) {
-              <i
-                class="ri-checkbox-circle-fill text-lg mx-1 text-primary"
+              <z-icon
+                zType="huge-check-circle"
+                class="size-[18px] mx-1 text-primary"
                 [zTooltip]="'XP.Xpert.CurrentVersion' | translate: { Default: 'Current Version' }"
-              ></i>
+              />
             }
 
             @if (item.latest) {
-              <i
-                class="ri-lightbulb-flash-fill text-lg mx-1 text-text-success"
+              <z-icon
+                zType="huge-idea"
+                class="size-[18px] mx-1 text-text-success"
                 [zTooltip]="'XP.Xpert.LatestVersion' | translate: { Default: 'Latest Version' }"
-              ></i>
+              />
             }
 
             <span class="mx-1 text-xs">{{ item.publishAt | date: 'short' }}</span>
@@ -86,8 +88,8 @@
           <div xpDialogActionGroup="inline" class="flex flex-wrap items-center gap-2">
             @if (!item.latest) {
               <button type="button" z-button zType="outline" (click)="setAsLatest(item)">
-                <i class="ri-lightbulb-flash-fill text-text-success"></i
-                >{{ 'XP.Xpert.SetAsLatest' | translate: { Default: 'Set as latest' } }}
+                <z-icon zType="huge-idea" class="size-[16px] text-text-success" />
+                {{ 'XP.Xpert.SetAsLatest' | translate: { Default: 'Set as latest' } }}
               </button>
               <button
                 type="button"
@@ -97,7 +99,7 @@
                 [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
                 (click)="deleteVer(item)"
               >
-                <i class="ri-delete-bin-3-line"></i>
+                <z-icon zType="huge-trash" class="size-[16px]" />
               </button>
             }
           </div>
@@ -125,7 +127,7 @@
         <span
           class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-components-panel-bg text-text-secondary"
         >
-          <i class="ri-node-tree" aria-hidden="true"></i>
+          <z-icon zType="huge-network" class="size-[16px]" aria-hidden="true" />
         </span>
         <div class="min-w-0 flex-1">
           <div class="text-sm font-medium text-text-primary">

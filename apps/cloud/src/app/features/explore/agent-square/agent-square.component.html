@@ -66,7 +66,7 @@
             class="w-fit cursor-pointer"
             (click)="openReviewDialog()"
           >
-            <z-icon zType="inbox" zSize="sm" />
+            <z-icon zType="huge-inbox" zSize="sm" />
             {{ 'XP.Explore.AgentSquare.ReviewEntry' | translate: { Default: 'Review' } }}
             <span class="ml-1 rounded-md bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">
               {{ reviewableCount() }}
@@ -186,7 +186,7 @@
               (click)="handleExpertAction(featured)"
             >
               {{ expertActionLabel(featured) }}
-              <z-icon zType="arrow-right" zSize="sm" />
+              <z-icon zType="huge-arrow-right" zSize="sm" />
             </button>
           </div>
 
@@ -532,7 +532,7 @@
             class="flex min-h-64 items-center justify-center rounded-xl border border-border bg-card px-6 text-center"
           >
             <div class="max-w-md">
-              <z-icon zType="triangle-alert" class="text-4xl text-muted-foreground" />
+              <z-icon zType="huge-alert" class="text-4xl text-muted-foreground" />
               <h4 class="mt-4 text-lg font-semibold text-foreground">
                 {{ 'XP.Explore.AgentSquare.LoadFailed' | translate: { Default: 'Unable to load this catalog' } }}
               </h4>
@@ -549,7 +549,7 @@
                 class="mt-5 cursor-pointer"
                 (click)="loadExperts()"
               >
-                <z-icon zType="refresh-cw" zSize="sm" />
+                <z-icon zType="huge-refresh" zSize="sm" />
                 {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
               </button>
             </div>
@@ -559,7 +559,7 @@
             class="flex min-h-80 items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 text-center"
           >
             <div class="max-w-md">
-              <z-icon zType="users" class="text-4xl text-muted-foreground" />
+              <z-icon zType="huge-users" class="text-4xl text-muted-foreground" />
               <h4 class="mt-4 text-lg font-semibold text-foreground">
                 {{
                   (scope.isTenant() && !search() && !activeExpertFilterCount()
@@ -754,7 +754,7 @@
                         (click)="handleApplicationAction(item, $event)"
                       >
                         <span class="truncate">{{ applicationActionLabel(item) }}</span>
-                        <z-icon zType="arrow-right" zSize="sm" class="shrink-0" />
+                        <z-icon zType="huge-arrow-right" zSize="sm" class="shrink-0" />
                       </button>
                     </div>
                   </div>
@@ -767,7 +767,7 @@
             class="flex min-h-80 items-center justify-center rounded-xl border border-destructive/40 bg-destructive/5 px-6 text-center"
           >
             <div class="max-w-md">
-              <z-icon zType="triangle-alert" class="text-4xl text-destructive" />
+              <z-icon zType="huge-alert" class="text-4xl text-destructive" />
               <h4 class="mt-4 text-lg font-semibold text-foreground">
                 {{ 'XP.Explore.AgentSquare.LoadFailed' | translate: { Default: 'Unable to load this catalog' } }}
               </h4>
@@ -780,7 +780,7 @@
                 class="mt-5 cursor-pointer"
                 (click)="loadApplications()"
               >
-                <z-icon zType="refresh-cw" zSize="sm" />
+                <z-icon zType="huge-refresh" zSize="sm" />
                 {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
               </button>
             </div>
@@ -790,7 +790,7 @@
             class="flex min-h-80 items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 text-center"
           >
             <div class="max-w-md">
-              <z-icon zType="puzzle" class="text-4xl text-muted-foreground" />
+              <z-icon zType="huge-puzzle" class="text-4xl text-muted-foreground" />
               <h4 class="mt-4 text-lg font-semibold text-foreground">
                 {{ 'XP.Explore.AgentSquare.EmptyApplications' | translate: { Default: 'No matching applications' } }}
               </h4>
@@ -808,7 +808,7 @@
       @case ('templates') {
         @if (!loadingTemplates() && loadingMoreTemplates()) {
           <div role="status" class="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            <z-icon zType="loader-circle" class="animate-spin" />
+            <z-icon zType="huge-loader" class="animate-spin" />
             {{ 'XP.Common.Loading' | translate: { Default: 'Loading…' } }}
           </div>
         }
@@ -904,7 +904,7 @@
             class="flex min-h-80 items-center justify-center rounded-xl border border-destructive/40 bg-destructive/5 px-6 text-center"
           >
             <div class="max-w-md">
-              <z-icon zType="triangle-alert" class="text-4xl text-destructive" />
+              <z-icon zType="huge-alert" class="text-4xl text-destructive" />
               <h4 class="mt-4 text-lg font-semibold text-foreground">
                 {{ 'XP.Explore.AgentSquare.LoadFailed' | translate: { Default: 'Unable to load this catalog' } }}
               </h4>
@@ -917,7 +917,7 @@
                 class="mt-5 cursor-pointer"
                 (click)="loadTemplates()"
               >
-                <z-icon zType="refresh-cw" zSize="sm" />
+                <z-icon zType="huge-refresh" zSize="sm" />
                 {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
               </button>
             </div>
@@ -927,7 +927,7 @@
             class="flex min-h-80 items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 text-center"
           >
             <div class="max-w-md">
-              <z-icon zType="square-library" class="text-4xl text-muted-foreground" />
+              <z-icon zType="huge-library" class="text-4xl text-muted-foreground" />
               <h4 class="mt-4 text-lg font-semibold text-foreground">
                 {{ 'XP.Explore.AgentSquare.EmptyTemplates' | translate: { Default: 'No matching agent templates' } }}
               </h4>

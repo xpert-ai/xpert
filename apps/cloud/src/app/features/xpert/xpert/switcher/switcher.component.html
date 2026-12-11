@@ -6,12 +6,14 @@
     (click)="backToWorkspace()"
   >
     <span class="relative flex h-4 w-4 items-center justify-center overflow-hidden">
-      <i
-        class="ri-robot-2-line text-base transition-all duration-150 group-hover/workspace:scale-75 group-hover/workspace:opacity-0"
-      ></i>
-      <i
-        class="ri-arrow-left-line absolute text-base opacity-0 transition-all duration-150 group-hover/workspace:opacity-100"
-      ></i>
+      <z-icon
+        zType="huge-bot"
+        class="size-[16px] transition-all duration-150 group-hover/workspace:scale-75 group-hover/workspace:opacity-0"
+      />
+      <z-icon
+        zType="huge-arrow-left"
+        class="size-[16px] absolute opacity-0 transition-all duration-150 group-hover/workspace:opacity-100"
+      />
     </span>
     @if (!collapsed()) {
       <span>{{ 'XP.KEY_WORDS.Workspace' | translate: { Default: 'Workspace' } }}</span>
@@ -29,7 +31,7 @@
       <span class="flex-1 truncate text-left">
         {{ currentXpertName() || ('XP.Xpert.DigitalExpert' | translate: { Default: 'Digital Expert' }) }}
       </span>
-      <i class="ri-arrow-down-s-line text-base text-text-secondary"></i>
+      <z-icon zType="huge-chevron-down" class="size-[16px] text-text-secondary" />
     </button>
   }
 </div>
@@ -39,7 +41,7 @@
     <div class="max-h-72 overflow-y-auto p-1">
       @if (xpertsLoading()) {
         <div class="flex items-center gap-2.5 rounded-md px-2.5 py-3 text-sm text-text-tertiary">
-          <i class="ri-loader-2-line text-base animate-spin"></i>
+          <z-icon zType="huge-loader" class="size-[16px] animate-spin" />
           <span>{{ 'XP.Common.Loading' | translate: { Default: 'Loading...' } }}</span>
         </div>
       } @else {
@@ -70,11 +72,12 @@
             </div>
 
             @if (item.id === xpert()?.id) {
-              <i class="ri-check-line text-base text-primary-600"></i>
+              <z-icon zType="huge-check" class="size-[16px] text-primary-600" />
             } @else {
-              <i
-                class="ri-arrow-right-s-line text-base text-text-quaternary opacity-0 transition group-hover:opacity-100"
-              ></i>
+              <z-icon
+                zType="huge-chevron-right"
+                class="size-[16px] text-text-quaternary opacity-0 transition group-hover:opacity-100"
+              />
             }
           </button>
         }
@@ -91,7 +94,7 @@
         <span
           class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-divider-regular bg-components-card-bg text-text-primary"
         >
-          <i class="ri-add-line text-lg"></i>
+          <z-icon zType="huge-add" class="size-[18px]" />
         </span>
 
         <div class="min-w-0 flex-1">
@@ -106,7 +109,7 @@
           </div>
         </div>
 
-        <i class="ri-arrow-right-s-line text-base text-text-quaternary"></i>
+        <z-icon zType="huge-chevron-right" class="size-[16px] text-text-quaternary" />
       </button>
     </div>
   </div>

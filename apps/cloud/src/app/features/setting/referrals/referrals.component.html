@@ -42,14 +42,14 @@
           [attr.aria-label]="'XP.Referral.Refresh' | translate"
           [title]="'XP.Referral.Refresh' | translate"
         >
-          <z-icon zType="refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
+          <z-icon zType="huge-refresh" [class]="loading() ? 'animate-spin motion-reduce:animate-none' : ''" />
         </button>
       </div>
     </div>
 
     @if (loadFailed()) {
       <div role="alert" class="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4 text-sm">
-        <z-icon zType="circle-alert" class="shrink-0 text-muted-foreground" />
+        <z-icon zType="huge-alert" class="shrink-0 text-muted-foreground" />
         <div class="min-w-0 flex-1">
           <p class="font-medium">{{ 'XP.Referral.LoadError' | translate }}</p>
           <p class="mt-1 text-xs text-muted-foreground">{{ 'XP.Referral.RetryHint' | translate }}</p>
@@ -101,7 +101,7 @@
                 </td>
                 <td z-table-cell class="px-4 py-4">
                   <div class="flex min-w-0 items-center gap-3">
-                    <z-icon zType="arrow-right" class="shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <z-icon zType="huge-arrow-right" class="shrink-0 text-muted-foreground" aria-hidden="true" />
                     <div class="min-w-0">
                       <div
                         class="truncate font-medium"
@@ -136,7 +136,7 @@
                       role="status"
                       class="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"
                     >
-                      <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />{{
+                      <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />{{
                         'XP.UserSettings.Loading' | translate
                       }}
                     </div>
@@ -147,7 +147,7 @@
                       <div
                         class="mb-4 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground"
                       >
-                        <z-icon [zType]="appliedSearch() ? 'search' : 'link'" />
+                        <z-icon [zType]="appliedSearch() ? 'huge-search' : 'huge-link'" />
                       </div>
                       <p class="font-medium">
                         {{ (appliedSearch() ? 'XP.Referral.NoResults' : 'XP.Referral.Empty') | translate }}
@@ -178,7 +178,7 @@
         class="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground"
       >
         <span class="inline-flex items-center gap-1.5"
-          ><z-icon zType="lock" class="size-3.5" />{{ 'XP.Referral.ReadOnly' | translate }}</span
+          ><z-icon zType="huge-lock" class="size-3.5" />{{ 'XP.Referral.ReadOnly' | translate }}</span
         >
         @if (total() > 0) {
           <div class="flex items-center gap-2">
@@ -196,7 +196,7 @@
               [attr.aria-label]="'XP.Referral.Previous' | translate"
               [title]="'XP.Referral.Previous' | translate"
             >
-              <z-icon zType="chevron-left" />
+              <z-icon zType="huge-chevron-left" />
             </button>
             <button
               z-button
@@ -209,7 +209,7 @@
               [attr.aria-label]="'XP.Referral.Next' | translate"
               [title]="'XP.Referral.Next' | translate"
             >
-              <z-icon zType="chevron-right" />
+              <z-icon zType="huge-chevron-right" />
             </button>
           </div>
         }

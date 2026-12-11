@@ -8,7 +8,7 @@
     [attr.aria-label]="'FileActivity.Scope' | translate"
   >
     {{ (scope() === 'selected' ? selectedLabel() : 'FileActivity.ConversationChanges') | translate }}
-    <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+    <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
   <ng-template #scopeMenu
     ><div z-menu-content>
@@ -37,7 +37,7 @@
     [zTooltip]="'FileActivity.Refresh' | translate"
     [attr.aria-label]="'FileActivity.Refresh' | translate"
   >
-    <i class="ri-refresh-line" aria-hidden="true"></i>
+    <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
   <button
     z-button
@@ -48,7 +48,7 @@
     [zTooltip]="(wordWrap() ? 'FileActivity.DisableWrap' : 'FileActivity.EnableWrap') | translate"
     [attr.aria-label]="(wordWrap() ? 'FileActivity.DisableWrap' : 'FileActivity.EnableWrap') | translate"
   >
-    <i class="ri-text-wrap" aria-hidden="true"></i>
+    <z-icon zType="huge-text-wrap" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
   <button
     z-button
@@ -60,7 +60,11 @@
     [zTooltip]="(allCollapsed() ? 'FileActivity.ExpandAll' : 'FileActivity.CollapseAll') | translate"
     [attr.aria-label]="(allCollapsed() ? 'FileActivity.ExpandAll' : 'FileActivity.CollapseAll') | translate"
   >
-    <i [class]="allCollapsed() ? 'ri-expand-up-down-line' : 'ri-contract-up-down-line'" aria-hidden="true"></i>
+    <z-icon
+      [zType]="allCollapsed() ? 'huge-unfold-vertical' : 'huge-fold-vertical'"
+      class="inline-flex size-[1em] text-[length:inherit]"
+      aria-hidden="true"
+    />
   </button>
   <button
     z-button
@@ -71,7 +75,11 @@
     [zTooltip]="(sideBySide() ? 'FileActivity.Unified' : 'FileActivity.SideBySide') | translate"
     [attr.aria-label]="(sideBySide() ? 'FileActivity.Unified' : 'FileActivity.SideBySide') | translate"
   >
-    <i [class]="sideBySide() ? 'ri-layout-row-line' : 'ri-layout-column-line'" aria-hidden="true"></i>
+    <z-icon
+      [zType]="sideBySide() ? 'huge-rows' : 'huge-columns'"
+      class="inline-flex size-[1em] text-[length:inherit]"
+      aria-hidden="true"
+    />
   </button>
   <button
     z-button
@@ -82,7 +90,7 @@
     [zTooltip]="'FileActivity.FileList' | translate"
     [attr.aria-label]="'FileActivity.FileList' | translate"
   >
-    <i class="ri-folder-open-line" aria-hidden="true"></i>
+    <z-icon zType="huge-folder-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
   <button
     z-button
@@ -93,7 +101,7 @@
     [zTooltip]="'FileActivity.Options' | translate"
     [attr.aria-label]="'FileActivity.Options' | translate"
   >
-    <i class="ri-more-line" aria-hidden="true"></i>
+    <z-icon zType="huge-more" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
   </button>
   <ng-template #optionsMenu
     ><div z-menu-content>
@@ -150,11 +158,16 @@
             [attr.aria-expanded]="!collapsed().has(entry.key)"
             (click)="toggle(entry.key)"
           >
-            <i
-              [class]="collapsed().has(entry.key) ? 'ri-arrow-right-s-line' : 'ri-arrow-down-s-line'"
+            <z-icon
+              [zType]="collapsed().has(entry.key) ? 'huge-chevron-right' : 'huge-chevron-down'"
+              class="inline-flex size-[1em] text-[length:inherit]"
               aria-hidden="true"
-            ></i>
-            <i class="ri-file-code-line text-text-tertiary" aria-hidden="true"></i>
+            />
+            <z-icon
+              zType="huge-file-code"
+              class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+              aria-hidden="true"
+            />
             <span class="min-w-0 flex-1 truncate" [title]="entry.path">{{
               entry.path || ('FileActivity.Unavailable' | translate)
             }}</span>

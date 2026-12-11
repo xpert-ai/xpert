@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component } from '@angular/core'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
@@ -7,7 +8,7 @@ import { ClawXpertFacade } from '../../../chat/clawxpert/clawxpert.facade'
 @Component({
   standalone: true,
   selector: 'xp-clawxpert-workspace-skills-page',
-  imports: [RouterLink, TranslateModule, ClawXpertToolPreferencesComponent],
+  imports: [ZardIconComponent, RouterLink, TranslateModule, ClawXpertToolPreferencesComponent],
   providers: [ClawXpertFacade],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -16,7 +17,7 @@ import { ClawXpertFacade } from '../../../chat/clawxpert/clawxpert.facade'
         routerLink="/explore"
         class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-sm font-medium text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary"
       >
-        <i class="ri-arrow-left-s-line text-xl" aria-hidden="true"></i>
+        <z-icon zType="huge-chevron-left" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
         {{ 'XP.Explore.AllSkillsTitle' | translate: { Default: 'All skills' } }}
       </a>
 

@@ -13,7 +13,7 @@
             xpSidebarPanelKey="bosi"
             (panelSelected)="openBosi($event)"
           >
-            <span class="cloud-sidebar-menu__icon"><z-icon zType="ri-home-5-line" /></span>
+            <span class="cloud-sidebar-menu__icon"><z-icon zType="huge-home" /></span>
             @if (!collapsed()) {
               <span class="cloud-sidebar-menu__title">Bosi</span>
             }
@@ -76,7 +76,7 @@
                     <span class="cloud-sidebar-menu__title">{{
                       menuTitleKey(item) | translate: { Default: item.title }
                     }}</span>
-                    <i class="ri-external-link-line cloud-sidebar-menu__external"></i>
+                    <z-icon class="cloud-sidebar-menu__external size-4" zType="huge-external-link" aria-hidden="true" />
                   }
                 </button>
               } @else {

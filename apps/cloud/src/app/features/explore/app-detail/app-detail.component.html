@@ -26,7 +26,7 @@
             class="shrink-0 transition hover:text-foreground"
             >{{ 'XP.Explore.Application.Marketplace' | translate: { Default: 'Application marketplace' } }}</a
           >
-          <z-icon zType="chevron-right" />
+          <z-icon zType="huge-chevron-right" />
           <span class="truncate text-foreground">{{ appDetail.application.displayName | i18n }}</span>
         </nav>
         <xp-explore-scope class="ml-auto max-w-full" [compact]="true" />
@@ -187,7 +187,7 @@
             @for (feature of presentation()?.features ?? []; track feature.key) {
               <article class="rounded-2xl border border-border bg-card p-5">
                 <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <z-icon zType="sparkles" />
+                  <z-icon zType="huge-sparkles" />
                 </div>
                 <h3 class="mt-4 font-semibold text-foreground">{{ feature.title | i18n }}</h3>
                 <p class="mt-2 text-sm leading-6 text-muted-foreground">{{ feature.description | i18n }}</p>
@@ -199,7 +199,7 @@
             <section class="mt-12 border-t border-border pt-8">
               <div class="flex items-start gap-3">
                 <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <z-icon zType="terminal" />
+                  <z-icon zType="huge-terminal" />
                 </div>
                 <div>
                   <h2 class="text-xl font-semibold text-foreground">
@@ -281,7 +281,7 @@
           <div class="mt-5 space-y-3">
             @for (item of appDetail.composition ?? []; track item.key) {
               <div class="flex gap-3 rounded-xl border border-border p-4">
-                <z-icon zType="check" zSize="sm" class="mt-0.5 text-primary" />
+                <z-icon zType="huge-check" zSize="sm" class="mt-0.5 text-primary" />
                 <div>
                   <div class="text-sm font-semibold text-foreground">{{ item.title | i18n }}</div>
                   <div class="mt-1 text-xs leading-5 text-muted-foreground">
@@ -350,7 +350,7 @@
             [attr.aria-label]="'XP.ACTIONS.Close' | translate"
             (click)="closeSetup()"
           >
-            <z-icon zType="x" />
+            <z-icon zType="huge-close" />
           </button>
         </header>
         <div xpDialogBody>
@@ -374,7 +374,7 @@
                   @if (appDetail.preflight.reason === 'organization_scope_required') {
                     1
                   } @else {
-                    <z-icon zType="check" zSize="sm" />
+                    <z-icon zType="huge-check" zSize="sm" />
                   }
                 </span>
                 <span>{{ 'XP.Explore.Application.Setup.Scope' | translate }}</span>
@@ -412,7 +412,7 @@
           @if (setupComplete()) {
             <div class="space-y-3 py-4" role="status">
               <div class="flex items-center gap-2 text-text-success">
-                <z-icon zType="circle-check" zSize="sm" />
+                <z-icon zType="huge-check-circle" zSize="sm" />
                 <span class="font-medium">{{ 'XP.Explore.Application.Setup.Complete' | translate }}</span>
               </div>
               <h3 class="text-2xl font-semibold tracking-tight text-foreground">
@@ -449,7 +449,7 @@
             <div class="space-y-2">
               @for (resource of initializationSteps(); track $index) {
                 <div class="flex items-start gap-2 text-muted-foreground">
-                  <z-icon zType="plus" zSize="sm" class="mt-0.5 shrink-0" />
+                  <z-icon zType="huge-add" zSize="sm" class="mt-0.5 shrink-0" />
                   <span>{{ resource | i18n }}</span>
                 </div>
               }
@@ -605,7 +605,7 @@
 
             <div class="mt-6 rounded-xl border border-border p-4">
               <div class="flex gap-3">
-                <z-icon zType="lock" zSize="sm" class="mt-1 text-muted-foreground" />
+                <z-icon zType="huge-lock" zSize="sm" class="mt-1 text-muted-foreground" />
                 <div>
                   <div class="font-semibold text-foreground">
                     {{ 'XP.Explore.Application.DataScope' | translate: { Default: 'Data scope' } }}
@@ -645,7 +645,7 @@
               </button>
             } @else if (isReady()) {
               <button z-button zSize="lg" type="button" (click)="openApplication()">
-                {{ 'XP.Explore.Application.Action.Open' | translate }}<z-icon zType="arrow-right" zSize="sm" />
+                {{ 'XP.Explore.Application.Action.Open' | translate }}<z-icon zType="huge-arrow-right" zSize="sm" />
               </button>
             } @else {
               <button z-button type="button" [zDisabled]="!canSubmit()" (click)="initialize()">

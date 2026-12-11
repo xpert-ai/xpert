@@ -3,10 +3,10 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
 import { FormsModule } from '@angular/forms'
 import { TMessageComponent, TMessageContentMemory } from '@cloud/app/@core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, TranslateModule, ...ZardTooltipImports],
+  imports: [ZardIconComponent, CommonModule, FormsModule, TranslateModule, ...ZardTooltipImports],
   selector: 'chat-component-memories',
   templateUrl: './memories.component.html',
   styleUrl: 'memories.component.scss',

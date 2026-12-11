@@ -31,7 +31,6 @@ import {
   UsersService
 } from '@cloud/app/@core/state'
 import type { IUserOrganization } from '@cloud/app/@core/state'
-import { nonNullable } from '@xpert-ai/headless-ui'
 import { TranslateService } from '@ngx-translate/core'
 import { NGXLogger } from 'ngx-logger'
 import { NgxPermissionsService, NgxRolesService } from 'ngx-permissions'
@@ -178,27 +177,6 @@ export class FeaturesComponent implements OnInit {
   assetsSearch = ''
   readonly fullscreenIndex$ = toSignal(this.#appService.fullscreenIndex$)
   public readonly isAuthenticated$ = this.#store.user$
-  public readonly navigation$ = this.#appService.navigation$.pipe(
-    filter(nonNullable),
-    combineLatestWith(this.#translateService.stream('XP.KEY_WORDS')),
-    map(([navigation, i18n]) => {
-      let catalogName: string
-      let icon: string
-      switch (navigation.catalog) {
-        case MenuCatalog.Settings:
-          catalogName = i18n?.['SETTINGS'] || 'Settings'
-          icon = 'manage_accounts'
-          break
-      }
-
-      return {
-        ...navigation,
-        catalogName,
-        icon
-      }
-    })
-  )
-
   assetsInit = false
   readonly loading = signal(false)
 

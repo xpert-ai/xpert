@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http'
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardInputDirective,
   ZardComboboxComponent,
@@ -19,6 +20,7 @@ import { EmojiAvatarComponent } from '../../../@shared/avatar/emoji-avatar/avata
   standalone: true,
   selector: 'xp-group-create-dialog',
   imports: [
+    ZardIconComponent,
     TranslateModule,
     ReactiveFormsModule,
     ZardButtonComponent,
@@ -49,7 +51,7 @@ import { EmojiAvatarComponent } from '../../../@shared/avatar/emoji-avatar/avata
           [zDisabled]="creating()"
           (click)="dialog.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

@@ -1,7 +1,7 @@
 import { booleanAttribute, ChangeDetectionStrategy, Component, computed, input } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { RouterModule } from '@angular/router'
-import { TranslatePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, TranslatePipe } from '@xpert-ai/headless-ui'
 import { DefaultModelRole, injectCopilotServer } from '../../../@core'
 
 @Component({
@@ -10,7 +10,7 @@ import { DefaultModelRole, injectCopilotServer } from '../../../@core'
   templateUrl: './enable.component.html',
   styleUrls: ['./enable.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterModule],
+  imports: [ZardIconComponent, TranslatePipe, RouterModule],
   host: {
     '[class.active]': 'show()'
   }

@@ -1,0 +1,312 @@
+<div
+  class="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-divider-regular bg-components-card-bg"
+>
+  <div class="border-b border-divider-regular px-2 py-1.5">
+    <div class="flex min-w-0 items-center gap-1.5">
+      <button
+        type="button"
+        data-browser-back
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors enabled:hover:bg-hover-bg enabled:hover:text-text-primary disabled:text-text-quaternary"
+        [disabled]="!canGoBack()"
+        (click)="goBack()"
+      >
+        <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        data-browser-forward
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors enabled:hover:bg-hover-bg enabled:hover:text-text-primary disabled:text-text-quaternary"
+        [disabled]="!canGoForward()"
+        (click)="goForward()"
+      >
+        <z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        data-browser-refresh
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary"
+        (click)="reloadFrame()"
+      >
+        <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </button>
+
+      <form class="flex min-w-0 flex-1 items-center" (submit)="navigateFromAddressEvent($event)">
+        <label class="relative flex min-w-0 flex-1 items-center">
+          <input
+            z-input
+            data-browser-address
+            name="browserAddress"
+            class="h-8 w-full rounded-xl border-divider-regular bg-components-card-bg pl-3 pr-8 text-center text-sm text-text-primary"
+            [ngModel]="addressValue()"
+            (ngModelChange)="addressValue.set($event)"
+            [placeholder]="'XP.Chat.ClawXpert.EnterUrl' | translate: { Default: 'Enter URL' }"
+          />
+          <button
+            type="submit"
+            class="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary"
+          >
+            <z-icon zType="huge-arrow-up-right" class="inline-flex size-[1em] text-base" aria-hidden="true" />
+          </button>
+        </label>
+      </form>
+
+      <button
+        type="button"
+        data-browser-inspect
+        [class]="
+          mode() === 'inspect'
+            ? 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-accent transition-colors hover:bg-hover-bg'
+            : 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary'
+        "
+        (click)="toggleInspectMode()"
+      >
+        <z-icon zType="huge-target" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
+        data-open-external
+        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors enabled:hover:bg-hover-bg enabled:hover:text-text-primary disabled:text-text-quaternary"
+        [disabled]="!openableUrl()"
+        (click)="openExternal()"
+      >
+        <z-icon zType="huge-external-link" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </button>
+
+      <button
+        z-button
+        type="button"
+        zType="ghost"
+        zSize="icon"
+        data-browser-menu
+        class="h-8 w-8 rounded-lg text-text-secondary hover:text-text-primary"
+        z-menu
+        [zMenuTriggerFor]="browserMenu"
+      >
+        <z-icon zType="huge-more-vertical" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+      </button>
+    </div>
+
+    @if (deviceToolbar()) {
+      <div
+        data-device-toolbar
+        class="mt-2 flex h-12 items-center gap-2 border-t border-divider-regular bg-background-default-subtle px-3 text-sm text-text-secondary"
+      >
+        <button
+          type="button"
+          data-device-preset-trigger
+          class="flex h-8 min-w-32 items-center justify-between gap-1 rounded-lg px-2 transition-colors hover:bg-hover-bg hover:text-text-primary"
+          z-menu
+          [zMenuTriggerFor]="devicePresetMenu"
+        >
+          <span>{{ selectedDevicePresetLabelKey() | translate: { Default: selectedDevicePresetDefaultLabel() } }}</span>
+          <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-base" aria-hidden="true" />
+        </button>
+        <input
+          z-input
+          type="number"
+          inputmode="numeric"
+          name="deviceViewportWidth"
+          data-device-width
+          class="h-8 w-20 rounded-xl border-divider-regular bg-components-card-bg text-center text-sm text-text-primary"
+          [attr.aria-label]="'XP.Chat.ClawXpert.DeviceWidth' | translate: { Default: 'Device width' }"
+          [value]="deviceViewportWidthText()"
+          (input)="setDeviceViewportWidthFromEvent($event)"
+        />
+        <span class="text-text-tertiary">x</span>
+        <input
+          z-input
+          type="number"
+          inputmode="numeric"
+          name="deviceViewportHeight"
+          data-device-height
+          class="h-8 w-20 rounded-xl border-divider-regular bg-components-card-bg text-center text-sm text-text-primary"
+          [attr.aria-label]="'XP.Chat.ClawXpert.DeviceHeight' | translate: { Default: 'Device height' }"
+          [value]="deviceViewportHeightText()"
+          (input)="setDeviceViewportHeightFromEvent($event)"
+        />
+        <button
+          type="button"
+          data-device-rotate
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary"
+          [title]="'XP.Chat.ClawXpert.RotateDevice' | translate: { Default: 'Rotate device' }"
+          (click)="rotateDeviceViewport()"
+        >
+          <z-icon zType="huge-rotate-left" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          data-device-toolbar-close
+          class="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-hover-bg hover:text-text-primary"
+          [title]="'XP.Chat.ClawXpert.CloseDeviceToolbar' | translate: { Default: 'Close device toolbar' }"
+          (click)="closeDeviceToolbar()"
+        >
+          <z-icon zType="huge-close" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
+        </button>
+      </div>
+    }
+  </div>
+
+  <div class="flex min-h-0 flex-1 flex-col">
+    @if (hasBrowserTarget()) {
+      <div class="relative min-h-0 flex-1 overflow-hidden">
+        <div
+          data-browser-viewport
+          [class]="
+            deviceToolbar()
+              ? 'flex h-full w-full items-start justify-center overflow-auto bg-background-default-subtle p-6'
+              : 'h-full w-full overflow-auto bg-background-default-subtle'
+          "
+        >
+          <div
+            [class]="
+              deviceToolbar()
+                ? 'relative shrink-0 overflow-visible bg-text-primary/80 pb-10 pl-10 shadow-sm'
+                : 'h-full w-full'
+            "
+          >
+            @if (deviceToolbar()) {
+              <button
+                type="button"
+                data-device-resize-width
+                class="absolute bottom-10 left-0 top-0 flex w-10 cursor-ew-resize items-center justify-center text-components-card-bg/70 transition-colors hover:text-components-card-bg"
+                (mousedown)="startDeviceViewportResize($event, 'left')"
+                (touchstart)="startDeviceViewportResize($event, 'left')"
+              >
+                <span class="h-12 w-1 rounded-full bg-current"></span>
+              </button>
+            }
+
+            <div
+              [attr.data-device-viewport]="deviceToolbar() ? '' : null"
+              [class]="deviceToolbar() ? 'overflow-hidden bg-components-card-bg' : 'h-full w-full'"
+              [style.width.px]="deviceToolbar() ? deviceViewportWidth() : null"
+              [style.height.px]="deviceToolbar() ? deviceViewportHeight() : null"
+            >
+              <iframe
+                #previewFrame
+                class="origin-top-left min-h-full bg-background-default-subtle"
+                [class.h-full]="zoomLevel() === 100"
+                [class.w-full]="zoomLevel() === 100"
+                [style.height.%]="framePercentSize()"
+                [style.width.%]="framePercentSize()"
+                [style.transform]="frameTransform()"
+                [src]="browserResourceUrl()"
+                (load)="handleFrameLoad()"
+              ></iframe>
+            </div>
+
+            @if (deviceToolbar()) {
+              <button
+                type="button"
+                data-device-resize-corner
+                class="absolute bottom-0 left-0 flex h-10 w-10 cursor-nesw-resize items-center justify-center text-components-card-bg/70 transition-colors hover:text-components-card-bg"
+                (mousedown)="startDeviceViewportResize($event, 'corner')"
+                (touchstart)="startDeviceViewportResize($event, 'corner')"
+              >
+                <z-icon zType="huge-move" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-device-resize-height
+                class="absolute bottom-0 left-10 right-0 flex h-10 cursor-ns-resize items-center justify-center text-components-card-bg/70 transition-colors hover:text-components-card-bg"
+                (mousedown)="startDeviceViewportResize($event, 'bottom')"
+                (touchstart)="startDeviceViewportResize($event, 'bottom')"
+              >
+                <span class="h-1 w-16 rounded-full bg-current"></span>
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (activeOverlay(); as overlay) {
+          <div class="pointer-events-none absolute inset-0">
+            <div
+              class="absolute border-2 border-text-accent bg-components-card-bg/10"
+              [style.height.px]="overlay.height"
+              [style.left.px]="overlay.left"
+              [style.top.px]="overlay.top"
+              [style.width.px]="overlay.width"
+            ></div>
+            <div
+              class="absolute max-w-[20rem] rounded-md border border-text-accent bg-components-card-bg px-2 py-1 text-xs text-text-accent shadow-sm"
+              [style.left.px]="overlay.left"
+              [style.top.px]="overlay.top > 30 ? overlay.top - 30 : overlay.top + 6"
+            >
+              {{ overlay.label }}
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="flex min-h-[20rem] flex-1 flex-col items-center justify-center px-6 text-center">
+        <z-icon zType="huge-dashboard" class="inline-flex size-[1em] text-3xl text-text-tertiary" aria-hidden="true" />
+        <div class="mt-4 text-base font-medium text-text-primary">
+          {{ 'XP.Chat.ClawXpert.BrowserEmptyTitle' | translate: { Default: 'No URL open' } }}
+        </div>
+        <div class="mt-2 max-w-md text-sm text-text-secondary">
+          {{
+            'XP.Chat.ClawXpert.BrowserEmptyDesc'
+              | translate
+                : {
+                    Default: 'Enter a URL in the address bar or open a preview event to browse it here.'
+                  }
+          }}
+        </div>
+      </div>
+    }
+  </div>
+</div>
+
+<ng-template #browserMenu>
+  <div z-menu-content class="w-64">
+    <button type="button" z-menu-item (click)="forceReload()">
+      {{ 'XP.Chat.ClawXpert.ForceReload' | translate: { Default: 'Force reload' } }}
+    </button>
+    <button type="button" z-menu-item (click)="toggleDeviceToolbar()">
+      @if (deviceToolbar()) {
+        {{ 'XP.Chat.ClawXpert.HideDeviceToolbar' | translate: { Default: 'Hide device toolbar' } }}
+      } @else {
+        {{ 'XP.Chat.ClawXpert.ShowDeviceToolbar' | translate: { Default: 'Show device toolbar' } }}
+      }
+    </button>
+    <div
+      class="flex items-center justify-between border-y border-divider-regular px-3 py-2 text-sm text-text-secondary"
+    >
+      <span>{{ 'XP.Chat.ClawXpert.Zoom' | translate: { Default: 'Zoom' } }}</span>
+      <div class="flex items-center rounded-lg border border-divider-regular">
+        <button type="button" class="h-8 w-8" (click)="zoomOut()">-</button>
+        <span class="min-w-14 text-center">{{ zoomLevel() }}%</span>
+        <button type="button" class="h-8 w-8" (click)="zoomIn()">+</button>
+      </div>
+    </div>
+    <button type="button" z-menu-item (click)="clearCookies()">
+      {{ 'XP.Chat.ClawXpert.ClearCookie' | translate: { Default: 'Clear Cookie' } }}
+    </button>
+    <button type="button" z-menu-item (click)="clearCache()">
+      {{ 'XP.Chat.ClawXpert.ClearCache' | translate: { Default: 'Clear cache' } }}
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #devicePresetMenu>
+  <div z-menu-content class="w-72">
+    @for (preset of deviceViewportPresets; track preset.id) {
+      <button
+        type="button"
+        z-menu-item
+        [attr.data-device-preset]="preset.id"
+        (click)="applyDeviceViewportPreset(preset.id)"
+      >
+        <span class="flex items-center gap-2">
+          @if (selectedDevicePresetId() === preset.id) {
+            <z-icon zType="huge-check" class="inline-flex size-[1em] text-base" aria-hidden="true" />
+          } @else {
+            <span class="w-4"></span>
+          }
+          <span>{{ preset.labelKey | translate: { Default: preset.defaultLabel } }}</span>
+        </span>
+      </button>
+    }
+  </div>
+</ng-template>

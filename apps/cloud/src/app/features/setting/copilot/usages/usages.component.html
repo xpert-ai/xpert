@@ -102,7 +102,7 @@
                   [zTooltip]="'XP.ACTIONS.Save' | translate: { Default: 'Save' }"
                   (click)="save(item.id)"
                 >
-                  <z-icon zType="save"></z-icon>
+                  <z-icon zType="huge-save"></z-icon>
                 </button>
               } @else {
                 <button
@@ -115,7 +115,7 @@
                   [zTooltip]="'XP.Copilot.RenewQuota' | translate: { Default: 'Renew quota' }"
                   (click)="renewToken(item.id)"
                 >
-                  <z-icon zType="autorenew"></z-icon>
+                  <z-icon zType="huge-refresh"></z-icon>
                 </button>
               }
             </div>
@@ -138,7 +138,7 @@
       [disabled]="loading()"
       (click)="onIntersection()"
     >
-      <i class="ri-arrow-down-wide-line"></i>
+      <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   }
 </div>

@@ -15,7 +15,7 @@ import {
 } from '@cloud/app/@core'
 import { StateVariableSelectComponent, TXpertVariablesOptions } from '@cloud/app/@shared/agent'
 import { XpSelectComponent } from '@cloud/app/@shared/common'
-import { TSelectOption } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, TSelectOption } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertStudioApiService } from '../../../domain'
 import { XpertStudioComponent } from '../../../studio.component'
@@ -30,6 +30,7 @@ import type { ZardSliderValue } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ...ZardTooltipImports,
     TranslateModule,

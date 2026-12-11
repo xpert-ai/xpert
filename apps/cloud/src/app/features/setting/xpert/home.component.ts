@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Component, inject } from '@angular/core'
 import { RouterModule } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
@@ -11,7 +12,7 @@ import { SharedUiModule } from '../../../@shared/ui.module'
   selector: 'xp-settings-xpert',
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.scss'],
-  imports: [AsyncPipe, RouterModule, TranslateModule, SharedUiModule],
+  imports: [ZardIconComponent, AsyncPipe, RouterModule, TranslateModule, SharedUiModule],
   animations: [routeAnimations]
 })
 export class XpertHomeComponent extends TranslationBaseComponent {

@@ -13,11 +13,18 @@ import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
 import { CodeEditorComponent } from '../code-editor/editor.component'
 import { Copy2Component } from '../../common'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
-  imports: [FormsModule, ...ZardTooltipImports, TranslateModule, CodeEditorComponent, Copy2Component],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    CodeEditorComponent,
+    Copy2Component
+  ],
   selector: 'xp-code-editor-card',
   templateUrl: './editor.component.html',
   styleUrls: ['./editor.component.scss'],

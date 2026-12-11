@@ -10,7 +10,7 @@ import { executionSummary, executionDuration, formatExecutionDuration } from '..
 import { attemptTimes, isRunning } from '../model'
 import { texts, dateTime } from '../i18n'
 import { useState } from 'react'
-import { FileText, ExternalLink } from 'lucide-react'
+import { FileText, ExternalLink } from '@/icons/hugeicons'
 import {
     Button,
     Dialog,

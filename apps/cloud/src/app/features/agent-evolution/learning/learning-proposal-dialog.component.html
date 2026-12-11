@@ -59,8 +59,9 @@
     <p class="my-4 text-sm text-text-secondary">{{ prefix + 'Unsupported' | translate }}</p>
   }
   <p class="flex gap-2 text-sm text-text-secondary">
-    <i class="ri-information-line"></i
-    >{{ prefix + (c.snapshot ? 'ConfirmHint' : 'Insufficient') | translate: { n: c.eventIds.length } }}
+    <z-icon zType="huge-info" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+      prefix + (c.snapshot ? 'ConfirmHint' : 'Insufficient') | translate: { n: c.eventIds.length }
+    }}
   </p>
 } @else if (!error()) {
   <p role="status" class="py-6 text-sm">{{ prefix + 'Checking' | translate }}</p>

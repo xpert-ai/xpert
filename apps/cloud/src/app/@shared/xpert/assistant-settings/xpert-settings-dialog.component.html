@@ -19,11 +19,11 @@
       </div>
     </header>
     <div class="relative shrink-0">
-      <i
-        class="ri-search-line pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-text-tertiary"
+      <z-icon
+        zType="huge-search"
+        class="inline-flex size-[1em] text-[length:inherit] pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-text-tertiary"
         aria-hidden="true"
-      ></i
-      ><input
+      /><input
         z-input
         type="search"
         class="w-full ps-9!"
@@ -55,11 +55,16 @@
                 [attr.aria-current]="editor.section() === section.key ? 'page' : null"
                 (click)="select(section.key)"
               >
-                <i [class]="section.icon + ' text-lg'" aria-hidden="true"></i
-                ><span class="flex-1">{{ 'XP.XpertSettings.Menu.' + section.key | translate }}</span>
+                <z-icon [zType]="section.icon" class="inline-flex size-[1em] text-lg" aria-hidden="true" /><span
+                  class="flex-1"
+                  >{{ 'XP.XpertSettings.Menu.' + section.key | translate }}</span
+                >
                 @if (editor.invalidSections().includes(section.key) || pendingSections().includes(section.key)) {
-                  <i class="ri-error-warning-line text-text-warning" aria-hidden="true"></i
-                  ><span class="sr-only">{{
+                  <z-icon
+                    zType="huge-alert"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-warning"
+                    aria-hidden="true"
+                  /><span class="sr-only">{{
                     (pendingSections().includes(section.key)
                       ? 'XP.AssistantSettings.UnsavedChanges'
                       : 'XP.XpertSettings.NeedsCorrection'
@@ -111,7 +116,7 @@
           [attr.aria-label]="'XP.XpertSettings.EditInStudio' | translate: { Default: 'Edit in Studio' }"
           [title]="'XP.XpertSettings.EditInStudio' | translate: { Default: 'Edit in Studio' }"
         >
-          <i class="ri-node-tree" aria-hidden="true"></i>
+          <z-icon zType="huge-network" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <span class="hidden md:inline">{{
             'XP.XpertSettings.EditInStudio' | translate: { Default: 'Edit in Studio' }
           }}</span>
@@ -127,7 +132,7 @@
         [zDisabled]="editor.closing() || editor.publishing() || editor.savingDraft() || personalization()?.saving()"
         (click)="close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div
@@ -259,29 +264,49 @@
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span class="flex items-center gap-2">
                 @if (editor.publishing()) {
-                  <i class="ri-loader-4-line animate-spin text-lg" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.Publishing' | translate }}
+                  <z-icon
+                    zType="huge-loader"
+                    class="inline-flex size-[1em] animate-spin text-lg"
+                    aria-hidden="true"
+                  />{{ 'XP.XpertSettings.Publishing' | translate }}
                 } @else if (source.saving() || editor.savingDraft()) {
-                  <i class="ri-loader-4-line animate-spin text-lg" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.Saving' | translate }}
+                  <z-icon
+                    zType="huge-loader"
+                    class="inline-flex size-[1em] animate-spin text-lg"
+                    aria-hidden="true"
+                  />{{ 'XP.XpertSettings.Saving' | translate }}
                 } @else if (source.error() || editor.saveError()) {
-                  <i class="ri-error-warning-line text-lg text-text-destructive" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.Unsaved' | translate }}
+                  <z-icon
+                    zType="huge-alert"
+                    class="inline-flex size-[1em] text-lg text-text-destructive"
+                    aria-hidden="true"
+                  />{{ 'XP.XpertSettings.Unsaved' | translate }}
                 } @else if (pendingSections().length) {
-                  <i class="ri-edit-line text-lg" aria-hidden="true"></i
-                  >{{ 'XP.AssistantSettings.UnsavedChanges' | translate }}
+                  <z-icon zType="huge-edit" class="inline-flex size-[1em] text-lg" aria-hidden="true" />{{
+                    'XP.AssistantSettings.UnsavedChanges' | translate
+                  }}
                 } @else if (editor.invalidSections().length) {
-                  <i class="ri-error-warning-line text-lg text-text-warning" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.NeedsCorrection' | translate }}
+                  <z-icon
+                    zType="huge-alert"
+                    class="inline-flex size-[1em] text-lg text-text-warning"
+                    aria-hidden="true"
+                  />{{ 'XP.XpertSettings.NeedsCorrection' | translate }}
                 } @else if (source.unsaved()) {
-                  <i class="ri-time-line text-lg" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.PendingSave' | translate }}
+                  <z-icon zType="huge-clock" class="inline-flex size-[1em] text-lg" aria-hidden="true" />{{
+                    'XP.XpertSettings.PendingSave' | translate
+                  }}
                 } @else if (editor.published()) {
-                  <i class="ri-checkbox-circle-fill text-lg text-text-success" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.Published' | translate }}
+                  <z-icon
+                    zType="huge-check-circle"
+                    class="inline-flex size-[1em] text-lg text-text-success"
+                    aria-hidden="true"
+                  />{{ 'XP.XpertSettings.Published' | translate }}
                 } @else {
-                  <i class="ri-checkbox-circle-fill text-lg text-text-success" aria-hidden="true"></i
-                  >{{ 'XP.XpertSettings.Saved' | translate }}
+                  <z-icon
+                    zType="huge-check-circle"
+                    class="inline-flex size-[1em] text-lg text-text-success"
+                    aria-hidden="true"
+                  />{{ 'XP.XpertSettings.Saved' | translate }}
                 }
               </span>
               <span class="text-text-tertiary sm:border-l sm:border-divider-regular sm:pl-3">{{

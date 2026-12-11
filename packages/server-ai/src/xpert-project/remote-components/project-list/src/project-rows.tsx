@@ -13,7 +13,7 @@ import {
     MessageSquare,
     Pause,
     UserRound
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import { Avatar, AvatarFallback, AvatarImage, Badge, Button } from '@xpert-ai/shadcn-ui'
 import { PROJECT_CONFIGURATION_VIEW } from '@xpert-ai/contracts'
 import { labels, typeLabel, type Conversation, type Creator, type Project } from './model'

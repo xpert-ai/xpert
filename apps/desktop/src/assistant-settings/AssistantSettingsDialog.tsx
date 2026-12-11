@@ -16,7 +16,7 @@ import {
   TabsTrigger,
   TabsContent
 } from '@xpert-ai/shadcn-ui'
-import { ExternalLink, LoaderCircle } from 'lucide-react'
+import { ExternalLink, LoaderCircle } from '@/icons/hugeicons'
 import { t } from '../i18n'
 import { invoke } from '../host'
 import { TemplateRequirements } from '../catalog/TemplateRequirements'

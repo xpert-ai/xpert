@@ -1,11 +1,12 @@
 import { Component, input } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import type { PluginOperationStatus } from './plugin-operations.service'
 
 @Component({
   selector: 'xp-plugin-operation-status',
   standalone: true,
-  imports: [TranslateModule],
+  imports: [TranslateModule, ZardIconComponent],
   template: `
     @if (status(); as operation) {
       <div
@@ -15,7 +16,7 @@ import type { PluginOperationStatus } from './plugin-operations.service'
         [class]="operation.phase === 'failed' ? 'text-text-destructive' : 'text-text-secondary'"
       >
         @if (operation.phase === 'running' || operation.phase === 'applying') {
-          <i aria-hidden="true" class="ri-loader-4-line animate-spin"></i>
+          <z-icon zType="huge-loader" class="inline-flex size-[1em] animate-spin" aria-hidden="true" />
         }
         <div class="min-w-0">
           <span

@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../icon'
 import { ChangeDetectionStrategy, Component, inject, type ViewContainerRef } from '@angular/core'
 
 import { ZardButtonComponent } from '../button/button.component'
@@ -21,7 +22,7 @@ export interface ZardAlertDialogOptions {
 @Component({
   selector: 'z-alert-dialog',
   standalone: true,
-  imports: [ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, ZardButtonComponent, ...XpDialogFrameImports],
   template: `
     <div xpDialogLayout="standard">
       @if (data.title || data.closable) {
@@ -40,7 +41,7 @@ export interface ZardAlertDialogOptions {
               [attr.aria-label]="data.cancelText ?? 'Cancel'"
               (click)="close(false)"
             >
-              <z-icon zType="x" />
+              <z-icon zType="huge-close" />
             </button>
           }
         </header>

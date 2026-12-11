@@ -1,10 +1,12 @@
 <div fNodeInput [fInputId]="node().key" fInputConnectableSide="top" class="top absolute"></div>
 
 @if (status() === 'template') {
-  <i
-    class="ri-spam-2-line absolute right-3 top-3 text-xl leading-5 text-orange-500"
+  <z-icon
+    zType="huge-alert"
+    class="inline-flex size-[1em] absolute right-3 top-3 text-xl leading-5 text-orange-500"
     [zTooltip]="'XP.Xpert.NeedReconfigure' | translate: { Default: 'Need to reconfigure' }"
-  ></i>
+    aria-hidden="true"
+  />
 }
 
 <div class="relative max-w-full flex justify-start items-center px-3 pt-3 pb-2">
@@ -14,7 +16,11 @@
       class="absolute left-7 bottom-1 flex justify-center items-center w-5 h-5 rounded-md shadow-sm bg-components-card-bg"
       [zTooltip]="'XP.Xpert.SandboxToolsetTip' | translate: { Default: 'Tools that to be run in a sandbox' }"
     >
-      <i class="ri-instance-line text-text-success"></i>
+      <z-icon
+        zType="huge-layers"
+        class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+        aria-hidden="true"
+      />
     </div>
   }
 
@@ -30,7 +36,11 @@
               }
       "
     >
-      <i class="ri-alarm-warning-fill mb-0.5 text-orange-500"></i>
+      <z-icon
+        zType="huge-alert"
+        class="inline-flex size-[1em] text-[length:inherit] mb-0.5 text-orange-500"
+        aria-hidden="true"
+      />
     </div>
   }
 
@@ -59,14 +69,16 @@
     >
       <div class="flex items-center gap-1 px-1 text-left">
         @if (isSensitive(item.tool.name)) {
-          <i
-            class="ri-shield-keyhole-line shrink-0 text-lg leading-4 text-text-warning"
+          <z-icon
+            zType="huge-shield-key"
+            class="inline-flex size-[1em] shrink-0 text-lg leading-4 text-text-warning"
             [zTooltip]="
               'XP.Xpert.SensitiveToolsTip'
                 | translate: { Default: 'Sensitive tools require user confirmation before execution' }
             "
             zPosition="top"
-          ></i>
+            aria-hidden="true"
+          />
         }
         <span class="truncate whitespace-nowrap" [title]="item.tool.description || item.tool.name">
           {{ item.label | i18n }}
@@ -78,23 +90,27 @@
           {{ item.tool.name }}
         </div>
         @if (hasMemory(item.tool.name)) {
-          <i
-            class="ri-brain-fill shrink-0 text-lg leading-4 text-text-secondary"
+          <z-icon
+            zType="huge-brain"
+            class="inline-flex size-[1em] shrink-0 text-lg leading-4 text-text-secondary"
             [zTooltip]="
               'XP.Xpert.ToolMemoryTip'
                 | translate: { Default: 'Tool memory, storing tool results in agent state variables' }
             "
             zPosition="top"
-          ></i>
+            aria-hidden="true"
+          />
         }
         @if (isEnd(item.tool.name)) {
-          <i
-            class="ri-stop-circle-line shrink-0 text-lg leading-4 text-text-secondary"
+          <z-icon
+            zType="huge-stop-circle"
+            class="inline-flex size-[1em] shrink-0 text-lg leading-4 text-text-secondary"
             [zTooltip]="
               'XP.Xpert.EndTool' | translate: { Default: 'Terminal tool, the run of chat ends when tool completed' }
             "
             zPosition="top"
-          ></i>
+            aria-hidden="true"
+          />
         }
       </div>
 
@@ -141,7 +157,7 @@
     <div
       class="flex items-center gap-1 px-2 py-0.5 border-[0.5px] border-solid border-text-destructive rounded-lg text-sm text-text-destructive"
     >
-      <i class="ri-spam-2-line text-lg"></i>
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
       {{ 'XP.Xpert.AtLeastOneTool' | translate: { Default: 'Enable at least one tool' } }}
     </div>
   }
@@ -154,9 +170,9 @@
       (click)="toggleExpandTools($event)"
     >
       @if (expandTools()) {
-        <i class="ri-skip-up-line text-sm"></i>
+        <z-icon zType="huge-move-up" class="inline-flex size-[1em] text-sm" aria-hidden="true" />
       } @else {
-        <i class="ri-skip-down-line text-sm"></i>
+        <z-icon zType="huge-move-down" class="inline-flex size-[1em] text-sm" aria-hidden="true" />
       }
     </div>
   </div>

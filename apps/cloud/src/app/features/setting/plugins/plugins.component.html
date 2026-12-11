@@ -57,7 +57,7 @@
           @if (marketplaceRefreshingSource()) {
             <xp-spin small />
           } @else {
-            <i class="ri-refresh-line"></i>
+            <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           <span class="pl-1">{{ 'XP.Plugin.RefreshSource' | translate: { Default: 'Refresh' } }}</span>
         </button>
@@ -66,7 +66,7 @@
           class="btn disabled:btn-disabled btn-secondary btn-medium shrink-0 whitespace-nowrap"
           (click)="openManageRegisteredPlugins()"
         >
-          <i class="ri-list-settings-line"></i>
+          <z-icon zType="huge-list-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <span class="pl-1">
             {{ 'XP.Plugin.ManageRegisteredPlugins' | translate: { Default: 'Manage registered plugins' } }}
           </span>
@@ -76,7 +76,7 @@
           class="btn disabled:btn-disabled btn-primary btn-medium shrink-0 whitespace-nowrap"
           (click)="openAddMarketplace()"
         >
-          <i class="ri-add-line"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <span class="pl-1">{{ 'XP.Plugin.AddMarketplace' | translate: { Default: 'Add marketplace' } }}</span>
         </button>
       }
@@ -92,7 +92,11 @@
         [href]="releaseHelpUrl()"
         class="btn btn-secondary-accent btn-medium shrink-0 whitespace-nowrap px-3"
       >
-        <i class="ri-book-open-line mr-1 shrink-0"></i>
+        <z-icon
+          zType="huge-book-open"
+          class="inline-flex size-[1em] text-[length:inherit] mr-1 shrink-0"
+          aria-hidden="true"
+        />
         {{ 'XP.Plugin.PublishPlugins' | translate: { Default: 'Publish plugins' } }}
       </a>
     }
@@ -102,7 +106,7 @@
         class="btn disabled:btn-disabled btn-secondary btn-medium shrink-0 whitespace-nowrap p-2 text-text-secondary"
         [cdkMenuTriggerFor]="installMenu"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span class="pl-1">{{ 'XP.Plugin.InstallPlugin' | translate: { Default: 'Install Plugin' } }}</span>
       </button>
     }
@@ -115,115 +119,7 @@
   </div>
 </div>
 
-@if (runtimeRestart.isApplyingInBackground()) {
-  <div
-    class="mx-8 mb-3 flex items-center gap-3 rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-3 shadow-sm"
-    role="status"
-  >
-    <div
-      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-accent"
-    >
-      <i class="ri-loader-4-line animate-spin text-lg"></i>
-    </div>
-    <div class="min-w-0">
-      <div class="system-sm-semibold text-text-primary">
-        {{ 'XP.Plugin.RuntimeApplyingTitle' | translate: { Default: 'Plugin changes are being applied' } }}
-      </div>
-      <div class="mt-0.5 text-sm text-text-secondary">
-        @if (runtimeRestart.backgroundPluginNames().length) {
-          {{
-            'XP.Plugin.RuntimeApplyingDescription'
-              | translate
-                : {
-                    Default:
-                      'API replicas are restarting in background batches for {{pluginNames
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          }}. You can continue using this page.', pluginNames: runtimeRestart.backgroundPluginNames().join(', ') } }}
-        } @else {
-          {{
-            'XP.Plugin.RuntimeApplyingGenericDescription'
-              | translate
-                : { Default: 'API replicas are restarting in background batches. You can continue using this page.' }
-          }}
-        }
-      </div>
-    </div>
-  </div>
-}
-
-@if (runtimeRestart.showManualRestart()) {
-  <div
-    class="mx-8 mb-3 flex items-center justify-between gap-4 rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-3 shadow-sm"
-    role="status"
-  >
-    <div class="flex min-w-0 items-start gap-3">
-      <div
-        class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-warning"
-      >
-        <i class="ri-restart-line text-lg"></i>
-      </div>
-      <div class="min-w-0">
-        <div class="system-sm-semibold text-text-primary">
-          @if (runtimeRestart.lastError()) {
-            {{ 'XP.Plugin.RestartFailedTitle' | translate: { Default: 'Restart could not be completed' } }}
-          } @else {
-            {{ 'XP.Plugin.RestartRequiredTitle' | translate: { Default: 'API restart required' } }}
-          }
-        </div>
-        <div class="mt-0.5 text-sm text-text-secondary">
-          @if (runtimeRestart.pendingPluginNames().length) {
-            {{
-              'XP.Plugin.RestartRequiredDescription'
-                | translate
-                  : {
-                      Default: 'Plugin changes for {{pluginNames}}
-            are staged.', pluginNames: runtimeRestart.pendingPluginNames().join(', ') } }}
-          } @else {
-            {{
-              'XP.Plugin.RestartRequiredGenericDescription'
-                | translate: { Default: 'System plugin changes are staged. Restart the API service to activate them.' }
-            }}
-          }
-        </div>
-        @if (runtimeRestart.lastError(); as error) {
-          <div class="mt-1 whitespace-pre-wrap break-words text-xs text-text-destructive" role="alert">{{ error }}</div>
-        }
-        @if (!runtimeRestart.canRestart()) {
-          <div class="mt-1 text-xs text-text-tertiary">
-            {{
-              runtimeRestart.restartUnavailableMessageKey()
-                | translate
-                  : {
-                      Default: 'Ask a SuperAdmin in the default tenant scope to restart the API service.'
-                    }
-            }}
-          </div>
-        }
-      </div>
-    </div>
-    @if (runtimeRestart.canRestart()) {
-      <button type="button" class="btn btn-primary btn-medium shrink-0" (click)="runtimeRestart.prompt()">
-        <i class="ri-restart-line mr-1"></i>
-        {{ 'XP.Plugin.RestartNow' | translate: { Default: 'Restart now' } }}
-      </button>
-    }
-  </div>
-}
+<xp-plugin-runtime-status />
 
 @if (category() === 'agent-plugins') {
   @if (isResourceAdmin()) {
@@ -304,7 +200,7 @@
         <div
           class="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-divider-regular bg-components-card-bg px-6 py-10 text-center"
         >
-          <i class="ri-error-warning-line text-2xl text-text-destructive"></i>
+          <z-icon zType="huge-alert" class="inline-flex size-[1em] text-2xl text-text-destructive" aria-hidden="true" />
           <div class="system-md-semibold text-text-primary">
             {{ 'XP.Plugin.LoadPluginsFailed' | translate: { Default: 'Failed to load plugins' } }}
           </div>
@@ -316,7 +212,7 @@
         <div
           class="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-divider-regular bg-components-card-bg px-6 py-10 text-center"
         >
-          <i class="ri-inbox-line text-2xl text-text-tertiary"></i>
+          <z-icon zType="huge-inbox" class="inline-flex size-[1em] text-2xl text-text-tertiary" aria-hidden="true" />
           <div class="system-md-semibold text-text-primary">
             {{ 'XP.Plugin.NoPluginsFound' | translate: { Default: 'No plugins found' } }}
           </div>
@@ -428,8 +324,9 @@
                               {{ plugin.meta.displayName | i18n }}
                             </button>
                             @if (plugin.meta.deprecated) {
-                              <i
-                                class="ri-alert-line shrink-0 ml-1 text-text-warning"
+                              <z-icon
+                                zType="huge-alert"
+                                class="inline-flex size-[1em] text-[length:inherit] shrink-0 ml-1 text-text-warning"
                                 [zTooltip]="
                                   plugin.meta.deprecationMessage
                                     ? (plugin.meta.deprecationMessage | i18n)
@@ -441,26 +338,37 @@
                                           })
                                 "
                                 zPosition="top"
-                              ></i>
+                                aria-hidden="true"
+                              />
                             }
                             @if (plugin.loadStatus === 'failed') {
-                              <i class="ri-error-warning-line shrink-0 ml-1 text-text-destructive"></i>
+                              <z-icon
+                                zType="huge-alert"
+                                class="inline-flex size-[1em] text-[length:inherit] shrink-0 ml-1 text-text-destructive"
+                                aria-hidden="true"
+                              />
                             } @else if (plugin.sdkCompatibilityWarnings?.length) {
-                              <i
-                                class="ri-alert-line shrink-0 ml-1 text-text-warning"
+                              <z-icon
+                                zType="huge-alert"
+                                class="inline-flex size-[1em] text-[length:inherit] shrink-0 ml-1 text-text-warning"
                                 [zTooltip]="sdkCompatibilityWarningMessage(plugin)"
                                 zPosition="top"
-                              ></i>
+                                aria-hidden="true"
+                              />
                             } @else {
-                              <i class="ri-verified-badge-line shrink-0 ml-1 text-primary-500"></i>
+                              <z-icon
+                                zType="huge-badge-check"
+                                class="inline-flex size-[1em] text-[length:inherit] shrink-0 ml-1 text-primary-500"
+                                aria-hidden="true"
+                              />
                             }
                             <div
                               class="ml-1 inline-flex h-5 items-center gap-1 rounded-[5px] border border-divider bg-background-default-subtle px-[6px] py-[2px] text-xs text-text-tertiary shrink-0"
                             >
                               <i
                                 class="shrink-0"
-                                [class.ri-global-line]="plugin.isGlobal"
-                                [class.ri-building-line]="!plugin.isGlobal"
+                                [class.huge-globe]="plugin.isGlobal"
+                                [class.huge-building]="!plugin.isGlobal"
                               ></i>
                               <span class="font-body font-medium uppercase">
                                 {{
@@ -492,7 +400,11 @@
                               @if (plugin.loadStatus === 'failed') {
                                 <div class="mt-2 rounded-lg border border-status-error- bg bg-status-error-bg/10 p-2">
                                   <div class="flex items-start gap-2">
-                                    <i class="ri-error-warning-line mt-0.5 text-text-destructive"></i>
+                                    <z-icon
+                                      zType="huge-alert"
+                                      class="inline-flex size-[1em] text-[length:inherit] mt-0.5 text-text-destructive"
+                                      aria-hidden="true"
+                                    />
                                     <div class="min-w-0">
                                       <div class="text-xs font-medium text-text-destructive">
                                         {{
@@ -518,7 +430,11 @@
                                   [zTooltip]="sdkCompatibilityWarningMessage(plugin)"
                                   zPosition="top"
                                 >
-                                  <i class="ri-alert-line"></i>
+                                  <z-icon
+                                    zType="huge-alert"
+                                    class="inline-flex size-[1em] text-[length:inherit]"
+                                    aria-hidden="true"
+                                  />
                                   <span>
                                     {{
                                       'XP.Plugin.SdkCompatibilityWarning'
@@ -538,7 +454,11 @@
                                   "
                                   zPosition="top"
                                 >
-                                  <i class="ri-alert-line"></i>
+                                  <z-icon
+                                    zType="huge-alert"
+                                    class="inline-flex size-[1em] text-[length:inherit]"
+                                    aria-hidden="true"
+                                  />
                                   <span>
                                     {{
                                       'XP.Plugin.RequiresConfiguration'
@@ -554,7 +474,11 @@
                                   <div
                                     class="inline-flex items-center gap-1 rounded-[5px] border border-divider bg-background-default-subtle px-[6px] py-[2px] text-xs text-text-secondary"
                                   >
-                                    <i class="shrink-0" [class]="item.icon"></i>
+                                    <z-icon
+                                      [zType]="item.icon"
+                                      class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                                      aria-hidden="true"
+                                    />
                                     <span>{{ item.label | translate: { Default: item.defaultLabel } }}</span>
                                     <span class="font-mono text-text-tertiary">{{ item.count }}</span>
                                   </div>
@@ -563,7 +487,11 @@
                                   <div
                                     class="inline-flex items-center gap-1 rounded-[5px] border border-divider bg-background-default-subtle px-[6px] py-[2px] text-xs text-text-secondary"
                                   >
-                                    <i class="ri-arrow-up-circle-line shrink-0"></i>
+                                    <z-icon
+                                      zType="huge-arrow-up-circle"
+                                      class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                                      aria-hidden="true"
+                                    />
                                     <span>
                                       {{ 'XP.Plugin.OverridesGlobal' | translate: { Default: 'Overrides global' } }}
                                     </span>
@@ -572,7 +500,11 @@
                                   <div
                                     class="inline-flex items-center gap-1 rounded-[5px] border border-divider bg-background-default-subtle px-[6px] py-[2px] text-xs text-text-warning"
                                   >
-                                    <i class="ri-eye-off-line shrink-0"></i>
+                                    <z-icon
+                                      zType="huge-eye-off"
+                                      class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                                      aria-hidden="true"
+                                    />
                                     <span>
                                       {{
                                         'XP.Plugin.ShadowedByOrganization'
@@ -597,7 +529,11 @@
                                   zPosition="top"
                                   (click)="openInstallOptions(plugin)"
                                 >
-                                  <i class="ri-apps-2-add-line"></i>
+                                  <z-icon
+                                    zType="huge-apps-add"
+                                    class="inline-flex size-[1em] text-[length:inherit]"
+                                    aria-hidden="true"
+                                  />
                                   <span>{{
                                     'XP.Plugin.InitializeAssistantTemplate' | translate: { Default: 'Initialize' }
                                   }}</span>
@@ -615,7 +551,11 @@
                                   zPosition="top"
                                   (click)="configure(plugin)"
                                 >
-                                  <i class="ri-settings-4-line"></i>
+                                  <z-icon
+                                    zType="huge-settings"
+                                    class="inline-flex size-[1em] text-[length:inherit]"
+                                    aria-hidden="true"
+                                  />
                                 </button>
                               }
                               @if (plugin.canUpdate && plugin.hasUpdate) {
@@ -649,7 +589,11 @@
                                   [disabled]="operations.busy(plugin)"
                                   (click)="refresh(plugin)"
                                 >
-                                  <i class="ri-restart-line"></i>
+                                  <z-icon
+                                    zType="huge-refresh"
+                                    class="inline-flex size-[1em] text-[length:inherit]"
+                                    aria-hidden="true"
+                                  />
                                 </button>
                               }
                               @if (plugin.canUninstall) {
@@ -657,11 +601,18 @@
                                   type="button"
                                   class="action-btn action-btn-m text-text-tertiary hover:bg-status-error-bg hover:text-text-destructive flex items-center justify-center"
                                   [zTooltip]="'XP.Plugin.RemovePlugin' | translate: { Default: 'Remove this plugin' }"
+                                  [attr.aria-label]="
+                                    'XP.Plugin.RemovePlugin' | translate: { Default: 'Remove this plugin' }
+                                  "
                                   zPosition="top"
                                   [disabled]="operations.busy(plugin)"
                                   (click)="uninstall(plugin)"
                                 >
-                                  <i class="ri-delete-bin-line"></i>
+                                  <z-icon
+                                    zType="huge-trash"
+                                    class="inline-flex size-[1em] text-[length:inherit]"
+                                    aria-hidden="true"
+                                  />
                                 </button>
                               }
                             </div>
@@ -721,12 +672,12 @@
       {{ 'XP.Plugin.NpmSource' | translate: { Default: 'NPM' } }}
     </div>
     <div cdkMenuItem class="" (click)="installArchive()">
-      <i class="ri-upload-cloud-2-line mr-1"></i>
+      <z-icon zType="huge-cloud-upload" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ 'XP.Plugin.ArchiveSource' | translate: { Default: 'Archive file' } }}
     </div>
     @if (isDevEnvironment) {
       <div cdkMenuItem class="" (click)="installLocal()">
-        <i class="ri-folder-open-line mr-1"></i>
+        <z-icon zType="huge-folder-open" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         {{ 'XP.Plugin.LocalSource' | translate: { Default: 'Local workspace' } }}
       </div>
     }
@@ -748,7 +699,7 @@
         (click)="dialogRef.close()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="relative">
@@ -813,7 +764,7 @@
         (click)="dialogRef.close()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="relative">
@@ -849,7 +800,7 @@
             [zDisabled]="archiveInstalling()"
             (click)="archiveFileInput.click()"
           >
-            <i class="ri-folder-zip-line" aria-hidden="true"></i>
+            <z-icon zType="huge-folder-zip" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Plugin.ChooseArchiveFile' | translate: { Default: 'Choose file' } }}
           </button>
           <input
@@ -870,7 +821,7 @@
               [zDisabled]="archiveInstalling()"
               (click)="clearArchiveFile(archiveFileInput)"
             >
-              <i class="ri-close-line"></i>
+              <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           }
         </div>
@@ -916,7 +867,7 @@
         (click)="dialogRef.close()"
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       >
-        <z-icon zType="close" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody class="relative">

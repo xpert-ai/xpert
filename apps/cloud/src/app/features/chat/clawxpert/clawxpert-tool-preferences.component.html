@@ -8,7 +8,7 @@
   <z-card-content class="flex min-h-0 flex-1 flex-col bg-transparent p-0">
     @if (isBlocked()) {
       <div class="flex min-h-[20rem] flex-1 flex-col items-center justify-center px-6 text-center">
-        <z-icon zType="toggle_on" class="text-3xl text-text-tertiary"></z-icon>
+        <z-icon zType="huge-toggle" class="text-3xl text-text-tertiary"></z-icon>
         <div class="mt-4 text-lg font-semibold text-text-primary">
           {{ blockedState().titleKey | translate: { Default: blockedState().defaultTitle } }}
         </div>
@@ -26,7 +26,7 @@
       </div>
     } @else if (facade.triggerDraftErrorMessage()) {
       <div class="flex min-h-[20rem] flex-1 flex-col items-center justify-center px-6 text-center">
-        <z-icon zType="warning" class="text-3xl text-text-tertiary"></z-icon>
+        <z-icon zType="huge-alert" class="text-3xl text-text-tertiary"></z-icon>
         <div class="mt-4 text-lg font-semibold text-text-primary">
           @if (skillsOnly) {
             {{
@@ -126,16 +126,21 @@
                           [disabled]="busy() || !skillItems().length"
                           (click)="startBulkManagement()"
                         >
-                          <i class="ri-checkbox-multiple-line" aria-hidden="true"></i>
+                          <z-icon
+                            zType="huge-check-square"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                           {{ 'XP.Chat.ClawXpert.BulkManagement' | translate: { Default: 'Batch management' } }}
                         </button>
                       }
 
                       <div class="relative min-w-64 flex-1 lg:w-80 lg:flex-none">
-                        <i
-                          class="ri-search-line pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-text-tertiary"
+                        <z-icon
+                          zType="huge-search"
+                          class="inline-flex size-[1em] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-text-tertiary"
                           aria-hidden="true"
-                        ></i>
+                        />
                         <input
                           z-input
                           type="search"
@@ -154,7 +159,7 @@
                             [attr.aria-label]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear' }"
                             (click)="skillSearch.set('')"
                           >
-                            <i class="ri-close-line text-lg" aria-hidden="true"></i>
+                            <z-icon zType="huge-close" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                           </button>
                         }
                       </div>
@@ -200,7 +205,11 @@
                           [disabled]="!selectedSkillIds().size || busy()"
                           (click)="setSelectedSkillsEnabled(true)"
                         >
-                          <i class="ri-checkbox-circle-line" aria-hidden="true"></i>
+                          <z-icon
+                            zType="huge-check-circle"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                           {{ 'XP.Chat.ClawXpert.EnableSelectedSkills' | translate: { Default: 'Enable' } }}
                         </button>
                         <button
@@ -212,7 +221,11 @@
                           [disabled]="!selectedSkillIds().size || busy()"
                           (click)="setSelectedSkillsEnabled(false)"
                         >
-                          <i class="ri-close-circle-line" aria-hidden="true"></i>
+                          <z-icon
+                            zType="huge-close-circle"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                           {{ 'XP.Chat.ClawXpert.DisableSelectedSkills' | translate: { Default: 'Disable' } }}
                         </button>
                         <button
@@ -224,7 +237,11 @@
                           [disabled]="!selectedSkillIds().size || busy()"
                           (click)="uninstallSelectedSkills()"
                         >
-                          <i class="ri-delete-bin-line" aria-hidden="true"></i>
+                          <z-icon
+                            zType="huge-trash"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                           {{ 'XP.Chat.ClawXpert.Uninstall' | translate: { Default: 'Uninstall' } }}
                         </button>
                         <button
@@ -247,7 +264,7 @@
                 <div
                   class="flex min-h-[16rem] flex-col items-center justify-center rounded-2xl border border-dashed border-divider-regular px-6 text-center"
                 >
-                  <z-icon zType="work_history" class="text-3xl text-text-tertiary"></z-icon>
+                  <z-icon zType="huge-clock" class="text-3xl text-text-tertiary"></z-icon>
                   <div class="mt-4 text-lg font-semibold text-text-primary">
                     {{
                       'XP.Chat.ClawXpert.WorkspaceRequiredForSkillsTitle'
@@ -278,7 +295,7 @@
                   @if (skillState().errorMessage) {
                     <div class="rounded-2xl border border-divider-regular bg-background-default px-4 py-4">
                       <div class="flex items-start gap-3">
-                        <z-icon zType="warning" class="mt-0.5 text-lg text-text-tertiary"></z-icon>
+                        <z-icon zType="huge-alert" class="mt-0.5 text-lg text-text-tertiary"></z-icon>
                         <div class="min-w-0">
                           <div class="text-sm font-semibold text-text-primary">
                             {{
@@ -296,7 +313,7 @@
                     <div
                       class="flex min-h-[16rem] flex-col items-center justify-center rounded-2xl border border-dashed border-divider-regular px-6 text-center"
                     >
-                      <z-icon zType="work_history" class="text-3xl text-text-tertiary"></z-icon>
+                      <z-icon zType="huge-clock" class="text-3xl text-text-tertiary"></z-icon>
                       <div class="mt-4 text-lg font-semibold text-text-primary">
                         {{
                           'XP.Chat.ClawXpert.NoSkillsAvailableTitle'
@@ -319,7 +336,11 @@
                       <div
                         class="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-divider-regular px-6 text-center"
                       >
-                        <i class="ri-search-line text-3xl text-text-tertiary" aria-hidden="true"></i>
+                        <z-icon
+                          zType="huge-search"
+                          class="inline-flex size-[1em] text-3xl text-text-tertiary"
+                          aria-hidden="true"
+                        />
                         <div class="mt-3 text-base font-semibold text-text-primary">
                           {{ 'XP.Chat.ClawXpert.NoMatchingSkills' | translate: { Default: 'No matching skills' } }}
                         </div>
@@ -357,7 +378,11 @@
                                 <div
                                   class="flex size-11 shrink-0 items-center justify-center rounded-full bg-state-success-hover/20 text-text-success"
                                 >
-                                  <i class="ri-sparkling-line text-xl" aria-hidden="true"></i>
+                                  <z-icon
+                                    zType="huge-sparkles"
+                                    class="inline-flex size-[1em] text-xl"
+                                    aria-hidden="true"
+                                  />
                                 </div>
 
                                 <div class="min-w-0 flex-1 pt-1">
@@ -402,7 +427,11 @@
                                         'XP.Chat.ClawXpert.SkillActions' | translate: { Default: 'Skill actions' }
                                       "
                                     >
-                                      <i class="ri-more-fill text-lg" aria-hidden="true"></i>
+                                      <z-icon
+                                        zType="huge-more"
+                                        class="inline-flex size-[1em] text-lg"
+                                        aria-hidden="true"
+                                      />
                                     </button>
                                   }
 
@@ -566,7 +595,7 @@
                 <div
                   class="flex min-h-[16rem] flex-col items-center justify-center rounded-2xl border border-dashed border-divider-regular px-6 text-center"
                 >
-                  <z-icon zType="build" class="text-3xl text-text-tertiary"></z-icon>
+                  <z-icon zType="huge-tools" class="text-3xl text-text-tertiary"></z-icon>
                   <div class="mt-4 text-lg font-semibold text-text-primary">
                     {{ 'XP.Chat.ClawXpert.NoToolsAvailableTitle' | translate: { Default: 'No tools available yet' } }}
                   </div>
@@ -637,7 +666,7 @@
                       class="rounded-2xl border border-divider-regular bg-background-default px-4 py-4 md:col-span-2"
                     >
                       <div class="flex items-start gap-3">
-                        <z-icon zType="warning" class="mt-0.5 text-lg text-text-tertiary"></z-icon>
+                        <z-icon zType="huge-alert" class="mt-0.5 text-lg text-text-tertiary"></z-icon>
                         <div class="min-w-0">
                           <div class="text-sm font-semibold text-text-primary">
                             {{ error.sourceLabel | i18n }}
@@ -668,11 +697,12 @@
       [disabled]="isDownloadingSkill(item.packageId) || busy()"
       (click)="downloadSkillPackage(item)"
     >
-      <i
-        class="ri-download-2-line text-lg"
+      <z-icon
+        zType="huge-download"
+        class="inline-flex size-[1em] text-lg"
         [class.animate-spin]="isDownloadingSkill(item.packageId)"
         aria-hidden="true"
-      ></i>
+      />
       {{ 'XP.Chat.ClawXpert.DownloadSkillPackage' | translate: { Default: 'Download skill package' } }}
     </button>
     <button
@@ -682,7 +712,7 @@
       [disabled]="busy()"
       (click)="uninstallSkill(item)"
     >
-      <i class="ri-delete-bin-line text-lg" aria-hidden="true"></i>
+      <z-icon zType="huge-trash" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
       {{ 'XP.Chat.ClawXpert.Uninstall' | translate: { Default: 'Uninstall' } }}
     </button>
   </div>

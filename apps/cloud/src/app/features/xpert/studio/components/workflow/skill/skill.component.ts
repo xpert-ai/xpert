@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed } from '@angular/core'
 import { FFlowModule } from '@foblex/flow'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IWFNSkill } from 'apps/cloud/src/app/@core'
 import { NgxFloatUiModule } from 'ngx-float-ui'
@@ -14,7 +14,15 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./skill.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FFlowModule, ...ZardTooltipImports, TranslateModule, NgxFloatUiModule, XpSpinComponent, NgxJsonViewerModule]
+  imports: [
+    ZardIconComponent,
+    FFlowModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    NgxFloatUiModule,
+    XpSpinComponent,
+    NgxJsonViewerModule
+  ]
 })
 export class XpertWorkflowNodeSkillComponent extends WorkflowBaseNodeComponent {
   // States

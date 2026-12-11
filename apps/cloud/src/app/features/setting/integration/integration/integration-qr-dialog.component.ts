@@ -10,7 +10,7 @@ import {
   TIntegrationQrCreateInput,
   TIntegrationQrSession
 } from '@xpert-ai/contracts'
-import { XpI18nPipe, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, IntegrationService, Store } from '../../../../@core'
 import { QRCodeComponent } from '../../../../@shared/qrcode'
@@ -25,7 +25,14 @@ export interface IntegrationQrDialogData {
 @Component({
   standalone: true,
   selector: 'xp-integration-qr-dialog',
-  imports: [TranslateModule, XpI18nPipe, QRCodeComponent, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [
+    ZardIconComponent,
+    TranslateModule,
+    XpI18nPipe,
+    QRCodeComponent,
+    ZardButtonComponent,
+    ...XpDialogFrameImports
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section xpDialogLayout="standard" class="w-[440px] max-w-[calc(100vw-32px)] max-h-[84dvh]">
@@ -42,7 +49,7 @@ export interface IntegrationQrDialogData {
           [attr.aria-label]="'XP.Integration.Qr.Close' | translate"
           (click)="dialogRef.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>
@@ -53,7 +60,7 @@ export interface IntegrationQrDialogData {
             <p role="status" class="text-sm">{{ 'XP.Integration.Qr.Waiting' | translate }}</p>
           }
           @if (state() === 'loading' || state() === 'saving') {
-            <z-icon zType="loader-circle" class="animate-spin" />
+            <z-icon zType="huge-loader" class="animate-spin" />
             <p role="status" class="text-sm">
               {{ (state() === 'loading' ? 'XP.Integration.Qr.Loading' : 'XP.Integration.Qr.Saving') | translate }}
             </p>

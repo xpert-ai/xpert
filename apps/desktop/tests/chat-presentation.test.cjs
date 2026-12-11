@@ -159,7 +159,7 @@ test('presentation and Assistant/group navigation reuse the frame with isolated 
       './i18n': { t: (key) => key },
       '@xpert-ai/chatkit-web-component': {},
       '@xpert-ai/shadcn-ui': { Button: 'button' },
-      'lucide-react': { LoaderCircle: () => null },
+      '@/icons/hugeicons': { LoaderCircle: () => null },
       './host': {
         invoke: async (method, id) => {
           sessionRequests.push([method, id])

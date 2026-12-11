@@ -23,7 +23,7 @@ import {
     TablerVideoIcon,
     cn
 } from '@xpert-ai/shadcn-ui'
-import { AlertCircle, Ban, Check, CheckCircle2, Clock, FileText, Info, Loader2, TriangleAlert } from 'lucide-react'
+import { AlertCircle, Ban, Check, CheckCircle2, Clock, FileText, Info, Loader2, TriangleAlert } from '@/icons/hugeicons'
 import { getLocale, t } from './i18n'
 import type { DocumentRow, DocumentStatus } from './types'
 import { dateValue, formatItemCount, formatListTime, isCompletedStatus } from './utils'

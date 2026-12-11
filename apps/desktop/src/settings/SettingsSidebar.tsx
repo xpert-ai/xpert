@@ -1,4 +1,4 @@
-import { ArrowLeft, Search, X } from 'lucide-react'
+import { ArrowLeft, Search, X } from '@/icons/hugeicons'
 import { Button, Input } from '@xpert-ai/shadcn-ui'
 import { t } from '../i18n'
 import branding from '../../electron/branding.json'

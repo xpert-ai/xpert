@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../../shared/icons/builtin-icons'
 import { SystemMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'
 import { TAgentMiddlewareMeta } from '@xpert-ai/contracts'
@@ -64,8 +65,7 @@ export class SkillCreatorMiddleware implements IAgentMiddlewareStrategy {
         },
         icon: {
             type: 'svg',
-            value: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 2h4v4h3a3 3 0 0 1 3 3v3h-4v-1a2 2 0 1 0-4 0v1H8V9H5v3H2V9a3 3 0 0 1 3-3h5V2Zm8 12h4v4a3 3 0 0 1-3 3h-5v-4h1a2 2 0 1 0 0-4h-1v-3h4v4ZM2 14h4v-1a2 2 0 1 1 4 0v1h4v3h-4v5H6v-5H2v-3Z"/></svg>',
-            color: '#00d2e6'
+            value: builtinIcon('skillCreate')
         },
         configSchema: {
             type: 'object',

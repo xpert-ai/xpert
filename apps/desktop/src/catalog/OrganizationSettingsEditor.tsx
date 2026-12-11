@@ -12,7 +12,7 @@ import {
 import { ApprovalSelector } from './ApprovalSelector'
 import { approvalChoiceKeys, approvalChoices, unavailableApprovalChoices } from '@xpert-ai/contracts'
 import { OrganizationModelEditor } from './OrganizationModelEditor'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, X } from '@/icons/hugeicons'
 import type { AnalyticsBinding, AnalyticsSourceRef } from '@xpert-ai/contracts'
 import type {
   OrganizationSettings,

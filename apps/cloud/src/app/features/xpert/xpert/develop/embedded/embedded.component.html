@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -43,7 +43,7 @@
     <button z-button zType="outline" type="button" (click)="close()">
       {{ 'XP.ACTIONS.Close' | translate: { Default: 'Close' } }}</button
     ><button z-button zType="default" type="button" (click)="copy()">
-      <z-icon zType="copy" aria-hidden="true" />{{ 'XP.KEY_WORDS.Copy' | translate: { Default: 'Copy' } }}
+      <z-icon zType="huge-copy" aria-hidden="true" />{{ 'XP.KEY_WORDS.Copy' | translate: { Default: 'Copy' } }}
     </button>
   </footer>
 </section>

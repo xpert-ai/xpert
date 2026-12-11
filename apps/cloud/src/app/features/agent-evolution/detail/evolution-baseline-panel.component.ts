@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { resolveI18nText, type EvolutionBaselineInspection, type EvolutionTargetDescriptor } from '@xpert-ai/contracts'
 import { ScopeService } from '@cloud/app/@core'
 import { AgentEvolutionApiService } from '../agent-evolution-api.service'
@@ -10,7 +10,7 @@ import { compareRules, describeRule, inspectionFailure } from './rule-comparison
 
 @Component({
   selector: 'xp-evolution-baseline-panel',
-  imports: [TranslateModule, RouterLink, ZardButtonComponent],
+  imports: [ZardIconComponent, TranslateModule, RouterLink, ZardButtonComponent],
   templateUrl: './evolution-baseline-panel.component.html'
 })
 export class EvolutionBaselinePanelComponent {

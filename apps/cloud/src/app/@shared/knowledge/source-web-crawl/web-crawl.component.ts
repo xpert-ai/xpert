@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 
 import { Component, model } from '@angular/core'
 import { IKnowledgeDocument } from '@cloud/app/@core'
@@ -7,7 +8,7 @@ import { IKnowledgeDocument } from '@cloud/app/@core'
  */
 @Component({
   standalone: true,
-  imports: [],
+  imports: [ZardIconComponent],
   selector: 'xp-knowledge-web-crawl',
   templateUrl: 'web-crawl.component.html',
   styleUrls: ['web-crawl.component.scss']

@@ -549,8 +549,11 @@
       role="alert"
       class="flex items-start gap-2 rounded-lg bg-background-default-subtle px-3 py-2 system-xs-regular text-text-warning"
     >
-      <i class="ri-error-warning-line mt-0.5 shrink-0"></i
-      ><span>{{ 'XP.Knowledgebase.RetrievalSourceRequired' | translate }}</span>
+      <z-icon
+        zType="huge-alert"
+        class="inline-flex size-[1em] text-[length:inherit] mt-0.5 shrink-0"
+        aria-hidden="true"
+      /><span>{{ 'XP.Knowledgebase.RetrievalSourceRequired' | translate }}</span>
     </div>
   }
   @if (loading()) {

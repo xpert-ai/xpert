@@ -650,9 +650,9 @@ describe('CloudSidebarAssistantsComponent', () => {
     fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-action--primary').click()
     fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-config').click()
 
-    expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-config i').className).toContain(
-      'ri-equalizer-2-line'
-    )
+    expect(
+      fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-config z-icon').getAttribute('zType')
+    ).toContain('huge-sliders')
     expect(
       fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-action--primary z-icon')
     ).not.toBeNull()

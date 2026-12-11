@@ -96,6 +96,7 @@ describe('installed plugin cards', () => {
       XP: {
         Plugin: {
           UpdateToVersion: 'Update to {{version}}',
+          RemovePlugin: 'Remove this plugin',
           Operation_update: 'Update',
           OperationPhase_running: 'Processing',
           OperationPhase_succeeded: 'Completed',
@@ -151,7 +152,7 @@ describe('installed plugin cards', () => {
     expect(updateButton('A').disabled).toBe(true)
     expect(updateButton('B').disabled).toBe(true)
     expect(updateButton('C').disabled).toBe(false)
-    expect(card('A').querySelector('button .ri-delete-bin-line')?.parentElement?.hasAttribute('disabled')).toBe(true)
+    expect(card('A').querySelector<HTMLButtonElement>('button[aria-label="Remove this plugin"]')?.disabled).toBe(true)
     finish('B')
     await settle()
     expect(card('B').querySelector('xp-plugin-operation-status')?.textContent).toContain('Completed')

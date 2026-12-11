@@ -9,14 +9,14 @@ import {
   transformInstallation
 } from '@cloud/app/@core'
 import { XpSelectComponent } from '@cloud/app/@shared/common'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { linkedModel, myRxResource } from '@xpert-ai/headless-ui'
 import { derivedAsync } from 'ngxtension/derived-async'
 
 @Component({
   selector: 'xp-project-github-installation',
   standalone: true,
-  imports: [FormsModule, XpSelectComponent, XpSpinComponent],
+  imports: [ZardIconComponent, FormsModule, XpSelectComponent, XpSpinComponent],
   templateUrl: './installation.component.html',
   styleUrl: './installation.component.scss'
 })

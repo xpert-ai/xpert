@@ -9,6 +9,7 @@ import {
 } from '@cloud/app/@core'
 import { KnowledgeChunkComponent } from '@cloud/app/@shared/knowledge'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardCheckboxComponent,
   XpSpinComponent,
@@ -26,6 +27,7 @@ import { KnowledgebaseComponent } from '../../../knowledgebase.component'
   templateUrl: './preview.component.html',
   styleUrl: './preview.component.scss',
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     XpSpinComponent,

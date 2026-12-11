@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { useState } from 'react'
-import { Bot, Check } from 'lucide-react'
+import { Bot, Check } from '@/icons/hugeicons'
 import type { CSSProperties } from 'react'
 import type { AppearanceConfig, ColorMode, ColorToken } from './appearance-types'
 import { desktopColors } from './theme'

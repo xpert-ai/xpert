@@ -200,7 +200,7 @@ describe('shared Dialog layout', () => {
     expect(save.disabled).toBe(true)
     expect(save.textContent).toContain('Save profile')
     expect(save.querySelector('span')!.classList.contains('opacity-0')).toBe(true)
-    expect(save.querySelector('ng-icon')!.classList.contains('absolute')).toBe(true)
+    expect(save.querySelector('z-icon')!.classList.contains('absolute')).toBe(true)
     expect(save.getAttribute('aria-busy')).toBe('true')
     expect(host.querySelector('header button')!.classList.contains('h-[36px]')).toBe(true)
     expect(host.querySelector('[xpDialogActionGroup] button[z-button]')!.classList.contains('h-[36px]')).toBe(true)

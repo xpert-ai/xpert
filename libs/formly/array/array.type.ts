@@ -22,7 +22,11 @@ import { FieldArrayType } from '@ngx-formly/core'
             class="group text-xs font-light text-primary-400 hover:text-primary-600 hover:underline hover:font-normal"
           >
             {{ 'FORMLY.COMMON.Help' | translate: { Default: 'Help' } }}
-            <i class="ri-external-link-line inline-block group-hover:translate-x-1 transition-transform"></i>
+            <z-icon
+              zType="huge-external-link"
+              class="inline-flex size-[1em] text-[length:inherit] inline-block group-hover:translate-x-1 transition-transform"
+              aria-hidden="true"
+            />
           </a>
         }
       </div>
@@ -34,7 +38,7 @@ import { FieldArrayType } from '@ngx-formly/core'
       @if (!field.fieldGroup?.length) {
         <button z-button zType="ghost" type="button" (click)="add()">
           <div class="flex items-center">
-            <z-icon zType="add"></z-icon>{{ 'FORMLY.COMMON.ADD' | translate: { Default: 'Add' } }} {{ to.label }}
+            <z-icon zType="huge-add"></z-icon>{{ 'FORMLY.COMMON.ADD' | translate: { Default: 'Add' } }} {{ to.label }}
           </div>
         </button>
       }
@@ -56,7 +60,7 @@ import { FieldArrayType } from '@ngx-formly/core'
               class="xp-formly__remove text-text-destructive hover:bg-status-error-bg hover:text-text-destructive"
               (click)="remove(i)"
             >
-              <z-icon zType="clear"></z-icon>
+              <z-icon zType="huge-close"></z-icon>
             </button>
           }
           <formly-field class="flex-1" cdkDropList [field]="field"></formly-field>
@@ -68,7 +72,7 @@ import { FieldArrayType } from '@ngx-formly/core'
     @if (field.fieldGroup?.length) {
       <button z-button zType="ghost" type="button" class="w-full" (click)="add()">
         <div class="flex items-center">
-          <z-icon zType="add"></z-icon>
+          <z-icon zType="huge-add"></z-icon>
           <span>{{ 'FORMLY.COMMON.ADD' | translate: { Default: 'Add' } }} {{ to.label }}</span>
         </div>
       </button>

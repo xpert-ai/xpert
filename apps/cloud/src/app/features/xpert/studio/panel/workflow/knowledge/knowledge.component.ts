@@ -23,7 +23,13 @@ import {
 import { XpertStudioApiService } from '../../../domain'
 import { XpertStudioComponent } from '../../../studio.component'
 import { XpertWorkflowBaseComponent } from '../workflow-base.component'
-import { attrModel, linkedModel, ZardCheckboxComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  attrModel,
+  linkedModel,
+  ZardCheckboxComponent,
+  ZardTooltipImports
+} from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xpert-workflow-knowledge',
@@ -32,6 +38,7 @@ import { attrModel, linkedModel, ZardCheckboxComponent, ZardTooltipImports } fro
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ...ZardTooltipImports,
     TranslateModule,

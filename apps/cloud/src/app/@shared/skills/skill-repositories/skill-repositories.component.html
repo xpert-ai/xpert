@@ -44,7 +44,7 @@
               (click)="editRepository(repo, $event)"
               [attr.aria-label]="'XP.ACTIONS.Edit' | translate: { Default: 'Edit' }"
             >
-              <i class="ri-pencil-line"></i>
+              <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
 
             <button
@@ -56,7 +56,7 @@
               (click)="deleteRepository(repo, $event)"
               [attr.aria-label]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
             >
-              <i class="ri-delete-bin-line"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           }
 
@@ -68,7 +68,7 @@
             (click)="openRepository(repo, $event)"
             [attr.aria-label]="'XP.ACTIONS.Setting' | translate: { Default: 'Setting' }"
           >
-            <i class="ri-settings-3-line"></i>
+            <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
       }

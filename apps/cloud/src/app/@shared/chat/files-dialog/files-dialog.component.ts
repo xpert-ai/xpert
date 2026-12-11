@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   XpDialogActionGroupDirective,
@@ -19,6 +20,7 @@ import { DateRelativePipe, injectToastr, TFile } from '../../../@core'
   selector: 'chat-files-dialog',
   templateUrl: `files-dialog.component.html`,
   imports: [
+    ZardIconComponent,
     FormsModule,
     DragDropModule,
     CdkMenuModule,

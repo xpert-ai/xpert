@@ -2,13 +2,14 @@ import { DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { XpertAccessRequestReviewListComponent } from '../../xpert-access-requests/review-requests-list.component'
 
 @Component({
   standalone: true,
   selector: 'xp-agent-square-review-requests-dialog',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     ZardButtonComponent,
@@ -36,7 +37,7 @@ import { XpertAccessRequestReviewListComponent } from '../../xpert-access-reques
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 

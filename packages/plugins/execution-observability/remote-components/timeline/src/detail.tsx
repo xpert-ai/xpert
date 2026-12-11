@@ -10,7 +10,7 @@ import {
   Button,
   Separator
 } from '@xpert-ai/shadcn-ui'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, X } from '@/icons/hugeicons'
 import {
   executionObservationDetailSchema,
   WORKBENCH_NAVIGATION_OPEN_COMMAND,

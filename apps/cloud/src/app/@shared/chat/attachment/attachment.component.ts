@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   FileTypePipe,
@@ -32,6 +33,7 @@ import { getChatStorageFileId, type ChatAttachmentStorageFile } from '../attachm
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     XpProgressSpinnerComponent,
     FileTypePipe,

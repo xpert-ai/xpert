@@ -10,6 +10,7 @@ import type {
 } from '@xpert-ai/contracts'
 import type { XpertProjectConversationTarget, XpertProjectTaskRelations } from './project-api.service'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardButtonComponent,
   ZardDrawerImports,
@@ -32,6 +33,7 @@ type TaskForm = {
   standalone: true,
   selector: 'xp-project-task-drawer',
   imports: [
+    ZardIconComponent,
     CommonModule,
     ReactiveFormsModule,
     TranslateModule,
@@ -63,7 +65,7 @@ type TaskForm = {
                 [attr.aria-label]="'XP.XProject.Close' | translate"
                 (click)="close()"
               >
-                <i class="ri-close-line"></i>
+                <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               </button>
             </header>
             <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">

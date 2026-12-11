@@ -1,4 +1,4 @@
-import { ZardTableImports, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTableImports, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
 import { ZardSelectImports } from '@xpert-ai/headless-ui'
 import { DialogRef } from '@angular/cdk/dialog'
 import { HttpClient } from '@angular/common/http'
@@ -25,6 +25,7 @@ import { CopilotModelSelectComponent } from '../../../../@shared/copilot/copilot
   standalone: true,
   selector: 'xp-model-replacement-dialog',
   imports: [
+    ZardIconComponent,
     ...ZardTableImports,
     ZardCheckboxComponent,
     ...ZardSelectImports,

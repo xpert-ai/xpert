@@ -3,7 +3,7 @@ import { CodingToolIcon } from '../../../../shared/coding-tools/coding-tool-icon
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { Badge, Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@xpert-ai/shadcn-ui'
-import { CheckCircle2, CircleAlert, Copy, LoaderCircle, Pause, Play, Search } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Copy, LoaderCircle, Pause, Play, Search } from '@/icons/hugeicons'
 import { stateLabel } from './model'
 
 export type Palette = 'host' | 'paper' | 'coal' | 'navy'

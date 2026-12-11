@@ -5,13 +5,14 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { RouterModule } from '@angular/router'
 import { TFile, TMessageComponent } from '@cloud/app/@core'
 import { ChatFilesDialogComponent } from '@cloud/app/@shared/chat'
-import { ArraySlicePipe, FileTypePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ArraySlicePipe, FileTypePipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertHomeService } from '../../home.service'
 import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     CdkMenuModule,
     RouterModule,

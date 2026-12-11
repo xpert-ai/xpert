@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -31,7 +32,7 @@ import { TranslateModule } from '@ngx-translate/core'
   styleUrls: ['./test.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, TranslateModule],
+  imports: [ZardIconComponent, CommonModule, FormsModule, TranslateModule],
   host: {
     tabindex: '-1'
   }

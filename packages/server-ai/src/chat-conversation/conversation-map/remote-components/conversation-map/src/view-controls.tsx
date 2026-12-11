@@ -1,5 +1,5 @@
 import React, { useId } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from '@/icons/hugeicons'
 import {
     Button,
     Checkbox,

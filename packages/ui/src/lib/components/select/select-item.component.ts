@@ -33,7 +33,7 @@ interface SelectHost {
   template: `
     @if (isSelected()) {
       <span [class]="iconClasses()">
-        <z-icon zType="check" [zStrokeWidth]="strokeWidth()" aria-hidden="true" data-testid="check-icon" />
+        <z-icon zType="huge-check" aria-hidden="true" data-testid="check-icon" />
       </span>
     }
     <span class="truncate">
@@ -81,8 +81,6 @@ export class ZardSelectItemComponent {
   protected readonly iconClasses = computed(() =>
     mergeClasses(selectItemIconVariants({ zMode: this.zMode(), zSize: this.zSize() }))
   )
-
-  protected readonly strokeWidth = computed(() => (this.zMode() === 'compact' ? 3 : 2))
 
   protected readonly isSelected = computed(() => this.select()?.selectedValue().includes(this.zValue()) ?? false)
 

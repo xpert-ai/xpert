@@ -43,7 +43,7 @@
             [zDisabled]="page() === 1"
             (click)="page.set(page() - 1)"
           >
-            <i class="ri-arrow-left-s-line"></i>
+            <z-icon zType="huge-chevron-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
           <button
             z-button
@@ -53,7 +53,11 @@
             [zDisabled]="page() >= pages()"
             (click)="page.set(page() + 1)"
           >
-            <i class="ri-arrow-right-s-line"></i>
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>

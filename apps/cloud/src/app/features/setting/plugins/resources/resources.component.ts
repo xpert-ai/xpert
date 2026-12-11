@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogControlDirective,
   ZardButtonComponent,
   XpDialogFrameImports,
@@ -90,6 +91,7 @@ const XPERT_COMPONENT_TYPES: PluginComponentType[] = [PLUGIN_COMPONENT_TYPE.HOOK
   standalone: true,
   selector: 'xp-plugin-resources',
   imports: [
+    ZardIconComponent,
     XpDialogControlDirective,
     CommonModule,
     FormsModule,

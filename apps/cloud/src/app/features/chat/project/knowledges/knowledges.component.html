@@ -4,7 +4,7 @@
   >
     <div class="bg-components-card-bg flex flex-col justify-center items-center rounded-full w-14 h-14">
       <span class="text-text-secondary">
-        <i class="ri-book-shelf-line text-2xl"></i>
+        <z-icon zType="huge-library" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
       </span>
     </div>
     <div class="flex flex-col gap-1 items-center text-center">
@@ -39,7 +39,7 @@
           zPosition="right"
           (click)="removeKB(toolset)"
         >
-          <i class="ri-delete-bin-7-line"></i>
+          <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </knowledgebase-card>
     }
@@ -74,7 +74,11 @@
               [zTooltip]="'XP.XProject.AddedKnowledgebase' | translate: { Default: 'Added knowledgebases' }"
               zPosition="right"
             >
-              <i class="ri-checkbox-circle-line"></i>
+              <z-icon
+                zType="huge-check-circle"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </button>
           } @else {
             <button
@@ -85,7 +89,7 @@
               zPosition="right"
               (click)="$event.stopPropagation(); addKnowledgebase(item.knowledgebase)"
             >
-              <i class="ri-apps-2-add-line"></i>
+              <z-icon zType="huge-apps-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           }
         </knowledgebase-card>

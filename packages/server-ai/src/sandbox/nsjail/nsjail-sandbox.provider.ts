@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import {
@@ -25,7 +26,7 @@ export const NSJAIL_SANDBOX_PROVIDER = 'nsjail'
 const NSJAIL_DEFAULT_WORKING_DIRECTORY = '/workspace'
 const RUNNER_HEALTH_CACHE_MS = 5_000
 
-const NSJAIL_SANDBOX_ICON = `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><path d="M10 21h28v21H10z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M16 21v-5a8 8 0 0 1 16 0v5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M24 28v7" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg>`
+const NSJAIL_SANDBOX_ICON = builtinIcon('lock')
 
 function readRunnerConfig() {
     const baseUrl = process.env.NSJAIL_RUNNER_URL?.trim() ?? ''

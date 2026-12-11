@@ -9,8 +9,9 @@
         <div class="system-md-semibold mb-3 flex items-center justify-between gap-3">
           <div class="flex-1">
             <span>{{ 'XP.Knowledgebase.TransformerSettings' | translate: { Default: 'Transformer Settings' } }}</span>
-            <i
-              class="ri-information-2-line ml-2 text-text-tertiary hover:text-text-primary"
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] ml-2 text-text-tertiary hover:text-text-primary"
               [zTooltip]="
                 'XP.Knowledgebase.SpreadsheetProcessorFirst'
                   | translate
@@ -20,7 +21,8 @@
                       }
               "
               zPosition="top"
-            ></i>
+              aria-hidden="true"
+            />
           </div>
           <xp-select
             class="w-52"
@@ -48,8 +50,9 @@
 
         <div class="system-md-semibold mb-1 flex items-center gap-2">
           <span>{{ 'XP.Knowledgebase.SpreadsheetParsing' | translate: { Default: 'Spreadsheet parsing' } }}</span>
-          <i
-            class="ri-information-2-line text-text-tertiary hover:text-text-primary"
+          <z-icon
+            zType="huge-info"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary hover:text-text-primary"
             [zTooltip]="
               'XP.Knowledgebase.SpreadsheetParsingDesc'
                 | translate
@@ -59,7 +62,8 @@
                     }
             "
             zPosition="top"
-          ></i>
+            aria-hidden="true"
+          />
         </div>
 
         <div class="rounded-xl shadow-xs border-[1.5px] mb-2 p-4 space-y-4">
@@ -156,7 +160,7 @@
           [hidden]="section() !== 'all' && section() !== 'parser'"
         >
           <button z-button zType="outline" zSize="lg" type="button" (click)="onPreview()">
-            <z-icon zType="search" />
+            <z-icon zType="huge-search" />
             {{ 'XP.Knowledgebase.PreviewChunk' | translate: { Default: 'Preview Chunk' } }}
           </button>
           <ng-content select="[inline-actions]"></ng-content>
@@ -168,14 +172,16 @@
           <div class="flex-1">
             <span>{{ 'XP.Knowledgebase.TransformerSettings' | translate: { Default: 'Transformer Settings' } }}</span>
 
-            <i
-              class="ri-information-2-line ml-2 text-text-tertiary hover:text-text-primary"
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] ml-2 text-text-tertiary hover:text-text-primary"
               [zTooltip]="
                 'XP.Knowledgebase.TransformerSettingsDesc'
                   | translate: { Default: 'Configure the document transformer to extract the file content.' }
               "
               zPosition="top"
-            ></i>
+              aria-hidden="true"
+            />
           </div>
 
           @if (transformerStrategy()?.meta.helpUrl; as helpUrl) {
@@ -186,8 +192,16 @@
               class="group inline-flex items-center text-xs hover:underline text-primary-400 hover:text-primary-600"
             >
               {{ 'XP.KEY_WORDS.Help' | translate: { Default: 'Help' } }}
-              <i class="ri-book-open-line ml-1 justify-center items-center flex group-hover:hidden"></i>
-              <i class="ri-book-open-fill ml-1 justify-center items-center hidden group-hover:flex"></i>
+              <z-icon
+                zType="huge-book-open"
+                class="size-[1em] text-[length:inherit] ml-1 justify-center items-center flex group-hover:hidden"
+                aria-hidden="true"
+              />
+              <z-icon
+                zType="huge-book-open"
+                class="inline-flex size-[1em] text-[length:inherit] ml-1 justify-center items-center hidden group-hover:flex"
+                aria-hidden="true"
+              />
             </a>
           }
           <xp-select
@@ -229,7 +243,11 @@
                 @if (transformerStrategy()?.meta.icon; as icon) {
                   <xp-icon class="!flex w-8 h-8 shrink-0 justify-center items-center" [icon]="icon" />
                 } @else {
-                  <i class="ri-equalizer-3-line"></i>
+                  <z-icon
+                    zType="huge-sliders"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 }
               </div>
             </div>
@@ -287,13 +305,15 @@
             <span>
               {{ 'XP.Knowledgebase.ChunkSettings' | translate: { Default: 'Chunk Settings' } }}
             </span>
-            <i
-              class="ri-information-2-line ml-2 text-text-tertiary hover:text-text-primary"
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] ml-2 text-text-tertiary hover:text-text-primary"
               [zTooltip]="
                 'XP.Knowledgebase.ChunkSettingsDesc' | translate: { Default: 'Configure text chunking mode.' }
               "
               zPosition="top"
-            ></i>
+              aria-hidden="true"
+            />
           </div>
 
           @if (textSplitterStrategy()?.helpUrl; as helpUrl) {
@@ -304,8 +324,16 @@
               class="group inline-flex items-center text-xs hover:underline text-primary-400 hover:text-primary-600"
             >
               {{ 'XP.KEY_WORDS.Help' | translate: { Default: 'Help' } }}
-              <i class="ri-book-open-line ml-1 justify-center items-center flex group-hover:hidden"></i>
-              <i class="ri-book-open-fill ml-1 justify-center items-center hidden group-hover:flex"></i>
+              <z-icon
+                zType="huge-book-open"
+                class="size-[1em] text-[length:inherit] ml-1 justify-center items-center flex group-hover:hidden"
+                aria-hidden="true"
+              />
+              <z-icon
+                zType="huge-book-open"
+                class="inline-flex size-[1em] text-[length:inherit] ml-1 justify-center items-center hidden group-hover:flex"
+                aria-hidden="true"
+              />
             </a>
           }
           <xp-select
@@ -345,7 +373,11 @@
                 <div
                   class="w-8 h-8 flex items-center justify-center relative overflow-hidden shadow-md rounded-lg bg-components-input-bg-normal"
                 >
-                  <i class="ri-equalizer-3-line"></i>
+                  <z-icon
+                    zType="huge-sliders"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </div>
               </div>
 
@@ -392,15 +424,17 @@
             <z-switch zSize="sm" class="inline-flex items-center mr-1" [(ngModel)]="enableImageUnderstanding" />
             <span>{{ 'XP.Knowledgebase.ImageUnderstanding' | translate: { Default: 'Image Understanding' } }}</span>
 
-            <i
-              class="ri-information-2-line ml-2 text-text-tertiary hover:text-text-primary"
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] ml-2 text-text-tertiary hover:text-text-primary"
               [zTooltip]="
                 'XP.Knowledgebase.ImageUnderstandingDesc'
                   | translate
                     : { Default: 'Extract text and metadata from images using OCR and image recognition technologies.' }
               "
               zPosition="top"
-            ></i>
+              aria-hidden="true"
+            />
           </div>
 
           @if (imageUnderstandingStrategy()?.meta.helpUrl; as helpUrl) {
@@ -411,8 +445,16 @@
               class="group inline-flex items-center text-xs hover:underline text-primary-400 hover:text-primary-600"
             >
               {{ 'XP.KEY_WORDS.Help' | translate: { Default: 'Help' } }}
-              <i class="ri-book-open-line ml-1 justify-center items-center flex group-hover:hidden"></i>
-              <i class="ri-book-open-fill ml-1 justify-center items-center hidden group-hover:flex"></i>
+              <z-icon
+                zType="huge-book-open"
+                class="size-[1em] text-[length:inherit] ml-1 justify-center items-center flex group-hover:hidden"
+                aria-hidden="true"
+              />
+              <z-icon
+                zType="huge-book-open"
+                class="inline-flex size-[1em] text-[length:inherit] ml-1 justify-center items-center hidden group-hover:flex"
+                aria-hidden="true"
+              />
             </a>
           }
           <xp-select
@@ -459,7 +501,11 @@
                   @if (imageUnderstandingStrategy()?.meta.icon; as icon) {
                     <xp-icon class="!flex w-8 h-8 shrink-0 justify-center items-center" [icon]="icon" />
                   } @else {
-                    <i class="ri-equalizer-3-line"></i>
+                    <z-icon
+                      zType="huge-sliders"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   }
                 </div>
               </div>
@@ -530,14 +576,16 @@
             <span>
               {{ 'XP.Knowledgebase.TextPreprocessingRules' | translate: { Default: 'Text preprocessing rules' } }}
             </span>
-            <i
-              class="ri-information-2-line ml-2 text-text-tertiary hover:text-text-primary"
+            <z-icon
+              zType="huge-info"
+              class="inline-flex size-[1em] text-[length:inherit] ml-2 text-text-tertiary hover:text-text-primary"
               [zTooltip]="
                 'XP.Knowledgebase.TextPreprocessingRulesDesc'
                   | translate: { Default: 'Configure text processing rules.' }
               "
               zPosition="top"
-            ></i>
+              aria-hidden="true"
+            />
           </div>
         </div>
 
@@ -574,7 +622,7 @@
 
         <div class="mt-4 flex flex-wrap items-center justify-end gap-2" [hidden]="section() !== 'all'">
           <button z-button zType="outline" zSize="lg" type="button" (click)="onPreview()">
-            <z-icon zType="search" />
+            <z-icon zType="huge-search" />
             {{ 'XP.Knowledgebase.PreviewChunk' | translate: { Default: 'Preview Chunk' } }}
           </button>
           <ng-content select="[inline-actions]"></ng-content>
@@ -614,7 +662,11 @@
                     {{ 'XP.Knowledgebase.SelectFilePreview' | translate: { Default: 'Select file to preview' } }}
                   </div>
                 }
-                <i class="ri-arrow-down-s-line"></i>
+                <z-icon
+                  zType="huge-chevron-down"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
               </div>
             </div>
             <!-- @if (estimateFile()) {
@@ -623,13 +675,15 @@
             </div>
           } -->
 
-            <i
-              class="ri-eye-fill cursor-pointer ml-2 text-text-tertiary hover:text-text-primary"
+            <z-icon
+              zType="huge-eye"
+              class="inline-flex size-[1em] text-[length:inherit] cursor-pointer ml-2 text-text-tertiary hover:text-text-primary"
               [class.!text-primary-500]="preview()"
               [zTooltip]="'XP.KEY_WORDS.Preview' | translate: { Default: 'Preview' }"
               zPosition="top"
               (click)="toggleAllPreview()"
-            ></i>
+              aria-hidden="true"
+            />
           </div>
         </div>
       </header>
@@ -645,7 +699,7 @@
         />
       }
       <!-- @if (selectedWebDoc()) {
-      <xpert-knowledge-document-webpages [item]="selectedWebDoc()" 
+      <xpert-knowledge-document-webpages [item]="selectedWebDoc()"
             [parserConfig]="parserConfig()"/>
     } -->
     </div>

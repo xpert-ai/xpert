@@ -1,6 +1,6 @@
 {
   "name": "@xpert-ai/desktop",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -26,7 +26,6 @@
     "@xpert-ai/chatkit-web-component": "catalog:",
     "@xpert-ai/shadcn-ui": "workspace:*",
     "docx-preview": "^0.3.7",
-    "lucide-react": "^1.21.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "@tailwindcss/vite": "^4.1.18",

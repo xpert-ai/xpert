@@ -121,6 +121,22 @@ For menus, select content, popovers, and dialogs, prefer `popover` rather than `
 
 ## Text and icons
 
+General UI icons use **Hugeicons Free / Stroke Rounded**. Use `z-icon` with an explicit `huge-*` name (for example, `<z-icon zType="huge-settings" />`). Register individual static imports in `packages/ui/src/lib/components/icon/hugeicons.ts`; do not import the entire icon catalogue. The default stroke width is 1.5, and icons inherit `currentColor`. Indicate selected states with button background, foreground, and `aria-pressed`, keeping outline glyphs consistent.
+
+Cloud's built-in navigation, Studio, assistant/workspace/knowledge settings, plugin catalog, files, account/administration, project and chat host pages, and shared Angular/Formly controls use this standard. Desktop, built-in remote views (projects, tasks, files, execution, conversation maps and plugin workbenches), and shared React controls use the explicit glyph exports in `packages/shadcn-ui/src/icons/hugeicons.ts`; they preserve SVG props and refs, default to a 1.5 stroke, and inherit `currentColor`. File-type glyphs use the same provider. Keep colored icon tiles' contrasting foreground on the tile; menu selectors must target direct icon children so nested tiles retain their foreground in normal, hover and active states.
+
+Server-provided built-in tool categories, middleware, tool results and view entries use `builtinIcon()` from `packages/server-ai/src/shared/icons/builtin-icons.ts`. It statically imports rounded glyphs and serializes trusted package data into the existing SVG contract, with a 1.5 stroke and `currentColor`; it does not accept external SVG or arbitrary markup. View toolbar actions use registered `huge-*` names, rendered by Cloud with `z-icon`.
+
+Dynamic icon selectors must also return registered `huge-*` names; rendering through `z-icon` alone does not select Hugeicons. Cover the actual SVG provider in rendering checks, including feature groups, file types, slash commands and skill categories. Built-in automation templates normalize known legacy names when loaded or saved, so existing records use the same glyphs without a bulk data rewrite; custom templates and unknown names remain unchanged.
+
+Wrapper components also forward icon names: use explicit `huge-*` values for inputs such as `z-empty`'s `zIcon` (for example, `<z-empty zIcon="huge-inbox" />`). Include loading, empty and populated states in rendering checks so conditional icons are not missed.
+
+Toolset icon assets, including the built-in Email and Planning SVG resources, retain their existing artwork and URLs and are outside this migration. Tool-category UI icons still follow the Hugeicons standard.
+
+Knowledge document HTML files use `huge-file-html`, and crawled web sources use `huge-globe`: these identify document types/sources rather than brands. Do not retain the legacy `remixicon` class on Hugeicons hosts. `apps/cloud/src/icon-migration.spec.ts` checks Cloud and shared Angular external templates with the Angular HTML parser, validates literal icon names against the Hugeicons registry, and explicitly allows the existing GitHub/NPM brand classes. Dynamic caller-provided icons and the compatibility renderer retain their own tests; knowledge document rendering tests also verify the actual SVG provider and geometry.
+
+Caller-provided icon names/templates and existing compatibility exports remain supported. Brand marks, plugin-owned icons, avatars, charts, editor document geometry, specialized branch/JSON diagrams and data-driven indicators retain their own rendering. ChatKit-JS maintains its shared rounded icon provider in its own repository; its colored file illustrations and paired terminal icon/execution animation remain explicit exceptions.
+
 | Context                                                     | Recommended tokens                        | Notes                                                   |
 | ----------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------- |
 | Main headings, body text, and primary icons                 | `text-foreground`                         | Default foreground for new zard pages                   |

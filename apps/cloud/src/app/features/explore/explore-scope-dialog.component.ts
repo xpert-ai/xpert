@@ -37,13 +37,13 @@ export type ExploreScopeSelection = { kind: 'tenant' } | { kind: 'organization';
           [attr.aria-label]="'XP.ACTIONS.Close' | translate"
           (click)="dialogRef.close()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
       <div xpDialogBody class="space-y-3">
         @if (data.allowTenant) {
           <button z-button zType="outline" type="button" class="w-full justify-start" (click)="selectTenant()">
-            <z-icon zType="globe" />{{ 'XP.Explore.Scope.Tenant' | translate }}
+            <z-icon zType="huge-globe" />{{ 'XP.Explore.Scope.Tenant' | translate }}
           </button>
         }
         <z-search-input [placeholder]="'XP.KEY_WORDS.Search' | translate" [(ngModel)]="search" />
@@ -66,7 +66,7 @@ export type ExploreScopeSelection = { kind: 'tenant' } | { kind: 'organization';
                 class="w-full justify-start text-left"
                 (click)="selectOrganization(organization)"
               >
-                <z-icon zType="building-2" /><span class="truncate">{{ organization.name }}</span>
+                <z-icon zType="huge-building" /><span class="truncate">{{ organization.name }}</span>
               </button>
             } @empty {
               <p class="py-6 text-sm text-muted-foreground">

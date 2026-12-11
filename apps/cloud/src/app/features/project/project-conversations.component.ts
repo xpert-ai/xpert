@@ -3,14 +3,22 @@ import { Component, OnInit, inject, signal } from '@angular/core'
 import { ActivatedRoute, RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import type { IChatConversation } from '@xpert-ai/contracts'
-import { ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { XpertProjectApiService } from './project-api.service'
 
 @Component({
   standalone: true,
   selector: 'xp-project-conversations',
-  imports: [CommonModule, RouterLink, TranslateModule, ZardBadgeComponent, ZardButtonComponent, ...ZardCardImports],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    ZardBadgeComponent,
+    ZardButtonComponent,
+    ...ZardCardImports
+  ],
   template: `
     <section class="mx-auto flex w-full flex-col gap-4 p-4 sm:p-6">
       <header class="flex items-end justify-between">
@@ -26,7 +34,9 @@ import { XpertProjectApiService } from './project-api.service'
           zSize="default"
           [routerLink]="['/project', projectId]"
           [queryParams]="{ chat: 'open' }"
-          ><i class="ri-add-line mr-1"></i>{{ 'XP.XProject.StartConversation' | translate }}</a
+          ><z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />{{
+            'XP.XProject.StartConversation' | translate
+          }}</a
         >
       </header>
       <z-card class="w-full border border-divider-regular bg-components-card-bg shadow-none"
@@ -47,8 +57,11 @@ import { XpertProjectApiService } from './project-api.service'
                 }"
                 ><div class="flex min-w-0 items-center gap-3">
                   <span class="flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary"
-                    ><i class="ri-chat-3-line"></i
-                  ></span>
+                    ><z-icon
+                      zType="huge-message"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                  /></span>
                   <div class="min-w-0">
                     <p class="truncate text-sm font-medium text-text-primary">
                       {{ conversation.title || ('XP.XProject.UntitledConversation' | translate) }}

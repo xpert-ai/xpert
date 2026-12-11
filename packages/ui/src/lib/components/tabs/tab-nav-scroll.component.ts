@@ -35,7 +35,7 @@ import { ZardIconComponent } from '../icon/icon.component'
           [disabled]="!canScrollBackward()"
           (click)="scrollNav('backward')"
         >
-          <z-icon zType="chevron-left" aria-hidden="true" />
+          <z-icon zType="huge-chevron-left" aria-hidden="true" />
         </button>
       }
 
@@ -60,7 +60,7 @@ import { ZardIconComponent } from '../icon/icon.component'
           [disabled]="!canScrollForward()"
           (click)="scrollNav('forward')"
         >
-          <z-icon zType="chevron-right" aria-hidden="true" />
+          <z-icon zType="huge-chevron-right" aria-hidden="true" />
         </button>
       }
     </div>

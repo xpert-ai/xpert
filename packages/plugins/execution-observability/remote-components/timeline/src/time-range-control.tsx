@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Button, Input, Label, Popover, PopoverContent, PopoverTrigger } from '@xpert-ai/shadcn-ui'
-import { CalendarDays, ChevronDown } from 'lucide-react'
+import { CalendarDays, ChevronDown } from '@/icons/hugeicons'
 import { useI18n } from './i18n'
 import { localTimeInput, timeRangePresets, validTimeRange, type TimeRangePreset } from './time-range'
 

@@ -4,6 +4,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { TranslateModule } from '@ngx-translate/core'
 import type { KnowledgeWikiFolder, KnowledgeWikiFolderInput } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardFormImports,
@@ -22,6 +23,7 @@ export type WikiFolderDialogResult = { action: 'save'; input: KnowledgeWikiFolde
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     TranslateModule,
     ...XpDialogFrameImports,
@@ -56,7 +58,7 @@ export type WikiFolderDialogResult = { action: 'save'; input: KnowledgeWikiFolde
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="ref.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

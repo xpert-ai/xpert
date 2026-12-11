@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
 import {
@@ -48,6 +49,7 @@ const ORGANIZATION_PAGE_SIZE = 10
   templateUrl: './cloud-sidebar-identity.component.html',
   styleUrl: './cloud-sidebar-identity.component.scss',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,

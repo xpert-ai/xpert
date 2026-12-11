@@ -9,7 +9,7 @@ import type { ClawXpertFixedViewTab } from '../../clawxpert-fixed-view-stack.com
 
 export const DEFAULT_FIXED_VIEW_ICON = {
   type: 'font',
-  value: 'ri-layout-grid-line',
+  value: 'huge-apps',
   alt: 'Workbench view'
 } satisfies IconDefinition
 

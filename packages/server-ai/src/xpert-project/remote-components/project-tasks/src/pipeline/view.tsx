@@ -11,7 +11,7 @@ import { PipelineStatistics } from './statistics'
 import { PipelineAnalytics } from './analytics'
 import { PipelineAttentionList } from './attention-list'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Workflow, Clock3 } from 'lucide-react'
+import { RefreshCw, Workflow, Clock3 } from '@/icons/hugeicons'
 import {
     Button,
     Select,

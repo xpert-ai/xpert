@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
@@ -28,6 +29,7 @@ import { XpertSkillUploadDialogComponent } from '../../../features/xpert/workspa
   selector: 'xp-skill-repository',
   templateUrl: './skill-repository.component.html',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     XpDialogActionGroupDirective,

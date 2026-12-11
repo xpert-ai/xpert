@@ -1,7 +1,11 @@
 <ul class="divide-y divide-divider-regular text-sm">
   @if (descriptor().appConfig; as app) {
     <li class="flex items-start gap-3 py-3">
-      <i class="ri-apps-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-apps"
+        class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+        aria-hidden="true"
+      />
       <a
         class="min-w-0 flex-1 break-words underline"
         [routerLink]="['/explore/templates', 'agent-plugin/' + descriptor().name + '/' + app.assistantTemplateKey]"
@@ -13,7 +17,11 @@
   }
   @for (template of descriptor().templates || []; track template.key) {
     <li class="flex items-start gap-3 py-3">
-      <i class="ri-robot-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-bot"
+        class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+        aria-hidden="true"
+      />
       <a
         class="min-w-0 flex-1 break-words underline"
         [routerLink]="['/explore/templates', 'agent-plugin/' + descriptor().name + '/' + template.key]"
@@ -25,7 +33,12 @@
   }
   @for (capability of projectCapabilities(); track capability.id) {
     <li class="flex items-start gap-3 py-3">
-      <i [class]="capability.icon + ' shrink-0 text-text-tertiary'" aria-hidden="true"></i>
+      <z-icon
+        [zType]="capability.icon"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        [class]="'shrink-0 text-text-tertiary'"
+        aria-hidden="true"
+      />
       <div class="min-w-0 flex-1">
         <span class="break-words">{{ capability.title }}</span>
         @if (capability.description) {
@@ -39,21 +52,33 @@
   }
   @for (skill of descriptor().skills; track skill.key) {
     <li class="flex items-start gap-3 py-3">
-      <i class="ri-sparkling-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-sparkles"
+        class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+        aria-hidden="true"
+      />
       <span class="min-w-0 flex-1 break-words">{{ skill.key }}</span>
       <span class="shrink-0 text-xs text-text-tertiary">Skill</span>
     </li>
   }
   @for (server of descriptor().servers; track server.key) {
     <li class="flex items-start gap-3 py-3">
-      <i class="ri-plug-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-plug"
+        class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+        aria-hidden="true"
+      />
       <span class="min-w-0 flex-1 break-words">{{ server.key }}</span>
       <span class="shrink-0 text-xs text-text-tertiary">MCP</span>
     </li>
   }
   @for (middleware of descriptor().extension?.middlewares || []; track middleware.key) {
     <li class="flex items-start gap-3 py-3">
-      <i class="ri-puzzle-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-puzzle"
+        class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+        aria-hidden="true"
+      />
       <span class="min-w-0 flex-1 break-words">{{ middleware.key }}</span>
       <span class="shrink-0 text-xs text-text-tertiary">{{ 'XP.AgentPlugins.CapabilityMiddleware' | translate }}</span>
     </li>

@@ -15,7 +15,7 @@ import {
 } from '@cloud/app/@core'
 import { StateVariableSelectComponent, TXpertVariablesOptions } from '@cloud/app/@shared/agent'
 import { XpSelectComponent } from '@cloud/app/@shared/common'
-import { myRxResource, TSelectOption } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, myRxResource, TSelectOption } from '@xpert-ai/headless-ui'
 import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertStudioApiService } from '../../../domain'
@@ -32,6 +32,7 @@ import { of } from 'rxjs'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ...ZardTooltipImports,
     TranslateModule,

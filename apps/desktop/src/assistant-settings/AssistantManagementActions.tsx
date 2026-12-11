@@ -9,7 +9,7 @@ import {
   Input,
   Label
 } from '@xpert-ai/shadcn-ui'
-import { Archive, LoaderCircle, Trash2 } from 'lucide-react'
+import { Archive, LoaderCircle, Trash2 } from '@/icons/hugeicons'
 import { HostError, invoke } from '../host'
 import { t } from '../i18n'
 import type { HostMethods } from '../types'

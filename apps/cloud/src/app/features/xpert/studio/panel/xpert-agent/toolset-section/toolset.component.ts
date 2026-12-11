@@ -1,18 +1,17 @@
-
 import { ChangeDetectionStrategy, Component, ElementRef, inject, input } from '@angular/core'
 import { TXpertTeamNode } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
 import { EmojiAvatarComponent } from '../../../../../../@shared/avatar/'
 import { XpertStudioApiService } from '../../../domain'
 import { XpertStudioPanelAgentComponent } from '../agent.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   selector: 'xpert-studio-panel-toolset-section',
   templateUrl: './toolset.component.html',
   styleUrls: ['./toolset.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslateModule, ...ZardTooltipImports, EmojiAvatarComponent]
+  imports: [ZardIconComponent, TranslateModule, ...ZardTooltipImports, EmojiAvatarComponent]
 })
 export class XpertStudioPanelToolsetSectionComponent {
   readonly elementRef = inject(ElementRef)

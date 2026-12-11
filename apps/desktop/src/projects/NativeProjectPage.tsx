@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Settings2,
   Users
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { BotAvatar } from '../avatar/BotAvatar'

@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { matchesSidebarSearch } from './search/sidebar-search.types'
 import { Dialog } from '@angular/cdk/dialog'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
@@ -30,6 +31,7 @@ const LOADING_STATE: WorkspaceListState = { items: [], loading: true, error: '' 
   standalone: true,
   selector: 'xp-cloud-sidebar-workspaces',
   imports: [
+    ZardIconComponent,
     CloudSidebarPanelTriggerDirective,
     CloudSidebarPanelLinksComponent,
     CommonModule,
@@ -111,17 +113,17 @@ export class CloudSidebarWorkspacesComponent {
     const id = this.currentWorkspace()?.id
     return id
       ? [
-          ['', 'XP.KEY_WORDS.All', 'All', 'ri-layout-grid-line'],
-          ['xperts', 'XP.Xpert.DigitalExpert', 'Digital Expert', 'ri-team-line'],
-          ['builtin', 'XP.Xpert.BuiltinTool', 'Built-in Tool', 'ri-tools-line'],
-          ['mcp', 'XP.Xpert.MCPAccess', 'MCP access', 'ri-plug-line'],
-          ['custom', 'XP.Xpert.APITool', 'API Tool', 'ri-code-s-slash-line'],
-          ['connectors', 'XP.Xpert.Connectors', 'Connectors', 'ri-links-line'],
-          ['knowledges', 'XP.Xpert.Knowledgebase', 'Knowledgebase', 'ri-book-open-line'],
-          ['database', 'XP.KEY_WORDS.Database', 'Database', 'ri-database-2-line'],
-          ['skills', 'XP.KEY_WORDS.Skills', 'Skills', 'ri-magic-line'],
-          ['prompt-workflows', 'XP.PromptWorkflow.ShortTitle', 'Prompt Workflows', 'ri-chat-quote-line'],
-          ['files', 'XP.MENU.Library', 'Resource library', 'ri-folder-line']
+          ['', 'XP.KEY_WORDS.All', 'All', 'huge-apps'],
+          ['xperts', 'XP.Xpert.DigitalExpert', 'Digital Expert', 'huge-users'],
+          ['builtin', 'XP.Xpert.BuiltinTool', 'Built-in Tool', 'huge-tools'],
+          ['mcp', 'XP.Xpert.MCPAccess', 'MCP access', 'huge-plug'],
+          ['custom', 'XP.Xpert.APITool', 'API Tool', 'huge-code'],
+          ['connectors', 'XP.Xpert.Connectors', 'Connectors', 'huge-link'],
+          ['knowledges', 'XP.Xpert.Knowledgebase', 'Knowledgebase', 'huge-book-open'],
+          ['database', 'XP.KEY_WORDS.Database', 'Database', 'huge-database'],
+          ['skills', 'XP.KEY_WORDS.Skills', 'Skills', 'huge-magic'],
+          ['prompt-workflows', 'XP.PromptWorkflow.ShortTitle', 'Prompt Workflows', 'huge-message-quote'],
+          ['files', 'XP.MENU.Library', 'Resource library', 'huge-folder']
         ].map(([path, key, label, icon]) => ({
           icon,
           id: path || 'all',

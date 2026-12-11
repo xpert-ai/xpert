@@ -122,7 +122,8 @@ button[z-menu].active,
       }
     }
 
-    .z-icon {
+    // Nested icon tiles own the foreground that contrasts with their background.
+    > .z-icon {
       @apply text-text-secondary;
     }
   }

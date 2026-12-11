@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 
@@ -11,7 +12,7 @@ export type ErrorStateViewModel = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'xp-error-state',
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   host: {
     class: 'block w-full min-w-0'
   },
@@ -27,7 +28,7 @@ export type ErrorStateViewModel = {
           <div
             class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-status-error-bg text-text-destructive"
           >
-            <i class="ri-error-warning-line text-xl" aria-hidden="true"></i>
+            <z-icon zType="huge-alert" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
           </div>
 
           <div class="min-w-0 flex-1">
@@ -72,7 +73,11 @@ export type ErrorStateViewModel = {
                 class="btn btn-secondary btn-medium w-fit cursor-pointer"
                 (click)="retry.emit()"
               >
-                <i class="ri-refresh-line mr-1" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-refresh"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 {{ 'XP.Common.ErrorState.Retry' | translate: { Default: 'Try again' } }}
               </button>
             }
@@ -82,10 +87,11 @@ export type ErrorStateViewModel = {
                 <summary
                   class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-xs font-medium text-text-secondary outline-none transition-colors hover:text-text-primary focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <i
-                    class="ri-arrow-right-s-line text-base transition-transform duration-200 group-open:rotate-90"
+                  <z-icon
+                    zType="huge-chevron-right"
+                    class="inline-flex size-[1em] text-base transition-transform duration-200 group-open:rotate-90"
                     aria-hidden="true"
-                  ></i>
+                  />
                   {{ 'XP.Common.ErrorState.TechnicalDetails' | translate: { Default: 'Technical details' } }}
                 </summary>
                 <pre

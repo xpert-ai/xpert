@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { t } from './i18n'
 import { createPressScroller } from './press-scroll'

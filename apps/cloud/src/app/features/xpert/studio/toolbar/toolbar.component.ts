@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
@@ -10,7 +11,14 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   selector: 'xpert-studio-toolbar',
   standalone: true,
-  imports: [CommonModule, CdkMenuModule, TranslateModule, ...ZardTooltipImports, XpertStudioContextMenuComponent],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    CdkMenuModule,
+    TranslateModule,
+    ...ZardTooltipImports,
+    XpertStudioContextMenuComponent
+  ],
   templateUrl: './toolbar.component.html',
   styleUrl: './toolbar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

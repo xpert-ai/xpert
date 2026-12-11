@@ -1,4 +1,4 @@
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
@@ -7,7 +7,7 @@ import { FileWorkbenchComponent, FileWorkbenchFilesLoader, FileWorkbenchFileLoad
 
 @Component({
   standalone: true,
-  imports: [...XpDialogFrameImports, ZardButtonComponent, FileWorkbenchComponent, TranslateModule],
+  imports: [ZardIconComponent, ...XpDialogFrameImports, ZardButtonComponent, FileWorkbenchComponent, TranslateModule],
   template: `<section xpDialogLayout="wide" class="h-[min(740px,84dvh)] w-[min(1120px,calc(100vw-32px))]">
     <header xpDialogHeader>
       <h2 xpDialogHeading>{{ conversation.title }}</h2>
@@ -20,7 +20,7 @@ import { FileWorkbenchComponent, FileWorkbenchFilesLoader, FileWorkbenchFileLoad
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="dialog.close()"
       >
-        <z-icon zType="x" aria-hidden="true" />
+        <z-icon zType="huge-close" aria-hidden="true" />
       </button>
     </header>
     <div xpDialogBody class="flex flex-col">

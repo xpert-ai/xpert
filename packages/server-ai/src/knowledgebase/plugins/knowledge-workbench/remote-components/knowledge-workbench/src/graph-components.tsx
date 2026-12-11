@@ -1,7 +1,7 @@
 import * as React from 'react'
 import cytoscape from 'cytoscape'
 import { Badge, Button, CardContent, CardDescription, CardHeader, CardTitle, ScrollArea } from '@xpert-ai/shadcn-ui'
-import { ExternalLink, Maximize2, Network, RotateCcw, Tags, ZoomIn, ZoomOut } from 'lucide-react'
+import { ExternalLink, Maximize2, Network, RotateCcw, Tags, ZoomIn, ZoomOut } from '@/icons/hugeicons'
 import { t } from './i18n'
 import type { GraphEdge, GraphEvidenceChunk, GraphNode, GraphNodeDetail, GraphSummary } from './types'
 import { formatNumber, formatPercent } from './utils'

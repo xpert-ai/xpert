@@ -134,7 +134,7 @@
                 <xp-icon
                   size="36"
                   class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-background-default-subtle"
-                  [icon]="plugin.icon ?? { type: 'font', value: 'ri-puzzle-line' }"
+                  [icon]="plugin.icon ?? { type: 'font', value: 'huge-puzzle' }"
                 />
                 <div class="min-w-0 flex-1">
                   <h3 class="break-words font-semibold text-text-primary">{{ plugin.title | i18n }}</h3>
@@ -187,7 +187,11 @@
               </div>
               @if (plugin.installed) {
                 <p class="text-xs text-text-success">
-                  <i class="ri-checkbox-circle-line" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-check-circle"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Onboarding.PluginStatus_existing' | translate }}
                 </p>
               } @else if (plugin.unavailableReason) {

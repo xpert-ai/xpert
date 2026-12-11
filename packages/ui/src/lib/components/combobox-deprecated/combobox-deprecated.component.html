@@ -1,0 +1,182 @@
+<div
+  class="block w-full"
+  zPopover
+  [zContent]="popoverContent"
+  [zPlacement]="zPlacement()"
+  [zTrigger]="zTriggerMode() === 'button' ? 'click' : null"
+  (zVisibleChange)="setOpenState($event)"
+  #popoverTrigger="zPopover"
+  #triggerHost
+>
+  @if (zTriggerMode() === 'button') {
+    <button
+      type="button"
+      z-button
+      role="combobox"
+      [zDisabled]="isDisabled()"
+      [zType]="buttonVariant()"
+      [class]="buttonClasses()"
+      [attr.aria-expanded]="isOpen()"
+      [attr.aria-haspopup]="'listbox'"
+      [attr.aria-controls]="listboxId"
+      [attr.aria-label]="ariaLabel() || 'Select option'"
+      [attr.aria-describedby]="ariaDescribedBy()"
+      [attr.aria-activedescendant]="activeOptionId()"
+      [attr.aria-autocomplete]="searchable() ? 'list' : 'none'"
+      (keydown)="onButtonKeyDown($event)"
+    >
+      <span class="min-w-0 flex-1 truncate text-left">
+        {{ displayValue() || placeholder() }}
+      </span>
+
+      <span class="ml-2 flex shrink-0 items-center gap-1">
+        @if (zClearable() && hasValue()) {
+          <button
+            type="button"
+            z-button
+            zType="ghost"
+            zSize="icon"
+            zShape="circle"
+            class="size-6"
+            [zDisabled]="isDisabled()"
+            (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+            (click)="clearValue($event)"
+          >
+            <z-icon zType="huge-close" class="opacity-70" />
+          </button>
+        }
+
+        <z-icon zType="huge-chevrons-up-down" class="opacity-50" />
+      </span>
+    </button>
+  } @else {
+    <div class="relative">
+      <input
+        #inputRef
+        type="text"
+        z-input
+        role="combobox"
+        class="w-full pr-10"
+        autocomplete="off"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
+        [disabled]="isDisabled()"
+        [placeholder]="placeholder()"
+        [value]="inputValue()"
+        [attr.aria-expanded]="isOpen()"
+        [attr.aria-haspopup]="'listbox'"
+        [attr.aria-controls]="listboxId"
+        [attr.aria-label]="ariaLabel() || placeholder() || 'Select option'"
+        [attr.aria-describedby]="ariaDescribedBy()"
+        [attr.aria-activedescendant]="activeOptionId()"
+        [attr.aria-autocomplete]="searchable() ? 'list' : 'none'"
+        (focus)="onInputFocus($event)"
+        (blur)="onInputBlur($event)"
+        (input)="onInput($event)"
+        (keydown)="onInputKeyDown($event)"
+      />
+
+      <div class="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+        @if (zClearable() && hasValue()) {
+          <button
+            type="button"
+            z-button
+            zType="ghost"
+            zSize="icon"
+            zShape="circle"
+            class="size-6"
+            [zDisabled]="isDisabled()"
+            (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+            (click)="clearValue($event)"
+          >
+            <z-icon zType="huge-close" class="opacity-70" />
+          </button>
+        }
+
+        <z-icon zType="huge-chevrons-up-down" class="pointer-events-none opacity-50" />
+      </div>
+    </div>
+  }
+
+  <ng-template #popoverContent>
+    <z-popover [class]="popoverClasses()" [style.width]="panelWidthStyle()">
+      @if (panelTemplate(); as panelTemplateRef) {
+        <ng-container
+          [ngTemplateOutlet]="panelTemplateRef.template"
+          [ngTemplateOutletContext]="panelTemplateContext()"
+        />
+      } @else {
+        @if (zTriggerMode() === 'button' && searchable()) {
+          <div class="border-b px-3">
+            <input
+              #searchInputRef
+              type="text"
+              z-input
+              zBorderless
+              class="h-10 w-full border-0 px-0 shadow-none focus-visible:ring-0"
+              [placeholder]="searchPlaceholder()"
+              [value]="searchTerm()"
+              (input)="onSearchInput($event)"
+              (keydown)="onSearchInputKeyDown($event)"
+            />
+          </div>
+        }
+
+        <div [id]="listboxId" role="listbox" class="max-h-60 overflow-auto p-1">
+          @if (visibleGroups().length) {
+            @for (group of visibleGroups(); track group.id) {
+              @if (group.label) {
+                <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                  {{ group.label }}
+                </div>
+              }
+
+              @for (entry of group.options; track entry.id) {
+                <button
+                  #optionRef
+                  type="button"
+                  role="option"
+                  class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors"
+                  [class.bg-accent]="activeIndex() === entry.index"
+                  [class.text-accent-foreground]="activeIndex() === entry.index"
+                  [class.opacity-50]="entry.option.disabled"
+                  [attr.aria-disabled]="entry.option.disabled || null"
+                  [attr.aria-selected]="isOptionSelected(entry.option)"
+                  [attr.id]="entry.id"
+                  [disabled]="entry.option.disabled"
+                  (mousedown)="onOptionPointerDown()"
+                  (mouseenter)="setActiveIndex(entry.index)"
+                  (click)="selectOption(entry.option)"
+                >
+                  <ng-container
+                    [ngTemplateOutlet]="optionTemplateOutlet()"
+                    [ngTemplateOutletContext]="optionContext(entry)"
+                  />
+                </button>
+              }
+            }
+          } @else if (emptyText()) {
+            <div class="px-2 py-6">
+              <z-empty [zDescription]="emptyText()" />
+            </div>
+          }
+        </div>
+      }
+    </z-popover>
+  </ng-template>
+</div>
+
+<ng-template #defaultOption let-option let-selected="selected">
+  @if (option.icon) {
+    <z-icon [zType]="option.icon" class="shrink-0" />
+  }
+
+  <span class="min-w-0 flex-1 truncate">
+    {{ option.label || getValueLabel(option.value) }}
+  </span>
+
+  @if (selected) {
+    <z-icon zType="huge-check" class="ml-auto shrink-0" />
+  }
+</ng-template>

@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, model, output, signal } from '@angular/core'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { parseYAML } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, parseYAML } from '@xpert-ai/headless-ui'
 import { injectConfirmUnique, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { myRxResource } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
@@ -30,7 +30,7 @@ import { injectI18nService } from '../../i18n'
   selector: 'xp-pipelines',
   templateUrl: './pipelines.component.html',
   styleUrls: ['./pipelines.component.scss'],
-  imports: [RouterModule, TranslateModule, XpSpinComponent, IconComponent],
+  imports: [ZardIconComponent, RouterModule, TranslateModule, XpSpinComponent, IconComponent],
   animations: [routeAnimations]
 })
 export class XpertPipelinesComponent {

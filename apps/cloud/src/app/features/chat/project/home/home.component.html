@@ -20,7 +20,7 @@
             type="button"
             (click)="saveProject()"
           >
-            <i class="ri-check-line text-lg"></i>
+            <z-icon zType="huge-check" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           </button>
         } @else {
           <span class="text-2xl truncate">{{ name() }}</span>
@@ -32,7 +32,7 @@
         type="button"
         [cdkMenuTriggerFor]="editMenu"
       >
-        <i class="ri-more-line text-lg"></i>
+        <z-icon zType="huge-more" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
       </button>
     </div>
     <button
@@ -40,7 +40,7 @@
       type="button"
       (click)="openInstruction()"
     >
-      <i class="ri-equalizer-2-line"></i>
+      <z-icon zType="huge-sliders" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <span>{{ 'XP.XProject.Instruction' | translate: { Default: 'Instruction' } }}</span>
     </button>
 
@@ -122,7 +122,7 @@
                   }
                 ]"
               >
-                <i class="ri-attachment-line text-lg"></i>
+                <z-icon zType="huge-attachment" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
               </button>
               <div class="flex grow gap-1.5 max-w-full" style="transform: none; opacity: 1">
                 <div class="grow flex gap-1.5 max-w-full">
@@ -160,10 +160,10 @@
                       tabindex="0"
                     >
                       @if (mode() === 'plan') {
-                        <i class="ri-quill-pen-ai-line text-lg"></i>
+                        <z-icon zType="huge-magic" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                         <span>{{ 'XP.XProject.PlanningMode' | translate: { Default: 'Planning Mode' } }}</span>
                       } @else {
-                        <i class="ri-shake-hands-line text-lg"></i>
+                        <z-icon zType="huge-handshake" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                         <span>{{ 'XP.XProject.ExploreMode' | translate: { Default: 'Explore Mode' } }}</span>
                       }
                     </button>
@@ -182,7 +182,11 @@
                         }
                       ]"
                     >
-                      <i class="ri-arrow-down-s-line"></i>
+                      <z-icon
+                        zType="huge-chevron-down"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   </div>
                 </div>
@@ -194,15 +198,12 @@
                   [disabled]="!input()"
                   (click)="onSubmit()"
                 >
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="text-current">
-                    <path
-                      d="M7 11L12 6L17 11M12 18V7"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    ></path>
-                  </svg>
+                  <z-icon
+                    zType="huge-arrow-up"
+                    class="text-current"
+                    style="width: 24px; height: 24px"
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
             </div>
@@ -213,39 +214,18 @@
         class="text-card-foreground absolute inset-0 flex flex-col items-center gap-1 border justify-center rounded-3xl bg-components-card-bg transition-opacity duration-300 ease-in-out opacity-0 pointer-events-none z-20"
       >
         <div class="flex items-center justify-center w-8 h-8">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+          <z-icon
+            zType="huge-file-upload"
             class="lucide lucide-file-up absolute transition-all duration-300 ease-in-out opacity-0 scale-75"
-          >
-            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>
-            <path d="M14 2v4a2 2 0 0 0 2 2h4"></path>
-            <path d="M12 12v6"></path>
-            <path d="m15 15-3-3-3 3"></path>
-          </svg>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+            style="width: 24px; height: 24px"
+            aria-hidden="true"
+          />
+          <z-icon
+            zType="huge-copy"
             class="lucide lucide-files absolute transition-all duration-300 ease-in-out opacity-100 scale-100"
-          >
-            <path d="M20 7h-3a2 2 0 0 1-2-2V2"></path>
-            <path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"></path>
-            <path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"></path>
-          </svg>
+            style="width: 24px; height: 24px"
+            aria-hidden="true"
+          />
         </div>
         <span class="font-semibold">Attach to query</span
         ><span class="text-secondary">Drop here to add files to query</span>
@@ -276,7 +256,7 @@
             [class.active]="viewType() === 'files'"
             (click)="viewType.set('files')"
           >
-            <i class="ri-hard-drive-3-line text-lg"></i>
+            <z-icon zType="huge-hard-drive" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             {{ 'XP.XProject.Files' | translate: { Default: 'Files' } }}
           </button>
 
@@ -287,7 +267,7 @@
             [class.active]="viewType() === 'tools'"
             (click)="viewType.set('tools')"
           >
-            <i class="ri-hammer-line text-lg"></i>
+            <z-icon zType="huge-tools" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             {{ 'XP.XProject.Tools' | translate: { Default: 'Tools' } }}
           </button>
           <button
@@ -297,7 +277,7 @@
             [class.active]="viewType() === 'knowledges'"
             (click)="viewType.set('knowledges')"
           >
-            <i class="ri-book-shelf-line text-lg"></i>
+            <z-icon zType="huge-library" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             {{ 'XP.XProject.Knowledges' | translate: { Default: 'Knowledges' } }}
           </button>
 
@@ -308,7 +288,7 @@
             [class.active]="viewType() === 'conversations'"
             (click)="viewType.set('conversations')"
           >
-            <i class="ri-chat-thread-line text-lg"></i>
+            <z-icon zType="huge-message" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             {{ 'XP.XProject.Conversations' | translate: { Default: 'Conversations' } }}
           </button>
 
@@ -342,10 +322,14 @@
           ]"
         >
           @if (workspaceError()) {
-            <i class="ri-error-warning-line text-base text-text-destructive"></i>
+            <z-icon
+              zType="huge-alert"
+              class="inline-flex size-[1em] text-base text-text-destructive"
+              aria-hidden="true"
+            />
             {{ workspaceError() }}
           } @else {
-            <i class="ri-planet-line text-base"></i>
+            <z-icon zType="huge-planet" class="inline-flex size-[1em] text-base" aria-hidden="true" />
 
             @if (workspace()) {
               <span class="max-w-[100px] truncate">{{ workspace().name }}</span>
@@ -354,7 +338,11 @@
                 class="w-6 h-6 shrink-0 inline-flex justify-center items-center rounded-lg hover:bg-hover-bg transition-colors duration-100"
                 (click)="openWorkspace()"
               >
-                <i class="ri-external-link-line"></i>
+                <z-icon
+                  zType="huge-external-link"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
               </button>
             } @else {
               <span>{{ 'XP.XProject.SelectWorkspace' | translate: { Default: 'Select workspace' } }}</span>
@@ -388,7 +376,7 @@
 <ng-template #modeMenu>
   <div cdkMenu class="cdk-menu__large">
     <div cdkMenuItem [class.active]="!mode()" (click)="setMode('')">
-      <i class="ri-shake-hands-line text-lg mr-2"></i>
+      <z-icon zType="huge-handshake" class="inline-flex size-[1em] text-lg mr-2" aria-hidden="true" />
       <div class="flex-1 text-left">
         <div class="text-sm font-medium">{{ 'XP.XProject.ExploreMode' | translate: { Default: 'Explore Mode' } }}</div>
         <div class="text-xs">
@@ -401,7 +389,7 @@
     </div>
 
     <div cdkMenuItem [class.active]="mode() === 'plan'" (click)="setMode('plan')">
-      <i class="ri-quill-pen-ai-line text-lg mr-2"></i>
+      <z-icon zType="huge-magic" class="inline-flex size-[1em] text-lg mr-2" aria-hidden="true" />
       <div class="flex-1 text-left">
         <div class="text-sm font-medium">
           {{ 'XP.XProject.PlanningMode' | translate: { Default: 'Planning Mode' } }}
@@ -431,12 +419,12 @@
   <div cdkMenu class="cdk-menu__large">
     @if (editing()) {
       <div cdkMenuItem (click)="cancelEdit()">
-        <i class="ri-pencil-line mr-1"></i>
+        <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         <span>{{ 'XP.XProject.CancelEdit' | translate: { Default: 'Cancel Edit' } }}</span>
       </div>
     } @else {
       <div cdkMenuItem (click)="edit()">
-        <i class="ri-pencil-line mr-1"></i>
+        <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         <span>{{ 'XP.XProject.Edit' | translate: { Default: 'Edit' } }}</span>
       </div>
     }
@@ -448,14 +436,14 @@
     } -->
 
     <div cdkMenuItem (click)="exportDsl()">
-      <i class="ri-export-line mr-1"></i>
+      <z-icon zType="huge-export" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       <span>{{ 'XP.XProject.ExportDSL' | translate: { Default: 'Export DSL' } }}</span>
     </div>
 
     <div class="border-b border-solid border-divider-regular my-1"></div>
 
     <div cdkMenuItem (click)="manage()">
-      <i class="ri-settings-4-line mr-1"></i>
+      <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       <span>{{ 'XP.XProject.Manage' | translate: { Default: 'Manage' } }}</span>
     </div>
   </div>
@@ -464,14 +452,14 @@
 <ng-template #attachMenu>
   <div cdkMenu class="cdk-menu__large">
     <div cdkMenuItem (click)="fileDropRef.click()">
-      <i class="ri-folder-line text-lg mr-2"></i>
+      <z-icon zType="huge-folder" class="inline-flex size-[1em] text-lg mr-2" aria-hidden="true" />
       <div class="text-sm font-medium">{{ 'XP.XProject.UploadAFile' | translate: { Default: 'Upload a file' } }}</div>
     </div>
 
     <div cdkMenuItem [cdkMenuTriggerFor]="recentMenu">
-      <i class="ri-file-history-line text-lg mr-2"></i>
+      <z-icon zType="huge-file-history" class="inline-flex size-[1em] text-lg mr-2" aria-hidden="true" />
       <div class="grow text-sm font-medium">{{ 'XP.XProject.Recent' | translate: { Default: 'Recent' } }}</div>
-      <i class="ri-arrow-right-s-line"></i>
+      <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   </div>
 </ng-template>
@@ -492,7 +480,7 @@
           class="btn btn-secondary btn-sm flex justify-center items-center rounded-full w-6 h-6 hover:text-text-destructive hover:border-text-destructive"
           (click)="onAttachDeleted(file.id)"
         >
-          <i class="ri-close-line"></i>
+          <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     } @empty {

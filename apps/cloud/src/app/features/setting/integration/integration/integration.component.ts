@@ -17,13 +17,13 @@ import { IntegrationExtensionViewComponent } from './integration-extension-view.
 
 const CONFIG_TAB_ICON = {
   type: 'font',
-  value: 'ri-settings-3-line',
+  value: 'huge-settings',
   alt: 'Configuration'
 } satisfies IconDefinition
 
 const DEFAULT_EXTENSION_VIEW_ICON = {
   type: 'font',
-  value: 'ri-puzzle-2-line',
+  value: 'huge-puzzle',
   alt: 'Extension view'
 } satisfies IconDefinition
 

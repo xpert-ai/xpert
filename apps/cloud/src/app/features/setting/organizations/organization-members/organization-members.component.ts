@@ -1,7 +1,12 @@
 import { Dialog } from '@angular/cdk/dialog'
 import { Component, Input, computed, inject, signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { injectConfirmDelete, XpTableComponent, ZardSearchInputComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  injectConfirmDelete,
+  XpTableComponent,
+  ZardSearchInputComponent
+} from '@xpert-ai/headless-ui'
 import { TranslationBaseComponent } from 'apps/cloud/src/app/@shared/language'
 import { userLabel } from 'apps/cloud/src/app/@shared/pipes'
 import { UserProfileInlineComponent, UserRoleSelectComponent } from 'apps/cloud/src/app/@shared/user'
@@ -20,6 +25,7 @@ import { ZardButtonComponent, ZardSwitchComponent } from '@xpert-ai/headless-ui'
     class: 'block w-full min-w-0'
   },
   imports: [
+    ZardIconComponent,
     SharedModule,
     ZardButtonComponent,
     ZardSwitchComponent,

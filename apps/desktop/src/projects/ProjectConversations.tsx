@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Input } from '@xpert-ai/shadcn-ui'
-import { MessageSquare, Search } from 'lucide-react'
+import { MessageSquare, Search } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import type { Bot } from '../types'

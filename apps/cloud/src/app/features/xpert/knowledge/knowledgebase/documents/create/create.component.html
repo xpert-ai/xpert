@@ -4,7 +4,11 @@
     (click)="close()"
   >
     <div class="p-2 font-semibold">
-      <i class="ri-arrow-left-line text-text-primary"></i>
+      <z-icon
+        zType="huge-arrow-left"
+        class="inline-flex size-[1em] text-[length:inherit] text-text-primary"
+        aria-hidden="true"
+      />
     </div>
     <p class="text-text-primary system-sm-semibold-uppercase">
       {{ 'XP.Knowledgebase.Documents' | translate: { Default: 'Documents' } }}
@@ -20,7 +24,7 @@
         </h4>
       </div>
 
-      <i class="ri-arrow-right-double-line text-lg ml-2 sm:ml-4"></i>
+      <z-icon zType="huge-chevrons-right" class="inline-flex size-[1em] text-lg ml-2 sm:ml-4" aria-hidden="true" />
     </button>
     <button
       class="relative step flex items-center font-medium disabled:cursor-not-allowed"
@@ -35,7 +39,7 @@
         </h4>
       </div>
 
-      <i class="ri-arrow-right-double-line text-lg ml-2 sm:ml-4"></i>
+      <z-icon zType="huge-chevrons-right" class="inline-flex size-[1em] text-lg ml-2 sm:ml-4" aria-hidden="true" />
     </button>
     <button
       class="relative step flex items-center font-medium disabled:cursor-not-allowed"

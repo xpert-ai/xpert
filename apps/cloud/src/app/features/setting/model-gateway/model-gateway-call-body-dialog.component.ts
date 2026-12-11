@@ -3,12 +3,12 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { IModelGatewayCall, IModelGatewayCallBody } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
   selector: 'xp-model-gateway-call-body-dialog',
-  imports: [CommonModule, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, ZardButtonComponent, ...XpDialogFrameImports],
   template: `
     <section xpDialogLayout="wide" class="max-h-[80vh]">
       <header xpDialogHeader>
@@ -27,7 +27,7 @@ import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 

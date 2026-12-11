@@ -14,7 +14,7 @@ import {
 } from '@xpert-ai/contracts'
 import { FileEditorComponent } from '@cloud/app/@shared/files'
 import { XpertProjectTasksComponent } from '@cloud/app/@shared/xpert'
-import { FileTypePipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, FileTypePipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardSliderComponent } from '@xpert-ai/headless-ui'
 import type { ZardSliderValue } from '@xpert-ai/headless-ui'
@@ -29,6 +29,7 @@ import { ChatSharedTerminalComponent } from '../terminal/terminal.component'
   standalone: true,
   selector: 'xp-chat-computer-timeline',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     FileTypePipe,

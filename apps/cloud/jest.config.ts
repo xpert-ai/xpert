@@ -82,6 +82,8 @@ module.exports = {
   },
   transformIgnorePatterns: [transformIgnorePattern],
   moduleNameMapper: {
+    // Hugeicons 1.0.13 publishes ESM; its declared CommonJS main is absent.
+    '^@hugeicons/angular$': '<rootDir>/../../node_modules/@hugeicons/angular/dist/fesm2022/hugeicons-angular.mjs',
     '^@cloud/web-release$': '<rootDir>/src/environments/web-release.jest.ts',
     '^@xpert-ai/contracts$': '<rootDir>/../../packages/contracts/src/index.ts',
     '^@cloud/environments/environment$': '<rootDir>/src/environments/environment.jest.ts',

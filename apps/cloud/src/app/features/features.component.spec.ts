@@ -236,7 +236,6 @@ async function setup(options: FeatureTestOptions = {}) {
         useValue: {
           fullscreenIndex$: of(null),
           isMobile: signal(false),
-          navigation$: of(null),
           title: signal('')
         }
       },

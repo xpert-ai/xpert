@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { StateVariableSelectComponent } from '@cloud/app/@shared/agent'
-import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   getVariableSchema,
@@ -19,7 +19,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./variable-aggregator.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ...ZardTooltipImports, TranslateModule, StateVariableSelectComponent]
+  imports: [ZardIconComponent, FormsModule, ...ZardTooltipImports, TranslateModule, StateVariableSelectComponent]
 })
 export class XpertWorkflowVariableAggregatorComponent extends XpertWorkflowBaseComponent {
   readonly studioService = inject(XpertStudioApiService)

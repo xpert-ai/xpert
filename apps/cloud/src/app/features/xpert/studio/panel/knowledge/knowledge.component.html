@@ -12,7 +12,7 @@
       class="action-btn action-btn-sm justify-center w-8 h-8 p-0.5 rounded-md pressable"
       (click)="edit()"
     >
-      <i class="ri-edit-line"></i>
+      <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
     <button
       type="button"
@@ -21,7 +21,7 @@
       zPosition="top"
       (click)="moveToNode()"
     >
-      <i class="ri-crosshair-line"></i>
+      <z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
 
     <div
@@ -29,18 +29,7 @@
       [zTooltip]="'XP.Xpert.Test' | translate: { Default: 'Test' }"
       (click)="openTest()"
     >
-      <svg
-        viewBox="0 0 24 24"
-        xmlns="http://www.w3.org/2000/svg"
-        width="24"
-        height="24"
-        fill="currentColor"
-        class="w-5 h-5"
-      >
-        <path
-          d="M8 18.3915V5.60846L18.2264 12L8 18.3915ZM6 3.80421V20.1957C6 20.9812 6.86395 21.46 7.53 21.0437L20.6432 12.848C21.2699 12.4563 21.2699 11.5436 20.6432 11.152L7.53 2.95621C6.86395 2.53993 6 3.01878 6 3.80421Z"
-        ></path>
-      </svg>
+      <z-icon zType="huge-play" class="w-5 h-5" aria-hidden="true" />
     </div>
 
     <div
@@ -89,7 +78,7 @@
       #trigger="cdkMenuTriggerFor"
       [cdkMenuTriggerData]="{ trigger: trigger }"
     >
-      <i class="ri-filter-3-line mr-1"></i>
+      <z-icon zType="huge-filter" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ fixedConditionCount() }}
     </button>
   </div>
@@ -219,7 +208,7 @@
         {{ 'XP.Xpert.MetadataFilterConditions' | translate: { Default: 'Metadata filtering conditions' } }}
       </h3>
       <button type="button" class="btn btn-ghost btn-small w-7 h-7 rounded-full" (click)="trigger.close()">
-        <i class="ri-close-line text-lg"></i>
+        <z-icon zType="huge-close" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
       </button>
     </div>
     <xp-knowledge-filter-form class="block px-2" [(filter)]="fixedFilter" [fields]="filterFields()" />

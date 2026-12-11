@@ -3,7 +3,7 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { XpI18nPipe, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { isEqual } from 'lodash-es'
 import { genXpertTriggerKey, getErrorMessage, ToastrService } from '../../../@core'
 import { JSONSchemaFormComponent } from '../../../@shared/forms'
@@ -25,6 +25,7 @@ export interface AssistantTriggerDialogData {
   standalone: true,
   selector: 'xp-assistant-trigger-dialog',
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     XpI18nPipe,
@@ -48,7 +49,7 @@ export interface AssistantTriggerDialogData {
           (click)="dialogRef.close()"
           [attr.aria-label]="'XP.AssistantSettings.Close' | translate"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

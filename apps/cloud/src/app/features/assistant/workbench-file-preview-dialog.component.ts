@@ -1,4 +1,9 @@
-import { XpDialogFrameImports, XpDialogActionGroupDirective, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogFrameImports,
+  XpDialogActionGroupDirective,
+  ZardButtonComponent
+} from '@xpert-ai/headless-ui'
 import { Dialog, DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
@@ -19,6 +24,7 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
   standalone: true,
   selector: 'xp-workbench-file-preview-dialog',
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
     ZardButtonComponent,
@@ -37,15 +43,15 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
             class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background-default-subtle text-text-secondary"
           >
             @if (previewKind() === 'image') {
-              <i class="ri-image-line text-lg"></i>
+              <z-icon zType="huge-image" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             } @else if (previewKind() === 'spreadsheet') {
-              <i class="ri-table-line text-lg"></i>
+              <z-icon zType="huge-table" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             } @else if (previewKind() === 'document') {
-              <i class="ri-file-word-line text-lg"></i>
+              <z-icon zType="huge-file-doc" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             } @else if (previewKind() === 'pdf') {
-              <i class="ri-file-pdf-2-line text-lg"></i>
+              <z-icon zType="huge-file-pdf" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             } @else {
-              <i class="ri-file-text-line text-lg"></i>
+              <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             }
           </div>
           <div class="min-w-0">
@@ -69,7 +75,11 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
               [attr.aria-label]="'XP.Assistant.FilePreview.OpenFile' | translate: { Default: 'Open file' }"
               (click)="openExternal()"
             >
-              <i class="ri-external-link-line"></i>
+              <z-icon
+                zType="huge-external-link"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </button>
           }
           <a
@@ -80,7 +90,7 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
             [download]="file.name || 'source-document'"
             [attr.aria-label]="'XP.Assistant.FilePreview.DownloadFile' | translate: { Default: 'Download file' }"
           >
-            <i class="ri-download-line"></i>
+            <z-icon zType="huge-download" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </a>
         </div>
         <button
@@ -92,7 +102,7 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="close()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
 
@@ -106,7 +116,7 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
               <div
                 class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-background-default-subtle text-text-secondary"
               >
-                <i class="ri-file-download-line text-xl"></i>
+                <z-icon zType="huge-file-download" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
               </div>
               <h3 class="mt-4 text-base font-semibold text-text-primary">
                 {{ 'XP.Chat.FileTooLargeToPreview' | translate: { Default: 'This file is too large to preview.' } }}
@@ -139,12 +149,19 @@ export const WORKBENCH_FILE_PREVIEW_MAX_BYTES = 1024 * 1024
 
 
 
+
+
+
                   }}. File preview limit: {{ limit }}.' } }}
                 </p>
               }
               <div xpDialogActionGroup="inline" class="mt-[16px] flex justify-center">
                 <button type="button" z-button zType="outline" (click)="downloadFile()">
-                  <i class="ri-download-line"></i>
+                  <z-icon
+                    zType="huge-download"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Assistant.FilePreview.DownloadFile' | translate: { Default: 'Download file' } }}
                 </button>
               </div>

@@ -2,12 +2,12 @@ import { CommonModule } from '@angular/common'
 import { Component, computed, input, output } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import type { IPluginDescriptor, PluginVersionCheckResult } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xp-plugin-version-status',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ZardButtonComponent, ZardTooltipImports],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, ZardButtonComponent, ZardTooltipImports],
   host: { class: 'inline-flex min-w-0 max-w-full' },
   template: `
     <div class="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-tertiary">
@@ -23,7 +23,7 @@ import { ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
       <span tabindex="0" class="inline-flex items-center gap-1" [zTooltip]="installationDetails">
         {{ 'XP.Plugin.InstallMethod_' + (plugin().installation?.method || 'unknown') | translate }}
         @if (plugin().updateUnavailableReason) {
-          <i aria-hidden="true" class="ri-information-line"></i>
+          <z-icon zType="huge-info" aria-hidden="true" class="inline-flex size-[1em] text-[length:inherit]" />
         }
       </span>
       @if (plugin().loadStatus === 'pending_restart') {
@@ -42,11 +42,15 @@ import { ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
       @if (canCheck()) {
         <span role="status" aria-live="polite" aria-atomic="true" tabindex="0" [zTooltip]="checkDetails">
           @if (checking()) {
-            <i aria-hidden="true" class="ri-loader-4-line inline-block animate-spin"></i>
+            <z-icon
+              zType="huge-loader"
+              aria-hidden="true"
+              class="inline-flex size-[1em] text-[length:inherit] inline-block animate-spin"
+            />
             <span class="sr-only">{{ 'XP.Plugin.CheckingVersion' | translate }}</span>
           } @else if (check()?.status === 'failed') {
             <span class="text-text-warning"
-              ><i aria-hidden="true" class="ri-error-warning-line"></i>
+              ><z-icon zType="huge-alert" aria-hidden="true" class="inline-flex size-[1em] text-[length:inherit]" />
               {{ 'XP.Plugin.VersionCheckFailedShort' | translate }}</span
             >
           } @else if (check()?.latestVersion) {
@@ -67,7 +71,7 @@ import { ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
           "
           (click)="checkRequested.emit()"
         >
-          <i aria-hidden="true" class="ri-refresh-line"></i>
+          <z-icon zType="huge-refresh" aria-hidden="true" class="inline-flex size-[1em] text-[length:inherit]" />
         </button>
       }
       @if (plugin().installation?.method === 'archive' && plugin().canUninstall) {
@@ -80,7 +84,7 @@ import { ZardButtonComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
           [zTooltip]="'XP.Plugin.UploadNewVersion' | translate"
           (click)="uploadRequested.emit()"
         >
-          <i aria-hidden="true" class="ri-upload-cloud-2-line"></i>
+          <z-icon zType="huge-cloud-upload" aria-hidden="true" class="inline-flex size-[1em] text-[length:inherit]" />
         </button>
       }
     </div>

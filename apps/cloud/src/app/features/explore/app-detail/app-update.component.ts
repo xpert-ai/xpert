@@ -44,14 +44,14 @@ import { ZardButtonComponent, ZardIconComponent, XpI18nPipe } from '@xpert-ai/he
             class="flex min-h-9 w-fit cursor-pointer list-none items-center gap-2 rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:ml-auto [&::-webkit-details-marker]:hidden"
           >
             @if (release.status === 'completed' && !busy()) {
-              <z-icon zType="check" zSize="sm" class="text-primary" aria-hidden="true" />
+              <z-icon zType="huge-check" zSize="sm" class="text-primary" aria-hidden="true" />
             }
             <span aria-live="polite" role="status">
               {{ 'XP.Explore.Application.Update.' + (busy() ? 'running' : release.status) | translate }} ·
               {{ release.completed }} / {{ release.total }}
             </span>
             <z-icon
-              zType="chevron-down"
+              zType="huge-chevron-down"
               zSize="sm"
               class="transition-transform group-open:rotate-180"
               aria-hidden="true"

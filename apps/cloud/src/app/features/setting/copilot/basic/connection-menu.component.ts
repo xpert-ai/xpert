@@ -19,7 +19,7 @@ import {
   ZardPopoverComponent,
   ZardPopoverDirective
 } from '@xpert-ai/headless-ui'
-import { LockKeyhole, Pencil, Power, SlidersHorizontal } from 'lucide-angular'
+
 import { PlanProviderConnection } from './plan-connections'
 import { providerModelEnabled, providerModelRows } from '../../../../@shared/copilot/copilot-provider/provider-models'
 
@@ -65,7 +65,7 @@ export class ProviderConnectionsComponent {
   readonly open = signal(false)
   readonly popover = viewChild(ZardPopoverDirective)
   readonly trigger = viewChild('connectionTrigger', { read: ElementRef<HTMLButtonElement> })
-  readonly icons = { lock: LockKeyhole, pencil: Pencil, power: Power, sliders: SlidersHorizontal }
+  readonly icons = { lock: 'huge-lock', pencil: 'huge-edit', power: 'huge-power', sliders: 'huge-sliders' }
   readonly stateClasses: Record<ConnectionState, string> = {
     enabled: 'text-text-success',
     disabled: 'text-muted-foreground',

@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,7 +20,7 @@ import { TranslateModule } from '@ngx-translate/core'
   selector: 'xp-markdown-editor',
   templateUrl: './markdown-editor.component.html',
   styleUrls: ['./markdown-editor.component.css'],
-  imports: [TranslateModule],
+  imports: [ZardIconComponent, TranslateModule],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class MarkdownEditorComponent implements OnDestroy {

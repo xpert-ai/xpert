@@ -15,6 +15,7 @@ import {
 } from '@cloud/app/@core'
 import { KnowledgebaseCardComponent } from '@cloud/app/@shared/knowledge'
 import {
+  ZardIconComponent,
   DisappearFadeOut,
   XpDynamicGridDirective,
   listAnimation,
@@ -36,6 +37,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     RouterModule,
     ReactiveFormsModule,
     FormsModule,

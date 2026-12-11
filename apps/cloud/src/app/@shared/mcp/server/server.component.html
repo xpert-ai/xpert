@@ -15,7 +15,7 @@
         [cdkOptionDisabled]="!!toolsetId()"
         [attr.disabled]="!!toolsetId()"
       >
-        <i class="ri-route-line mr-1"></i>SSE
+        <z-icon zType="huge-route" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />SSE
       </li>
       <li
         xpDialogControl="single"
@@ -26,7 +26,7 @@
         [cdkOptionDisabled]="!!toolsetId()"
         [attr.disabled]="!!toolsetId()"
       >
-        <i class="ri-global-line mr-1"></i>HTTP
+        <z-icon zType="huge-globe" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />HTTP
       </li>
       <li
         xpDialogControl="single"
@@ -37,7 +37,11 @@
         [cdkOptionDisabled]="!!toolsetId()"
         [attr.disabled]="!!toolsetId()"
       >
-        <i class="ri-terminal-line mr-1"></i>StandIO
+        <z-icon
+          zType="huge-terminal"
+          class="inline-flex size-[1em] text-[length:inherit] mr-1"
+          aria-hidden="true"
+        />StandIO
       </li>
 
       <li
@@ -49,14 +53,14 @@
         [cdkOptionDisabled]="!pro || !!toolsetId()"
         [attr.disabled]="!pro || !!toolsetId()"
       >
-        <i class="ri-code-s-slash-line mr-1"></i>Code
+        <z-icon zType="huge-code" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />Code
         @if (!pro) {
           <div
             class="absolute -right-1 -top-1 w-5 h-5 flex justify-center items-center shadow-sm rounded-md bg-components-card-bg text-text-warning"
             [zTooltip]="'PRO'"
             zPosition="top"
           >
-            <i class="ri-shining-2-fill"></i>
+            <z-icon zType="huge-sparkles" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
         }
       </li>
@@ -79,24 +83,11 @@
         <div class="text-xs font-normal">
           {{ 'XP.Xpert.ViewMCPSpec' | translate: { Default: 'View the MCP Specification' } }}
         </div>
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
+        <z-icon
+          zType="huge-external-link"
           class="w-3.5 h-3.5 transition-transform group-hover:translate-x-2"
-        >
-          <g id="link-external-02">
-            <path
-              id="Icon"
-              d="M10.5 4.5L10.5 1.5M10.5 1.5H7.49999M10.5 1.5L6 6M5 1.5H3.9C3.05992 1.5 2.63988 1.5 2.31901 1.66349C2.03677 1.8073 1.8073 2.03677 1.66349 2.31901C1.5 2.63988 1.5 3.05992 1.5 3.9V8.1C1.5 8.94008 1.5 9.36012 1.66349 9.68099C1.8073 9.96323 2.03677 10.1927 2.31901 10.3365C2.63988 10.5 3.05992 10.5 3.9 10.5H8.1C8.94008 10.5 9.36012 10.5 9.68099 10.3365C9.96323 10.1927 10.1927 9.96323 10.3365 9.68099C10.5 9.36012 10.5 8.94008 10.5 8.1V7"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            ></path>
-          </g>
-        </svg>
+          aria-hidden="true"
+        />
       </a>
 
       <div class="flex-1"></div>
@@ -237,7 +228,7 @@
               [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
               (click)="addHeader()"
             >
-              <z-icon zType="plus" /></button
+              <z-icon zType="huge-add" /></button
           ></span>
         </div>
 
@@ -271,7 +262,7 @@
                   [attr.aria-label]="'XP.ACTIONS.Remove' | translate"
                   (click)="removeHeader(row[0])"
                 >
-                  <z-icon zType="x" /></button
+                  <z-icon zType="huge-close" /></button
               ></span>
             </div>
           } @empty {
@@ -309,7 +300,7 @@
             [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
             (click)="addArg()"
           >
-            <z-icon zType="plus" /></button
+            <z-icon zType="huge-add" /></button
         ></span>
       </div>
       <div class="grow space-y-2">
@@ -332,7 +323,7 @@
                 [attr.aria-label]="'XP.ACTIONS.Remove' | translate"
                 (click)="removeArg(i)"
               >
-                <z-icon zType="x" /></button
+                <z-icon zType="huge-close" /></button
             ></span>
           </div>
         } @empty {
@@ -359,7 +350,7 @@
               [attr.aria-label]="'XP.KEY_WORDS.AddItem' | translate"
               (click)="addEnv()"
             >
-              <z-icon zType="plus" /></button
+              <z-icon zType="huge-add" /></button
           ></span>
         </div>
 
@@ -387,7 +378,7 @@
                   [attr.aria-label]="'XP.ACTIONS.Remove' | translate"
                   (click)="removeEnv(row[0])"
                 >
-                  <z-icon zType="x" /></button
+                  <z-icon zType="huge-close" /></button
               ></span>
             </div>
           } @empty {
@@ -447,14 +438,14 @@
 
   <div xpDialogActionGroup="inline" class="mt-4 flex flex-wrap gap-2">
     <button type="button" z-button class="flex-1" [zLoading]="loading()" [zDisabled]="loading()" (click)="connect()">
-      <i class="ri-play-large-line mr-1"></i>
+      <z-icon zType="huge-play" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       {{ 'XP.MCP.Connect' | translate: { Default: 'Connect' } }}
     </button>
 
     @if (loading()) {
       <button type="button" z-button zType="destructive" (click)="stopConnect()">
         <div class="w-full text-center">
-          <i class="ri-stop-line"></i>
+          <z-icon zType="huge-stop" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.Xpert.Stop' | translate: { Default: 'Stop' } }}
         </div>
       </button>
@@ -524,7 +515,7 @@
           [cdkOption]="'script'"
           [class.active]="view1.isSelected()"
         >
-          <i class="ri-terminal-box-line text-lg"></i>
+          <z-icon zType="huge-terminal" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           {{ 'XP.MCP.InitScript' | translate: { Default: 'Init Script' } }}
         </button>
       }
@@ -541,7 +532,7 @@
           [cdkOption]="'code'"
           [class.active]="view2.isSelected()"
         >
-          <i class="ri-code-s-slash-line text-lg"></i>
+          <z-icon zType="huge-code" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
           {{ 'XP.MCP.Code' | translate: { Default: 'Code' } }}
         </button>
       }
@@ -557,7 +548,7 @@
         [cdkOption]="'tools'"
         [class.active]="view3.isSelected()"
       >
-        <i class="ri-hammer-line text-lg"></i>
+        <z-icon zType="huge-tools" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         {{ 'XP.MCP.Tools' | translate: { Default: 'Tools' } }}
       </button>
     </nav>
@@ -566,7 +557,11 @@
   <div class="mt-3">
     @if (!pro && (types()[0] === 'stdio' || types()[0] === 'code')) {
       <div class="flex items-center px-4 mb-2">
-        <i class="ri-alarm-warning-fill mb-0.5 mr-1 text-text-warning"></i>
+        <z-icon
+          zType="huge-alert"
+          class="inline-flex size-[1em] text-[length:inherit] mb-0.5 mr-1 text-text-warning"
+          aria-hidden="true"
+        />
         <span class="text-sm text-text-secondary truncate">{{
           'XP.Xpert.NeedSandboxToolsetTip'
             | translate

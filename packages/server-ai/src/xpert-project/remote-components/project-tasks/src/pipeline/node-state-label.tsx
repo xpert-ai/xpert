@@ -16,8 +16,8 @@ import {
     LoaderCircle,
     SkipForward,
     TriangleAlert,
-    type LucideIcon
-} from 'lucide-react'
+    type RoundedIcon
+} from '@/icons/hugeicons'
 import type { PipelineNode } from './bridge'
 
 type NodeState = PipelineNode['projection']['state']
@@ -52,7 +52,7 @@ const appearance = {
     excluded: [SkipForward, 'text-muted-foreground'],
     cancelled: [Ban, 'text-muted-foreground'],
     superseded: [History, 'text-muted-foreground']
-} satisfies Record<StateValue, [LucideIcon, string]>
+} satisfies Record<StateValue, [RoundedIcon, string]>
 
 export function NodeStateLabel({ value, children }: { value: StateValue; children: string }) {
     const [Icon, color] = appearance[value]

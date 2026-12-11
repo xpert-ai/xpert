@@ -12,7 +12,7 @@ import {
   ZardIconComponent,
   ZardInputDirective
 } from '@xpert-ai/headless-ui'
-import { EyeOff } from 'lucide-angular'
+
 import { firstValueFrom } from 'rxjs'
 import { matchValidator } from '../../../auth/services/validators'
 import { HttpStatus, Store, ToastrService, getErrorMessage } from '../../../@core'
@@ -39,7 +39,7 @@ export class XpAccountPasswordComponent {
   private readonly toastr = inject(ToastrService)
   readonly user = toSignal(inject(Store).user$)
   readonly loading = signal(false)
-  readonly eyeOffIcon = EyeOff
+  readonly eyeOffIcon = 'huge-eye-off'
   readonly revealed = signal({ hash: false, password: false, confirmPassword: false })
   readonly fields = [
     { key: 'hash', label: 'XP.PasswordSettings.CurrentPassword', autocomplete: 'current-password' },

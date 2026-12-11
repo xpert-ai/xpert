@@ -3,7 +3,7 @@
     <span>{{ message().type }}</span>
     @if (messageMetadataText(); as metadataTooltip) {
       <z-icon
-        zType="info"
+        zType="huge-info"
         zSize="sm"
         class="message-metadata-icon cursor-help text-text-tertiary hover:text-text-primary"
         [attr.aria-label]="
@@ -42,9 +42,13 @@
           (click)="expandReason.set(!expandReason())"
         >
           @if (expandReason()) {
-            <i class="ri-arrow-down-s-line"></i>
+            <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           } @else {
-            <i class="ri-arrow-right-s-line"></i>
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           }
           <div class="mr-1 leading-[18px] text-sm font-semibold uppercase">
             {{ 'XP.Chat.Reasoning' | translate: { Default: 'Reasoning' } }}

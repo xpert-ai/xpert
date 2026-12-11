@@ -21,7 +21,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -42,7 +42,9 @@
           [zLoading]="refreshing()"
           (click)="refreshProviders()"
         >
-          <z-icon zType="refresh" aria-hidden="true" />{{ 'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' } }}
+          <z-icon zType="huge-refresh" aria-hidden="true" />{{
+            'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' }
+          }}
         </button>
       </div>
     </div>
@@ -91,13 +93,13 @@
             } @else {
               @if (provider.provider_credential_schema) {
                 <button z-button zType="outline" type="button" [zDisabled]="busy()" (click)="openSetup(provider)">
-                  <z-icon zType="settings" aria-hidden="true" />{{
+                  <z-icon zType="huge-settings" aria-hidden="true" />{{
                     'XP.Copilot.Setup' | translate: { Default: 'Setup' }
                   }}
                 </button>
               } @else {
                 <button z-button zType="outline" type="button" [zDisabled]="busy()" (click)="addProvider(provider)">
-                  <z-icon zType="plus" aria-hidden="true" />{{ 'XP.Copilot.Add' | translate: { Default: 'Add' } }}
+                  <z-icon zType="huge-add" aria-hidden="true" />{{ 'XP.Copilot.Add' | translate: { Default: 'Add' } }}
                 </button>
               }
             }

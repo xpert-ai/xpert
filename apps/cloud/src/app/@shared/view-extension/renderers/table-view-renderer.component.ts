@@ -98,7 +98,10 @@ import {
                     class="px-4 py-8"
                     [attr.colspan]="schema().columns.length + (rowActions().length ? 1 : 0)"
                   >
-                    <z-empty zIcon="inbox" [zTitle]="'XP.ViewExtension.NoData' | translate: { Default: 'No data' }" />
+                    <z-empty
+                      zIcon="huge-inbox"
+                      [zTitle]="'XP.ViewExtension.NoData' | translate: { Default: 'No data' }"
+                    />
                   </td>
                 </tr>
               } @else {
