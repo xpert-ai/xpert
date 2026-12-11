@@ -72,6 +72,7 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 					return
 				}
 				if (this.isPublicXpertToken(secretToken)) {
+					await this.assertPublicXpertScope(secretToken, diagnostics)
 					const principal = await this.resolvePublicXpertPrincipal(secretToken)
 					applyRequestedOrganizationScopeHeaders(req, principal?.requestedOrganizationId)
 					this.success(principal)
@@ -194,6 +195,32 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 		principal.clientSecretBindingType = SecretTokenBindingType.USER_XPERT
 		principal.clientSecretId = secretToken.id ?? null
 		return principal
+	}
+
+	// Recheck on every authenticated request: old snapshots and revoked public
+	// access must not remain usable for the rest of a credential's lifetime.
+	private async assertPublicXpertScope(secretToken: ISecretToken, diagnostics: ClientSecretDiagnostics) {
+		if (!secretToken.entityId || !secretToken.tenantId) throw new UnauthorizedException()
+		const xpert = await this.dataSource
+			.createQueryBuilder()
+			.select('xpert.id', 'id')
+			.from('xpert', 'xpert')
+			.where('xpert.id = :xpertId', { xpertId: secretToken.entityId })
+			.andWhere('xpert."tenantId" = :tenantId', { tenantId: secretToken.tenantId })
+			.andWhere('xpert."organizationId" IS NOT DISTINCT FROM :organizationId', {
+				organizationId: secretToken.organizationId ?? null
+			})
+			.andWhere('xpert.latest = true')
+			.andWhere('xpert.active IS DISTINCT FROM false')
+			.andWhere('xpert."deletedAt" IS NULL')
+			.andWhere('xpert."publishAt" IS NOT NULL')
+			.andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
+			.andWhere(`COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`)
+			.getRawOne<{ id: string }>()
+		if (!xpert) {
+			diagnostics.reason = 'scope_denied'
+			throw new UnauthorizedException()
+		}
 	}
 
 	private async resolvePublicXpertPrincipal(secretToken: ISecretToken): Promise<IApiPrincipal> {

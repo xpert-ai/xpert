@@ -1,3 +1,5 @@
+import { ChatAppController } from './chat-app/chat-app.controller'
+import { ChatAppSessionRateLimitService } from './chat-app/chat-app-session-rate-limit.service'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
 import { AssistantWorkbenchEntryHandler } from './workbench-navigation/queries/assistant-workbench-entry.query'
 import { StudioMemoryHostDefinition } from '../view-extension/hosts/studio-memory-host.definition'
@@ -139,6 +141,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         forwardRef(() => XpertProjectModule)
     ],
     controllers: [
+        ChatAppController,
         WorkbenchNavigationController,
         ModelReplacementController,
         AssistantSharingController,
@@ -156,6 +159,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertAccessController
     ],
     providers: [
+        ChatAppSessionRateLimitService,
         AssistantWorkbenchEntryHandler,
         ModelReplacementService,
         AuthorizeAssistantMcpHandler,

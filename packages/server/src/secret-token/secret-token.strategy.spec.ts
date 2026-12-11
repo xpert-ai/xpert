@@ -209,6 +209,33 @@ describe('SecretTokenStrategy', () => {
 		})
 	})
 
+	it('rejects an issued public credential when its publication is no longer public, latest or available', async () => {
+		const { strategy, secretTokenService, queryBuilder, userService } = createStrategy(null)
+		secretTokenService.findBySecret.mockResolvedValue({
+			id: 'secret',
+			type: SecretTokenBindingType.PUBLIC_XPERT,
+			entityId: 'xpert',
+			tenantId: 'tenant',
+			organizationId: 'org',
+			createdById: 'visitor',
+			validUntil: new Date(Date.now() + 60_000),
+			expired: false
+		})
+		queryBuilder.getRawOne.mockResolvedValue(null)
+		await expect(authenticate(strategy, { headers: { 'x-client-secret': 'cs-x-public' } })).rejects.toBeInstanceOf(
+			UnauthorizedException
+		)
+		expect(userService.findOneByIdWithinTenant).not.toHaveBeenCalled()
+		expect(queryBuilder.andWhere).toHaveBeenCalledWith('xpert.latest = true')
+		expect(queryBuilder.andWhere).toHaveBeenCalledWith('xpert."tenantId" = :tenantId', { tenantId: 'tenant' })
+		expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+			'xpert."organizationId" IS NOT DISTINCT FROM :organizationId',
+			{
+				organizationId: 'org'
+			}
+		)
+	})
+
 	it.each([
 		{ kind: 'assistant' },
 		{ kind: 'project', projectId: 'project-1' },

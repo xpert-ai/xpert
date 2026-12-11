@@ -271,6 +271,23 @@ describe('PublicChatkitComponent', () => {
     TestBed.resetTestingModule()
   })
 
+  it.each([
+    [403, 'This chat app is disabled or you do not have access.'],
+    [404, 'This chat app was not found or is no longer available.'],
+    [0, 'Unable to load this chat app. Please refresh and try again.'],
+    [500, 'Unable to load this chat app. Please refresh and try again.']
+  ])('shows the bootstrap error for %s instead of a loading spinner or chat session', (status, message) => {
+    routeData$.next({ xpert: null, chatAppErrorStatus: status })
+    fixture.detectChanges()
+    expect(fixture.nativeElement.textContent).toContain(message)
+    expect(fixture.nativeElement.querySelector('xpert-chatkit')).toBeNull()
+    expect(mockRuntimeInput?.identity()).toBeNull()
+    expect(xpertService.createPublicChatkitSession).not.toHaveBeenCalled()
+    routeData$.next({ xpert: publicXpert, chatAppErrorStatus: null })
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('xpert-chatkit')).not.toBeNull()
+  })
+
   it('passes the routed public xpert and thread into the ChatKit runtime', () => {
     expect(mockRuntimeInput?.assistantId()).toBe('xpert-1')
     expect(mockRuntimeInput?.initialThread?.()).toBe('thread-1')
