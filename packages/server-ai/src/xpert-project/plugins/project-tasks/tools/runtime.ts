@@ -196,11 +196,15 @@ export function createProjectRuntimeTools(
             async (input, config) => {
                 await assertPermission('edit')
                 const actor = caller(config)
+                const { changeSummary: _changeSummary, ...decisionInput } = input
                 const decision: ProjectTaskDecision = await commandBus.execute(
                     new DecideProjectTaskReferenceCommand(
                         context.projectId,
                         {
-                            ...input,
+                            ...decisionInput,
+                            decisionRef: input.decisionRef,
+                            outcome: input.outcome,
+                            rationale: input.rationale,
                             requestId: requestId(context.projectId, ProjectToolEnum.DecideTask, actor)
                         },
                         actor
@@ -220,21 +224,34 @@ export function createProjectRuntimeTools(
             },
             {
                 name: ProjectToolEnum.DecideTask,
-                schema: projectTaskDecisionToolInputSchema,
+                schema: projectTaskDecisionToolInputSchema.extend({
+                    changeSummary: z
+                        .string()
+                        .max(240)
+                        .optional()
+                        .describe('Concise operation summary in the user’s language.')
+                }),
                 description:
-                    'Assess the current requirements, delivered files and any assigned independent review, then decide accept or rework. Execution status is not a quality verdict: a settled failed or cancelled implementation can still have usable work. Read its original error, requestedDelivery, delivery receipts and actual files; explain verified coverage and remaining limitations. Missing reports or successful delivery alone prove neither completion nor failure. Changing task status does not repair execution or establish acceptance. Acceptance of a planning task does not approve a later human gate. Copy decisionRef unchanged from project_get_task.decisionOptions, supply outcome and a concise rationale; checks are optional. Acceptance records task completion and presents accepted outputs for an assigned Pipeline summary; no follow-up status or checklist completion update is needed. For grouped delivery read the summary task and use its reference to finish the summary and selected implementation together. Do not assemble IDs, versions, digests or evidence arrays. A stale reference requires rereading and reassessment, not guessing fields or restarting coding. The host validates identity, permissions and concurrency; you judge business quality. If a call outcome is uncertain, inspect the recorded decision before making a new call.'
+                    'Assess the current requirements, delivered files and any assigned independent review, then decide accept or rework. Execution status is not a quality verdict: a settled failed or cancelled implementation can still have usable work. Read its original error, requestedDelivery, delivery receipts and actual files; explain verified coverage and remaining limitations. Missing reports or successful delivery alone prove neither completion nor failure. Changing task status does not repair execution or establish acceptance. Acceptance of a planning task does not approve a later human gate. Copy decisionRef unchanged from project_get_task.decisionOptions, supply outcome and a concise rationale; checks are optional. Acceptance records task completion and presents accepted outputs for an assigned Pipeline summary; no follow-up status or checklist completion update is needed. For grouped delivery read the summary task and use its reference to finish the summary and selected implementation together. Do not assemble IDs, versions, digests or evidence arrays. A stale reference requires rereading and reassessment, not guessing fields or restarting coding. For a file-stage summary, the host checks fileDelivery requirements before recording acceptance. Recover failed output delivery and reread the current decisionRef; a rejected acceptance did not complete the summary. The host validates identity, permissions and concurrency; you judge business quality. If a call outcome is uncertain, inspect the recorded decision before making a new call.'
             }
         ),
         tool(
             async (input, config) => {
                 await assertPermission('edit')
                 const actor = caller(config)
+                const { changeSummary: _changeSummary, ...dispatchInput } = input
                 let receipt: Awaited<ReturnType<ProjectTaskDispatchService['dispatch']>>
                 try {
                     receipt = await commandBus.execute(
                         new DispatchProjectTaskCommand(
                             context.projectId,
-                            { ...input, requestId: requestId(context.projectId, ProjectToolEnum.DispatchTask, actor) },
+                            {
+                                ...dispatchInput,
+                                taskId: input.taskId,
+                                expectedRevision: input.expectedRevision,
+                                instructions: input.instructions,
+                                requestId: requestId(context.projectId, ProjectToolEnum.DispatchTask, actor)
+                            },
                             actor
                         )
                     )
@@ -261,16 +278,26 @@ export function createProjectRuntimeTools(
             {
                 name: ProjectToolEnum.DispatchTask,
                 verboseParsingErrors: true,
-                schema: projectTaskDispatchToolInputSchema.refine(
-                    (input) => !input.reviewAsSubtask || input.purpose?.type === 'review',
-                    {
+                schema: projectTaskDispatchToolInputSchema
+                    .innerType()
+                    .extend({
+                        changeSummary: z
+                            .string()
+                            .max(240)
+                            .optional()
+                            .describe('Concise operation summary in the user’s language.')
+                    })
+                    .superRefine(({ changeSummary: _summary, ...input }, context) => {
+                        const parsed = projectTaskDispatchToolInputSchema.safeParse(input)
+                        if (!parsed.success) for (const issue of parsed.error.issues) context.addIssue(issue)
+                    })
+                    .refine((input) => !input.reviewAsSubtask || input.purpose?.type === 'review', {
                         path: ['reviewAsSubtask'],
                         message:
                             'reviewAsSubtask=true is only valid for purpose.type=review. Omit it when dispatching implementation; assigning a reviewer does not start a review.'
-                    }
-                ),
+                    }),
                 description:
-                    'Delegate a task using current revision and requirements from project_get_task. Choose exactly one authorized bindingId or group-member target from project_list_task_runtimes. Group targets become responsible; external Runtimes preserve the owner or default to the current Assistant. A Project general agent must assign an owner. After dispatch, finish independent coordination and end the turn when waiting for results; durable result delivery resumes coordination. Do not poll unchanged status, sleep, or redispatch merely to wait. Choose a reviewer with "execution" in project_list_task_runtimes.reviewModes; independence comes from the separate task/session, not a different provider. Assign independent execution review with purpose={type:"implementation",reviewer:{bindingId,mode:"execution"}}. Later implementation attempts inherit that reviewer when omitted, with fresh authorization. Only when the latest recorded rework decision references an independent review, use purpose={type:"implementation",rework:{reviewExecutionId,feedback:"specific changes from the review"}} with that exact review execution ID. Never substitute a coordinator Assistant execution ID. feedback and reviewExecutionId belong inside rework, not directly inside purpose. If the rework decision has no independent review, omit rework, use purpose={type:"implementation"}, and put concrete recovery instructions in the top-level instructions field. Reuse the existing task with its current revision. Before retrying a failed or cancelled execution, inspect its diagnostic and existing workspace changes, commits and receipts. Pending steps or a missing final report do not prove that no work or side effects occurred. Identify what changed or why recovery is now feasible; unchanged authentication failures require assistance, not another identical dispatch. A new candidate still needs any required independent review. Dispatch review with purpose={type:"review",mode:"execution",candidatePaths:["candidate"],implementationExecutionId,implementationInvocationId,specificationDigest,evidence} using exact references from project_get_task. candidatePaths are exact Project-relative source/artifact paths. Omitting review mode retains evidence-only review. Set reviewAsSubtask=true with the implementation taskId to create or resume its pinned review task; later attempts use the returned projectTaskId without reviewAsSubtask. A new implementation gets a new review task. Ordinary tasks need no report or artifact export. Optional delivery={mode:"files",paths:["relative/file"]} exports exact paths (no wildcards); include all files to deliver. If filenames are unknown, omit both paths and reportPath, then call project_recover_task_delivery after execution with the exact file list. Recovery cannot add files to a completed export. reportPath may select a known Markdown report. Review delivery paths are relative to its review workspace. Group targets do not support review or file delivery. Host-managed identities deduplicate replays; inspect uncertain outcomes before new attempts. Returns task/attempt/invocation IDs. Read independent review Markdown and use project_decide_task; the host verifies candidate identity, not business correctness. Judge a scoped testing task by its verified findings, including failures; completing that task does not accept the tested product.'
+                    'Delegate a task using current revision and requirements from project_get_task. Check the Runtime delivery modes independently of reviewModes. File-stage summaries require immutable result artifacts for fileDelivery.files; request exact invocation-relative filenames, including stage reports and candidate files. Choose exactly one authorized bindingId or group-member target from project_list_task_runtimes. Group targets become responsible; external Runtimes preserve the owner or default to the current Assistant. A Project general agent must assign an owner. After dispatch, finish independent coordination and end the turn when waiting for results; durable result delivery resumes coordination. Do not poll unchanged status, sleep, or redispatch merely to wait. Choose a reviewer with "execution" in project_list_task_runtimes.reviewModes; independence comes from the separate task/session, not a different provider. Assign independent execution review with purpose={type:"implementation",reviewer:{bindingId,mode:"execution"}}. Later implementation attempts inherit that reviewer when omitted, with fresh authorization. Only when the latest recorded rework decision references an independent review, use purpose={type:"implementation",rework:{reviewExecutionId,feedback:"specific changes from the review"}} with that exact review execution ID. Never substitute a coordinator Assistant execution ID. feedback and reviewExecutionId belong inside rework, not directly inside purpose. If the rework decision has no independent review, omit rework, use purpose={type:"implementation"}, and put concrete recovery instructions in the top-level instructions field. Reuse the existing task with its current revision. Before retrying a failed or cancelled execution, inspect its diagnostic and existing workspace changes, commits and receipts. Pending steps or a missing final report do not prove that no work or side effects occurred. Identify what changed or why recovery is now feasible; unchanged authentication failures require assistance, not another identical dispatch. A new candidate still needs any required independent review. Dispatch review with purpose={type:"review",mode:"execution",candidatePaths:["candidate"],implementationExecutionId,implementationInvocationId,specificationDigest,evidence} using exact references from project_get_task. candidatePaths are exact Project-relative source/artifact paths. Omitting review mode retains evidence-only review. Set reviewAsSubtask=true with the implementation taskId to create or resume its pinned review task; later attempts use the returned projectTaskId without reviewAsSubtask. A new implementation gets a new review task. Ordinary tasks without fileDelivery need no report or artifact export. Optional delivery={mode:"files",paths:["relative/file"]} exports exact paths (no wildcards); include all files to deliver. If filenames are unknown, omit both paths and reportPath, then call project_recover_task_delivery after execution with the exact file list. Recovery cannot add files to a completed export. reportPath may select a known Markdown report. Review delivery paths are relative to its review workspace. Group targets do not support review or file delivery. Host-managed identities deduplicate replays; inspect uncertain outcomes before new attempts. Returns task/attempt/invocation IDs. Read independent review Markdown and use project_decide_task; the host verifies candidate identity, not business correctness. Judge a scoped testing task by its verified findings, including failures; completing that task does not accept the tested product.'
             }
         ),
         tool(

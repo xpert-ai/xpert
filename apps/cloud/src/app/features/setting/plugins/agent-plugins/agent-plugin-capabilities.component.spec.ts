@@ -139,4 +139,38 @@ describe('Agent Plugin capabilities', () => {
     link.dispatchEvent(new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true }))
     expect(navigated).toHaveBeenCalledTimes(1)
   })
+  it('lists independent Pipeline templates as package resources that open their detail', () => {
+    const element = render({
+      name: 'sops',
+      skills: [],
+      servers: [],
+      diagnostics: [],
+      extension: {
+        version: 4,
+        pipelineTemplates: [
+          { key: 'review', path: 'pipelines/review/template.json' },
+          { key: 'unresolved', path: 'pipelines/unresolved/template.json' }
+        ]
+      },
+      pipelineTemplates: [
+        {
+          declaration: {
+            key: 'review',
+            title: { en_US: 'Review SOP', zh_Hans: '审阅 SOP' },
+            description: 'Check files'
+          }
+        }
+      ]
+    })
+    const items = element.querySelectorAll('li')
+    expect(items).toHaveLength(2)
+    expect(element.textContent).toContain('Review SOP')
+    expect(element.textContent).toContain('Check files')
+    expect(element.textContent).toContain('XP.AgentPlugins.CapabilityPipelineTemplate')
+    const opened = jest.fn()
+    fixture.componentInstance.openPipelineTemplate.subscribe(opened)
+    items[0].querySelector('button')!.click()
+    expect(opened).toHaveBeenCalledWith('review')
+    expect(items[1].textContent).toContain('unresolved')
+  })
 })

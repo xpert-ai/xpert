@@ -49,6 +49,7 @@
                   "en/guides/project-pipelines/overview",
                   "en/guides/project-pipelines/architecture",
                   "en/guides/project-pipelines/events-and-delivery",
+                  "en/guides/project-pipelines/declarative-authoring",
                   "en/guides/project-pipelines/operations"
                 ]
               },
@@ -235,6 +236,7 @@
                   "zh-Hans/guides/project-pipelines/overview",
                   "zh-Hans/guides/project-pipelines/architecture",
                   "zh-Hans/guides/project-pipelines/events-and-delivery",
+                  "zh-Hans/guides/project-pipelines/declarative-authoring",
                   "zh-Hans/guides/project-pipelines/operations"
                 ]
               },

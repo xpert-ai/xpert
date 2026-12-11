@@ -1,0 +1,131 @@
+<section xpDialogLayout="standard" xpDialogPurpose="workflow" class="w-[640px] max-w-full max-h-[85dvh]">
+  <header xpDialogHeader>
+    <h2 xpDialogHeading id="pipeline-workarea-heading">
+      {{
+        (data.mode === 'copy' ? 'XP.PipelineTemplates.Copy' : 'XP.PipelineTemplates.PublishFromWorkarea') | translate
+      }}
+    </h2>
+    <p xpDialogDescription id="pipeline-workarea-description">
+      {{ (data.mode === 'copy' ? 'XP.PipelineTemplates.CopyNotice' : 'XP.PipelineTemplates.PublishIntro') | translate }}
+    </p>
+    <button
+      z-button
+      zType="ghost"
+      zSize="icon"
+      xpDialogCloseButton
+      [zDisabled]="busy()"
+      (click)="close()"
+      [attr.aria-label]="'XP.PipelineTemplates.Close' | translate"
+    >
+      <i class="ri-close-line text-lg" aria-hidden="true"></i>
+    </button>
+  </header>
+  <div xpDialogBody class="space-y-5">
+    @if (data.mode === 'copy' && data.item; as item) {
+      <p class="text-sm font-medium">{{ data.title }} · v{{ item.declaration.version }}</p>
+    }
+    <div class="grid gap-4 sm:grid-cols-2">
+      <label class="flex min-w-0 flex-col gap-1.5 text-sm"
+        >{{ 'XP.PipelineTemplates.Project' | translate }}
+        <z-select
+          [zValue]="projectId()"
+          [zSearchable]="true"
+          (zSelectionChange)="chooseProject(value($event))"
+          [zDisabled]="busy()"
+        >
+          @for (p of destinations().projects; track p.id) {
+            @if (p.canManage) {
+              <z-select-item [zValue]="p.id">{{ p.name }}</z-select-item>
+            }
+          }
+        </z-select>
+      </label>
+      <label class="flex min-w-0 flex-col gap-1.5 text-sm"
+        >{{ 'XP.PipelineTemplates.Assistant' | translate }}
+        <z-select
+          [zValue]="xpertId()"
+          [zSearchable]="true"
+          (zSelectionChange)="xpertId.set(value($event))"
+          [zDisabled]="busy() || !projectId()"
+        >
+          @for (assistant of project()?.assistants ?? []; track assistant.id) {
+            <z-select-item [zValue]="assistant.id">{{ assistant.name }}</z-select-item>
+          }
+        </z-select>
+      </label>
+    </div>
+    <label class="flex flex-col gap-1.5 text-sm"
+      >{{ 'XP.PipelineTemplates.Directory' | translate }}
+      <input z-input [formControl]="form.controls.directory" [readOnly]="busy()" />
+    </label>
+    @if (form.touched && form.invalid) {
+      <p role="alert" class="text-sm text-destructive">{{ 'XP.PipelineTemplates.InvalidForm' | translate }}</p>
+    }
+    @if (data.mode === 'publish') {
+      <details class="group border-t border-border pt-4">
+        <summary
+          class="flex cursor-pointer list-none items-center gap-2 text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <i class="ri-arrow-right-s-line transition-transform group-open:rotate-90" aria-hidden="true"></i
+          >{{ 'XP.PipelineTemplates.RequestAndReceipt' | translate }}
+        </summary>
+        <div class="mt-4 space-y-3">
+          <p class="text-xs text-muted-foreground">{{ 'XP.PipelineTemplates.PublishNotice' | translate }}</p>
+          <label class="flex flex-col gap-1.5 text-sm"
+            >{{ 'XP.PipelineTemplates.RequestId' | translate }}
+            <input z-input [formControl]="form.controls.requestId" [readOnly]="busy()" />
+          </label>
+          <div xpDialogActionGroup="inline" class="flex flex-wrap gap-2">
+            <button z-button zType="outline" [zDisabled]="busy() || !xpertId()" (click)="act('publication')">
+              {{ 'XP.PipelineTemplates.Receipt' | translate }}
+            </button>
+            <button z-button zType="ghost" [zDisabled]="busy()" (click)="newRequest()">
+              {{ 'XP.PipelineTemplates.NewRequest' | translate }}
+            </button>
+          </div>
+        </div>
+      </details>
+    }
+    @if (error()) {
+      <p role="alert" class="break-words text-sm text-destructive">{{ error() }}</p>
+    }
+    @if (result()) {
+      <details class="group border-t border-border pt-4">
+        <summary class="cursor-pointer text-sm font-medium">
+          {{ 'XP.PipelineTemplates.ResultDetails' | translate }}
+        </summary>
+        <pre class="mt-3 max-h-64 overflow-auto rounded-lg bg-muted p-3 text-xs">{{ result() }}</pre>
+      </details>
+      @if (projectId()) {
+        <a
+          class="inline-flex items-center gap-1 text-sm text-primary underline"
+          (click)="close()"
+          [routerLink]="['/project', projectId(), 'pipelines']"
+          >{{ 'XP.PipelineTemplates.Configure' | translate }}<i class="ri-arrow-right-up-line" aria-hidden="true"></i
+        ></a>
+      }
+    }
+  </div>
+  <footer xpDialogFooter>
+    <button z-button zType="outline" [zDisabled]="busy()" (click)="close()">
+      {{ 'XP.PipelineTemplates.Close' | translate }}
+    </button>
+    @if (data.mode === 'publish') {
+      <button z-button zType="secondary" [zDisabled]="busy() || !xpertId()" (click)="act('validate')">
+        {{ 'XP.PipelineTemplates.Validate' | translate }}
+      </button>
+      <button z-button [zDisabled]="busy() || !xpertId()" [zLoading]="busy()" (click)="act('publish')">
+        {{ 'XP.PipelineTemplates.Publish' | translate }}
+      </button>
+    } @else {
+      <button
+        z-button
+        [zDisabled]="busy() || !data.item?.enabled || !xpertId()"
+        [zLoading]="busy()"
+        (click)="act('copy')"
+      >
+        {{ 'XP.PipelineTemplates.Copy' | translate }}
+      </button>
+    }
+  </footer>
+</section>

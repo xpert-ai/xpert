@@ -1,5 +1,6 @@
 import {
     IXpertProjectTask,
+    ProjectTaskFileDelivery,
     ProjectTaskDecision,
     ProjectTaskReviewSubject,
     IXpertProjectTaskStep,
@@ -17,6 +18,7 @@ import { XpertProjectBaseEntity } from './project.base'
 @Entity('xpert_project_task')
 @Index(['projectId', 'providerKey', 'sourceKey'], { unique: true })
 export class XpertProjectTask extends XpertProjectBaseEntity implements IXpertProjectTask {
+    @Column({ type: 'jsonb', nullable: true }) fileDelivery?: ProjectTaskFileDelivery | null
     /** Host-owned candidate identity; a review retry cannot switch the implementation. */
     @Column({ type: 'jsonb', nullable: true }) reviewSubject?: ProjectTaskReviewSubject | null
     @Column({ type: 'varchar', default: 'ordinary' }) controlKind: 'ordinary' | 'provider' | 'pipeline'

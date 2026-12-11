@@ -15,7 +15,7 @@ import { pipelineAssistantTaskId } from '../../xpert-project/pipeline/runtime/pi
 import { type ProjectPipelineEvidenceRef } from '@xpert-ai/contracts'
 import { ReadProjectTaskAcceptanceCommand } from '../../xpert-project/commands/index'
 
-async function fixture() {
+async function fixture(pipeline = false) {
     const actor = { tenantId: randomUUID(), organizationId: randomUUID(), userId: randomUUID() }
     const scope = { actor, projectId: randomUUID() },
         conversationId = randomUUID()
@@ -29,7 +29,13 @@ async function fixture() {
         inputDigest: 'a'.repeat(64)
     }
     const taskId = pipelineAssistantTaskId(scope, work.operationId)
-    const appRef = { bindingId: randomUUID(), version: '1', digest: 'b'.repeat(64), key: 'production' }
+    const appRef = {
+        bindingId: randomUUID(),
+        version: '1',
+        digest: 'b'.repeat(64),
+        key: 'production',
+        ...(pipeline ? { kind: 'pipeline_template' as const, contentDigest: 'c'.repeat(64) } : {})
+    }
     const context = {
         ...scope,
         work,
@@ -78,7 +84,7 @@ async function fixture() {
     const store = {
         stage: jest.fn(async () => ({ ...row, result })),
         assertActive: jest.fn(async () => undefined),
-        app: jest.fn(async () => ({ app, reference: appRef }))
+        source: jest.fn(async () => ({ stages: app.declaration.stages, reference: appRef }))
     }
     const module = await Test.createTestingModule({
         providers: [
@@ -138,6 +144,11 @@ describe('file-only stage evidence from formal task acceptance', () => {
         expect(f.evidence()).not.toHaveProperty('requirementsSha256')
         expect(f.evidence().artifacts).toHaveLength(1)
         expect(f.evidence().artifacts[0].sha256).toMatch(/^[a-f0-9]{64}$/)
+    })
+    it('seals the exact Pipeline template reference into formal acceptance evidence', async () => {
+        const f = await fixture(true)
+        await expect(f.submit()).resolves.toMatchObject({ submitted: true })
+        expect(f.evidence().app).toMatchObject({ kind: 'pipeline_template', contentDigest: 'c'.repeat(64) })
     })
     it('requires every declared filename among the formally accepted artifacts', async () => {
         const f = await fixture()

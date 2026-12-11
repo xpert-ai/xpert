@@ -246,6 +246,8 @@ export interface IBasePerXpertProjectEntityModel extends IBasePerTenantAndOrgani
 }
 
 export interface IXpertProjectTask extends IBasePerXpertProjectEntityModel {
+  /** Immutable host requirements for a file-backed Pipeline summary. */
+  fileDelivery?: import('./project-task-runtime.model').ProjectTaskFileDelivery | null
   reviewSubject?: ProjectTaskReviewSubject | null
   controlKind?: 'ordinary' | 'provider' | 'pipeline'
   pipelineInstanceId?: string | null

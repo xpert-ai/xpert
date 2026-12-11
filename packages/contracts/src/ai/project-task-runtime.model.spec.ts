@@ -1,3 +1,4 @@
+import { projectTaskFileDeliverySchema } from './project-task-runtime.model'
 import { agentInvocationStatusSchema, agentRuntimeProgressSchema } from './agent-runtime.model'
 import {
   projectTaskDecisionInputSchema,
@@ -272,4 +273,17 @@ it('requires an explicit delegation target and rejects Coding configuration on P
   expect(projectTaskDispatchToolInputSchema.safeParse({ ...input, bindingId: id(2) }).success).toBe(true)
   for (const extra of [{ coding: { cli: 'codex' } }, { codingDefaults: { cli: 'codex' } }])
     expect(projectTaskDispatchToolInputSchema.safeParse({ ...input, bindingId: id(2), ...extra }).success).toBe(false)
+})
+
+it('keeps file-stage output requirements explicit and rejects paths or unknown authority fields', () => {
+  const requirement = {
+    version: 1,
+    operationId: '00000000-0000-4000-8000-000000000001',
+    files: ['index.js', 'implement.md', '验收.txt'],
+    requireExecutionReview: false
+  }
+  expect(projectTaskFileDeliverySchema.parse(requirement)).toEqual(requirement)
+  for (const file of ['../report.md', '/report.md', 'a/report.md', 'a\\report.md', '.', '..', 'a\0.txt'])
+    expect(projectTaskFileDeliverySchema.safeParse({ ...requirement, files: [file] }).success).toBe(false)
+  expect(projectTaskFileDeliverySchema.safeParse({ ...requirement, userId: 'override' }).success).toBe(false)
 })

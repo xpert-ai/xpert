@@ -26,7 +26,7 @@ import {
     projectPipelineEvidenceRefSchema,
     projectPipelineCancelSchema,
     projectPipelineRetrySchema,
-    projectPipelineCatalogConfigureSchema,
+    pipelineTemplateConfigureInput,
     projectPipelineProviderActionCommandSchema,
     projectPipelineAnalyticsInputSchema,
     projectPipelineCatalogRequestSchema
@@ -144,6 +144,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                         'pipeline-cancel',
                         'pipeline-retry',
                         'pipeline-catalog',
+                        'pipeline-template-versions',
                         'pipeline-operation-actions',
                         'pipeline-operation-action',
                         'pipeline-provider-actions',
@@ -297,23 +298,23 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     )
                 )
             }
-        if (actionKey === 'pipeline-catalog') {
+        if (actionKey === 'pipeline-catalog' || actionKey === 'pipeline-template-versions') {
             return {
                 success: true,
                 data: await this.pipelineCatalog.list(
                     this.context(context),
-                    projectPipelineCatalogRequestSchema.parse(request.input)
+                    projectPipelineCatalogRequestSchema.parse(request.input),
+                    actionKey === 'pipeline-template-versions'
                 )
             }
         }
-        if (actionKey === 'pipeline-configure')
+        if (actionKey === 'pipeline-configure') {
+            const { reference, configuration } = pipelineTemplateConfigureInput.parse(request.input)
             return {
                 success: true,
-                data: await this.pipelineCatalog.configure(
-                    this.context(context),
-                    projectPipelineCatalogConfigureSchema.parse(request.input)
-                )
+                data: await this.pipelineCatalog.configure(this.context(context), configuration, false, reference)
             }
+        }
         if (actionKey === 'pipeline-configurations')
             return {
                 success: true,

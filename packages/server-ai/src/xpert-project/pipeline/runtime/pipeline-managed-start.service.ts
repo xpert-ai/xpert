@@ -3,6 +3,9 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ProjectPipelineRuntimeBridgeService } from './pipeline-runtime-bridge.service'
 import { assertPipelineDispatchEnabled } from './pipeline-dispatch-policy'
 import { Injectable } from '@nestjs/common'
+import { CommandBus } from '@nestjs/cqrs'
+import { agentPipelineTemplateReferenceSchema } from '@xpert-ai/contracts'
+import { RetainAgentPipelineTemplateCommand } from '../../../agent-plugin/pipeline-templates/commands/index'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
 import {
@@ -49,7 +52,8 @@ export class ProjectPipelineManagedStartService {
         private readonly adapters: ProjectPipelineRuntimeAdapterRegistry,
         private readonly coordinator: ProjectPipelineCoordinatorService,
         private readonly assistants: ProjectPipelineAssistantBridgeService,
-        private readonly runtimes: ProjectPipelineRuntimeBridgeService
+        private readonly runtimes: ProjectPipelineRuntimeBridgeService,
+        private readonly commands: CommandBus
     ) {}
 
     async configure(context: ProjectPipelineContext, request: ProjectPipelineConfigure, onlyIfEmpty = false) {
@@ -60,6 +64,10 @@ export class ProjectPipelineManagedStartService {
         if (!check.valid) throw pipelineProjectionConflict('PIPELINE_CONFIGURATION_INVALID')
         const { template, binding } = input.configuration
         if (template.executionAuthority !== 'platform') throw pipelineProjectionConflict('PLATFORM_AUTHORITY_REQUIRED')
+        if (binding.parameters?.pipelineTemplate !== undefined) {
+            const reference = agentPipelineTemplateReferenceSchema.parse(binding.parameters.pipelineTemplate)
+            await this.commands.execute(new RetainAgentPipelineTemplateCommand(reference, input.configuration))
+        }
         const definitionId = pipelineIdentity(
             context,
             'definition',

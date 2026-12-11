@@ -1,3 +1,4 @@
+import { isProjectPipelineOutputRejection } from '@xpert-ai/plugin-sdk'
 import { CommandBus } from '@nestjs/cqrs'
 import { UserType } from '@xpert-ai/contracts'
 import { runWithExecutionIdentity } from '@xpert-ai/server-core'
@@ -252,8 +253,16 @@ export class ProjectPipelineAssistantBridgeService {
                     execution
                 }
             return { status: 'succeeded', receiptKey: operation.id, control, execution, outputs }
-        } catch {
-            return { status: 'unknown', receiptKey: operation.id, execution }
+        } catch (error) {
+            if (isProjectPipelineOutputRejection(error))
+                return { status: 'failed', code: error.code, receiptKey: operation.id, control, execution }
+            return {
+                status: 'unknown',
+                code: 'ASSISTANT_OUTPUT_COLLECTION_UNAVAILABLE',
+                receiptKey: operation.id,
+                control,
+                execution
+            }
         }
     }
 

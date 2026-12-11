@@ -1,3 +1,6 @@
+import { ProjectTaskFileDeliveryService } from '../project-task-file-delivery.service'
+import { ArtifactsService } from '../../../artifacts/artifacts.service'
+import { Artifact } from '../../../artifacts/entities/artifact.entity'
 import { ProjectReviewEnvironment } from '../../review/project-review.environment'
 import { randomUUID } from 'node:crypto'
 import i18next from 'i18next'
@@ -60,7 +63,8 @@ export function projectTaskDecisionCases(fixture: () => Fixture) {
                 access,
                 f.context,
                 f.factory,
-                f.reviews
+                f.reviews,
+                new ProjectTaskFileDeliveryService(Object.create(ArtifactsService.prototype) as ArtifactsService)
             )
         })
         async function finish(
@@ -99,6 +103,82 @@ export function projectTaskDecisionCases(fixture: () => Fixture) {
                 checks: ['Inspected test evidence']
             }
         }
+        it('rejects missing file-stage artifacts before committing any acceptance in PostgreSQL', async () => {
+            const candidate = await implemented()
+            const repo = f.database.getRepository(XpertProjectTask)
+            await repo.update(
+                { id: candidate.taskId },
+                {
+                    fileDelivery: {
+                        version: 1,
+                        operationId: randomUUID(),
+                        files: ['implement.md'],
+                        requireExecutionReview: false
+                    }
+                }
+            )
+            const before = await repo.findOneByOrFail({ id: candidate.taskId })
+            await expect(
+                decisions.decide(f.scope.projectId, { ...candidate, expectedRevision: before.revision }, f.caller)
+            ).rejects.toMatchObject({
+                response: { code: 'FILE_STAGE_ARTIFACTS_REQUIRED', applied: false }
+            })
+            const after = await repo.findOneByOrFail({ id: candidate.taskId })
+            expect(after.decisions).toEqual(before.decisions)
+            expect(after.status).toBe(before.status)
+            expect(after.revision).toBe(before.revision)
+        })
+        it.each(['execution-owner', 'project-owned', 'another-user'] as const)(
+            'preserves ordinary acceptance ownership for %s Artifact delivery',
+            async (ownership) => {
+                const candidate = await implemented()
+                const resultRef = candidate.evidence.find((ref) => ref.type === 'invocation_result')
+                if (resultRef?.type !== 'invocation_result') throw new Error('Expected implementation result')
+                const saved = await f.store.read(resultRef.invocationId, f.scope)
+                const artifactId = randomUUID(),
+                    versionId = randomUUID()
+                const invocation = {
+                    ...saved.invocation,
+                    revision: saved.invocation.revision + 1,
+                    result: {
+                        ...saved.invocation.result,
+                        artifacts: [{ id: artifactId, versionId, name: 'candidate.tgz' }]
+                    }
+                }
+                await f.store.replace({ ...saved, invocation }, saved.invocation.revision)
+                await f.database
+                    .getRepository(Artifact)
+                    .save({
+                        id: artifactId,
+                        tenantId: f.scope.tenantId,
+                        organizationId: f.scope.organizationId,
+                        projectId: f.scope.projectId,
+                        userId:
+                            ownership === 'execution-owner'
+                                ? f.scope.userId
+                                : ownership === 'project-owned'
+                                  ? null
+                                  : randomUUID(),
+                        currentVersionId: versionId,
+                        status: 'active'
+                    })
+                candidate.evidence = [
+                    { type: 'invocation_result', invocationId: invocation.id, revision: invocation.revision },
+                    { type: 'artifact', artifactId, versionId }
+                ]
+                if (ownership === 'execution-owner') {
+                    expect(await decisions.decide(f.scope.projectId, candidate, f.caller)).toMatchObject({
+                        outcome: 'accept'
+                    })
+                } else {
+                    await expect(decisions.decide(f.scope.projectId, candidate, f.caller)).rejects.toThrow()
+                    expect(
+                        (await f.database.getRepository(XpertProjectTask).findOneByOrFail({ id: candidate.taskId }))
+                            .decisions ?? []
+                    ).toEqual([])
+                }
+            }
+        )
         async function assignExecutionReviewer() {
             const binding = await f.database
                 .getRepository(AgentRuntimeBindingEntity)

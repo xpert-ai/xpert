@@ -1,0 +1,17 @@
+{
+  "templateRef": "agent-plugin:example-file-sops:parallel-drafts@1.0.0",
+  "description": {
+    "en_US": "parallel-drafts",
+    "zh_Hans": "文件流水线示例"
+  },
+  "assistantSlots": [
+    {
+      "slot": "assistant",
+      "label": {
+        "en_US": "Executor",
+        "zh_Hans": "执行助手"
+      }
+    }
+  ],
+  "parameters": []
+}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "template": {
+    "key": "agent-plugin:example-file-sops:delivery",
+    "version": "1.0.0",
+    "title": "delivery",
+    "executionAuthority": "platform",
+    "projectTypes": [
+      {
+        "applicationKey": "platform",
+        "projectTypeKey": "general"
+      }
+    ],
+    "subjectResolverRef": "platform.document-subject@1",
+    "topology": {
+      "source": "definition"
+    },
+    "hostRequirements": {
+      "protocol": 1,
+      "features": {
+        "pipeline.core": 1,
+        "pipeline.managed": 1
+      }
+    },
+    "roles": [
+      {
+        "key": "assistant",
+        "allowedKinds": ["assistant"]
+      }
+    ],
+    "lanes": [
+      {
+        "key": "assistant",
+        "roleKey": "assistant",
+        "label": "Assistant",
+        "order": 0
+      }
+    ],
+    "stages": [
+      {
+        "key": "produce",
+        "label": "produce",
+        "order": 0
+      },
+      {
+        "key": "review",
+        "label": "review",
+        "order": 1
+      }
+    ],
+    "nodes": [
+      {
+        "key": "produce",
+        "kind": "work",
+        "label": "produce",
+        "stageKey": "produce",
+        "laneKey": "assistant",
+        "executorSlot": "assistant",
+        "operationRef": "platform.file-stage-start@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "review",
+        "kind": "work",
+        "label": "review",
+        "stageKey": "review",
+        "laneKey": "assistant",
+        "executorSlot": "assistant",
+        "operationRef": "platform.file-stage@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          },
+          "previous": {
+            "from": "node_output",
+            "nodeKey": "produce",
+            "port": "result"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "accepted",
+        "kind": "terminal",
+        "stageKey": "review",
+        "outcome": "accepted"
+      }
+    ],
+    "edges": [
+      {
+        "from": "produce",
+        "to": "review"
+      },
+      {
+        "from": "review",
+        "to": "accepted"
+      }
+    ],
+    "roundPolicy": {
+      "entryNodeKey": "produce",
+      "maxRounds": 3,
+      "onRework": "await_new_subject_then_next_round",
+      "onLimit": "attention",
+      "newVersionWhileActive": "supersede_round",
+      "terminalOutcomes": ["accepted"]
+    },
+    "failurePolicy": {
+      "requiredNodeFailure": "block_and_attention",
+      "unknownExecution": "inspect_without_replay"
+    }
+  },
+  "binding": {
+    "templateRef": "agent-plugin:example-file-sops:delivery@1.0.0",
+    "roleBindings": {},
+    "parameters": {},
+    "executorBindings": {
+      "assistant": {
+        "kind": "assistant",
+        "roleKey": "assistant",
+        "selectionKey": "choose-a-published-assistant"
+      }
+    },
+    "limits": {
+      "maxConcurrentExecutions": 2,
+      "maxTechnicalAttemptsPerNode": 3
+    }
+  }
+}

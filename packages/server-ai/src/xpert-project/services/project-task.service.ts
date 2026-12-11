@@ -252,6 +252,7 @@ export class XpertProjectTaskService extends TenantOrganizationAwareCrudService<
         // A review result and a coordinated delivery complete through their owning workflows.
         // The caller holds the project lock, including when completed steps imply task completion.
         if (
+            current?.fileDelivery ||
             current?.reviewSubject ||
             (current?.kind === 'summary' &&
                 (await manager.getRepository(XpertProjectTaskExecution).existsBy({

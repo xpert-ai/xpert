@@ -1634,6 +1634,7 @@
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "アーカイブすると、すべての利用者の新規実行を停止し、トリガーを無効にします。設定と履歴は保持されます。Web ワークスペースの「アーカイブ済み」一覧から復元できます。",
   "Application": "アプリケーション",
   "Project application": "プロジェクトアプリケーション",
+  "Pipeline template": "パイプラインテンプレート",
   "Project type": "プロジェクトの種類",
   "Sidebar density": "サイドバーの密度",
   "Adjust sidebar controls, avatars and spacing.": "サイドバーのコントロール、アバターの大きさと間隔を調整します。",

@@ -1747,7 +1747,19 @@
         "APPLICATION_NOTIFICATIONS_CHANGED": "Notification settings changed. Reload before saving.",
         "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "This channel is not declared by the application.",
         "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "The notification channel or its configuration is unavailable. Reload and check the selected integration.",
-        "ProjectDefaultAssistantUnavailable": "Select a published expert already bound to this Project."
+        "ProjectDefaultAssistantUnavailable": "Select a published expert already bound to this Project.",
+        "PipelinePublicationConflict": "Pipeline publication could not complete ({{code}}). Inspect the receipt or correct the package before retrying.",
+        "PipelineTemplateRefExpected": "Use this declared templateRef: {{ref}}. The immutable package reference is a separate field.",
+        "PipelineConfigurationKeys": "Use exactly these declared keys: {{keys}}. An empty list requires an empty object.",
+        "PipelineResourcePreviewLimit": "File exceeds the preview size limit.",
+        "PipelinePublicationRequestContextConflict": "This publication request ID is reserved by another publication context. This call did not change that receipt. Use a fresh random UUID for a separate publication, not an example, project or Assistant ID.",
+        "PipelineCopyConflict": "The destination contains edited files. Choose another directory; existing files were preserved.",
+        "PipelineAuthoringFailed": "The operation could not complete. Correct the reported fields or inspect the existing request receipt before retrying.",
+        "FILE_STAGE_ARTIFACTS_REQUIRED": "This file-stage summary requires distinct immutable Artifact versions from the selected implementation. No acceptance was recorded. Recover the requested delivery, read the task again, and reassess its fresh decision reference.",
+        "FILE_STAGE_OUTPUT_MISSING": "Required file-stage outputs are missing from the selected Artifact versions. No acceptance was recorded. Compare fileDelivery.files with the result artifacts and recover delivery before deciding again.",
+        "FILE_STAGE_ARTIFACT_SCOPE": "The file-stage evidence belongs to a different Project or access scope. No acceptance was recorded.",
+        "FILE_STAGE_REVIEW_REQUIRED": "This file stage requires an independent execution review. No acceptance was recorded. Use a Runtime that explicitly supports that review mode.",
+        "FILE_STAGE_ARTIFACT_UNAVAILABLE": "An immutable file-stage Artifact could not be read or verified. No acceptance was recorded. Check its exact version and current access before retrying."
     },
     "Mcp": {
         "Test": {

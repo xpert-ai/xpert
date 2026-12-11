@@ -24,6 +24,7 @@ import { coreEntities } from '../../../../../../server/src/core/entities'
 import { ALL_AI_ENTITIES } from '../../../../core/entities'
 import {
     projectPipelineConfigurationSchema,
+    projectPipelineSubjectVersionSchema,
     type ProjectPipelineOperationReceipt,
     type ProjectPipelinePolicyReceipt
 } from '@xpert-ai/contracts'
@@ -401,6 +402,15 @@ export function managedPipelineFixture() {
             provenance
         )
         adapters.register(
+            'schema:neutral.document@1',
+            {
+                kind: 'schema',
+                ref: 'neutral.document@1',
+                parse: (value) => projectPipelineSubjectVersionSchema.parse(value)
+            },
+            provenance
+        )
+        adapters.register(
             'subject:neutral.subject@1',
             {
                 kind: 'subject',
@@ -464,7 +474,8 @@ export function managedPipelineFixture() {
             adapters,
             coordinator,
             module.get(ProjectPipelineAssistantBridgeService),
-            runtimeFixture.bridge
+            runtimeFixture.bridge,
+            module.get(CommandBus)
         )
         runner = new ProjectPipelineOperationRunnerService(
             db.getRepository(ProjectPipelineOperationEntity),

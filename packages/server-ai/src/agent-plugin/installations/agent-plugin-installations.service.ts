@@ -68,6 +68,10 @@ export class AgentPluginInstallationsService {
     }
 
     /** Shared installation inventory: template discovery must not inherit ChatKit filtering. */
+    pipelineTemplateInventory() {
+        return this.visible()
+    }
+
     async installedCatalog(workspaceId?: string, packageName?: string) {
         const { scope, packages, bindings } = await this.visible(undefined, packageName)
         return installedPluginBindings(packages, bindings, scope, workspaceId).map((binding) => {
@@ -234,6 +238,10 @@ export class AgentPluginInstallationsService {
                           ? 'configuration_required'
                           : 'available',
                     components: [
+                        ...(descriptor.pipelineTemplates ?? []).map(({ declaration }) => ({
+                            kind: 'pipeline_template' as const,
+                            name: declaration.key
+                        })),
                         ...(descriptor.appConfig ? [{ kind: 'application' as const, name: descriptor.name }] : []),
                         ...(descriptor.extension?.projectTypes ?? []).map(({ key }) => ({
                             kind: 'project_type' as const,

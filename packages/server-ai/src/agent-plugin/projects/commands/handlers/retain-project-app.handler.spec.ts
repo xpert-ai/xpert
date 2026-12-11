@@ -1,3 +1,4 @@
+import { AgentPipelineTemplateResources } from '../../../pipeline-templates/template-resources.service'
 jest.mock('../../../installations/agent-plugin-installations.service', () => ({
     AgentPluginInstallationsService: class {}
 }))
@@ -32,6 +33,7 @@ describe('retaining an installed Project application', () => {
             providers: [
                 ...CommandHandlers,
                 AgentProjectRuntime,
+                { provide: AgentPipelineTemplateResources, useValue: {} },
                 { provide: AgentPluginInstallationsService, useValue: installations },
                 { provide: ProjectAccessRuntimeService, useValue: {} },
                 { provide: AgentProjectSubject, useValue: {} }

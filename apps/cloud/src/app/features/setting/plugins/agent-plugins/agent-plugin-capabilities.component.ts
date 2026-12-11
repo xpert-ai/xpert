@@ -14,6 +14,7 @@ import type { PackageSummary } from './agent-plugins.model'
 export class AgentPluginCapabilitiesComponent {
   readonly descriptor = input.required<PackageSummary['descriptor']>()
   readonly navigate = output<void>()
+  readonly openPipelineTemplate = output<string>()
   private readonly language = injectLanguage()
 
   // Use resolved declarations, not manifest references that may have failed import validation.
@@ -21,6 +22,22 @@ export class AgentPluginCapabilitiesComponent {
     () =>
       resolveI18nText(this.descriptor().extension?.interface?.displayName, this.language()) || this.descriptor().name
   )
+
+  // Declarations are resolved at import; manifest entries remain visible with their key if resolution failed.
+  readonly pipelineTemplates = computed(() => {
+    const resolved = this.descriptor().pipelineTemplates ?? []
+    const declared = this.descriptor().extension?.pipelineTemplates ?? []
+    return [
+      ...resolved.map(({ declaration }) => ({
+        key: declaration.key,
+        title: resolveI18nText(declaration.title, this.language()) || declaration.key,
+        description: resolveI18nText(declaration.description, this.language())
+      })),
+      ...declared
+        .filter(({ key }) => !resolved.some(({ declaration }) => declaration.key === key))
+        .map(({ key }) => ({ key, title: key, description: '' }))
+    ]
+  })
 
   readonly projectCapabilities = computed(() => [
     ...(this.descriptor().extension?.projectTypes ?? []).map((type) => ({

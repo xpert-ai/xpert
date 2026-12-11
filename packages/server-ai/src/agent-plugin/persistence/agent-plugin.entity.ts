@@ -10,7 +10,11 @@ export class AgentPluginPackage extends TenantOrganizationBaseEntity {
     @Column({ type: 'varchar' }) digest: string
     @Column({ type: 'jsonb' }) descriptor: PortablePlugin
     @Column({ type: 'jsonb' }) source: {
-        kind: 'git' | 'zip'
+        kind: 'git' | 'zip' | 'workarea'
+        projectId?: string
+        xpertId?: string
+        directory?: string
+        requestId?: string
         url?: string
         ref?: string
         commit?: string

@@ -53,6 +53,8 @@ import {
 
 import { AgentPluginAvatarComponent } from './agent-plugin-avatar.component'
 import { AgentPluginCapabilitiesComponent } from './agent-plugin-capabilities.component'
+import { PipelineTemplateDetailComponent } from './pipeline-templates/pipeline-template-detail.component'
+import { PipelineWorkareaDialogComponent } from './pipeline-templates/pipeline-workarea-dialog.component'
 
 interface ResourceOptions {
   workspaces: Array<{ id: string; name: string }>
@@ -75,6 +77,7 @@ interface ResourceOptions {
     ZardSelectImports,
     AgentPluginAvatarComponent,
     AgentPluginCapabilitiesComponent,
+    PipelineTemplateDetailComponent,
     ...XpDialogFrameImports,
     ZardInputDirective
   ],
@@ -166,6 +169,7 @@ export class AgentPluginsComponent {
     this.selectedGroup()?.currentBindings.find((item) => item.id === this.replacesBindingId())
   )
   readonly detailTab = signal<'overview' | 'history'>('overview')
+  readonly pipelineResource = signal<{ key: string; packageId: string } | null>(null)
   readonly installationScope = computed(() => (this.scope()?.level === 'tenant' ? 'tenant' : 'organization'))
   readonly expertMappings = signal<{ [reference: string]: string }>({})
   readonly missingMappings = computed(() =>
@@ -601,7 +605,26 @@ export class AgentPluginsComponent {
     ref?.close()
     this.resetDetails()
   }
+  openPipelineTemplate(key: string) {
+    this.pipelineResource.set({ key, packageId: this.selectedPackageId() })
+  }
+  publishPipelineTemplate() {
+    if (this.busy() || this.updating()) return
+    const ref = this.dialog.open<boolean>(PipelineWorkareaDialogComponent, {
+      data: { mode: 'publish' },
+      backdropClass: 'backdrop-blur-xs-black',
+      panelClass: 'xp-overlay-pane-dialog',
+      maxWidth: 'calc(100vw - 2rem)',
+      ariaLabelledBy: 'pipeline-workarea-heading',
+      ariaDescribedBy: 'pipeline-workarea-description',
+      restoreFocus: true
+    })
+    ref.closed.subscribe((published) => {
+      if (published) void this.refresh()
+    })
+  }
   private resetDetails() {
+    this.pipelineResource.set(null)
     this.selectedName.set('')
     this.cleanupPreview.set(null)
     this.selectedPackageId.set('')

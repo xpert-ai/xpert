@@ -14,6 +14,7 @@ import { ProjectAccessRuntimeService } from '../../xpert-project/services/projec
 import { ReadProjectPipelineOperationQuery } from '../../xpert-project/queries/index'
 import { AgentProjectSubject } from './project-subject'
 import { AgentProjectRuntime } from './project-runtime.service'
+import { AgentPipelineTemplateResources } from '../pipeline-templates/template-resources.service'
 
 async function fixture() {
     const c: ProjectPipelineAssistantContext = {
@@ -64,10 +65,29 @@ async function fixture() {
             }
         }))
     }
+    const reference = {
+        kind: 'pipeline_template' as const,
+        bindingId: randomUUID(),
+        version: '1',
+        digest: 'b'.repeat(64),
+        contentDigest: 'c'.repeat(64),
+        key: 'delivery'
+    }
+    const templates = {
+        resolve: jest.fn(async () => ({
+            reference,
+            template: {
+                declaration: { stages: { research: {} } },
+                configuration: { template: { projectTypes: [{ applicationKey: 'existing', projectTypeKey: 'test' }] } }
+            },
+            pkg: {}
+        }))
+    }
     const project = { applicationKey: 'agent-plugin/example:app', projectTypeKey: 'test' }
     const module = await Test.createTestingModule({
         providers: [
             AgentProjectRuntime,
+            { provide: AgentPipelineTemplateResources, useValue: templates },
             { provide: QueryBus, useValue: queries },
             { provide: AgentPluginInstallationsService, useValue: installations },
             {
@@ -79,7 +99,17 @@ async function fixture() {
             { provide: AgentProjectSubject, useValue: { checkCurrent: async () => true } }
         ]
     }).compile()
-    return { module, store: module.get(AgentProjectRuntime), c, operation, executor, queries, project }
+    return {
+        module,
+        store: module.get(AgentProjectRuntime),
+        c,
+        operation,
+        executor,
+        queries,
+        project,
+        templates,
+        reference
+    }
 }
 
 describe('Agent Plugin reuses Pipeline persistence', () => {
@@ -96,6 +126,18 @@ describe('Agent Plugin reuses Pipeline persistence', () => {
         expect(f.queries.execute).toHaveBeenCalledWith(
             new ReadProjectPipelineOperationQuery(f.c, f.c.work.operationId, 'edit')
         )
+    })
+    it('uses the exact template in an existing project type and rejects mixed sources', async () => {
+        f.c.parameters = { pipelineTemplate: f.reference }
+        f.operation.context.parameters = f.c.parameters
+        f.project.applicationKey = 'existing'
+        expect(await f.store.begin(f.c)).toEqual({ stage: 'research' })
+        expect(f.templates.resolve).toHaveBeenCalledWith(f.reference, f.c.executor.workspaceId)
+        f.project.applicationKey = 'wrong'
+        await expect(f.store.begin(f.c)).rejects.toMatchObject({ response: { code: 'PIPELINE_APP_BINDING_MISMATCH' } })
+        await expect(f.store.source({ pipelineTemplate: f.reference, agentProjectApp: {} })).rejects.toMatchObject({
+            response: { code: 'STAGE_SOURCE_AMBIGUOUS' }
+        })
     })
     it('reconstructs execution context and result from the existing operation', async () => {
         f.operation.executor = f.executor

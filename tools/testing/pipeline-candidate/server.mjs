@@ -31,6 +31,9 @@ fs.writeFileSync(
       paths: {
         ...base.compilerOptions.paths,
         '@xpert-ai/contracts': [path.resolve('packages/contracts/dist/src/index.d.ts')],
+        '@xpert-ai/contracts/context-event': [
+          path.resolve('packages/contracts/dist/src/view-extension/context-event.d.ts')
+        ],
         '@xpert-ai/plugin-sdk': [path.resolve('packages/plugin-sdk/dist/src/index.d.ts')]
       }
     }

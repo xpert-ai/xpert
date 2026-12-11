@@ -1,0 +1,137 @@
+---
+title: '在 workarea 编写和发布流水线'
+description: '让 Assistant 编辑声明文件，通过平台工具发布固定版本，并为已有项目配置 SOP 流水线。'
+---
+
+Xpert Platform 提供 `pipeline-authoring` middleware。Assistant 可以在当前项目 workarea 中编写 Agent Plugin 文件包，发现已安装能力，校验并发布 Pipeline 模板，再为已有项目配置流水线。同一项目可以选择多种 SOP，不必为每个 SOP 创建 Project App。
+
+原生贡献、内置文件包、自定义文件包和原有 Project App 使用同一个 Pipeline 目录。平台负责声明解析、版本、发布、权限和原生调度；LoopFactory 等应用负责领域模板、规划指导及领域适配器。声明文件只能引用已安装的处理器，不能定义新的服务端执行代码。
+
+## 给总 Assistant 配置能力
+
+在 Assistant 图中配置 `pipeline-authoring` middleware，并配置普通 workarea 文件工具及 `project-tasks`。前者提供编写、发布和配置工具，后者提供 `project_start_pipeline`、运行查询及结果呈现。middleware 不强制工具调用顺序，不会因为发布成功而自动绑定或启动流程。
+
+`project-tasks` 可选配置 `tools`，只向该 Assistant 暴露列出的工具；未配置时保持全部工具，空数组不暴露工具。总协调可选择流水线启动及只读查询，阶段助手保留任务派发与接受。此配置仅控制工具可见性，所有调用仍执行原有项目、角色与任务权限校验。
+
+当前版本要求运行在有项目上下文的 Assistant 中。调用用户必须能管理该项目，当前 Assistant 必须是其有权使用的已绑定 Assistant。发布及查询发布回执还要求当前资源作用域内的管理员权限；文件目录不决定安装范围，工具输入不能改写用户、组织、项目或 Assistant 身份。此版本没有开放非项目 Assistant workarea 的发布入口。
+
+## 文件包格式
+
+`plugin.json` 使用原有 Agent Plugins manifest，并选择 Xpert 扩展版本 4：
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "example-file-sops",
+  "version": "1.0.0",
+  "extensions": {
+    "xpertai": {
+      "version": 4,
+      "pipelineTemplates": [{ "key": "delivery", "path": "delivery/sop.yaml" }]
+    }
+  }
+}
+```
+
+模板描述示例：
+
+```yaml
+schemaVersion: 1
+key: delivery
+version: 1.0.0
+title:
+  en_US: File delivery
+  zh_Hans: 文件交付
+projectTypes:
+  - applicationKey: platform
+    projectTypeKey: general
+pipeline: delivery/pipeline.json
+form: delivery/form.json
+stages:
+  produce:
+    instructions: delivery/produce.md
+    files: [produce.md]
+  review:
+    instructions: delivery/review.md
+    files: [review.md]
+```
+
+`pipeline` 和 `form` 直接使用原生 Pipeline 声明及配置表单，支持 JSON/YAML。原生模板的 `key` 必须是 `agent-plugin:<包名>:<组件 key>`，模板描述与原生定义的版本、适用项目类型必须一致。表单只开放实际可编辑的 Assistant/Runtime 槽、参数和预算，宿主填入精确资源身份。
+
+可选 `skillKey` 引用包内的 Skill；`resources` 列出其他需要固定版本的文件；`dependencies` 声明已安装能力引用。阶段说明、所选 Skill 目录、角色模板和相关声明参与内容摘要。修改这些内容时需要提高模板版本，即使图结构没有改变。
+
+仓库提供可直接复制的[完整示例包](../../../examples/pipeline-authoring/file-sops/plugin.json)：`delivery` 是产出后审查，`parallel-drafts` 是两个独立草稿经 fork/join 汇合。两者都适用于已有 `platform/general` 项目。首次使用请复制整个目录到 workarea，调整包名、原生模板 key 和版本，避免覆盖其他来源。
+
+## 工具与发布结果
+
+所有工具都要求 `changeSummary`，用用户语言简述本次操作。
+
+| 工具                            | 行为                                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `project_pipeline_catalog`      | 列出项目适用模板及配置表单；传精确 `reference` 查看历史版本，传 `path` 读取其声明文件                                           |
+| `project_pipeline_capabilities` | 返回作用域内的描述符、真实 runtime adapter 引用、Assistant/Runtime 候选和宿主能力；可请求 template/pipeline/form 的 JSON Schema |
+| `project_pipeline_validate`     | 校验 workarea 的完整包目录，返回摘要、文件清单、字段路径诊断和模板预览                                                          |
+| `project_pipeline_publish`      | 独立捕获并校验当前内容，发布到当前资源作用域，返回持久回执                                                                      |
+| `project_pipeline_publication`  | 按原 `requestId` 查询是否已提交；区分 published、pending、not_found                                                             |
+| `project_pipeline_configure`    | 使用表单和真实执行目标建立固定版本的项目绑定，返回 bindingId/revision/definitionDigest                                          |
+
+发现结果中的 `schemaRef` 是已注册解析器的身份，不能当作完整 JSON Schema。缺少 adapter、错误输入端口、非法图和宿主不兼容分别返回诊断。发现和校验不分配执行器、不调用业务操作。发布回执的 `runtimeReadiness: not_checked` 表示执行目标、授权和实时依赖仍由配置及启动阶段检查。
+
+例如，先将完整包写到 `sops/example`，再发布：
+
+```json
+{
+  "directory": "sops/example",
+  "requestId": "11111111-1111-4111-8111-111111111111",
+  "changeSummary": "发布文件交付 SOP"
+}
+```
+
+预先校验不是必需步骤。希望固定已检查内容时，将校验返回的摘要作为 `expectedDigest`。回执包含包 ID、安装范围、各组件发布状态，以及 `bindingId/version/digest/key/contentDigest/kind` 组成的精确模板引用。组件已发布不代表外部连接已经授权。
+
+配置时使用目录中的 `contributionKey`、`templateRef` 和表单值，并传回执中的模板 `reference`，明确选择该版本。配置后可通过现有 `project_start_pipeline` 单独启动。后台执行、原会话事件和结果展示继续使用[已有机制](events-and-delivery)。
+
+目录及能力工具的 `project` 字段返回当前获准项目的 `projectId`、`applicationKey` 和 `projectTypeKey`，编写声明时使用这些实际类型值。目录 `items` 是可用模板，不代表当前项目已配置。`contributionKey` 应原样取自选中的目录项；发布回执的 `reference.bindingId` 是资源身份，启动所需的 `bindingId` 则来自成功的项目配置回执，二者不能互换。
+
+`templateRef` 应原样复制 `configuration.binding.templateRef` 或 `form.templateRef`，例如 `agent-plugin:example-file-sops:delivery@1.0.0`；包内容哈希属于独立的 `reference` 对象。`assistants`、`runtimes` 和 `parameters` 只能包含表单声明的槽或字段；没有 Assistant 槽时传 `{}`。配置前检查失败返回 `not_applied` 和具体字段诊断，可以修正后使用原配置请求重试；未知写入结果仍须先查询原回执。
+
+## 版本、权限与恢复
+
+- 相同作用域、`requestId` 和内容重试复用同一回执；相同请求换内容会冲突。未知结果时先查询原请求。
+- 包激活和 `published` 回执在同一数据库事务中提交。`pending` 表示尚未确认提交，可以按返回的目录和摘要恢复同一请求。
+- 同一安装范围的包名、组件 key、模板版本对应不可变内容。不同内容不能占用已有版本；检查发生在首次项目绑定之前。
+- 发布 v2 不改写 v1 的绑定、运行或资源读取。绑定保留原引用；执行前检查包完整性和当前可用性。停用来源或撤销权限会阻止后续使用。
+- 所有配置入口均检查已发布模板身份，只允许修改表单开放的字段；直接提交配置也不能借用引用改写图结构。
+- 新模板的 file-stage 将精确包引用传入现有 runtime resource selection，让执行 Assistant 加载该版本的 Skills 和工具；正式任务接受及独立审查要求保持原有语义。
+- 快照拒绝越界路径、符号链接、硬链接和受管目录；跳过 `.git`。限制为每文件 25 MiB、总计 100 MiB、10,000 个目录项、64 层目录；模板实际引用的单个资源另限 4 MiB。复制后重新读取源摘要，发现并发修改即停止发布。
+- 正常退出清除临时快照；后续发布回收同一主机上已退出进程留下的快照。共享存储中其他主机的目录保守保留，由其所属主机回收。
+
+原有扩展版本 1/2/3 和 Project App 文件规则保持兼容。新模板允许原生并行结构，但 file-stage 的 `previous` 仍是单份已接受证据；需要候选集合、代码审查或 CI 特有语义时，由领域适配器提供相应输入输出契约。
+
+## 文件阶段的交付与接受
+
+文件阶段给 summary 任务附加宿主管理的 `fileDelivery` 要求，包含 operation 身份、必需的唯一文件名及是否要求正式 execution review。接受 summary 前，平台读取精确 Artifact 版本，检查项目/租户/组织作用域、必需文件名和声明的评审模式。缺失证据返回具体 `FILE_STAGE_*` 错误，不写入接受决策。普通任务和已有历史决策的重放保持原语义。
+
+Runtime 目录分别描述 `delivery.modes`、报告和被动恢复支持，以及 `reviewModes`。选择能交付所需文件的 Provider；workarea 路径和 invocation-result 证据不能单独满足文件阶段 summary。后续阶段收到上一阶段已接受文件的名称和哈希，可以核对实际测试的候选。
+
+阶段上下文给出的 `.agent-project/runs/...` 路径是计划输出目标，须由执行者创建；发布、Artifact 导出和正式接受不会自动填充这些项目文件。委派后续验证前，阶段助手应读取前序接受任务的结果并确认实际文件位置，再传递输入路径和接受哈希。项目相对路径以 Runtime 的项目根目录为基准，`delivery.paths` 则以本次 Invocation 交付目录为基准；不要把计划路径当作已存在输入，也不要增加或删去工作区目录前缀。
+
+业务要求指定的候选目录、阶段副本和 Invocation 交付位置可能同时存在，不能视为可任选的替代位置。领域 Assistant 应保留全部路径约束，检查必需位置与接受版本是否一致；在另一副本上测试成功不能豁免候选目录缺失。平台文件接受校验验证 Artifact 契约，不会自动证明任意业务文本中的目录要求已满足。
+
+文件阶段将业务上下文、当前阶段输出目标和前序接受证据保存到 summary 的原始说明中。平台派发其普通实现子任务时，按同一项目和父规格摘要追加这份上下文，防止助手转述时丢失路径或摘要。原派发请求保留快照，重试不改写；普通 summary 不注入此文件阶段上下文。说明超过现有任务的 32,000 字符上限时明确拒绝，不截断关键字段。总协调仍须在启动 context 中传入完整需求或明确的需求文件引用，不能依赖子阶段访问总协调对话。
+
+交付恢复使用既有 Invocation 恢复工具和原 Provider/handle，重新检查权限、修订并保留原执行结果，不重跑任务。固定的文件选择不能在恢复时替换；不支持恢复的 Provider 明确返回不可用，原 Runner 恢复分支继续工作。执行成功仍可能收集失败；具体输出拒绝码在 Pipeline 结果与事件中保留这一区别，暂时无法读取产物也不会抹去已知的执行成功事实。
+
+独立验证阶段不等于正式 execution-review 认证。只有确实需要且 Runtime 支持时才声明该要求，并保留既有流程的门禁。
+
+## 在 Cloud 中统一管理
+
+打开 **设置 → 插件 → Agent Plugins → 流水线模板**，查看已发布文件模板的当前/历史版本、Git/压缩包/workarea 来源、平台目录来源标记、状态和依赖。代码型原生贡献继续出现在项目 Pipeline 目录中，没有可编辑的资源文件。
+
+选择版本后可以查看声明文件，并与另一版本比较；差异以 `-` 表示删除、`+` 表示增加。使用情况只列出当前用户有权查看的项目。停用的来源仍可查看文件，但复制、绑定及后续执行继续检查资源可用性。
+
+选择有管理权限的项目、该项目获准的 Assistant 和相对目录，将**完整文件包**复制到 workarea。同内容文件允许安全重试；已编辑的文件会产生冲突，不会被覆盖。通过项目文件或 Assistant 编辑后，可在管理页校验、发布并查询回执。重试与查询保留原 requestId；不同发布使用“新建请求”。发布范围来自当前获准资源范围，不由目录决定。
+
+在项目 Pipeline 配置对话框中勾选**包含历史文件版本**，选择目标版本并保存。平台使用准确资源引用创建新的不可变绑定，不修改既有绑定、运行实例或历史证据。启用/停用作用于整个来源包及其历史版本，界面会明确显示这一范围。
+
+资源发布成功与执行就绪分别展示。管理页和 Assistant 工具复用相同的发布、资源及项目权限服务；启用 middleware 不会授予管理员或项目管理权限。
