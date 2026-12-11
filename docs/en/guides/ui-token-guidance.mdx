@@ -133,6 +133,8 @@ Wrapper components also forward icon names: use explicit `huge-*` values for inp
 
 Toolset icon assets, including the built-in Email and Planning SVG resources, retain their existing artwork and URLs and are outside this migration. Tool-category UI icons still follow the Hugeicons standard.
 
+Knowledge document HTML files use `huge-file-html`, and crawled web sources use `huge-globe`: these identify document types/sources rather than brands. Do not retain the legacy `remixicon` class on Hugeicons hosts. `apps/cloud/src/icon-migration.spec.ts` checks Cloud and shared Angular external templates with the Angular HTML parser, validates literal icon names against the Hugeicons registry, and explicitly allows the existing GitHub/NPM brand classes. Dynamic caller-provided icons and the compatibility renderer retain their own tests; knowledge document rendering tests also verify the actual SVG provider and geometry.
+
 Caller-provided icon names/templates and existing compatibility exports remain supported. Brand marks, plugin-owned icons, avatars, charts, editor document geometry, specialized branch/JSON diagrams and data-driven indicators retain their own rendering. ChatKit-JS is unchanged.
 
 | Context                                                     | Recommended tokens                        | Notes                                                   |

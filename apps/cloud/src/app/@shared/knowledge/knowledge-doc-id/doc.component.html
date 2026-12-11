@@ -50,7 +50,11 @@
             />
           }
           @case ('html') {
-            <i class="ri-html5-fill text-lg leading-4 text-text-secondary"></i>
+            <z-icon
+              zType="huge-file-html"
+              class="inline-flex size-[1em] text-lg leading-4 text-text-secondary"
+              aria-hidden="true"
+            />
           }
           @case ('image') {
             <z-icon
@@ -104,7 +108,11 @@
         }
       }
       @case (eKDocumentSourceType.WebCrawl) {
-        <i class="ri-html5-line text-lg leading-4 text-text-secondary"></i>
+        <z-icon
+          zType="huge-globe"
+          class="inline-flex size-[1em] text-lg leading-4 text-text-secondary"
+          aria-hidden="true"
+        />
       }
       @case (eKDocumentSourceType.FOLDER) {
         <z-icon

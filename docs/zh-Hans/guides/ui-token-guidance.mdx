@@ -133,6 +133,8 @@ Cloud 的内置导航、Studio、助手/工作空间/知识库设置、插件市
 
 Toolset 图标资源（包括内置 Email、Planning SVG）保留现有图形和地址，不在本次迁移范围内。工具分类的 UI 图标仍遵循 Hugeicons 标准。
 
+知识库 HTML 文件使用 `huge-file-html`，网页抓取来源使用 `huge-globe`：这里表达的是文档类型和来源，而非品牌。Hugeicons 节点不应保留旧的 `remixicon` 类。`apps/cloud/src/icon-migration.spec.ts` 使用 Angular HTML 解析器检查 Cloud 与共享 Angular 外部模板，校验静态图标名称已注册为 Hugeicons，并明确允许现有的 GitHub/NPM 品牌类。调用方提供的动态图标和兼容渲染入口保留各自的测试；知识库文档渲染测试还会检查真实 SVG 提供商和图形内容。
+
 继续兼容调用方传入的图标名称/模板和已有兼容导出。品牌标识、插件自带图标、头像、图表、编辑器文档几何图形、专用分支/JSON 示意图及数据驱动的指示图保留原有渲染；ChatKit-JS 不变。
 
 | 场景                                  | 推荐 token                                | 说明                                     |
