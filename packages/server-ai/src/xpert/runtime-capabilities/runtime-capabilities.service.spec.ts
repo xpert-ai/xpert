@@ -66,7 +66,8 @@ describe('RuntimeCapabilitiesService', () => {
                     getUserPreferenceByAssistantId: jest.fn(async () => null)
                 } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
                 { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
-                { listSkills: jest.fn() } as unknown as XpertProjectContentService
+                { listSkills: jest.fn() } as unknown as XpertProjectContentService,
+                {} as never
             )
 
             const result = await service.getRuntimeCapabilities({
@@ -148,7 +149,8 @@ describe('RuntimeCapabilitiesService', () => {
                 getUserPreferenceByAssistantId: jest.fn(async () => null)
             } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
             { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
-            { listSkills: jest.fn() } as unknown as XpertProjectContentService
+            { listSkills: jest.fn() } as unknown as XpertProjectContentService,
+            {} as never
         )
 
         const result = await service.getRuntimeCapabilities({
@@ -215,7 +217,8 @@ describe('RuntimeCapabilitiesService', () => {
                 typeof RuntimeCapabilitiesService
             >[4],
             { assertCanUseXpert: jest.fn() } as unknown as XpertProjectAccessService,
-            { listSkills: jest.fn() } as unknown as XpertProjectContentService
+            { listSkills: jest.fn() } as unknown as XpertProjectContentService,
+            {} as never
         )
 
         await expect(
@@ -289,7 +292,8 @@ describe('RuntimeCapabilitiesService', () => {
                 } as unknown as XpertProjectAccessService,
                 {
                     listSkills: async () => ({ items: [{ id: 'writing', name: 'writing', enabled: true }] })
-                } as unknown as XpertProjectContentService
+                } as unknown as XpertProjectContentService,
+                {} as never
             )
             const result = await service.getRuntimeCapabilities(
                 {
@@ -381,7 +385,8 @@ describe('RuntimeCapabilitiesService', () => {
                 getUserPreferenceByAssistantId: jest.fn(async () => null)
             } as unknown as ConstructorParameters<typeof RuntimeCapabilitiesService>[4],
             { assertCanUseXpert } as unknown as XpertProjectAccessService,
-            { listSkills } as unknown as XpertProjectContentService
+            { listSkills } as unknown as XpertProjectContentService,
+            {} as never
         )
 
         const result = await service.getRuntimeCapabilities(

@@ -8,3 +8,5 @@ export * from './view-extension.service'
 export { currentPluginViewAction } from './view-action-scope'
 export { getViewRequestMetricRoute, getViewDataRequestMetricRoute } from './view-request-metrics'
 export { ViewExtensionRoutes } from './view-extension.controller'
+
+export { authorizeViewHost, currentViewActorAccess, assistantViewPermissions } from './view-access.policy'

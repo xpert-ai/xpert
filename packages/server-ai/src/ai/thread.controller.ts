@@ -23,7 +23,6 @@ import {
     USAGE_HOUR_FORMAT
 } from '@xpert-ai/contracts'
 import {
-    PublicVisitorChatGuard,
     AllowClientSecretBindings,
     ApiKeyOrClientSecretAuthGuard,
     CurrentUser,
@@ -86,6 +85,8 @@ import { CopilotUserUsageQuery } from '../copilot-user/queries'
 import { formatInUTC0 } from '../shared/utils'
 import { ChatConversationThreadService } from '../chat-conversation'
 import { assertPublicXpertSessionConversationAccess } from './public-xpert-principal'
+import { assertPublicSideChatCopy, assertPublicSideChatMutation } from './public-side-chat.policy'
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
 import { CancelExternalAssistantCommand } from '../chat-conversation/commands/cancel-external-assistant.command'
 import { toAgentRunSummary } from './agent-run-summary'
@@ -144,7 +145,7 @@ export class ThreadsController {
     // Threads: A thread contains the accumulated outputs of a group of runs.
 
     @Post()
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async createThread(@Body() body: components['schemas']['ThreadCreate'], @CurrentUser() user: IUser) {
         return await this.commandBus.execute(new ThreadCreateCommand(body))
@@ -152,6 +153,7 @@ export class ThreadsController {
 
     @HttpCode(HttpStatus.OK)
     @Post('search')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async searchThreads(@Body() req: components['schemas']['ThreadSearchRequest']) {
         return this.queryBus.execute(new SearchThreadsQuery(req))
@@ -159,7 +161,7 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThread(@Param('thread_id') thread_id: string) {
         return await this.queryBus.execute(new FindThreadQuery(thread_id))
@@ -169,7 +171,7 @@ export class ThreadsController {
     @Header('Connection', 'keep-alive')
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/stream')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async streamThreadActivity(@Req() req: Request, @Res() res: Response, @Param('thread_id') threadId: string) {
         await this.ensureThreadAccess(threadId)
@@ -185,6 +187,7 @@ export class ThreadsController {
     }
 
     @Patch(':thread_id')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async patchThread(
         @Param('thread_id') threadId: string,
@@ -202,8 +205,10 @@ export class ThreadsController {
         )
         body: ThreadMetadataPatch
     ) {
-        await this.ensureThreadAccess(threadId, 'manage')
+        const conversation = await this.ensureThreadAccess(threadId, 'manage')
         if (!this.conversationThreadService) throw new UnimplementedException()
+        if (isPublicVisitorSession(RequestContext.currentApiPrincipal()))
+            assertPublicSideChatMutation(conversation, await this.conversationThreadService.requireByThreadId(threadId))
         const thread =
             'archived' in body.metadata
                 ? await this.conversationThreadService.archiveSideChat(threadId, body.metadata.archived)
@@ -214,9 +219,17 @@ export class ThreadsController {
 
     @HttpCode(HttpStatus.ACCEPTED)
     @Delete(':thread_id')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async deleteThread(@Param('thread_id') thread_id: string) {
-        await this.ensureThreadAccess(thread_id, 'manage')
+        const conversation = await this.ensureThreadAccess(thread_id, 'manage')
+        if (isPublicVisitorSession(RequestContext.currentApiPrincipal())) {
+            if (!this.conversationThreadService) throw new UnimplementedException()
+            assertPublicSideChatMutation(
+                conversation,
+                await this.conversationThreadService.requireByThreadId(thread_id)
+            )
+        }
         return await this.commandBus.execute(new ThreadDeleteCommand(thread_id))
     }
 
@@ -260,6 +273,8 @@ export class ThreadsController {
     }
 
     @Post(':thread_id/copy')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async copyThread(
         @Param('thread_id') thread_id: string,
         @Body(
@@ -270,7 +285,8 @@ export class ThreadsController {
         )
         body: CopyConversationThreadInput = {}
     ) {
-        await this.ensureThreadAccess(thread_id, 'contribute')
+        const conversation = await this.ensureThreadAccess(thread_id, 'contribute')
+        assertPublicSideChatCopy(conversation, body)
         if (!this.conversationThreadService) throw new UnimplementedException()
         const thread = await this.conversationThreadService.copyThread(thread_id, body)
         const { ThreadDTO } = await import('./dto/thread.dto')
@@ -331,7 +347,7 @@ export class ThreadsController {
     @Header('content-type', 'text/event-stream')
     @Header('Connection', 'keep-alive')
     @Post(':thread_id/runs/stream')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async runStream(
         @Req() req: Request,
@@ -438,7 +454,7 @@ export class ThreadsController {
     @Header('Connection', 'keep-alive')
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id/stream')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     @Sse()
     async joinRunStream(
@@ -483,7 +499,7 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id/status')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadRunStatus(@Param('thread_id') threadId: string, @Param('run_id') runId: string) {
         await this.ensureThreadAccess(threadId)
@@ -512,7 +528,7 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadRun(@Param('thread_id') thread_id: string, @Param('run_id') run_id: string) {
         await this.ensureThreadAccess(thread_id)
@@ -597,7 +613,7 @@ export class ThreadsController {
 
     // Others
     @Get(':thread_id/context-usage')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadContextUsage(@Param('thread_id') threadId: string, @Query('agentKey') agentKey?: string) {
         await this.ensureThreadAccess(threadId)

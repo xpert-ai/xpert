@@ -77,6 +77,8 @@ import { SkillPackageModule } from '../skill-package'
 import { XpertTemplateModule } from '../xpert-template/xpert-template.module'
 import { PromptWorkflowModule } from '../prompt-workflow'
 import { RuntimeCapabilitiesService } from './runtime-capabilities/runtime-capabilities.service'
+import { PublicRuntimeCapabilitiesService } from './runtime-capabilities/public-runtime-capabilities.service'
+import { SkillPackage } from '../skill-package/skill-package.entity'
 import { RuntimeCommandService } from './runtime-capabilities/runtime-command.service'
 import { SseStreamModule } from '../shared/stream'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
@@ -107,7 +109,8 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
             ChatConversation,
             ChatMessage,
             XpertFrequentQuestionCache,
-            AssistantUserPreference
+            AssistantUserPreference,
+            SkillPackage
         ]),
         AssistantSharingModule,
         DiscoveryModule,
@@ -189,6 +192,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertPrincipalService,
         RuntimeCommandService,
         RuntimeCapabilitiesService,
+        PublicRuntimeCapabilitiesService,
         XpertFrequentQuestionsService,
         XpertTemplateWorkspaceInitializer,
         XpertModelAccessValidator,

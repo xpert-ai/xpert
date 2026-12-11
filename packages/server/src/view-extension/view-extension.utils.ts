@@ -1,3 +1,4 @@
+import { normalizeViewAccess } from './view-access.schema'
 import {
 	AGENT_WORKBENCH_SLOT,
 	I18nObject,
@@ -114,6 +115,7 @@ export function normalizeManifest(
 
 	const normalized: XpertExtensionViewManifest = {
 		...manifest,
+		access: normalizeViewAccess(manifest.access),
 		key: composePublicViewKey(providerKey, manifest.key),
 		source: {
 			provider: providerKey,

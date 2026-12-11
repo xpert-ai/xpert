@@ -386,12 +386,11 @@ describe('AI sandbox runtime HTTP authentication', () => {
         tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
         actor.type = UserType.COMMUNICATION
         actor.role.rolePermissions = []
-        // Sandbox routes do not opt into PublicVisitorChatGuard's CHAT_VIEW grant.
+        // CHAT_VIEW alone does not admit public credentials at the common authentication boundary.
         const response = await request()
         expect(response.status).toBe(403)
-        expect(await response.json()).toMatchObject({ code: 'permission_denied' })
         expect(publicPublication.getRawOne).toHaveBeenCalled()
-        expect(threads.findOne).toHaveBeenCalled()
+        expect(threads.findOne).not.toHaveBeenCalled()
         expect(services.listByThreadId).not.toHaveBeenCalled()
     })
 

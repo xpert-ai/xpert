@@ -144,6 +144,24 @@ GET /api/ai/workspace-files/view-sessions/<sessionId>/grants/<grantId>/content/<
 
 Grant 服务仍使用后端公开地址构造标准 URL。**运行时 Controller 只返回 pathname**，使客户端可以使用自己的认证传输地址。管理 API 的 grant 响应保留完整标准 URL。
 
+### 公开访客限制
+
+View 可以在 manifest 中声明拒绝公开访客：
+
+```ts
+access: {
+  publicVisitor: 'deny'
+}
+```
+
+平台统一在发现列表、直接读取 manifest/data、远程组件入口、参数选项、本地草稿绑定、Action 和文件访问入口执行该限制。文件 session 和 grant 仍会重新校验 View 与资源；已签发的引用不能绕过限制。知识库工作台采用此声明，将 Assistant 的知识检索与文档浏览、管理分开授权。
+
+这是一项附加限制，不授予权限。原有 `permissions`、宿主访问和 Provider 资源级校验仍须通过。Provider 声明策略并执行资源校验，不判断公开凭据类型；普通登录用户无需仅为排除公开访客而获得管理权限。
+
+省略 `access` 时沿用已有规则，不提供 `allow` 值。依赖此声明的插件必须运行在支持它的宿主上，旧宿主可能忽略该字段。公开 Workbench 仍限定于已发布 Assistant、当前访客自己的会话和文件范围，不开放已有项目、其他用户的会话或 Studio 草稿。
+
+公开凭据还必须通过 `@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)` 显式声明 HTTP 接口准入。通用认证 Guard 在凭据认证后执行检查；未声明的接口默认拒绝，即使该接口要求 `CHAT_VIEW`。方法声明会覆盖 Controller 声明，因此迁移时须保留原先支持的 `ENTERPRISE_XPERT` 等凭据类型。公开权限策略仍要求权限恰好为 `CHAT_VIEW`，仅有 `@Public()` 不会接纳公开 client secret。领域服务继续校验当前 Assistant、会话、项目及资源归属。
+
 ### 保留的权限校验
 
 每次认证内容读取都会检查：

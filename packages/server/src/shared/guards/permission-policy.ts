@@ -1,4 +1,4 @@
-import { isPublicVisitorSession } from './public-visitor-chat.guard'
+import { isPublicVisitorSession } from './public-visitor-access.policy'
 import { AIPermissionsEnum, type IApiPrincipal, type IUser } from '@xpert-ai/contracts'
 import { assistantRuntimeCredential } from '../../api-key/assistant-runtime-compatibility'
 

@@ -57,6 +57,7 @@ export class ConversationSidebarController {
     ) {}
 
     @Post('sidebar/search')
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @HttpCode(200)
     @Header('Cache-Control', 'no-store')
     async list(@Body(new ZodValidationPipe(sidebarListSchema, invalidSidebar)) input: SidebarListInput) {

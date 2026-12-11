@@ -144,6 +144,24 @@ These are **different routes**. Setting an image's `src` directly to the first p
 
 The grant service still builds its canonical URL from the backend public base URL. The **runtime controller returns only the pathname** so that the client can use its configured authenticated transport. Management API grant responses retain their canonical URL.
 
+### Public visitor restrictions
+
+A View can exclude public visitors with this manifest declaration:
+
+```ts
+access: {
+  publicVisitor: 'deny'
+}
+```
+
+The platform enforces it on discovery, direct manifest/data requests, remote entries, parameter options, local draft bindings, Actions and file access. File sessions and grants still revalidate the View and resource; a previously issued reference does not bypass this restriction. Knowledge Workbench declares this policy to separate Assistant knowledge retrieval from document browsing and management.
+
+This is an additional restriction, not a permission grant. Existing `permissions`, host access and provider resource checks remain required. Providers declare policy and enforce resource access; they do not inspect public credential types. Ordinary authenticated readers do not need a management permission merely because a View excludes public visitors.
+
+Omitting `access` preserves existing policy; there is no `allow` value. Plugins relying on this declaration require a host that implements it: older hosts may ignore the field. Public Workbench access remains bound to the published Assistant and the visitor's own conversation and file scope; it does not expose existing Projects, other users' conversations or Studio drafts.
+
+Public credentials also require explicit HTTP route admission through `@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)`. The common authentication Guard checks this after credential authentication and denies undeclared routes, even if they require `CHAT_VIEW`. Method declarations replace controller declarations, so retain `ENTERPRISE_XPERT` or other previously supported bindings where applicable. The public permission policy still requires exactly `CHAT_VIEW`; `@Public()` alone does not admit public client secrets. Domain services continue to validate the current Assistant, conversation, Project and resource ownership.
+
 ### Authorization is preserved
 
 An authenticated content read checks:
