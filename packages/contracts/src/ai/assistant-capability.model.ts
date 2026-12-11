@@ -4,6 +4,33 @@ export interface AssistantCapabilityDeclaration {
   required?: boolean
 }
 
+export type AssistantCapabilityClient =
+  /** Browser client without access to native desktop tools. */
+  | 'web'
+  /** Native desktop client; local tool availability is checked by the host. */
+  | 'desktop'
+
+export type AssistantCapabilityClientRequirement =
+  /** Requires the native host's command execution facility and its approval policy. */
+  | 'desktop-shell'
+  /** Requires native window control support and user authorization. */
+  | 'desktop-window-control'
+
+/** Public creation metadata; availability is a preflight result, never a runtime authorization grant. */
+export interface AssistantCapabilityOption {
+  key: string
+  label: string
+  description: string
+  supportsQuickCreation?: boolean
+  /** Already present in the source workflow and retained independently of optional selections. */
+  enabled?: boolean
+  available?: boolean
+  reason?: string
+  /** Omitted means the capability can be used from both clients. */
+  supportedClients?: readonly AssistantCapabilityClient[]
+  clientRequirements?: readonly AssistantCapabilityClientRequirement[]
+}
+
 /** Portable identity for an existing workspace connection; never a URL or credential. */
 export interface AssistantCapabilityToolsetRequirement {
   bindingKey: string

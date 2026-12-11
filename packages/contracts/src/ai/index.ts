@@ -158,6 +158,9 @@ export * from './template-manifest.model'
 export * from './assistant-template.model'
 export * from './assistant-template-dependencies.model'
 export type {
+  AssistantCapabilityClient,
+  AssistantCapabilityClientRequirement,
+  AssistantCapabilityOption,
   AssistantCapabilitySummary,
   AssistantCapabilityToolsetRequirement,
   AssistantCapabilityToolsetBinding

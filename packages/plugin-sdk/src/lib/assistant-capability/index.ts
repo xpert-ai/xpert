@@ -2,6 +2,8 @@ import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import type {
   AssistantCapabilityToolsetRequirement,
+  AssistantCapabilityClient,
+  AssistantCapabilityClientRequirement,
   I18nObject,
   LanguagesEnum,
   ModelFeature,
@@ -36,6 +38,9 @@ export interface IAssistantCapabilityProvider {
   readonly availableForBlankAssistant?: boolean
   /** Opt into a simple creation switch; no additional capability-specific configuration is needed. */
   readonly supportsQuickCreation?: boolean
+  /** Omitted means both clients are supported; native authorization remains a runtime concern. */
+  readonly supportedClients?: readonly AssistantCapabilityClient[]
+  readonly clientRequirements?: readonly AssistantCapabilityClientRequirement[]
   /** Distribution extensions to specific templates, without changing their portable source. */
   readonly templates?: { templateId: string; required: boolean }[]
   /** Detect a capability already owned by the base workflow; it cannot be removed by a new overlay. */
