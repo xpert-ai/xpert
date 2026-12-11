@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 1,
+  "template": {
+    "key": "agent-plugin:example-file-sops:parallel-drafts",
+    "version": "1.0.0",
+    "title": "parallel-drafts",
+    "executionAuthority": "platform",
+    "projectTypes": [
+      {
+        "applicationKey": "platform",
+        "projectTypeKey": "general"
+      }
+    ],
+    "subjectResolverRef": "platform.document-subject@1",
+    "topology": {
+      "source": "definition"
+    },
+    "hostRequirements": {
+      "protocol": 1,
+      "features": {
+        "pipeline.core": 1,
+        "pipeline.managed": 1
+      }
+    },
+    "roles": [
+      {
+        "key": "assistant",
+        "allowedKinds": ["assistant"]
+      }
+    ],
+    "lanes": [
+      {
+        "key": "assistant",
+        "roleKey": "assistant",
+        "label": "Assistant",
+        "order": 0
+      }
+    ],
+    "stages": [
+      {
+        "key": "option-a",
+        "label": "option-a",
+        "order": 0
+      },
+      {
+        "key": "option-b",
+        "label": "option-b",
+        "order": 1
+      }
+    ],
+    "nodes": [
+      {
+        "key": "fork",
+        "kind": "fork",
+        "stageKey": "option-a"
+      },
+      {
+        "key": "option-a",
+        "kind": "work",
+        "label": "option-a",
+        "stageKey": "option-a",
+        "laneKey": "assistant",
+        "executorSlot": "assistant",
+        "operationRef": "platform.file-stage-start@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "option-b",
+        "kind": "work",
+        "label": "option-b",
+        "stageKey": "option-b",
+        "laneKey": "assistant",
+        "executorSlot": "assistant",
+        "operationRef": "platform.file-stage-start@1",
+        "completionRef": "platform.file-stage-completion@1",
+        "inputBindings": {
+          "requirement": {
+            "from": "subject"
+          }
+        },
+        "outputPorts": {
+          "result": "platform.file-stage-evidence-schema@1"
+        }
+      },
+      {
+        "key": "join",
+        "kind": "join",
+        "stageKey": "option-b",
+        "join": {
+          "mode": "all_selected",
+          "accept": "completed"
+        }
+      },
+      {
+        "key": "accepted",
+        "kind": "terminal",
+        "stageKey": "option-b",
+        "outcome": "accepted"
+      }
+    ],
+    "edges": [
+      {
+        "from": "fork",
+        "to": "option-a"
+      },
+      {
+        "from": "fork",
+        "to": "option-b"
+      },
+      {
+        "from": "option-a",
+        "to": "join"
+      },
+      {
+        "from": "option-b",
+        "to": "join"
+      },
+      {
+        "from": "join",
+        "to": "accepted"
+      }
+    ],
+    "roundPolicy": {
+      "entryNodeKey": "fork",
+      "maxRounds": 3,
+      "onRework": "await_new_subject_then_next_round",
+      "onLimit": "attention",
+      "newVersionWhileActive": "supersede_round",
+      "terminalOutcomes": ["accepted"]
+    },
+    "failurePolicy": {
+      "requiredNodeFailure": "block_and_attention",
+      "unknownExecution": "inspect_without_replay"
+    }
+  },
+  "binding": {
+    "templateRef": "agent-plugin:example-file-sops:parallel-drafts@1.0.0",
+    "roleBindings": {},
+    "parameters": {},
+    "executorBindings": {
+      "assistant": {
+        "kind": "assistant",
+        "roleKey": "assistant",
+        "selectionKey": "choose-a-published-assistant"
+      }
+    },
+    "limits": {
+      "maxConcurrentExecutions": 2,
+      "maxTechnicalAttemptsPerNode": 3
+    }
+  }
+}

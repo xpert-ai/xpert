@@ -1,0 +1,137 @@
+---
+title: 'Author and publish pipelines in the workarea'
+description: 'Let an Assistant edit declarations, publish immutable resources through platform tools, and configure SOP pipelines for existing projects.'
+---
+
+Xpert Platform provides the `pipeline-authoring` middleware. An Assistant can author an Agent Plugin file package in its current project workarea, discover installed capabilities, validate and publish Pipeline templates, and configure an existing project. Multiple SOPs can target one project without creating a Project App for each SOP.
+
+Native contributions, built-in file packages, custom packages and existing Project Apps share the Pipeline catalog. The platform owns declaration parsing, versions, publication, authorization and native scheduling. Applications such as LoopFactory own domain templates, planning guidance and adapters. A declaration references installed handlers; it cannot register server execution code.
+
+## Configure the coordinating Assistant
+
+Add `pipeline-authoring`, ordinary workarea file tools and `project-tasks` to the Assistant graph. Authoring supplies discovery, publication and configuration tools. Project Tasks supplies `project_start_pipeline`, run queries and result presentation. The middleware leaves tool choice to the Agent; publication does not automatically configure or start a pipeline.
+
+The optional `project-tasks.tools` configuration exposes only listed tools to an Assistant. Omission preserves all tools; an empty array exposes none. A general coordinator can select startup and read-only queries while stage Assistants retain dispatch and acceptance. This controls tool visibility only: existing Project, role and task authorization still applies.
+
+This version requires an Assistant with a project context. The caller must manage that project and be allowed to use the bound Assistant. Publishing and reading publication receipts additionally require resource administration in the current scope. Directory names do not select installation scope, and tool arguments cannot override the actor, organization, project or Assistant. Publication from a non-project Assistant workarea is not exposed in this version.
+
+## Package format
+
+Keep the existing Agent Plugins `plugin.json` manifest and select Xpert extension version 4:
+
+```json
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "example-file-sops",
+  "version": "1.0.0",
+  "extensions": {
+    "xpertai": {
+      "version": 4,
+      "pipelineTemplates": [{ "key": "delivery", "path": "delivery/sop.yaml" }]
+    }
+  }
+}
+```
+
+A template declaration:
+
+```yaml
+schemaVersion: 1
+key: delivery
+version: 1.0.0
+title:
+  en_US: File delivery
+  zh_Hans: 文件交付
+projectTypes:
+  - applicationKey: platform
+    projectTypeKey: general
+pipeline: delivery/pipeline.json
+form: delivery/form.json
+stages:
+  produce:
+    instructions: delivery/produce.md
+    files: [produce.md]
+  review:
+    instructions: delivery/review.md
+    files: [review.md]
+```
+
+`pipeline` and `form` use the native Pipeline declaration and configuration form, as JSON or YAML. The native template key must be `agent-plugin:<package-name>:<component-key>`. Its version and project types must match the component declaration. Forms expose editable Assistant/Runtime slots, parameters and budgets; the host supplies immutable resource identity.
+
+Optional `skillKey` selects a packaged Skill, `resources` lists additional versioned files, and `dependencies` declares installed capability references. Stage instructions, the selected Skill directory, role templates and related declarations contribute to the content digest. Changing them requires a new template version even when the graph stays the same.
+
+The repository includes a [complete copyable package](../../../examples/pipeline-authoring/file-sops/plugin.json): `delivery` produces a file and reviews it; `parallel-drafts` runs two independent drafts through fork/join. Both target existing `platform/general` projects. Copy the entire directory into the workarea and choose your own package name, native template keys and versions before publishing.
+
+## Tools and publication results
+
+Every tool requires `changeSummary`, a concise operation summary in the user's language.
+
+| Tool                            | Behavior                                                                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `project_pipeline_catalog`      | List applicable templates and forms; inspect an exact historical `reference` and read declared files using `path`                                            |
+| `project_pipeline_capabilities` | Discover scoped descriptors, actual runtime adapters, Assistant/Runtime candidates and host capabilities; request the template, pipeline or form JSON Schema |
+| `project_pipeline_validate`     | Validate a complete workarea package and return its digest, file inventory, field paths and template previews                                                |
+| `project_pipeline_publish`      | Independently capture and validate current content, publish in the current resource scope and return a durable receipt                                       |
+| `project_pipeline_publication`  | Query the original `requestId`, distinguishing published, pending and not_found                                                                              |
+| `project_pipeline_configure`    | Bind a specific version using its form and real execution targets; return bindingId/revision/definitionDigest                                                |
+
+A discovered `schemaRef` identifies a registered parser; it is not a full JSON Schema. Missing adapters, invalid input ports, invalid graphs and incompatible hosts produce separate diagnostics. Discovery and validation allocate no executors and invoke no business operations. Publication reports `runtimeReadiness: not_checked`: configuration and startup still check execution targets, authorization and live dependencies.
+
+After writing a complete package to `sops/example`, publish it with:
+
+```json
+{
+  "directory": "sops/example",
+  "requestId": "11111111-1111-4111-8111-111111111111",
+  "changeSummary": "Publish the file delivery SOP"
+}
+```
+
+Pre-validation is optional. To pin reviewed content, supply its returned digest as `expectedDigest`. The receipt identifies the package, installation scope, published components and exact template references containing `bindingId/version/digest/key/contentDigest/kind`. A published component does not imply that its external connections are authorized.
+
+Configure using the catalog's `contributionKey`, `templateRef`, form values and the receipt's exact template `reference`. Then start separately with the existing `project_start_pipeline` tool. Background execution, original-conversation events and results retain the [existing lifecycle](events-and-delivery).
+
+Catalog and capability tools return the authorized current Project's `projectId`, `applicationKey` and `projectTypeKey` in `project`; use those actual type values in declarations. Catalog `items` are available templates, not saved Project configurations. Copy `contributionKey` from the selected item. Publication `reference.bindingId` identifies a resource; startup requires the bindingId from successful Project configuration. These identities are not interchangeable.
+
+Copy `templateRef` exactly from `configuration.binding.templateRef` or `form.templateRef`, for example `agent-plugin:example-file-sops:delivery@1.0.0`. The package content hash belongs to the separate `reference` object. `assistants`, `runtimes` and `parameters` must contain exactly the slots or fields declared by the form; use `{}` when there are no Assistant slots. Configuration preflight failures return `not_applied` with field diagnostics, allowing correction with the original configuration request. An uncertain write still requires inspecting its existing receipt first.
+
+## Versions, authorization and recovery
+
+- Identical scoped request IDs and content reuse one receipt. Reusing an ID with changed content conflicts. Query the original request after an unknown outcome.
+- Package activation and the published receipt commit in one database transaction. Pending means no confirmed publication; resume using the returned directory and digest.
+- Package name, component key and template version identify immutable content within an installation scope. Content conflicts are rejected before first project binding.
+- Publishing v2 preserves v1 bindings, running work and resource reads. Bindings retain their references. Runtime reads verify package integrity and availability; source disablement or revoked access prevents subsequent use.
+- Every configuration entry point preserves the published graph and permits only declared form edits. Direct configuration cannot use a template reference to replace its topology.
+- Template file stages pass the exact package through existing runtime resource selection so the executor loads that version's Skills and tools. Formal task acceptance and independent review retain their established semantics.
+- Snapshots reject escaping paths, symlinks, hardlinks and managed directories; `.git` is excluded. Limits are 25 MiB per file, 100 MiB total, 10,000 entries and 64 directory levels. Individual resources actually referenced by a template have a separate 4 MiB limit. A second source digest detects edits during copying.
+- Normal completion removes temporary snapshots. Subsequent publication reclaims snapshots left by exited processes on the same host. Other hosts' directories on shared storage are conservatively left to their owning hosts.
+
+Existing extension versions 1/2/3 and Project App file contracts remain compatible. New templates support native parallel graphs, while file-stage `previous` still accepts one formally accepted evidence reference. Candidate collections, code review or CI-specific semantics require domain adapters with suitable input/output contracts.
+
+## File-stage delivery and acceptance
+
+File stages attach host-owned `fileDelivery` requirements to their summary task: the operation identity, required unique filenames and whether formal execution review is required. Before accepting that summary, the platform reads the exact Artifact versions, checks their project/tenant/organization scope and required names, and enforces the declared review mode. Missing evidence returns a concrete `FILE_STAGE_*` error without applying the decision. Ordinary tasks and replays of existing historical decisions retain their semantics.
+
+The Runtime catalog describes `delivery.modes`, report support and passive recovery separately from `reviewModes`. Select a provider that can deliver the required files. Workarea paths and invocation-result evidence alone do not satisfy a file-stage summary. The successor receives the prior accepted file names and hashes so it can verify the candidate it actually tests.
+
+Stage context lists `.agent-project/runs/...` paths as planned output destinations for executors to create. Publication, Artifact export and formal acceptance do not automatically populate these Project files. Before delegating verification, coordinators inspect the accepted predecessor task's result and confirm actual file locations, then pass input paths and accepted hashes. Project-relative paths resolve from the Runtime workspace root; `delivery.paths` resolve from that Invocation's handoff directory. Do not present planned destinations as observed inputs or add or remove workspace prefixes.
+
+Business requirements may specify a candidate directory in addition to stage copies and Invocation delivery locations. These are cumulative requirements, not interchangeable alternatives. Domain Assistants should preserve every path constraint and check required copies against accepted versions; passing tests on another copy does not waive a missing candidate directory. Platform file acceptance checks the Artifact contract, not every directory requirement expressed in business prose.
+
+File stages retain business context, current output destinations and prior accepted evidence in the summary description. When dispatching an ordinary implementation child, the platform appends this context under the same Project and pinned parent specification digest, preserving paths and hashes that an Agent might omit while summarizing. Retries keep the original dispatch snapshot; ordinary summaries do not receive this file-stage context. Descriptions exceeding the existing 32,000-character task limit are rejected, never truncated. The coordinating Assistant must still include the complete brief or an explicit requirements-file reference in the start context; stages cannot rely on access to its conversation.
+
+Delivery recovery uses the existing Invocation recovery tool and original provider/handle. It rechecks authorization and revision, retains the original execution result and cannot replay the task. A fixed file selection cannot be replaced during recovery. Providers without recovery support return an explicit unavailable result; the existing Runner recovery path remains available. A successful execution can still have failed file collection. Concrete output rejection codes retain that distinction in Pipeline results and events; an unavailable collection read does not erase known execution success.
+
+An independent verification stage does not imply formal execution-review certification. Declare that requirement only when it is needed and supported, and preserve the gates of existing workflows.
+
+## Manage templates in Cloud
+
+Open **Settings → Plugins → Agent Plugins → Pipeline templates**. The list shows published file templates, current and historical versions, Git/archive/workarea sources, platform-catalog provenance, availability and dependencies. Native code contributions remain in the existing Project Pipeline catalog; they have no editable resource files.
+
+Select a version to inspect declared files and compare another version. The comparison shows removed (`-`) and added (`+`) lines. Usage links show only projects the current user can read. A disabled source remains inspectable; copying, binding and later execution still enforce resource availability.
+
+Choose a manageable project, one of its authorized Assistants and a relative destination directory to copy the **complete package** into the workarea. Matching files make retry safe; existing edited files cause a conflict. Edit through Project Files or the Assistant, then validate, publish and inspect the publication receipt here. Keep the request ID for retries and status checks; choose **New request** for a different publication. Publication scope is the current authorized resource scope, not the destination directory.
+
+In the project Pipeline configuration dialog, enable **Include historical file versions**, select the desired version and save. This creates a new immutable binding with its exact resource reference. It does not retarget existing bindings, runs or historical evidence. Source enable/disable applies to the package and its historical versions, so the UI displays that scope before the action.
+
+Publication is distinct from runtime readiness. The management page uses the same publication, resource and project authorization services as Assistant tools; installing the middleware does not grant administrator or project-management rights.

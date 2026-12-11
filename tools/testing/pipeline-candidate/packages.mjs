@@ -37,7 +37,7 @@ for (const name of ['contracts', 'plugin-sdk']) {
   for (const entry of entries) {
     const stem = path.basename(entry, '.ts')
     manifest.exports[stem === 'index' ? '.' : `./${stem}`] = {
-      types: `./src/${stem}.d.ts`,
+      types: `./src/${path.relative(`${base}/src`, entry).replace(/\.ts$/, '.d.ts')}`,
       module: `./${stem}.esm.js`,
       import: `./${stem}.mjs`,
       require: `./${stem}.cjs`,
@@ -112,7 +112,12 @@ for (const name of ['contracts', 'plugin-sdk']) {
         emitDeclarationOnly: true,
         incremental: false,
         noEmitOnError: true,
-        paths: { '@xpert-ai/contracts': [path.resolve('packages/contracts/dist/src/index.d.ts')] }
+        paths: {
+          '@xpert-ai/contracts': [path.resolve('packages/contracts/dist/src/index.d.ts')],
+          '@xpert-ai/contracts/context-event': [
+            path.resolve('packages/contracts/dist/src/view-extension/context-event.d.ts')
+          ]
+        }
       },
       include: [path.resolve(base, 'src/**/*.ts')],
       exclude: [path.resolve(base, 'src/**/*.spec.ts'), path.resolve(base, 'src/**/*.test.ts')]

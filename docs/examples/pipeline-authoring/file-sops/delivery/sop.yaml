@@ -1,0 +1,20 @@
+schemaVersion: 1
+key: delivery
+version: 1.0.0
+title:
+  en_US: delivery
+  zh_Hans: 文件流水线示例
+projectTypes:
+  - applicationKey: platform
+    projectTypeKey: general
+pipeline: delivery/pipeline.json
+form: delivery/form.json
+stages:
+  produce:
+    instructions: delivery/produce.md
+    files:
+      - produce.md
+  review:
+    instructions: delivery/review.md
+    files:
+      - review.md
