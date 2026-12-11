@@ -70,7 +70,7 @@ describe('RuntimeCapabilitiesService', () => {
             )
 
             const result = await service.getRuntimeCapabilities({
-                id: 'clawxpert',
+                id: 'bosi',
                 workspaceId: 'workspace-1',
                 agent: {
                     key: 'agent-1'
@@ -94,7 +94,7 @@ describe('RuntimeCapabilitiesService', () => {
                 {
                     id: createRuntimeSkillCapabilityId({
                         type: 'xpert',
-                        ownerId: 'clawxpert',
+                        ownerId: 'bosi',
                         skillId: 'documents-skill'
                     }),
                     workspaceId: 'workspace-1',
@@ -106,8 +106,8 @@ describe('RuntimeCapabilitiesService', () => {
                         color: '#2563EB',
                         skillSource: {
                             type: 'xpert',
-                            ownerId: 'clawxpert',
-                            label: 'clawxpert',
+                            ownerId: 'bosi',
+                            label: 'bosi',
                             skillId: 'documents-skill'
                         }
                     }
@@ -152,9 +152,9 @@ describe('RuntimeCapabilitiesService', () => {
         )
 
         const result = await service.getRuntimeCapabilities({
-            id: 'clawxpert',
-            slug: 'clawxpert',
-            name: 'ClawXpert',
+            id: 'bosi',
+            slug: 'bosi',
+            name: 'Bosi',
             type: XpertTypeEnum.Agent,
             workspaceId: 'workspace-1',
             agent: {
@@ -177,7 +177,7 @@ describe('RuntimeCapabilitiesService', () => {
 
         expect(result.skills.map((skill) => skill.id)).toEqual(
             skillPackages.map((skill) =>
-                createRuntimeSkillCapabilityId({ type: 'xpert', ownerId: 'clawxpert', skillId: skill.id })
+                createRuntimeSkillCapabilityId({ type: 'xpert', ownerId: 'bosi', skillId: skill.id })
             )
         )
         const query = getAllByWorkspaceForRuntime.mock.calls[0]?.[1]

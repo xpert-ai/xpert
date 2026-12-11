@@ -18,7 +18,7 @@ import { firstValueFrom } from 'rxjs'
 import { ExploreAgentSquareComponent } from './agent-square/agent-square.component'
 import { DEFAULT_EXPLORE_TAB, normalizeExploreTab, type ExploreTab } from './explore-route-state'
 import { ExploreSkillsComponent } from './skills/skills.component'
-import { ExploreScopeService } from './explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { ExploreScopeComponent } from './explore-scope.component'
 
 type ExploreMode = 'square' | 'mine'
@@ -52,7 +52,7 @@ export class ExploreComponent {
   readonly #route = inject(ActivatedRoute)
   readonly #store = inject(Store)
   readonly #workspaceService = inject(XpertWorkspaceService)
-  readonly #scope = inject(ExploreScopeService)
+  readonly #scope = inject(ApplicationScopeService)
   #workspaceVersion = 0
 
   readonly #queryMode = injectQueryParams<string>('mode')
@@ -137,7 +137,7 @@ export class ExploreComponent {
   openSkillManagement() {
     const workspaceId = this.defaultWorkspace()?.id
     void this.#router.navigate(
-      workspaceId ? ['/xpert/w', workspaceId, 'clawxpert-skills'] : ['/xpert/w'],
+      workspaceId ? ['/xpert/w', workspaceId, 'bosi-skills'] : ['/xpert/w'],
       workspaceId ? undefined : { queryParams: { section: 'skills' } }
     )
   }
@@ -145,7 +145,7 @@ export class ExploreComponent {
   openConnectorManagement() {
     const workspaceId = this.defaultWorkspace()?.id
     void this.#router.navigate(
-      workspaceId ? ['/xpert/w', workspaceId, 'clawxpert-connectors'] : ['/xpert/w'],
+      workspaceId ? ['/xpert/w', workspaceId, 'bosi-connectors'] : ['/xpert/w'],
       workspaceId ? undefined : { queryParams: { section: 'connectors' } }
     )
   }

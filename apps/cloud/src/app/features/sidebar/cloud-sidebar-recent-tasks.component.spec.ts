@@ -51,10 +51,10 @@ describe('CloudSidebarRecentTasksComponent', () => {
     expect(component.conversations()).toEqual([conversation])
 
     conversationRefresh.next()
-    routerEvents.next(new NavigationEnd(1, '/chat/clawxpert/c', '/chat/clawxpert/c/thread-1'))
+    routerEvents.next(new NavigationEnd(1, '/chat/bosi/c', '/chat/bosi/c/thread-1'))
 
     expect(conversationService.getSidebarConversations).toHaveBeenCalledTimes(3)
-    expect(component.taskRoute(conversation)).toEqual(['/chat/clawxpert', 'c', 'thread-1'])
+    expect(component.taskRoute(conversation)).toEqual(['/chat/bosi', 'c', 'thread-1'])
   })
 
   it('keeps the recent task list collapsed until requested', () => {

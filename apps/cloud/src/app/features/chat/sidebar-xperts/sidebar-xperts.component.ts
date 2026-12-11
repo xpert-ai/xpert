@@ -108,13 +108,11 @@ export class ChatSidebarXpertsComponent {
           return of({ items: [], loading: false } satisfies SidebarXpertState)
         }
 
-        return this.#assistantBindingService
-          .getAvailableXperts(AssistantBindingScope.USER, AssistantCode.CLAWXPERT)
-          .pipe(
-            map((items) => ({ items: normalizeXperts(items), loading: false }) satisfies SidebarXpertState),
-            startWith({ items: [], loading: true } satisfies SidebarXpertState),
-            catchError(() => of({ items: [], loading: false } satisfies SidebarXpertState))
-          )
+        return this.#assistantBindingService.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.BOSI).pipe(
+          map((items) => ({ items: normalizeXperts(items), loading: false }) satisfies SidebarXpertState),
+          startWith({ items: [], loading: true } satisfies SidebarXpertState),
+          catchError(() => of({ items: [], loading: false } satisfies SidebarXpertState))
+        )
       })
     ),
     { initialValue: { items: [], loading: false } satisfies SidebarXpertState }

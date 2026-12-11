@@ -31,7 +31,7 @@ function menu(item: Partial<CloudMenuItem>): CloudMenuItem {
 describe('buildCloudSidebarMenuGroups', () => {
   it('keeps new task and expert tools without the removed assistant menu', () => {
     const groups = buildCloudSidebarMenuGroups([
-      menu({ title: 'New task', link: '/chat/clawxpert/c' }),
+      menu({ title: 'New task', link: '/chat/bosi/c' }),
       menu({ title: 'Explore', link: '/explore' }),
       menu({ title: 'Scheduled', link: '/chat/tasks' })
     ])
@@ -40,7 +40,7 @@ describe('buildCloudSidebarMenuGroups', () => {
     const work = updated.find((group) => group.key === 'work')
 
     expect(work?.items.map((item) => item.data?.translationKey ?? item.link)).toEqual([
-      '/chat/clawxpert/c',
+      '/chat/bosi/c',
       'ExpertSkillsConnectors',
       '/chat/tasks'
     ])
@@ -49,7 +49,7 @@ describe('buildCloudSidebarMenuGroups', () => {
 
   it('groups work, module and management menus with fixed management order', () => {
     const groups = buildCloudSidebarMenuGroups([
-      menu({ title: 'Tasks', link: '/chat/clawxpert' }),
+      menu({ title: 'Tasks', link: '/chat/bosi' }),
       menu({ title: 'Scheduled', link: '/chat/tasks' }),
       menu({ title: 'Settings', link: '/settings', admin: true }),
       menu({ title: 'Data', link: '/data' }),
@@ -62,14 +62,14 @@ describe('buildCloudSidebarMenuGroups', () => {
 
     expect(groups.map((group) => group.key)).toEqual(['work', 'modules', 'management'])
     expect(groups.find((group) => group.key === 'work')?.items.map((item) => item.link)).toEqual([
-      '/chat/clawxpert',
+      '/chat/bosi',
       '/chat/tasks'
     ])
     expect(
       groups
         .find((group) => group.key === 'work')
         ?.entries.map((entry) => (entry.item ? entry.item.link : 'assistants'))
-    ).toEqual(['/chat/clawxpert', '/chat/tasks', 'assistants'])
+    ).toEqual(['/chat/bosi', '/chat/tasks', 'assistants'])
     expect(groups.find((group) => group.key === 'modules')?.items.map((item) => item.link)).toEqual([
       '/data',
       '/explore'
@@ -110,7 +110,7 @@ describe('buildCloudSidebarMenuGroups', () => {
 
   it('adds the current workspace connector entry after new task', () => {
     const groups = buildCloudSidebarMenuGroups([
-      menu({ title: 'New task', link: '/chat/clawxpert/c' }),
+      menu({ title: 'New task', link: '/chat/bosi/c' }),
       menu({ title: 'Scheduled', link: '/chat/tasks' }),
       menu({ title: 'Workspace', link: '/xpert' }),
       menu({ title: 'Explore', link: '/explore' })
@@ -120,8 +120,8 @@ describe('buildCloudSidebarMenuGroups', () => {
     const work = updated.find((group) => group.key === 'work')
 
     expect(work?.items.map((item) => item.link)).toEqual([
-      '/chat/clawxpert/c',
-      '/xpert/w/workspace%2F1/clawxpert-connectors',
+      '/chat/bosi/c',
+      '/xpert/w/workspace%2F1/bosi-connectors',
       '/chat/tasks'
     ])
     expect(work?.items[1]).toMatchObject({
@@ -133,12 +133,12 @@ describe('buildCloudSidebarMenuGroups', () => {
   })
 
   it('keeps the connector entry visible while the selected workspace is loading', () => {
-    const groups = buildCloudSidebarMenuGroups([menu({ title: 'New task', link: '/chat/clawxpert/c' })])
+    const groups = buildCloudSidebarMenuGroups([menu({ title: 'New task', link: '/chat/bosi/c' })])
 
     expect(addWorkspaceConnectorMenuItem(groups).find((group) => group.key === 'work')?.items).toMatchObject([
       {
         title: 'New task',
-        link: '/chat/clawxpert/c'
+        link: '/chat/bosi/c'
       },
       {
         title: 'Connectors',
@@ -164,15 +164,15 @@ describe('buildCloudSidebarMenuGroups', () => {
     const work = updated.find((group) => group.key === 'work')
 
     expect(work?.items.map((item) => item.link)).toEqual([
-      '/xpert/w/workspace%2F1/clawxpert-skills',
-      '/xpert/w/workspace%2F1/clawxpert-connectors'
+      '/xpert/w/workspace%2F1/bosi-skills',
+      '/xpert/w/workspace%2F1/bosi-connectors'
     ])
     expect(work?.entries.at(-1)).toEqual({ kind: 'assistants', item: null })
   })
 
   it('adds the current workspace skills entry before the connector entry', () => {
     const groups = buildCloudSidebarMenuGroups([
-      menu({ title: 'New task', link: '/chat/clawxpert/c' }),
+      menu({ title: 'New task', link: '/chat/bosi/c' }),
       menu({ title: 'Scheduled', link: '/chat/tasks' })
     ])
 
@@ -181,14 +181,14 @@ describe('buildCloudSidebarMenuGroups', () => {
     const work = updated.find((group) => group.key === 'work')
 
     expect(work?.items.map((item) => item.link)).toEqual([
-      '/chat/clawxpert/c',
-      '/xpert/w/workspace%2F1/clawxpert-skills',
-      '/xpert/w/workspace%2F1/clawxpert-connectors',
+      '/chat/bosi/c',
+      '/xpert/w/workspace%2F1/bosi-skills',
+      '/xpert/w/workspace%2F1/bosi-connectors',
       '/chat/tasks'
     ])
     expect(work?.items[0]).toMatchObject({
       title: 'New task',
-      link: '/chat/clawxpert/c'
+      link: '/chat/bosi/c'
     })
     expect(work?.items[1]).toMatchObject({
       title: 'Skills',
@@ -200,7 +200,7 @@ describe('buildCloudSidebarMenuGroups', () => {
 
   it('adds the Data Xpert-style more section with independent workspace pages', () => {
     const groups = buildCloudSidebarMenuGroups([
-      menu({ title: 'New task', link: '/chat/clawxpert/c' }),
+      menu({ title: 'New task', link: '/chat/bosi/c' }),
       menu({ title: 'Scheduled', link: '/chat/tasks' })
     ])
 
@@ -212,7 +212,7 @@ describe('buildCloudSidebarMenuGroups', () => {
     const more = work?.items.find((item) => item.data?.translationKey === 'More')
 
     expect(work?.items.map((item) => item.data?.workspaceSection ?? item.data?.translationKey ?? item.link)).toEqual([
-      '/chat/clawxpert/c',
+      '/chat/bosi/c',
       'skills',
       'connectors',
       '/chat/tasks',
@@ -231,7 +231,7 @@ describe('buildCloudSidebarMenuGroups', () => {
 
   it('merges the marketplace entry and removes the old explore menu item', () => {
     const groups = buildCloudSidebarMenuGroups([
-      menu({ title: 'New task', link: '/chat/clawxpert/c' }),
+      menu({ title: 'New task', link: '/chat/bosi/c' }),
       menu({ title: 'Explore', link: '/explore' }),
       menu({ title: 'Data', link: '/data' })
     ])
@@ -240,7 +240,7 @@ describe('buildCloudSidebarMenuGroups', () => {
     const work = updated.find((group) => group.key === 'work')
 
     expect(work?.items.map((item) => item.data?.translationKey ?? item.link)).toEqual([
-      '/chat/clawxpert/c',
+      '/chat/bosi/c',
       'ExpertSkillsConnectors'
     ])
     expect(updated.find((group) => group.key === 'modules')?.items.map((item) => item.link)).toEqual(['/data'])
@@ -254,27 +254,23 @@ describe('buildCloudSidebarMenuGroups', () => {
 
 describe('cloud sidebar menu helpers', () => {
   it('builds independent workspace module links without using task or conversation routes', () => {
-    expect(buildWorkspaceModuleMenuLink('skills', 'workspace/1')).toBe('/xpert/w/workspace%2F1/clawxpert-skills')
-    expect(buildWorkspaceModuleMenuLink('connectors', 'workspace/1')).toBe(
-      '/xpert/w/workspace%2F1/clawxpert-connectors'
-    )
+    expect(buildWorkspaceModuleMenuLink('skills', 'workspace/1')).toBe('/xpert/w/workspace%2F1/bosi-skills')
+    expect(buildWorkspaceModuleMenuLink('connectors', 'workspace/1')).toBe('/xpert/w/workspace%2F1/bosi-connectors')
     expect(buildWorkspaceModuleMenuLink('skills')).toBe('/xpert/w?section=skills')
     expect(buildWorkspaceModuleMenuLink('connectors')).toBe('/xpert/w?section=connectors')
     expect(buildWorkspaceModuleMenuLink('files', 'workspace/1')).toBe('/xpert/w/workspace%2F1/files')
-    expect(buildWorkspaceModuleMenuLink('knowledges', 'workspace/1')).toBe(
-      '/xpert/w/workspace%2F1/clawxpert-knowledges'
-    )
-    expect(buildWorkspaceModuleMenuLink('settings', 'workspace/1')).toBe('/chat/clawxpert')
-    expect(buildWorkspaceModuleMenuLink('settings')).toBe('/chat/clawxpert')
-    expect(getWorkspaceModuleSection(menu({ data: { workspaceSection: 'skills' }, link: '/chat/clawxpert/c' }))).toBe(
+    expect(buildWorkspaceModuleMenuLink('knowledges', 'workspace/1')).toBe('/xpert/w/workspace%2F1/bosi-knowledges')
+    expect(buildWorkspaceModuleMenuLink('settings', 'workspace/1')).toBe('/chat/bosi')
+    expect(buildWorkspaceModuleMenuLink('settings')).toBe('/chat/bosi')
+    expect(getWorkspaceModuleSection(menu({ data: { workspaceSection: 'skills' }, link: '/chat/bosi/c' }))).toBe(
       'skills'
     )
   })
 
   it('keeps standalone workspace modules out of the parent workspace active state', () => {
-    expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1/clawxpert-connectors')).toBe(true)
-    expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1/clawxpert-skills')).toBe(true)
-    expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1/clawxpert-knowledges')).toBe(true)
+    expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1/bosi-connectors')).toBe(true)
+    expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1/bosi-skills')).toBe(true)
+    expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1/bosi-knowledges')).toBe(true)
     expect(isCloudWorkspaceStandaloneRoute('/xpert/w/workspace-1')).toBe(false)
     expect(isCloudWorkspaceShellMenuItem(menu({ link: '/xpert' }))).toBe(true)
     expect(isCloudWorkspaceShellMenuItem(menu({ link: '/xpert/w/workspace-1' }))).toBe(false)
@@ -283,8 +279,8 @@ describe('cloud sidebar menu helpers', () => {
   it('recognizes the shared marketplace hub and its standalone pages', () => {
     expect(isCloudMarketplaceHubRoute('/explore')).toBe(true)
     expect(isCloudMarketplaceHubRoute('/explore?tab=skills')).toBe(true)
-    expect(isCloudMarketplaceHubRoute('/xpert/w/workspace-1/clawxpert-skills')).toBe(true)
-    expect(isCloudMarketplaceHubRoute('/xpert/w/workspace-1/clawxpert-connectors')).toBe(true)
+    expect(isCloudMarketplaceHubRoute('/xpert/w/workspace-1/bosi-skills')).toBe(true)
+    expect(isCloudMarketplaceHubRoute('/xpert/w/workspace-1/bosi-connectors')).toBe(true)
     expect(isCloudMarketplaceHubRoute('/xpert/w/workspace-1')).toBe(false)
   })
 

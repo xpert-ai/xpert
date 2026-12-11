@@ -4,7 +4,7 @@ jest.mock('@xpert-ai/contracts', () => ({
     AssistantCode: {
         CHAT_COMMON: 'chat_common',
         XPERT_SHARED: 'xpert_shared',
-        CLAWXPERT: 'clawxpert'
+        BOSI: 'bosi'
     },
     AssistantBindingScope: {
         TENANT: 'tenant',
@@ -27,8 +27,8 @@ jest.mock('@xpert-ai/contracts', () => ({
         Agent: 'Agent'
     },
     normalizeAssistantBindingToolPreferences: (value: unknown) => value,
-    isSystemManagedAssistant: (code: string) => code !== 'clawxpert',
-    isUserManagedAssistant: (code: string) => code === 'clawxpert'
+    isSystemManagedAssistant: (code: string) => code !== 'bosi',
+    isUserManagedAssistant: (code: string) => code === 'bosi'
 }))
 
 jest.mock('@xpert-ai/server-core', () => ({
@@ -263,7 +263,7 @@ describe('AssistantBindingService', () => {
     it('returns accessible published xperts for user bindings', async () => {
         publishedXpertAccessService.findAccessiblePublishedCatalog.mockResolvedValue([{ id: 'xpert-1' }])
 
-        const result = await service.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.CLAWXPERT)
+        const result = await service.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.BOSI)
 
         expect(result).toEqual([{ id: 'xpert-1' }])
         expect(publishedXpertAccessService.findAccessiblePublishedCatalog).toHaveBeenCalledWith(
@@ -271,7 +271,7 @@ describe('AssistantBindingService', () => {
         )
     })
 
-    it('saves a user binding for clawxpert', async () => {
+    it('saves a user binding for bosi', async () => {
         repository.findOne.mockResolvedValue(null)
         publishedXpertAccessService.getAccessiblePublishedXpert.mockResolvedValue({
             id: 'xpert-1',
@@ -280,14 +280,14 @@ describe('AssistantBindingService', () => {
         })
 
         const result = await service.upsertBinding({
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER,
             assistantId: 'xpert-1'
         })
 
         expect(result).toEqual(
             expect.objectContaining({
-                code: AssistantCode.CLAWXPERT,
+                code: AssistantCode.BOSI,
                 scope: AssistantBindingScope.USER,
                 assistantId: 'xpert-1',
                 userId: 'user-1'
@@ -304,7 +304,7 @@ describe('AssistantBindingService', () => {
 
         await expect(
             service.upsertBinding({
-                code: AssistantCode.CLAWXPERT,
+                code: AssistantCode.BOSI,
                 scope: AssistantBindingScope.USER,
                 assistantId: 'xpert-1'
             })
@@ -324,11 +324,11 @@ describe('AssistantBindingService', () => {
         ;(RequestContext.getOrganizationId as jest.Mock).mockReturnValue('org-assistant')
         repository.findOne.mockResolvedValueOnce({
             id: 'binding-1',
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
 
-        await service.getBinding(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)
+        await service.getBinding(AssistantCode.BOSI, AssistantBindingScope.USER)
 
         expect(repository.findOne).toHaveBeenCalledWith({
             where: expect.objectContaining({
@@ -336,15 +336,15 @@ describe('AssistantBindingService', () => {
                 organizationId: 'org-requested',
                 userId: 'user-1',
                 scope: AssistantBindingScope.USER,
-                code: AssistantCode.CLAWXPERT
+                code: AssistantCode.BOSI
             })
         })
     })
 
-    it('reads user markdown preferences for a bound clawxpert assistant', async () => {
+    it('reads user markdown preferences for a bound bosi assistant', async () => {
         repository.findOne.mockResolvedValueOnce({
             id: 'binding-1',
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
         preferenceRepository.findOne.mockResolvedValueOnce({
@@ -368,7 +368,7 @@ describe('AssistantBindingService', () => {
             }
         })
 
-        const result = await service.getBindingPreference(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)
+        const result = await service.getBindingPreference(AssistantCode.BOSI, AssistantBindingScope.USER)
 
         expect(result).toEqual(
             expect.objectContaining({
@@ -394,7 +394,7 @@ describe('AssistantBindingService', () => {
         expect(preferenceRepository.findOne).toHaveBeenCalled()
     })
 
-    it('reads user markdown preferences by assistant id for the current clawxpert binding', async () => {
+    it('reads user markdown preferences by assistant id for the current bosi binding', async () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             requestedOrganizationId: 'org-requested'
         })
@@ -402,7 +402,7 @@ describe('AssistantBindingService', () => {
         repository.findOne.mockResolvedValueOnce({
             id: 'binding-1',
             assistantId: 'xpert-1',
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
         preferenceRepository.findOne.mockResolvedValueOnce({
@@ -425,7 +425,7 @@ describe('AssistantBindingService', () => {
         expect(repository.findOne).toHaveBeenCalledWith({
             where: expect.objectContaining({
                 assistantId: 'xpert-1',
-                code: AssistantCode.CLAWXPERT,
+                code: AssistantCode.BOSI,
                 scope: AssistantBindingScope.USER,
                 organizationId: 'org-requested',
                 userId: 'user-1'
@@ -448,15 +448,15 @@ describe('AssistantBindingService', () => {
         )
     })
 
-    it('upserts user markdown preferences for a bound clawxpert assistant', async () => {
+    it('upserts user markdown preferences for a bound bosi assistant', async () => {
         repository.findOne.mockResolvedValueOnce({
             id: 'binding-1',
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
         preferenceRepository.findOne.mockResolvedValueOnce(null)
 
-        const result = await service.upsertBindingPreference(AssistantCode.CLAWXPERT, {
+        const result = await service.upsertBindingPreference(AssistantCode.BOSI, {
             scope: AssistantBindingScope.USER,
             soul: '# Rules',
             profile: '# Profile',
@@ -518,12 +518,12 @@ describe('AssistantBindingService', () => {
 
         repository.findOne.mockResolvedValueOnce({
             id: 'binding-1',
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
         preferenceRepository.findOne.mockResolvedValueOnce(existingPreference)
 
-        const result = await service.upsertBindingPreference(AssistantCode.CLAWXPERT, {
+        const result = await service.upsertBindingPreference(AssistantCode.BOSI, {
             scope: AssistantBindingScope.USER,
             conversationPreferences: {
                 version: 2,
@@ -574,12 +574,12 @@ describe('AssistantBindingService', () => {
 
         repository.findOne.mockResolvedValueOnce({
             id: 'binding-1',
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
         preferenceRepository.findOne.mockResolvedValueOnce(existingPreference)
 
-        const result = await service.upsertBindingPreference(AssistantCode.CLAWXPERT, {
+        const result = await service.upsertBindingPreference(AssistantCode.BOSI, {
             scope: AssistantBindingScope.USER,
             toolPreferences: {
                 version: 1,

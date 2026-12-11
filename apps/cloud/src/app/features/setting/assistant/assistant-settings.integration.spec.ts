@@ -6,7 +6,7 @@ import { IXpert, TXpertTeamDraft, WorkflowNodeTypeEnum, XpertTypeEnum } from '@x
 import { of, Subject, throwError } from 'rxjs'
 import { AssistantBindingService, ToastrService, XpertAPIService } from '../../../@core'
 import type { TWorkflowTriggerMeta } from '../../../@core'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 import { AssistantPersonalizationComponent } from './assistant-personalization.component'
 import { AssistantTriggerDialogComponent, AssistantTriggerDialogData } from './assistant-trigger-dialog.component'
 import { AssistantTriggersComponent } from './assistant-triggers.component'
@@ -19,11 +19,11 @@ jest.mock('../../../@core', () => ({
   XpertAPIService: class XpertAPIService {},
   ToastrService: class ToastrService {},
   AssistantBindingScope: { USER: 'user' },
-  AssistantCode: { CLAWXPERT: 'clawxpert' },
+  AssistantCode: { BOSI: 'bosi' },
   genXpertTriggerKey: () => 'new-trigger',
   getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : '')
 }))
-jest.mock('../../chat/clawxpert/clawxpert.facade', () => ({ ClawXpertFacade: class ClawXpertFacade {} }))
+jest.mock('../../chat/bosi/bosi.facade', () => ({ BosiFacade: class BosiFacade {} }))
 jest.mock('../../../@shared/forms', () => ({
   JSONSchemaFormComponent: class JSONSchemaFormComponent {},
   ParameterFormComponent: class ParameterFormComponent {}
@@ -87,7 +87,7 @@ async function personalization(
   await TestBed.configureTestingModule({
     imports: [TranslateModule.forRoot(), AssistantPersonalizationComponent],
     providers: [
-      { provide: ClawXpertFacade, useValue: facade },
+      { provide: BosiFacade, useValue: facade },
       { provide: AssistantBindingService, useValue: api },
       { provide: ToastrService, useValue: { error: jest.fn() } }
     ]
@@ -112,7 +112,7 @@ async function trigger(
   await TestBed.configureTestingModule({
     imports: [TranslateModule.forRoot(), AssistantTriggerDialogComponent],
     providers: [
-      { provide: ClawXpertFacade, useValue: facade },
+      { provide: BosiFacade, useValue: facade },
       { provide: DialogRef, useValue: dialogRef },
       { provide: DIALOG_DATA, useValue: data },
       { provide: ToastrService, useValue: { error: jest.fn() } }
@@ -142,7 +142,7 @@ async function triggers(availableProviders = [provider('wecom')]) {
   await TestBed.configureTestingModule({
     imports: [TranslateModule.forRoot(), AssistantTriggersComponent],
     providers: [
-      { provide: ClawXpertFacade, useValue: facade },
+      { provide: BosiFacade, useValue: facade },
       { provide: Dialog, useValue: dialog },
       { provide: XpertAPIService, useValue: api },
       { provide: AssistantTriggerConnectionService, useValue: connections },

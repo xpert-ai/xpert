@@ -114,10 +114,10 @@ export class XpertAgentService extends TenantOrganizationAwareCrudService<XpertA
         )
     }
 
-    getMiddlewareStrategies() {
+    getMiddlewareStrategies(includeBuiltin = false) {
         return this.agentMiddlewareRegistry
             .list()
-            .filter((strategy) => isUserAddableAgentMiddleware(strategy.meta))
+            .filter((strategy) => includeBuiltin || isUserAddableAgentMiddleware(strategy.meta))
             .map((strategy) => {
                 return {
                     meta: strategy.meta,

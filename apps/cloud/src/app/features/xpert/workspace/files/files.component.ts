@@ -31,10 +31,10 @@ export class XpertWorkspaceFilesComponent {
     merge(
       of(null),
       this.#assistantBindingService.changes$.pipe(
-        filter((event) => event.code === AssistantCode.CLAWXPERT && event.scope === AssistantBindingScope.USER)
+        filter((event) => event.code === AssistantCode.BOSI && event.scope === AssistantBindingScope.USER)
       )
     ).pipe(
-      switchMap(() => this.#assistantBindingService.get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)),
+      switchMap(() => this.#assistantBindingService.get(AssistantCode.BOSI, AssistantBindingScope.USER)),
       map((binding) => binding?.assistantId?.trim() || null),
       catchError(() => of(null)),
       startWith(null)
@@ -79,7 +79,7 @@ export class XpertWorkspaceFilesComponent {
   private requireXpertId() {
     const xpertId = this.xpertId()
     if (!xpertId) {
-      throw new Error('Claw Xpert is not configured')
+      throw new Error('Bosi is not configured')
     }
     return xpertId
   }

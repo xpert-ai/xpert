@@ -37,7 +37,22 @@ export interface ISetting {
   value: string
 }
 
+/** Persisted stage of the initial tenant setup. */
+export type SystemOnboardingStep =
+  /** The primary AI model still needs configuration. */
+  | 'model'
+  /** Model configuration is saved; application setup is pending. */
+  | 'apps'
+  /** The administrator has finished the initialization wizard. */
+  | 'complete'
+
+export interface SystemOnboardingProgress {
+  step: SystemOnboardingStep
+  organization: IOrganization
+}
+
 export interface ITenantSetting extends S3FileStorageProviderConfig {
+  onboardingStep?: SystemOnboardingStep
   fileStorageProvider?: string
   copilotCheckpointRetentionEnabled?: string | null
   copilotCheckpointRetentionDays?: string | null

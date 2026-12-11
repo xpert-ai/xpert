@@ -67,7 +67,7 @@ export class XpertWorkflowNodeMiddlewareComponent extends WorkflowBaseNodeCompon
       .map((_) => _.key)
   )
 
-  readonly agentMiddlewares = toSignal(this.agentAPI.agentMiddlewares$)
+  readonly agentMiddlewares = toSignal(this.agentAPI.agentMiddlewareCatalog$)
 
   readonly providerMeta = computed(() => this.agentMiddlewares()?.find((m) => m.meta?.name === this.provider())?.meta)
   readonly #providerName = computed(() => this.providerMeta()?.name)

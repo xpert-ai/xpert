@@ -184,18 +184,16 @@ integration('generic Pipeline lifecycle facts and independent delivery', () => {
             const row = await f.db.getRepository(PipelineEventDelivery).findOneByOrFail({ runId: receipt.runId })
             const chat = jest
                 .fn(async (command: XpertChatCommand) => {
-                    await f.db
-                        .getRepository(XpertAgentExecution)
-                        .save({
-                            id: row.executionId,
-                            tenantId: row.tenantId,
-                            organizationId: row.organizationId,
-                            createdById: origin.userId,
-                            threadId: origin.assistant.threadId,
-                            xpertId: origin.assistant.xpertId,
-                            agentKey: 'entry',
-                            status: XpertAgentExecutionStatusEnum.RUNNING
-                        })
+                    await f.db.getRepository(XpertAgentExecution).save({
+                        id: row.executionId,
+                        tenantId: row.tenantId,
+                        organizationId: row.organizationId,
+                        createdById: origin.userId,
+                        threadId: origin.assistant.threadId,
+                        xpertId: origin.assistant.xpertId,
+                        agentKey: 'entry',
+                        status: XpertAgentExecutionStatusEnum.RUNNING
+                    })
                     expect(command.options.messageEnvelope.source).toMatchObject({
                         type: 'pipeline_event',
                         eventId: row.eventId

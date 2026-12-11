@@ -32,7 +32,7 @@ Assistant 是代替真人账号在系统中执行任务的角色。平台用已�
 | `chat_common`  | `system`   | 通用聊天页内嵌助手                 | `/chat/x/common`     |
 | `xpert_shared` | `system`   | Xpert 工作区 / Studio 共享助手     | `xpert` 相关页面壳层 |
 | `chatbi`       | `system`   | ChatBI 页面助手                    | `/chat/chatbi`       |
-| `clawxpert`    | `user`     | 每个用户在每个组织下自己的独立助手 | `/chat/clawxpert`    |
+| `bosi`         | `user`     | 每个用户在每个组织下自己的独立助手 | `/chat/bosi`         |
 
 这些入口统一定义在前端注册表中。注册表负责：
 
@@ -144,7 +144,7 @@ Assistant 身份只表达谁在执行。模型访问域 `model-access` 统一决
   - 支持租户默认值和组织覆盖值
 - `user`
   - 由普通用户在自己的页面中维护
-  - 当前只有 `clawxpert`
+  - 当前只有 `bosi`
 
 这个边界由注册表和 `AssistantCode` 元数据定义，不通过请求体传递，也不落库。
 
@@ -222,7 +222,7 @@ Assistant 身份只表达谁在执行。模型访问域 `model-access` 统一决
 
 当前 `user` 助手只有：
 
-- `clawxpert`
+- `bosi`
 
 它的特点是：
 
@@ -366,7 +366,7 @@ scope 约束如下：
 
 ### user 助手的读取规则
 
-`clawxpert` 不做 fallback。
+`bosi` 不做 fallback。
 
 它只读取：
 
@@ -374,7 +374,7 @@ scope 约束如下：
 - 当前 organization
 - 当前 user
 - `scope=user`
-- `code=clawxpert`
+- API 使用 `code=bosi`；持久化仍为旧的 `clawxpert`，由实体转换器处理
 
 不存在就视为“尚未绑定”。
 
@@ -417,9 +417,9 @@ scope 约束如下：
 - `enabled = false` 是 `disabled`
 - 缺少 `assistantId` 或部署未配置 `CHATKIT_FRAME_URL` 时不能进入 `ready`
 
-### ClawXpert 的页面运行时
+### Bosi 的页面运行时
 
-`ClawXpert` 页面没有走 system 的 effective 解析，而是自己读取 `scope=user` binding。
+`Bosi` 页面没有走 system 的 effective 解析，而是自己读取 `scope=user` binding。
 
 它的页面状态固定为：
 
@@ -432,10 +432,10 @@ scope 约束如下：
 
 - 未选择组织时，直接进入 `organization-required`
 - 有组织但未绑定时，显示页面内向导
-- 保存 binding 成功后进入 `ready`
+- 安装、发布与绑定完成后接续欢迎对话，再进入已绑定助手；中断时从服务端检查点恢复
 - 如果部署未配置 `CHATKIT_FRAME_URL`，进入 `error`
 
-## Settings / Assistants 与 ClawXpert 的边界
+## Settings / Assistants 与 Bosi 的边界
 
 ### 管理员设置页
 
@@ -447,7 +447,7 @@ scope 约束如下：
 - `xpert_shared`
 - `chatbi`
 
-它不会显示 `ClawXpert`。
+它不会显示 `Bosi`。
 
 表单字段当前只有：
 
@@ -459,22 +459,19 @@ scope 约束如下：
 - 部署级 `CHATKIT_FRAME_URL`
 - `${API_BASE_URL}/api/ai`
 
-### ClawXpert 页面
+### Bosi 页面
 
-`ClawXpert` 是一个独立路由页面：
+`Bosi` 是一个独立路由页面：
 
-- 路由：`/chat/clawxpert`
+- 路由：`/chat/bosi`
 - 左侧聊天菜单有独立入口
-- 受 `FEATURE_XPERT_CLAWXPERT` 控制
+- 受 `FEATURE_XPERT_BOSI` 控制，其存储值仍为 `FEATURE_XPERT_CLAWXPERT`
 
-首次进入未绑定时，页面内会展示向导，让用户从“自己可访问的已发布 Xpert”中选择一个进行绑定。
+首次进入未绑定时，页面内展示介绍、可选服务、能力与模型选择，并使用与 Desktop 相同的 bootstrap 流程创建个人 Bosi，随后开始欢迎对话。Web 不再提供选择已有 Assistant 进行绑定的入口；旧绑定继续使用，不会重新创建。
 
-页面还支持：
+配置位于 Bosi 的产品页与共用 Assistant 设置中，技能、中间件和触发器在创建后调整。初始化进度由服务端保存，刷新或从另一客户端进入时可以恢复。参见 [Bosi 初始化与公开形象](/zh-Hans/guides/bosi-desktop-onboarding)。
 
-- `Change ClawXpert`
-- `Clear ClawXpert`
-
-也就是说，`ClawXpert` 的配置入口不在管理员设置页，而在它自己的产品页内部。
+旧 `/chat/clawxpert` 路由保留重定向，旧 `AssistantCode.CLAWXPERT` API 标识继续映射到同一绑定与用户偏好。新模板使用 `xpert-bosi-base`，旧 `xpert-my-claw-xpert` 标识继续可解析；重命名不会自动重写已有 Assistant 的工作流。
 
 ## `/api/ai` 如何把 Xpert 暴露为 Assistant
 
@@ -540,7 +537,7 @@ scope 约束如下：
 - `apps/cloud/src/app/@core/services/assistant-binding.service.ts`
 - `apps/cloud/src/app/features/setting/assistants/assistants.facade.ts`
 - `apps/cloud/src/app/features/setting/assistants/assistants-scope.component.ts`
-- `apps/cloud/src/app/features/chat/clawxpert/clawxpert.component.ts`
+- `apps/cloud/src/app/features/chat/bosi/bosi.component.ts`
 - `apps/cloud/src/app/features/chat/routes.ts`
 - `apps/cloud/src/app/features/chat/home/home.component.ts`
 - `apps/cloud/src/app/features/xpert/assistant-shell/assistant.facade.ts`
@@ -559,7 +556,7 @@ scope 约束如下：
 
 - 配置模型已经统一为 `AssistantBinding`
 - `frameUrl` 不进入数据库，统一走部署环境变量
-- `ClawXpert` 把用户级助手正式纳入同一套 Assistant 架构中
+- `Bosi` 把用户级助手正式纳入同一套 Assistant 架构中
 - Assistant 自动化复用 `Xpert.userId`，真人访问与技术账号执行分别授权，并保留各自的审计责任
 
 这让系统既能支持管理员统一维护的共享助手，也能支持用户在自己页面内自主管理的个人助手，而且两者最终都复用同一套已发布 Xpert 执行体系。

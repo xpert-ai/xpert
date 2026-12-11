@@ -35,6 +35,11 @@ export class CopilotConfigFormComponent {
   readonly copilot = input<ICopilot>()
   readonly defaultRole = input<DefaultModelRole>(DefaultModelRole.Primary)
   readonly saved = output<void>()
+  readonly modelSaved = output<void>()
+  readonly showProviderSelection = input(true)
+  readonly showManagementLink = input(true)
+  readonly inline = input(false)
+  readonly showProviderCard = input(true)
   readonly modelSelector = viewChild(CopilotModelSelectComponent)
 
   readonly formGroup = new FormGroup({
@@ -67,12 +72,12 @@ export class CopilotConfigFormComponent {
     })
   }
 
-  canSubmit() {
+  canSubmit(allowPristine = false) {
     const selector = this.modelSelector()
     const selectionReady =
       !this.hasSelectedModel() ||
       (!!selector && selector.modelCatalog.status() === 'success' && !selector.selectionUnavailable())
-    return !this.saving() && selectionReady && this.formGroup.valid && !this.formGroup.pristine
+    return !this.saving() && selectionReady && this.formGroup.valid && (allowPristine || !this.formGroup.pristine)
   }
 
   hasSelectedModel() {
@@ -116,6 +121,7 @@ export class CopilotConfigFormComponent {
       this.#toastrService.success('XP.ACTIONS.Save', { Default: 'Save' })
       this.#copilotServer.refresh()
       this.saved.emit()
+      this.modelSaved.emit()
       return true
     } catch (err) {
       this.#toastrService.error(getErrorMessage(err))

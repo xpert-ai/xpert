@@ -13,6 +13,19 @@
     "Cancel": "Cancel"
   },
   "Auth": {
+    "LoginDescription": "Sign in to continue to your agent workspace.",
+    "NewToXpert": "New to XpertAI?",
+    "Varify": "Verify",
+    "PlatformEyebrow": "XPERTAI AGENT PLATFORM",
+    "Plugin": "PLUGIN",
+    "Agent": "AGENT",
+    "Workbench": "WORKBENCH",
+    "Outcome": "OUTCOME",
+    "AgentWorkflow": "Agent + Workflow",
+    "KnowledgeMcp": "Knowledge + MCP",
+    "ACCEPT_INVITE": {
+      "PROFILE_UPDATED": "Your profile has been updated."
+    },
     "McpConsent": {
       "Eyebrow": "Authorization request",
       "UnknownClient": "An application",
@@ -52,7 +65,8 @@
     "SETTINGS_FEATURES": "Features",
     "EmailTemplates": "Email Templates",
     "CustomSMTP": "Custom SMTP",
-    "Connectors": "Connectors"
+    "Connectors": "Connectors",
+    "LANGUAGE": "Language"
   },
   "XP": {
     "StorageEntitlement": {
@@ -871,7 +885,8 @@
         "OrganizationSource": "Organization integration",
         "Unavailable": "Unavailable or unauthorized; contact your administrator",
         "EmptyOrganizations": "No active organizations are available."
-      }
+      },
+      "AddIntegration": "Add integration"
     },
     "IntegrationSettings": {
       "Description": "Manage external service connections for assistants and workspaces.",
@@ -2646,7 +2661,13 @@
         "candidate_built": "Candidate built",
         "collecting": "Collecting",
         "proposal_ready": "Proposal ready",
-        "closed": "Closed"
+        "closed": "Closed",
+        "preparing": "Preparing",
+        "published": "Published",
+        "publishing": "Publishing",
+        "stale": "Reassessment required",
+        "test_failed": "Tests failed",
+        "testing": "Testing"
       },
       "EventType": {
         "prediction_reviewed": "Prediction reviewed",
@@ -2671,6 +2692,93 @@
           "manual_test_override_created": "One-time Candidate hit created",
           "manual_test_override_consumed": "One-time Candidate hit consumed"
         }
+      },
+      "AllChanges": "All",
+      "ResourceLoadFailed": "Change details could not be loaded. Try again.",
+      "Retry": "Retry",
+      "AssessmentNotApplicableHint": "This strategy requires human assessment. Automated quality evaluation was not run; this does not represent a passing test.",
+      "LoadingChanges": "Loading changes…",
+      "ResourceContextUnavailable": "Business context is unavailable. Historical audit records remain accessible.",
+      "WorkbenchUnavailable": "The original business workbench is unavailable. Contact the application administrator.",
+      "HumanReview": "Human review",
+      "RejectCandidate": "Reject",
+      "AssessmentNotApplicable": "Not applicable by strategy",
+      "CheckPassed": "Passed",
+      "CheckFailed": "Failed",
+      "TestResults": "Test results",
+      "CheckDetails": "View evidence",
+      "StrategyLabel": "Evolution strategy",
+      "ChangeRecord": "Change record",
+      "BaselineHash": "Baseline hash",
+      "CandidateHash": "Candidate hash",
+      "WriteReceipt": "Write receipt",
+      "PublishedVersion": "Published version",
+      "SelectChange": "Select a change",
+      "SearchChange": "Search by name or version",
+      "NoChanges": "No matching records in this scope",
+      "ResourceStatus": {
+        "approved": "Approved",
+        "failed": "Preparation failed",
+        "pending_approval": "Awaiting review",
+        "preparing": "Preparing",
+        "published": "Published",
+        "publishing": "Publishing",
+        "rejected": "Rejected",
+        "stale": "Reassessment required",
+        "test_failed": "Tests failed",
+        "testing": "Testing"
+      },
+      "ReadinessStatus": {
+        "blocked": "Blocked",
+        "passed": "Passed",
+        "unknown": "Not evaluated"
+      },
+      "AuditDetails": "Audit details",
+      "CandidateChanges": "Candidate changes",
+      "CheckOrigin": {
+        "business_evidence": "Business evidence",
+        "generated_boundary": "Generated boundary cases",
+        "maintained_regression": "Maintained regressions"
+      },
+      "EffectStatus": {
+        "active": "Effective",
+        "partial": "Partially effective",
+        "pending": "Not effective",
+        "unknown": "Effect unknown"
+      },
+      "OpenBusinessStudio": "Open business workbench",
+      "OpenEffectHistory": "View effect and history",
+      "PendingEvaluation": "Awaiting evaluation",
+      "PublicationStatus": {
+        "blocked": "Blocked",
+        "closed": "Closed",
+        "preparing": "Preparing",
+        "published": "Published",
+        "publishing": "Publishing",
+        "review": "Awaiting review"
+      },
+      "PublishedAt": "Published at",
+      "ResourceApproved": "Human approval",
+      "ResourceChecks": "Checks passed",
+      "ResourcePublicationHint": "Publication follows the target’s effect mechanism. Review the version, approval and actual effect below.",
+      "ResourcePublished": "Version publication",
+      "ResourceReviewHint": "Prepare drafts and tests for this target. Review the evidence, candidate changes and evaluation results.",
+      "ResourceTested": "Automatic tests",
+      "ReviewInStudio": "Review in workbench",
+      "StageStatus": {
+        "failed": "Blocked",
+        "not_applicable": "Not applicable",
+        "passed": "Completed",
+        "pending": "Pending",
+        "running": "Running"
+      },
+      "StrategyStage": {
+        "approval": "Review",
+        "candidate": "Candidate",
+        "effect": "Effect",
+        "evaluation": "Evaluation",
+        "learning": "Learning",
+        "publication": "Publication"
       }
     },
     "Referral": {
@@ -2799,15 +2907,8 @@
       "CurrentScopeActiveRuntimes": "active runtimes in the current tenant and organization"
     },
     "Plugin": {
-      "Operation_update": "Update",
-      "Operation_refresh": "Reload",
-      "Operation_uninstall": "Uninstall",
-      "OperationPhase_confirming": "Awaiting confirmation",
-      "OperationPhase_running": "Processing",
-      "OperationPhase_applying": "Applying runtime changes",
-      "OperationPhase_restart_required": "Awaiting API restart",
-      "OperationPhase_succeeded": "Completed",
-      "OperationPhase_failed": "Failed",
+      "RestartDefaultTenantRequired": "The API service can only be restarted from the default tenant.",
+      "RestartAdminRequired": "Ask a SuperAdmin in the default tenant scope to restart the API service.",
       "StagedVersionShort": "Pending {{version}}",
       "VersionCheckFailedShort": "Check failed",
       "RunningVersion": "Running",
@@ -3027,7 +3128,19 @@
       "ResourcePendingAuthCount": "pending auth",
       "ResourcesInstalledToWorkspace": "Plugin resources initialized in the workspace.",
       "ResourcesInstalledToOrganization": "Native plugin capabilities installed for the organization.",
-      "ResourcesInstalledToXpert": "Plugin resources initialized and attached to the Xpert."
+      "ResourcesInstalledToXpert": "Plugin resources initialized and attached to the Xpert.",
+      "Install": "Install",
+      "Installed": "Installed",
+      "Details": "Details",
+      "Operation_update": "Update",
+      "Operation_refresh": "Reload",
+      "Operation_uninstall": "Uninstall",
+      "OperationPhase_confirming": "Awaiting confirmation",
+      "OperationPhase_running": "Processing",
+      "OperationPhase_applying": "Applying runtime changes",
+      "OperationPhase_restart_required": "Awaiting API restart",
+      "OperationPhase_succeeded": "Completed",
+      "OperationPhase_failed": "Failed"
     },
     "KEY_WORDS": {
       "ACTION": "Action",
@@ -3121,7 +3234,15 @@
       "ConfirmPassword": "Confirm password",
       "Yes": "Yes",
       "Configured": "configured",
-      "Save": "Save"
+      "Save": "Save",
+      "AddItem": "Add item",
+      "Retry": "Retry",
+      "Language": "Language",
+      "TemplateName": "Template name",
+      "Subject": "Subject",
+      "EmailBody": "Email body",
+      "Upgrade": "Update",
+      "Value": "Value"
     },
     "Common": {
       "InvalidJson": "Enter valid JSON.",
@@ -3217,8 +3338,8 @@
           "Description": "Enable Xpert."
         },
         "FEATURE_XPERT_CLAWXPERT": {
-          "Name": "ClawXpert",
-          "Description": "Show the ClawXpert entry in the chat sidebar."
+          "Name": "Bosi",
+          "Description": "Show the Bosi entry in the chat sidebar."
         },
         "FEATURE_XPERT_CODEXPERT": {
           "Name": "CodeXpert",
@@ -3259,18 +3380,18 @@
     },
     "WorkspaceFiles": {
       "Title": "Resource library",
-      "Description": "Browse, manage, and edit resources in the Claw Xpert workspace.",
-      "RootLabel": "Claw Xpert workspace files",
+      "Description": "Browse, manage, and edit resources in the Bosi workspace.",
+      "RootLabel": "Bosi workspace files",
       "WorkspaceFiles": "Workspace files",
       "SearchPlaceholder": "Search workspace files",
       "ClearSearch": "Clear search",
       "RefreshTree": "Refresh file tree",
-      "Unavailable": "Configure Claw Xpert first."
+      "Unavailable": "Configure Bosi first."
     },
     "WorkspaceKnowledge": {
       "Title": "My knowledgebases",
-      "Description": "Manage the knowledgebases available to Claw Xpert in the current workspace.",
-      "ClawXpertRequired": "Configure Claw Xpert to browse its connected knowledgebases and documents.",
+      "Description": "Manage the knowledgebases available to Bosi in the current workspace.",
+      "BosiRequired": "Configure Bosi to browse its connected knowledgebases and documents.",
       "Knowledgebase": "Knowledgebase",
       "Sites": "Sites",
       "NewKnowledgebase": "New knowledgebase",
@@ -3287,7 +3408,7 @@
       "OpenDetail": "Open detail",
       "FolderPreview": "Open the folder to view its contents.",
       "PreviewUnavailable": "No preview is available for this document.",
-      "EmptyDescription": "Knowledgebases created by Claw Xpert or this workspace will appear here."
+      "EmptyDescription": "Knowledgebases created by Bosi or this workspace will appear here."
     },
     "WorkspaceSettings": {
       "Title": "Workspace settings",
@@ -3427,7 +3548,13 @@
         "POINT_CONVERSION_HINT": "Define the RMB settlement amount represented by one membership point.",
         "CNY_PER_POINT": "RMB per point",
         "CNY_PER_POINT_HINT": "1 point = ¥{{amount}}"
-      }
+      },
+      "Custom SMTP": "Custom SMTP",
+      "Email Template": "Email templates",
+      "MANAGE_TENANT": "Manage tenant",
+      "Assistants": "Assistants",
+      "Project": "Projects",
+      "Workspace": "Workspaces"
     },
     "MODEL": {
       "AccessControl": {
@@ -3691,7 +3818,9 @@
       "BatchImport": "Batch Import",
       "ConfirmDeleteInvite": "Are you sure you want to cancel this invite?",
       "NoRole": "No role",
-      "RemoveUserFromOrg": "Remove user from organization"
+      "RemoveUserFromOrg": "Remove user from organization",
+      "DeleteUser": "Delete user",
+      "DeleteUserDesc": "Delete this user and its associated data"
     },
     "ACTIONS": {
       "Retry": "Retry",
@@ -3736,7 +3865,10 @@
       "Approve": "Approve",
       "Reject": "Reject",
       "Loading": "Loading...",
-      "Update": "Update"
+      "Update": "Update",
+      "Validate": "Validate",
+      "Reset": "Reset",
+      "Search": "Search"
     },
     "Skill": {
       "AddSkill": "Add Skill",
@@ -4202,6 +4334,7 @@
         "ScreenshotAlt": "Screenshot of {{app}}",
         "EnableApp": "Enable {{app}}",
         "EmbeddingModel": "Embedding model",
+        "SpeechToTextModel": "Speech-to-text model",
         "VisionModel": "Vision model",
         "GoToModelSettings": "Go to model settings",
         "DetailsUnavailable": "Application details are unavailable",
@@ -4231,6 +4364,7 @@
           "RoleRequired": "You can view the application details, but an organization administrator must initialize it.",
           "PrimaryModelRequired": "The current organization has no available primary language model. Configure a model first.",
           "EmbeddingModelRequired": "The current organization has no available embedding model. Configure a model first.",
+          "SpeechToTextModelRequired": "The current organization has no available speech-to-text model. Configure a model first.",
           "VisionModelRequired": "The current organization has no model with vision support. Configure a model first.",
           "ScopeNotSupported": "Application initialization is not available for this scope yet."
         },
@@ -4445,10 +4579,12 @@
       },
       "USERS": {
         "USER_DELETED": "User '{{name}}' Deleted",
-        "USER_UPDATED": "User '{{name}}' Updated"
+        "USER_UPDATED": "User '{{name}}' Updated",
+        "UserDelete": "User '{{name}}' deleted."
       },
       "TENANT": {
-        "DEMO_GENERATED": "Demo Generated"
+        "DEMO_GENERATED": "Demo Generated",
+        "DEMO_GENERATE_ERROR": "Failed to generate demo data."
       },
       "STORY": {
         "STORY_DELETED": "Story '{{name}}' Deleted",
@@ -4461,10 +4597,16 @@
       "MAIN_ORGANIZATION_UPDATED": "Organization updated successfully",
       "USER_ORGANIZATION_ADDED": "User added to organization successfully",
       "USER_ORGANIZATION_REMOVED": "User removed from organization successfully",
-      "UpdateSuccess": "Updated successfully"
+      "UpdateSuccess": "Updated successfully",
+      "DataSourceTypesSyncError": "Failed to synchronize data source types."
     },
     "Messages": {
-      "DeletedSuccessfully": "Deleted successfully"
+      "DeletedSuccessfully": "Deleted successfully",
+      "UpdatedSuccessfully": "Updated successfully.",
+      "CreatedSuccessfully": "Created successfully.",
+      "CopyFailed": "Copy failed.",
+      "SavedSuccessfully": "Saved successfully.",
+      "NoPermissionOrNotExist": "This resource does not exist or you do not have permission to access it."
     },
     "TOASTR": {
       "TITLE": {
@@ -4473,67 +4615,98 @@
       }
     },
     "Onboarding": {
+      "WelcomeInfo": "Build an agent factory with self-evolving pipelines that orchestrate collaboration and take large-scale tasks from planning to delivery.",
+      "InstalledProviders": "Installed model providers",
+      "UninstalledProviders": "Available to install",
+      "NoInstalledProviders": "No model providers are installed yet. Install one below, then configure its credentials and choose a default model.",
+      "ModelSetupDescription": "Choose an installed provider or install one below. Configure its credentials and save a default model to continue to application setup.",
+      "ProgressSaved": "Completed steps and saved configuration are retained. Refreshing or restarting the service will keep you in this wizard.",
+      "ProvidersActivating": "Installed providers are being activated. Once activation finishes, configure them above.",
+      "ProvidersRestartRequired": "Restart the API to activate the installed provider. Your setup progress is saved.",
       "ConfigureAiModel": "Configure AI Model",
       "ConfigureAiModelDesc": "Set up your primary AI provider and choose a default model for the AI copilot. You can continue refining it later in settings.",
-      "PluginFinalStep": "Step 3 of 3 · Finish setup",
-      "InstallPlugins": "Install plugins",
-      "InstallPluginsDescription": "Browse all marketplace plugins and choose what to install. Plugins install one at a time; failed items are skipped automatically.",
-      "PluginRetry": "Check again / Resume",
       "SearchPlugins": "Search plugins",
       "NoPluginsFound": "No matching plugins",
-      "PluginRestartNotice": "After installation, the API restarts if needed. You will then enter your organization automatically.",
       "InstallAndFinish": "Install and finish",
-      "PluginPhase_idle": "Ready to install",
-      "PluginPhase_installing": "Installing plugins",
-      "PluginPhase_restarting": "Applying plugins and waiting for the API",
-      "PluginPhase_completed": "Setup complete. Opening your organization…",
-      "PluginPhase_attention": "Installation finished; check runtime status",
-      "PluginStatus_pending": "Pending",
-      "PluginStatus_installing": "Installing",
-      "PluginStatus_installed": "Installed",
-      "PluginStatus_existing": "Already installed",
-      "PluginStatus_failed": "Failed · skipped",
-      "PluginsFailedSkipped": "{{count}} failed items were skipped. You can retry them later in plugin settings.",
-      "PluginReconnecting": "The API is temporarily offline. Reconnecting…",
-      "PluginRestartHelp": "Restart the API using your deployment launcher (local: corepack pnpm start:api; Docker: restart the api service). Keep this page open, or return here after it is ready.",
       "EnterOrganization": "Enter organization",
       "ClearPluginSearch": "Clear search",
       "SearchPluginPlaceholder": "Search title, package name or description",
-      "PluginBusiness": "Business",
-      "PluginType": "Type",
-      "PluginLevel": "Level",
       "AllPluginBusinesses": "All businesses",
       "AllPluginTypes": "All types",
       "AllPluginLevels": "All levels",
-      "PluginGroupBy": "Group by",
-      "PluginGroup_business": "Business",
-      "PluginGroup_type": "Type",
-      "PluginGroup_none": "No grouping",
-      "PluginUnclassified": "Unclassified",
       "SelectAllPlugins": "Select all results",
       "DeselectAllPlugins": "Deselect all",
-      "PluginSelectionSummary": "{{total}} results · {{selected}} selected",
-      "PluginSelectionHint": "Select all includes every page of the current results. Selections are kept when changing pages or filters. Installed plugins are skipped.",
-      "PluginCatalogError": "Some plugin sources could not be loaded. The catalog may be incomplete.",
       "ReloadPluginCatalog": "Reload catalog",
       "LoadingPlugins": "Loading plugins…",
-      "PluginNoDescription": "No description provided.",
-      "PluginLevel_system": "System · system",
-      "PluginLevel_tenant": "Tenant · tenant",
-      "PluginLevel_organization": "Organization · organization",
-      "PluginLevel_unknown": "Level not declared",
-      "PluginLevelHelp_system": "Available across the system; activation requires an API restart.",
-      "PluginLevelHelp_tenant": "Owned by the current tenant; activation requires an API restart.",
-      "PluginLevelHelp_organization": "Installed for the current organization.",
-      "PluginLevelHelp_unknown": "The package declares its level during installation.",
-      "PluginUnavailable_unsupported-source": "This source requires installation from plugin settings.",
-      "PluginUnavailable_organization-required": "Select an organization before installing this plugin.",
-      "PluginDeprecated": "Deprecated.",
-      "PluginPagination": "Plugin pages",
-      "PluginPreviousPage": "Previous",
-      "PluginNextPage": "Next",
-      "PluginPageCount": "Page {{page}} of {{pages}}",
-      "InstallSelectedAndFinish": "Install {{count}} plugins and finish"
+      "AppFinalStep": "Step 3 of 3 · Set up applications",
+      "InitializeApplications": "Initialize applications",
+      "InitializeApplicationsDescription": "Choose applications and complete their configuration. Their workspaces, knowledge bases and Assistants will be prepared in your default organization.",
+      "ApplicationDefaultOrganization": "Default organization: {{name}} · Organization applications",
+      "SearchApplications": "Search applications",
+      "ApplicationReady": "View initialized application",
+      "ConfigureApplication": "Configure application",
+      "NoMatchingApplications": "No matching applications.",
+      "NoApplications": "No organization applications are available yet. You can skip this step and initialize applications after installing their plugins.",
+      "ApplicationsReadyCount": "{{count}} applications initialized",
+      "SkipApplications": "Set up later and enter organization",
+      "BackToApplications": "Back to application setup",
+      "InstallAndInitializeApplication": "Install and initialize",
+      "InitializeApplication": "Initialize application",
+      "ContinueApplicationSetup": "Continue setup",
+      "ApplicationUnavailable": "Application unavailable",
+      "ApplicationPluginNotInstalled": "Plugin not installed",
+      "ApplicationActivating": "Activating application…",
+      "ApplicationsPreparing": "Preparing selected applications…",
+      "ApplicationWaitingRestart": "Restart confirmation needed",
+      "ApplicationRestartExplanation": "The plugin is installed. Restart the service to activate it; application setup will continue automatically.",
+      "ApplicationRestartContinue": "Restart and continue",
+      "ApplicationInitializing": "Initializing application…",
+      "ApplicationConfiguration": "Configure application",
+      "ApplicationSetupInterrupted": "Setup has not completed. Check the status and retry to continue the same operation.",
+      "ApplicationInstalling": "Installing the application and required plugins…",
+      "ApplicationSetupReady": "Continue to install the plugin and initialize the application.",
+      "ApplicationSetupFailed": "Application setup did not complete.",
+      "ApplicationActivationTimeout": "The plugin is not available yet. You can continue setup after it becomes available.",
+      "ApplicationRetry": "Retry",
+      "ConnectFirstModel": "Connect your first AI model",
+      "ConnectFirstModelDescription": "Set up a model to continue initializing your applications.",
+      "ConfigureProvider": "Configure {{provider}}",
+      "AuthorizationSaved": "Authorization saved",
+      "ConnectionSaved": "Connection saved",
+      "NeedsAuthorization": "Authorization required",
+      "SaveAuthorization": "Verify and save authorization",
+      "SaveConnection": "Save connection",
+      "ShowAllProviders": "Show all providers",
+      "LoadingProviders": "Loading providers…",
+      "InstallFirst": "No providers installed yet. Install one below to get started.",
+      "SaveAuthorizationFirst": "Save the provider authorization before choosing a default model.",
+      "ChooseDefaultFirst": "Choose an available default model to continue.",
+      "ModelNotReady": "Checking model availability. Wait or choose another model.",
+      "DefaultModelPurpose": "Used for assistant conversations and application initialization.",
+      "StartWithProvider": "Start with a model provider",
+      "StartWithProviderDescription": "Install a provider, then configure its authorization and default model here, without leaving setup.",
+      "InstallProvider": "Install a model provider",
+      "ChooseDefaultModel": "Choose a default model",
+      "SavedProgressHint": "Saved configuration is restored when you refresh",
+      "NextApplicationSetup": "Next: initialize applications",
+      "SaveAndContinue": "Save and continue",
+      "ProviderDirectory": "Model providers",
+      "ApplicationsDirectory": "Applications",
+      "InstalledApplications": "Installed applications",
+      "UninstalledApplications": "Available to install",
+      "SearchApplicationsPlaceholder": "Search applications or capabilities",
+      "NoInstalledApplications": "No applications installed. Choose one below to get started.",
+      "NoUninstalledApplications": "No additional applications are available to install.",
+      "ChooseApplication": "Choose an application",
+      "ChooseApplicationDescription": "Select an application to view its details and configure setup.",
+      "InstallApplication": "Install application",
+      "InstallApplicationDescription": "After installation, configure the required models, connections and application settings here.",
+      "ApplicationResources": "Application resources",
+      "ApplicationInitialized": "Initialized",
+      "ApplicationNotInitialized": "Not initialized",
+      "ApplicationInitializedDescription": "Application initialized. You can continue setting up other applications.",
+      "ApplicationRestarting": "System restarting…",
+      "ApplicationRestartingDescription": "The service is starting. This page will continue automatically when it becomes available."
     },
     "INDICATOR": {
       "REGISTER": {
@@ -4797,29 +4970,29 @@
         }
       },
       "UntitledConversation": "Untitled conversation",
-      "ClawXpert": {
-        "Title": "ClawXpert",
-        "Shell": "ClawXpert Shell",
-        "Change": "Change ClawXpert",
-        "OpenOrchestration": "Open ClawXpert orchestration",
-        "Clear": "Clear ClawXpert",
+      "Bosi": {
+        "Title": "Bosi",
+        "Shell": "Bosi Shell",
+        "Change": "Change Bosi",
+        "OpenOrchestration": "Open Bosi orchestration",
+        "Clear": "Clear Bosi",
         "MoreActions": "More actions",
-        "Loading": "Preparing ClawXpert…",
+        "Loading": "Preparing Bosi…",
         "LoadingDesc": "Loading your assistant settings and workspace. This usually takes only a moment.",
-        "OrganizationRequired": "Select an organization to use ClawXpert",
+        "OrganizationRequired": "Select an organization to use Bosi",
         "OnboardingOrganizationDesc": "Choose an organization below. Initialization will continue after your selection.",
         "CreateOrganizationHint": "If no organization is available, create one or ask an administrator to invite you.",
         "JoinOrganizationHint": "If no organization is available, ask an administrator to invite you, then refresh this page.",
         "CreateOrganization": "Create organization",
         "ExitOnboarding": "Exit setup",
         "OnboardingCheckFailed": "Could not check initialization requirements. Try again.",
-        "OrganizationRequiredDesc": "ClawXpert stores one assistant binding per user and per organization.",
+        "OrganizationRequiredDesc": "Bosi stores one assistant binding per user and per organization.",
         "SkillPreferenceOrganizationRequiredTitle": "Choose an organization first",
-        "SkillPreferenceOrganizationRequiredDesc": "Select an organization and finish the ClawXpert setup before managing skills.",
-        "SkillPreferenceBindingRequiredTitle": "Bind ClawXpert before managing skills",
-        "SkillPreferenceBindingRequiredDesc": "Once the ClawXpert binding is ready, this page will load skills from its workspace.",
+        "SkillPreferenceOrganizationRequiredDesc": "Select an organization and finish the Bosi setup before managing skills.",
+        "SkillPreferenceBindingRequiredTitle": "Bind Bosi before managing skills",
+        "SkillPreferenceBindingRequiredDesc": "Once the Bosi binding is ready, this page will load skills from its workspace.",
         "SkillPreferenceUnavailableTitle": "Skill preferences are temporarily unavailable",
-        "SkillPreferenceUnavailableDesc": "The ClawXpert shell must be ready before skills can be managed.",
+        "SkillPreferenceUnavailableDesc": "The Bosi shell must be ready before skills can be managed.",
         "WorkspaceSkillsPageDesc": "Upload team skill packages, or install and refresh built-in platform skills. These actions do not republish the business assistant.",
         "InstallOrRefreshSkills": "Install/refresh built-in skills",
         "SearchInstalledSkills": "Search installed skills",
@@ -4859,26 +5032,23 @@
         "ServiceLogsFailed": "Failed to load sandbox service logs.",
         "Wizard": "Setup Wizard",
         "Onboarding": "Onboarding",
-        "OnboardingTitle": "Initialize ClawXpert",
-        "OnboardingDesc": "Create ClawXpert with the default available model. Recommended templates from installed plugins appear below.",
-        "DefaultInstallTitle": "Default ClawXpert install",
-        "DefaultInstallDesc": "Use the detected default LLM model to create ClawXpert. Required ClawXpert template plugins are prepared automatically.",
+        "OnboardingTitle": "Initialize Bosi",
+        "OnboardingDesc": "Create Bosi with the default available model. You can also configure applications for your default organization below.",
+        "ApplicationsTitle": "Applications",
+        "ConfigureDefaultOrganizationApplications": "Configure applications in the default organization",
+        "BackToSetup": "Back to Bosi setup",
+        "DefaultInstallTitle": "Default Bosi install",
+        "DefaultInstallDesc": "Use the detected default LLM model to create Bosi. Required Bosi template plugins are prepared automatically.",
         "DefaultInstallBadge": "Default",
-        "DefaultInstallCardDesc": "ClawXpert is installed from the built-in template and published through the standard creation flow.",
+        "DefaultInstallCardDesc": "Bosi is installed from the built-in template and published through the standard creation flow.",
         "DefaultModelReady": "Default model: {{model}}",
         "DefaultModelUnavailable": "No available default LLM model was found.",
-        "RecommendedTemplatesTitle": "Recommended installs",
-        "RecommendedTemplatesDesc": "Select installed plugin templates to initialize together with ClawXpert. These are assistant templates, not plugin listings.",
-        "SelectRecommendedTemplate": "Select",
-        "LoadingRecommendedTemplates": "Loading recommended digital experts...",
-        "RecommendedTemplatesLoadFailed": "Could not load recommended templates. Reload this page to try again.",
-        "NoRecommendedTemplates": "No matching installed plugin templates are available yet.",
         "EntryGuideScopeTitle": "Organization / tenant switcher",
         "EntryGuideScopeDesc": "Switch organizations and tenants here. When you are in the tenant scope, select an organization first and the guide will continue automatically.",
         "EntryGuideModelProvidersTitle": "Model providers",
         "EntryGuideModelProvidersDesc": "Digital experts need an available model. Configure model providers here when no model is available.",
         "EntryGuideWorkspaceTitle": "Workspace",
-        "EntryGuideWorkspaceDesc": "Workspaces contain digital experts, knowledge bases, and plugin configuration. With an available model, the next step opens the ClawXpert chat; otherwise it opens setup.",
+        "EntryGuideWorkspaceDesc": "Workspaces contain digital experts, knowledge bases, and plugin configuration. With an available model, the next step opens the Bosi chat; otherwise it opens setup.",
         "EntryGuideSwitchScopeHint": "Continue automatically after selecting an organization",
         "EntryGuideSwitchScope": "Switch organization",
         "EntryGuideCreate": "Create",
@@ -4888,18 +5058,18 @@
         "PluginPrepareFailed": "Digital expert was created, but plugin preparation did not finish. Some middleware may appear missing until plugins are installed.",
         "MoreModelPlugins": "More model plugins",
         "ModelProviderStepTitle": "Model provider",
-        "ModelProviderStepDesc": "No available LLM model was found. Configure a model provider here before creating ClawXpert.",
-        "ModelProviderStepReadyDesc": "Available LLM models were found. You can continue creating ClawXpert.",
+        "ModelProviderStepDesc": "No available LLM model was found. Configure a model provider here before creating Bosi.",
+        "ModelProviderStepReadyDesc": "Available LLM models were found. You can continue creating Bosi.",
         "ModelProviderStepAdminDesc": "Your account cannot configure model providers. Contact an administrator to configure an available LLM model.",
         "OpenModelProviderSettings": "Model configuration",
         "CheckingModelProviders": "Checking available model providers...",
         "ModelProvidersReady": "{{count}} available models found",
         "ModelProviderMissing": "No available model",
-        "ModelProviderMissingDesc": "Configure a model provider and enable an LLM model before creating ClawXpert.",
+        "ModelProviderMissingDesc": "Configure a model provider and enable an LLM model before creating Bosi.",
         "ContactAdminForModelProvider": "Contact an administrator",
         "ContactAdminForModelProviderDesc": "Your account does not have model provider configuration permission. Continue after an administrator configures one.",
         "CopilotFeatureDisabled": "Copilot feature is disabled",
-        "CopilotFeatureDisabledDesc": "Copilot is not enabled for the current tenant or organization, so ClawXpert cannot be created yet.",
+        "CopilotFeatureDisabledDesc": "Copilot is not enabled for the current tenant or organization, so Bosi cannot be created yet.",
         "ModelProviderRequiredBeforeCreate": "Configure an available model before creating.",
         "SelectModelBeforeCreate": "Select a model before creating.",
         "InitializedModelPlugins": "Initialized language model plugins",
@@ -4909,41 +5079,35 @@
         "PreparingModelProvider": "Preparing the model provider...",
         "ConfigureModelProviderInline": "Configure the default model here",
         "SaveModelProvider": "Save model configuration",
-        "ReadyToCreate": "Ready to create ClawXpert.",
-        "ReadyToInitialize": "Ready to initialize ClawXpert.",
-        "ReadyToInitializeWithRecommendations": "Ready to initialize ClawXpert and {{count}} selected digital experts.",
-        "CreateFirst": "Create ClawXpert",
+        "ReadyToCreate": "Ready to create Bosi.",
+        "ReadyToInitialize": "Ready to initialize Bosi.",
+        "CreateFirst": "Create Bosi",
         "CompleteInitialization": "Finish initialization",
         "Initializing": "Initializing...",
-        "InitializingDefault": "Initializing ClawXpert...",
-        "InitializingRecommendedTemplate": "Initializing {{name}}...",
-        "RecommendedTemplatesInitializeFailed": "ClawXpert was initialized, but {{names}} could not be initialized.",
-        "BindingInitialized": "Binding initialized ClawXpert...",
-        "RecommendedTemplateToolsetChecking": "Checking required toolsets…",
-        "RecommendedTemplateToolsetCheckFailed": "Could not check the required toolsets.",
-        "RecommendedTemplateToolsetUnavailable": "Configure the {{name}} toolset before one-click initialization.",
-        "WizardTitle": "Choose the published Xpert to use as the agent for your ClawXpert.",
-        "WizardDesc": "This page only needs one binding. You can change it later at any time.",
-        "CreateNew": "New ClawXpert",
-        "BindingUnavailable": "Your previous ClawXpert binding is no longer available. Please select another assistant.",
+        "InitializingDefault": "Initializing Bosi...",
+        "BindingInitialized": "Binding initialized Bosi...",
+        "WizardTitle": "Choose the published Xpert to use as the agent for your Bosi.",
+        "WizardDesc": "Choose capabilities and a default model to create your Bosi.",
+        "CreateNew": "New Bosi",
+        "BindingUnavailable": "Your previous Bosi is no longer available. Please complete setup again.",
         "NoAssistants": "No published assistants are available yet",
-        "NoAssistantsDesc": "Create a new ClawXpert here, or publish an existing Xpert and bind it here later.",
+        "NoAssistantsDesc": "Create your Bosi here to start working.",
         "SearchPlaceholder": "Search your available assistants by title, name, slug, or id",
         "NoMatches": "No assistants match your current search.",
-        "SaveFailed": "Failed to save the ClawXpert binding.",
-        "DeleteFailed": "Failed to clear the ClawXpert binding.",
-        "PublishFailed": "Failed to publish the current ClawXpert xpert.",
-        "FrameMissing": "CHATKIT_FRAME_URL is not configured for ClawXpert.",
+        "SaveFailed": "Failed to save the Bosi binding.",
+        "DeleteFailed": "Failed to clear the Bosi binding.",
+        "PublishFailed": "Failed to publish the current Bosi xpert.",
+        "FrameMissing": "CHATKIT_FRAME_URL is not configured for Bosi.",
         "NoDescription": "This assistant does not have a public description yet.",
         "NotConfigured": "Not configured yet",
         "StatusBound": "Bound",
         "StatusPending": "Setup required",
-        "OverviewEmptyDesc": "Bind one published Xpert first. Once ready, this panel becomes the overview and entry point for your ClawXpert workspace.",
-        "OverviewReadyDesc": "Use the markdown workspace to maintain SOUL.md and USER.md for this ClawXpert binding.",
+        "OverviewEmptyDesc": "Create your Bosi first. Once ready, this panel becomes its overview and workspace entry point.",
+        "OverviewReadyDesc": "Use the markdown workspace to maintain SOUL.md and USER.md for this Bosi binding.",
         "GoToChat": "Go to chat",
         "ContinueChat": "Continue chat",
         "NewConversation": "New conversation",
-        "CopilotModelDesc": "Switch the model used by the bound ClawXpert xpert without leaving this page.",
+        "CopilotModelDesc": "Switch the model used by the bound Bosi xpert without leaving this page.",
         "CopilotModelSaving": "Saving model selection…",
         "CopilotModelSelected": "Model: {{model}}",
         "BoundDays": "Companion days",
@@ -4965,7 +5129,7 @@
         "UserProfilePlaceholderTitle": "User profile is coming soon",
         "UserProfilePlaceholderDesc": "This tab is reserved for thread-aware user profile signals and preference snapshots once the supporting model is available.",
         "DocsPanelTitle": "Markdown workspace",
-        "DocsPanelDesc": "Keep SOUL.md and USER.md as editable markdown documents scoped to the current ClawXpert binding.",
+        "DocsPanelDesc": "Keep SOUL.md and USER.md as editable markdown documents scoped to the current Bosi binding.",
         "LoadingPreference": "Loading markdown documents…",
         "DraftBadge": "Unsaved draft",
         "SavedBadge": "Saved",
@@ -4973,13 +5137,13 @@
         "PreferenceStorageHint": "SOUL.md and USER.md are stored on the current AssistantBinding user preference record.",
         "SaveDocs": "Save markdown",
         "EditorOrganizationRequiredTitle": "Choose an organization first",
-        "EditorOrganizationRequiredDesc": "Select an organization and finish the ClawXpert setup before editing SOUL.md and USER.md.",
-        "EditorBindingRequiredTitle": "Bind ClawXpert before editing",
-        "EditorBindingRequiredDesc": "Once a ClawXpert binding is created, this editor will load SOUL.md and USER.md.",
+        "EditorOrganizationRequiredDesc": "Select an organization and finish the Bosi setup before editing SOUL.md and USER.md.",
+        "EditorBindingRequiredTitle": "Bind Bosi before editing",
+        "EditorBindingRequiredDesc": "Once a Bosi binding is created, this editor will load SOUL.md and USER.md.",
         "EditorUnavailableTitle": "Markdown editor is temporarily unavailable",
         "EditorUnavailableDesc": "The shell must be in the ready state before these thread-adjacent markdown documents can be edited.",
         "EmptyDocument": "Empty",
-        "PreferenceSaveFailed": "Failed to save the ClawXpert markdown documents.",
+        "PreferenceSaveFailed": "Failed to save the Bosi markdown documents.",
         "LoadingTriggerDraft": "Loading trigger draft…",
         "TriggerDraftLoadFailed": "Failed to load trigger configuration.",
         "TriggerDraftLoadFailedDesc": "The bound xpert trigger draft could not be loaded. Check your access and try again.",
@@ -4991,18 +5155,18 @@
         "TriggerCount": "{{count}} triggers",
         "TriggerDraftHint": "These edits update the current xpert draft only. Publish the xpert later if you want the trigger runtime configuration to change.",
         "SaveTriggerDraft": "Save draft",
-        "TriggerDraftSaveFailed": "Failed to save the ClawXpert trigger draft.",
+        "TriggerDraftSaveFailed": "Failed to save the Bosi trigger draft.",
         "TriggerDraftAgentMissing": "Unable to save the trigger draft because the primary agent node could not be resolved.",
         "TriggerOrganizationRequiredTitle": "Choose an organization first",
-        "TriggerOrganizationRequiredDesc": "Select an organization and finish the ClawXpert setup before editing draft trigger configuration.",
-        "TriggerBindingRequiredTitle": "Bind ClawXpert before editing triggers",
-        "TriggerBindingRequiredDesc": "Once a ClawXpert binding is ready, this panel will load the bound xpert trigger draft.",
+        "TriggerOrganizationRequiredDesc": "Select an organization and finish the Bosi setup before editing draft trigger configuration.",
+        "TriggerBindingRequiredTitle": "Bind Bosi before editing triggers",
+        "TriggerBindingRequiredDesc": "Once a Bosi binding is ready, this panel will load the bound xpert trigger draft.",
         "TriggerEditorUnavailableTitle": "Trigger draft editor is temporarily unavailable",
-        "TriggerEditorUnavailableDesc": "The ClawXpert shell must be in the ready state before trigger draft configuration can be edited.",
+        "TriggerEditorUnavailableDesc": "The Bosi shell must be in the ready state before trigger draft configuration can be edited.",
         "TriggerNoExtraConfig": "No additional configuration is available for this trigger here.",
         "TriggerNoExtraConfigShort": "No extra config",
         "LowerPlaceholderTitle": "More panels are reserved here",
-        "LowerPlaceholderOverviewDesc": "The lower-right area stays as a placeholder for the next batch of ClawXpert workspace capabilities.",
+        "LowerPlaceholderOverviewDesc": "The lower-right area stays as a placeholder for the next batch of Bosi workspace capabilities.",
         "LowerPlaceholderDetailDesc": "Thread-specific inspector panels are still placeholders so the right-side ChatKit conversation remains the main live session surface.",
         "DetailEditorDesc": "This thread-scoped view keeps the same markdown workspace while showing the currently active ChatKit thread context.",
         "TabAgentProfile": "Agent Profile",
@@ -5039,7 +5203,7 @@
         "FeishuPlaceholderCardDesc": "The layout is reserved, but no real Feishu channel model is connected yet.",
         "FeishuPlaceholderFootnote": "Editable channel rules, delivery status, and sync controls will be added after the backing configuration becomes available.",
         "ThreadDetailEyebrow": "Conversation detail",
-        "Detail": "ClawXpert Detail",
+        "Detail": "Bosi Detail",
         "Files": "Files",
         "FilesLauncherDesc": "Browse project files",
         "WorkspaceFiles": "Workspace files",
@@ -5095,8 +5259,8 @@
         "PreviewDesc": "Browse managed sandbox services and attach page elements.",
         "PreviewLoading": "Loading sandbox services...",
         "PreviewEmptyTitle": "No managed services yet",
-        "PreviewEmptyDesc": "Ask ClawXpert to start a sandbox service with sandbox_service_start, then browse it here.",
-        "PreviewDetailEmptyDesc": "Once this ClawXpert thread is created, its managed sandbox services will appear here for live browsing and element selection.",
+        "PreviewEmptyDesc": "Ask Bosi to start a sandbox service with sandbox_service_start, then browse it here.",
+        "PreviewDetailEmptyDesc": "Once this Bosi thread is created, its managed sandbox services will appear here for live browsing and element selection.",
         "PreviewAuthorizing": "Authorizing sandbox browser...",
         "PreviewPending": "Preparing sandbox browser...",
         "PreviewUnavailableTitle": "Browser unavailable",
@@ -5114,15 +5278,15 @@
         "TerminalDesc": "Run commands in the current session workspace and stream output live.",
         "ContextLoading": "Loading conversation workspace...",
         "DetailPanelEmptyTitle": "Start a conversation to unlock workspace tools",
-        "FilesEmptyDesc": "Once this ClawXpert thread is created, its server-volume workspace files will appear here.",
-        "ComputerEmptyDesc": "Once this ClawXpert thread is created, its computer timeline will appear here as workspace tools start running.",
-        "TerminalEmptyDesc": "Once this ClawXpert thread is created, you can run commands here against the current workspace.",
+        "FilesEmptyDesc": "Once this Bosi thread is created, its server-volume workspace files will appear here.",
+        "ComputerEmptyDesc": "Once this Bosi thread is created, its computer timeline will appear here as workspace tools start running.",
+        "TerminalEmptyDesc": "Once this Bosi thread is created, you can run commands here against the current workspace.",
         "ThreadDetailTitle": "Thread-scoped overview",
-        "ThreadDetailDesc": "This lightweight detail panel follows the current ChatKit thread and summarizes the active ClawXpert context.",
+        "ThreadDetailDesc": "This lightweight detail panel follows the current ChatKit thread and summarizes the active Bosi context.",
         "ThreadId": "Thread ID",
         "BackToOverview": "Back to overview",
         "SetupFirstTitle": "Finish setup in overview first",
-        "SetupFirstDesc": "Complete the binding in the ClawXpert overview before opening the conversation detail view.",
+        "SetupFirstDesc": "Complete Bosi setup before opening the conversation detail view.",
         "ThreadConversationCount": "Organization conversations",
         "ThreadTaskCount": "Organization tasks",
         "ThreadBoundDays": "Companion days",
@@ -5139,8 +5303,11 @@
         "ThreadArtifactsDesc": "Thread-linked files, generated artifacts, and structured outputs can be connected here when the thread inspector expands.",
         "ThreadNotesTitle": "Notes placeholder",
         "ThreadNotesDesc": "Thread summaries, operator notes, and extra context snippets are intentionally left as placeholders for now.",
-        "ConversationPreferenceSaveFailed": "Failed to save the ClawXpert conversation preferences."
-      }
+        "ConversationPreferenceSaveFailed": "Failed to save the Bosi conversation preferences."
+      },
+      "FileDeleteError": "Failed to delete the file.",
+      "PreviewTopRows": "Previewing the first {{count}} rows per sheet.",
+      "AllFilesInTask": "All files in this task"
     },
     "Copilot": {
       "Impact": {
@@ -5566,6 +5733,13 @@
         "UpdatePlugin": "Update model provider plugin",
         "UpdatePluginHint": "The update takes effect when the plugin runtime is ready. You will be prompted if a restart is required."
       },
+      "ChooseRightCopilot": "Choose a compatible model provider",
+      "Inherited": "Inherited",
+      "Parameters": "Parameters",
+      "Configure": "Configure",
+      "Collapse": "Collapse",
+      "AddModel": "Add model",
+      "ModelType": "Model type",
       "PlanConnections": {
         "Loading": "Loading plan-provided connections…",
         "LoadFailed": "Could not load plan-provided connections.",
@@ -6231,9 +6405,9 @@
         "Label": "Workspace Assistant",
         "Description": "Shared assistant used in the Xpert workspace and studio shell."
       },
-      "ClawXpert": {
-        "Label": "ClawXpert",
-        "Description": "Embedded assistant experience for the ClawXpert page."
+      "Bosi": {
+        "Label": "Bosi",
+        "Description": "Embedded assistant experience for the Bosi page."
       },
       "FilePreview": {
         "SourceDocument": "Source document",
@@ -6249,7 +6423,8 @@
         "Evidence": "Evidence",
         "UnknownPdfPreviewError": "Unknown PDF preview error",
         "CanvasUnavailable": "Canvas rendering context is unavailable."
-      }
+      },
+      "Search": "Search"
     },
     "Sidebar": {
       "Membership": {
@@ -6341,7 +6516,8 @@
       "NoAssistantResults": "No results yet",
       "Resources": "Resources",
       "ChooseProject": "Choose a project",
-      "ChooseWorkspace": "Choose a workspace"
+      "ChooseWorkspace": "Choose a workspace",
+      "NewConversation": "New conversation"
     },
     "Workflow": {
       "Trigger": "Trigger",
@@ -6571,7 +6747,8 @@
         "InvitesAllowed": "Invites Allowed",
         "DataNetworkDescription": "The server will download the corresponding data files from this network storage for the import of demonstration data.",
         "FileUrl": "File URL",
-        "SelectTimeZone": "Select a time zone"
+        "SelectTimeZone": "Select a time zone",
+        "BasicInfo": "Basic information"
       }
     },
     "XProject": {
@@ -6605,7 +6782,9 @@
         "Compare": "Compare pipelines",
         "Clear": "Clear selection",
         "SelectHint": "Select up to 50 Projects across pages.",
-        "Select": "Select for comparison"
+        "Select": "Select for comparison",
+        "ChooseProjects": "Choose projects",
+        "ResultsTitle": "Execution overview"
       },
       "TaskTimeline": "Project tasks",
       "Application": "Application",
@@ -6864,9 +7043,6 @@
       "PlansLabel": "Plans",
       "InProgressCount": "{{count}} in progress",
       "DeliveryStructure": "Delivery structure",
-      "ProjectConversations": "Project conversations",
-      "ProjectExpertsHint": "Digital experts assigned to this project",
-      "ProjectConversationsHint": "View conversations in this project",
       "IndexedProjectFiles": "Indexed project files",
       "ConfiguredWorkflows": "Configured workflows",
       "DeliveryPlanning": "Delivery planning",
@@ -7153,7 +7329,25 @@
       "Update": "Update",
       "Create": "Create",
       "ProjectCreated": "Project created",
-      "ProjectUpdated": "Project updated"
+      "ProjectUpdated": "Project updated",
+      "ListView": {
+        "Subtitle": "Keep every project moving, together.",
+        "MoreActions": "More project actions",
+        "ProjectCount": "{{count}} projects",
+        "Filters": "Filters",
+        "SortBy": "Sort projects",
+        "RecentlyUpdated": "Recently updated",
+        "RecentlyCreated": "Recently created",
+        "NameOrder": "Name A–Z",
+        "ResetFilters": "Clear filters",
+        "OpenApplication": "Open in application",
+        "TaskProgress": "{{done}}/{{total}} tasks completed",
+        "Owner": "Owner",
+        "Deprecated": "Deprecated"
+      },
+      "ProjectConversations": "Project conversations",
+      "ProjectExpertsHint": "Digital experts assigned to this project",
+      "ProjectConversationsHint": "View conversations in this project"
     },
     "ViewExtension": {
       "DetailTabHint": "This area displays integration extension details through the platform declarative view system.",
@@ -7258,8 +7452,8 @@
       "TemplateStartHelp": "Select an agent template, preload the wizard from its draft, and keep tailoring the result before creating.",
       "ModelProvider": "Model provider",
       "CheckingModelProviders": "Checking available model providers...",
-      "ConfigureModelProviderBeforeBasic": "Configure a primary model provider before entering basic information so this ClawXpert can run immediately after creation.",
-      "ModelProviderPermissionRequired": "Your account cannot configure model providers. Contact an administrator to configure a primary LLM provider before creating ClawXpert.",
+      "ConfigureModelProviderBeforeBasic": "Configure a primary model provider before entering basic information so this Bosi can run immediately after creation.",
+      "ModelProviderPermissionRequired": "Your account cannot configure model providers. Contact an administrator to configure a primary LLM provider before creating Bosi.",
       "PreparingModelProvider": "Preparing model provider...",
       "SaveModelProviderAndContinue": "Save and continue",
       "ExportAsTemplate": "Export as template",
@@ -7523,7 +7717,19 @@
         "Restored": "Assistant restored",
         "ConfirmRestore": "Restore “{{name}}” for all users? Its published version and triggers will be enabled again. Unpublished draft changes will not be published.",
         "Empty": "No archived assistants match the current filters."
-      }
+      },
+      "ExportFailed": "Export failed.",
+      "ExecutionRetrySourceMissing": "The source message for retry could not be found.",
+      "Toolset": "Toolset",
+      "DayinMonth": "Day of the month to run",
+      "ResetDefaultSkills": "Reset to default skills",
+      "UnavailableSelectedSkills": "{{count}} historically configured skills are not available in this workspace.",
+      "RemoveUnavailableSkills": "Remove unavailable",
+      "NoSkillsYet": "No skills have been added to this workflow yet.",
+      "Release": "Release",
+      "SetUpAuthorization": "Set up authorization",
+      "AfterConfiguringCredentials": "A toolset will be created for this tool after you configure its credentials.",
+      "BasicInfo": "Basic information"
     },
     "DataSources": {
       "PageDescription": "Manage database and service connections for analytics.",
@@ -7532,7 +7738,37 @@
       "NoMatchingDataSources": "No matching data sources",
       "NoDataSources": "No data sources yet",
       "TryDifferentSearch": "Try a different search keyword.",
-      "EmptyDescription": "Create a data source to connect your databases and services."
+      "EmptyDescription": "Create a data source to connect your databases and services.",
+      "Schema": {
+        "Host": "Host",
+        "Port": "Port",
+        "Path": "Path",
+        "Username": "Username",
+        "User": "User",
+        "Password": "Password",
+        "Database Name": "Database name",
+        "Use SSL": "Use SSL",
+        "CA certificate": "CA certificate",
+        "Client certificate": "Client certificate",
+        "Client key": "Client key",
+        "Disable reject cert": "Disable certificate rejection",
+        "ApiHost": "API host",
+        "ApiPort": "API port",
+        "Catalog": "Catalog",
+        "Database": "Database",
+        "Schema": "Schema",
+        "Database/Tenant": "Database / tenant",
+        "Tenant": "Tenant",
+        "Version": "Version",
+        "Url": "URL",
+        "Request Timeout": "Request timeout",
+        "Verify SSL certificate": "Verify SSL certificate",
+        "SSL Mode": "SSL mode",
+        "HTTP Path": "HTTP path",
+        "Query timeout": "Query timeout",
+        "Timezone": "Time zone (+08:00)",
+        "Server Timezone": "Server time zone (Asia/Shanghai)"
+      }
     },
     "UserGroup": {
       "Title": "User Groups",
@@ -8893,7 +9129,13 @@
         "DisabledHelp": "AI question generation is turned off. Enable it in the document processing settings to generate or retry questions.",
         "RetryIndexHelp": "Generated questions have been saved. If the source and settings are unchanged, retrying reuses them and only rebuilds their retrieval indexes. Embedding charges may apply.",
         "InsufficientContent": "This chunk has no meaningful information for source-grounded search questions. No questions were generated."
-      }
+      },
+      "Index": "Index",
+      "RechunkWithoutConverterHint": "Reuse the saved conversion result without calling the converter.",
+      "TransformSnapshotRequired": "Run a full conversion once to create a reusable conversion snapshot.",
+      "NewUpload": "Create / import",
+      "NewFolder": "New folder",
+      "RecoverEmbeddingRebuild": "Recover embedding rebuild"
     },
     "Certification": {
       "Entry": "Certification entry",
@@ -9213,6 +9455,92 @@
       "ApproveInLark": "Approve in Feishu card",
       "SaveApplication": "Save notification settings",
       "SettingsSaved": "Notification settings saved."
+    },
+    "SHARED": {
+      "SMTP": {
+        "VerifyFailed": "Verification failed.",
+        "Host": "Host",
+        "Port": "Port",
+        "EmailAddress": "Email address",
+        "Secure": "Secure connection",
+        "Username": "Username",
+        "Password": "Password"
+      },
+      "USER_BASIC": {
+        "firstName": "First name (optional)",
+        "lastName": "Last name (optional)",
+        "Username": "Username",
+        "Email": "Email",
+        "Passwrod": "Password",
+        "RepeatPasswrod": "Confirm password",
+        "Role": "Role",
+        "PreferredLanguage": "Preferred language",
+        "AvatarUrl": "Avatar URL",
+        "TimeZone": "Time zone",
+        "SelectTimeZone": "Select a time zone",
+        "ThirdPartyId": "Third-party ID"
+      }
+    },
+    "Themes": {
+      "System": "System",
+      "Light": "Light",
+      "Dark": "Dark"
+    },
+    "Skills": {
+      "SelectAllDefault": "Select all skills as default.",
+      "Selected": "selected",
+      "Available": "available"
+    },
+    "COMMON": {
+      "Loading": "Loading…"
+    },
+    "AssistantCreate": {
+      "Title": "Create assistant",
+      "Steps": "Creation steps",
+      "Basic": "Basic information",
+      "Capabilities": "Capabilities and model",
+      "Name": "Assistant name",
+      "NamePlaceholder": "What would you like to call your assistant?",
+      "NameRequired": "Enter a name of up to 100 characters.",
+      "Description": "Description (optional)",
+      "DescriptionPlaceholder": "What will this assistant help with?",
+      "Model": "Default model",
+      "SelectModel": "Select a compatible model",
+      "NoModel": "No compatible model is available. Configure a model provider or adjust the selected capabilities.",
+      "AlreadyEnabled": "Already enabled",
+      "DesktopOnly": "Available in Desktop; local authorization is required.",
+      "ConfigureLater": "You can configure skills, middleware and triggers later in Assistant settings.",
+      "Ready": "Your assistant is ready.",
+      "Creating": "Preparing your assistant…",
+      "Reconnecting": "The system is restarting. Waiting for the service to become available…",
+      "CreateAnother": "Create another assistant",
+      "OptionalCapabilities": "Optional capabilities",
+      "UnavailableOnClient": "Unavailable on this client"
+    },
+    "BosiSetup": {
+      "Description": "Your personal assistant in this organization, shared by Web and Desktop.",
+      "Intro": "Bosi helps you work through complex tasks, remembers useful context and uses the capabilities you choose. You can customize its appearance after creation.",
+      "ServicesHint": "Choose available plugins and connect accounts for your personal workspace. These are optional and can be configured later.",
+      "Connect": "Connect account",
+      "Later": "Set up later",
+      "Unavailable": "Currently unavailable",
+      "Create": "Create Bosi",
+      "Preparing": "Preparing Bosi and the first conversation…",
+      "Title": {
+        "loading": "Loading Bosi",
+        "intro": "Create your Bosi",
+        "services": "Make Bosi more helpful",
+        "capabilities": "Choose where Bosi can work",
+        "creating": "Setting up your Bosi"
+      },
+      "ServiceStatus": {
+        "available": "Available",
+        "ready": "Ready",
+        "requires_auth": "Connect an account",
+        "expired": "Authorization expired",
+        "configuration_required": "Administrator configuration required",
+        "unavailable": "Unavailable"
+      }
     }
   },
   "ViewExtension": {
@@ -9398,8 +9726,8 @@
         "Description": "A virtual assistant that leverages artificial intelligence to provide personalized, real-time, and precise consulting, analysis, and decision support."
       },
       "FEATURE_XPERT_CLAWXPERT": {
-        "Name": "ClawXpert",
-        "Description": "Show the ClawXpert entry in the chat sidebar."
+        "Name": "Bosi",
+        "Description": "Show the Bosi entry in the chat sidebar."
       },
       "FEATURE_XPERT_CODEXPERT": {
         "Name": "CodeXpert",
@@ -9503,6 +9831,9 @@
       "EMAILS_EMPTY_HINT": "Click the input on the right to add emails",
       "MEMBERS_EMPTY_HINT": "Use the input on the right to search and add members",
       "TAGS_EMPTY_HINT": "Use the input on the right to search or create tags"
+    },
+    "LABELS": {
+      "ROLE": "Role"
     }
   },
   "FileActivity": {
@@ -9786,5 +10117,26 @@
     "Unavailable": "This reference is unavailable, or Project or source access has changed.",
     "ReadOnly": "Artifact reference · Read only",
     "Download": "Download file"
+  },
+  "TOASTR": {
+    "TITLE": {
+      "SUCCESS": "Success",
+      "INFO": "Information"
+    },
+    "MESSAGE": {
+      "CUSTOM_SMTP_ADDED": "Custom SMTP configuration added.",
+      "ERRORS": "Error",
+      "CUSTOM_SMTP_UPDATED": "Custom SMTP configuration updated.",
+      "SAVED": "Saved."
+    }
+  },
+  "EMAIL_TEMPLATES_PAGE": {
+    "AddTemplate": "Add template",
+    "TEMPLATE_NAMES": {
+      "password": "Password reset",
+      "welcome-user": "Welcome email",
+      "invite-user": "User invitation",
+      "email-verification": "Email verification"
+    }
   }
 }

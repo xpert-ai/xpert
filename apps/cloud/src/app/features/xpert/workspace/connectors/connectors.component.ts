@@ -902,12 +902,12 @@ export class XpertConnectorsComponent {
 }
 
 @Component({
-  selector: 'xpert-clawxpert-connectors',
+  selector: 'xpert-bosi-connectors',
   standalone: true,
   imports: [XpertConnectorsComponent],
   templateUrl: './connectors.component.html'
 })
-export class ClawXpertConnectorsComponent {}
+export class BosiConnectorsComponent {}
 
 function connectorStatusLabel(binding?: ConnectorBinding | null): ConnectorStatusLabel {
   switch (binding?.status) {

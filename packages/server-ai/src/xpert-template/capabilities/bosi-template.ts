@@ -4,9 +4,9 @@ import { parseCapabilityTemplateDraft } from './template-draft'
 import { primaryAgent } from './capability-state'
 
 export const BOSI_TEMPLATE_ID = 'xpert-bosi-assistant'
-export const BOSI_BASE_TEMPLATE_ID = 'xpert-my-claw-xpert'
+export const BOSI_BASE_TEMPLATE_ID = 'xpert-bosi-base'
 
-// A derived seed keeps ClawXpert's skills/memory intact without changing its platform entry.
+// A derived seed keeps Bosi's skills/memory intact without changing its platform entry.
 export function bosiTemplate(base: TXpertTemplate): TXpertTemplate {
     const draft = parseCapabilityTemplateDraft(base.export_data)
     const agent = primaryAgent(draft).entity

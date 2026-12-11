@@ -1,15 +1,6 @@
 import { BadRequestException } from '@nestjs/common'
 import { LanguagesEnum } from '@xpert-ai/contracts'
 
-jest.mock('@xpert-ai/contracts', () => {
-	const actual = jest.requireActual('@xpert-ai/contracts')
-
-	return {
-		...actual,
-		isUserOrganizationEntryGuideKey: (value: string) => value === 'clawxpert'
-	}
-})
-
 jest.mock('./../core/crud', () => ({
 	CrudController: class CrudController {
 		constructor(_crudService: unknown) {}
@@ -102,21 +93,21 @@ describe('UserOrganizationController', () => {
 			id: 'membership-1',
 			preferences: {
 				entryGuides: {
-					clawxpert: {
+					bosi: {
 						autoShownAt: '2026-07-02T00:00:00.000Z'
 					}
 				}
 			}
 		})
 
-		const result = await controller.markCurrentUserEntryGuideAutoShown('clawxpert')
+		const result = await controller.markCurrentUserEntryGuideAutoShown('bosi')
 
-		expect(userOrganizationService.markCurrentUserEntryGuideAutoShown).toHaveBeenCalledWith('clawxpert')
+		expect(userOrganizationService.markCurrentUserEntryGuideAutoShown).toHaveBeenCalledWith('bosi')
 		expect(result).toEqual({
 			id: 'membership-1',
 			preferences: {
 				entryGuides: {
-					clawxpert: {
+					bosi: {
 						autoShownAt: '2026-07-02T00:00:00.000Z'
 					}
 				}
@@ -131,6 +122,12 @@ describe('UserOrganizationController', () => {
 			BadRequestException
 		)
 		expect(userOrganizationService.markCurrentUserEntryGuideAutoShown).not.toHaveBeenCalled()
+	})
+
+	it('accepts the historical guide key from older clients', async () => {
+		const { controller, userOrganizationService } = createController()
+		await controller.markCurrentUserEntryGuideAutoShown('clawxpert')
+		expect(userOrganizationService.markCurrentUserEntryGuideAutoShown).toHaveBeenCalledWith('clawxpert')
 	})
 
 	it('creates membership through addUserToOrganization so downstream listeners can react', async () => {

@@ -88,5 +88,5 @@ are not persisted across a full page reload.
     editing. Refresh or a late file response must not overwrite an unsaved draft.
 
 ```sh
-corepack pnpm exec nx test cloud --runInBand --testPathPatterns='workbench-artifact|clawxpert-conversation-detail.component|clawxpert-conversation-files.component|files/workbench/workbench.component|files/viewer/viewer.component|files/document/file-document-state|files/spreadsheet-editor/spreadsheet-editor.component'
+corepack pnpm exec nx test cloud --runInBand --testPathPatterns='workbench-artifact|bosi-conversation-detail.component|bosi-conversation-files.component|files/workbench/workbench.component|files/viewer/viewer.component|files/document/file-document-state|files/spreadsheet-editor/spreadsheet-editor.component'
 ```

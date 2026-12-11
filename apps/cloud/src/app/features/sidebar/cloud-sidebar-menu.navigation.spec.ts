@@ -7,12 +7,12 @@ import { Store } from '@cloud/app/@core/state'
 import { BehaviorSubject, Subject } from 'rxjs'
 import { CloudSidebarMenuComponent } from './cloud-sidebar-menu.component'
 import { CloudMenuItem } from './cloud-sidebar-menu.types'
-import { ClawXpertConversationStartIntentService } from '../chat/clawxpert/clawxpert-conversation-start-intent.service'
+import { BosiConversationStartIntentService } from '../chat/bosi/bosi-conversation-start-intent.service'
 
 describe('CloudSidebarMenuComponent workspace navigation', () => {
   const router = {
     events: new Subject(),
-    url: '/chat/clawxpert/c/thread-1',
+    url: '/chat/bosi/c/thread-1',
     isActive: jest.fn(() => false),
     createUrlTree: jest.fn(([path]: string[], options: { queryParams: object }) => {
       const tree = new DefaultUrlSerializer().parse(path)
@@ -24,15 +24,15 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
   const settings = { openBoundAssistant: jest.fn() }
   const store = {
     userRolePermissions$: new BehaviorSubject([]),
-            hasPermission: () => true,
-            selectedWorkspace$: new BehaviorSubject({ id: 'workspace-1' }),
+    hasPermission: () => true,
+    selectedWorkspace$: new BehaviorSubject({ id: 'workspace-1' }),
     workspaceId$: new BehaviorSubject('workspace-1')
   }
 
   beforeEach(() => {
     router.navigateByUrl.mockClear()
     settings.openBoundAssistant.mockClear()
-    router.url = '/chat/clawxpert/c/thread-1'
+    router.url = '/chat/bosi/c/thread-1'
 
     TestBed.configureTestingModule({
       imports: [CloudSidebarMenuComponent, TranslateModule.forRoot()],
@@ -70,16 +70,16 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
   })
 
   it.each([
-    ['skills', '/xpert/w/workspace-1/clawxpert-skills'],
-    ['connectors', '/xpert/w/workspace-1/clawxpert-connectors'],
+    ['skills', '/xpert/w/workspace-1/bosi-skills'],
+    ['connectors', '/xpert/w/workspace-1/bosi-connectors'],
     ['files', '/xpert/w/workspace-1/files'],
-    ['knowledges', '/xpert/w/workspace-1/clawxpert-knowledges']
+    ['knowledges', '/xpert/w/workspace-1/bosi-knowledges']
   ] as const)('navigates the %s entry directly to its original workspace page', async (section, expectedUrl) => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
     const component = fixture.componentInstance
     const item = {
       title: section,
-      link: '/chat/clawxpert/c/thread-1',
+      link: '/chat/bosi/c/thread-1',
       data: { workspaceSection: section }
     } as CloudMenuItem
     const event = new MouseEvent('click')
@@ -100,7 +100,7 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
     component.onChildClick(new MouseEvent('click'), item)
     expect(settings.openBoundAssistant).toHaveBeenCalledTimes(1)
     expect(router.navigateByUrl).not.toHaveBeenCalled()
-    expect(router.url).toBe('/chat/clawxpert/c/thread-1')
+    expect(router.url).toBe('/chat/bosi/c/thread-1')
   })
 
   it('navigates nested more entries without opening a conversation', async () => {
@@ -122,39 +122,39 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
   it('marks an explicit new conversation before navigating away from an existing thread', async () => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
     const component = fixture.componentInstance
-    const intent = TestBed.inject(ClawXpertConversationStartIntentService)
+    const intent = TestBed.inject(BosiConversationStartIntentService)
     const requestId = intent.requestId()
     const event = new MouseEvent('click')
 
     component.onMenuClick(event, {
       title: 'New task',
-      link: '/chat/clawxpert/c',
-      data: { action: 'newClawXpertConversation' }
+      link: '/chat/bosi/c',
+      data: { action: 'newBosiConversation' }
     } as CloudMenuItem)
     await Promise.resolve()
 
     expect(intent.requestId()).toBe(requestId + 1)
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/chat/clawxpert/c')
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/chat/bosi/c')
   })
   it('selects only the owning entry for task, assistant and settings routes', () => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
     const component = fixture.componentInstance
     const task = {
       title: 'New task',
-      link: '/chat/clawxpert/c',
-      data: { action: 'newClawXpertConversation' }
+      link: '/chat/bosi/c',
+      data: { action: 'newBosiConversation' }
     } satisfies CloudMenuItem
     const assistant = {
       title: 'Assistant',
-      link: '/chat/clawxpert/assistant',
-      data: { activePathPrefixes: ['/chat/clawxpert/assistant', '/chat/clawxpert/settings'] }
+      link: '/chat/bosi/assistant',
+      data: { activePathPrefixes: ['/chat/bosi/assistant', '/chat/bosi/settings'] }
     } satisfies CloudMenuItem
     for (const [url, taskActive] of [
-      ['/chat/clawxpert/c', true],
-      ['/chat/clawxpert/c/thread-1', true],
-      ['/chat/clawxpert/assistant', false],
-      ['/chat/clawxpert/assistant/thread-2', false],
-      ['/chat/clawxpert/settings', false]
+      ['/chat/bosi/c', true],
+      ['/chat/bosi/c/thread-1', true],
+      ['/chat/bosi/assistant', false],
+      ['/chat/bosi/assistant/thread-2', false],
+      ['/chat/bosi/settings', false]
     ] as const) {
       router.url = url
       router.events.next(new NavigationEnd(1, url, url))

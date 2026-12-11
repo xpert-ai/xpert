@@ -37,7 +37,7 @@ const HOST_RUNTIME_PACKAGES: Record<string, HostRuntimePackageConfig> = {
 	'@nestjs/typeorm': { packageName: '@nestjs/typeorm' }
 }
 
-type PluginPackageManifest = {
+export type PluginPackageManifest = {
 	name?: string
 	version?: string
 	artifactNamespace?: unknown
@@ -47,6 +47,7 @@ type PluginPackageManifest = {
 	xpert?: {
 		plugin?: {
 			level?: unknown
+			dependencies?: unknown
 			runtimePolicy?: unknown
 			artifactNamespace?: unknown
 		}
@@ -663,7 +664,7 @@ function execFileUtf8(command: string, args: string[]) {
 	})
 }
 
-async function fetchRegistryPluginManifest(
+export async function fetchRegistryPluginManifest(
 	pluginName: string,
 	version?: string,
 	registry?: string

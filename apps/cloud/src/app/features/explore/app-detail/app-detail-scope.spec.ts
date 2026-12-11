@@ -1,3 +1,4 @@
+import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
 import { NO_ERRORS_SCHEMA, Pipe, getDebugNode, signal } from '@angular/core'
 import { DIALOG_DEFAULT_OPTIONS } from '@angular/cdk/dialog'
 import { OverlayContainer } from '@angular/cdk/overlay'
@@ -30,28 +31,35 @@ jest.mock('@cloud/app/@shared/copilot/copilot-model-select/select.component', ()
 }))
 jest.mock('@xpert-ai/headless-ui', () => ({
   XpI18nPipe: class XpI18nPipe {},
-  XpDialogFrameImports: [],
   XpDialogActionGroupDirective: class XpDialogActionGroupDirective {},
   ZardAccordionImports: [],
   ZardAlertDialogService: class ZardAlertDialogService {},
   ZardButtonComponent: class ZardButtonComponent {},
   ZardIconComponent: class ZardIconComponent {},
   ZardInputDirective: class ZardInputDirective {},
-  ZardSelectImports: []
+  ZardSelectImports: [],
+  XpDialogFrameImports: []
 }))
 jest.mock('../../setting/plugins/marketplace/marketplace-mcp-provider.component', () => ({
   PluginMarketplaceMcpProviderComponent: class PluginMarketplaceMcpProviderComponent {}
 }))
-jest.mock('./app-model-setup.component', () => ({ AppModelSetupComponent: class AppModelSetupComponent {} }))
-jest.mock('./app-toolsets.component', () => ({ ApplicationToolsetsComponent: class ApplicationToolsetsComponent {} }))
-jest.mock('../explore-scope.service', () => ({ ExploreScopeService: class ExploreScopeService {} }))
+jest.mock('@cloud/app/@shared/applications/app-toolsets.component', () => ({
+  ApplicationToolsetsComponent: class ApplicationToolsetsComponent {}
+}))
+jest.mock('@cloud/app/@core/services/application-scope.service', () => ({
+  ApplicationScopeService: class ApplicationScopeService {}
+}))
+jest.mock('@cloud/app/@shared/applications/app-model-setup.component', () => ({
+  AppModelSetupComponent: class AppModelSetupComponent {}
+}))
 jest.mock('../explore-scope.component', () => ({ ExploreScopeComponent: class ExploreScopeComponent {} }))
 
 import { PluginApplicationService } from '@cloud/app/@core'
 import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
-import { ExploreScopeService } from '../explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { ApplicationDetailComponent } from './app-detail.component'
-import { AppOrganizationSettingsComponent } from './app-organization-settings.component'
+import { ApplicationSetupFormComponent } from '@cloud/app/@shared/applications/app-setup-form.component'
+import { AppOrganizationSettingsComponent } from '@cloud/app/@shared/applications/app-organization-settings.component'
 
 @Pipe({ name: 'translate', standalone: true })
 class TestTranslatePipe {
@@ -128,7 +136,8 @@ describe('ApplicationDetail scope transitions', () => {
     await TestBed.configureTestingModule({
       imports: [ApplicationDetailComponent],
       providers: [
-        { provide: ExploreScopeService, useValue: scope },
+        { provide: SetupApplicationFlowService, useValue: { get: () => null } },
+        { provide: ApplicationScopeService, useValue: scope },
         { provide: PluginApplicationService, useValue: applications },
         { provide: Router, useValue: router },
         { provide: TranslateService, useValue: { instant: (key: string) => key } },
@@ -494,7 +503,10 @@ describe('ApplicationDetail scope transitions', () => {
         {
           source: binding.source,
           name: 'Source',
-          providers: [{ id: 'analytics', name: 'Analytics', sourceKinds: ['definition'], operations: [] }]
+          providers: [
+            { provide: SetupApplicationFlowService, useValue: { get: () => null } },
+            { id: 'analytics', name: 'Analytics', sourceKinds: ['definition'], operations: [] }
+          ]
         }
       ]
     }
@@ -517,11 +529,17 @@ describe('ApplicationDetail scope transitions', () => {
     beforeEach(async () => {
       await TestBed.overrideComponent(ApplicationDetailComponent, {
         set: {
-          imports: [AppOrganizationSettingsComponent, TestTranslatePipe, TestI18nPipe],
+          imports: [ApplicationSetupFormComponent, TestTranslatePipe, TestI18nPipe],
           schemas: [NO_ERRORS_SCHEMA],
           template: readFileSync(join(__dirname, 'app-detail.component.html'), 'utf8')
         }
       })
+        .overrideComponent(ApplicationSetupFormComponent, {
+          set: {
+            imports: [AppOrganizationSettingsComponent, TestTranslatePipe, TestI18nPipe],
+            schemas: [NO_ERRORS_SCHEMA]
+          }
+        })
         .overrideComponent(AppOrganizationSettingsComponent, {
           set: { imports: [], template: '' }
         })

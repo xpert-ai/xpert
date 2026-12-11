@@ -16,7 +16,7 @@ jest.mock('./cloud-sidebar-assistants.component', () => {
 
   @Component({ standalone: true, selector: 'xp-cloud-sidebar-assistants', template: '' })
   class CloudSidebarAssistantsComponent {
-    readonly isClawXpertConfigured = signal(false)
+    readonly isBosiConfigured = signal(false)
   }
 
   return { CloudSidebarAssistantsComponent }
@@ -69,10 +69,10 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
     fixture.detectChanges()
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent))).toBeTruthy()
     expect(fixture.nativeElement.textContent).not.toContain('Experts, Skills and Connectors')
-    const assistants: { isClawXpertConfigured: WritableSignal<boolean> } = fixture.debugElement.query(
+    const assistants: { isBosiConfigured: WritableSignal<boolean> } = fixture.debugElement.query(
       By.directive(CloudSidebarAssistantsComponent)
     ).componentInstance
-    assistants.isClawXpertConfigured.set(true)
+    assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
     expect(fixture.nativeElement.textContent).not.toContain('More')
     permissions.next([])
@@ -82,9 +82,9 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
 
   it('hides the entire More group until a valid binding is available and preserves the assistant state', () => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
-    fixture.componentRef.setInput('menus', [{ title: 'New task', link: '/chat/clawxpert/c' }])
+    fixture.componentRef.setInput('menus', [{ title: 'New task', link: '/chat/bosi/c' }])
     fixture.detectChanges()
-    const assistants: { isClawXpertConfigured: WritableSignal<boolean> } = fixture.debugElement.query(
+    const assistants: { isBosiConfigured: WritableSignal<boolean> } = fixture.debugElement.query(
       By.directive(CloudSidebarAssistantsComponent)
     ).componentInstance
     const more = () =>
@@ -97,7 +97,7 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
     expect(fixture.nativeElement.textContent).toContain('New task')
     expect(fixture.nativeElement.textContent).toContain('Experts, Skills and Connectors')
 
-    assistants.isClawXpertConfigured.set(true)
+    assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
     expect(more()?.children?.map((item) => item.title)).toEqual([
       'Resource library',
@@ -106,13 +106,13 @@ describe('CloudSidebarMenuComponent binding visibility', () => {
     ])
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance).toBe(assistants)
 
-    assistants.isClawXpertConfigured.set(false)
+    assistants.isBosiConfigured.set(false)
     fixture.detectChanges()
     expect(more()).toBeUndefined()
     expect(fixture.nativeElement.textContent).not.toContain('More')
     expect(fixture.debugElement.query(By.directive(CloudSidebarAssistantsComponent)).componentInstance).toBe(assistants)
 
-    assistants.isClawXpertConfigured.set(true)
+    assistants.isBosiConfigured.set(true)
     fixture.detectChanges()
     expect(more()).toBeDefined()
   })

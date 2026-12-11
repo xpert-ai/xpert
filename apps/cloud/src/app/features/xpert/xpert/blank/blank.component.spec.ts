@@ -853,10 +853,10 @@ describe('XpertNewBlankComponent', () => {
     jest.clearAllMocks()
   })
 
-  it('shows the ClawXpert model provider step and enables the primary copilot when no LLM provider exists', async () => {
+  it('shows the Bosi model provider step and enables the primary copilot when no LLM provider exists', async () => {
     const { component, copilotServer, fixture } = await createComponent(
       {
-        category: BLANK_XPERT_DIALOG_CATEGORY.CLAW,
+        category: BLANK_XPERT_DIALOG_CATEGORY.BOSI,
         type: XpertTypeEnum.Agent
       },
       {
@@ -864,7 +864,7 @@ describe('XpertNewBlankComponent', () => {
       }
     )
 
-    expect(component.isClawAgentWizard()).toBe(true)
+    expect(component.isBosiAgentWizard()).toBe(true)
     expect(component.needsModelProviderSetup()).toBe(true)
     expect(component.canConfigureModelProvider()).toBe(true)
     expect(component.agentModelProviderStepIndex()).toBe(1)
@@ -879,7 +879,7 @@ describe('XpertNewBlankComponent', () => {
     expect(component.primaryCopilot()?.enabled).toBe(true)
   })
 
-  it('saves the ClawXpert model provider form and carries the selected model into basic information', async () => {
+  it('saves the Bosi model provider form and carries the selected model into basic information', async () => {
     const selectedModel = {
       copilotId: 'copilot-primary',
       modelType: AiModelTypeEnum.LLM,
@@ -887,7 +887,7 @@ describe('XpertNewBlankComponent', () => {
     }
     const { component, copilotServer } = await createComponent(
       {
-        category: BLANK_XPERT_DIALOG_CATEGORY.CLAW,
+        category: BLANK_XPERT_DIALOG_CATEGORY.BOSI,
         type: XpertTypeEnum.Agent
       },
       {
@@ -912,7 +912,7 @@ describe('XpertNewBlankComponent', () => {
       }
     }
 
-    Object.defineProperty(component, 'clawCopilotForm', {
+    Object.defineProperty(component, 'bosiCopilotForm', {
       configurable: true,
       value: () => form
     })
@@ -927,10 +927,10 @@ describe('XpertNewBlankComponent', () => {
     expect(copilotServer.refresh).toHaveBeenCalled()
   })
 
-  it('blocks ClawXpert model provider setup when the account lacks copilot edit permission', async () => {
+  it('blocks Bosi model provider setup when the account lacks copilot edit permission', async () => {
     const { component, copilotServer } = await createComponent(
       {
-        category: BLANK_XPERT_DIALOG_CATEGORY.CLAW,
+        category: BLANK_XPERT_DIALOG_CATEGORY.BOSI,
         type: XpertTypeEnum.Agent
       },
       {
@@ -948,10 +948,10 @@ describe('XpertNewBlankComponent', () => {
     expect(copilotServer.prepareDefaultModelSetup).not.toHaveBeenCalled()
   })
 
-  it('keeps the original Agent wizard steps when ClawXpert already has an available LLM provider', async () => {
+  it('keeps the original Agent wizard steps when Bosi already has an available LLM provider', async () => {
     const { component } = await createComponent(
       {
-        category: BLANK_XPERT_DIALOG_CATEGORY.CLAW,
+        category: BLANK_XPERT_DIALOG_CATEGORY.BOSI,
         type: XpertTypeEnum.Agent
       },
       {
@@ -1136,7 +1136,7 @@ describe('XpertNewBlankComponent', () => {
     expect(xpertService.importDSL).not.toHaveBeenCalled()
   })
 
-  it('does not add the model provider setup step for non-ClawXpert Agent creation', async () => {
+  it('does not add the model provider setup step for non-Bosi Agent creation', async () => {
     const { component } = await createComponent(
       {
         type: XpertTypeEnum.Agent
@@ -1146,7 +1146,7 @@ describe('XpertNewBlankComponent', () => {
       }
     )
 
-    expect(component.isClawAgentWizard()).toBe(false)
+    expect(component.isBosiAgentWizard()).toBe(false)
     expect(component.needsModelProviderSetup()).toBe(false)
     expect(component.agentModelProviderStepIndex()).toBe(-1)
     expect(component.agentBasicStepIndex()).toBe(1)

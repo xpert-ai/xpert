@@ -225,7 +225,7 @@ import FolderZipIcon from '@hugeicons/core-free-icons/FolderZipIcon'
 import FoldersIcon from '@hugeicons/core-free-icons/FoldersIcon'
 import FootprintsIcon from '@hugeicons/core-free-icons/FootprintsIcon'
 import FunctionIcon from '@hugeicons/core-free-icons/FunctionIcon'
-import GitBookIcon from '@hugeicons/core-free-icons/GitBookIcon'
+import GitbookIcon from '@hugeicons/core-free-icons/GitbookIcon'
 import Globe02Icon from '@hugeicons/core-free-icons/Globe02Icon'
 import HandHeartIcon from '@hugeicons/core-free-icons/HandHeartIcon'
 import FavouriteIcon from '@hugeicons/core-free-icons/FavouriteIcon'
@@ -558,7 +558,7 @@ export const HUGE_ICONS: Readonly<Record<string, IconSvgObject>> = {
   'huge-font': TextFontIcon,
   'huge-footprints': FootprintsIcon,
   'huge-function': FunctionIcon,
-  'huge-git-repository': GitBookIcon,
+  'huge-git-repository': GitbookIcon,
   'huge-globe': Globe02Icon,
   'huge-handshake': Agreement01Icon,
   'huge-hard-drive': HardDriveIcon,

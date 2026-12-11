@@ -42,9 +42,9 @@ Required or explicitly selected capabilities fail closed when the provider is ab
    not authorization. Provider visibility and applicability are checked again.
 
 Existing templates with no declared/provider-supplied capabilities keep their normal
-initialization flow. The Desktop renders options from the API and has no capability ID
-switches. The setup endpoint is backward compatible with older clients; the Desktop
-supports older servers when no capability has been explicitly selected.
+initialization flow. Clients render the registered catalog and use declared client
+requirements. Desktop retains native-key fallbacks for older servers without that
+metadata. The setup endpoint remains backward compatible with older clients.
 
 This is template initialization and update infrastructure. It does not silently enable
 features on existing installed Assistants, grant tool permissions, start runtimes, or
@@ -57,12 +57,43 @@ Open Source contains the contracts, SDK registry, setup/installation services an
 Desktop UI. It ships no Cloud Computer provider. Pro registers `cloud-computer` from
 its Computer module: it checks the configured Computer image and Docker provider,
 requires vision plus tool calling, and composes Computer tools and instructions.
-ClawXpert offers it as optional; the dedicated cloud computer template requires it.
+Bosi offers it as optional; the dedicated cloud computer template requires it.
 
 Distribution catalog additions are declared in an optional `catalog-extensions.json`
 alongside built-in assets. Each entry names a migration, source JSON file and introduced
 template IDs. The shared upgrader adds missing entries once, preserving user overrides
 and later intentional deletions. Pro owns its manifest and `pro-templates.json`.
+
+## Shared creation catalog
+
+Providers use `availableForBlankAssistant` to opt into blank creation and
+`supportsQuickCreation` to opt into the simplified wizard. `supportedClients` can
+restrict choices to Web or Desktop; omitting it allows both. `clientRequirements`
+declares native prerequisites such as Desktop Shell or window control. The provider's
+`isEnabled` check identifies capabilities already present in the seed workflow.
+
+Bosi includes built-ins and eligible quick-creation choices. Both clients group them
+as **Already enabled**, **Optional capabilities**, and **Unavailable on this client**.
+The unavailable group is collapsed by default, with reasons when expanded. Built-ins
+stay enabled and are not composed twice; new optional choices start off. Availability
+includes registered dependencies and authorized models, with native checks in Desktop.
+The server independently validates new client selections and rechecks dependencies
+and models before installation. Existing configuration and saved recovery choices
+are preserved; listing capabilities does not upgrade installed Assistants.
+
+## Web Assistant creation wizard
+
+The shared `@shared/xpert/assistant-creation` wizard has two steps:
+
+1. **Basic information**: name, avatar, description and an editable workspace.
+2. **Capabilities**: quick-creation choices and the default model, using the shared
+   model picker limited to authorized, compatible models.
+
+Skills, middleware and triggers are configured later in Assistant settings. Creation
+uses the durable installation flow with `xpert-blank-assistant`; the caller determines
+whether to leave a draft or publish. Recovery resumes the existing operation after
+an interrupted request. Web Bosi reuses the shared capability/model selection UI and
+has its own personal-assistant bootstrap and welcome lifecycle.
 
 ## Create a blank digital expert
 
@@ -74,9 +105,9 @@ OSS provides local command line, server sandbox and project management capabilit
 
 ### Project management
 
-Enable **Project management** when creating an Assistant in Desktop, or on the **Basic information** step of the Cloud Assistant creation wizard. It defaults to off and requires an authorized model with tool calling. The built-in `project-tasks` capability connects the Project Tasks middleware to the primary Agent and supplies task planning, delegation and acceptance instructions. It is also optional for the Bosi desktop template.
+Enable **Project management** when creating an Assistant in Desktop, or on the **Capabilities** step of the Cloud Assistant creation wizard. It defaults to off and requires an authorized model with tool calling. The built-in `project-tasks` capability connects the Project Tasks middleware to the primary Agent and supplies task planning, delegation and acceptance instructions. It is also optional for the Bosi desktop template.
 
-Cloud composes the capability through the same server configuration service after saving the initial draft, before optional publication. It checks model eligibility before creation and revalidates scope, availability, model and draft revision during composition. A failed capability save leaves a draft with an error and does not publish it. Both blank and template-based Cloud creation retain the other configured tools and capabilities.
+The Cloud wizard submits capability choices and the default model to the durable installation service. The server validates workspace access, dependencies and model authorization, composes the draft, and publishes only when requested. A failed operation is reported with its recovery state; it does not report a successful publication. Template composition preserves unrelated tools and capabilities.
 
 ChatKit creates ordinary projects directly through the SDK `ProjectsClient.create` method using the current interactive session, then selects the saved project. Desktop and Cloud share this flow; neither needs a `project.create` host handler for the current ChatKit. Entity-backed project types continue through their governed application entry. Deploy the ChatKit build together with an SDK build containing this method.
 

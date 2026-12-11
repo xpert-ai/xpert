@@ -1,3 +1,10 @@
+// Keep the real feature services without loading the unrelated auth module through the barrel.
+jest.mock('../../../@core/services', () => ({
+  ...jest.requireActual('../../../@core/services/feature/feature.service'),
+  ...jest.requireActual('../../../@core/services/feature/feature-store.service'),
+  ...jest.requireActual('../../../@core/services/store.service')
+}))
+
 import { readFileSync } from 'node:fs'
 // Authentication routing is outside this view and creates a service-barrel cycle in isolation.
 jest.mock('@cloud/app/auth/auth.module', () => ({
@@ -215,10 +222,10 @@ describe('FeatureToggleComponent view', () => {
       childFeature,
       parentFeature,
       {
-        id: 'feature-clawxpert',
-        code: AiFeatureEnum.FEATURE_XPERT_CLAWXPERT,
-        name: 'ClawXpert',
-        description: 'ClawXpert feature'
+        id: 'feature-bosi',
+        code: AiFeatureEnum.FEATURE_XPERT_BOSI,
+        name: 'Bosi',
+        description: 'Bosi feature'
       },
       {
         id: 'feature-xpert-marketplace',

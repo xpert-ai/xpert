@@ -1,3 +1,4 @@
+import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
 import { AiModelTypeEnum } from '@xpert-ai/contracts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -5,7 +6,7 @@ import {
   pluginApplicationCopilotModel,
   pluginApplicationDefaultCopilotModel,
   pluginApplicationModelId
-} from './app-detail-model.util'
+} from '@cloud/app/@shared/applications/app-detail-model.util'
 
 describe('ApplicationDetail model selection', () => {
   it('maps a preflight model option to the shared Copilot model contract', () => {

@@ -11,7 +11,7 @@
           type="button"
           class="cloud-sidebar-assistants__current-compact"
           [attr.aria-label]="currentAssistantLabel()"
-          (click)="openClawXpert($event)"
+          (click)="openBosi($event)"
         >
           <emoji-avatar
             class="cloud-sidebar-assistants__current-avatar"
@@ -31,7 +31,7 @@
               type="button"
               class="cloud-sidebar-assistants__current-main"
               [attr.aria-label]="currentAssistantLabel()"
-              (click)="openClawXpert($event)"
+              (click)="openBosi($event)"
             >
               <emoji-avatar
                 class="cloud-sidebar-assistants__current-avatar"
@@ -49,7 +49,7 @@
                   {{ currentAssistantLabel() }}
                 </span>
                 <span class="cloud-sidebar-assistants__current-status">
-                  @if (isClawXpertConfigured()) {
+                  @if (isBosiConfigured()) {
                     <span class="cloud-sidebar-assistants__current-status-dot"></span>
                     {{ 'XP.Assistant.Online' | translate: { Default: 'Online' } }}
                     <span class="cloud-sidebar-assistants__current-separator">·</span>
@@ -73,7 +73,7 @@
               [attr.aria-label]="'XP.Assistant.Configure' | translate: { Default: 'Configure' }"
               [zTooltip]="'XP.Assistant.Configure' | translate: { Default: 'Configure' }"
               zPosition="right"
-              (click)="openClawXpertOverview($event)"
+              (click)="openBosiOverview($event)"
             >
               <z-icon class="size-5" zType="huge-sliders" aria-hidden="true" />
             </button>
@@ -81,21 +81,21 @@
               type="button"
               class="cloud-sidebar-assistants__current-action cloud-sidebar-assistants__current-action--primary"
               [attr.aria-label]="
-                isClawXpertConfigured()
+                isBosiConfigured()
                   ? ('XP.Assistant.NewConversation' | translate: { Default: 'New conversation' })
                   : ('XP.Assistant.Configure' | translate: { Default: 'Configure' })
               "
               [zTooltip]="
-                isClawXpertConfigured()
+                isBosiConfigured()
                   ? ('XP.Assistant.NewConversation' | translate: { Default: 'New conversation' })
                   : ('XP.Assistant.Configure' | translate: { Default: 'Configure' })
               "
               zPosition="right"
-              (click)="startClawXpertConversation($event)"
+              (click)="startBosiConversation($event)"
             >
-              <z-icon [zType]="isClawXpertConfigured() ? 'huge-message' : 'huge-settings'"></z-icon>
+              <z-icon [zType]="isBosiConfigured() ? 'huge-message' : 'huge-settings'"></z-icon>
               <span class="sr-only">
-                @if (isClawXpertConfigured()) {
+                @if (isBosiConfigured()) {
                   {{ 'XP.Assistant.NewConversation' | translate: { Default: 'New conversation' } }}
                 } @else {
                   {{ 'XP.Assistant.Configure' | translate: { Default: 'Configure' } }}

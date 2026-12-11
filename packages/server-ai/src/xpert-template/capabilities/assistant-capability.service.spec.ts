@@ -88,6 +88,97 @@ describe('Assistant capabilities (OSS)', () => {
             }
         ])
     })
+    it('extends creation from registry metadata and preserves the seed and existing capabilities', async () => {
+        const builtIn = { ...createProvider('built-in'), templates: [], isEnabled: () => true }
+        const quick = {
+            ...createProvider('plugin.quick'),
+            templates: [],
+            availableForBlankAssistant: true,
+            supportsQuickCreation: true
+        }
+        const advanced = { ...createProvider('advanced'), templates: [], availableForBlankAssistant: true }
+        providers.push(builtIn, quick, advanced)
+        const extended = service.quickCreationTemplate(template)
+        expect(extended.capabilities).toEqual([
+            { key: 'built-in', required: true },
+            { key: 'plugin.quick', required: false }
+        ])
+        expect(extended.export_data).toBe(template.export_data)
+        expect(template.capabilities).toBeUndefined()
+        const result = await service.compose(extended, language, ['built-in'], jest.fn())
+        const draft = parseCapabilityTemplateDraft(result.export_data)
+        const original = parseCapabilityTemplateDraft(template.export_data)
+        expect(draft.nodes).toEqual(original.nodes)
+        expect(draft.connections).toEqual(original.connections)
+        expect(draft.team.agent).toEqual(original.team.agent)
+        expect(builtIn.apply).not.toHaveBeenCalled()
+        expect(quick.apply).not.toHaveBeenCalled()
+        expect(await service.creationOptions(extended, language, 'web')).toEqual([
+            expect.objectContaining({ key: 'built-in', enabled: true, available: true }),
+            expect.objectContaining({ key: 'plugin.quick', enabled: false, available: true })
+        ])
+    })
+    it('preflights client support and dependency availability without hiding registered choices', async () => {
+        const native = {
+            ...createProvider('native'),
+            supportedClients: ['desktop'] as const,
+            clientRequirements: ['desktop-shell'] as const
+        }
+        const missing = {
+            ...createProvider('missing-dependency'),
+            check: jest.fn(async () => ({ available: false, reason: 'Connection required' }))
+        }
+        providers.push(native, missing)
+        expect(await service.creationOptions(template, language, 'web')).toEqual([
+            expect.objectContaining({ key: 'missing-dependency', available: false, reason: 'Connection required' }),
+            expect.objectContaining({
+                key: 'native',
+                available: false,
+                supportedClients: ['desktop'],
+                clientRequirements: ['desktop-shell']
+            })
+        ])
+        expect(native.check).not.toHaveBeenCalled()
+        expect(await service.creationOptions(template, language, 'desktop')).toEqual([
+            expect.objectContaining({ key: 'missing-dependency', available: false }),
+            expect.objectContaining({ key: 'native', available: true })
+        ])
+        await expect(service.assertCreationSelection(template, ['native'], 'web')).rejects.toThrow()
+        await expect(service.assertCreationSelection(template, ['native'], 'desktop')).resolves.toBeUndefined()
+        await expect(service.assertCreationSelection(template, ['not-registered'], 'desktop')).rejects.toThrow()
+        await expect(
+            service.assertCreationSelection(
+                { ...template, capabilities: [{ key: 'removed-provider' }] },
+                ['removed-provider'],
+                'web'
+            )
+        ).rejects.toThrow()
+    })
+    it('marks choices unavailable when no compatible model exists and rechecks at installation', async () => {
+        providers.push(createProvider('vision', [ModelFeature.VISION]))
+        query.execute.mockResolvedValue([])
+        expect(await service.creationOptions(template, language, 'web')).toEqual([
+            expect.objectContaining({ key: 'vision', available: false })
+        ])
+        await expect(
+            service.prepareInstallation(
+                template,
+                parseCapabilityTemplateDraft(template.export_data),
+                language,
+                ['vision'],
+                model,
+                []
+            )
+        ).rejects.toThrow()
+    })
+    it('retains built-in native capabilities on other clients without applying them again', async () => {
+        const native = { ...createProvider('native'), supportedClients: ['desktop'] as const, isEnabled: () => true }
+        providers.push(native)
+        const extended = service.quickCreationTemplate(template)
+        await expect(service.assertCreationSelection(extended, ['native'], 'web')).resolves.toBeUndefined()
+        await service.compose(extended, language, ['native'], jest.fn())
+        expect(native.apply).not.toHaveBeenCalled()
+    })
     it('resolves capability-compatible models before workspace resources exist while installation still checks them', async () => {
         const provider = {
             ...createProvider('required-tool', [ModelFeature.VISION, ModelFeature.TOOL_CALL]),

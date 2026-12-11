@@ -51,7 +51,7 @@ const registry = marketplace
   .replace(/^<ng-template[^>]*>/, '')
   .replace(/<\/ng-template>\s*$/, '')
 const scenes = {
-  setup: await inline('apps/cloud/src/app/features/chat/clawxpert/clawxpert-setup-wizard.component.ts'),
+  setup: await inline('apps/cloud/src/app/features/chat/bosi/bosi-setup-wizard.component.ts'),
   registry,
   members: await inline('apps/cloud/src/app/features/project/project-members-dialog.component.ts'),
   upload: await inline('apps/cloud/src/app/features/xpert/workspace/skills/skill-upload-dialog.component.ts'),

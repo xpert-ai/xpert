@@ -3,7 +3,7 @@ import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { t } from 'i18next'
-import { appUserRuntimeAssistant } from '../xpert/dto/index'
+import { appUserRuntimeAssistant } from '../xpert/dto/runtime-dto'
 import {
     AssistantBindingScope,
     AssistantCode,
@@ -24,6 +24,13 @@ import { AssistantBindingXpertDTO } from './dto/assistant-binding-xpert.dto'
 export class AssistantBindingController {
     constructor(private readonly service: AssistantBindingService) {}
 
+    // Keep the entity instance intact so serialization still excludes bootstrap state.
+    private requestedCode<T extends { code: AssistantCode }>(binding: T | null, requested: AssistantCode): T | null {
+        if (binding && requested === AssistantCode.CLAWXPERT && binding.code === AssistantCode.BOSI)
+            binding.code = requested
+        return binding
+    }
+
     private assertPersonalOrAuthoringScope(scope: AssistantBindingScope) {
         if (scope !== AssistantBindingScope.USER && !RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT))
             throw new ForbiddenException(t('server-ai:Error.ApplicationAuthoringDenied'))
@@ -43,7 +50,7 @@ export class AssistantBindingController {
 
     @Get('effective/:code')
     async getEffectiveBinding(@Param('code') code: AssistantCode) {
-        return this.service.getEffectiveBinding(code)
+        return this.requestedCode(await this.service.getEffectiveBinding(code), code)
     }
 
     @Get('xperts')
@@ -87,14 +94,14 @@ export class AssistantBindingController {
         @Query('scope') scope: AssistantBindingScope = AssistantBindingScope.ORGANIZATION
     ) {
         this.assertPersonalOrAuthoringScope(scope)
-        return this.service.getBinding(code, scope)
+        return this.requestedCode(await this.service.getBinding(code, scope), code)
     }
 
     @Post()
     @Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
     async upsertBinding(@Body() input: IAssistantBindingUpsertInput) {
         this.assertPersonalOrAuthoringScope(input.scope)
-        return this.service.upsertBinding(input)
+        return this.requestedCode(await this.service.upsertBinding(input), input.code)
     }
 
     @Post(':code/preference')

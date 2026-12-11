@@ -101,7 +101,7 @@ This path family is mainly used by `SandboxLoadHandler`, `VolumeClient`, and `Xp
 - Shared Xpert: `${tenantId}/xpert/${xpertId}`
 - User-isolated Xpert: `${tenantId}/xpert/${xpertId}/user/${userId}`
 
-For the current Xpert runtime product behavior, project conversations use the project root as `/workspace`, and non-project ClawXpert/Xpert conversations use the shared Xpert root as `/workspace`. The user-isolated Xpert shape remains a supported Volume shape, but it is not the default runtime cwd for shared Xperts.
+For the current Xpert runtime product behavior, project conversations use the project root as `/workspace`, and non-project Bosi/Xpert conversations use the shared Xpert root as `/workspace`. The user-isolated Xpert shape remains a supported Volume shape, but it is not the default runtime cwd for shared Xperts.
 
 Relevant code:
 

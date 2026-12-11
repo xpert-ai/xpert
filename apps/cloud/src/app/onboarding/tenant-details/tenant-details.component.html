@@ -1,150 +1,78 @@
-<div class="w-full p-4 flex justify-center">
-  <img src="/assets/icon.png" class="w-12 h-12 rounded-full" />
-</div>
+<xp-onboarding-header [activeStep]="0" />
+<main class="mx-auto w-full max-w-[680px] px-4 py-4">
+  <form [formGroup]="userFormGroup" class="flex flex-col gap-4" (ngSubmit)="onboard()">
+    <div class="description mb-4">
+      {{
+        'XP.Onboarding.CreateAdminAndOrg'
+          | translate: { Default: 'Create your super admin account and default organization.' }
+      }}
+    </div>
 
-<div class="w-full border-b border-solid border-divider-regular"></div>
+    <div class="relative grid grid-cols-2 gap-2">
+      <z-form-field>
+        <z-form-label>{{ 'XP.Onboarding.FirstName' | translate: { Default: 'First name' } }}</z-form-label>
+        <input z-input formControlName="firstName" />
+      </z-form-field>
 
-<z-stepper
-  class="w-[680px] max-w-full my-4"
-  [linear]="true"
-  orientation="horizontal"
-  #stepper="zStepper"
-  (selectionChange)="onStepChange($event)"
->
-  <z-step #step1="zStep" [stepControl]="userFormGroup" [editable]="!tenantCompleted() && !loading()">
-    <form [formGroup]="userFormGroup" class="flex flex-col gap-4" (ngSubmit)="onboard()">
-      <ng-template zStepLabel>
-        {{ 'XP.Onboarding.WhatCallYou' | translate: { Default: 'What should we call you' } }}?</ng-template
-      >
+      <z-form-field>
+        <z-form-label>{{ 'XP.Onboarding.LastName' | translate: { Default: 'Last name' } }}</z-form-label>
+        <input z-input formControlName="lastName" />
+      </z-form-field>
 
-      <div class="description mb-4">
-        {{
-          'XP.Onboarding.CreateAdminAndOrg'
-            | translate: { Default: 'Create your super admin account and default organization.' }
-        }}
-      </div>
+      <z-form-field class="col-span-2">
+        <z-form-label>{{ 'XP.Onboarding.Email' | translate: { Default: 'Email' } }}</z-form-label>
+        <input z-input placeholder="email" formControlName="email" autocomplete="email" />
+      </z-form-field>
 
-      <div class="relative grid grid-cols-2 gap-2">
-        <z-form-field>
-          <z-form-label>{{ 'XP.Onboarding.FirstName' | translate: { Default: 'First name' } }}</z-form-label>
-          <input z-input formControlName="firstName" />
-        </z-form-field>
+      <z-form-field class="col-span-2">
+        <z-form-label>{{
+          'XP.Onboarding.CompanyTeamName' | translate: { Default: 'Company or team name' }
+        }}</z-form-label>
+        <input z-input formControlName="organizationName" />
+      </z-form-field>
 
-        <z-form-field>
-          <z-form-label>{{ 'XP.Onboarding.LastName' | translate: { Default: 'Last name' } }}</z-form-label>
-          <input z-input formControlName="lastName" />
-        </z-form-field>
-
-        <z-form-field class="col-span-2">
-          <z-form-label>{{ 'XP.Onboarding.Email' | translate: { Default: 'Email' } }}</z-form-label>
-          <input z-input placeholder="email" formControlName="email" autocomplete="email" />
-        </z-form-field>
-
-        <z-form-field class="col-span-2">
-          <z-form-label>{{
-            'XP.Onboarding.CompanyTeamName' | translate: { Default: 'Company or team name' }
-          }}</z-form-label>
-          <input z-input formControlName="organizationName" />
-        </z-form-field>
-
-        <z-form-field class="col-span-2">
-          <z-form-label>{{
-            'XP.Onboarding.CreateAPassword' | translate: { Default: 'Create a password' }
-          }}</z-form-label>
-          <input z-input type="password" placeholder="*******" formControlName="password" autocomplete="password" />
-          @if (minlengthError(); as error) {
-            <z-form-message zType="error">
-              {{ 'XP.Onboarding.Minlength' | translate: { Default: 'Min length' } }} {{ error.requiredLength }}
-              {{ 'XP.Onboarding.Actuallength' | translate: { Default: 'actual length' } }}
-              {{ error.actualLength }}</z-form-message
-            >
-          }
-        </z-form-field>
-
-        <z-form-field class="col-span-2">
-          <z-form-label>{{
-            'XP.Onboarding.ConfirmYourPassword' | translate: { Default: 'Confirm your password' }
-          }}</z-form-label>
-          <input
-            z-input
-            type="password"
-            placeholder="*******"
-            formControlName="confirmPassword"
-            autocomplete="password"
-          />
-          @if (mustMatchError()) {
-            <z-form-message zType="error">{{
-              'XP.Onboarding.PasswordMustMatch' | translate: { Default: 'Password must match' }
-            }}</z-form-message>
-          }
-        </z-form-field>
-
-        @if (loading()) {
-          <xp-spin class="absolute w-full h-full inset-0 flex justify-center items-center" />
+      <z-form-field class="col-span-2">
+        <z-form-label>{{ 'XP.Onboarding.CreateAPassword' | translate: { Default: 'Create a password' } }}</z-form-label>
+        <input z-input type="password" placeholder="*******" formControlName="password" autocomplete="password" />
+        @if (minlengthError(); as error) {
+          <z-form-message zType="error">
+            {{ 'XP.Onboarding.Minlength' | translate: { Default: 'Min length' } }} {{ error.requiredLength }}
+            {{ 'XP.Onboarding.Actuallength' | translate: { Default: 'actual length' } }}
+            {{ error.actualLength }}</z-form-message
+          >
         }
-      </div>
+      </z-form-field>
 
-      <div class="flex items-center gap-4">
-        <button type="submit" class="btn btn-primary btn-large" [disabled]="userFormGroup.invalid || loading()">
-          {{ 'XP.Onboarding.Next' | translate: { Default: 'Next' } }}
-        </button>
-      </div>
-    </form>
-  </z-step>
-
-  <z-step [editable]="selectedOrganization() && !loading() && step1.completed">
-    <ng-template zStepLabel>{{
-      'XP.Onboarding.ConfigureAiModel' | translate: { Default: 'Configure AI Model' }
-    }}</ng-template>
-
-    <div class="w-full flex flex-col gap-4 relative">
-      <div class="description">
-        {{
-          'XP.Onboarding.ConfigureAiModelDesc'
-            | translate
-              : {
-                  Default:
-                    'Set up your primary AI provider and choose a default model for the AI copilot. You can continue refining it later in settings.'
-                }
-        }}
-      </div>
-
-      <xp-copilot-config-form
-        #onboardingCopilotForm
-        class="w-full"
-        [copilot]="primaryCopilot()"
-        (saved)="onAiModelSaved()"
-      />
-      <div class="flex items-center gap-4">
-        <button z-button zType="secondary" type="button" [disabled]="loading()" (click)="skipAiModelSetup()">
-          {{ 'XP.Onboarding.Skip' | translate: { Default: 'Skip' } }}
-        </button>
-        <button
-          z-button
-          zType="default"
-          type="button"
-          [disabled]="
-            loading() ||
-            !showAiModelForm() ||
-            !onboardingCopilotForm.canSubmit() ||
-            !onboardingCopilotForm.hasSelectedModel()
-          "
-          (click)="onboardingCopilotForm.submit()"
-        >
-          {{ 'XP.Onboarding.SaveAndNext' | translate: { Default: 'Save and Next' } }}
-        </button>
-      </div>
+      <z-form-field class="col-span-2">
+        <z-form-label>{{
+          'XP.Onboarding.ConfirmYourPassword' | translate: { Default: 'Confirm your password' }
+        }}</z-form-label>
+        <input
+          z-input
+          type="password"
+          placeholder="*******"
+          formControlName="confirmPassword"
+          autocomplete="password"
+        />
+        @if (mustMatchError()) {
+          <z-form-message zType="error">{{
+            'XP.Onboarding.PasswordMustMatch' | translate: { Default: 'Password must match' }
+          }}</z-form-message>
+        }
+      </z-form-field>
 
       @if (loading()) {
         <xp-spin class="absolute w-full h-full inset-0 flex justify-center items-center" />
       }
     </div>
-  </z-step>
 
-  <z-step [editable]="false">
-    <ng-template zStepLabel>{{ 'XP.Onboarding.InstallPlugins' | translate }}</ng-template>
-  </z-step>
-</z-stepper>
+    <div class="flex items-center gap-4">
+      <button type="submit" class="btn btn-primary btn-large" [disabled]="userFormGroup.invalid || loading()">
+        {{ 'XP.Onboarding.Next' | translate: { Default: 'Next' } }}
+      </button>
+    </div>
+  </form>
+</main>
 
 <div class="p-4 my-8">
   {{ 'XP.Onboarding.FeelStuck' | translate: { Default: 'If you feel stuck' } }}

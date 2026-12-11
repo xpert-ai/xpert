@@ -9,7 +9,7 @@ import { TIntegrationQrSession } from '@xpert-ai/contracts'
 import { XpI18nPipe, ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
 import { getErrorMessage } from '../../../@core'
 import { QRCodeComponent } from '../../../@shared/qrcode'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 import { AssistantTriggerDialogData } from './assistant-trigger-dialog.component'
 import { AssistantTriggerConnectionService } from './assistant-trigger-connection.service'
 
@@ -93,7 +93,7 @@ export class AssistantTriggerQrComponent implements OnInit, OnDestroy {
   readonly data = inject<AssistantTriggerDialogData>(DIALOG_DATA)
   readonly dialogRef = inject<DialogRef<boolean>>(DialogRef)
   private readonly api = inject(AssistantTriggerConnectionService)
-  private readonly facade = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true }) ?? inject(ClawXpertFacade)
+  private readonly facade = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true }) ?? inject(BosiFacade)
   private readonly clipboard = inject(Clipboard)
   readonly state = signal<'loading' | 'waiting' | 'activating' | 'expired' | 'failed'>('loading')
   readonly session = signal<TIntegrationQrSession | null>(null)

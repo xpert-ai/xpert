@@ -288,7 +288,7 @@ export async function createComponent(
   }
   const trialLauncher = {
     openInstallDialog: jest.fn(() => Promise.resolve(null)),
-    tryInClawXpert: jest.fn(() => Promise.resolve(true))
+    tryInBosi: jest.fn(() => Promise.resolve(true))
   }
 
   await TestBed.configureTestingModule({

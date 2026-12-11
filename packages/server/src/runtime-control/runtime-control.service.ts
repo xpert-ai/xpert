@@ -185,9 +185,10 @@ export class RuntimeControlService {
 
 	async recordPluginRuntimeRequirements(
 		requirements: IRuntimePluginRequirement[],
-		reason: string
+		reason: string,
+		publicationId?: string
 	): Promise<PluginRuntimeChangeResult> {
-		return this.coordinator.recordPluginRequirements(requirements, reason)
+		return this.coordinator.recordPluginRequirements(requirements, reason, publicationId)
 	}
 
 	private hasAdministrativePermission(): boolean {

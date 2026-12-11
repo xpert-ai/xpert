@@ -12,7 +12,7 @@ import { TranslateModule } from '@ngx-translate/core'
 import { of, throwError } from 'rxjs'
 import { ToastrService, XpertConnectorService, XpertWorkspaceService } from 'apps/cloud/src/app/@core'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
-import { ClawXpertConnectorsComponent, XpertConnectorsComponent } from './connectors.component'
+import { BosiConnectorsComponent, XpertConnectorsComponent } from './connectors.component'
 import { WORKSPACE_CONNECTOR_DIALOG } from './workspace-connector-dialog'
 import { navigateConnectorAuthorization } from './connector-authorization-navigation'
 import {
@@ -478,6 +478,8 @@ describe('XpertConnectorsComponent', () => {
       definitions: [connectorDefinition, githubDefinition]
     })
     await fixture.whenStable()
+    // The host connection also refreshes bindings before closing its dialog.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     expect(connectorService.connectBinding).toHaveBeenCalledWith('workspace-binding', { authMethodId: 'oauth2' })
     expect(connectorService.connectBinding).toHaveBeenCalledTimes(1)
     expect(closeDialog).toHaveBeenCalledWith({ status: 'connected' })
@@ -973,20 +975,20 @@ describe('XpertConnectorsComponent', () => {
   })
 })
 
-describe('ClawXpertConnectorsComponent', () => {
+describe('BosiConnectorsComponent', () => {
   afterEach(() => TestBed.resetTestingModule())
 
   it('renders the workspace connector component without binding child state on the wrapper', async () => {
     TestBed.resetTestingModule()
     await TestBed.configureTestingModule({
-      imports: [ClawXpertConnectorsComponent]
+      imports: [BosiConnectorsComponent]
     })
-      .overrideComponent(ClawXpertConnectorsComponent, {
+      .overrideComponent(BosiConnectorsComponent, {
         set: { imports: [StubXpertConnectorsComponent] }
       })
       .compileComponents()
 
-    const fixture = TestBed.createComponent(ClawXpertConnectorsComponent)
+    const fixture = TestBed.createComponent(BosiConnectorsComponent)
     fixture.detectChanges()
 
     expect(document.body.querySelector('xpert-connectors')).not.toBeNull()

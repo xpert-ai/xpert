@@ -36,7 +36,7 @@ import { In, Repository } from 'typeorm'
 import { AssistantCapabilityService } from './capabilities/assistant-capability.service'
 import { BLANK_ASSISTANT_TEMPLATE_ID } from './capabilities/blank-assistant-template'
 import { BOSI_BASE_TEMPLATE_ID, BOSI_TEMPLATE_ID, bosiTemplate } from './capabilities/bosi-template'
-import { parseCapabilityTemplateId } from './capabilities/template-capability-reference'
+import { capabilityTemplateId, parseCapabilityTemplateId } from './capabilities/template-capability-reference'
 import { EnsureTemplateDirectoryCommand, ResolveTemplateSkillRefsCommand } from './commands'
 import {
     describePluginTemplate,
@@ -274,11 +274,20 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         )
     }
 
+    /** Model preflight reads declarations without applying runtime-dependent capabilities. */
+    async getTemplateModelSetup(id: string, language: LanguagesEnum) {
+        const variant = parseCapabilityTemplateId(id)
+        const template = toXpertTemplate(await this.getTemplateSourceDetail(variant?.templateId ?? id, language))
+        template.id = capabilityTemplateId(template.id, variant?.capabilities ?? [])
+        return this.capabilities.modelSetup(template, language)
+    }
+
     private async getTemplateSourceDetail(
         id: string,
         language: LanguagesEnum,
         query?: TXpertTemplateQuery
     ): Promise<TXpertTemplateDescriptor> {
+        if (id === 'xpert-my-claw-xpert') id = BOSI_BASE_TEMPLATE_ID
         if (id.startsWith('shared-')) return this.publications.get(id)
         if (id.startsWith('agent-plugin/')) {
             const [template] = await this.commands.execute(new AgentPluginTemplatesCommand(id, language))
@@ -287,7 +296,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         }
         if (id === BOSI_TEMPLATE_ID) {
             const base = await this.getTemplateSourceDetail(BOSI_BASE_TEMPLATE_ID, language, query)
-            return bosiTemplate(toXpertTemplate(base))
+            return this.capabilities.quickCreationTemplate(bosiTemplate(toXpertTemplate(base)))
         }
         if (id === BLANK_ASSISTANT_TEMPLATE_ID) return this.capabilities.blankTemplate()
         const pluginTemplate = await this.getPluginTemplateById(id, language, query)

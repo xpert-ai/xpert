@@ -8,7 +8,7 @@
       [navigationTitle]="'XP.WorkspaceFiles.Title' | translate: { Default: 'Resource library' }"
       [treeTitle]="'XP.WorkspaceFiles.WorkspaceFiles' | translate: { Default: 'Workspace files' }"
       [searchPlaceholder]="'XP.WorkspaceFiles.SearchPlaceholder' | translate: { Default: 'Search workspace files' }"
-      [rootLabel]="'XP.WorkspaceFiles.RootLabel' | translate: { Default: 'Claw Xpert workspace files' }"
+      [rootLabel]="'XP.WorkspaceFiles.RootLabel' | translate: { Default: 'Bosi workspace files' }"
       [filesLoader]="loadFiles"
       [fileLoader]="loadFile"
       [fileSaver]="saveFile"
@@ -20,7 +20,7 @@
   } @else {
     <div class="workspace-files-page__empty">
       <z-icon zType="huge-folder-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-      <div>{{ 'XP.WorkspaceFiles.Unavailable' | translate: { Default: 'Configure Claw Xpert first.' } }}</div>
+      <div>{{ 'XP.WorkspaceFiles.Unavailable' | translate: { Default: 'Configure Bosi first.' } }}</div>
     </div>
   }
 </div>

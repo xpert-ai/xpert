@@ -51,7 +51,7 @@ export class BosiConversationInitializer implements OnModuleInit, OnModuleDestro
             organizationId,
             userId,
             assistantId: conversation.xpertId,
-            code: AssistantCode.CLAWXPERT,
+            code: AssistantCode.BOSI,
             scope: AssistantBindingScope.USER
         })
         if (!binding?.desktopOnboarding || binding.enabled === false) return

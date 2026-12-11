@@ -2,13 +2,13 @@
 title: '非项目会话与用户工作区统一方案'
 ---
 
-> 状态更新：当前产品语义已经从“`xpert + user` 用户隔离根目录”调整为“Xpert 共享根目录”。个人 Xpert 使用自己的 Xpert 根目录；多人共用 Xpert 时，共用同一份工作区文件是预期行为。运行态默认 cwd、ClawXpert 文件面板、conversation 文件接口和 fallback sandbox 都应遵循这个规则。
+> 状态更新：当前产品语义已经从“`xpert + user` 用户隔离根目录”调整为“Xpert 共享根目录”。个人 Xpert 使用自己的 Xpert 根目录；多人共用 Xpert 时，共用同一份工作区文件是预期行为。运行态默认 cwd、Bosi 文件面板、conversation 文件接口和 fallback sandbox 都应遵循这个规则。
 
 ## Summary
 
 - 目标是把当前分裂的两套 non-project workspace 统一起来：
   - 运行时共享 user workspace：terminal、agent tools、sandbox 工作目录
-  - conversation/thread workspace：`/chat-conversation/:id/files`、ClawXpert 文件面板、会话内上传文件
+  - conversation/thread workspace：`/chat-conversation/:id/files`、Bosi 文件面板、会话内上传文件
 - 统一后的规则是：只要是 non-project 且能解析出 `xpertId` 的会话或运行时，全部落到同一个共享 `xpert/<xpertId>` 根目录，不再创建 conversation/thread 子目录，也不再默认拼 `user/<userId>`。
 - 同时把这套能力从“隐式 user volume 约定”升级为显式的 `xperts` Volume 类型；旧的 user/thread 目录不做兼容、不做迁移，直接切到新布局。
 
@@ -38,9 +38,9 @@ title: '非项目会话与用户工作区统一方案'
   - 运行态默认 `isolateByUser=false`
   - 不再使用或透传 `workspaceId` 参与路径决定。
 - 前端收敛到统一后的后端行为：
-  - `ClawXpertConversationFilesComponent` 保留 conversation 读写入口，但新增 `xpertId` 作为 UI root identity，避免每个 conversation 都被当成不同文件树。
+  - `BosiConversationFilesComponent` 保留 conversation 读写入口，但新增 `xpertId` 作为 UI root identity，避免每个 conversation 都被当成不同文件树。
   - `ChatConversationFilesComponent` / `ChatFileListComponent` 无需新增分支；non-project xpert conversation 会自动读到 unified xpert workspace。
-  - ClawXpert detail 页面传入 `facade.xpertId()`，文件面板的根语义改为当前 xpert 的共享工作区，而不是 thread 工作区。
+  - Bosi detail 页面传入 `facade.xpertId()`，文件面板的根语义改为当前 xpert 的共享工作区，而不是 thread 工作区。
 
 ## Test Plan
 
@@ -57,8 +57,8 @@ title: '非项目会话与用户工作区统一方案'
 - sandbox / 上传：
   - terminal working directory、interrupt upload、conversation file upload 在 non-project xpert 场景使用同一 xpert 根目录。
 - 前端：
-  - `ClawXpertConversationFilesComponent` 断言 root identity 改为 `xpertId`，loader 仍可通过 conversation API 访问 unified workspace。
-  - `ClawXpertConversationDetailComponent` 断言向文件面板同时传递 `conversationId` 和 `xpertId`。
+  - `BosiConversationFilesComponent` 断言 root identity 改为 `xpertId`，loader 仍可通过 conversation API 访问 unified workspace。
+  - `BosiConversationDetailComponent` 断言向文件面板同时传递 `conversationId` 和 `xpertId`。
   - 现有 project conversation 文件行为保持不变。
 
 ## Assumptions

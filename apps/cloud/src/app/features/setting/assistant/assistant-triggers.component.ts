@@ -21,7 +21,7 @@ import { AssistantTriggerConnectionService } from './assistant-trigger-connectio
 import { AssistantTriggerQrComponent } from './assistant-trigger-qr.component'
 import { getErrorMessage, ToastrService, TWorkflowTriggerMeta, XpertAPIService } from '../../../@core'
 import { IconComponent } from '../../../@shared/avatar'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 import { buildEditableXpertDraft } from '../../xpert/draft'
 import { AssistantTriggerDialogComponent } from './assistant-trigger-dialog.component'
 import {
@@ -151,7 +151,7 @@ import {
 })
 export class AssistantTriggersComponent implements OnDestroy {
   private readonly settingsContext = inject(ASSISTANT_SETTINGS_CONTEXT, { optional: true })
-  private readonly legacyFacade = this.settingsContext ? null : inject(ClawXpertFacade)
+  private readonly legacyFacade = this.settingsContext ? null : inject(BosiFacade)
   readonly facade = this.settingsContext ?? this.legacyFacade!
   private readonly toastr = inject(ToastrService)
   private readonly api = inject(XpertAPIService)

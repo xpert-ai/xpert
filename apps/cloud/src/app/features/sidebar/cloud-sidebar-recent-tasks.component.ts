@@ -60,7 +60,7 @@ export class CloudSidebarRecentTasksComponent {
     merge(
       of(null),
       this.#assistantBindingService.changes$.pipe(
-        filter((event) => event.code === AssistantCode.CLAWXPERT && event.scope === AssistantBindingScope.USER)
+        filter((event) => event.code === AssistantCode.BOSI && event.scope === AssistantBindingScope.USER)
       ),
       this.#conversationService.unreadRefresh$,
       this.#router.events.pipe(
@@ -69,7 +69,7 @@ export class CloudSidebarRecentTasksComponent {
       )
     ).pipe(
       switchMap(() =>
-        this.#assistantBindingService.get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER).pipe(
+        this.#assistantBindingService.get(AssistantCode.BOSI, AssistantBindingScope.USER).pipe(
           switchMap((binding) => {
             const xpertId = binding?.assistantId?.trim()
             this.xpertId.set(xpertId || null)
@@ -114,12 +114,12 @@ export class CloudSidebarRecentTasksComponent {
   }
 
   isTaskActive(conversation: IChatConversation) {
-    return this.#router.url?.split('?')[0] === `/chat/clawxpert/c/${encodeURIComponent(conversation.threadId)}`
+    return this.#router.url?.split('?')[0] === `/chat/bosi/c/${encodeURIComponent(conversation.threadId)}`
   }
 
   taskRoute(conversation: IChatConversation) {
     const threadId = conversation.threadId?.trim()
-    return threadId ? ['/chat/clawxpert', 'c', threadId] : null
+    return threadId ? ['/chat/bosi', 'c', threadId] : null
   }
 }
 

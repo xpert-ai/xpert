@@ -37,14 +37,14 @@ describe('Bosi HTTP validation', () => {
         })
     it('converts query choices and applies an empty capability default', async () => {
         expect((await fetch(origin + '/bosi/setup?capabilities=desktop-shell,cloud-computer')).status).toBe(200)
-        expect(service.setup).toHaveBeenLastCalledWith(['desktop-shell', 'cloud-computer'])
+        expect(service.setup).toHaveBeenLastCalledWith(['desktop-shell', 'cloud-computer'], undefined)
         expect((await post('/bosi/bootstrap', { modelId: 'model' })).status).toBe(201)
         expect(service.create).toHaveBeenLastCalledWith({ modelId: 'model', capabilities: [] })
     })
-    it('rejects unknown capabilities, extra fields and invalid input at HTTP boundary', async () => {
+    it('rejects malformed capability keys, extra fields and invalid input at HTTP boundary', async () => {
         for (const body of [
             { modelId: 'm', organizationId: 'other' },
-            { modelId: 'm', capabilities: ['unknown'] },
+            { modelId: 'm', capabilities: ['invalid/key'] },
             { modelId: '' }
         ]) {
             const result = await post('/bosi/bootstrap', body)
@@ -52,6 +52,29 @@ describe('Bosi HTTP validation', () => {
             expect((await result.json()).message).toBe('server-ai:Error.BosiInvalidInput')
         }
         expect((await fetch(origin + '/bosi/setup?unexpected=1')).status).toBe(400)
+    })
+    it('accepts registry keys and client context while bounding input and rejecting invalid clients', async () => {
+        const response = await post('/bosi/bootstrap', {
+            modelId: 'model',
+            capabilities: ['scheduler', 'plugin.custom', 'scheduler'],
+            client: 'web'
+        })
+        expect(response.status).toBe(201)
+        expect(service.create).toHaveBeenLastCalledWith({
+            modelId: 'model',
+            capabilities: ['scheduler', 'plugin.custom'],
+            client: 'web'
+        })
+        expect(
+            (await fetch(origin + '/bosi/setup?capabilities=resource-assistant,scheduler&client=desktop')).status
+        ).toBe(200)
+        expect(service.setup).toHaveBeenLastCalledWith(['resource-assistant', 'scheduler'], 'desktop')
+        for (const body of [
+            { modelId: 'm', client: 'mobile' },
+            { modelId: 'm', capabilities: Array.from({ length: 33 }, (_, i) => 'cap-' + i) },
+            { modelId: 'm', capabilities: ['x'.repeat(97)] }
+        ])
+            expect((await post('/bosi/bootstrap', body)).status).toBe(400)
     })
     it('validates onboarding mutations and excludes caller-supplied scope', async () => {
         const choice = { kind: 'plugin', id: 'plugin', revision: 0, selected: true }

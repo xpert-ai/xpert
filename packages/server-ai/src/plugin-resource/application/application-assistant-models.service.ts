@@ -7,7 +7,6 @@ import { Repository } from 'typeorm'
 import { Xpert } from '../../xpert/xpert.entity'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertTemplateService } from '../../xpert-template/xpert-template.service'
-import { AssistantCapabilityService } from '../../xpert-template/capabilities/assistant-capability.service'
 import { PluginApplicationSuiteService } from '../application-suite/plugin-application-suite.service'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { applicationModelOptions } from './application-models'
@@ -19,7 +18,6 @@ export class ApplicationAssistantModelsService {
         @InjectRepository(Xpert) private readonly xperts: Repository<Xpert>,
         @InjectRepository(XpertWorkspace) private readonly workspaces: Repository<XpertWorkspace>,
         private readonly templates: XpertTemplateService,
-        private readonly capabilities: AssistantCapabilityService,
         private readonly suites: PluginApplicationSuiteService,
         private readonly queries: QueryBus
     ) {}
@@ -65,13 +63,9 @@ export class ApplicationAssistantModelsService {
         if (!keys.length) return { required: false, models: [] }
         const language = (RequestContext.getLanguageCode() as LanguagesEnum) || LanguagesEnum.English
         const checks = await Promise.all(
-            [...new Set(keys)].map(async (key) => {
-                const template = await this.templates.getTemplateDetail(
-                    applicationTemplateId(application, key),
-                    language
-                )
-                return this.capabilities.modelSetup(template, language)
-            })
+            [...new Set(keys)].map((key) =>
+                this.templates.getTemplateModelSetup(applicationTemplateId(application, key), language)
+            )
         )
         const models = await applicationModelOptions(this.queries, AiModelTypeEnum.LLM)
         return {

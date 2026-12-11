@@ -4,7 +4,7 @@ title: 'Bosi 桌面端首次设置与公开形象'
 
 [English](/en/guides/bosi-desktop-onboarding)
 
-Bosi 是用户在当前组织中打开个人助手的桌面入口。桌面端沿用 `AssistantCode.CLAWXPERT` 的绑定，绑定范围为 `AssistantBindingScope.USER`，按租户、组织和用户区分。平台上的模板仍称为 ClawXpert，已有绑定可以继续使用。
+Bosi 是 Web 与 Desktop 共用的个人助手，使用 `AssistantCode.BOSI` 和 `AssistantBindingScope.USER`，按租户、组织和用户区分。数据库继续保存旧的 `clawxpert` 绑定值，由服务端映射为 `bosi`，旧 API 标识仍可使用。已有绑定、偏好和初始化检查点继续复用，不会创建第二个助手或重写已有配置。`FEATURE_XPERT_BOSI` 枚举也保留原有的 `FEATURE_XPERT_CLAWXPERT` 功能开关存储值。
 
 ## 首次启动与创建助手
 
@@ -22,12 +22,16 @@ Bosi 是用户在当前组织中打开个人助手的桌面入口。桌面端沿
 
 1. **了解 Bosi**。查看 Bosi 可以协助完成的工作。
 2. **能力与服务**。从当前组织提供的插件和连接中按需选择。目录为空且没有可执行的操作时，桌面端会跳过这一步；加载失败时可重试，也可跳过。
-3. **选择电脑能力和模型**。如果组织提供云电脑，该选项默认开启；本机 Shell 和本机窗口操作默认关闭。本机 Shell 沿用命令审批流程。本机窗口操作需要支持视觉和工具调用的模型，每次任务都要通过原生窗口选择器指定窗口。服务端返回可用能力和兼容模型，桌面端还会检查当前客户端是否支持本机 Shell。模型选择器支持搜索，按提供方分组，并用标记提示模型特性和适合操作电脑的视觉模型。组织默认模型兼容时优先选用。
+3. **选择工作能力和模型**。Web 与 Desktop 使用通用能力目录，包含支持快速创建的能力和模板已内置的能力。内置能力标为“已启用”，不能重复添加；新增的可选能力默认关闭。目录会检查依赖和兼容模型，并注明不可用原因。Web 禁用仅供 Desktop 使用的能力；Desktop 还会检查本机 Shell 和窗口操作支持情况。本机命令继续遵循审批策略，窗口操作仍需逐次授权。组织默认模型兼容时优先选用。
 4. **创建并开始欢迎对话**。桌面端安装并发布助手，打开初始对话，然后发起欢迎运行。欢迎提示要求助手简要介绍已启用的能力，并邀请用户定制名称和头像。
 
-`xpert-bosi-assistant` 模板派生自 `xpert-my-claw-xpert`，沿用其技能、记忆、规划和工作流。所选能力和桌面端欢迎指令通过平台共用的[助手能力机制](/zh-Hans/guides/assistant-capabilities)组合到助手中。
+`xpert-bosi-assistant` 模板派生自 `xpert-bosi-base`，沿用其技能、记忆、规划和工作流。所选能力和欢迎指令通过平台共用的[助手能力机制](/zh-Hans/guides/assistant-capabilities)组合到助手中。
 
-设置页中的电脑画面是随应用附带的示意图。点击图中的应用只会切换说明文字，不会启动应用、安装软件或创建云电脑。启用云电脑且服务可用后，可从对话中的助手面板打开实时电脑视图。
+## Web 初始化
+
+Web 的 `/chat/bosi` 入口复用同一套服务端 setup、bootstrap 和 welcome 流程，依次展示介绍、可选服务、工作能力及默认模型；默认模型使用通用模型选择组件。Web 首次设置通过该流程创建 Bosi，不再提供绑定已有 Assistant 的入口；已经存在的绑定仍可直接使用。
+
+旧 `/chat/clawxpert` 路由会跳转至 `/chat/bosi` 并保留后续 URL，旧模板 ID `xpert-my-claw-xpert` 继续解析为 `xpert-bosi-base`。技能、中间件和触发器在创建后的 Assistant 设置中配置。
 
 ## 个人工作空间与可选服务
 
@@ -60,7 +64,7 @@ Bosi 是用户在当前组织中打开个人助手的桌面入口。桌面端沿
 | `GET /api/xpert/:id/appearance`                                  | 读取公开名称、头像、编辑权限和形象修订号。                     |
 | `POST /api/xpert/:id/appearance`                                 | 使用该修订号保存公开名称和头像。                               |
 
-`capabilities` 支持 `cloud-computer`、`desktop-shell` 和 `desktop-computer-use`。在 setup 查询中，多个值用逗号分隔。执行 bootstrap 时，服务端会再次核对能力和模型的可用性。
+`capabilities` 使用返回目录中的已注册能力键，不再限定为固定列表。setup 查询使用逗号分隔的字符串，bootstrap 使用数组；最多 32 项，每项为 1–96 个字符并匹配 `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$`，服务端会去重。Web 显式发送 `client=web`，Desktop 发送 `client=desktop`；省略时沿用旧版 Desktop 行为。创建前会重新检查新选择的客户端支持、Provider 可用性、依赖及模型授权，不依赖先前的 setup 响应。
 
 可为空的 JSON 检查点 `desktopBootstrap` 记录所选模型和能力、已导入的助手、初始线程，以及重试时复用的欢迎消息标识。阶段包括 `installing`、`welcome_pending`、`welcome_running`、`ready` 和 `welcome_failed`。数据库会话锁让同一租户、组织和用户的初始化请求依次执行。并发请求会收到 HTTP 409，客户端可刷新状态并接续已有操作。
 
@@ -111,7 +115,7 @@ Bosi 是用户在当前组织中打开个人助手的桌面入口。桌面端沿
 
 已有绑定无需回填。将内部检查点类型保留在服务端不会改变 JSON 存储键，也不需要额外迁移。旧服务端缺少初始化 API 时，桌面端会提示升级。
 
-开源版包含通用引导流程、模板组合机制、形象 API 和桌面界面。云电脑由 Pro 版通过能力注册提供。未部署该提供方时，界面会显示云电脑不可用。
+开源版包含通用引导流程、模板组合机制、形象 API 和桌面界面。云电脑由 Pro 版通过能力注册提供。未注册该提供者的部署不会把它列为可选能力。
 
 修改此流程后，应验证：
 
@@ -122,3 +126,9 @@ Bosi 是用户在当前组织中打开个人助手的桌面入口。桌面端沿
 - Electron 中的真实活动状态变化、打开产物与电脑视图、面板关闭与焦点恢复、主题、窄窗口、键盘操作及减少动态效果。
 
 修改公共 frame 契约时，应运行相关的后端与桌面端测试及构建，同时检查 ChatKit types 和组件。运行时电脑操作和第三方授权须在配有对应服务的环境中验证。相关回归用例见[初始化与引导](https://github.com/xpert-ai/xpert/tree/main/packages/server-ai/src/assistant-binding/bosi)、[公开形象](https://github.com/xpert-ai/xpert/tree/main/packages/server-ai/src/xpert/assistant-appearance)和[桌面宿主测试](https://github.com/xpert-ai/xpert/tree/main/apps/desktop/tests)。
+
+## 通用能力目录
+
+列表按“已启用”“可选能力”“当前端不可用”排列，最后一组默认折叠，并说明每项不可用原因。内置能力保持启用，不作为新增能力重复提交。Desktop 根据声明的本机要求检查可用性；旧服务端只有固定 Shell 和窗口操作能力键时，保留对应兼容判断。
+
+能力提供者通过 `supportedClients` 声明适用客户端，通过 `clientRequirements` 声明本机能力需求。未声明客户端限制时，Web 与 Desktop 均可使用。快速创建目录复用 `availableForBlankAssistant`、`supportsQuickCreation` 和 `isEnabled`，服务端在创建前重新校验注册状态、依赖与模型，不以客户端可选状态替代运行授权。已保存的初始化检查点优先于本次提交；从另一客户端恢复也保留原有能力、模型和连接配置。已有助手不会自动重新组合或升级。

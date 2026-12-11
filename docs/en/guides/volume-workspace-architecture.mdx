@@ -15,6 +15,8 @@ They are related, but they are not the same thing.
 
 A non-Project Assistant file workspace is selected by `resolveXpertDataVolumeScope()`: tenant + Assistant for `workspaceDataScope=shared`, or tenant + current user + Assistant for `user`. This identity does not use `xpert.workspaceId`. The `workspaceId` field of other Volume catalogs must not be substituted for an Assistant file scope.
 
+Creation, import, template installation and copy APIs that accept `workspaceDataScope` can set it before creating the Assistant. The simplified Web Assistant creation and Bosi onboarding wizards do not expose this field; omitting it uses the default `shared` policy.
+
 Runtime file routes use `AssistantFilesService.forRuntime()` and the exact published Assistant's current user ACL. Studio uses `forAuthoring()` and explicit authoring authorization, including drafts. Both use `ResolveAssistantFileAccessCommand` before Volume IO. A UserGroup grant therefore permits runtime files without authoring workspace membership. Neither generic `XpertService.findOne()` nor workspace-level `canRun` is the file ACL.
 
 The explicit file policy is collaborative CRUD for authorized users in shared volumes, and the same operations within each user's own isolated volume. Server context determines tenant, user and catalog; HTTP input cannot select another owner. Project volumes retain Project membership and Assistant binding checks. The capabilities endpoint is `GET /api/ai/assistants/:assistantId/workspace/capabilities`; operations still reauthorize each request.
@@ -613,7 +615,7 @@ Usage, supported formats, transfer limits, and additional volume adapters are do
 
 ### Conversation workspace file APIs
 
-The ClawXpert file panel and related preview/edit flows use the conversation file endpoints:
+The Bosi file panel and related preview/edit flows use the conversation file endpoints:
 
 ```text
 GET    /api/chat-conversation/:conversationId/files

@@ -24,16 +24,20 @@ jest.mock('../../skill-package', () => ({
     SkillPackageService: class SkillPackageService {}
 }))
 
-jest.mock('../../assistant-binding/assistant-binding.service', () => ({
-    AssistantBindingService: class AssistantBindingService {}
-}))
-
 jest.mock('../../prompt-workflow', () => ({
     PromptWorkflowService: class PromptWorkflowService {}
 }))
 
 import { RequestContext } from '@xpert-ai/server-core'
-import { AiModelTypeEnum, AssistantBindingScope, AssistantCode, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
+import { AiModelTypeEnum, WorkflowNodeTypeEnum } from '@xpert-ai/contracts'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { Test } from '@nestjs/testing'
+import { XpertService } from '../xpert.service'
+import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
+import { XpertAgentService } from '../../xpert-agent/xpert-agent.service'
+import { XpertToolsetService } from '../../xpert-toolset/xpert-toolset.service'
+import { SkillPackageService } from '../../skill-package'
+import { PromptWorkflowService } from '../../prompt-workflow'
 import { FindCopilotModelsQuery } from '../../copilot/queries'
 import { XpertExportCommand, XpertImportCommand } from '../commands'
 import { ListWorkspaceSkillsQuery } from '../../xpert-agent/queries/list-workspace-skills.query'
@@ -83,7 +87,6 @@ describe('XpertAuthoringService', () => {
             xpertToolsetService?: Record<string, any>
             knowledgebaseService?: Record<string, any>
             skillPackageService?: Record<string, any>
-            assistantBindingService?: Record<string, any>
             promptWorkflowService?: Record<string, any>
         } = {}
     ) => {
@@ -141,12 +144,6 @@ describe('XpertAuthoringService', () => {
             uninstallSkillPackageInWorkspace: jest.fn(),
             ...overrides.skillPackageService
         }
-        const assistantBindingService = {
-            getBinding: jest.fn().mockResolvedValue({ id: 'binding-1' }),
-            getBindingPreference: jest.fn().mockResolvedValue(null),
-            upsertBindingPreference: jest.fn().mockResolvedValue({ id: 'pref-1' }),
-            ...overrides.assistantBindingService
-        }
         const promptWorkflowService = {
             upsertInWorkspaceByKey: jest.fn(),
             archiveInWorkspaceByKey: jest.fn(),
@@ -161,7 +158,6 @@ describe('XpertAuthoringService', () => {
             xpertToolsetService,
             knowledgebaseService,
             skillPackageService,
-            assistantBindingService,
             promptWorkflowService,
             service: new XpertAuthoringService(
                 xpertService as any,
@@ -171,7 +167,6 @@ describe('XpertAuthoringService', () => {
                 xpertToolsetService as any,
                 knowledgebaseService as any,
                 skillPackageService as any,
-                assistantBindingService as any,
                 promptWorkflowService as any
             )
         }
@@ -290,7 +285,7 @@ describe('XpertAuthoringService', () => {
         expect(xpertService.create).not.toHaveBeenCalled()
     })
 
-    it('creates a workspace skill package and ensures the clawxpert workspace preference exists', async () => {
+    it('creates a workspace skill package in the requested workspace', async () => {
         const createdSkill = {
             skillPackage: {
                 id: 'skill-1',
@@ -306,24 +301,9 @@ describe('XpertAuthoringService', () => {
             packagePath: 'workspace-skill',
             skillMdPath: '/tmp/workspace-skill/SKILL.md'
         }
-        const { service, skillPackageService, assistantBindingService } = createService({
+        const { service, skillPackageService } = createService({
             skillPackageService: {
                 createWorkspaceSkillPackage: jest.fn().mockResolvedValue(createdSkill)
-            },
-            assistantBindingService: {
-                getBinding: jest.fn().mockResolvedValue({ id: 'binding-1' }),
-                getBindingPreference: jest.fn().mockResolvedValue({
-                    toolPreferences: {
-                        version: 1,
-                        skills: {
-                            'workspace-2': {
-                                workspaceId: 'workspace-2',
-                                disabledSkillIds: ['skill-disabled']
-                            }
-                        }
-                    }
-                }),
-                upsertBindingPreference: jest.fn().mockResolvedValue({ id: 'pref-1' })
             }
         })
 
@@ -346,29 +326,6 @@ describe('XpertAuthoringService', () => {
             skillName: 'Workspace Skill',
             skillMarkdown: '---\nname: Workspace Skill\ndescription: Helps this workspace.\n---\n'
         })
-        expect(assistantBindingService.getBinding).toHaveBeenCalledWith(
-            AssistantCode.CLAWXPERT,
-            AssistantBindingScope.USER
-        )
-        expect(assistantBindingService.upsertBindingPreference).toHaveBeenCalledWith(
-            AssistantCode.CLAWXPERT,
-            expect.objectContaining({
-                scope: AssistantBindingScope.USER,
-                toolPreferences: {
-                    version: 1,
-                    skills: {
-                        'workspace-2': {
-                            workspaceId: 'workspace-2',
-                            disabledSkillIds: ['skill-disabled']
-                        },
-                        'workspace-1': {
-                            workspaceId: 'workspace-1',
-                            disabledSkillIds: []
-                        }
-                    }
-                }
-            })
-        )
         expect(result).toEqual(
             expect.objectContaining({
                 status: 'applied',
@@ -389,43 +346,61 @@ describe('XpertAuthoringService', () => {
         )
     })
 
-    it('warns when the clawxpert binding is missing while still creating the skill', async () => {
-        const { service, assistantBindingService } = createService({
+    it('creates skills without a personal Assistant binding provider in the container', async () => {
+        const fixture = createService({
             skillPackageService: {
                 createWorkspaceSkillPackage: jest.fn().mockResolvedValue({
-                    skillPackage: {
-                        id: 'skill-1',
-                        name: 'Workspace Skill',
-                        workspaceId: 'workspace-1',
-                        metadata: {
-                            name: 'Workspace Skill'
-                        }
-                    },
+                    skillPackage: { id: 'skill-1', name: 'Workspace Skill', workspaceId: 'workspace-1' },
                     packagePath: 'workspace-skill',
                     skillMdPath: '/tmp/workspace-skill/SKILL.md'
                 })
-            },
-            assistantBindingService: {
-                getBinding: jest.fn().mockResolvedValue(null),
-                getBindingPreference: jest.fn(),
-                upsertBindingPreference: jest.fn()
             }
         })
+        const module = await Test.createTestingModule({
+            providers: [
+                XpertAuthoringService,
+                { provide: XpertService, useValue: fixture.xpertService },
+                { provide: CommandBus, useValue: fixture.commandBus },
+                { provide: QueryBus, useValue: fixture.queryBus },
+                { provide: XpertAgentService, useValue: fixture.xpertAgentService },
+                { provide: XpertToolsetService, useValue: fixture.xpertToolsetService },
+                { provide: KnowledgebaseService, useValue: fixture.knowledgebaseService },
+                { provide: SkillPackageService, useValue: fixture.skillPackageService },
+                { provide: PromptWorkflowService, useValue: fixture.promptWorkflowService }
+            ]
+        }).compile()
+        try {
+            const result = await module
+                .get(XpertAuthoringService)
+                .newSkillFromContext(
+                    { workspaceId: 'workspace-1' },
+                    { userIntent: 'Create a helper', skillMarkdown: '# Workspace Skill' }
+                )
+            expect(fixture.skillPackageService.createWorkspaceSkillPackage).toHaveBeenCalledTimes(1)
+            expect(result).toMatchObject({ status: 'applied', warnings: [] })
+            expect(fixture.commandBus.execute).not.toHaveBeenCalled()
+            expect(fixture.queryBus.execute).not.toHaveBeenCalled()
+        } finally {
+            await module.close()
+        }
+    })
 
-        const result = await service.newSkillFromContext(
-            {
-                workspaceId: 'workspace-1'
-            },
-            {
-                userIntent: 'Create a workspace helper',
-                skillMarkdown: '---\nname: Workspace Skill\ndescription: Helps this workspace.\n---\n'
+    it('reports skill creation failures from the skill service', async () => {
+        const { service, skillPackageService } = createService({
+            skillPackageService: {
+                createWorkspaceSkillPackage: jest.fn().mockRejectedValue(new Error('Skill storage unavailable'))
             }
+        })
+        const result = await service.newSkillFromContext(
+            { workspaceId: 'workspace-1' },
+            { userIntent: 'Create a helper', skillMarkdown: '# Workspace Skill' }
         )
-
-        expect(assistantBindingService.upsertBindingPreference).not.toHaveBeenCalled()
-        expect(result.warnings).toEqual([
-            'ClawXpert binding was not found, so skill preferences were not updated.'
-        ])
+        expect(result).toMatchObject({
+            status: 'rejected',
+            toolName: 'newSkill',
+            summary: 'Skill storage unavailable'
+        })
+        expect(skillPackageService.createWorkspaceSkillPackage).toHaveBeenCalledTimes(1)
     })
 
     it('rejects workspace skill creation when skillMarkdown is missing', async () => {
@@ -572,7 +547,8 @@ describe('XpertAuthoringService', () => {
             expect.objectContaining({
                 status: 'rejected',
                 toolName: 'deleteSkill',
-                summary: 'Skill name "Workspace Skill" is ambiguous. Call getAvailableSkills first and pass the exact skillId.'
+                summary:
+                    'Skill name "Workspace Skill" is ambiguous. Call getAvailableSkills first and pass the exact skillId.'
             })
         )
         expect(skillPackageService.uninstallSkillPackageInWorkspace).not.toHaveBeenCalled()
@@ -1357,7 +1333,9 @@ connections: []`
             }
         )
 
-        const importCommand = commandBus.execute.mock.calls.find(([command]) => command instanceof XpertImportCommand)?.[0]
+        const importCommand = commandBus.execute.mock.calls.find(
+            ([command]) => command instanceof XpertImportCommand
+        )?.[0]
 
         expect(queryBus.execute).toHaveBeenCalledWith(expect.any(FindCopilotModelsQuery))
         expect(importCommand.draft.team.copilotModel).toEqual(
@@ -1627,7 +1605,8 @@ connections:
                 expect.objectContaining({
                     kind: 'model',
                     source: 'structure',
-                    message: 'middleware node "Middleware_Summarization" uses SummarizationMiddleware and must specify options.model.'
+                    message:
+                        'middleware node "Middleware_Summarization" uses SummarizationMiddleware and must specify options.model.'
                 })
             ])
         )
@@ -1989,7 +1968,9 @@ connections: []`
                 toolName: 'editXpert'
             })
         )
-        const importCommand = commandBus.execute.mock.calls.find(([command]) => command instanceof XpertImportCommand)?.[0]
+        const importCommand = commandBus.execute.mock.calls.find(
+            ([command]) => command instanceof XpertImportCommand
+        )?.[0]
         const kbNode = importCommand.draft.nodes.find((node) => node.key === 'KnowledgeBase_1')
         expect(kbNode.entity.copilotModel).toEqual(
             expect.objectContaining({
@@ -2160,7 +2141,9 @@ connections: []`
             }
         )
 
-        const importCommand = commandBus.execute.mock.calls.find(([command]) => command instanceof XpertImportCommand)?.[0]
+        const importCommand = commandBus.execute.mock.calls.find(
+            ([command]) => command instanceof XpertImportCommand
+        )?.[0]
         const middlewareNode = importCommand.draft.nodes.find((node) => node.key === 'Middleware_Summarization')
         expect(middlewareNode.entity.options.model).toEqual(
             expect.objectContaining({
@@ -2321,7 +2304,9 @@ connections: []`
             }
         )
 
-        const importCommand = commandBus.execute.mock.calls.find(([command]) => command instanceof XpertImportCommand)?.[0]
+        const importCommand = commandBus.execute.mock.calls.find(
+            ([command]) => command instanceof XpertImportCommand
+        )?.[0]
         const middlewareNode = importCommand.draft.nodes.find((node) => node.key === 'Middleware_Custom')
         expect(middlewareNode.entity.options.model).toEqual(
             expect.objectContaining({
@@ -2642,7 +2627,8 @@ connections:
             expect.objectContaining({
                 kind: 'validation',
                 source: 'structure',
-                message: 'Connection "Agent_current/Workflow_Code" targets "Workflow_Code" with unsupported type "workflow".'
+                message:
+                    'Connection "Agent_current/Workflow_Code" targets "Workflow_Code" with unsupported type "workflow".'
             })
         ])
         expect(commandBus.execute).not.toHaveBeenCalledWith(expect.any(XpertImportCommand))
@@ -2694,10 +2680,7 @@ connections:
                 validateName: jest.fn().mockResolvedValue(false),
                 validate: jest.fn().mockResolvedValue([]),
                 repository: {
-                    findOne: jest
-                        .fn()
-                        .mockResolvedValueOnce(persistedXpert)
-                        .mockResolvedValueOnce(persistedXpert)
+                    findOne: jest.fn().mockResolvedValueOnce(persistedXpert).mockResolvedValueOnce(persistedXpert)
                 }
             },
             commandBus
@@ -2727,7 +2710,9 @@ connections: []`
             }
         )
 
-        const importCommand = commandBus.execute.mock.calls.find(([command]) => command instanceof XpertImportCommand)?.[0]
+        const importCommand = commandBus.execute.mock.calls.find(
+            ([command]) => command instanceof XpertImportCommand
+        )?.[0]
 
         expect(importCommand.draft.team).toEqual(
             expect.objectContaining({

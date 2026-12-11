@@ -6,7 +6,7 @@ import type { IPluginDescriptor, IPluginInstallResult, IPluginUninstallResult } 
 import { RequestScopeLevel } from '@xpert-ai/contracts'
 import { injectConfirmDelete } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
-import { PluginRuntimeRestartService } from './plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 type OperationKind = 'update' | 'refresh' | 'uninstall'
 type OperationResult = IPluginInstallResult | IPluginUninstallResult

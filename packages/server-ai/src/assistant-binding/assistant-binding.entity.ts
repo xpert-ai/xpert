@@ -7,6 +7,7 @@ import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, RelationId } f
 import { AssistantBindingUserPreference } from './assistant-binding-user-preference.entity'
 import type { BosiOnboardingPreferences } from '@xpert-ai/contracts'
 import type { BosiBootstrapProgress } from './bosi/bosi-bootstrap.schema'
+import { bosiBindingCodeTransformer } from './bosi/bosi-binding-code'
 
 @Entity('assistant_binding')
 @Index('IDX_assistant_binding_tenant_unique', ['tenantId', 'code'], {
@@ -33,7 +34,7 @@ export class AssistantBinding extends TenantOrganizationBaseEntity implements IA
     @ApiProperty({ enum: AssistantCode })
     @IsEnum(AssistantCode)
     @IsNotEmpty()
-    @Column({ type: 'varchar', length: 64 })
+    @Column({ type: 'varchar', length: 64, transformer: bosiBindingCodeTransformer })
     code: AssistantCode
 
     @ApiProperty({ enum: AssistantBindingScope })

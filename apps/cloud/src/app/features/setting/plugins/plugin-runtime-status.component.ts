@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardIconComponent } from '@xpert-ai/headless-ui'
-import { PluginRuntimeRestartService } from './plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 @Component({
   selector: 'xp-plugin-runtime-status',

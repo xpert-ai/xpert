@@ -15,12 +15,12 @@ This page describes current code contracts and operating boundaries. User-facing
 | Platform content services | Resource authorization, editor registration and resolution, collaboration persistence, file publication, versions, proposals, comments, and references |
 | HTTP SDK                  | Typed `Client.content` requests with shared identity, organization context, and cancellation                                                           |
 | ChatKit Workbench         | Editor instances, internal navigation, unsaved-state coordination, links, Assistant review, and context handoff                                        |
-| ClawXpert Detail          | Hosts ChatKit and calls generic `prepareLeave()` before leaving a route                                                                                |
+| Bosi Detail               | Hosts ChatKit and calls generic `prepareLeave()` before leaving a route                                                                                |
 | Spaces plugin             | Space metadata, lists and folders, project content entry points, subpage relationships, and import orchestration                                       |
 | Markdown plugin           | Tiptap/Yjs model, Markdown parsing and serialization, editing UI, location handling, and save handshake                                                |
 | Connector plugin          | External authorization, fixed API requests, source search, reading, and conversion warnings                                                            |
 
-ClawXpert Detail does not register a second set of content commands, maintain document dirty state, or open separate Angular document review screens. Spaces does not own general AI conversation or review. Other formats extend the shared contracts rather than adding format semantics to the Space list or generic platform storage.
+Bosi Detail does not register a second set of content commands, maintain document dirty state, or open separate Angular document review screens. Spaces does not own general AI conversation or review. Other formats extend the shared contracts rather than adding format semantics to the Space list or generic platform storage.
 
 ## Project and resource identities
 
@@ -85,7 +85,7 @@ if (result.success && result.navigation) {
 
 The request envelope contains `channel: 'xpertai.remote_component'`, `protocolVersion: 1`, `instanceId`, `scopeRevision`, `requestId`, `type: 'invokeClientCommand'`, `commandKey`, and `payload`. The `clientCommandResult` response uses the same correlation fields and places its output in `result`. The host validates origin, instance, current scope, and manifest declarations.
 
-Spaces requires `workbench.content.resolve`; Markdown/Office editors require `workbench.content.status`. Hosts that cannot satisfy required commands do not show those entries. `required` declares compatibility, not authorization. Failures preserve the current document without falling back to the outer ClawXpert Workbench. The old `workbench.content.open` entry is not retained.
+Spaces requires `workbench.content.resolve`; Markdown/Office editors require `workbench.content.status`. Hosts that cannot satisfy required commands do not show those entries. `required` declares compatibility, not authorization. Failures preserve the current document without falling back to the outer Bosi Workbench. The old `workbench.content.open` entry is not retained.
 
 ## Save and leave lifecycle
 
@@ -96,7 +96,7 @@ Each Workbench has its own editor lifecycle coordinator, shared by native editor
 3. The plugin finishes saving and returns `closePrepared` with the original `requestId` and `scopeRevision`.
 4. Leaving requires `ready: true` and clean state. Errors, timeouts, unmounts, or stale responses are not successful saves.
 
-The public API is `prepareLeave(): Promise<boolean>`, not a public dirty property or event. ClawXpert routes consume only that boolean and block departure after 15 seconds without a response. `beforeunload` provides a browser-close warning; it does not guarantee durable offline recovery or indicate AI task completion.
+The public API is `prepareLeave(): Promise<boolean>`, not a public dirty property or event. Bosi routes consume only that boolean and block departure after 15 seconds without a response. `beforeunload` provides a browser-close warning; it does not guarantee durable offline recovery or indicate AI task completion.
 
 `assistant.content.review` opens proposals, comments, versions, and external conflicts in ChatKit. `workbench.content.link/copyLink` builds authorized entries from the configured public `workbench.linkBaseUrl`. Missing configuration returns `link_unavailable` rather than copying the current private conversation URL.
 

@@ -388,7 +388,7 @@ describe('PluginMarketplaceDetailComponent', () => {
     expect(dialogRef.close).toHaveBeenCalled()
   })
 
-  it('renders up to three executable trial shortcuts and launches ClawXpert with the prompt', async () => {
+  it('renders up to three executable trial shortcuts and launches Bosi with the prompt', async () => {
     const { component, dialogRef, fixture, trialLauncher } = await createComponent(
       createPlugin({
         icon: {
@@ -456,7 +456,7 @@ describe('PluginMarketplaceDetailComponent', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     fixture.detectChanges()
 
-    expect(trialLauncher.tryInClawXpert).toHaveBeenCalledWith({
+    expect(trialLauncher.tryInBosi).toHaveBeenCalledWith({
       plugin: expect.objectContaining({
         name: '@xpert-ai/plugin-salesclaw'
       }),

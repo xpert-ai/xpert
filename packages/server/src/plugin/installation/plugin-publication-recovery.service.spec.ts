@@ -32,7 +32,7 @@ describe('PluginPublicationRecovery lifecycle', () => {
 		pendingRuntimePublications: jest.fn<Promise<PluginInstance[]>, []>(),
 		acknowledgeRuntimePublication: jest.fn()
 	}
-	const runtime = { recordPluginRuntimeChange: jest.fn() }
+	const runtime = { recordPluginRuntimeChange: jest.fn(), recordPluginRuntimeRequirements: jest.fn() }
 	beforeEach(async () => {
 		jest.useFakeTimers()
 		jest.resetAllMocks()
@@ -72,6 +72,29 @@ describe('PluginPublicationRecovery lifecycle', () => {
 		const reads = instances.hasPendingRuntimePublications.mock.calls.length
 		await jest.advanceTimersByTimeAsync(30000)
 		expect(instances.hasPendingRuntimePublications).toHaveBeenCalledTimes(reads)
+	})
+
+	it('replays the entire application dependency batch with the same publication id after a lost response', async () => {
+		const requirements = [
+			{ pluginName: '@test/required', scopeKey: 'org-1', version: '1.0.0', state: 'loaded' as const }
+		]
+		instances.pendingRuntimePublications.mockResolvedValue([
+			{ ...row, runtimePublication: { ...publication, requirements } }
+		])
+		runtime.recordPluginRuntimeRequirements
+			.mockResolvedValueOnce({ scheduled: false, generation: 0 })
+			.mockResolvedValue({ scheduled: true, generation: 2 })
+		await jest.advanceTimersByTimeAsync(0)
+		expect(instances.acknowledgeRuntimePublication).not.toHaveBeenCalled()
+		await jest.advanceTimersByTimeAsync(10000)
+		expect(runtime.recordPluginRuntimeRequirements).toHaveBeenCalledTimes(2)
+		for (const call of runtime.recordPluginRuntimeRequirements.mock.calls)
+			expect(call).toEqual([requirements, 'Application plugin dependencies', publication.publicationId])
+		expect(instances.acknowledgeRuntimePublication).toHaveBeenCalledWith(
+			'org-1',
+			'@test/plugin',
+			publication.publicationId
+		)
 	})
 
 	it('does not take the installation lease or publish anything when no intents remain', async () => {

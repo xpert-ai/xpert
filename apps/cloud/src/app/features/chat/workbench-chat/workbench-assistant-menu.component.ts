@@ -226,7 +226,7 @@ import {
           } @empty {
             @if (!filteredGroups().length) {
               <p role="status" class="px-3 py-5 text-sm text-text-tertiary">
-                {{ 'XP.Chat.ClawXpert.NoMatches' | translate: { Default: 'No assistants match your current search.' } }}
+                {{ 'XP.Chat.Bosi.NoMatches' | translate: { Default: 'No assistants match your current search.' } }}
               </p>
             }
           }
@@ -319,7 +319,7 @@ export class WorkbenchAssistantMenuComponent {
         this.#api
           .getAvailableXperts(
             tenant ? AssistantBindingScope.TENANT : AssistantBindingScope.USER,
-            tenant ? AssistantCode.CHAT_COMMON : AssistantCode.CLAWXPERT
+            tenant ? AssistantCode.CHAT_COMMON : AssistantCode.BOSI
           )
           .pipe(takeUntilDestroyed(this.#destroyRef))
       )

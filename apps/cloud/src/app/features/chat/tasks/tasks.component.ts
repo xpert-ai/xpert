@@ -286,7 +286,7 @@ export class ChatTasksComponent {
 
     const route = buildTaskHistoryConversationRoute(conversation, task ?? this.taskHistory() ?? this.openedTask())
     if (!route) {
-      this.#toastr.error('XP.Chat.ClawXpert.TaskHistoryThreadMissing', 'XP.TOASTR.TITLE.ERROR', {
+      this.#toastr.error('XP.Chat.Bosi.TaskHistoryThreadMissing', 'XP.TOASTR.TITLE.ERROR', {
         Default: 'This task history record has no conversation thread.'
       })
       return

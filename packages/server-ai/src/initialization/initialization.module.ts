@@ -14,8 +14,8 @@ import { AssistantBindingModule } from '../assistant-binding'
 import { AI_BOOTSTRAP_QUEUE } from './constants'
 import { ServerAIBootstrapProcessor } from './bootstrap.processor'
 import { ServerAIBootstrapService } from './bootstrap.service'
-import { ClawXpertRecoveryController } from './clawxpert-recovery.controller'
-import { ClawXpertRecoveryService } from './clawxpert-recovery.service'
+import { BosiRecoveryController } from './bosi-recovery.controller'
+import { BosiRecoveryService } from './bosi-recovery.service'
 
 @Module({
     imports: [
@@ -37,7 +37,7 @@ import { ClawXpertRecoveryService } from './clawxpert-recovery.service'
         ModelGatewayModule,
         AssistantBindingModule
     ],
-    controllers: [ClawXpertRecoveryController],
-    providers: [ServerAIBootstrapProcessor, ServerAIBootstrapService, ClawXpertRecoveryService]
+    controllers: [BosiRecoveryController],
+    providers: [ServerAIBootstrapProcessor, ServerAIBootstrapService, BosiRecoveryService]
 })
 export class InitializationModule {}

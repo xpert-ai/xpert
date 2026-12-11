@@ -12,7 +12,7 @@ import type { IPluginDescriptor, IPluginUpdateResult } from '@xpert-ai/contracts
 import { RequestScopeLevel } from '@xpert-ai/contracts'
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs'
 import { PluginsComponent } from './plugins.component'
-import { PluginRuntimeRestartService } from './plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 describe('installed plugin cards', () => {
   let fixture: ComponentFixture<PluginsComponent>

@@ -1,0 +1,328 @@
+import { CommonModule } from '@angular/common'
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core'
+import { XpI18nPipe } from '@xpert-ai/headless-ui'
+import { TranslateModule } from '@ngx-translate/core'
+import { isEqual } from 'lodash-es'
+import { ZardButtonComponent, ZardCardImports, ZardIconComponent, ZardMenuImports } from '@xpert-ai/headless-ui'
+import {
+  WorkflowTriggerProviderOption,
+  WorkflowTriggerConfigCardComponent,
+  buildJsonSchemaDefaults,
+  hasJsonSchemaRequiredErrors,
+  jsonSchemaHasConfigFields
+} from '../../../@shared/workflow'
+import { genXpertTriggerKey } from '../../../@core'
+import { BosiFacade, BosiTriggerEditorItem } from './bosi.facade'
+
+@Component({
+  standalone: true,
+  selector: 'xp-bosi-trigger-config-editor',
+  imports: [
+    CommonModule,
+    TranslateModule,
+    XpI18nPipe,
+    WorkflowTriggerConfigCardComponent,
+    ZardButtonComponent,
+    ZardIconComponent,
+    ...ZardMenuImports,
+    ...ZardCardImports
+  ],
+  template: `
+    <z-card class="flex min-h-0 flex-col overflow-hidden rounded-3xl border border-border shadow-none">
+      <z-card-content class="flex min-h-0 flex-1 flex-col p-0">
+        @if (isBlocked()) {
+          <div class="flex min-h-[18rem] flex-1 flex-col items-center justify-center px-6 text-center">
+            <z-icon zType="huge-filter" class="text-3xl text-text-tertiary"></z-icon>
+            <div class="mt-4 text-lg font-semibold text-text-primary">
+              {{ blockedState().titleKey | translate: { Default: blockedState().defaultTitle } }}
+            </div>
+            <p class="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
+              {{ blockedState().descKey | translate: { Default: blockedState().defaultDesc } }}
+            </p>
+          </div>
+        } @else if (facade.loadingTriggerDraft()) {
+          <div class="flex min-h-[18rem] flex-1 items-center justify-center px-6 text-sm text-text-secondary">
+            {{ 'XP.Chat.Bosi.LoadingTriggerDraft' | translate: { Default: 'Loading trigger draft…' } }}
+          </div>
+        } @else if (facade.triggerDraftErrorMessage()) {
+          <div class="flex min-h-[18rem] flex-1 flex-col items-center justify-center px-6 text-center">
+            <z-icon zType="huge-alert" class="text-3xl text-text-tertiary"></z-icon>
+            <div class="mt-4 text-lg font-semibold text-text-primary">
+              {{
+                'XP.Chat.Bosi.TriggerDraftLoadFailed' | translate: { Default: 'Failed to load trigger configuration.' }
+              }}
+            </div>
+            <p class="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
+              {{ facade.triggerDraftErrorMessage() }}
+            </p>
+          </div>
+        } @else {
+          <div class="border-b border-divider-regular px-5 py-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="text-sm font-medium text-text-primary">
+                  {{ 'XP.Chat.Bosi.TriggerConfigTitle' | translate: { Default: 'Trigger configuration draft' } }}
+                </div>
+                <p class="mt-1 max-w-2xl text-sm leading-6 text-text-secondary">
+                  {{
+                    'XP.Chat.Bosi.TriggerConfigDesc'
+                      | translate
+                        : {
+                            Default:
+                              'Adjust each trigger on the bound xpert draft here. Saving updates the draft only and still requires publish before runtime changes take effect.'
+                          }
+                  }}
+                </p>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <span
+                  class="inline-flex items-center rounded-full border border-divider-regular bg-background-default-subtle px-3 py-1 text-xs text-text-secondary"
+                >
+                  {{
+                    'XP.Chat.Bosi.TriggerCount'
+                      | translate
+                        : {
+                            Default: '{count} triggers',
+                            count: workingItems().length
+                          }
+                  }}
+                </span>
+
+                <button
+                  z-button
+                  zType="outline"
+                  type="button"
+                  zSize="sm"
+                  class="trigger-add-button"
+                  z-menu
+                  [zMenuTriggerFor]="addTriggerMenu"
+                  [disabled]="facade.savingTriggerDraft() || !addableTriggerProviders().length"
+                >
+                  <span class="flex items-center gap-2">
+                    <z-icon zType="huge-add"></z-icon>
+                    <span>{{ 'XP.Chat.Bosi.AddTrigger' | translate: { Default: 'Add trigger' } }}</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <ng-template #addTriggerMenu>
+            <div z-menu-content class="w-64">
+              @for (provider of addableTriggerProviders(); track provider.name) {
+                <button type="button" z-menu-item (click)="addTrigger(provider)">
+                  <div class="flex flex-col items-start gap-0.5">
+                    <span class="text-sm font-medium text-text-primary">
+                      {{ provider.label ? (provider.label | i18n) : provider.name }}
+                    </span>
+                    @if (provider.label) {
+                      <span class="text-xs text-text-tertiary">{{ provider.name }}</span>
+                    }
+                  </div>
+                </button>
+              }
+            </div>
+          </ng-template>
+
+          @if (!workingItems().length) {
+            <div class="flex min-h-[18rem] flex-1 flex-col items-center justify-center px-6 text-center">
+              <z-icon zType="huge-bell-off" class="text-3xl text-text-tertiary"></z-icon>
+              <div class="mt-4 text-lg font-semibold text-text-primary">
+                {{ 'XP.Chat.Bosi.NoTriggerCardsTitle' | translate: { Default: 'No triggers to configure' } }}
+              </div>
+              <p class="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
+                {{
+                  'XP.Chat.Bosi.NoTriggerCardsDesc'
+                    | translate
+                      : {
+                          Default: 'Use Add trigger to add a non-chat trigger to the bound xpert draft.'
+                        }
+                }}
+              </p>
+            </div>
+          } @else {
+            <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-5 py-4">
+              @for (item of workingItems(); track item.nodeKey) {
+                <xp-workflow-trigger-config-card
+                  [provider]="item.provider"
+                  [config]="item.config"
+                  [showHeader]="true"
+                  (configChange)="updateConfig(item.nodeKey, $event)"
+                />
+              }
+            </div>
+          }
+
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-divider-regular px-5 py-4">
+            <div class="text-xs text-text-tertiary">
+              {{
+                'XP.Chat.Bosi.TriggerDraftHint'
+                  | translate
+                    : {
+                        Default:
+                          'These edits update the current xpert draft only. Publish the xpert later if you want the trigger runtime configuration to change.'
+                      }
+              }}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                z-button
+                zType="outline"
+                type="button"
+                zSize="sm"
+                [disabled]="facade.savingTriggerDraft() || !dirty()"
+                (click)="reset()"
+              >
+                {{ 'XP.Common.Reset' | translate: { Default: 'Reset' } }}
+              </button>
+              <button
+                z-button
+                zType="default"
+                type="button"
+                zSize="sm"
+                [disabled]="facade.savingTriggerDraft() || !dirty() || invalid()"
+                (click)="save()"
+              >
+                {{ 'XP.Chat.Bosi.SaveTriggerDraft' | translate: { Default: 'Save draft' } }}
+              </button>
+            </div>
+          </div>
+        }
+      </z-card-content>
+    </z-card>
+  `
+})
+export class BosiTriggerConfigEditorComponent {
+  readonly facade = inject(BosiFacade)
+
+  readonly workingItems = signal<BosiTriggerEditorItem[]>(this.cloneItems(this.facade.triggerEditorItems()))
+  readonly addableTriggerProviders = computed(() => {
+    const existingProviders = new Set(this.workingItems().map((item) => item.provider.name))
+
+    return this.facade
+      .triggerProviderOptions()
+      .filter((provider) => provider.name !== 'chat' && !existingProviders.has(provider.name))
+  })
+  readonly dirty = computed(() => !isEqual(this.workingItems(), this.facade.triggerEditorItems()))
+  readonly invalid = computed(() =>
+    this.workingItems().some((item) => {
+      if (item.provider.name === 'chat' || !jsonSchemaHasConfigFields(item.provider.configSchema)) {
+        return false
+      }
+
+      return hasJsonSchemaRequiredErrors(item.provider.configSchema, item.config ?? {})
+    })
+  )
+  readonly isBlocked = computed(() => this.facade.viewState() !== 'ready' || !this.facade.xpertId())
+  readonly blockedState = computed(() => {
+    if (!this.facade.organizationId()) {
+      return {
+        titleKey: 'XP.Chat.Bosi.TriggerOrganizationRequiredTitle',
+        defaultTitle: 'Choose an organization first',
+        descKey: 'XP.Chat.Bosi.TriggerOrganizationRequiredDesc',
+        defaultDesc: 'Select an organization and finish the Bosi setup before editing draft trigger configuration.'
+      }
+    }
+
+    if (!this.facade.resolvedPreference()) {
+      return {
+        titleKey: 'XP.Chat.Bosi.TriggerBindingRequiredTitle',
+        defaultTitle: 'Bind Bosi before editing triggers',
+        descKey: 'XP.Chat.Bosi.TriggerBindingRequiredDesc',
+        defaultDesc: 'Once a Bosi binding is ready, this panel will load the bound xpert trigger draft.'
+      }
+    }
+
+    return {
+      titleKey: 'XP.Chat.Bosi.TriggerEditorUnavailableTitle',
+      defaultTitle: 'Trigger draft editor is temporarily unavailable',
+      descKey: 'XP.Chat.Bosi.TriggerEditorUnavailableDesc',
+      defaultDesc: 'The Bosi shell must be in the ready state before trigger draft configuration can be edited.'
+    }
+  })
+
+  constructor() {
+    effect(() => {
+      const items = this.facade.triggerEditorItems()
+
+      untracked(() => {
+        this.workingItems.set(this.cloneItems(items))
+      })
+    })
+  }
+
+  updateConfig(nodeKey: string, config: Record<string, unknown> | null | undefined) {
+    this.workingItems.update((items) =>
+      items.map((item) =>
+        item.nodeKey === nodeKey
+          ? {
+              ...item,
+              config: config ?? {}
+            }
+          : item
+      )
+    )
+  }
+
+  addTrigger(provider: WorkflowTriggerProviderOption) {
+    if (
+      !provider?.name?.trim() ||
+      provider.name === 'chat' ||
+      this.workingItems().some((item) => item.provider.name === provider.name)
+    ) {
+      return
+    }
+
+    const config = this.createDefaultTriggerConfig(provider)
+    this.workingItems.update((items) => [
+      ...items,
+      {
+        nodeKey: genXpertTriggerKey(),
+        provider: {
+          ...provider
+        },
+        ...(config === undefined ? {} : { config })
+      }
+    ])
+  }
+
+  reset() {
+    this.workingItems.set(this.cloneItems(this.facade.triggerEditorItems()))
+  }
+
+  async save() {
+    if (this.invalid() || !this.dirty()) {
+      return
+    }
+
+    await this.facade.saveTriggerDraft(this.workingItems())
+  }
+
+  private cloneItems(items: BosiTriggerEditorItem[]) {
+    return items.map((item) => ({
+      ...item,
+      provider: {
+        ...item.provider
+      },
+      config: cloneTriggerConfig(item.config)
+    }))
+  }
+
+  private createDefaultTriggerConfig(provider: WorkflowTriggerProviderOption) {
+    if (provider.name === 'chat' || !jsonSchemaHasConfigFields(provider.configSchema)) {
+      return undefined
+    }
+
+    return (buildJsonSchemaDefaults(provider.configSchema) ?? {}) as Record<string, unknown>
+  }
+}
+
+function cloneTriggerConfig<T>(value: T): T {
+  if (value == null || typeof value !== 'object') {
+    return value
+  }
+
+  return JSON.parse(JSON.stringify(value)) as T
+}

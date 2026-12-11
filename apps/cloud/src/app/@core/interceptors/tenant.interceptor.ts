@@ -1,5 +1,6 @@
 import { HttpEvent, HttpHandler, HttpInterceptor, HttpRequest } from '@angular/common/http'
-import { Injectable } from '@angular/core'
+import { TENANT_SCOPE_REQUEST } from '../auth/http-context'
+import { inject, Injectable } from '@angular/core'
 import { RequestScopeLevel } from '@xpert-ai/contracts'
 import { Observable } from 'rxjs'
 import { RequestMethodEnum } from '../types'
@@ -19,7 +20,7 @@ const ANONYMOUS_AUTH_PATHS = new Set([
 
 @Injectable()
 export class TenantInterceptor implements HttpInterceptor {
-  constructor(private store: Store) {}
+  private readonly store = inject(Store)
 
   intercept(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
     if (isAnonymousAuthRequest(request.url) || isPublicXpertRequest(request.method, request.url)) {
@@ -27,7 +28,9 @@ export class TenantInterceptor implements HttpInterceptor {
     }
 
     const tenantId = this.store.user?.tenantId
-    const activeScope = this.store.activeScope
+    const activeScope = request.context.get(TENANT_SCOPE_REQUEST)
+      ? { level: RequestScopeLevel.TENANT as const }
+      : this.store.activeScope
 
     if (tenantId && request.method === RequestMethodEnum.DELETE) {
       request = request.clone({

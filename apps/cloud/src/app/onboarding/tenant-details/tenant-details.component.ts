@@ -1,23 +1,15 @@
-import { Component, ViewChild, computed, effect, inject, signal } from '@angular/core'
-import { toObservable, toSignal } from '@angular/core/rxjs-interop'
+import { Component, inject, signal } from '@angular/core'
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms'
-import {
-  ZardButtonComponent,
-  ZardFormImports,
-  ZardInputDirective,
-  ZardStepperComponent,
-  ZardStepperImports,
-  type ZardStepperSelectionEvent
-} from '@xpert-ai/headless-ui'
+import { ZardButtonComponent, ZardFormImports, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { ActivatedRoute, Router } from '@angular/router'
 import { applicationSetupTarget } from '../../@core/routing/application-setup-target'
 import { matchWithValidator } from '@cloud/app/auth'
-import { injectOrganization, ITenant, Store } from '@cloud/app/@core/state'
+import { ITenant, Store } from '@cloud/app/@core/state'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
-import { filter, firstValueFrom, switchMap } from 'rxjs'
+import { firstValueFrom } from 'rxjs'
+import { OnboardingHeaderComponent } from '@cloud/app/@shared/onboarding/onboarding-header.component'
 import {
-  DefaultModelRole,
   AuthStrategy,
   BonusTypeEnum,
   CopilotServerService,
@@ -31,7 +23,6 @@ import {
   injectHelpWebsite,
   injectLanguage
 } from '../../@core'
-import { CopilotConfigFormComponent } from '@cloud/app/@shared/copilot'
 
 @Component({
   standalone: true,
@@ -41,11 +32,10 @@ import { CopilotConfigFormComponent } from '@cloud/app/@shared/copilot'
   imports: [
     ReactiveFormsModule,
     TranslateModule,
-    ...ZardStepperImports,
+    OnboardingHeaderComponent,
     ...ZardFormImports,
     ZardInputDirective,
     XpCommonModule,
-    CopilotConfigFormComponent,
     ZardButtonComponent
   ]
 })
@@ -60,9 +50,6 @@ export class TenantDetailsComponent {
   private readonly toastrService = inject(ToastrService)
   readonly currentLanguage = injectLanguage()
   readonly helpWebsite = injectHelpWebsite()
-  readonly selectedOrganization = injectOrganization()
-
-  @ViewChild('stepper') stepper: ZardStepperComponent
 
   readonly password = this._formBuilder.control('', [Validators.required, Validators.minLength(8)])
   userFormGroup: FormGroup = this._formBuilder.group({
@@ -74,30 +61,8 @@ export class TenantDetailsComponent {
     confirmPassword: ['', [Validators.required, Validators.minLength(8), matchWithValidator(this.password)]]
   })
 
-  readonly primaryCopilot = toSignal(
-    toObservable(this.selectedOrganization).pipe(
-      filter((organization) => !!organization?.id),
-      switchMap(() => this.#copilotServer.getDefaultModelSetup(DefaultModelRole.Primary))
-    ),
-    { initialValue: null }
-  )
-  readonly showAiModelForm = computed(() => !!this.primaryCopilot()?.enabled)
-
-  loading = signal(false)
-  aiModelSetupRequested = signal(false)
-  tenantCompleted = signal(false)
-  primaryCopilotCreatedInOnboarding = signal(false)
-
-  readonly navigating = signal(false)
-
-  constructor() {
-    effect(() => {
-      const organizationId = this.selectedOrganization()?.id
-      if (organizationId) {
-        this.#copilotServer.refresh()
-      }
-    })
-  }
+  readonly loading = signal(false)
+  readonly tenantCompleted = signal(false)
 
   minlengthError() {
     return this.userFormGroup.get('password').getError('minlength')
@@ -152,14 +117,14 @@ export class TenantDetailsComponent {
       this.toastrService.error(getErrorMessage(error))
       this.loading.set(false)
       const returnUrl = this.router
-        .createUrlTree(['/onboarding/plugins'], { queryParams: this.resumeParams() })
+        .createUrlTree(['/onboarding/models'], { queryParams: this.resumeParams() })
         .toString()
       await this.router.navigate(['/auth/login'], { queryParams: { returnUrl } })
       return
     }
 
     this.loading.set(false)
-    this.stepper.next()
+    await this.router.navigate(['/onboarding/models'], { queryParams: this.resumeParams() })
   }
 
   async afterOnboard(organization: IOrganization) {
@@ -174,83 +139,8 @@ export class TenantDetailsComponent {
     this.#store.setOrganizationScope(organization)
     this.#copilotServer.refresh()
   }
-
-  navigateHome() {
-    this.navigating.set(true)
-    this.router.navigate(['/onboarding/plugins'], { queryParams: this.resumeParams() })
-  }
-
   private resumeParams() {
     const returnUrl = applicationSetupTarget(this.route.snapshot.queryParamMap.get('returnUrl'))
     return returnUrl ? { returnUrl } : {}
-  }
-
-  async startAiModelSetup() {
-    const primaryCopilot = this.primaryCopilot()
-
-    if (this.aiModelSetupRequested() || primaryCopilot?.enabled) {
-      return
-    }
-
-    this.aiModelSetupRequested.set(true)
-    this.loading.set(true)
-    try {
-      if (!primaryCopilot) {
-        this.primaryCopilotCreatedInOnboarding.set(true)
-      }
-
-      await firstValueFrom(this.#copilotServer.prepareDefaultModelSetup(DefaultModelRole.Primary))
-      this.#copilotServer.refresh()
-    } catch (error) {
-      this.aiModelSetupRequested.set(false)
-      this.primaryCopilotCreatedInOnboarding.set(false)
-      this.toastrService.error(getErrorMessage(error))
-    } finally {
-      this.loading.set(false)
-    }
-  }
-
-  onStepChange(event: ZardStepperSelectionEvent) {
-    if (event.selectedIndex === 2) {
-      this.navigateHome()
-      return
-    }
-    if (event.selectedIndex !== 1 || this.primaryCopilot()?.enabled || this.aiModelSetupRequested() || this.loading()) {
-      return
-    }
-
-    void this.startAiModelSetup()
-  }
-
-  async skipAiModelSetup() {
-    const primaryCopilot = this.primaryCopilot()
-    const shouldDeletePrimary =
-      this.primaryCopilotCreatedInOnboarding() &&
-      !!primaryCopilot &&
-      !primaryCopilot.modelProvider &&
-      !primaryCopilot.copilotModel
-
-    if (!shouldDeletePrimary) {
-      this.stepper.next()
-      return
-    }
-
-    this.loading.set(true)
-    try {
-      await firstValueFrom(this.#copilotServer.delete(primaryCopilot.id))
-      this.aiModelSetupRequested.set(false)
-      this.primaryCopilotCreatedInOnboarding.set(false)
-      this.#copilotServer.refresh()
-      this.stepper.next()
-    } catch (error) {
-      this.toastrService.error(getErrorMessage(error))
-    } finally {
-      this.loading.set(false)
-    }
-  }
-
-  onAiModelSaved() {
-    this.primaryCopilotCreatedInOnboarding.set(false)
-    this.stepper.next()
   }
 }

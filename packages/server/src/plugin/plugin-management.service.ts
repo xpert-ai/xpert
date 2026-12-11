@@ -5,6 +5,7 @@
  * - Preserve tenant/organization scope and existing plugin lifecycle semantics during install and refresh.
  */
 import { randomUUID } from 'node:crypto'
+import { installPluginUnderLease } from './installation/install-plugin-under-lease'
 import { rm } from 'node:fs/promises'
 import type { PluginStoreLease } from './installation/plugin-store-lock'
 import {
@@ -12,11 +13,7 @@ import {
 	prepareArchiveSourceConfig,
 	type PluginInstallOptions
 } from './installation/plugin-archive-installation'
-import {
-	publishCommittedPlugin,
-	replayPluginPublications,
-	PluginRuntimePublication
-} from './installation/plugin-publication'
+import { publishCommittedPlugin, PluginRuntimePublication } from './installation/plugin-publication'
 import { registerInstalledPluginStrategies } from './plugin-strategy-registration'
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, Optional } from '@nestjs/common'
 import { LazyModuleLoader, ModuleRef } from '@nestjs/core'
@@ -45,11 +42,7 @@ import { requiresPluginRestart } from './plugin-runtime-policy'
 import { resolvePluginLevel } from './plugin-instance.entity'
 import { PluginInstanceService } from './plugin-instance.service'
 import { loadPlugin } from './plugin-loader'
-import {
-	getOrganizationPluginPath,
-	getOrganizationPluginRoot,
-	withOrganizationPluginStoreLock
-} from './organization-plugin.store'
+import { getOrganizationPluginPath, getOrganizationPluginRoot } from './organization-plugin.store'
 import { canManageSystemPlugins, canManageTenantPlugins } from './plugin-update.utils'
 import {
 	assertInstalledPluginSdkCompatibility,
@@ -233,12 +226,14 @@ export class PluginManagementService {
 	}
 
 	async installPlugin(body: PluginInstallInput, options: PluginInstallOptions = {}): Promise<PluginInstallResult> {
-		return withOrganizationPluginStoreLock({}, async (lease) => {
-			if (!(await replayPluginPublications(this.pluginInstanceService, this.runtimeControl, lease))) {
-				throw new BadRequestException(t('server:Error.PluginPublicationPending'))
-			}
-			return this.installPluginUnderLease(body, options, lease)
-		})
+		return installPluginUnderLease(
+			body,
+			options,
+			this.pluginInstanceService,
+			this.runtimeControl,
+			(name, organizationId) => this.findLoadedPlugin(name, organizationId, true),
+			(lease) => this.installPluginUnderLease(body, options, lease)
+		)
 	}
 
 	private async installPluginUnderLease(
@@ -461,6 +456,7 @@ export class PluginManagementService {
 					normalizePluginName(item.packageName ?? item.name) === normalizePluginName(packageName)
 			)
 			if (
+				options.deferActivation ||
 				requiresPluginRestart(
 					compatibilityInfo?.runtimePolicy,
 					level,

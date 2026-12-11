@@ -15,12 +15,12 @@ Spaces 复用项目协作与文件基础设施。平台提供通用内容能力�
 | 平台内容服务      | 资源鉴权、编辑器注册与解析、协作持久化、文件发布、版本、提案、评论和引用 |
 | HTTP SDK          | `Client.content` 的有类型请求，复用身份、组织上下文与取消信号            |
 | ChatKit Workbench | 编辑器实例、内部导航、未保存状态协调、链接、Assistant 审阅与上下文交接   |
-| ClawXpert Detail  | 承载 ChatKit；路由离开时调用通用 `prepareLeave()`                        |
+| Bosi Detail       | 承载 ChatKit；路由离开时调用通用 `prepareLeave()`                        |
 | Spaces 插件       | 空间元数据、列表与目录视图、项目内容入口、子页面关系及导入编排           |
 | Markdown 插件     | Tiptap/Yjs 文档模型、Markdown 解析与序列化、编辑 UI、定位与保存握手      |
 | 连接器插件        | 第三方授权、固定 API 调用、来源搜索、读取与格式降级说明                  |
 
-ClawXpert Detail 不注册另一套内容命令、不维护文档 dirty 状态，也不打开独立的 Angular 文档审阅界面。Spaces View 不承担通用 AI 对话和审阅。其他格式的编辑器应扩展统一契约，而不是把格式语义加入空间列表或平台通用存储服务。
+Bosi Detail 不注册另一套内容命令、不维护文档 dirty 状态，也不打开独立的 Angular 文档审阅界面。Spaces View 不承担通用 AI 对话和审阅。其他格式的编辑器应扩展统一契约，而不是把格式语义加入空间列表或平台通用存储服务。
 
 ## 项目与资源身份
 
@@ -85,7 +85,7 @@ if (result.success && result.navigation) {
 
 请求信封包含 `channel: 'xpertai.remote_component'`、`protocolVersion: 1`、`instanceId`、`scopeRevision`、`requestId`、`type: 'invokeClientCommand'`、`commandKey` 和 `payload`。响应为 `clientCommandResult`，使用相同关联字段，结果位于 `result`。宿主校验来源、实例、当前作用域和 manifest 声明。
 
-Spaces 将 `workbench.content.resolve` 声明为必需命令；Markdown/Office 编辑器将 `workbench.content.status` 声明为必需命令。不满足必需命令的宿主不展示对应入口。`required` 是兼容性声明，不是授权。失败时保留当前文档，不回退到外层 ClawXpert Workbench，也不保留旧 `workbench.content.open` 入口。
+Spaces 将 `workbench.content.resolve` 声明为必需命令；Markdown/Office 编辑器将 `workbench.content.status` 声明为必需命令。不满足必需命令的宿主不展示对应入口。`required` 是兼容性声明，不是授权。失败时保留当前文档，不回退到外层 Bosi Workbench，也不保留旧 `workbench.content.open` 入口。
 
 ## 保存与离开生命周期
 
@@ -96,7 +96,7 @@ Spaces 将 `workbench.content.resolve` 声明为必需命令；Markdown/Office �
 3. 插件完成保存，返回携带原 `requestId` 和 `scopeRevision` 的 `closePrepared`。
 4. 只有 `ready: true` 且状态干净时才能离开。错误、超时、卸载或过期响应不能视为成功。
 
-对外公开的是 `prepareLeave(): Promise<boolean>`，不是公开 dirty 属性或事件。ClawXpert 路由只处理布尔结果，15 秒未回应时阻止离开。`beforeunload` 提供浏览器关闭提示；它不保证持久离线恢复，也不表示 AI 任务已完成。
+对外公开的是 `prepareLeave(): Promise<boolean>`，不是公开 dirty 属性或事件。Bosi 路由只处理布尔结果，15 秒未回应时阻止离开。`beforeunload` 提供浏览器关闭提示；它不保证持久离线恢复，也不表示 AI 任务已完成。
 
 `assistant.content.review` 在 ChatKit 打开提案、评论、版本和外部冲突。`workbench.content.link/copyLink` 按配置的公开 `workbench.linkBaseUrl` 生成授权入口；未配置时返回 `link_unavailable`，不拼接当前私有会话 URL。
 

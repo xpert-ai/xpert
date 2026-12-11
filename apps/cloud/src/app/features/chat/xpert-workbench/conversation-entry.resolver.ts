@@ -19,10 +19,10 @@ export const resolveConversationEntry: ResolveFn<ConversationEntryResolution> = 
   const router = inject(Router)
   const translate = inject(TranslateService)
   const organizationId = store.organizationId ?? null
-  // Group membership does not require the personal ClawXpert feature or binding.
+  // Group membership does not require the personal Bosi feature or binding.
   const fromOpenConversation = router.currentNavigation()?.extras.info === OPEN_CONVERSATION_NAVIGATION
   const resolveEntry = (entry: ChatConversationEntry | null) => {
-    if (entry?.purpose === 'group' || store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_CLAWXPERT)) {
+    if (entry?.purpose === 'group' || store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_BOSI)) {
       return { entry, organizationId, error: null }
     }
     const destination = fromOpenConversation && entry?.purpose === 'private' ? ['/chat/c', entry.id] : ['/chat']
@@ -37,7 +37,7 @@ export const resolveConversationEntry: ResolveFn<ConversationEntryResolution> = 
         of({
           entry: null,
           organizationId,
-          error: getErrorMessage(error) || translate.instant('XP.Chat.ClawXpert.LoadFailedDesc')
+          error: getErrorMessage(error) || translate.instant('XP.Chat.Bosi.LoadFailedDesc')
         })
       )
     )

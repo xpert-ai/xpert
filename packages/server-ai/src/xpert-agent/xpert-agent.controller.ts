@@ -13,6 +13,7 @@ import {
     HttpStatus,
     Logger,
     Param,
+    Query,
     Post,
     Res,
     Sse,
@@ -79,8 +80,8 @@ export class XpertAgentController extends CrudController<XpertAgent> {
     }
 
     @Get('middlewares')
-    async getMiddlewareStrategies() {
-        return this.service.getMiddlewareStrategies()
+    async getMiddlewareStrategies(@Query('includeBuiltin') includeBuiltin?: string) {
+        return this.service.getMiddlewareStrategies(includeBuiltin === 'true')
     }
 
     @Post('middlewares/:provider/tools')

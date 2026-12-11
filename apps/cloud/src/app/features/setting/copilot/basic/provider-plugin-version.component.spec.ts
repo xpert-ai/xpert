@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { IPluginDescriptor } from '@xpert-ai/contracts'
 import { of, throwError } from 'rxjs'
 import { PluginAPIService } from '../../../../@core/state'
-import { PluginRuntimeRestartService } from '../../plugins/plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 import { ProviderPluginUpdateDialogComponent } from './provider-plugin-version.component'
 
 describe('model provider plugin update', () => {

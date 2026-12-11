@@ -47,7 +47,15 @@ export class SettingsPluginComponent {
   readonly installHelpUrl = injectHelpWebsite('/docs/plugin/install')
 
   readonly plugin = input<TPluginWithDownloads>()
-  readonly presentation = input<'default' | 'provider'>('default')
+  readonly presentation = input<'default' | 'provider' | 'provider-row'>('default')
+  readonly onboarding = input(false)
+  readonly tenantInstall = computed(
+    () =>
+      this.onboarding() &&
+      (this.isSystemPlugin() || this.isTenantPlugin()) &&
+      this.#store.user?.role?.name === RolesEnum.SUPER_ADMIN &&
+      this.#store.hasPermission(PermissionsEnum.SUPER_ADMIN_EDIT)
+  )
   readonly displayPlugin = computed(() => {
     const plugin = this.plugin()
     const url = this.iconUrl()
@@ -66,7 +74,8 @@ export class SettingsPluginComponent {
       !this.installed() &&
       (!this.publicCatalog() || !!this.#store.token) &&
       (this.isSystemPlugin() || this.isTenantPlugin()) &&
-      this.scopeLevel() !== RequestScopeLevel.TENANT
+      this.scopeLevel() !== RequestScopeLevel.TENANT &&
+      !this.tenantInstall()
   )
   readonly canInstall = computed(
     () =>
@@ -126,6 +135,7 @@ export class SettingsPluginComponent {
         maxWidth: 'calc(100vw - 32px)',
         data: {
           plugin,
+          tenantScope: this.tenantInstall(),
           reload: this.reloadInstalledPlugins(),
           refreshStrategies: this.refreshStrategies()
         },
@@ -191,7 +201,7 @@ export class SettingsPluginComponent {
       this.#dialog.open(PluginMarketplaceDetailComponent, {
         data: {
           plugin,
-          showActions: !this.publicCatalog()
+          showActions: !this.publicCatalog() && !this.onboarding()
         },
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',

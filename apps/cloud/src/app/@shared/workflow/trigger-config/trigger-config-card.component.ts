@@ -35,7 +35,7 @@ import { WorkflowTriggerProviderOption } from './types'
               <span
                 class="inline-flex items-center rounded-full border border-divider-regular bg-background-default-subtle px-3 py-1 text-xs text-text-secondary"
               >
-                {{ 'XP.Chat.ClawXpert.TriggerNoExtraConfigShort' | translate: { Default: 'No extra config' } }}
+                {{ 'XP.Chat.Bosi.TriggerNoExtraConfigShort' | translate: { Default: 'No extra config' } }}
               </span>
             }
           </div>
@@ -97,7 +97,7 @@ export class WorkflowTriggerConfigCardComponent {
   readonly configTitleDefault = input('Configuration')
   readonly invalidMessageKey = input('XP.Workflow.RequiredTriggerConfig')
   readonly invalidMessageDefault = input('Complete the required trigger configuration before continuing.')
-  readonly emptyStateKey = input('XP.Chat.ClawXpert.TriggerNoExtraConfig')
+  readonly emptyStateKey = input('XP.Chat.Bosi.TriggerNoExtraConfig')
   readonly emptyStateDefault = input('No additional configuration is available for this trigger here.')
 
   readonly shouldRenderConfig = computed(() => {

@@ -22,7 +22,7 @@ jest.mock('../@core', () => ({
   },
   AiFeatureEnum: {
     FEATURE_XPERT: 'FEATURE_XPERT',
-    FEATURE_XPERT_CLAWXPERT: 'FEATURE_XPERT_CLAWXPERT'
+    FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
   },
   EmployeesService: class EmployeesService {},
   MenuCatalog: {
@@ -77,7 +77,7 @@ import { FEATURE_SIDEBAR_WIDTH_STORAGE_KEY, FeaturesComponent } from './features
 
 type FeatureTestOptions = {
   autoShownAt?: string | null
-  hasClawXpertFeature?: boolean
+  hasBosiFeature?: boolean
   hasCreatePermission?: boolean
   hasXpertFeature?: boolean
   sidebarExpandedByDefault?: boolean
@@ -126,7 +126,7 @@ function createUser(autoShownAt?: string | null, sidebarExpandedByDefault?: bool
         preferences: autoShownAt
           ? {
               entryGuides: {
-                clawxpert: {
+                bosi: {
                   autoShownAt
                 }
               }
@@ -194,8 +194,8 @@ async function setup(options: FeatureTestOptions = {}) {
         return options.hasXpertFeature ?? true
       }
 
-      if (feature === AiFeatureEnum.FEATURE_XPERT_CLAWXPERT) {
-        return options.hasClawXpertFeature ?? true
+      if (feature === AiFeatureEnum.FEATURE_XPERT_BOSI) {
+        return options.hasBosiFeature ?? true
       }
 
       return false
@@ -214,7 +214,7 @@ async function setup(options: FeatureTestOptions = {}) {
     ...userSubject.value.organizations[0],
     preferences: {
       entryGuides: {
-        clawxpert: {
+        bosi: {
           autoShownAt: '2026-07-02T00:00:00.000Z'
         }
       }
@@ -481,9 +481,7 @@ describe('FeaturesComponent entry onboarding', () => {
       take: 1
     })
     expect(usersOrganizationsService.markEntryGuideAutoShown).toHaveBeenCalledWith(FEATURE_ENTRY_ONBOARDING_GUIDE_KEY)
-    expect(store.user.organizations?.[0]?.preferences?.entryGuides?.clawxpert?.autoShownAt).toBe(
-      '2026-07-02T00:00:00.000Z'
-    )
+    expect(store.user.organizations?.[0]?.preferences?.entryGuides?.bosi?.autoShownAt).toBe('2026-07-02T00:00:00.000Z')
   })
 
   it('does not auto open or mark the entry guide after it was already shown', async () => {
@@ -499,9 +497,9 @@ describe('FeaturesComponent entry onboarding', () => {
     expect(usersOrganizationsService.markEntryGuideAutoShown).not.toHaveBeenCalled()
   })
 
-  it('uses completion instead of creation when the ClawXpert feature is unavailable', async () => {
+  it('uses completion instead of creation when the Bosi feature is unavailable', async () => {
     const { component, router } = await setup({
-      hasClawXpertFeature: false,
+      hasBosiFeature: false,
       xpertCount: 0
     })
 
@@ -514,7 +512,7 @@ describe('FeaturesComponent entry onboarding', () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
-  it('opens the ClawXpert setup flow after entry onboarding instead of direct chat', async () => {
+  it('opens the Bosi setup flow after entry onboarding instead of direct chat', async () => {
     const { component, router } = await setup({
       xpertCount: 0
     })
@@ -522,13 +520,13 @@ describe('FeaturesComponent entry onboarding', () => {
     component.entryOnboardingXpertCount.set(0)
     component.entryOnboardingOpen.set(true)
 
-    expect(component.entryOnboardingFinishText()).toBe('XP.Chat.ClawXpert.EntryGuideCreate')
+    expect(component.entryOnboardingFinishText()).toBe('XP.Chat.Bosi.EntryGuideCreate')
 
     await component.onEntryOnboardingFinish()
 
-    expect(router.navigate).toHaveBeenCalledWith(['/chat/clawxpert'], {
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/bosi'], {
       queryParams: {
-        onboarding: 'clawxpert'
+        onboarding: 'bosi'
       }
     })
     expect((component as { entryOnboardingCreating?: () => boolean }).entryOnboardingCreating?.()).toBe(false)

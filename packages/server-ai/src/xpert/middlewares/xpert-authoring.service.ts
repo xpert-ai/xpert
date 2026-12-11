@@ -1,6 +1,4 @@
 import {
-    AssistantBindingScope,
-    AssistantCode,
     AiModelTypeEnum,
     ChecklistItem,
     ISkillPackage,
@@ -16,7 +14,6 @@ import {
     convertToUrlPath,
     createAgentConnections,
     createXpertNodes,
-    ensureAssistantBindingSkillWorkspacePreference,
     letterStartSUID,
     omitXpertRelations
 } from '@xpert-ai/contracts'
@@ -26,7 +23,6 @@ import { Injectable } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { instanceToPlain } from 'class-transformer'
 import { createHash } from 'crypto'
-import { AssistantBindingService } from '../../assistant-binding/assistant-binding.service'
 import { KnowledgebaseService } from '../../knowledgebase/management/knowledgebase.service'
 import { SkillPackageService } from '../../skill-package'
 import { PromptWorkflowKeyMutationResult, PromptWorkflowService } from '../../prompt-workflow'
@@ -140,7 +136,6 @@ export class XpertAuthoringService {
         private readonly xpertToolsetService: XpertToolsetService,
         private readonly knowledgebaseService: KnowledgebaseService,
         private readonly skillPackageService: SkillPackageService,
-        private readonly assistantBindingService: AssistantBindingService,
         private readonly promptWorkflowService: PromptWorkflowService
     ) {}
 
@@ -482,9 +477,7 @@ export class XpertAuthoringService {
                 skillName: payload?.skillName,
                 skillMarkdown: payload.skillMarkdown
             })
-            const warnings = await this.ensureClawXpertWorkspaceSkillPreference(workspaceId)
-
-            return this.buildAppliedSkillResult(createdSkill, warnings)
+            return this.buildAppliedSkillResult(createdSkill)
         } catch (error) {
             const message = error instanceof Error ? error.message : 'Failed to create workspace skill.'
             return this.buildRejectedResult(toolName, message, null, [this.buildNewSkillDiagnostic(message)])
@@ -761,8 +754,7 @@ export class XpertAuthoringService {
     }
 
     private buildAppliedSkillResult(
-        result: Awaited<ReturnType<SkillPackageService['createWorkspaceSkillPackage']>>,
-        warnings: string[]
+        result: Awaited<ReturnType<SkillPackageService['createWorkspaceSkillPackage']>>
     ): AssistantDraftMutationResult {
         const packageName = typeof result.skillPackage.name === 'string' ? result.skillPackage.name : null
         const displayName =
@@ -790,7 +782,7 @@ export class XpertAuthoringService {
                     skillMdPath: result.skillMdPath
                 }
             },
-            warnings
+            warnings: []
         }
     }
 
@@ -984,40 +976,6 @@ export class XpertAuthoringService {
         return (
             this.pickI18nText(skill.metadata?.displayName) || skill.metadata?.name || skill.name || skill.id || 'Skill'
         )
-    }
-
-    private async ensureClawXpertWorkspaceSkillPreference(workspaceId: string): Promise<string[]> {
-        const binding = await this.assistantBindingService.getBinding(
-            AssistantCode.CLAWXPERT,
-            AssistantBindingScope.USER
-        )
-        if (!binding?.id) {
-            return ['ClawXpert binding was not found, so skill preferences were not updated.']
-        }
-
-        try {
-            const currentPreference = await this.assistantBindingService.getBindingPreference(
-                AssistantCode.CLAWXPERT,
-                AssistantBindingScope.USER
-            )
-            const nextToolPreferences = ensureAssistantBindingSkillWorkspacePreference(
-                currentPreference?.toolPreferences ?? null,
-                workspaceId
-            )
-
-            await this.assistantBindingService.upsertBindingPreference(AssistantCode.CLAWXPERT, {
-                scope: AssistantBindingScope.USER,
-                toolPreferences: nextToolPreferences
-            })
-
-            return []
-        } catch (error) {
-            return [
-                error instanceof Error
-                    ? `Skill preferences could not be updated automatically: ${error.message}`
-                    : 'Skill preferences could not be updated automatically.'
-            ]
-        }
     }
 
     private async loadXpertById(xpertId?: string | null) {

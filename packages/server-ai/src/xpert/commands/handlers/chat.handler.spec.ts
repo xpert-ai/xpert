@@ -3172,7 +3172,7 @@ describe('XpertChatHandler', () => {
         expect(agentCommand.state.skillSelectionMode).toBe('workspace_blacklist')
     })
 
-    it('keeps the default skills middleware mode when the xpert is not bound through clawxpert', async () => {
+    it('keeps the default skills middleware mode when the xpert is not bound through bosi', async () => {
         const commands: any[] = []
         assistantBindingService.getBinding.mockResolvedValue(null)
         assistantBindingService.getUserPreferenceByAssistantId.mockResolvedValue(null)

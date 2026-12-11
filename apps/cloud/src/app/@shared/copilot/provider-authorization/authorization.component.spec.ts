@@ -16,7 +16,8 @@ describe('credential verification before save', () => {
   async function setup(
     capabilities: ProviderCredentialValidationCapabilities = { method: 'discovery' },
     providerId?: string,
-    modelScoped = false
+    modelScoped = false,
+    inline = false
   ) {
     const service = {
       credentialValidationCapabilities: jest.fn().mockReturnValue(of(capabilities)),
@@ -48,6 +49,7 @@ describe('credential verification before save', () => {
       ]
     }).compileComponents()
     const fixture = TestBed.createComponent(CopilotAiProviderAuthComponent)
+    fixture.componentRef.setInput('inline', inline)
     fixture.detectChanges()
     await fixture.whenStable()
     const component = fixture.componentInstance
@@ -144,6 +146,32 @@ describe('credential verification before save', () => {
     service.saveCredentials.mockReturnValue(throwError(() => new Error('revoked since preview')))
     await component.apply()
     expect(component.validationResult()).toBeNull()
+    expect(close).not.toHaveBeenCalled()
+  })
+  it('verifies and saves inline without closing a dialog or navigating away', async () => {
+    const { component, service, close, fixture } = await setup({ method: 'discovery' }, undefined, false, true)
+    const saved = jest.fn()
+    component.saved.subscribe(saved)
+    await component.verifyAndSave()
+    fixture.detectChanges()
+    expect(service.checkCredentials).toHaveBeenCalledTimes(1)
+    expect(service.saveCredentials).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledWith({ id: 'saved-provider' })
+    expect(close).not.toHaveBeenCalled()
+    expect(component.dirty()).toBe(false)
+    expect(component.authorizationSaved()).toBe(true)
+    expect(fixture.nativeElement.querySelector('[xpDialogLayout]')).toBeNull()
+    component.credentials.set({ api_key: 'edited-after-save' })
+    expect(component.authorizationSaved()).toBe(false)
+  })
+
+  it('does not save inline when credential verification fails', async () => {
+    const { component, service, close } = await setup({ method: 'provider' }, undefined, false, true)
+    service.checkCredentials.mockReturnValue(throwError(() => new Error('Invalid credential')))
+    await component.verifyAndSave()
+    expect(service.saveCredentials).not.toHaveBeenCalled()
+    expect(component.error()).toBe('Invalid credential')
+    expect(component.authorizationSaved()).toBe(false)
     expect(close).not.toHaveBeenCalled()
   })
 })

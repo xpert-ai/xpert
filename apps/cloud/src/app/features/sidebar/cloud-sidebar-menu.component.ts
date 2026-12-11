@@ -23,7 +23,7 @@ import { CloudSidebarAssistantsComponent } from './cloud-sidebar-assistants.comp
 import { CloudSidebarRecentTasksComponent } from './cloud-sidebar-recent-tasks.component'
 import { CloudSidebarProjectsComponent } from './cloud-sidebar-projects.component'
 import { CloudSidebarWorkspacesComponent } from './cloud-sidebar-workspaces.component'
-import { ClawXpertConversationStartIntentService } from '../chat/clawxpert/clawxpert-conversation-start-intent.service'
+import { BosiConversationStartIntentService } from '../chat/bosi/bosi-conversation-start-intent.service'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { CloudMenuItem } from './cloud-sidebar-menu.types'
 import { modulePanelLinks } from './cloud-sidebar-module-navigation'
@@ -42,7 +42,7 @@ import {
   isExternalCloudMenuItem,
   isCloudWorkspaceShellMenuItem,
   isCloudWorkspaceStandaloneRoute,
-  isNewClawXpertTaskMenuItem,
+  isNewBosiTaskMenuItem,
   normalizeMenuPath
 } from './cloud-sidebar-menu.utils'
 
@@ -79,7 +79,7 @@ export class CloudSidebarMenuComponent {
   readonly #router = inject(Router)
   readonly #selectedWorkspace = injectWorkspace()
   readonly #workspaceId = injectWorkspaceId()
-  readonly #conversationStartIntent = inject(ClawXpertConversationStartIntentService)
+  readonly #conversationStartIntent = inject(BosiConversationStartIntentService)
   private readonly assistants = viewChild(CloudSidebarAssistantsComponent)
 
   readonly currentUrl = toSignal(
@@ -104,7 +104,7 @@ export class CloudSidebarMenuComponent {
     let groups = buildCloudSidebarMenuGroups(this.menus(), this.canViewChat())
     if (!this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT)) return groups
     groups = addWorkspaceExpertSkillsConnectorsMenuItem(groups)
-    return this.assistants()?.isClawXpertConfigured() ? addWorkspaceMoreMenuItem(groups, workspaceId) : groups
+    return this.assistants()?.isBosiConfigured() ? addWorkspaceMoreMenuItem(groups, workspaceId) : groups
   })
 
   private readonly translate = inject(TranslateService)
@@ -143,8 +143,8 @@ export class CloudSidebarMenuComponent {
     }
 
     const currentUrl = normalizeMenuPath(this.currentUrl())
-    if (isNewClawXpertTaskMenuItem(item)) {
-      return currentUrl === '/chat/clawxpert/c' || currentUrl.startsWith('/chat/clawxpert/c/')
+    if (isNewBosiTaskMenuItem(item)) {
+      return currentUrl === '/chat/bosi/c' || currentUrl.startsWith('/chat/bosi/c/')
     }
     if (item.data?.translationKey === 'ExpertSkillsConnectors' && isCloudMarketplaceHubRoute(currentUrl)) {
       return true
@@ -204,7 +204,7 @@ export class CloudSidebarMenuComponent {
       item.children?.length ||
       this.isExternalLink(item) ||
       getWorkspaceModuleSection(item) ||
-      isNewClawXpertTaskMenuItem(item)
+      isNewBosiTaskMenuItem(item)
     ) {
       return null
     }
@@ -221,7 +221,7 @@ export class CloudSidebarMenuComponent {
 
   openPrimaryMenu(event: Event, item: CloudMenuItem) {
     if (item.hidden) return
-    if (isNewClawXpertTaskMenuItem(item) || getWorkspaceModuleSection(item) || item.data?.action) {
+    if (isNewBosiTaskMenuItem(item) || getWorkspaceModuleSection(item) || item.data?.action) {
       this.onMenuClick(event, item)
       return
     }
@@ -253,11 +253,11 @@ export class CloudSidebarMenuComponent {
       this.openSettings()
       return
     }
-    if (isNewClawXpertTaskMenuItem(item)) {
+    if (isNewBosiTaskMenuItem(item)) {
       event.preventDefault()
       this.#conversationStartIntent.requestNewConversation()
-      void this.#router.navigateByUrl(item.link || '/chat/clawxpert/c').then((navigated) => {
-        if (navigated || normalizeMenuPath(this.#router.url) === '/chat/clawxpert/c') {
+      void this.#router.navigateByUrl(item.link || '/chat/bosi/c').then((navigated) => {
+        if (navigated || normalizeMenuPath(this.#router.url) === '/chat/bosi/c') {
           this.clicked.emit()
         }
       })

@@ -395,6 +395,6 @@ export class XpertWorkspaceKnowledgesPageComponent {
   }
 
   private workspaceReturnTo() {
-    return `/xpert/w/${this.workspaceId()}/clawxpert-knowledges`
+    return `/xpert/w/${this.workspaceId()}/bosi-knowledges`
   }
 }

@@ -28,12 +28,12 @@ let current: AssistantSharingState = {
   groupRevision: 'preview',
   inherited: {
     creator: { id: 'owner', firstName: 'wangtiwen', email: 'wangtiwen@example.test' },
-    workspace: { id: 'workspace', name: 'ClawXpert 工作空间', organizationShared: false, memberCount: 4 }
+    workspace: { id: 'workspace', name: 'Bosi 工作空间', organizationShared: false, memberCount: 4 }
   }
 }
 export class XpertComponent {
   readonly xpertId = signal('preview-assistant')
-  readonly xpert = signal({ id: 'preview-assistant', name: 'ClawXpert' })
+  readonly xpert = signal({ id: 'preview-assistant', name: 'Bosi' })
 }
 export const injectOrganizationId = () => organization
 export const injectToastr = () => ({

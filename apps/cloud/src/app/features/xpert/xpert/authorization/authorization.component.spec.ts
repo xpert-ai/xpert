@@ -58,7 +58,7 @@ describe('Assistant sharing permission and UI boundaries', () => {
       imports: [XpertAuthorizationComponent, TranslateModule.forRoot()],
       providers: [
         provideRouter([]),
-        { provide: XpertComponent, useValue: { xpertId: id, xpert: signal({ id: 'assistant', name: 'ClawXpert' }) } }
+        { provide: XpertComponent, useValue: { xpertId: id, xpert: signal({ id: 'assistant', name: 'Bosi' }) } }
       ]
     }).compileComponents()
     fixture = TestBed.createComponent(XpertAuthorizationComponent)

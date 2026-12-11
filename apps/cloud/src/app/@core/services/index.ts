@@ -89,7 +89,11 @@ export * from './file-change-review.service'
 
 export * from './ai-workspace-files.service'
 
-export * from './setup-plugins.service'
+export * from './setup-applications.service'
+export * from './setup-application-coordinator.service'
+export * from './setup-application-flow.service'
+export * from './application-scope.service'
+export * from './plugin-runtime-restart.service'
 export * from './chat-group.service'
 export * from './template-installation.service'
 export * from './assistant-template-setup.service'
@@ -112,3 +116,4 @@ export * from './conversation-sharing.service'
 export * from './user-notifications.service'
 
 export * from './workbench-entry-navigation.service'
+export * from './bosi.service'

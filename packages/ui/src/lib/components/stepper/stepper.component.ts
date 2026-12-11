@@ -386,6 +386,10 @@ export class ZardStepperComponent {
   }
 
   isStepCompleted(step: ZardStepComponent): boolean {
+    if (step.hasExplicitCompleted) {
+      return step.completed
+    }
+
     if (step.stepControl) {
       return step.hasVisited && step.stepControl.valid
     }

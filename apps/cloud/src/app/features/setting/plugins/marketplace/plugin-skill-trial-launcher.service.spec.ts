@@ -4,16 +4,16 @@ jest.mock('../resources/resources.component', () => {
   return { PluginResourcesComponent }
 })
 
-jest.mock('../../../chat/clawxpert/clawxpert-binding-target.service', () => {
-  class ClawXpertBindingTargetService {}
+jest.mock('../../../chat/bosi/bosi-binding-target.service', () => {
+  class BosiBindingTargetService {}
 
-  return { ClawXpertBindingTargetService }
+  return { BosiBindingTargetService }
 })
 
-jest.mock('../../../chat/clawxpert/clawxpert-skill-trial-intent.service', () => {
-  class ClawXpertSkillTrialIntentService {}
+jest.mock('../../../chat/bosi/bosi-skill-trial-intent.service', () => {
+  class BosiSkillTrialIntentService {}
 
-  return { ClawXpertSkillTrialIntentService }
+  return { BosiSkillTrialIntentService }
 })
 
 import { Dialog } from '@angular/cdk/dialog'
@@ -28,8 +28,8 @@ import {
   PLUGIN_RESOURCE_RUNTIME_TYPE,
   PluginAPIService
 } from '@cloud/app/@core/state'
-import { ClawXpertBindingTargetService } from '../../../chat/clawxpert/clawxpert-binding-target.service'
-import { ClawXpertSkillTrialIntentService } from '../../../chat/clawxpert/clawxpert-skill-trial-intent.service'
+import { BosiBindingTargetService } from '../../../chat/bosi/bosi-binding-target.service'
+import { BosiSkillTrialIntentService } from '../../../chat/bosi/bosi-skill-trial-intent.service'
 import { TPluginWithDownloads } from '../types'
 import { PluginResourcesComponent } from '../resources/resources.component'
 import { PluginSkillTrialLauncherService } from './plugin-skill-trial-launcher.service'
@@ -67,7 +67,7 @@ const readySkillState: IPluginResourceComponentState = {
   runtimeId: 'skill-package-documents',
   status: PLUGIN_RESOURCE_INSTALLATION_STATUS.READY,
   installation: {
-    workspaceId: 'workspace-clawxpert',
+    workspaceId: 'workspace-bosi',
     runtimeId: 'skill-package-documents'
   }
 } as IPluginResourceComponentState
@@ -77,7 +77,7 @@ const installResult: IPluginResourceInstallResult = {
     {
       componentType: PLUGIN_COMPONENT_TYPE.SKILL,
       componentKey: 'documents',
-      workspaceId: 'workspace-clawxpert',
+      workspaceId: 'workspace-bosi',
       runtimeType: PLUGIN_RESOURCE_RUNTIME_TYPE.SKILL_PACKAGE,
       runtimeId: 'skill-package-installed'
     } as IPluginResourceInstallResult['installations'][number]
@@ -109,9 +109,9 @@ async function createService(
         options.workspaceId === null
           ? null
           : {
-              xpertId: 'clawxpert-xpert',
-              workspaceId: options.workspaceId ?? 'workspace-clawxpert',
-              label: 'ClawXpert'
+              xpertId: 'bosi-xpert',
+              workspaceId: options.workspaceId ?? 'workspace-bosi',
+              label: 'Bosi'
             }
       )
     )
@@ -135,11 +135,11 @@ async function createService(
         useValue: pluginAPI
       },
       {
-        provide: ClawXpertBindingTargetService,
+        provide: BosiBindingTargetService,
         useValue: bindingTarget
       },
       {
-        provide: ClawXpertSkillTrialIntentService,
+        provide: BosiSkillTrialIntentService,
         useValue: intent
       }
     ]
@@ -161,12 +161,12 @@ describe('PluginSkillTrialLauncherService', () => {
     jest.clearAllMocks()
   })
 
-  it('uses an already installed ClawXpert workspace skill without opening the install dialog', async () => {
+  it('uses an already installed Bosi workspace skill without opening the install dialog', async () => {
     const { service, dialog, intent, pluginAPI, router } = await createService({
       states: [readySkillState]
     })
 
-    const started = await service.tryInClawXpert({
+    const started = await service.tryInBosi({
       plugin,
       resource,
       label: 'Documents',
@@ -176,24 +176,24 @@ describe('PluginSkillTrialLauncherService', () => {
     expect(started).toBe(true)
     expect(pluginAPI.getPluginResourceStates).toHaveBeenCalledWith('@xpert-ai/plugin-documents', {
       target: 'workspace',
-      workspaceId: 'workspace-clawxpert'
+      workspaceId: 'workspace-bosi'
     })
     expect(dialog.open).not.toHaveBeenCalled()
     expect(intent.set).toHaveBeenCalledWith({
-      workspaceId: 'workspace-clawxpert',
+      workspaceId: 'workspace-bosi',
       skillPackageId: 'skill-package-documents',
       label: 'Documents',
       prompt: 'Draft a project memo'
     })
-    expect(router.navigate).toHaveBeenCalledWith(['/chat/clawxpert', 'c'])
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/bosi', 'c'])
   })
 
-  it('installs a missing skill into the ClawXpert workspace before starting a trial', async () => {
+  it('installs a missing skill into the Bosi workspace before starting a trial', async () => {
     const { service, dialog, intent, router } = await createService({
       states: []
     })
 
-    const started = await service.tryInClawXpert({
+    const started = await service.tryInBosi({
       plugin,
       resource,
       label: 'Documents',
@@ -211,19 +211,19 @@ describe('PluginSkillTrialLauncherService', () => {
               componentKey: 'documents'
             }
           ],
-          initialWorkspaceId: 'workspace-clawxpert',
+          initialWorkspaceId: 'workspace-bosi',
           initialInstallMode: 'workspace',
           closeOnSuccess: true
         })
       })
     )
     expect(intent.set).toHaveBeenCalledWith({
-      workspaceId: 'workspace-clawxpert',
+      workspaceId: 'workspace-bosi',
       skillPackageId: 'skill-package-installed',
       label: 'Documents',
       prompt: 'Create a document from this outline'
     })
-    expect(router.navigate).toHaveBeenCalledWith(['/chat/clawxpert', 'c'])
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/bosi', 'c'])
   })
 
   it('does not start when the install dialog is cancelled', async () => {
@@ -232,7 +232,7 @@ describe('PluginSkillTrialLauncherService', () => {
       installDialogResult: null
     })
 
-    const started = await service.tryInClawXpert({
+    const started = await service.tryInBosi({
       plugin,
       resource,
       label: 'Documents'
@@ -243,12 +243,12 @@ describe('PluginSkillTrialLauncherService', () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
-  it('opens the ClawXpert setup entry when no bound workspace is available', async () => {
+  it('opens the Bosi setup entry when no bound workspace is available', async () => {
     const { service, dialog, intent, pluginAPI, router } = await createService({
       workspaceId: null
     })
 
-    const started = await service.tryInClawXpert({
+    const started = await service.tryInBosi({
       plugin,
       resource,
       label: 'Documents',
@@ -259,14 +259,14 @@ describe('PluginSkillTrialLauncherService', () => {
     expect(pluginAPI.getPluginResourceStates).not.toHaveBeenCalled()
     expect(dialog.open).not.toHaveBeenCalled()
     expect(intent.set).not.toHaveBeenCalled()
-    expect(router.navigate).toHaveBeenCalledWith(['/chat/clawxpert'], {
+    expect(router.navigate).toHaveBeenCalledWith(['/chat/bosi'], {
       queryParams: {
-        onboarding: 'clawxpert'
+        onboarding: 'bosi'
       }
     })
   })
 
-  it('preselects the ClawXpert workspace when opening the install dialog directly', async () => {
+  it('preselects the Bosi workspace when opening the install dialog directly', async () => {
     const { service, dialog } = await createService()
 
     const result = await service.openInstallDialog({
@@ -280,7 +280,7 @@ describe('PluginSkillTrialLauncherService', () => {
       PluginResourcesComponent,
       expect.objectContaining({
         data: expect.objectContaining({
-          initialWorkspaceId: 'workspace-clawxpert',
+          initialWorkspaceId: 'workspace-bosi',
           initialInstallMode: 'workspace',
           closeOnSuccess: false
         })

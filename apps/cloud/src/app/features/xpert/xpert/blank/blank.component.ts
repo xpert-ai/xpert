@@ -1,3 +1,4 @@
+import { AssistantCreateComponent } from '@cloud/app/@shared/xpert/assistant-creation/assistant-create.component'
 import { TemplateInstallationComponent } from '../template-installation/template-installation.component'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { CdkListboxModule } from '@angular/cdk/listbox'
@@ -68,7 +69,7 @@ import { BlankWizardCapabilitiesComponent } from './blank-wizard-capabilities'
 import {
   BLANK_XPERT_DIALOG_CATEGORY,
   BlankXpertWizardResult,
-  CLAWXPERT_PRIMARY_AGENT_PROMPT_TEMPLATE,
+  BOSI_PRIMARY_AGENT_PROMPT_TEMPLATE,
   DraftPreparationResult,
   hasBlockingChecklist,
   XPERT_AUTO_PUBLISH_RELEASE_NOTES
@@ -90,6 +91,7 @@ export type {
   selector: 'xpert-new-blank',
   standalone: true,
   imports: [
+    AssistantCreateComponent,
     TemplateInstallationComponent,
     XpDialogActionGroupDirective,
     ...XpDialogFrameImports,
@@ -218,25 +220,25 @@ export class XpertNewBlankComponent extends BlankWizardResources {
     return (
       !this.canConfigureModelProvider() ||
       this.enablingPrimaryCopilot() ||
-      !this.showClawModelProviderForm() ||
+      !this.showBosiModelProviderForm() ||
       !this.hasSelectedClawModelProviderModel()
     )
   }
 
   clawModelProviderSaveDisabled() {
-    const form = this.clawCopilotForm()
+    const form = this.bosiCopilotForm()
     return (
       this.loading() ||
       this.enablingPrimaryCopilot() ||
       !this.canConfigureModelProvider() ||
-      !this.showClawModelProviderForm() ||
+      !this.showBosiModelProviderForm() ||
       !form?.canSubmit() ||
       !form?.hasSelectedModel()
     )
   }
 
   async saveClawModelProviderStep() {
-    const form = this.clawCopilotForm()
+    const form = this.bosiCopilotForm()
     if (!form || this.clawModelProviderSaveDisabled()) {
       return
     }
@@ -875,11 +877,11 @@ export class XpertNewBlankComponent extends BlankWizardResources {
   }
 
   buildInitialPrimaryAgentPrompt(): string | undefined {
-    if (this.templateCategory !== BLANK_XPERT_DIALOG_CATEGORY.CLAW) {
+    if (this.templateCategory !== BLANK_XPERT_DIALOG_CATEGORY.BOSI) {
       return undefined
     }
 
-    return CLAWXPERT_PRIMARY_AGENT_PROMPT_TEMPLATE
+    return BOSI_PRIMARY_AGENT_PROMPT_TEMPLATE
   }
 
   withInitialPrimaryAgentPromptInDraft(draft: TXpertTeamDraft, prompt?: string): TXpertTeamDraft {

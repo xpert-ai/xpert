@@ -5,7 +5,7 @@ import { NGXLogger } from 'ngx-logger'
 import { BehaviorSubject, Subscription } from 'rxjs'
 import { Store } from '../state/store.service'
 import { IUser, IXpertWorkspace, OrderTypeEnum } from '../types'
-import { PluginApplicationService } from './plugin-application.service'
+import { PLUGIN_APPLICATION_API, PluginApplicationService } from './plugin-application.service'
 import { XpertWorkspaceService } from './xpert-workspace.service'
 import { XpertAPIService } from './xpert.service'
 
@@ -122,5 +122,49 @@ describe('PluginApplicationService initialization refresh', () => {
     service.bindToolset({ ...identity, key: 'images', toolsetId: 'saved' }).subscribe()
     http.expectOne('/api/plugin-applications/bind-toolset').flush({ status: 'configuring' })
     expect(xpertAPI.refresh).not.toHaveBeenCalled()
+  })
+})
+
+describe('PluginApplicationService onboarding endpoint', () => {
+  let http: HttpTestingController
+  let service: PluginApplicationService
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [HttpClientTestingModule],
+      providers: [
+        PluginApplicationService,
+        { provide: PLUGIN_APPLICATION_API, useValue: '/api/system/setup/apps' },
+        { provide: XpertWorkspaceService, useValue: { refresh: jest.fn() } },
+        { provide: XpertAPIService, useValue: { refresh: jest.fn() } }
+      ]
+    })
+    http = TestBed.inject(HttpTestingController)
+    service = TestBed.inject(PluginApplicationService)
+  })
+  afterEach(() => http.verify())
+
+  it('uses one organization catalog request and never queries the personal catalog', () => {
+    service.getCatalog('organization').subscribe()
+    http.expectOne('/api/system/setup/apps/catalog?installationScope=organization').flush([])
+  })
+
+  it('keeps shared configuration and initialization on the guarded onboarding API', () => {
+    const input = { pluginName: 'fixture', appName: 'app', installationScope: 'organization' as const }
+    service.prepare(input).subscribe()
+    const prepare = http.expectOne('/api/system/setup/apps/prepare')
+    expect(prepare.request.body).toEqual(input)
+    prepare.flush({ status: 'configuring' })
+    service.organizationSettings(input).subscribe()
+    http
+      .expectOne(
+        (request) =>
+          request.url === '/api/system/setup/apps/organization-settings' &&
+          request.params.get('installationScope') === 'organization'
+      )
+      .flush({})
+    service.initialize({ ...input, operationId: 'operation' }).subscribe()
+    const initialize = http.expectOne('/api/system/setup/apps/initialize')
+    expect(initialize.request.body.installationScope).toBe('organization')
+    initialize.flush({ status: 'ready' })
   })
 })

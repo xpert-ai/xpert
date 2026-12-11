@@ -6,7 +6,7 @@ import {
   getFeatureEntryOnboardingFinishText,
   hasFeatureEntryOnboardingAutoShown,
   isFeatureEntryOnboardingBlocked,
-  shouldCreateClawXpertAfterEntryOnboarding,
+  shouldCreateBosiAfterEntryOnboarding,
   shouldExpandSidebarForEntryOnboarding,
   shouldShowFeatureEntryOnboardingForXpertCount,
   shouldAdvanceFeatureEntryOnboardingAfterScopeChange
@@ -18,9 +18,9 @@ describe('createFeatureEntryOnboardingSteps', () => {
     const steps = createFeatureEntryOnboardingSteps()
 
     expect(steps.map((step) => step.title)).toEqual([
-      'XP.Chat.ClawXpert.EntryGuideScopeTitle',
-      'XP.Chat.ClawXpert.EntryGuideModelProvidersTitle',
-      'XP.Chat.ClawXpert.EntryGuideWorkspaceTitle'
+      'XP.Chat.Bosi.EntryGuideScopeTitle',
+      'XP.Chat.Bosi.EntryGuideModelProvidersTitle',
+      'XP.Chat.Bosi.EntryGuideWorkspaceTitle'
     ])
     expect(steps.every((step) => step.placement === 'rightTop')).toBe(true)
   })
@@ -50,7 +50,7 @@ describe('createFeatureEntryOnboardingSteps', () => {
 
     expect(
       getAvailableFeatureEntryOnboardingSteps(createFeatureEntryOnboardingSteps()).map((step) => step.title)
-    ).toEqual(['XP.Chat.ClawXpert.EntryGuideScopeTitle', 'XP.Chat.ClawXpert.EntryGuideWorkspaceTitle'])
+    ).toEqual(['XP.Chat.Bosi.EntryGuideScopeTitle', 'XP.Chat.Bosi.EntryGuideWorkspaceTitle'])
   })
 
   it('does not show the entry guide over a dialog backdrop', () => {
@@ -96,13 +96,13 @@ describe('createFeatureEntryOnboardingSteps', () => {
     expect(shouldShowFeatureEntryOnboardingForXpertCount(null, true)).toBe(true)
   })
 
-  it('treats a persisted ClawXpert entry guide timestamp as already auto shown', () => {
+  it('treats a persisted Bosi entry guide timestamp as already auto shown', () => {
     expect(hasFeatureEntryOnboardingAutoShown(null)).toBe(false)
     expect(hasFeatureEntryOnboardingAutoShown({})).toBe(false)
     expect(
       hasFeatureEntryOnboardingAutoShown({
         entryGuides: {
-          clawxpert: {
+          bosi: {
             autoShownAt: '2026-07-02T00:00:00.000Z'
           }
         }
@@ -110,20 +110,30 @@ describe('createFeatureEntryOnboardingSteps', () => {
     ).toBe(true)
   })
 
-  it('starts the ClawXpert creation flow only when the current user has no self-created xperts', () => {
-    expect(shouldCreateClawXpertAfterEntryOnboarding(0)).toBe(true)
-    expect(shouldCreateClawXpertAfterEntryOnboarding(1)).toBe(false)
-    expect(shouldCreateClawXpertAfterEntryOnboarding(null)).toBe(false)
+  it('reuses the legacy entry guide completion without rewriting saved preferences', () => {
+    const preferences = {
+      entryGuides: { clawxpert: { autoShownAt: '2026-07-02T00:00:00.000Z' } }
+    }
+    const saved = JSON.stringify(preferences)
+
+    expect(hasFeatureEntryOnboardingAutoShown(preferences)).toBe(true)
+    expect(JSON.stringify(preferences)).toBe(saved)
   })
 
-  it('does not start ClawXpert creation when creation is unavailable', () => {
-    expect(shouldCreateClawXpertAfterEntryOnboarding(0, false)).toBe(false)
+  it('starts the Bosi creation flow only when the current user has no self-created xperts', () => {
+    expect(shouldCreateBosiAfterEntryOnboarding(0)).toBe(true)
+    expect(shouldCreateBosiAfterEntryOnboarding(1)).toBe(false)
+    expect(shouldCreateBosiAfterEntryOnboarding(null)).toBe(false)
+  })
+
+  it('does not start Bosi creation when creation is unavailable', () => {
+    expect(shouldCreateBosiAfterEntryOnboarding(0, false)).toBe(false)
     expect(getFeatureEntryOnboardingFinishText(0, false)).toBe('XP.ACTIONS.Done')
   })
 
-  it('uses the setup action only when the account still needs a ClawXpert', () => {
-    expect(getFeatureEntryOnboardingFinishText(0)).toBe('XP.Chat.ClawXpert.EntryGuideCreate')
-    expect(getFeatureEntryOnboardingFinishText(0, true)).toBe('XP.Chat.ClawXpert.EntryGuideCreate')
+  it('uses the setup action only when the account still needs a Bosi', () => {
+    expect(getFeatureEntryOnboardingFinishText(0)).toBe('XP.Chat.Bosi.EntryGuideCreate')
+    expect(getFeatureEntryOnboardingFinishText(0, true)).toBe('XP.Chat.Bosi.EntryGuideCreate')
     expect(getFeatureEntryOnboardingFinishText(1)).toBe('XP.ACTIONS.Done')
   })
 

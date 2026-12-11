@@ -89,7 +89,7 @@ import {
 } from './marketplace/plugin-marketplace-details'
 import { hasInstallableMarketplaceContribution } from './marketplace/plugin-marketplace-installability'
 import { pluginMarketplaceDetailCommands } from './marketplace/plugin-marketplace-navigation'
-import { PluginRuntimeRestartService } from './plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 type TPluginComponentSummaryItem = {
   key: 'skills' | 'mcpServers' | 'toolsets' | 'apps' | 'hooks'

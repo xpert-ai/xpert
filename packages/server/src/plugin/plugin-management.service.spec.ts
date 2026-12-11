@@ -38,6 +38,82 @@ describe('PluginManagementService', () => {
 		runtimeState
 	} = fixture
 
+	it('reuses a persisted plugin under the store lease instead of replacing it on a setup retry', async () => {
+		const findVisibleInOrganization = jest.fn().mockResolvedValue([
+			{
+				pluginName: '@xpert-ai/plugin-existing',
+				packageName: '@xpert-ai/plugin-existing',
+				version: '1.0.0',
+				organizationId: 'org-1',
+				tenantId: 'tenant-1',
+				scopeKey: 'org-1',
+				level: 'organization',
+				source: 'marketplace',
+				pendingRestart: true
+			}
+		])
+		Object.assign(pluginInstanceService, { findVisibleInOrganization })
+		await expect(
+			fixture.service.installPlugin(
+				{ pluginName: '@xpert-ai/plugin-existing', version: '2.0.0' },
+				{
+					reuseVisibleInstallation: true
+				}
+			)
+		).resolves.toMatchObject({
+			success: true,
+			currentVersion: '1.0.0',
+			restartRequired: true,
+			runtimeRequirements: [
+				{ scopeKey: 'org-1', pluginName: '@xpert-ai/plugin-existing', version: '1.0.0', state: 'loaded' }
+			]
+		})
+		expect(findVisibleInOrganization).toHaveBeenCalledWith('org-1')
+		expect(assertPluginSdkInstallCandidate).not.toHaveBeenCalled()
+		expect(loadPlugin).not.toHaveBeenCalled()
+	})
+
+	it('reuses a loaded system plugin without creating an organization installation', async () => {
+		Object.assign(pluginInstanceService, { findVisibleInOrganization: jest.fn().mockResolvedValue([]) })
+		loadedPlugins.push({
+			name: '@xpert-ai/plugin-existing',
+			packageName: '@xpert-ai/plugin-existing',
+			organizationId: 'global',
+			scopeKey: 'system:global',
+			instance: { meta: { version: '1.0.0' } },
+			ctx: {}
+		})
+		await expect(
+			fixture.service.installPlugin(
+				{ pluginName: '@xpert-ai/plugin-existing' },
+				{
+					reuseVisibleInstallation: true
+				}
+			)
+		).resolves.toMatchObject({ success: true, currentVersion: '1.0.0' })
+		expect(loadPlugin).not.toHaveBeenCalled()
+		expect(assertPluginSdkInstallCandidate).not.toHaveBeenCalled()
+	})
+
+	it('stages hot organization plugins without loading or publishing during an application batch', async () => {
+		await expect(
+			fixture.service.installPlugin(
+				{ pluginName: '@xpert-ai/plugin-openrouter', version: '0.1.0' },
+				{ deferActivation: true }
+			)
+		).resolves.toMatchObject({ success: true, restartRequired: true })
+		expect(registerPluginsAsync).toHaveBeenCalledWith(
+			expect.objectContaining({ stageOnly: true }),
+			expect.anything()
+		)
+		expect(pluginInstanceService.upsert).toHaveBeenCalledWith(
+			expect.objectContaining({ pendingRestart: true, runtimePublication: null }),
+			expect.anything()
+		)
+		expect(lazyLoader.load).not.toHaveBeenCalled()
+		expect(runtimeControl.recordPluginRuntimeChange).not.toHaveBeenCalled()
+	})
+
 	it('schedules cluster convergence after an organization plugin is installed', async () => {
 		;(loadPlugin as jest.Mock).mockResolvedValue({
 			meta: {

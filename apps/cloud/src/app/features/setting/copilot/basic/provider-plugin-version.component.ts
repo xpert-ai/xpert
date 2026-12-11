@@ -12,7 +12,7 @@ import {
 import { firstValueFrom } from 'rxjs'
 import { getErrorMessage } from '../../../../@core'
 import { PluginAPIService } from '../../../../@core/state'
-import { PluginRuntimeRestartService } from '../../plugins/plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 @Component({
   standalone: true,

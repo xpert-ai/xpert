@@ -8,8 +8,8 @@ import { featureGate, hydrateFeatureContext } from '../feature-gate'
 import { ChatTasksComponent } from './tasks/tasks.component'
 import { ChatXpertComponent } from './xpert/xpert.component'
 import { ChatHomeComponent } from './home/home.component'
-import { ClawXpertConversationRouteComponent } from './clawxpert/clawxpert-conversation-pane.component'
-import { ClawXpertComponent } from './clawxpert/clawxpert.component'
+import { BosiConversationRouteComponent } from './bosi/bosi-conversation-pane.component'
+import { BosiComponent } from './bosi/bosi.component'
 import { ChatXpertWorkbenchComponent } from './xpert-workbench/xpert-workbench.component'
 import { ChatGroupService } from '../../@core/services/chat-group.service'
 import { resolveConversationEntry } from './xpert-workbench/conversation-entry.resolver'
@@ -21,9 +21,9 @@ const redirectLegacyGroup: CanActivateFn = (route) => {
   const id = route.paramMap.get('groupId')
   const target = id ? of(id) : groups.list().pipe(map((items) => items.find((item) => !item.archived)?.id))
   return target.pipe(
-    switchMap((groupId) => (groupId ? groups.conversationRoute(groupId) : of(['/chat/clawxpert']))),
+    switchMap((groupId) => (groupId ? groups.conversationRoute(groupId) : of(['/chat/bosi']))),
     map((commands) => router.createUrlTree(commands)),
-    catchError(() => of(router.createUrlTree(['/chat/clawxpert'])))
+    catchError(() => of(router.createUrlTree(['/chat/bosi'])))
   )
 }
 
@@ -38,32 +38,32 @@ function redirectToDefaultChatEntry() {
         if (
           !hydrated ||
           !store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT) ||
-          !store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_CLAWXPERT)
+          !store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_BOSI)
         ) {
-          return of(router.createUrlTree(['/chat/clawxpert']))
+          return of(router.createUrlTree(['/chat/bosi']))
         }
 
         if (!store.organizationId) {
-          return of(router.createUrlTree(['/chat/clawxpert']))
+          return of(router.createUrlTree(['/chat/bosi']))
         }
 
-        return assistantBindingService.get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER).pipe(
+        return assistantBindingService.get(AssistantCode.BOSI, AssistantBindingScope.USER).pipe(
           switchMap((binding) => {
             const assistantId = readAssistantBindingAssistantId(binding)
             if (!assistantId) {
-              return of(router.createUrlTree(['/chat/clawxpert']))
+              return of(router.createUrlTree(['/chat/bosi']))
             }
 
-            return assistantBindingService.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.CLAWXPERT).pipe(
+            return assistantBindingService.getAvailableXperts(AssistantBindingScope.USER, AssistantCode.BOSI).pipe(
               map((xperts) =>
                 hasMatchingXpertId(xperts, assistantId)
-                  ? router.createUrlTree(['/chat/clawxpert/c'])
-                  : router.createUrlTree(['/chat/clawxpert'])
+                  ? router.createUrlTree(['/chat/bosi/c'])
+                  : router.createUrlTree(['/chat/bosi'])
               ),
-              catchError(() => of(router.createUrlTree(['/chat/clawxpert'])))
+              catchError(() => of(router.createUrlTree(['/chat/bosi'])))
             )
           }),
-          catchError(() => of(router.createUrlTree(['/chat/clawxpert'])))
+          catchError(() => of(router.createUrlTree(['/chat/bosi'])))
         )
       })
     )
@@ -75,6 +75,13 @@ export const routes: Routes = [
     path: '',
     component: ChatHomeComponent,
     children: [
+      {
+        matcher: (segments) => (segments[0]?.path === 'clawxpert' ? { consumed: segments } : null),
+        canActivate: [
+          (_route, state) => of(inject(Router).parseUrl(state.url.replace('/chat/clawxpert', '/chat/bosi')))
+        ],
+        children: []
+      },
       {
         path: 'event-inbox',
         canActivate: [featureGate([AiFeatureEnum.FEATURE_XPERT])],
@@ -100,22 +107,22 @@ export const routes: Routes = [
       },
       {
         path: 'x/welcome',
-        redirectTo: '/chat/clawxpert',
+        redirectTo: '/chat/bosi',
         pathMatch: 'full'
       },
       {
         path: 'x/common/c/:id',
-        redirectTo: '/chat/clawxpert',
+        redirectTo: '/chat/bosi',
         pathMatch: 'full'
       },
       {
         path: 'x/common/c',
-        redirectTo: '/chat/clawxpert',
+        redirectTo: '/chat/bosi',
         pathMatch: 'full'
       },
       {
         path: 'x/common',
-        redirectTo: '/chat/clawxpert',
+        redirectTo: '/chat/bosi',
         pathMatch: 'full'
       },
       {
@@ -143,13 +150,11 @@ export const routes: Routes = [
         }
       },
       {
-        path: 'clawxpert',
-        component: ClawXpertComponent,
-        canActivateChild: [
-          featureGate([AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_CLAWXPERT], ['/explore'])
-        ],
+        path: 'bosi',
+        component: BosiComponent,
+        canActivateChild: [featureGate([AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_BOSI], ['/explore'])],
         data: {
-          title: 'ClawXpert'
+          title: 'Bosi'
         },
         children: [
           {
@@ -164,20 +169,20 @@ export const routes: Routes = [
           },
           {
             path: 'assistant',
-            component: ClawXpertConversationRouteComponent,
+            component: BosiConversationRouteComponent,
             pathMatch: 'full',
             data: { title: 'Assistant conversation' }
           },
           {
             path: 'assistant/:threadId',
-            component: ClawXpertConversationRouteComponent,
+            component: BosiConversationRouteComponent,
             data: { title: 'Assistant conversation' }
           },
           {
-            matcher: clawxpertConversationMatcher,
-            component: ClawXpertConversationRouteComponent,
+            matcher: bosiConversationMatcher,
+            component: BosiConversationRouteComponent,
             data: {
-              title: 'ClawXpert Conversation'
+              title: 'Bosi Conversation'
             }
           }
         ]
@@ -198,14 +203,14 @@ export const routes: Routes = [
       },
       {
         path: '**',
-        redirectTo: 'clawxpert',
+        redirectTo: 'bosi',
         pathMatch: 'prefix'
       }
     ]
   }
 ]
 
-function clawxpertConversationMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+function bosiConversationMatcher(segments: UrlSegment[]): UrlMatchResult | null {
   if (segments[0]?.path !== 'c') {
     return null
   }

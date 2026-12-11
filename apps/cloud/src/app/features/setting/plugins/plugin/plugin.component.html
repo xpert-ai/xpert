@@ -1,5 +1,27 @@
 @if (plugin(); as plugin) {
-  @if (presentation() === 'provider') {
+  @if (presentation() === 'provider-row') {
+    <article class="flex min-w-0 items-center gap-3 py-3">
+      <xp-icon [icon]="displayPlugin().icon" size="32" class="flex size-10 shrink-0 items-center justify-center" />
+      <div class="min-w-0 flex-1">
+        <h3 class="truncate font-semibold" [title]="plugin.displayName | i18n">{{ plugin.displayName | i18n }}</h3>
+        <p class="mt-1 line-clamp-1 text-sm text-muted-foreground" [title]="plugin.description | i18n">
+          {{ plugin.description | i18n }}
+        </p>
+        @if (systemPluginUnavailableInCurrentScope()) {
+          <p class="text-xs text-muted-foreground">{{ 'XP.Plugin.SystemPluginTenantScopeRequired' | translate }}</p>
+        }
+      </div>
+      <button
+        z-button
+        zType="outline"
+        [zDisabled]="!canInstall()"
+        (click)="install()"
+        [attr.aria-label]="('XP.Plugin.Install' | translate) + ' · ' + (plugin.displayName | i18n)"
+      >
+        {{ (installed() ? 'XP.Plugin.Installed' : 'XP.Plugin.Install') | translate }}
+      </button>
+    </article>
+  } @else if (presentation() === 'provider') {
     <article
       class="group/provider relative flex h-full min-w-0 flex-col gap-4 overflow-hidden rounded-xl border border-border bg-background p-4 transition-shadow hover:shadow-sm"
     >
@@ -29,7 +51,11 @@
         <p class="text-xs text-text-tertiary">{{ 'XP.Plugin.SystemPluginTenantScopeRequired' | translate }}</p>
       }
       <div
-        class="absolute inset-x-0 bottom-0 flex gap-2 bg-gradient-to-t from-background from-75% to-transparent px-4 pb-4 pt-2 opacity-0 transition-opacity group-hover/provider:opacity-100 group-focus-within/provider:opacity-100 pointer-coarse:opacity-100"
+        [class]="
+          onboarding()
+            ? 'mt-auto flex gap-2'
+            : 'absolute inset-x-0 bottom-0 flex gap-2 bg-gradient-to-t from-background from-75% to-transparent px-4 pb-4 pt-2 opacity-0 transition-opacity group-hover/provider:opacity-100 group-focus-within/provider:opacity-100 pointer-coarse:opacity-100'
+        "
       >
         <button
           z-button

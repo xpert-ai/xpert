@@ -17,7 +17,7 @@ import {
 } from '@xpert-ai/contracts'
 import { BehaviorSubject, Subject } from 'rxjs'
 import { PluginOperationsService } from './plugin-operations.service'
-import { PluginRuntimeRestartService } from './plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 describe('installed plugin operations through the existing HTTP API', () => {
   const scope = new BehaviorSubject({ level: RequestScopeLevel.ORGANIZATION, organizationId: 'org-1' })

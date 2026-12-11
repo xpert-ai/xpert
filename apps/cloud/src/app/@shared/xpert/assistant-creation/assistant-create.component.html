@@ -1,0 +1,108 @@
+<div xpDialogBody class="space-y-6">
+  <nav class="flex gap-6 text-sm" [attr.aria-label]="'XP.AssistantCreate.Steps' | translate">
+    <span [class]="step() === 0 ? 'font-semibold text-text-primary' : 'text-text-tertiary'"
+      >1. {{ 'XP.AssistantCreate.Basic' | translate }}</span
+    >
+    <span [class]="step() === 1 ? 'font-semibold text-text-primary' : 'text-text-tertiary'"
+      >2. {{ 'XP.AssistantCreate.Capabilities' | translate }}</span
+    >
+  </nav>
+  @if (!state().operation && !state().uncertain) {
+    <form [formGroup]="form" [hidden]="step() !== 0" class="space-y-5">
+      <div class="flex items-center gap-4">
+        <emoji-avatar editable [(avatar)]="avatar" />
+        <label class="block flex-1 space-y-2"
+          ><span>{{ 'XP.AssistantCreate.Name' | translate }}</span>
+          <input
+            z-input
+            class="w-full"
+            formControlName="title"
+            [placeholder]="'XP.AssistantCreate.NamePlaceholder' | translate"
+            maxlength="100"
+          />
+        </label>
+      </div>
+      @if (form.controls.title.touched && (!form.controls.title.value.trim() || form.controls.title.invalid)) {
+        <p role="alert" class="text-sm text-text-destructive">{{ 'XP.AssistantCreate.NameRequired' | translate }}</p>
+      }
+      <label class="block space-y-2"
+        ><span>{{ 'XP.AssistantCreate.Description' | translate }}</span>
+        <textarea
+          z-input
+          class="w-full min-h-24"
+          formControlName="description"
+          [placeholder]="'XP.AssistantCreate.DescriptionPlaceholder' | translate"
+          maxlength="1000"
+        ></textarea>
+      </label>
+      @if (workspaces().length > 1 || !workspaceId()) {
+        <label class="block space-y-2"
+          ><span>{{ 'XP.Installation.Workspace' | translate }}</span>
+          <z-select
+            [zValue]="workspaceId()"
+            (zSelectionChange)="workspaceChanged($event)"
+            [zPlaceholder]="'XP.Installation.Workspace' | translate"
+          >
+            @for (workspace of workspaces(); track workspace.id) {
+              <z-select-item [zValue]="workspace.id">{{ workspace.name }}</z-select-item>
+            }
+          </z-select>
+        </label>
+      }
+    </form>
+    @if (step() === 1) {
+      <xp-assistant-capabilities
+        [setup]="setup()"
+        [(selected)]="selected"
+        [(modelId)]="modelId"
+        [unavailable]="unavailable()"
+        [disabled]="checking()"
+      />
+      <p class="text-sm text-text-secondary">{{ 'XP.AssistantCreate.ConfigureLater' | translate }}</p>
+    }
+  }
+  @if (checking()) {
+    <p role="status" class="text-sm text-text-secondary">{{ 'XP.COMMON.Loading' | translate }}</p>
+  }
+  @if (state().operation; as operation) {
+    <p role="status">
+      {{ (operation.status === 'succeeded' ? 'XP.AssistantCreate.Ready' : 'XP.AssistantCreate.Creating') | translate }}
+    </p>
+    @if (operation.error) {
+      <p role="alert" class="text-text-destructive">{{ operation.error.message }}</p>
+    }
+  }
+  @if (state().uncertain) {
+    <p role="status">{{ 'XP.AssistantCreate.Reconnecting' | translate }}</p>
+  }
+  @if (error() || state().error) {
+    <p role="alert" class="text-sm text-text-destructive">{{ error() || state().error }}</p>
+  }
+</div>
+<footer xpDialogFooter>
+  <button z-button zType="ghost" (click)="cancelled.emit()">{{ 'XP.ACTIONS.Cancel' | translate }}</button>
+  @if (state().operation && state().operation.status !== 'running' && !state().busy && !state().uncertain) {
+    <button z-button zType="outline" (click)="newAssistant()">
+      {{ 'XP.AssistantCreate.CreateAnother' | translate }}
+    </button>
+  }
+  @if (state().operation?.status === 'succeeded') {
+    <button z-button (click)="open()">{{ 'XP.Installation.Open' | translate }}</button>
+  } @else if (state().operation?.retryable) {
+    <button z-button [zDisabled]="state().busy" (click)="client.retry()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+  } @else if (state().uncertain || state().operation) {
+    <button z-button [zDisabled]="state().busy" (click)="client.refresh()">
+      {{ 'XP.Installation.Check' | translate }}
+    </button>
+  } @else if (step() === 0) {
+    <button z-button (click)="next()">{{ 'XP.ACTIONS.Next' | translate }}</button>
+  } @else {
+    <button z-button zType="outline" (click)="step.set(0)">{{ 'XP.ACTIONS.Back' | translate }}</button>
+    @if (error()) {
+      <button z-button zType="outline" (click)="refresh()">{{ 'XP.ACTIONS.Retry' | translate }}</button>
+    }
+    <button z-button [zDisabled]="!canCreate()" [zLoading]="state().busy" (click)="create()">
+      {{ 'XP.ACTIONS.Create' | translate }}
+    </button>
+  }
+</footer>

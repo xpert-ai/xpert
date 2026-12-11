@@ -395,7 +395,7 @@ export class PluginMarketplaceDetailComponent {
     this.trialSubmitting.set(true)
     this.activeTrialShortcutId.set(shortcut.id)
     try {
-      const started = await this.#trialLauncher.tryInClawXpert({
+      const started = await this.#trialLauncher.tryInBosi({
         plugin,
         resource: shortcut.resource,
         label: shortcut.skillLabel,
@@ -405,7 +405,7 @@ export class PluginMarketplaceDetailComponent {
         this.close({ action: 'trial-started' })
       }
     } catch (error) {
-      this.#toastr.error(getErrorMessage(error) || 'Failed to try this skill in ClawXpert.')
+      this.#toastr.error(getErrorMessage(error) || 'Failed to try this skill in Bosi.')
     } finally {
       this.trialSubmitting.set(false)
       this.activeTrialShortcutId.set(null)
