@@ -8,7 +8,7 @@
 >
   @if (icon()) {
     <div class="w-4 h-4 flex justify-center items-center mr-1 text-muted-foreground">
-      <i [class]="icon()"></i>
+      <z-icon [zType]="icon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   }
   <ng-content select="[icon]"></ng-content>

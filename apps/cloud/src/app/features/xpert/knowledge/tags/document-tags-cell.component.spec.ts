@@ -32,7 +32,7 @@ describe('document list tags', () => {
     const badges: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('z-badge')
     expect(Array.from(badges).map((e) => e.textContent.trim())).toEqual(['A', 'B', 'C', '+1'])
     expect(badges[3].title).toBe('D')
-    expect(fixture.nativeElement.querySelectorAll('.ri-sparkling-line')).toHaveLength(2)
+    expect(fixture.nativeElement.querySelectorAll('z-icon[zType="huge-sparkles"]')).toHaveLength(2)
     fixture.componentRef.setInput('assignments', [])
     fixture.detectChanges()
     expect(fixture.nativeElement.textContent.trim()).toBe('—')

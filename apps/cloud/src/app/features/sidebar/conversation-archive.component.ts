@@ -1,5 +1,4 @@
-import { ZardIconComponent } from '@xpert-ai/headless-ui'
-import { XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { Dialog, DialogModule, DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
@@ -65,7 +64,7 @@ export class SidebarConversationArchiveButtonComponent {
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="dialog.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>

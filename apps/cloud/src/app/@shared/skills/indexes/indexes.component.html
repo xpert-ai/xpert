@@ -19,7 +19,7 @@
         [attr.aria-label]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear' }"
         (click)="search.set('')"
       >
-        <i class="ri-close-circle-line"></i>
+        <z-icon zType="huge-close-circle" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
     <div class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -61,7 +61,7 @@
               <span class="ml-1 truncate">{{ item.skillPath }}</span>
               <span class="flex-1"></span>
               <div class="flex items-center gap-1 text-text-warning">
-                <i class="ri-star-line"></i>
+                <z-icon zType="huge-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 <span class="text-muted-foreground">{{ formatStat(item.stats?.stars) }}</span>
               </div>
             </div>
@@ -81,17 +81,25 @@
 
               <div class="flex flex-wrap items-center gap-3 pl-6 text-xs text-muted-foreground">
                 <span class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-1">
-                  <i class="ri-download-line"></i>
+                  <z-icon
+                    zType="huge-download"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                   <span>{{ 'Pro.Downloads' | translate: { Default: 'Downloads' } }}</span>
                   <span class="text-foreground">{{ formatStat(item.stats?.downloads) }}</span>
                 </span>
                 <span class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-1">
-                  <i class="ri-star-line"></i>
+                  <z-icon zType="huge-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   <span>{{ 'Pro.Stars' | translate: { Default: 'Stars' } }}</span>
                   <span class="text-foreground">{{ formatStat(item.stats?.stars) }}</span>
                 </span>
                 <span class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-1">
-                  <i class="ri-git-branch-line"></i>
+                  <z-icon
+                    zType="huge-git-branch"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                   <span>{{ 'Pro.Versions' | translate: { Default: 'Versions' } }}</span>
                   <span class="text-foreground">{{ formatStat(item.stats?.versions) }}</span>
                 </span>
@@ -132,7 +140,11 @@
                 }
                 @if (item.link) {
                   <a z-button zType="link" [href]="item.link" target="_blank" rel="noopener noreferrer">
-                    <i class="ri-external-link-line"></i>
+                    <z-icon
+                      zType="huge-external-link"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                     {{ 'Pro.ViewDetails' | translate: { Default: 'Details' } }}
                   </a>
                 }

@@ -18,7 +18,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@xpert-ai/shadcn-ui'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown } from '@/icons/hugeicons'
 import { t } from './i18n'
 import type { DiscoveryWorkspace } from './catalog-types'
 import type { Profile } from './types'

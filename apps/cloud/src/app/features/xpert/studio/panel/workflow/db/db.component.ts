@@ -74,16 +74,16 @@ export class XpertWorkflowPanelDBBaseComponent extends XpertWorkflowBaseComponen
   tableColumnIcon(column: TXpertTableColumn) {
     switch (column.type) {
       case 'number':
-        return 'ri-hashtag'
+        return 'huge-hash'
       case 'boolean':
-        return 'ri-toggle-line'
+        return 'huge-toggle'
       case 'date':
       case 'datetime':
-        return 'ri-calendar-2-line'
+        return 'huge-calendar'
       case 'json':
-        return 'ri-braces-line'
+        return 'huge-variable'
       default:
-        return 'ri-chat-3-line'
+        return 'huge-message'
     }
   }
 }

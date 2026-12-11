@@ -39,7 +39,7 @@ import { NotificationCenterComponent } from './notification-center.component'
             [attr.aria-label]="'XP.ACTIONS.Close' | translate"
             (click)="hint.set(null)"
           >
-            <z-icon zType="x" />
+            <z-icon zType="huge-close" />
           </button>
         </z-card>
       }

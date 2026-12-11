@@ -13,7 +13,7 @@ import {
   type EvolutionChange,
   type EvolutionLifecycleRecord
 } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { AgentEvolutionFacade } from '../agent-evolution.facade'
 import {
   changeTitle,
@@ -26,7 +26,15 @@ import { changeDetailPresentation } from './change-detail-presentation'
   selector: 'xp-evolution-change-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, CommonModule, RouterLink, TranslateModule, ZardButtonComponent, ZardInputDirective],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    CommonModule,
+    RouterLink,
+    TranslateModule,
+    ZardButtonComponent,
+    ZardInputDirective
+  ],
   templateUrl: './change-panel.component.html'
 })
 export class EvolutionChangePanelComponent {

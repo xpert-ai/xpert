@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { IXpert, PluginApplicationStatusSummary, TXpertTemplate, XpertTypeEnum } from '@cloud/app/@core'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
-import { XpHighlightDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpHighlightDirective } from '@xpert-ai/headless-ui'
 import { ZardButtonComponent, ZardTooltipDirective } from '@xpert-ai/headless-ui'
 
 export type ExploreXpertCardVariant = 'square' | 'mine'
@@ -12,6 +12,7 @@ export type ExploreXpertCardVariant = 'square' | 'mine'
   standalone: true,
   selector: 'xp-explore-xpert-card',
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     EmojiAvatarComponent,
@@ -170,11 +171,11 @@ export class ExploreXpertCardComponent {
   typeIcon(type = this.type()) {
     switch (type) {
       case XpertTypeEnum.Copilot:
-        return 'ri-sparkling-line'
+        return 'huge-sparkles'
       case 'project':
-        return 'ri-team-line'
+        return 'huge-users'
       default:
-        return 'ri-robot-3-line'
+        return 'huge-bot'
     }
   }
 }

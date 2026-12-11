@@ -10,7 +10,7 @@ import {
     AlertDialogFooter,
     AlertDialogCancel
 } from '@xpert-ai/shadcn-ui'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft } from '@/icons/hugeicons'
 import { z } from 'zod'
 import { connect, request } from '@xpert-ai/plugin-sdk/remote-component'
 import { filesDescriptorSchema, type FilesDescriptor, type WorkspaceFile } from '../../../model'

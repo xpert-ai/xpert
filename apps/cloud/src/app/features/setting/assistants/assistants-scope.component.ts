@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
 import { ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { MessageCircle, PanelsTopLeft } from 'lucide-angular'
+
 import {
   ZardButtonComponent,
   ZardBadgeComponent,
@@ -42,7 +42,7 @@ export class AssistantsScopeComponent {
   })
 
   assistantIcon(code: AssistantCode) {
-    return code === AssistantCode.CHAT_COMMON ? MessageCircle : PanelsTopLeft
+    return code === AssistantCode.CHAT_COMMON ? 'huge-message' : 'huge-panel-top'
   }
 
   form(code: AssistantCode) {

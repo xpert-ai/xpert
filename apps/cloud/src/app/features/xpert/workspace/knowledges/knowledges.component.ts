@@ -2,7 +2,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { Component, computed, inject, output } from '@angular/core'
 import { toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { XpDynamicGridDirective, nonBlank } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDynamicGridDirective, nonBlank } from '@xpert-ai/headless-ui'
 import { injectConfirmDelete, injectConfirmUnique } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { Dialog } from '@angular/cdk/dialog'
@@ -32,6 +32,7 @@ import { getKnowledgebaseDefaultRoute } from '../../knowledge/knowledgebase/know
   templateUrl: './knowledges.component.html',
   styleUrls: ['./knowledges.component.scss'],
   imports: [
+    ZardIconComponent,
     RouterModule,
     TranslateModule,
     CdkMenuModule,

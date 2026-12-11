@@ -1,7 +1,13 @@
 import { Component, input } from '@angular/core'
 import { ReactiveFormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardFormImports, ZardInputDirective, ZardSelectImports, ZardTagSelectComponent } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  ZardFormImports,
+  ZardInputDirective,
+  ZardSelectImports,
+  ZardTagSelectComponent
+} from '@xpert-ai/headless-ui'
 import { ParentChildChunkForm } from './parent-child-form'
 import { createSeparatorSelectOptions } from './separator-options'
 
@@ -9,6 +15,7 @@ import { createSeparatorSelectOptions } from './separator-options'
   selector: 'xp-parent-child-chunk-settings',
   standalone: true,
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     TranslateModule,
     ...ZardFormImports,

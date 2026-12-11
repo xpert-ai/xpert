@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common'
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { attrModel, linkedModel } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, linkedModel } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { IWFNJSONParse } from 'apps/cloud/src/app/@core'
 import { XpertWorkflowBaseComponent } from '../workflow-base.component'
@@ -13,7 +13,14 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   styleUrls: ['./json-parse.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, ...ZardTooltipImports, TranslateModule, StateVariableSelectComponent]
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    FormsModule,
+    ...ZardTooltipImports,
+    TranslateModule,
+    StateVariableSelectComponent
+  ]
 })
 export class XpertWorkflowPanelJSONParseComponent extends XpertWorkflowBaseComponent {
   // States

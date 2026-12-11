@@ -2,7 +2,7 @@
   <header class="knowledge-toolbar">
     <div class="toolbar-tabs" role="tablist">
       <button type="button" class="toolbar-tab active" role="tab" aria-selected="true">
-        <i class="ri-archive-drawer-line"></i>
+        <z-icon zType="huge-archive" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.WorkspaceKnowledge.Knowledgebase' | translate: { Default: 'Knowledgebase' } }}</span>
       </button>
     </div>
@@ -16,16 +16,16 @@
         [title]="'XP.WorkspaceKnowledge.NewKnowledgebase' | translate: { Default: 'New knowledgebase' }"
         (click)="newKnowledgebase()"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
       <button type="button" class="icon-button" disabled aria-label="Calendar" title="Calendar">
-        <i class="ri-calendar-line"></i>
+        <z-icon zType="huge-calendar" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
       <button type="button" class="icon-button" disabled aria-label="Fullscreen" title="Fullscreen">
-        <i class="ri-fullscreen-line"></i>
+        <z-icon zType="huge-expand" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
       <button type="button" class="icon-button" disabled aria-label="Panel" title="Panel">
-        <i class="ri-layout-right-line"></i>
+        <z-icon zType="huge-panel-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
   </header>
@@ -56,7 +56,7 @@
                 <option [value]="knowledgebase.id">{{ knowledgebase.name }}</option>
               }
             </select>
-            <i class="ri-arrow-down-s-line"></i>
+            <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
           <span class="document-count">
             <strong>{{ documents().length }}</strong>
@@ -69,21 +69,28 @@
           [disabled]="loadingKnowledgebases() || loadingDocuments()"
           (click)="refresh()"
         >
-          <i class="ri-refresh-line" [class.animate-spin]="loadingKnowledgebases() || loadingDocuments()"></i>
+          <z-icon
+            zType="huge-refresh"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            [class.animate-spin]="loadingKnowledgebases() || loadingDocuments()"
+            aria-hidden="true"
+          />
           <span>{{ 'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' } }}</span>
         </button>
       </section>
 
       @if (loadError()) {
         <div class="load-error" role="alert">
-          <i class="ri-error-warning-line"></i>
+          <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.WorkspaceKnowledge.LoadFailed' | translate: { Default: 'Unable to load knowledgebase data.' } }}
         </div>
       }
 
       @if (activeKnowledgebase(); as knowledgebase) {
         <section class="knowledge-summary">
-          <div class="knowledge-avatar"><i class="ri-folder-open-line"></i></div>
+          <div class="knowledge-avatar">
+            <z-icon zType="huge-folder-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+          </div>
           <div class="min-w-0 flex-1">
             <div class="knowledge-summary-kicker">当前知识库</div>
             <h1>{{ knowledgebase.name }}</h1>
@@ -106,7 +113,7 @@
             [title]="'XP.KEY_WORDS.Settings' | translate: { Default: 'Settings' }"
             (click)="openKnowledgebaseSettings()"
           >
-            <i class="ri-settings-3-line"></i>
+            <z-icon zType="huge-settings" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </section>
 
@@ -122,7 +129,7 @@
               </div>
               <div class="documents-actions">
                 <div class="document-search">
-                  <i class="ri-search-line"></i>
+                  <z-icon zType="huge-search" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   <input
                     type="search"
                     [placeholder]="'XP.KEY_WORDS.Search' | translate: { Default: 'Search' }"
@@ -138,7 +145,11 @@
                   [title]="'XP.WorkspaceKnowledge.Sort' | translate: { Default: 'Sort' }"
                   (click)="toggleDocumentSort()"
                 >
-                  <i class="ri-sort-desc"></i>
+                  <z-icon
+                    zType="huge-sort-desc"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </button>
                 <button
                   type="button"
@@ -148,7 +159,11 @@
                   [title]="'XP.WorkspaceKnowledge.CreateDocument' | translate: { Default: 'Add content' }"
                   (click)="createDocument()"
                 >
-                  <i class="ri-folder-add-line"></i>
+                  <z-icon
+                    zType="huge-folder-add"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </button>
                 <button
                   type="button"
@@ -158,7 +173,11 @@
                   [title]="'XP.WorkspaceKnowledge.UploadDocument' | translate: { Default: 'Upload document' }"
                   (click)="createDocument()"
                 >
-                  <i class="ri-file-add-line"></i>
+                  <z-icon
+                    zType="huge-file-add"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
             </div>
@@ -166,7 +185,11 @@
             <div class="documents-list" [class.loading]="loadingDocuments()">
               @if (loadingDocuments()) {
                 <div class="list-state">
-                  <i class="ri-loader-4-line animate-spin"></i>
+                  <z-icon
+                    zType="huge-loader"
+                    class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' } }}
                 </div>
               } @else {
@@ -179,7 +202,11 @@
                     (dblclick)="openDocument(document)"
                   >
                     <span class="document-icon" [ngClass]="documentIconClass(document)">
-                      <i [class]="documentIcon(document)"></i>
+                      <z-icon
+                        [zType]="documentIcon(document)"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </span>
                     <span class="document-main">
                       <span class="document-name">{{ document.name }}</span>
@@ -189,11 +216,19 @@
                         {{ document.updatedAt || document.createdAt | date: 'HH:mm' }}
                       </span>
                     </span>
-                    <i class="ri-arrow-right-s-line row-arrow"></i>
+                    <z-icon
+                      zType="huge-chevron-right"
+                      class="inline-flex size-[1em] text-[length:inherit] row-arrow"
+                      aria-hidden="true"
+                    />
                   </button>
                 } @empty {
                   <div class="list-state">
-                    <i class="ri-file-list-3-line"></i>
+                    <z-icon
+                      zType="huge-file-text"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                     <div>
                       <strong>{{
                         'XP.WorkspaceKnowledge.NoDocuments' | translate: { Default: 'No documents yet' }
@@ -216,12 +251,22 @@
                 </div>
                 <button type="button" class="text-button" (click)="openDocument(document)">
                   {{ 'XP.WorkspaceKnowledge.OpenDetail' | translate: { Default: 'Open detail' } }}
-                  <i class="ri-external-link-line"></i>
+                  <z-icon
+                    zType="huge-external-link"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </button>
               </div>
               <div class="preview-body">
                 @if (loadingPreview()) {
-                  <div class="preview-placeholder"><i class="ri-loader-4-line animate-spin"></i></div>
+                  <div class="preview-placeholder">
+                    <z-icon
+                      zType="huge-loader"
+                      class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+                      aria-hidden="true"
+                    />
+                  </div>
                 } @else if (previewText()) {
                   <pre>{{ previewText() }}</pre>
                 } @else if (isFolder(document)) {
@@ -241,7 +286,11 @@
               </div>
             } @else {
               <div class="preview-placeholder">
-                <i class="ri-file-search-line"></i>
+                <z-icon
+                  zType="huge-file-search"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
                 <strong>{{ 'XP.WorkspaceKnowledge.Preview' | translate: { Default: 'Preview' } }}</strong>
                 <span>选择一个文档查看内容预览。</span>
               </div>
@@ -250,7 +299,7 @@
         </div>
       } @else if (!loadingKnowledgebases()) {
         <section class="empty-knowledge">
-          <i class="ri-book-2-line"></i>
+          <z-icon zType="huge-book" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           <h1>{{ 'XP.WorkspaceKnowledge.NoKnowledgebases' | translate: { Default: 'No knowledgebases' } }}</h1>
           <p>
             {{
@@ -260,7 +309,7 @@
           </p>
           @if (canWriteWorkspace()) {
             <button type="button" class="btn btn-primary" (click)="newKnowledgebase()">
-              <i class="ri-add-line"></i>
+              <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ 'XP.WorkspaceKnowledge.NewKnowledgebase' | translate: { Default: 'New knowledgebase' } }}
             </button>
           }

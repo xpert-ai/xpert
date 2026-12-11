@@ -67,7 +67,7 @@ const HEIGHT_BY_SIZE: Record<ZardDatePickerSizeVariants, string> = {
       [attr.aria-haspopup]="true"
       [attr.aria-label]="chooseDateAriaLabel()"
     >
-      <z-icon zType="calendar" />
+      <z-icon zType="huge-calendar" />
       <span [class]="textClasses()">
         {{ displayText() }}
       </span>

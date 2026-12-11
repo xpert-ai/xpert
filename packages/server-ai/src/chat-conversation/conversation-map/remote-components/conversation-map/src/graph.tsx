@@ -24,7 +24,7 @@ import {
     Plus,
     Minus,
     MoreHorizontal
-} from 'lucide-react'
+} from '@/icons/hugeicons'
 import {
     Button,
     DropdownMenu,

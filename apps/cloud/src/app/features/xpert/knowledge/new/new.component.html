@@ -16,7 +16,7 @@
       (click)="close()"
       [attr.aria-label]="i18nPrefix + '.Close' | translate"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
 
@@ -45,7 +45,11 @@
                 [class.kb-sidebar-item-preview]="section.status !== 'supported'"
                 (click)="selectSection(section.key)"
               >
-                <i [class]="section.icon"></i>
+                <z-icon
+                  [zType]="section.icon"
+                  class="inline-flex size-[1em] text-[length:inherit]"
+                  aria-hidden="true"
+                />
                 <span class="max-sm:hidden">{{ i18nPrefix + '.' + section.labelKey | translate }}</span>
                 @if (section.status !== 'supported') {
                   <span
@@ -190,8 +194,11 @@
                     >
                       <span
                         class="kb-choice-check border-transparent bg-components-button-primary-bg text-components-button-primary-text"
-                        ><i class="ri-check-line"></i
-                      ></span>
+                        ><z-icon
+                          zType="huge-check"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                      /></span>
                       <span class="kb-choice-card-title text-base font-semibold text-text-primary">{{
                         i18nPrefix + '.Basic.RagSearch' | translate
                       }}</span>
@@ -213,8 +220,11 @@
                       @if (wikiEnabled()) {
                         <span
                           class="kb-choice-check border-transparent bg-components-button-primary-bg text-components-button-primary-text"
-                          ><i class="ri-check-line"></i
-                        ></span>
+                          ><z-icon
+                            zType="huge-check"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                        /></span>
                       } @else {
                         <span class="kb-choice-empty"></span>
                       }
@@ -236,8 +246,11 @@
                       @if (graphEnabled()) {
                         <span
                           class="kb-choice-check border-transparent bg-components-button-primary-bg text-components-button-primary-text"
-                          ><i class="ri-check-line"></i
-                        ></span>
+                          ><z-icon
+                            zType="huge-check"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                        /></span>
                       } @else {
                         <span class="kb-choice-empty"></span>
                       }
@@ -258,7 +271,11 @@
                     <div
                       class="mt-3 flex items-start gap-2 rounded-lg border border-divider-subtle bg-background-default-subtle px-4 py-3 text-sm leading-6 text-text-tertiary"
                     >
-                      <i class="ri-information-2-line mt-1 shrink-0 text-text-accent"></i>
+                      <z-icon
+                        zType="huge-info"
+                        class="inline-flex size-[1em] text-[length:inherit] mt-1 shrink-0 text-text-accent"
+                        aria-hidden="true"
+                      />
                       <span>{{ i18nPrefix + '.Basic.IndexStrategyLocked' | translate }}</span>
                     </div>
                   }
@@ -516,7 +533,11 @@
               <div
                 class="mt-5 flex items-start gap-2 rounded-lg border border-divider-subtle bg-components-input-bg-normal px-4 py-3 text-sm leading-6 text-text-tertiary"
               >
-                <i class="ri-information-2-line mt-1 shrink-0 text-text-accent"></i>
+                <z-icon
+                  zType="huge-info"
+                  class="inline-flex size-[1em] text-[length:inherit] mt-1 shrink-0 text-text-accent"
+                  aria-hidden="true"
+                />
                 <span>{{ i18nPrefix + '.VectorStorage.MigrationNotice' | translate }}</span>
               </div>
             </section>
@@ -637,7 +658,7 @@
                 <div
                   class="flex items-center gap-2 rounded-lg border border-divider-subtle bg-components-input-bg-normal px-4 py-3 text-sm text-text-tertiary"
                 >
-                  <i class="ri-lock-line"></i>
+                  <z-icon zType="huge-lock" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   <span>{{ i18nPrefix + '.FAQ.Locked' | translate }}</span>
                 </div>
               }
@@ -741,7 +762,11 @@
                 <div
                   class="kb-placeholder-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-components-card-bg text-xl text-text-tertiary"
                 >
-                  <i class="ri-hard-drive-3-line"></i>
+                  <z-icon
+                    zType="huge-hard-drive"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </div>
                 <div>
                   <div class="kb-panel-title text-sm font-semibold leading-5 text-text-primary">

@@ -33,7 +33,7 @@
           class="p-2 border border-dashed border-border-secondary rounded-lg text-center cursor-pointer text-text-tertiary hover:bg-hover-bg hover:text-text-primary"
           (click)="addCondition()"
         >
-          <i class="ri-add-line mr-1"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
           {{ 'XP.Xpert.NoConditions' | translate: { Default: 'No conditions. Please add conditions first.' } }}
         </div>
       }
@@ -141,9 +141,9 @@
           zPosition="top"
         >
           @if (sortByDescending()) {
-            <i class="ri-sort-desc"></i>
+            <z-icon zType="huge-sort-desc" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           } @else {
-            <i class="ri-sort-asc"></i>
+            <z-icon zType="huge-sort-asc" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
         </xp-checkbox>
       </div>
@@ -156,7 +156,12 @@
 <div class="p-4">
   <div class="flex items-center">
     <div class="h-4 w-4 shrink-0 flex justify-center items-center text-text-secondary">
-      <i class="ri-arrow-right-s-line" [class.rotate-90]="expandOutputVariables()"></i>
+      <z-icon
+        zType="huge-chevron-right"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        [class.rotate-90]="expandOutputVariables()"
+        aria-hidden="true"
+      />
     </div>
     <div
       class="font-semibold uppercase flex h-6 cursor-pointer items-center text-text-secondary"

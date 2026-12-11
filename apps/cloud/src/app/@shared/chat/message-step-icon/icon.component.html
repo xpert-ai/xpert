@@ -1,52 +1,52 @@
 @if (step(); as step) {
   @switch (step.type) {
     @case (eChatMessageStepCategory.File) {
-      <i class="ri-file-list-3-line"></i>
+      <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     }
     @case (eChatMessageStepCategory.Files) {
-      <i class="ri-file-list-3-line"></i>
+      <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     }
     @case (eChatMessageStepCategory.Program) {
-      <i class="ri-terminal-box-line"></i>
+      <z-icon zType="huge-terminal" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     }
     @case (eChatMessageStepCategory.Knowledges) {
-      <i class="ri-book-shelf-fill"></i>
+      <z-icon zType="huge-library" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     }
     @default {
       @if (step.toolset) {
         @switch (step.toolset) {
           @case ('project') {
-            <i class="ri-building-line"></i>
+            <z-icon zType="huge-building" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('transfer_to') {
-            <i class="ri-exchange-2-fill"></i>
+            <z-icon zType="huge-exchange" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('knowledge') {
-            <i class="ri-book-shelf-fill"></i>
+            <z-icon zType="huge-library" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('knowledgebase') {
-            <i class="ri-book-shelf-fill"></i>
+            <z-icon zType="huge-library" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('project-tasks') {
-            <i class="ri-task-fill"></i>
+            <z-icon zType="huge-checklist" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('memories') {
-            <i class="ri-brain-line"></i>
+            <z-icon zType="huge-brain" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('workflow_agent_tool') {
-            <i class="ri-tools-line"></i>
+            <z-icon zType="huge-tools" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('workflow_task') {
-            <i class="ri-p2p-line"></i>
+            <z-icon zType="huge-network" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           }
           @case ('mcp') {
-            <emoji-avatar [avatar]="avatar()" xs class="shrink-0 overflow-hidden rounded-lg scale-75"/>
+            <emoji-avatar [avatar]="avatar()" xs class="shrink-0 overflow-hidden rounded-lg scale-75" />
           }
           @case ('openapi') {
-            <emoji-avatar [avatar]="avatar()" xs class="shrink-0 overflow-hidden rounded-lg scale-75"/>
+            <emoji-avatar [avatar]="avatar()" xs class="shrink-0 overflow-hidden rounded-lg scale-75" />
           }
           @default {
-            <img [src]="builtinProviderIconUrl()" alt="{{step.toolset}}" class="rounded-md">
+            <img [src]="builtinProviderIconUrl()" alt="{{ step.toolset }}" class="rounded-md" />
           }
         }
       }

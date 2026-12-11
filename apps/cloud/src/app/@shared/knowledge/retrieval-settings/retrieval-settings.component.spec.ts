@@ -314,7 +314,7 @@ describe('KnowledgeRetrievalSettingsComponent', () => {
     const { fixture } = await setup({ vector: 0.65, graph: 0.35, keyword: 0.3 }, 'keyword')
     const keywordCard = fixture.debugElement.query(By.css('[data-retriever-card="keyword"]'))
 
-    expect(keywordCard.query(By.css('.ri-information-line'))).toBeNull()
+    expect(keywordCard.query(By.css('z-icon[zType="huge-info"]'))).toBeNull()
 
     fixture.destroy()
   })
@@ -411,7 +411,7 @@ describe('KnowledgeRetrievalSettingsComponent', () => {
     const component = fixture.componentInstance
 
     expect(component.rrfHasEnabledRetriever()).toBe(false)
-    expect(fixture.debugElement.query(By.css('.ri-error-warning-line'))).not.toBeNull()
+    expect(fixture.debugElement.query(By.css('z-icon[zType="huge-alert"]'))).not.toBeNull()
     expect(fixture.debugElement.query(By.css('[data-action="save"]')).nativeElement.disabled).toBe(true)
 
     component.saveRetrievalSettings()

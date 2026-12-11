@@ -1,4 +1,12 @@
 import { readFileSync } from 'node:fs'
+// Authentication routing is outside this view and creates a service-barrel cycle in isolation.
+jest.mock('@cloud/app/auth/auth.module', () => ({
+  XpAuthModule: class {
+    static forRoot() {
+      return { providers: [] }
+    }
+  }
+}))
 import { join } from 'node:path'
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
@@ -12,7 +20,7 @@ import {
   LanguagesEnum,
   RequestScopeLevel
 } from '@xpert-ai/contracts'
-import { resolveLegacyIcon, ZARD_ICONS, ZardTooltipDirective } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipDirective } from '@xpert-ai/headless-ui'
 import { BehaviorSubject, EMPTY, NEVER, of, Subject } from 'rxjs'
 import { FeatureService, Store } from '../../../@core/services'
 import { FeatureToggleComponent } from './feature-toggle.component'
@@ -147,7 +155,7 @@ describe('FeatureToggleComponent view', () => {
     expect(element.querySelector('button.btn')).toBeNull()
   })
 
-  it('uses icon names that zard can resolve for overview cards', async () => {
+  it('renders rounded Hugeicons for overview cards and dynamic feature groups', async () => {
     const fixture = await TestBed.configureTestingModule({
       imports: [FeatureToggleComponent, TranslateModule.forRoot()],
       providers: [
@@ -225,9 +233,14 @@ describe('FeatureToggleComponent view', () => {
       ...iconFeatures.map((feature) => component.featureIcon(feature))
     ]
 
+    const renderedIcon = TestBed.createComponent(ZardIconComponent)
     icons.forEach((icon) => {
-      expect(ZARD_ICONS[icon as keyof typeof ZARD_ICONS] || resolveLegacyIcon(icon)).toBeTruthy()
+      renderedIcon.componentRef.setInput('zType', icon)
+      renderedIcon.detectChanges()
+      expect(renderedIcon.nativeElement.querySelector('lucide-angular')).toBeNull()
+      expect(renderedIcon.nativeElement.querySelector('hugeicons-icon svg')?.getAttribute('stroke-width')).toBe('1.5')
     })
+    renderedIcon.destroy()
   })
 
   it('uses the original parent feature hierarchy for management cards', async () => {

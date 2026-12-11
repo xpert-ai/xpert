@@ -29,7 +29,11 @@
             <div
               class="flex justify-center items-center gap-2 absolute bottom-[-4px] right-[-4px] w-[18px] h-[18px] rounded-full border-2 border-solid border-components-panel-bg bg-components-panel-bg"
             >
-              <i class="ri-checkbox-circle-fill text-lg text-text-success"></i>
+              <z-icon
+                zType="huge-check-circle"
+                class="inline-flex size-[1em] text-lg text-text-success"
+                aria-hidden="true"
+              />
             </div>
           }
         </div>
@@ -47,8 +51,9 @@
               {{ plugin.displayName | i18n }}
             </button>
             @if (plugin.deprecated) {
-              <i
-                class="ri-alert-line ml-1 shrink-0 text-text-warning"
+              <z-icon
+                zType="huge-alert"
+                class="inline-flex size-[1em] text-[length:inherit] ml-1 shrink-0 text-text-warning"
                 [zTooltip]="
                   plugin.deprecationMessage
                     ? (plugin.deprecationMessage | i18n)
@@ -60,10 +65,15 @@
                           })
                 "
                 zPosition="top"
-              ></i>
+                aria-hidden="true"
+              />
             }
             <div class="flex shrink-0 items-center justify-center text-text-success ml-1">
-              <i class="ri-verified-badge-fill"></i>
+              <z-icon
+                zType="huge-badge-check"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </div>
             <ng-content select="[version]"></ng-content>
           </div>

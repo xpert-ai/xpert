@@ -39,11 +39,11 @@ export type PromptWorkflowExpert = Pick<IXpert, 'id' | 'name' | 'title'>
         [attr.aria-label]="'XP.PromptWorkflow.AssociatedExperts' | translate"
       >
         <span class="flex min-w-0 items-center gap-2"
-          ><z-icon zType="bot" class="shrink-0" />
+          ><z-icon zType="huge-bot" class="shrink-0" />
           <span class="truncate text-text-tertiary">{{
             (loading() ? 'XP.PromptWorkflow.LoadingExperts' : 'XP.PromptWorkflow.SelectExperts') | translate
           }}</span> </span
-        ><z-icon zType="chevron-down" class="shrink-0" />
+        ><z-icon zType="huge-chevron-down" class="shrink-0" />
       </button>
       @if (selected().length) {
         <div class="flex flex-wrap gap-2">
@@ -65,7 +65,7 @@ export type PromptWorkflowExpert = Pick<IXpert, 'id' | 'name' | 'title'>
                   (click)="toggle(id, false)"
                   [attr.aria-label]="'XP.PromptWorkflow.RemoveExpert' | translate: { name: name(id) }"
                 >
-                  <z-icon zType="close" class="size-3" />
+                  <z-icon zType="huge-close" class="size-3" />
                 </button>
               }
             </span>

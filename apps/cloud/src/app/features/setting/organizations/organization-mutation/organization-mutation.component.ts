@@ -1,4 +1,4 @@
-import { XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import { CommonModule } from '@angular/common'
@@ -10,6 +10,7 @@ import { OrganizationStepFormComponent } from '../organization-step-form/organiz
 
 @Component({
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     CommonModule,
     DragDropModule,

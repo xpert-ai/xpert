@@ -1,11 +1,17 @@
 <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5 sm:px-6">
   <nav class="flex items-center gap-2 text-sm text-text-secondary" [attr.aria-label]="prefix + 'Title' | translate">
-    {{ 'XP.AgentEvolution.Title' | translate }} <i class="ri-arrow-right-s-line"></i>
-    {{ 'XP.AgentEvolution.TabEvaluation' | translate }} <i class="ri-arrow-right-s-line"></i
-    ><span class="font-medium text-foreground">{{ prefix + 'Crumb' | translate }}</span>
+    {{ 'XP.AgentEvolution.Title' | translate }}
+    <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+    {{ 'XP.AgentEvolution.TabEvaluation' | translate }}
+    <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><span
+      class="font-medium text-foreground"
+      >{{ prefix + 'Crumb' | translate }}</span
+    >
   </nav>
   <button z-button zSize="lg" zType="outline" [zDisabled]="freezing()" (click)="closed.emit()">
-    <i class="ri-arrow-left-line"></i>{{ prefix + 'Back' | translate }}
+    <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+      prefix + 'Back' | translate
+    }}
   </button>
 </header>
 <main class="mx-auto w-full max-w-[1430px] px-4 py-5 sm:px-6 xl:px-8">
@@ -25,7 +31,8 @@
           [attr.aria-expanded]="advanced()"
           (click)="advanced.set(!advanced())"
         >
-          {{ prefix + 'Versions' | translate }}<i class="ri-arrow-down-s-line"></i>
+          {{ prefix + 'Versions' | translate
+          }}<z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </header>
       <div [formGroup]="details" class="grid gap-4 px-4 pb-4 sm:grid-cols-[2fr_1fr_1fr]">
@@ -78,10 +85,14 @@
         </div>
         <div class="flex flex-wrap gap-2">
           <button z-button zType="outline" (click)="openImport()">
-            <i class="ri-upload-2-line"></i>{{ prefix + 'Import' | translate }}
+            <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              prefix + 'Import' | translate
+            }}
           </button>
           <button z-button zType="outline" (click)="edit(-1)">
-            <i class="ri-add-line"></i>{{ prefix + 'Add' | translate }}
+            <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+              prefix + 'Add' | translate
+            }}
           </button>
         </div>
       </header>
@@ -96,12 +107,11 @@
           track stat.key
         ) {
           <span
-            ><i
+            ><z-icon
+              [zType]="stat.count >= stat.min ? 'huge-check text-text-success' : 'huge-circle text-text-secondary'"
+              class="inline-flex size-[1em] text-[length:inherit]"
               aria-hidden="true"
-              [class]="
-                stat.count >= stat.min ? 'ri-check-line text-text-success' : 'ri-circle-line text-text-secondary'
-              "
-            ></i>
+            />
             {{ prefix + stat.key | translate }} {{ stat.count }} / {{ stat.min }}</span
           >
         }
@@ -209,7 +219,11 @@
             [zDisabled]="page() <= 1"
             (click)="page.set(page() - 1)"
           >
-            <i class="ri-arrow-left-s-line"></i></button
+            <z-icon
+              zType="huge-chevron-left"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            /></button
           >{{ page() }} / {{ pages()
           }}<button
             z-button
@@ -218,7 +232,11 @@
             [zDisabled]="page() >= pages()"
             (click)="page.set(page() + 1)"
           >
-            <i class="ri-arrow-right-s-line"></i>
+            <z-icon
+              zType="huge-chevron-right"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </footer>
@@ -232,7 +250,8 @@
         [zDisabled]="!analysis().valid || facade.mutating()"
         (click)="checkFreeze()"
       >
-        {{ prefix + 'CheckFreeze' | translate }} <i class="ri-arrow-right-line"></i>
+        {{ prefix + 'CheckFreeze' | translate }}
+        <z-icon zType="huge-arrow-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
   </fieldset>

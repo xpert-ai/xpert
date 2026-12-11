@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@xpert-ai/shadcn-ui'
-import { Minus, Plus, Scan } from 'lucide-react'
+import { Minus, Plus, Scan } from '@/icons/hugeicons'
 import type { TrailGraph, TrailStep } from '@xpert-ai/contracts'
 import { layoutTrail } from './trail-layout'
 import { fitTrailBounds, revealTrailPoint, type TrailBounds } from './trail-camera'

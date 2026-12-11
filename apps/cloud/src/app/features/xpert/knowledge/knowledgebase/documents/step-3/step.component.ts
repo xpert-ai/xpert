@@ -5,7 +5,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router } from '@angular/router'
-import { linkedModel, myRxResource } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, linkedModel, myRxResource } from '@xpert-ai/headless-ui'
 import { ContentLoaderModule } from '@ngneat/content-loader'
 import { TranslateModule } from '@ngx-translate/core'
 import { KnowledgeDocIdComponent } from 'apps/cloud/src/app/@shared/knowledge'
@@ -31,6 +31,7 @@ import { ZardButtonComponent, ZardProgressBarComponent, ZardTooltipImports } fro
   templateUrl: './step.component.html',
   styleUrls: ['./step.component.scss'],
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     CdkMenuModule,

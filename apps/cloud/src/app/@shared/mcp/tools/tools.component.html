@@ -17,7 +17,12 @@
         cdkDragLockAxis="y"
       >
         <td class="p-2">
-          <i class="ri-draggable cursor-pointer" cdkDragHandle></i>
+          <z-icon
+            zType="huge-grip"
+            class="inline-flex size-[1em] text-[length:inherit] cursor-pointer"
+            cdkDragHandle
+            aria-hidden="true"
+          />
         </td>
         <td class="p-2 pl-3 font-medium">
           <z-switch
@@ -52,7 +57,7 @@
               zPosition="right"
               (click)="remove(tool)"
             >
-              <i class="ri-delete-bin-line"></i>
+              <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </div>
         </td>

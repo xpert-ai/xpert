@@ -5,9 +5,9 @@
     [ngClass]="stateClass()"
   >
     @if (active()) {
-      <z-icon zType="loader-circle" class="size-3 animate-spin" />
+      <z-icon zType="huge-loader" class="size-3 animate-spin" />
     } @else {
-      <i class="ri-book-open-line" aria-hidden="true"></i>
+      <z-icon zType="huge-book-open" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     }
     {{ 'XP.Knowledgebase.Wiki.DocumentProgress.States.' + state() | translate }}
   </span>
@@ -32,7 +32,7 @@
             <ng-template zStepLabel>
               <span [ngClass]="stageClasses[value.stages[stage]]">
                 @if (value.stages[stage] === 'running') {
-                  <z-icon zType="loader-circle" zSize="sm" class="mr-1 inline-flex animate-spin" />
+                  <z-icon zType="huge-loader" zSize="sm" class="mr-1 inline-flex animate-spin" />
                 }
                 {{ 'XP.Knowledgebase.Wiki.DocumentProgress.Stages.' + stage | translate }}
               </span>

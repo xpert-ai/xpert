@@ -1,4 +1,4 @@
-import { ZardSelectImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardSelectImports } from '@xpert-ai/headless-ui'
 import {
   XpDialogFrameImports,
   ZardButtonComponent,
@@ -31,6 +31,7 @@ import { CopilotCredentialFormComponent } from '../credential-form/form.componen
   templateUrl: './authorization.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     ...ZardSelectImports,
     ...XpDialogFrameImports,
     ZardButtonComponent,

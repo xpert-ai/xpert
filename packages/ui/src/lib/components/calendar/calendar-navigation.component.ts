@@ -25,7 +25,7 @@ import { ZardSelectComponent, type ZardSelectValue } from '../select/select.comp
         [attr.aria-label]="previousMonthLabel()"
         class="size-7 p-0"
       >
-        <z-icon zType="chevron-left" />
+        <z-icon zType="huge-chevron-left" />
       </button>
 
       <!-- Month and Year Selectors -->
@@ -55,7 +55,7 @@ import { ZardSelectComponent, type ZardSelectValue } from '../select/select.comp
         [attr.aria-label]="nextMonthLabel()"
         class="size-7 p-0"
       >
-        <z-icon zType="chevron-right" />
+        <z-icon zType="huge-chevron-right" />
       </button>
     </div>
   `,

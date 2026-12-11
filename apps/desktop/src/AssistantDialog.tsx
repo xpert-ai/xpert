@@ -11,7 +11,7 @@ import {
   Label,
   Textarea
 } from '@xpert-ai/shadcn-ui'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from '@/icons/hugeicons'
 import { invoke } from './host'
 import { t } from './i18n'
 import type { Bot } from './types'

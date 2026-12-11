@@ -222,7 +222,7 @@
         }
         @if (access.inherited.workspace; as workspace) {
           <div class="flex items-start gap-3 py-5">
-            <i class="ri-team-line text-xl" aria-hidden="true"></i>
+            <z-icon zType="huge-users" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
             <div>
               <h2 class="text-base font-semibold">{{ workspace.name }}</h2>
               <p class="mt-2 text-sm text-muted-foreground">
@@ -257,7 +257,7 @@
     }
     @if (panel() !== 'inherited') {
       <footer class="flex flex-wrap items-center gap-4 border-t border-border py-6">
-        <i class="ri-team-line text-xl" aria-hidden="true"></i>
+        <z-icon zType="huge-users" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
         <div class="min-w-0 flex-1">
           <h2 class="text-base font-semibold">{{ 'XP.Sharing.WorkspaceAccess' | translate }}</h2>
           <p class="mt-1 text-sm text-muted-foreground">{{ 'XP.Sharing.WorkspaceHint' | translate }}</p>
@@ -268,7 +268,12 @@
           class="h-9 gap-2 rounded-lg px-3 text-muted-foreground pointer-coarse:min-h-[44px]"
           (click)="showPanel('inherited')"
         >
-          {{ 'XP.Sharing.ViewInherited' | translate }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+          {{ 'XP.Sharing.ViewInherited' | translate
+          }}<z-icon
+            zType="huge-chevron-right"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
         </button>
       </footer>
     }

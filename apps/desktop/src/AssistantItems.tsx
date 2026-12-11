@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { BellDot, BellOff, Copy, Folder, FolderPlus, Pencil, Pin, PinOff } from 'lucide-react'
+import { BellDot, BellOff, Copy, Folder, FolderPlus, Pencil, Pin, PinOff } from '@/icons/hugeicons'
 import {
   ContextMenu,
   ContextMenuTrigger,

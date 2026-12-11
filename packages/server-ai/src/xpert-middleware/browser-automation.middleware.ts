@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import { AIMessage, BaseMessage, HumanMessage, ToolMessage, isAIMessage, isToolMessage } from '@langchain/core/messages'
 import type { ToolCall } from '@langchain/core/messages/tool'
@@ -2328,13 +2329,7 @@ export class BrowserAutomationMiddleware extends ClientToolMiddleware {
         },
         icon: {
             type: 'svg',
-            value: `<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M4 5.5C4 4.67157 4.67157 4 5.5 4H18.5C19.3284 4 20 4.67157 20 5.5V14.5C20 15.3284 19.3284 16 18.5 16H5.5C4.67157 16 4 15.3284 4 14.5V5.5Z" stroke="currentColor" stroke-width="1.5"/>
-<path d="M9 20H15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-<path d="M12 16V20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-<path d="M8 9H12M8 12H16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-</svg>`,
-            color: 'blue'
+            value: builtinIcon('browser')
         },
         configSchema: {
             type: 'object',

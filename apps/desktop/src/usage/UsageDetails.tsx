@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Search, X } from '@/icons/hugeicons'
 import { Button, Input } from '../ui'
 import { invoke } from '../host'
 import { t } from '../i18n'

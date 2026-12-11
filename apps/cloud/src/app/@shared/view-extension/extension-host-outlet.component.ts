@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs'
 import { XpertExtensionViewManifest, XpertViewQuery, XpertViewRuntimeScopeInput } from '@xpert-ai/contracts'
 import { injectViewExtensionApi } from '@cloud/app/@core'
 import { TranslateModule } from '@ngx-translate/core'
-import { XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { ViewRendererComponent } from './view-renderer.component'
 import { getErrorMessage } from '@cloud/app/@core/types'
 import { ErrorStateComponent } from '../common/error-state/error-state.component'
@@ -12,7 +12,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
 @Component({
   standalone: true,
   selector: 'xp-extension-host-outlet',
-  imports: [CommonModule, TranslateModule, XpI18nPipe, ViewRendererComponent, ErrorStateComponent],
+  imports: [ZardIconComponent, CommonModule, TranslateModule, XpI18nPipe, ViewRendererComponent, ErrorStateComponent],
   host: {
     class: 'block min-w-0',
     '[class.h-full]': 'fillAvailableHeight()'
@@ -109,10 +109,11 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
 
     <ng-template #loadingState>
       <div class="flex flex-col items-center gap-3 text-center" role="status" aria-live="polite" aria-busy="true">
-        <i
-          class="ri-loader-4-line inline-block animate-spin text-3xl leading-none text-text-secondary motion-reduce:animate-none"
+        <z-icon
+          zType="huge-loader"
+          class="inline-flex size-[1em] inline-block animate-spin text-3xl leading-none text-text-secondary motion-reduce:animate-none"
           aria-hidden="true"
-        ></i>
+        />
         <p class="text-sm text-text-tertiary">
           {{ 'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading...' } }}
         </p>

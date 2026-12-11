@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { t } from 'i18next'
 import { BadRequestException, Inject } from '@nestjs/common'
 import { z } from 'zod'
@@ -61,7 +62,7 @@ export class WorkspaceFilesViewProvider implements IXpertViewExtensionProvider {
                 refreshable: true,
                 icon: {
                     type: 'svg',
-                    value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z"/></svg>'
+                    value: builtinIcon('files')
                 },
                 ...(agent
                     ? {

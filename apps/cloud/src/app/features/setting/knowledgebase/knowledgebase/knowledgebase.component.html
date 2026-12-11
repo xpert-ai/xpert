@@ -28,7 +28,7 @@
       [routerLinkActiveOptions]="{ exact: true }"
       [active]="rla1.isActive"
     >
-      <z-icon zType="document_scanner"></z-icon>
+      <z-icon zType="huge-scan-text"></z-icon>
       {{ 'XP.Knowledgebase.Documents' | translate: { Default: 'Documents' } }}
     </span>
     <span
@@ -39,7 +39,7 @@
       [routerLinkActiveOptions]="{ exact: true }"
       [active]="rla2.isActive"
     >
-      <z-icon zType="quiz"></z-icon>
+      <z-icon zType="huge-help"></z-icon>
       {{ 'XP.Knowledgebase.Test' | translate: { Default: 'Test' } }}
     </span>
     <span
@@ -50,7 +50,7 @@
       [routerLinkActiveOptions]="{ exact: true }"
       [active]="rla3.isActive"
     >
-      <z-icon zType="manufacturing"></z-icon>
+      <z-icon zType="huge-factory"></z-icon>
       {{ 'XP.Knowledgebase.Configuration' | translate: { Default: 'Configuration' } }}
     </span>
     @for (view of extensionViews(); track view.key) {

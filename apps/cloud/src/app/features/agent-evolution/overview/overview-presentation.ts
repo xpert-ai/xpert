@@ -54,7 +54,7 @@ export function overviewTasks(
         target: name(r.targetId),
         status: r.status,
         group: releasing ? 'ReleaseRun' : r.phase === 'preparation' ? 'Build' : 'Assessment',
-        icon: releasing ? 'ri-rocket-line' : 'ri-flask-line',
+        icon: releasing ? 'huge-rocket' : 'huge-flask',
         tone: 'muted',
         priority: 5,
         route: releasing ? '../release' : '../evaluation',
@@ -78,7 +78,7 @@ export function overviewTasks(
         } else row.action = 'ViewAssessment'
       } else if (r.status === 'paused') {
         row.priority = 1
-        row.icon = 'ri-pause-circle-line'
+        row.icon = 'huge-pause-circle'
         row.action = 'ViewPause'
       } else if (r.phase === 'blocked') {
         row.priority = 1
@@ -107,7 +107,7 @@ export function overviewTasks(
       status: p.status === 'ready' ? 'waiting_build' : 'needs_details',
       group: 'Suggestion',
       action: p.status === 'ready' ? 'ViewSuggestion' : 'CompleteSuggestion',
-      icon: 'ri-lightbulb-line',
+      icon: 'huge-idea',
       priority: 3,
       tone: 'warning',
       route: '../learning',

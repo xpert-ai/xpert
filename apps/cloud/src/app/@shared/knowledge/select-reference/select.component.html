@@ -12,7 +12,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -24,12 +24,12 @@
           class="flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           [class]="option.isSelected() ? 'border-primary bg-muted' : 'border-border hover:bg-muted/50'"
         >
-          <z-icon zType="book-open" class="shrink-0 text-muted-foreground" aria-hidden="true" /><span
+          <z-icon zType="huge-book-open" class="shrink-0 text-muted-foreground" aria-hidden="true" /><span
             class="min-w-0 flex-1 break-words"
             >{{ item.name }}</span
           >
           @if (option.isSelected()) {
-            <z-icon zType="check" class="shrink-0" aria-hidden="true" />
+            <z-icon zType="huge-check" class="shrink-0" aria-hidden="true" />
           }
         </li>
       }

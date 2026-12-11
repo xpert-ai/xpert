@@ -5,7 +5,7 @@
     </h3>
     <button z-button zType="ghost" zSize="sm" type="button" (click)="viewMore.emit()">
       {{ 'XP.KEY_WORDS.More' | translate: { Default: 'View more' } }}
-      <z-icon zType="arrow-right" zSize="sm" />
+      <z-icon zType="huge-arrow-right" zSize="sm" />
     </button>
   </div>
 
@@ -30,11 +30,11 @@
               </p>
               <div class="mt-4 flex items-center gap-3 text-sm text-muted-foreground">
                 <span class="inline-flex items-center gap-1">
-                  <z-icon zType="file_download" zSize="sm" />
+                  <z-icon zType="huge-download" zSize="sm" />
                   {{ hot.downloads ?? '--' }}
                 </span>
                 <span class="inline-flex items-center gap-1">
-                  <z-icon zType="star" zSize="sm" />
+                  <z-icon zType="huge-star" zSize="sm" />
                   {{ hot.stars ?? '--' }}
                 </span>
               </div>
@@ -47,7 +47,7 @@
                 type="button"
                 class="size-9 bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                <z-icon zType="chevron-right" zSize="sm" />
+                <z-icon zType="huge-chevron-right" zSize="sm" />
               </button>
             </div>
           </div>

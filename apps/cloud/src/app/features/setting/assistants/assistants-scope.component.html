@@ -22,12 +22,12 @@
         role="status"
         class="flex min-h-48 items-center justify-center gap-2 rounded-lg border border-border text-sm text-muted-foreground"
       >
-        <z-icon zType="loader-circle" class="animate-spin motion-reduce:animate-none" />
+        <z-icon zType="huge-loader" class="animate-spin motion-reduce:animate-none" />
         {{ 'XP.Common.Loading' | translate }}
       </div>
     } @else if (facade.loadFailed()) {
       <div role="alert" class="flex flex-wrap items-center gap-3 rounded-lg border border-border p-5 text-sm">
-        <z-icon zType="circle-alert" class="shrink-0 text-muted-foreground" />
+        <z-icon zType="huge-alert" class="shrink-0 text-muted-foreground" />
         <p class="min-w-0 flex-1">{{ 'XP.Assistant.LoadFailed' | translate }}</p>
         <button z-button zType="outline" type="button" class="pointer-coarse:min-h-[44px]" (click)="facade.retry()">
           {{ 'XP.UserSettings.Retry' | translate }}
@@ -100,7 +100,7 @@
               <div class="grid min-w-0 gap-6 p-5 sm:p-6">
                 @if (!canEdit()) {
                   <div class="flex items-start gap-2 rounded-md bg-muted/50 px-3 py-3 text-sm text-muted-foreground">
-                    <z-icon zType="lock" class="mt-0.5 shrink-0" />
+                    <z-icon zType="huge-lock" class="mt-0.5 shrink-0" />
                     <p>
                       {{
                         (isTenantScope()
@@ -167,7 +167,7 @@
                   </div>
                   <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
                     <z-icon
-                      [zType]="effectiveConfig(assistant.code)?.assistantId ? 'bot' : 'info'"
+                      [zType]="effectiveConfig(assistant.code)?.assistantId ? 'huge-bot' : 'huge-info'"
                       class="shrink-0 text-muted-foreground"
                     />
                     <strong class="min-w-0 break-all font-medium text-foreground">{{
@@ -245,7 +245,7 @@
       </div>
     } @else {
       <div class="rounded-lg border border-dashed border-border p-8 text-center">
-        <z-icon zType="sparkles" class="mb-3 text-muted-foreground" />
+        <z-icon zType="huge-sparkles" class="mb-3 text-muted-foreground" />
         <p class="text-sm font-medium">{{ 'XP.AssistantSettings.EmptyTitle' | translate }}</p>
         <p class="mt-1 text-sm text-muted-foreground">{{ 'XP.AssistantSettings.EmptyDescription' | translate }}</p>
       </div>

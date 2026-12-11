@@ -13,7 +13,7 @@
         <z-icon [zType]="icons.lock" class="text-muted-foreground" aria-hidden="true" />
       } @else if (current(); as managed) {
         <z-icon
-          [zType]="managed.state === 'invalid' || managed.state === 'catalogError' ? 'circle-alert' : 'circle-small'"
+          [zType]="managed.state === 'invalid' || managed.state === 'catalogError' ? 'huge-alert' : 'huge-circle'"
           [ngClass]="stateClasses[managed.state]"
           aria-hidden="true"
         />
@@ -51,7 +51,7 @@
       <z-icon [zType]="icons.sliders" aria-hidden="true" />{{
         (currentPlan() ? 'XP.Copilot.PlanConnections.ViewConnection' : 'XP.Copilot.Configure') | translate
       }}
-      <z-icon zType="chevron-down" class="text-muted-foreground" aria-hidden="true" />
+      <z-icon zType="huge-chevron-down" class="text-muted-foreground" aria-hidden="true" />
     </button>
   </div>
 }
@@ -90,7 +90,7 @@
             [attr.aria-pressed]="row.id === selectedId()"
             (click)="choose(row.id)"
           >
-            <z-icon zType="check" [class]="row.id === selectedId() ? '' : 'invisible'" aria-hidden="true" />
+            <z-icon zType="huge-check" [class]="row.id === selectedId() ? '' : 'invisible'" aria-hidden="true" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-semibold" [title]="row.name">{{ row.name }}</span>
               <span class="mt-1 block whitespace-normal text-xs font-normal text-muted-foreground">
@@ -126,7 +126,7 @@
             (click)="choose(row.connection.id)"
           >
             <z-icon
-              zType="check"
+              zType="huge-check"
               class="text-primary"
               [class]="row.connection.id === selectedId() ? '' : 'invisible'"
               aria-hidden="true"
@@ -135,7 +135,7 @@
               <span class="block truncate text-[14px] font-semibold" [title]="row.name">{{ row.name }}</span>
               <span class="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] font-normal text-muted-foreground">
                 <z-icon
-                  [zType]="row.state === 'invalid' || row.state === 'catalogError' ? 'circle-alert' : 'circle-small'"
+                  [zType]="row.state === 'invalid' || row.state === 'catalogError' ? 'huge-alert' : 'huge-circle'"
                   [ngClass]="stateClasses[row.state]"
                   [class]="row.state === 'invalid' || row.state === 'catalogError' ? '' : 'fill-current'"
                   zSize="sm"
@@ -170,7 +170,7 @@
             zPlacement="bottomRight"
             [attr.aria-label]="('XP.Copilot.Management.ConnectionActions' | translate) + ' ' + row.name"
           >
-            <z-icon zType="ellipsis" aria-hidden="true" />
+            <z-icon zType="huge-more" aria-hidden="true" />
           </button>
         </div>
       }
@@ -183,7 +183,7 @@
         class="h-[36px] w-full gap-2 text-[14px] pointer-coarse:min-h-[44px]"
         (click)="addConnection()"
       >
-        <z-icon zType="plus" aria-hidden="true" />{{
+        <z-icon zType="huge-add" aria-hidden="true" />{{
           (organizationScope() && planConnections().length
             ? 'XP.Copilot.PlanConnections.AddOrganizationConnection'
             : 'XP.Copilot.Management.AddConnection'
@@ -194,7 +194,7 @@
         <p class="mt-3 text-xs text-muted-foreground">{{ 'XP.Copilot.PlanConnections.ReadOnlyHint' | translate }}</p>
       }
       <p class="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-muted-foreground">
-        <z-icon zType="info" zSize="sm" class="mt-0.5" aria-hidden="true" />{{
+        <z-icon zType="huge-info" zSize="sm" class="mt-0.5" aria-hidden="true" />{{
           'XP.Copilot.Management.ConnectionViewHint' | translate
         }}
       </p>
@@ -219,7 +219,7 @@
     </button>
     @if (!connection.enabled) {
       <button z-menu-item type="button" zType="destructive" (menuItemTriggered)="deleteConnection(connection)">
-        <z-icon zType="trash" aria-hidden="true" />
+        <z-icon zType="huge-trash" aria-hidden="true" />
         {{ 'XP.Copilot.Deletion.Title' | translate }}
       </button>
     }

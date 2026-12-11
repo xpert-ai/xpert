@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Dialog } from '@angular/cdk/dialog'
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
@@ -20,7 +21,7 @@ import { UserMutationComponent, UserUploadComponent } from '../../../@shared/use
   templateUrl: './users.component.html',
   host: { class: 'block min-w-0 w-full' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SharedModule, SharedUiModule]
+  imports: [ZardIconComponent, SharedModule, SharedUiModule]
 })
 export class XpUsersComponent extends TranslationBaseComponent {
   userLabel = userLabel

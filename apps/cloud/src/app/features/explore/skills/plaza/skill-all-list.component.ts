@@ -48,15 +48,15 @@ export class SkillAllListComponent {
   iconType(item: ISkillRepositoryIndex) {
     const tags = (item.tags ?? []).join(' ').toLowerCase()
     if (tags.includes('api') || tags.includes('code') || tags.includes('开发')) {
-      return 'code'
+      return 'huge-code'
     }
     if (tags.includes('document') || tags.includes('文档') || tags.includes('ocr')) {
-      return 'file-text'
+      return 'huge-file-text'
     }
     if (tags.includes('data') || tags.includes('数据') || tags.includes('分析')) {
-      return 'database'
+      return 'huge-database'
     }
-    return 'sparkles'
+    return 'huge-sparkles'
   }
 
   open(item: ISkillRepositoryIndex) {

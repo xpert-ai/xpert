@@ -1,6 +1,6 @@
 import { StandardReply } from './standard-reply'
 import { useEffect, useState } from 'react'
-import { Archive, ArrowLeft, FileText, Pencil, Plus, Search } from 'lucide-react'
+import { Archive, ArrowLeft, FileText, Pencil, Plus, Search } from '@/icons/hugeicons'
 import { z } from 'zod'
 import {
     AlertDialog,

@@ -1,6 +1,15 @@
 import * as React from 'react'
 import type { XpertWorkspaceFile } from './client'
-import { ChevronDown, ChevronRight, File, FileCode2, FileImage, FileSpreadsheet, FileText, Loader2 } from 'lucide-react'
+import {
+    ChevronDown,
+    ChevronRight,
+    File,
+    FileCode2,
+    FileImage,
+    FileSpreadsheet,
+    FileText,
+    Loader2
+} from '@/icons/hugeicons'
 import { useFilesTranslation } from './i18n'
 import type { DirectoryState } from './useWorkspaceFileTree'
 import { fileName, isFolder, previewKind, validRelativePath } from './workspace-file-utils'

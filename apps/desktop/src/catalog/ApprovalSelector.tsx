@@ -1,5 +1,5 @@
 import { Button } from '@xpert-ai/shadcn-ui'
-import { X } from 'lucide-react'
+import { X } from '@/icons/hugeicons'
 import { approvalChoices, approvalChoiceKeys, approvalFromChoices, type ApprovalRule } from '@xpert-ai/contracts'
 import { CatalogCombobox } from '../CatalogCombobox'
 import type { OrganizationSettingsForm, OrganizationSetupField } from '../catalog-types'

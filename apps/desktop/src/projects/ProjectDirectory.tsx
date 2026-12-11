@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Button, Input } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, ChevronRight, LoaderCircle, Plus, RefreshCw, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, LoaderCircle, Plus, RefreshCw, Search } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { projectGroups } from './project-groups'

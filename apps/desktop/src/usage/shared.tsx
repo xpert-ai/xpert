@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, LoaderCircle } from 'lucide-react'
+import { AlertCircle, LoaderCircle } from '@/icons/hugeicons'
 import { Button } from '../ui'
 import { HostError } from '../host'
 import { getLocale, t } from '../i18n'

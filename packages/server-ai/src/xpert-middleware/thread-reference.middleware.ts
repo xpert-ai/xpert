@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 import { HumanMessage, SystemMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'
 import { Injectable } from '@nestjs/common'
@@ -34,8 +35,7 @@ export class ThreadReferenceMiddleware implements IAgentMiddlewareStrategy {
         builtin: true,
         icon: {
             type: 'svg',
-            value: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 11a9 9 0 0 1-9 9H4l-3 3V11a10 10 0 0 1 20 0Z"/></svg>',
-            color: '#3b82f6'
+            value: builtinIcon('reference')
         },
         configSchema: { type: 'object', properties: {} }
     }

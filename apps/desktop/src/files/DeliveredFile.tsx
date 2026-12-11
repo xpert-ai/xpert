@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHATKIT_TASK_SUMMARY_OPEN_RESOURCE_EFFECT } from '@xpert-ai/chatkit-types'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Button } from '@xpert-ai/shadcn-ui'
-import { Download, LoaderCircle } from 'lucide-react'
+import { Download, LoaderCircle } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 

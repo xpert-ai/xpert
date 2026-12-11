@@ -23,14 +23,20 @@ import {
   XpertAPIService
 } from 'apps/cloud/src/app/@core'
 import { XpertWorkflowConditionFormComponent } from '../condition-form/condition.component'
-import { ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   selector: 'xpert-workflow-case-form',
   templateUrl: './case.component.html',
   styleUrls: ['./case.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, TranslateModule, ...ZardTooltipImports, XpertWorkflowConditionFormComponent],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    TranslateModule,
+    ...ZardTooltipImports,
+    XpertWorkflowConditionFormComponent
+  ],
   host: {
     '[class.danger]': 'hoverDelete()'
   }

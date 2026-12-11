@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChartNoAxesCombined } from 'lucide-react'
+import { ChartNoAxesCombined } from '@/icons/hugeicons'
 import {
     Button,
     Dialog,

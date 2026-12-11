@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@xpert-ai/shadcn-ui'
-import { Check, CircleAlert, LoaderCircle, RotateCcw } from 'lucide-react'
+import { Check, CircleAlert, LoaderCircle, RotateCcw } from '@/icons/hugeicons'
 import { t } from './i18n'
 import type { ConnectionConfig } from './types'
 import { defaultAppearance, type ColorMode } from './appearance-types'

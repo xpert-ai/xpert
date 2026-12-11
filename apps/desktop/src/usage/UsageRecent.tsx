@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight } from '@/icons/hugeicons'
 import { Button } from '../ui'
 import { invoke } from '../host'
 import { t } from '../i18n'

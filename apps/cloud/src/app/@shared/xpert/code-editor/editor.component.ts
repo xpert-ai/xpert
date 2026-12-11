@@ -22,7 +22,7 @@ import {
   ViewContainerRef
 } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { effectAction } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, effectAction } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { MonacoEditorModule } from 'ngx-monaco-editor'
 import { timer } from 'rxjs'
@@ -38,7 +38,7 @@ declare var monaco: any
   styleUrls: ['./editor.component.scss'],
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkMenuModule, FormsModule, TranslateModule, MonacoEditorModule, ...ZardTooltipImports],
+  imports: [ZardIconComponent, CdkMenuModule, FormsModule, TranslateModule, MonacoEditorModule, ...ZardTooltipImports],
   host: {
     '[class.fullscreen]': 'fullscreen()'
   }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Puzzle } from 'lucide-react'
+import { Puzzle } from '@/icons/hugeicons'
 
 export function PluginAvatar({ icon, large = false }: { icon: string | null; large?: boolean }) {
   const [failedIcon, setFailedIcon] = useState<string | null>(null)

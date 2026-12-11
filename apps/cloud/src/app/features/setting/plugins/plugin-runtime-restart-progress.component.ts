@@ -2,7 +2,7 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, inject, OnInit, signal } from '@angular/core'
 import { getErrorMessage } from '@cloud/app/@core'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { XpDialogFrameImports, XpSpinComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpDialogFrameImports, XpSpinComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 
 type RestartProgressDialogData = {
   run: () => Promise<unknown>
@@ -12,7 +12,7 @@ type RestartProgressDialogData = {
 @Component({
   standalone: true,
   selector: 'xp-plugin-runtime-restart-progress',
-  imports: [TranslateModule, XpSpinComponent, ZardButtonComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, TranslateModule, XpSpinComponent, ZardButtonComponent, ...XpDialogFrameImports],
   template: `
     <div xpDialogLayout="standard" class="w-full max-h-[calc(100dvh-32px)]">
       <header xpDialogHeader class="flex-row items-start gap-4">
@@ -20,9 +20,13 @@ type RestartProgressDialogData = {
           class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-accent"
         >
           @if (state() === 'recovered') {
-            <i class="ri-checkbox-circle-line text-xl"></i>
+            <z-icon zType="huge-check-circle" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
           } @else if (state() === 'error') {
-            <i class="ri-error-warning-line text-xl text-text-destructive"></i>
+            <z-icon
+              zType="huge-alert"
+              class="inline-flex size-[1em] text-xl text-text-destructive"
+              aria-hidden="true"
+            />
           } @else {
             <xp-spin small />
           }
@@ -87,7 +91,7 @@ type RestartProgressDialogData = {
             {{ 'XP.Plugin.RestartLater' | translate: { Default: 'Later' } }}
           </button>
           <button type="button" z-button (click)="retry()">
-            <i class="ri-refresh-line"></i>
+            <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Plugin.RestartRetry' | translate: { Default: 'Try again' } }}
           </button>
         </footer>

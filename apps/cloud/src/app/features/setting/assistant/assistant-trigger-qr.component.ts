@@ -42,7 +42,7 @@ import { AssistantTriggerConnectionService } from './assistant-trigger-connectio
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="dialogRef.close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
       <div xpDialogBody>
@@ -54,7 +54,7 @@ import { AssistantTriggerConnectionService } from './assistant-trigger-connectio
             </p>
           }
           @if (state() === 'loading' || state() === 'activating') {
-            <z-icon zType="loader-circle" class="animate-spin" />
+            <z-icon zType="huge-loader" class="animate-spin" />
             <p role="status" class="text-sm">
               {{
                 (state() === 'loading'

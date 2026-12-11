@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardInputDirective,
@@ -22,6 +23,7 @@ import { XpertVariableInputComponent } from '../../agent'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,

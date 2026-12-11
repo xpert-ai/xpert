@@ -8,6 +8,7 @@ import {
 } from '@cloud/app/@shared/knowledge'
 import { DocumentInterface } from '@langchain/core/documents'
 import {
+  ZardIconComponent,
   myRxResource,
   XpCommonModule,
   ZardAccordionImports,
@@ -45,6 +46,7 @@ import { KnowledgebaseComponent } from '../knowledgebase.component'
   templateUrl: './test.component.html',
   styleUrls: ['./test.component.scss'],
   imports: [
+    ZardIconComponent,
     RouterModule,
     FormsModule,
     TranslateModule,

@@ -1,7 +1,11 @@
 <div class="cases-list w-full p-2" cdkDropList (cdkDropListDropped)="drop($event)">
   @for (case of cases(); track case.caseId; let i = $index; let first = $first) {
     <div class="cases-list-item group relative pl-6 bg-components-card-bg" cdkDrag cdkDragLockAxis="y">
-      <i class="ri-draggable hidden absolute top-1 left-1 group-hover:inline-block cursor-pointer"></i>
+      <z-icon
+        zType="huge-grip"
+        class="inline-flex size-[1em] text-[length:inherit] hidden absolute top-1 left-1 group-hover:inline-block cursor-pointer"
+        aria-hidden="true"
+      />
 
       <xpert-workflow-case-form
         class="mb-2"
@@ -22,7 +26,7 @@
       class="btn disabled:btn-disabled btn-tertiary btn-medium w-full justify-center"
       (click)="addCase()"
     >
-      <i class="ri-add-circle-line mr-1"></i>
+      <z-icon zType="huge-add-circle" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       ELIF
     </button>
   </div>

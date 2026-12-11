@@ -3,7 +3,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { Component, inject } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Attachment_Type_Options, TXpertAttachment, TXpertAttachmentType } from '@cloud/app/@core/types'
-import { attrModel, OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, attrModel, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { XpI18nPipe, TSelectOption } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertStudioApiService } from '../../domain'
@@ -12,7 +12,15 @@ import { ZardSliderComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
 @Component({
   selector: 'xpert-studio-features-attachment',
   standalone: true,
-  imports: [FormsModule, CdkMenuModule, TranslateModule, ...ZardTooltipImports, ZardSliderComponent, XpI18nPipe],
+  imports: [
+    ZardIconComponent,
+    FormsModule,
+    CdkMenuModule,
+    TranslateModule,
+    ...ZardTooltipImports,
+    ZardSliderComponent,
+    XpI18nPipe
+  ],
   templateUrl: './attachment.component.html',
   styleUrl: './attachment.component.scss',
   animations: [...OverlayAnimations]

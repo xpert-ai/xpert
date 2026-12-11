@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   XpDialogActionGroupDirective,
   ZardButtonComponent,
   ZardDialogService,
@@ -19,6 +20,7 @@ import { Dialog } from '@angular/cdk/dialog'
   selector: 'xpert-workspace-members',
   standalone: true,
   imports: [
+    ZardIconComponent,
     XpDialogActionGroupDirective,
     ZardButtonComponent,
     UserPipe,

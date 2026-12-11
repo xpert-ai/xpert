@@ -5,6 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardCheckboxComponent,
@@ -63,6 +64,7 @@ type RecommendedTemplateToolsetDependency = {
   standalone: true,
   selector: 'xp-clawxpert-setup-wizard',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     TranslateModule,
@@ -86,7 +88,11 @@ type RecommendedTemplateToolsetDependency = {
       <section xpDialogBody data-onboarding-step="default-clawxpert">
         @if (llmCopilots() === null) {
           <div class="mt-4 flex min-h-48 items-center justify-center gap-2 text-sm text-text-secondary">
-            <i class="ri-loader-4-line animate-spin"></i>
+            <z-icon
+              zType="huge-loader"
+              class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+              aria-hidden="true"
+            />
             <span>{{ 'XP.Chat.ClawXpert.CheckingModelProviders' | translate }}</span>
           </div>
         } @else {
@@ -116,7 +122,11 @@ type RecommendedTemplateToolsetDependency = {
                   </div>
                 } @else if (enablingPrimaryCopilot()) {
                   <div class="mt-2 flex items-center gap-2 text-xs text-text-tertiary">
-                    <i class="ri-loader-4-line animate-spin"></i>
+                    <z-icon
+                      zType="huge-loader"
+                      class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+                      aria-hidden="true"
+                    />
                     {{ 'XP.Chat.ClawXpert.PreparingModelProvider' | translate }}
                   </div>
                 } @else {
@@ -171,7 +181,11 @@ type RecommendedTemplateToolsetDependency = {
                 />
               } @else if (enablingPrimaryCopilot()) {
                 <div class="mt-4 flex items-center gap-2 text-sm text-text-secondary">
-                  <i class="ri-loader-4-line animate-spin"></i>
+                  <z-icon
+                    zType="huge-loader"
+                    class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+                    aria-hidden="true"
+                  />
                   {{ 'XP.Chat.ClawXpert.PreparingModelProvider' | translate }}
                 </div>
               } @else {
@@ -263,7 +277,11 @@ type RecommendedTemplateToolsetDependency = {
                           [attr.data-recommended-template-details]="item.template.id"
                           (click)="openRecommendedTemplateDetails(item.template, $event)"
                         >
-                          <i class="ri-list-check-3"></i>
+                          <z-icon
+                            zType="huge-checklist"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                           <span>{{ 'XP.Plugin.Details' | translate: { Default: 'Details' } }}</span>
                         </button>
                       }
@@ -281,7 +299,11 @@ type RecommendedTemplateToolsetDependency = {
               <div
                 class="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-divider-regular px-3 py-6 text-sm text-text-secondary"
               >
-                <i class="ri-loader-4-line animate-spin"></i>
+                <z-icon
+                  zType="huge-loader"
+                  class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+                  aria-hidden="true"
+                />
                 {{ 'XP.Chat.ClawXpert.LoadingRecommendedTemplates' | translate }}
               </div>
             }
@@ -300,7 +322,11 @@ type RecommendedTemplateToolsetDependency = {
             </div>
           } @else if (initializationStatus(); as status) {
             <div data-clawxpert-initialization-status class="flex items-center gap-2 text-text-secondary">
-              <i class="ri-loader-4-line animate-spin"></i>
+              <z-icon
+                zType="huge-loader"
+                class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+                aria-hidden="true"
+              />
               <span>{{ status.key | translate: status.params }}</span>
             </div>
           } @else if (!hasLoadedLlmModelProviders()) {

@@ -9,6 +9,7 @@ import type {
   EvolutionCandidateChangeFieldDescriptor
 } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardAlertDialogService,
   XpI18nPipe,
   ZardButtonComponent,
@@ -22,6 +23,7 @@ import { AgentEvolutionFacade } from '../agent-evolution.facade'
   selector: 'xp-learning-candidate-form',
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     XpI18nPipe,

@@ -123,7 +123,7 @@
                   "
                   (click)="toggleDetails(item); $event.stopPropagation()"
                 >
-                  <z-icon [zType]="isExpanded(item) ? 'chevron-down' : 'chevron-right'"></z-icon>
+                  <z-icon [zType]="isExpanded(item) ? 'huge-chevron-down' : 'huge-chevron-right'"></z-icon>
                 </button>
                 @if (item.user) {
                   <xp-user-profile-inline class="min-w-0" [user]="item.user" small />
@@ -182,7 +182,7 @@
                     [zTooltip]="'XP.ACTIONS.Save' | translate: { Default: 'Save' }"
                     (click)="save(item); $event.stopPropagation()"
                   >
-                    <z-icon zType="save"></z-icon>
+                    <z-icon zType="huge-save"></z-icon>
                   </button>
                 } @else {
                   <button
@@ -195,7 +195,7 @@
                     [zTooltip]="'XP.Copilot.RenewQuota' | translate: { Default: 'Renew quota' }"
                     (click)="renewToken(item); $event.stopPropagation()"
                   >
-                    <z-icon zType="autorenew"></z-icon>
+                    <z-icon zType="huge-refresh"></z-icon>
                   </button>
                 }
               </div>
@@ -288,7 +288,7 @@
         [disabled]="loading()"
         (click)="onIntersection()"
       >
-        <i class="ri-arrow-down-wide-line"></i>
+        <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     }
   </div>

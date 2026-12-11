@@ -1,24 +1,7 @@
 <div class="flex justify-between items-center h-8">
   <div class="flex items-center space-x-1 shrink-0">
     <div class="flex items-center justify-center w-6 h-6">
-      <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        class="w-4 h-4 text-primary-500"
-        data-icon="BracketsX"
-        aria-hidden="true"
-      >
-        <path
-          d="M18.5708 20C19.8328 20 20.8568 18.977 20.8568 17.714V13.143L21.9998 12L20.8568 10.857V6.286C20.8568 5.023 19.8338 4 18.5708 4M5.429 4C4.166 4 3.143 5.023 3.143 6.286V10.857L2 12L3.143 13.143V17.714C3.143 18.977 4.166 20 5.429 20M15 9L9 15M9 9L15 15"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        ></path>
-      </svg>
+      <z-icon zType="huge-variable" class="w-4 h-4 text-primary-500" data-icon="BracketsX" aria-hidden="true" />
     </div>
     @if (title()) {
       <div class="text-sm font-medium">{{ title() }}</div>
@@ -34,7 +17,7 @@
       "
       zPosition="top"
     >
-      <i class="ri-question-line"></i>
+      <z-icon zType="huge-help" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </div>
   </div>
 
@@ -43,7 +26,7 @@
       class="flex items-center rounded-md h-7 px-3 space-x-1 cursor-pointer select-none text-text-secondary hover:bg-hover-bg"
       [cdkMenuTriggerFor]="parameterTypeMenu"
     >
-      <i class="ri-add-line"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <div class="text-sm font-medium">{{ 'XP.ACTIONS.Add' | translate: { Default: 'Add' } }}</div>
     </div>
   </div>
@@ -103,7 +86,7 @@
   </div>
 </ng-template>
 
-<!-- 
+<!--
 <ng-template #paramConfigMenu let-index="index" let-control="control" let-trigger="trigger">
   <div class="parameter-config-menu p-4 rounded-xl border-[0.5px] border-solid border-divider-deep shadow-lg bg-components-card-bg overflow-auto">
     <div class="w-full flex justify-between items-center">

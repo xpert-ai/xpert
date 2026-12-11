@@ -10,7 +10,7 @@ import {
   ToastrService
 } from '@cloud/app/@core'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom, takeWhile } from 'rxjs'
 import { DOCUMENT_IMPORT_SOURCES, DocumentImportSource, KnowledgePipelineImportResult } from './import-model'
 import { DocumentImportDialogComponent } from './import-dialog.component'
@@ -19,10 +19,12 @@ import { DocumentImportSourceDialogComponent } from './source-dialog.component'
 @Component({
   standalone: true,
   selector: 'xp-document-import-menu',
-  imports: [TranslateModule, CdkMenuModule, ZardButtonComponent],
+  imports: [ZardIconComponent, TranslateModule, CdkMenuModule, ZardButtonComponent],
   template: `
     <button z-button [disabled]="locked()" [cdkMenuTriggerFor]="menu">
-      <i class="ri-folder-add-line"></i>{{ 'XP.Knowledgebase.NewUpload' | translate }}
+      <z-icon zType="huge-folder-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        'XP.Knowledgebase.NewUpload' | translate
+      }}
     </button>
     <ng-template #menu>
       <div cdkMenu class="cdk-menu__large">
@@ -32,7 +34,12 @@ import { DocumentImportSourceDialogComponent } from './source-dialog.component'
             [cdkMenuItemDisabled]="!source.available || locked() || (source.id === 'pipeline' && !hasPipeline())"
             (click)="source.id === 'files' ? fileInput.click() : open(source.id)"
           >
-            <i [class]="source.icon + ' mr-2'"></i>{{ prefix + '.' + source.key | translate }}
+            <z-icon
+              [zType]="source.icon"
+              class="inline-flex size-[1em] text-[length:inherit]"
+              [class]="'mr-2'"
+              aria-hidden="true"
+            />{{ prefix + '.' + source.key | translate }}
             @if (!source.available) {
               <span class="ml-auto pl-3 text-xs text-text-tertiary">{{ prefix + '.Unavailable' | translate }}</span>
             }
@@ -43,7 +50,11 @@ import { DocumentImportSourceDialogComponent } from './source-dialog.component'
         }
         <div role="separator" class="my-1 border-t border-divider-subtle"></div>
         <button cdkMenuItem [cdkMenuItemDisabled]="locked()" (click)="createFolder.emit()">
-          <i class="ri-folder-add-line mr-2"></i>{{ 'XP.Knowledgebase.NewFolder' | translate }}
+          <z-icon
+            zType="huge-folder-add"
+            class="inline-flex size-[1em] text-[length:inherit] mr-2"
+            aria-hidden="true"
+          />{{ 'XP.Knowledgebase.NewFolder' | translate }}
         </button>
       </div>
     </ng-template>

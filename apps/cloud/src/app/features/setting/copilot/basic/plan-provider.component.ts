@@ -1,7 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { IAiProviderEntity } from '@xpert-ai/contracts'
-import { XpI18nPipe, ZardBadgeComponent, ZardButtonComponent, ZardTableImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpI18nPipe,
+  ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardTableImports
+} from '@xpert-ai/headless-ui'
 import { AvailableModelRowComponent } from '../../account/available-model-row.component'
 import { PlanProviderConnection } from './plan-connections'
 
@@ -10,6 +16,7 @@ import { PlanProviderConnection } from './plan-connections'
   selector: 'xp-plan-provider',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     TranslateModule,
     XpI18nPipe,
     ZardBadgeComponent,
@@ -39,7 +46,11 @@ import { PlanProviderConnection } from './plan-connections'
     </header>
     <div class="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2">
       <button z-button zType="ghost" (click)="expanded.set(!expanded())" [attr.aria-expanded]="expanded()">
-        <i [class]="expanded() ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i>
+        <z-icon
+          [zType]="expanded() ? 'huge-chevron-up' : 'huge-chevron-down'"
+          class="inline-flex size-[1em] text-[length:inherit]"
+          aria-hidden="true"
+        />
         {{ 'XP.Copilot.Management.ShowModels' | translate }}
         <span class="text-muted-foreground">{{
           'XP.Copilot.PlanConnections.ModelCount'

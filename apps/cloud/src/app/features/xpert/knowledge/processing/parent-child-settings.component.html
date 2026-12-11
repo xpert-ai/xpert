@@ -5,7 +5,11 @@
 >
   <section formGroupName="parent" class="min-w-0 space-y-5">
     <header class="flex items-start gap-3 border-b border-divider-subtle pb-4">
-      <i class="ri-file-text-line mt-0.5 text-lg text-text-secondary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-file-text"
+        class="inline-flex size-[1em] mt-0.5 text-lg text-text-secondary"
+        aria-hidden="true"
+      />
       <div class="min-w-0">
         <h3 class="text-sm font-semibold text-text-primary">{{ prefix + '.ParentTitle' | translate }}</h3>
         <p class="mt-1 text-xs leading-5 text-text-tertiary">{{ prefix + '.ParentHelp' | translate }}</p>
@@ -70,7 +74,11 @@
     class="min-w-0 space-y-5 border-t border-divider-subtle pt-5 @min-[38rem]:border-t-0 @min-[38rem]:border-l @min-[38rem]:pl-6 @min-[38rem]:pt-0"
   >
     <header class="flex items-start gap-3 border-b border-divider-subtle pb-4">
-      <i class="ri-search-2-line mt-0.5 text-lg text-text-secondary" aria-hidden="true"></i>
+      <z-icon
+        zType="huge-search"
+        class="inline-flex size-[1em] mt-0.5 text-lg text-text-secondary"
+        aria-hidden="true"
+      />
       <div class="min-w-0">
         <h3 class="text-sm font-semibold text-text-primary">{{ prefix + '.ChildTitle' | translate }}</h3>
         <p class="mt-1 text-xs leading-5 text-text-tertiary">{{ prefix + '.ChildHelp' | translate }}</p>

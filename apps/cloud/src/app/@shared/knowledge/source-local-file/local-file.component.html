@@ -13,7 +13,7 @@
       (change)="handleFiles(fileInput.files); fileInput.value = ''"
     />
     <div class="flex size-12 items-center justify-center rounded-xl bg-components-panel-bg text-text-secondary">
-      <i class="ri-upload-cloud-2-line text-2xl" aria-hidden="true"></i>
+      <z-icon zType="huge-cloud-upload" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
     </div>
     <div class="space-y-2">
       <p class="text-sm font-medium text-text-primary">
@@ -53,7 +53,11 @@
                 [attr.aria-pressed]="selected() === file"
                 (click)="selected.set(file)"
               >
-                <i class="ri-file-text-line shrink-0 text-xl text-text-tertiary" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-file-text"
+                  class="inline-flex size-[1em] shrink-0 text-xl text-text-tertiary"
+                  aria-hidden="true"
+                />
                 <span class="flex min-w-0 flex-1 flex-col gap-1">
                   <span class="truncate text-sm font-medium">{{ file.file.name }}</span>
                   <span class="text-xs text-text-tertiary">{{ file.formatSize() }}</span>
@@ -65,7 +69,11 @@
                 >
               } @else {
                 @if (file.status() === 'done') {
-                  <i class="ri-check-line text-text-success" aria-hidden="true"></i>
+                  <z-icon
+                    zType="huge-check"
+                    class="inline-flex size-[1em] text-[length:inherit] text-text-success"
+                    aria-hidden="true"
+                  />
                 }
                 <button
                   z-button
@@ -75,7 +83,7 @@
                   (click)="removeFile($index)"
                   [attr.aria-label]="'XP.Knowledgebase.Import.Remove' | translate"
                 >
-                  <i class="ri-close-line" aria-hidden="true"></i>
+                  <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 </button>
               }
             </div>

@@ -9,14 +9,22 @@
   @if (layout() === 'library') {
     <div class="xp-file-workbench__library-header">
       <div class="flex min-w-0 items-center gap-2.5">
-        <i class="ri-book-open-line shrink-0 text-xl text-text-primary"></i>
+        <z-icon
+          zType="huge-book-open"
+          class="inline-flex size-[1em] shrink-0 text-xl text-text-primary"
+          aria-hidden="true"
+        />
         <h1 class="truncate text-xl font-semibold text-text-primary">
           {{ navigationTitle() || ('XP.WorkspaceFiles.Title' | translate: { Default: 'Resource library' }) }}
         </h1>
       </div>
 
       <label class="xp-file-workbench__search">
-        <i class="ri-search-line shrink-0 text-base text-text-tertiary"></i>
+        <z-icon
+          zType="huge-search"
+          class="inline-flex size-[1em] shrink-0 text-base text-text-tertiary"
+          aria-hidden="true"
+        />
         <input
           type="search"
           class="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-placeholder"
@@ -33,7 +41,7 @@
             [attr.aria-label]="'XP.WorkspaceFiles.ClearSearch' | translate: { Default: 'Clear search' }"
             (click)="clearTreeSearch()"
           >
-            <i class="ri-close-line"></i>
+            <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         }
       </label>

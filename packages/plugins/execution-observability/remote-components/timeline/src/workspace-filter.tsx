@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod/v3'
 import { Button, Popover, PopoverTrigger, PopoverContent, Input } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, Check } from 'lucide-react'
+import { ChevronDown, Check } from '@/icons/hugeicons'
 import { executionObservationWorkspacesSchema } from '@xpert-ai/contracts'
 import { request } from './bridge'
 import { useI18n } from './i18n'

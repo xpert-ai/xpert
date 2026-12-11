@@ -97,7 +97,7 @@ export class ZardPaginationButtonComponent {
       [zDisabled]="zDisabled()"
     >
       <span class="sr-only">To previous page</span>
-      <z-icon zType="chevron-left" aria-hidden="true" />
+      <z-icon zType="huge-chevron-left" aria-hidden="true" />
       <span class="hidden sm:block" aria-hidden="true">Previous</span>
     </button>
   `,
@@ -127,7 +127,7 @@ export class ZardPaginationPreviousComponent {
     >
       <span class="sr-only">To next page</span>
       <span class="hidden sm:block" aria-hidden="true">Next</span>
-      <z-icon zType="chevron-right" aria-hidden="true" />
+      <z-icon zType="huge-chevron-right" aria-hidden="true" />
     </button>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -145,7 +145,7 @@ export class ZardPaginationNextComponent {
 @Component({
   selector: 'z-pagination-ellipsis',
   imports: [ZardIconComponent],
-  template: ` <z-icon zType="ellipsis" aria-hidden="true" /> `,
+  template: ` <z-icon zType="huge-more" aria-hidden="true" /> `,
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   host: {

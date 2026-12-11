@@ -1,4 +1,4 @@
-import { ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import {
   ChangeDetectionStrategy,
   Component,
@@ -18,7 +18,7 @@ import { FileDocumentState } from './file-document-state'
 @Component({
   standalone: true,
   selector: 'xp-file-document',
-  imports: [TranslateModule, ZardButtonComponent, FileViewerComponent, ...XpDialogFrameImports],
+  imports: [ZardIconComponent, TranslateModule, ZardButtonComponent, FileViewerComponent, ...XpDialogFrameImports],
   templateUrl: './file-document.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full min-h-0 min-w-0' }

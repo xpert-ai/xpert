@@ -22,7 +22,11 @@
           <span
             class="inline-flex items-center rounded-full border border-border bg-background-default-subtle px-3 py-1 text-text-secondary"
           >
-            <i class="ri-git-repository-line mr-2"></i>
+            <z-icon
+              zType="huge-git-repository"
+              class="inline-flex size-[1em] text-[length:inherit] mr-2"
+              aria-hidden="true"
+            />
             @if (loadingPublicRepository()) {
               {{ 'XP.COMMON.Loading' | translate: { Default: 'Loading...' } }}
             } @else if (publicRepository(); as repository) {
@@ -48,7 +52,7 @@
           [zDisabled]="syncingTemplateAssets()"
           (click)="syncTemplateSkills()"
         >
-          <i class="ri-refresh-line mr-1"></i>
+          <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
           {{ 'Pro.SyncSkillTemplates' | translate: { Default: 'Sync Template Skills' } }}
         </button>
 
@@ -59,7 +63,7 @@
           [zDisabled]="syncingTemplateAssets()"
           (click)="forceSyncTemplateSkills()"
         >
-          <i class="ri-loop-right-line mr-1"></i>
+          <z-icon zType="huge-repeat" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
           {{ 'Pro.ForceFullSkillSync' | translate: { Default: 'Force Full Sync' } }}
         </button>
 
@@ -70,7 +74,7 @@
           [zDisabled]="initializingPublicRepository() || loadingPublicRepository() || !!publicRepository()"
           (click)="initializePublicRepository()"
         >
-          <i class="ri-refresh-line mr-1"></i>
+          <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
           {{ 'XP.Skill.InitializePublicRepository' | translate: { Default: 'Initialize Public Skill Repo' } }}
         </button>
 
@@ -81,7 +85,11 @@
           [zDisabled]="initializingPublicRepository()"
           (click)="uploadPublicSkills()"
         >
-          <i class="ri-upload-cloud-2-line mr-1"></i>
+          <z-icon
+            zType="huge-cloud-upload"
+            class="inline-flex size-[1em] text-[length:inherit] mr-1"
+            aria-hidden="true"
+          />
           {{ 'XP.Skill.UploadSkills' | translate: { Default: 'Upload Skills' } }}
         </button>
       </div>
@@ -183,7 +191,7 @@
       </div>
 
       <button type="button" z-button zType="outline" (click)="openRegisterRepositoryModal()">
-        <i class="ri-add-line mr-1"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         {{ 'Pro.RegisterSkillRepository' | translate: { Default: 'Register Skill Repository' } }}
       </button>
     </div>

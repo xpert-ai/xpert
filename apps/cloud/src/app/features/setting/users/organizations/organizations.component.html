@@ -4,7 +4,7 @@
     <p class="mt-1 text-sm text-muted-foreground">{{ 'XP.UserDetail.OrganizationsHint' | translate }}</p>
   </div>
   <button z-button type="button" [cdkMenuTriggerFor]="orgMenu" class="pointer-coarse:min-h-[44px]">
-    <z-icon zType="plus" />{{ 'XP.UserDetail.AddOrganization' | translate }}
+    <z-icon zType="huge-add" />{{ 'XP.UserDetail.AddOrganization' | translate }}
   </button>
 </header>
 <div class="overflow-hidden rounded-lg border border-border">
@@ -93,7 +93,7 @@
         (click)="page.set(currentPage() - 1)"
         [attr.aria-label]="'XP.UserDetail.PreviousPage' | translate"
       >
-        <z-icon zType="chevron-left" /></button
+        <z-icon zType="huge-chevron-left" /></button
       ><button
         z-button
         zType="outline"
@@ -102,7 +102,7 @@
         (click)="page.set(currentPage() + 1)"
         [attr.aria-label]="'XP.UserDetail.NextPage' | translate"
       >
-        <z-icon zType="chevron-right" />
+        <z-icon zType="huge-chevron-right" />
       </button>
     }
   </footer>

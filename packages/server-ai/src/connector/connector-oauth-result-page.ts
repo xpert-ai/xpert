@@ -1,3 +1,4 @@
+import { builtinIcon } from '../shared/icons/builtin-icons'
 export type ConnectorOAuthResultPageInput = {
     status: 'success' | 'error'
     locale: 'en' | 'zh'
@@ -210,11 +211,11 @@ function brandIcon() {
 }
 
 function successIcon() {
-    return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>'
+    return builtinIcon('success')
 }
 
 function errorIcon() {
-    return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 8v5"/><path d="M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>'
+    return builtinIcon('error')
 }
 
 function escapeHtml(value: string) {

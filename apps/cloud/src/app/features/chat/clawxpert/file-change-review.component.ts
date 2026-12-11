@@ -11,7 +11,7 @@ import {
   untracked
 } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
 import { FileChangeReviewService, type FileChangeResource } from '../../../@core/services/file-change-review.service'
 import { FileChangeDiffComponent } from './file-change-diff.component'
 import {
@@ -25,7 +25,14 @@ import {
 @Component({
   standalone: true,
   selector: 'xp-file-change-review',
-  imports: [TranslateModule, ZardButtonComponent, ...ZardMenuImports, ...ZardTooltipImports, FileChangeDiffComponent],
+  imports: [
+    ZardIconComponent,
+    TranslateModule,
+    ZardButtonComponent,
+    ...ZardMenuImports,
+    ...ZardTooltipImports,
+    FileChangeDiffComponent
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background-default text-text-primary' },
   templateUrl: './file-change-review.component.html'

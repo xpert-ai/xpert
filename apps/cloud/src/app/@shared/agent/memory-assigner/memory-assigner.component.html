@@ -20,7 +20,7 @@
     <input class="xp-input grow text-sm opacity-70 hover:opacity-100 focus:opacity-100" [(ngModel)]="value" />
   } @else if (inputType() === 'message') {
     <button type="button" class="btn disabled:btn-disabled btn-ghost btn-small" [cdkMenuTriggerFor]="roleMenu">
-      <i class="ri-add-line"></i>
+      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       <span class="mr-1">{{ 'XP.Xpert.AddMessage' | translate: { Default: 'Add Message' } }}</span>
     </button>
   } @else if (type() === 'variable') {

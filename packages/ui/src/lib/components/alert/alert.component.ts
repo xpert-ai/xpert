@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, TemplateRef, ViewE
 import { NgIcon, provideIcons } from '@ng-icons/core'
 import { lucideCircleAlert } from '@ng-icons/lucide'
 import type { ClassValue } from 'clsx'
+import { ZardIconComponent } from '../icon'
 
 import { ZardStringTemplateOutletDirective } from '../../core/directives/string-template-outlet/string-template-outlet.directive'
 import { mergeClasses } from '../../utils/merge-classes'
@@ -17,12 +18,20 @@ import {
 
 @Component({
   selector: 'z-alert, [z-alert]',
-  imports: [NgIcon, ZardStringTemplateOutletDirective],
+  imports: [NgIcon, ZardIconComponent, ZardStringTemplateOutletDirective],
   template: `
-    @if (zIcon() || iconName()) {
+    @if (zIcon() || zType() === 'destructive') {
       <span [class]="iconClasses()" data-slot="alert-icon">
         <ng-container *zStringTemplateOutlet="zIcon()">
-          <ng-icon [name]="iconName()" class="size-4!" />
+          @if (iconName(); as customIcon) {
+            @if (customIcon.startsWith('huge-')) {
+              <z-icon [zType]="customIcon" class="size-4" />
+            } @else {
+              <ng-icon [name]="customIcon" class="size-4!" />
+            }
+          } @else {
+            <z-icon zType="huge-alert" class="size-4" />
+          }
         </ng-container>
       </span>
     }
@@ -66,16 +75,10 @@ export class ZardAlertComponent {
 
   protected readonly descriptionClasses = computed(() => alertDescriptionVariants({ zType: this.zType() }))
 
-  protected readonly shouldShowIcon = computed(() => this.zIcon() !== undefined || this.zType() === 'destructive')
-
   protected readonly iconName = computed((): string | undefined => {
     const customIcon = this.zIcon()
     if (customIcon && !(customIcon instanceof TemplateRef)) {
       return customIcon
-    }
-
-    if (this.zType() === 'destructive') {
-      return 'lucideCircleAlert'
     }
 
     return undefined

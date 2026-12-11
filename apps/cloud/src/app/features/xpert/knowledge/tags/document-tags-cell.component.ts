@@ -1,12 +1,12 @@
 import { Component, computed, input } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { IKnowledgeDocumentTag } from '@xpert-ai/contracts'
-import { ZardBadgeComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardBadgeComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   selector: 'xp-document-tags-cell',
   standalone: true,
-  imports: [TranslateModule, ZardBadgeComponent],
+  imports: [ZardIconComponent, TranslateModule, ZardBadgeComponent],
   template: `
     <div class="flex min-w-0 flex-wrap items-center gap-1">
       @for (item of visible(); track item.tagId) {
@@ -17,7 +17,11 @@ import { ZardBadgeComponent } from '@xpert-ai/headless-ui'
           [title]="item.tag.name + ' · ' + (prefix + item.source | translate)"
         >
           @if (item.source === 'automatic') {
-            <i class="ri-sparkling-line mr-1 shrink-0" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-sparkles"
+              class="inline-flex size-[1em] text-[length:inherit] mr-1 shrink-0"
+              aria-hidden="true"
+            />
           }
           <span class="truncate">{{ item.tag.name }}</span>
         </z-badge>

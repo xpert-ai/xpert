@@ -4,6 +4,7 @@ import { afterNextRender, Component, effect, inject, model, signal, viewChild } 
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop'
 import { FormsModule } from '@angular/forms'
 import {
+  ZardIconComponent,
   ZardBadgeComponent,
   ZardPaginatorComponent,
   ZardProgressCircleComponent,
@@ -51,6 +52,7 @@ import { SharedUiModule } from 'apps/cloud/src/app/@shared/ui.module'
   templateUrl: './documents.component.html',
   styleUrls: ['./documents.component.scss'],
   imports: [
+    ZardIconComponent,
     RouterModule,
     FormsModule,
     TranslateModule,

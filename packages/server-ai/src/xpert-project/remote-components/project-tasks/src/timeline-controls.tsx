@@ -1,4 +1,4 @@
-import { CalendarDays, LocateFixed, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
+import { CalendarDays, LocateFixed, Maximize2, ZoomIn, ZoomOut } from '@/icons/hugeicons'
 import {
     ToggleGroup,
     ToggleGroupItem,

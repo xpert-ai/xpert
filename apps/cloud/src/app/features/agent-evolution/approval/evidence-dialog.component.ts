@@ -11,7 +11,7 @@ import {
   type ImprovementProposal,
   type I18nText
 } from '@xpert-ai/contracts'
-import { ZardButtonComponent, ZardDialogRef, Z_MODAL_DATA } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, ZardDialogRef, Z_MODAL_DATA } from '@xpert-ai/headless-ui'
 import { EvolutionChangePanelComponent } from '../changes/change-panel.component'
 import { displayOutput, caseOutcome } from '../evaluation/replay-presentation'
 import { changeWorkbenchLink } from '../shared/evolution-change-presentation'
@@ -27,7 +27,14 @@ export interface ApprovalEvidenceData {
 }
 @Component({
   standalone: true,
-  imports: [CommonModule, TranslateModule, RouterLink, ZardButtonComponent, EvolutionChangePanelComponent],
+  imports: [
+    ZardIconComponent,
+    CommonModule,
+    TranslateModule,
+    RouterLink,
+    ZardButtonComponent,
+    EvolutionChangePanelComponent
+  ],
   templateUrl: './evidence-dialog.component.html'
 })
 export class ApprovalEvidenceDialog {

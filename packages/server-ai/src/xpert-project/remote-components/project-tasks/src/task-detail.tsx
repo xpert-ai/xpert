@@ -1,6 +1,6 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
 import { z } from 'zod'
-import { Bot, GitBranch, ChevronRight } from 'lucide-react'
+import { Bot, GitBranch, ChevronRight } from '@/icons/hugeicons'
 import {
     Button,
     Badge,

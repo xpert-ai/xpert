@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import { TranslateModule } from '@ngx-translate/core'
 import { FileTreeComponent } from './tree.component'
+import type { FileTreeNode } from './tree.utils'
 
 jest.mock('@xpert-ai/headless-ui', () => {
   const { Component, Directive, Input } = jest.requireActual('@angular/core')
@@ -24,14 +25,7 @@ jest.mock('@xpert-ai/headless-ui', () => {
     @Input() zSize?: string
   }
 
-  @Component({
-    standalone: true,
-    selector: 'z-icon'
-  })
-  class ZardIconComponent {
-    @Input() zType?: string
-    @Input() zSize?: string
-  }
+  const { ZardIconComponent } = jest.requireActual('@xpert-ai/headless-ui')
 
   @Directive({
     standalone: true,
@@ -203,13 +197,35 @@ describe('FileTreeComponent', () => {
     const component = fixture.componentInstance
 
     expect(component.itemIconType({ filePath: 'docs', hasChildren: true, expanded: false } as FileTreeNode)).toBe(
-      'folder'
+      'huge-folder'
     )
     expect(component.itemIconType({ filePath: 'docs', hasChildren: true, expanded: true } as FileTreeNode)).toBe(
-      'folder-open'
+      'huge-folder-open'
     )
-    expect(component.itemIconType({ filePath: 'README.md', hasChildren: false } as FileTreeNode)).toBe('book-open-text')
-    expect(component.itemIconType({ filePath: 'table.xlsx', hasChildren: false } as FileTreeNode)).toBe('table_view')
-    expect(component.itemIconType({ filePath: 'unknown.bin', hasChildren: false } as FileTreeNode)).toBe('file')
+    expect(component.itemIconType({ filePath: 'README.md', hasChildren: false } as FileTreeNode)).toBe('huge-book-open')
+    expect(component.itemIconType({ filePath: 'table.xlsx', hasChildren: false } as FileTreeNode)).toBe(
+      'huge-file-spreadsheet'
+    )
+    expect(component.itemIconType({ filePath: 'unknown.bin', hasChildren: false } as FileTreeNode)).toBe('huge-file')
+  })
+
+  it('renders real rounded glyphs for folders and every supported file category', () => {
+    const fixture = TestBed.createComponent(FileTreeComponent)
+    const items: FileTreeNode[] = [
+      { filePath: 'closed', fileType: 'directory', hasChildren: true, expanded: false, children: [] },
+      { filePath: 'open', fileType: 'directory', hasChildren: true, expanded: true, children: [] },
+      ...['md', 'ts', 'xlsx', 'docx', 'pdf', 'pptx', 'png', 'mp3', 'mp4', 'zip', 'unknown'].map((extension) => ({
+        filePath: `file.${extension}`,
+        fileType: extension,
+        hasChildren: false
+      }))
+    ]
+    fixture.componentRef.setInput('hasContext', true)
+    fixture.componentRef.setInput('items', items)
+    fixture.detectChanges()
+    const root: HTMLElement = fixture.nativeElement
+    expect(root.querySelector('lucide-angular')).toBeNull()
+    expect(root.querySelectorAll('hugeicons-icon svg').length).toBeGreaterThanOrEqual(items.length)
+    root.querySelectorAll('hugeicons-icon svg').forEach((svg) => expect(svg.getAttribute('stroke-width')).toBe('1.5'))
   })
 })

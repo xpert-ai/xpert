@@ -2,7 +2,7 @@
   class="cursor-pointer px-1 flex items-center text-text-primary opacity-50 hover:opacity-100"
   (click)="toggleExand()"
 >
-  <i class="ri-brain-line mr-1 text-lg text-primary-500"></i>
+  <z-icon zType="huge-brain" class="inline-flex size-[1em] mr-1 text-lg text-primary-500" aria-hidden="true" />
   {{ 'XP.Xpert.SearchRecallMemories' | translate: { Default: 'Search recall memories' } }}: ({{ memories()?.length }})
 </div>
 

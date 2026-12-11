@@ -1,9 +1,10 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Component, input, output } from '@angular/core'
 import { injectHelpWebsite } from '../../../@core'
 
 @Component({
   standalone: true,
-  imports: [],
+  imports: [ZardIconComponent],
   selector: 'xp-card-create',
   templateUrl: 'create.component.html',
   styleUrls: ['create.component.scss']

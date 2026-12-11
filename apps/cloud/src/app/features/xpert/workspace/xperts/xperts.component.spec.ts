@@ -32,6 +32,8 @@ jest.mock('../builtin-tools/tools.component', () => ({ XpertWorkspaceBuiltinTool
 jest.mock('../knowledges/knowledges.component', () => ({ XpertWorkspaceKnowledgesComponent: class {} }))
 jest.mock('../mcp-tools/tools.component', () => ({ XpertWorkspaceMCPToolsComponent: class {} }))
 jest.mock('@xpert-ai/headless-ui', () => ({
+  ZardIconComponent: jest.requireActual('../../../../../../../../packages/ui/src/lib/components/icon/icon.component')
+    .ZardIconComponent,
   myRxResource: jest.requireActual('../../../../../../../../packages/ui/src/lib/ui/compat/core/signal/resource')
     .myRxResource,
   injectConfirmUnique: () => jest.fn(),

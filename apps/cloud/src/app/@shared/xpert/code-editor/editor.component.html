@@ -12,7 +12,11 @@
           Python3
         }
       }
-      <i class="ri-expand-up-down-line ml-1"></i>
+      <z-icon
+        zType="huge-chevrons-up-down"
+        class="inline-flex size-[1em] text-[length:inherit] ml-1"
+        aria-hidden="true"
+      />
     </div>
 
     <div class="flex items-center">
@@ -52,18 +56,18 @@
         [class.text-primary-500]="editorOptions().wordWrap"
         (click)="toggleWrap()"
       >
-        <i class="ri-text-wrap"></i>
+        <z-icon zType="huge-text-wrap" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
 
       <button type="button" class="action-btn action-btn-m danger w-7 h-7" (click)="remove()">
-        <i class="ri-delete-bin-2-line"></i>
+        <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
 
       <button type="button" class="action-btn action-btn-m w-7 h-7" (click)="copy()">
         @if (copied()) {
-          <i class="ri-clipboard-fill"></i>
+          <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         } @else {
-          <i class="ri-clipboard-line"></i>
+          <z-icon zType="huge-clipboard" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         }
       </button>
 

@@ -4,7 +4,7 @@
       type="button"
       class="btn disabled:btn-disabled btn-secondary-accent btn-medium size-9 rounded-full p-0 flex items-center justify-center"
     >
-      <i class="ri-corner-up-left-line"></i>
+      <z-icon zType="huge-undo" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
     </button>
   </a>
 
@@ -46,7 +46,7 @@
         "
         (click)="saveAndProcess('rechunk')"
       >
-        <i class="ri-scissors-cut-line mr-1"></i>
+        <z-icon zType="huge-scissors" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         {{ 'XP.Knowledgebase.RechunkOnly' | translate: { Default: 'Re-chunk Only' } }}
       </button>
       <button
@@ -83,7 +83,7 @@
         "
         (click)="processDocuments('rechunk')"
       >
-        <i class="ri-scissors-cut-line mr-1"></i>
+        <z-icon zType="huge-scissors" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
         {{ 'XP.Knowledgebase.RechunkOnly' | translate: { Default: 'Re-chunk Only' } }}
       </button>
       <button

@@ -16,7 +16,7 @@
       (click)="onCancel()"
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
     >
-      <z-icon zType="close" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
 
@@ -67,7 +67,7 @@
             } @empty {
               <div class="flex min-h-48 items-center justify-center">
                 <z-empty
-                  zIcon="database"
+                  zIcon="huge-database"
                   [zTitle]="'XP.MENU.DATA_SOURCES.NoDataSources' | translate: { Default: 'No data sources' }"
                 />
               </div>
@@ -157,7 +157,7 @@
         <div class="flex min-h-0 flex-1 items-center justify-center px-8">
           <z-empty
             class="max-w-[280px]"
-            zIcon="database"
+            zIcon="huge-database"
             [zTitle]="
               'XP.MENU.DATA_SOURCES.SelectTypeToCreate' | translate: { Default: 'Select a data source type to create' }
             "

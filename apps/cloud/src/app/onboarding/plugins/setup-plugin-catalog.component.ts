@@ -2,6 +2,7 @@ import { Component, DestroyRef, computed, inject, input, output, signal } from '
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardCheckboxComponent,
   ZardSearchInputComponent,
@@ -26,6 +27,7 @@ import { SetupPluginsService } from '../../@core/services/setup-plugins.service'
   standalone: true,
   selector: 'xp-setup-plugin-catalog',
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     ZardButtonComponent,

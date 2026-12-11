@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '../../../../../components/icon'
 import { DragDropModule } from '@angular/cdk/drag-drop'
 import {
   ZardButtonComponent,
@@ -23,6 +24,7 @@ export type TConfirmUniqueInfo = {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     DragDropModule,
     ...XpDialogFrameImports,
     A11yModule,

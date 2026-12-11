@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { FFlowModule } from '@foblex/flow'
 import { XpSpinComponent } from '@xpert-ai/headless-ui'
@@ -25,6 +25,7 @@ import { ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FFlowModule,
     ...ZardTooltipImports,
     TranslateModule,

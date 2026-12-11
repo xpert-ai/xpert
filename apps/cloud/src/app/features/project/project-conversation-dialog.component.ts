@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { TranslateModule } from '@ngx-translate/core'
 import { ChatKit } from '@xpert-ai/chatkit-angular'
 import type { IChatConversation, IXpertProject } from '@xpert-ai/contracts'
-import { ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent, XpDialogFrameImports } from '@xpert-ai/headless-ui'
 import { environment } from '@cloud/environments/environment'
 import { injectHostedAssistantChatkitControl, sanitizeAssistantFrameUrl } from '../assistant/assistant-chatkit.runtime'
 
@@ -18,7 +18,7 @@ export type XpertProjectConversationDialogData = {
 @Component({
   standalone: true,
   selector: 'xp-project-conversation-dialog',
-  imports: [...XpDialogFrameImports, CommonModule, TranslateModule, ChatKit, ZardButtonComponent],
+  imports: [ZardIconComponent, ...XpDialogFrameImports, CommonModule, TranslateModule, ChatKit, ZardButtonComponent],
   template: `
     <section xpDialogLayout="wide" class="h-[min(82vh,760px)] max-h-[calc(100vh-32px)]">
       <header xpDialogHeader>
@@ -51,14 +51,18 @@ export type XpertProjectConversationDialogData = {
           [title]="'XP.XProject.Close' | translate"
           (click)="close()"
         >
-          <z-icon zType="x" aria-hidden="true" />
+          <z-icon zType="huge-close" aria-hidden="true" />
         </button>
       </header>
 
       <div xpDialogBody>
         @if (!assistantId()) {
           <div class="flex h-full min-h-0 flex-col items-center justify-center px-6 text-center">
-            <i class="ri-chat-off-line text-3xl text-text-tertiary"></i>
+            <z-icon
+              zType="huge-chat-off"
+              class="inline-flex size-[1em] text-3xl text-text-tertiary"
+              aria-hidden="true"
+            />
             <p class="mt-3 text-sm font-medium text-text-primary">
               {{ 'XP.XProject.ProjectConversationExpertUnavailable' | translate }}
             </p>

@@ -72,7 +72,7 @@ import { ClawXpertFacade } from './clawxpert.facade'
                   }}
                 </span>
                 <z-icon
-                  zType="search"
+                  zType="huge-search"
                   class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary"
                   aria-hidden="true"
                 />
@@ -109,7 +109,7 @@ import { ClawXpertFacade } from './clawxpert.facade'
         <div class="flex flex-1 flex-col px-8">
           @if (facade.availableXperts().length === 0) {
             <div class="mt-6 flex flex-1 flex-col items-center justify-center px-6 text-center">
-              <z-icon zType="smart_toy" class="text-4xl text-text-tertiary"></z-icon>
+              <z-icon zType="huge-bot" class="text-4xl text-text-tertiary"></z-icon>
               <div class="mt-4 text-base font-medium text-text-primary">
                 {{
                   'XP.Chat.ClawXpert.NoAssistants' | translate: { Default: 'No published assistants are available yet' }

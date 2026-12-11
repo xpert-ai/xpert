@@ -5,10 +5,12 @@
     [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.PreviewPanes' | translate"
   >
     <button type="button" [class.active]="mobilePane() === 'source'" (click)="setMobilePane('source')">
-      <i [class]="sourceFileIcon()"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Source' | translate }}
+      <z-icon [zType]="sourceFileIcon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      {{ 'XP.Knowledgebase.AnalysisPreview.Source' | translate }}
     </button>
     <button type="button" [class.active]="mobilePane() === 'result'" (click)="setMobilePane('result')">
-      <i class="ri-file-list-3-line"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Result' | translate }}
+      <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+      {{ 'XP.Knowledgebase.AnalysisPreview.Result' | translate }}
     </button>
   </div>
   <section
@@ -18,7 +20,7 @@
   >
     <div class="pane-toolbar">
       <div class="flex min-w-0 items-center gap-2">
-        <i [class]="sourceFileIcon()"></i>
+        <z-icon [zType]="sourceFileIcon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span class="truncate text-sm font-medium text-text-primary">{{ fileName() }}</span>
       </div>
       <div class="flex items-center gap-1">
@@ -29,7 +31,7 @@
           [disabled]="page() === preview().pages[0]"
           [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.PreviousPage' | translate"
         >
-          <i class="ri-arrow-left-s-line"></i>
+          <z-icon zType="huge-chevron-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
         <div class="page-field">
           <input
@@ -51,7 +53,7 @@
           [disabled]="page() === preview().pages[preview().pages.length - 1]"
           [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.NextPage' | translate"
         >
-          <i class="ri-arrow-right-s-line"></i>
+          <z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
         <span class="toolbar-divider"></span>
         <button
@@ -60,7 +62,7 @@
           (click)="zoomOut()"
           [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.ZoomOut' | translate"
         >
-          <i class="ri-subtract-line"></i>
+          <z-icon zType="huge-minus" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
         <span class="w-12 text-center text-xs text-text-tertiary">{{ (zoom() * 100).toFixed(0) }}%</span>
         <button
@@ -69,7 +71,7 @@
           (click)="zoomIn()"
           [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.ZoomIn' | translate"
         >
-          <i class="ri-add-line"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -77,7 +79,7 @@
           (click)="fitWidth()"
           [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.FitWidth' | translate"
         >
-          <i class="ri-focus-3-line"></i>
+          <z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -91,7 +93,11 @@
           [class.type-chip-disabled]="!isTypeEnabled(type)"
           (click)="toggleType(type)"
         >
-          <i [class]="typeLabel(type).icon"></i>
+          <z-icon
+            [zType]="typeLabel(type).icon"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
           <span>{{ typeLabel(type).labelKey | translate }}</span>
         </button>
       }
@@ -104,7 +110,7 @@
         }
         @if (pdfError()) {
           <div class="viewer-state text-text-destructive">
-            <i class="ri-error-warning-line text-xl"></i>
+            <z-icon zType="huge-alert" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
             <span>{{ pdfError() }}</span>
           </div>
         } @else {
@@ -171,7 +177,11 @@
                       @if (isPageLoading(pageNumber) || isPageRendering(pageNumber)) {
                         <xp-spin />
                       } @else if (pageErrorFor(pageNumber) || pdfPageErrorFor(pageNumber); as error) {
-                        <i class="ri-error-warning-line"></i>
+                        <z-icon
+                          zType="huge-alert"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                         <span>{{ error }}</span>
                       } @else {
                         <span>
@@ -190,7 +200,7 @@
           <div class="viewer-state"><xp-spin /></div>
         } @else if (docxError()) {
           <div class="viewer-state text-text-destructive">
-            <i class="ri-error-warning-line text-xl"></i>
+            <z-icon zType="huge-alert" class="inline-flex size-[1em] text-xl" aria-hidden="true" />
             <span>{{ docxError() }}</span>
           </div>
         } @else if (docxBlob(); as documentBlob) {
@@ -229,7 +239,11 @@
   <section class="result-pane" [class.mobile-pane-hidden]="mobilePane() !== 'result'">
     <div class="pane-toolbar">
       <div class="flex items-center gap-2">
-        <i class="ri-file-list-3-line text-primary-500"></i>
+        <z-icon
+          zType="huge-file-text"
+          class="inline-flex size-[1em] text-[length:inherit] text-primary-500"
+          aria-hidden="true"
+        />
         <span class="text-sm font-semibold text-text-primary">
           {{ 'XP.Knowledgebase.AnalysisPreview.Result' | translate }}
         </span>
@@ -241,23 +255,28 @@
 
     <div class="result-tabs" role="tablist">
       <button type="button" [class.active]="tab() === 'markdown'" (click)="setTab('markdown')">
-        <i class="ri-markdown-line"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Markdown' | translate }}
+        <z-icon zType="huge-markdown" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        {{ 'XP.Knowledgebase.AnalysisPreview.Markdown' | translate }}
       </button>
       <button type="button" [class.active]="tab() === 'structure'" (click)="setTab('structure')">
-        <i class="ri-node-tree"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Structure' | translate }}
+        <z-icon zType="huge-network" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        {{ 'XP.Knowledgebase.AnalysisPreview.Structure' | translate }}
       </button>
       @if (preview().views.includes('tables')) {
         <button type="button" [class.active]="tab() === 'tables'" (click)="setTab('tables')">
-          <i class="ri-table-line"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Tables' | translate }}
+          <z-icon zType="huge-table" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+          {{ 'XP.Knowledgebase.AnalysisPreview.Tables' | translate }}
         </button>
       }
       @if (preview().views.includes('images')) {
         <button type="button" [class.active]="tab() === 'images'" (click)="setTab('images')">
-          <i class="ri-image-line"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Images' | translate }}
+          <z-icon zType="huge-image" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+          {{ 'XP.Knowledgebase.AnalysisPreview.Images' | translate }}
         </button>
       }
       <button type="button" [class.active]="tab() === 'json'" (click)="setTab('json')">
-        <i class="ri-braces-line"></i> {{ 'XP.Knowledgebase.AnalysisPreview.Json' | translate }}
+        <z-icon zType="huge-variable" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+        {{ 'XP.Knowledgebase.AnalysisPreview.Json' | translate }}
       </button>
     </div>
 
@@ -304,7 +323,11 @@
                   (click)="selectBlock(block, pageNumber)"
                 >
                   <div class="block-label" [attr.data-type]="block.type">
-                    <i [class]="typeLabel(block.type).icon"></i>
+                    <z-icon
+                      [zType]="typeLabel(block.type).icon"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                     {{ typeLabel(block.type).labelKey | translate }}
                   </div>
                   @if (block.type === 'image' && block.assetId) {
@@ -329,7 +352,11 @@
                 >
                   <header class="flex items-center justify-between gap-3">
                     <div class="block-label" [attr.data-type]="block.type">
-                      <i [class]="typeLabel(block.type).icon"></i>
+                      <z-icon
+                        [zType]="typeLabel(block.type).icon"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                       {{ typeLabel(block.type).labelKey | translate }}
                       @if (block.providerType) {
                         <span>· {{ block.providerType }}</span>
@@ -362,7 +389,7 @@
             <xp-spin class="flex min-h-48 items-center justify-center" />
           } @else if (pageErrorFor(pageNumber); as error) {
             <div class="result-page-empty text-text-destructive">
-              <i class="ri-error-warning-line"></i>
+              <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
               {{ error }}
             </div>
           } @else {

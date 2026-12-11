@@ -1,5 +1,5 @@
 import { booleanAttribute, Component, computed, inject, input } from '@angular/core'
-import { DisplayBehaviour } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, DisplayBehaviour } from '@xpert-ai/headless-ui'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { NgxControlValueAccessor } from 'ngxtension/control-value-accessor'
@@ -10,7 +10,7 @@ import { TXpertParameter, XpertParameterTypeEnum } from '../../../@core'
   selector: 'xpert-parameter-menu-item',
   templateUrl: './menu-item.component.html',
   styleUrl: 'menu-item.component.scss',
-  imports: [FormsModule, TranslateModule],
+  imports: [ZardIconComponent, FormsModule, TranslateModule],
   hostDirectives: [NgxControlValueAccessor]
 })
 export class XpertParameterMenuItemComponent {

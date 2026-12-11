@@ -68,7 +68,7 @@
                   class="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
                 >
                   {{ helpLink.label ? (helpLink.label | i18n) : ('XP.KEY_WORDS.Help' | translate: { Default: 'Help' })
-                  }}<z-icon zType="arrow-up-right" zSize="sm" />
+                  }}<z-icon zType="huge-arrow-up-right" zSize="sm" />
                 </a>
               }
             </span>
@@ -123,7 +123,7 @@
 
       @if (scanMode()) {
         <div class="flex flex-col items-center gap-3 py-8 text-center">
-          <z-icon zType="ri-qr-code-line" class="text-muted-foreground" zSize="xl" />
+          <z-icon zType="huge-qr-code" class="text-muted-foreground" zSize="xl" />
           <h3 class="text-base font-semibold">{{ 'XP.Integration.Qr.Title' | translate }}</h3>
           <p class="max-w-sm text-sm leading-6 text-muted-foreground">
             {{ 'XP.Integration.Qr.SetupHint' | translate }}
@@ -305,7 +305,7 @@
           [zDisabled]="loading() || !name?.trim() || formGroup.controls.name.invalid || !qrOrganizationId()"
           (click)="createByQr()"
         >
-          <z-icon zType="ri-qr-code-line" />{{ 'XP.Integration.Qr.ScanMode' | translate }}
+          <z-icon zType="huge-qr-code" />{{ 'XP.Integration.Qr.ScanMode' | translate }}
         </button>
       } @else {
         <button
@@ -318,7 +318,7 @@
           [zDisabled]="loading() || formGroup.invalid || formGroup.pristine || optionsInvalid"
           (click)="upsert()"
         >
-          <z-icon zType="save"></z-icon>
+          <z-icon zType="huge-save"></z-icon>
           {{ 'XP.KEY_WORDS.Save' | translate: { Default: 'Save' } }}
         </button>
       }

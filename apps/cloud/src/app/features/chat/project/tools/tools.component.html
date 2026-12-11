@@ -4,7 +4,7 @@
   >
     <div class="bg-components-card-bg flex flex-col justify-center items-center rounded-full w-14 h-14">
       <span class="text-text-secondary">
-        <i class="ri-hammer-line text-2xl"></i>
+        <z-icon zType="huge-tools" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
       </span>
     </div>
     <div class="flex flex-col gap-1 items-center text-center">
@@ -38,7 +38,7 @@
         zPosition="right"
         (click)="removeTool(toolset)"
       >
-        <i class="ri-delete-bin-7-line"></i>
+        <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </xpert-toolset-card>
   }
@@ -71,7 +71,7 @@
             [cdkMenuTriggerFor]="builtinMenu"
             (click)="$event.stopPropagation()"
           >
-            <i class="ri-tools-line text-lg mr-2"></i>
+            <z-icon zType="huge-tools" class="inline-flex size-[1em] text-lg mr-2" aria-hidden="true" />
             <span>{{ 'XP.Xpert.OrCreateBuiltinToolset' | translate: { Default: 'Or create built-in toolset' } }}</span>
           </button>
         </div>
@@ -90,7 +90,11 @@
               [zTooltip]="'XP.XProject.AddedTool' | translate: { Default: 'Added tool' }"
               zPosition="right"
             >
-              <i class="ri-checkbox-circle-line"></i>
+              <z-icon
+                zType="huge-check-circle"
+                class="inline-flex size-[1em] text-[length:inherit]"
+                aria-hidden="true"
+              />
             </button>
           } @else {
             <button
@@ -101,7 +105,7 @@
               zPosition="right"
               (click)="$event.stopPropagation(); addTool(item.toolset)"
             >
-              <i class="ri-apps-2-add-line"></i>
+              <z-icon zType="huge-apps-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           }
         </xpert-toolset-card>

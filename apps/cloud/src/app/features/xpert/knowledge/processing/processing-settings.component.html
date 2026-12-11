@@ -59,7 +59,11 @@
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-3 text-base font-semibold leading-6 text-text-primary">
-                  <i class="ri-file-pdf-2-line"></i>PDF
+                  <z-icon
+                    zType="huge-file-pdf"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />PDF
                 </div>
                 <p class="mt-1 text-xs leading-5 text-text-tertiary">
                   {{
@@ -135,8 +139,11 @@
             >
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-3 text-base font-semibold leading-6 text-text-primary">
-                  <i [class]="row.icon"></i
-                  >{{ row.labelKey ? (i18nPrefix + '.' + row.labelKey | translate) : row.key.toUpperCase() }}
+                  <z-icon
+                    [zType]="row.icon"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />{{ row.labelKey ? (i18nPrefix + '.' + row.labelKey | translate) : row.key.toUpperCase() }}
                 </div>
                 <div class="mt-2 flex flex-wrap gap-2">
                   @for (extension of row.extensions; track extension) {
@@ -621,7 +628,7 @@
           <div
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-components-card-bg text-xl text-text-tertiary"
           >
-            <i class="ri-volume-up-line"></i>
+            <z-icon zType="huge-volume" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
           <div>
             <div class="text-sm font-semibold leading-5 text-text-primary">

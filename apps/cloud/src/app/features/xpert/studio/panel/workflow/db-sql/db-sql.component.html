@@ -1,12 +1,16 @@
 <div class="py-4 relative">
   <div class="group/collapse flex items-center">
     <div class="ml-4 flex grow items-center cursor-pointer" (click)="toggleDBTableExpand()">
-      <div class="system-sm-semibold-uppercase flex h-6 items-center text-text-secondary">
-        数据表
-      </div>
-      <div class="h-5 w-5 flex justify-center items-center shrink-0 transition-transform"
-        [ngClass]="dbTableExpand() ? 'rotate-90' : ''">
-        <i class="ri-arrow-drop-right-line text-lg text-text-quaternary group-hover/collapse:text-text-secondary"></i>
+      <div class="system-sm-semibold-uppercase flex h-6 items-center text-text-secondary">数据表</div>
+      <div
+        class="h-5 w-5 flex justify-center items-center shrink-0 transition-transform"
+        [ngClass]="dbTableExpand() ? 'rotate-90' : ''"
+      >
+        <z-icon
+          zType="huge-chevron-right"
+          class="inline-flex size-[1em] text-lg text-text-quaternary group-hover/collapse:text-text-secondary"
+          aria-hidden="true"
+        />
       </div>
     </div>
   </div>
@@ -25,23 +29,27 @@
             <div class="flex items-start justify-between gap-4">
               <div class="flex items-start gap-3">
                 <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-500">
-                  <i class="ri-database-2-line text-2xl"></i>
+                  <z-icon zType="huge-database" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
                 </div>
                 <div>
                   <div class="text-base font-semibold text-text-primary">{{ selectedTable.name }}</div>
                   <div class="text-sm text-text-tertiary">{{ selectedTable.description || '暂无描述' }}</div>
                 </div>
               </div>
-              <button class="btn btn-small btn-ghost px-3 py-1.5" (click)="addDBTable()">
-                更换
-              </button>
+              <button class="btn btn-small btn-ghost px-3 py-1.5" (click)="addDBTable()">更换</button>
             </div>
 
             @if (tableColumns().length) {
               <div class="mt-4 flex flex-wrap gap-2">
                 @for (column of tableColumnPreview(); track column.name) {
-                  <span class="inline-flex items-center gap-1 rounded-full border border-divider-regular bg-components-card-bg px-3 py-1 text-xs font-medium text-text-secondary">
-                    <i [class]="tableColumnIcon(column)"></i>
+                  <span
+                    class="inline-flex items-center gap-1 rounded-full border border-divider-regular bg-components-card-bg px-3 py-1 text-xs font-medium text-text-secondary"
+                  >
+                    <z-icon
+                      [zType]="tableColumnIcon(column)"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                     {{ column.label || column.name }}
                   </span>
                 }
@@ -54,11 +62,11 @@
             }
           </div>
         } @else {
-          <div class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-divider-regular bg-surface p-6 text-center text-sm text-text-tertiary">
+          <div
+            class="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-divider-regular bg-surface p-6 text-center text-sm text-text-tertiary"
+          >
             <p>选择一个数据库表来配置插入字段</p>
-            <button class="btn btn-primary btn-small" (click)="addDBTable()">
-              选择数据表
-            </button>
+            <button class="btn btn-primary btn-small" (click)="addDBTable()">选择数据表</button>
           </div>
         }
       }
@@ -66,7 +74,7 @@
 
     <div class="absolute right-4 top-4">
       <button class="btn btn-small btn-ghost w-6 h-6 flex justify-center items-center" (click)="addDBTable()">
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     </div>
   }
@@ -78,18 +86,24 @@
   <div class="py-4 relative">
     <div class="group/collapse flex items-center">
       <div class="ml-4 flex grow items-center cursor-pointer" (click)="toggleDBSqlExpand()">
-        <div class="system-sm-semibold-uppercase flex h-6 items-center text-text-secondary">
-          SQL 自定义增删改查
-        </div>
-        <div class="h-5 w-5 flex justify-center items-center shrink-0 transition-transform"
-          [ngClass]="dbSqlExpand() ? 'rotate-90' : ''">
-          <i class="ri-arrow-drop-right-line text-lg text-text-quaternary group-hover/collapse:text-text-secondary"></i>
+        <div class="system-sm-semibold-uppercase flex h-6 items-center text-text-secondary">SQL 自定义增删改查</div>
+        <div
+          class="h-5 w-5 flex justify-center items-center shrink-0 transition-transform"
+          [ngClass]="dbSqlExpand() ? 'rotate-90' : ''"
+        >
+          <z-icon
+            zType="huge-chevron-right"
+            class="inline-flex size-[1em] text-lg text-text-quaternary group-hover/collapse:text-text-secondary"
+            aria-hidden="true"
+          />
         </div>
       </div>
     </div>
     @if (dbSqlExpand()) {
       <div class="px-4 space-y-3 mt-2">
-        <copilot-prompt-editor language="sql" role="SQL"
+        <copilot-prompt-editor
+          language="sql"
+          role="SQL"
           [(prompt)]="sqlTemplate"
           [varOptions]="varOptions()"
           [tooltip]="'要执行的SQL语句，可以直接使用会话状态中的变量，注意rowNum输出返回的行数或者受影响的行数，outputList中的变量名需与SQL中定义的字段名一致。'"
@@ -105,31 +119,29 @@
 <div class="py-4 relative">
   <div class="group/collapse flex items-center">
     <div class="ml-4 flex grow items-center cursor-pointer" (click)="toggleDBOutputExpand()">
-      <div class="system-sm-semibold-uppercase flex h-6 items-center text-text-secondary">
-        输出
-      </div>
-      <div class="h-5 w-5 flex justify-center items-center shrink-0 transition-transform"
-        [ngClass]="dbOutputExpand() ? 'rotate-90' : ''">
-        <i class="ri-arrow-drop-right-line text-lg text-text-quaternary group-hover/collapse:text-text-secondary"></i>
+      <div class="system-sm-semibold-uppercase flex h-6 items-center text-text-secondary">输出</div>
+      <div
+        class="h-5 w-5 flex justify-center items-center shrink-0 transition-transform"
+        [ngClass]="dbOutputExpand() ? 'rotate-90' : ''"
+      >
+        <z-icon
+          zType="huge-chevron-right"
+          class="inline-flex size-[1em] text-lg text-text-quaternary group-hover/collapse:text-text-secondary"
+          aria-hidden="true"
+        />
       </div>
     </div>
   </div>
   @if (dbOutputExpand()) {
     <div class="px-4 mt-2">
       <div class="rounded-2xl border border-divider-regular bg-components-list-option-bg p-4">
-        <div class="text-sm text-text-secondary">
-          插入操作完成后，您可以选择将以下变量输出到后续节点：
-        </div>
+        <div class="text-sm text-text-secondary">插入操作完成后，您可以选择将以下变量输出到后续节点：</div>
         <div class="mt-3 space-y-2">
           <div class="flex items-center justify-between">
-            <div class="text-sm text-text-primary">
-              插入记录的主键 ID
-            </div>
+            <div class="text-sm text-text-primary">插入记录的主键 ID</div>
           </div>
           <div class="flex items-center justify-between">
-            <div class="text-sm text-text-primary">
-              插入操作影响的行数
-            </div>
+            <div class="text-sm text-text-primary">插入操作影响的行数</div>
           </div>
         </div>
       </div>

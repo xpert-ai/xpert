@@ -11,6 +11,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { Store, AIPermissionsEnum } from '@cloud/app/@core'
 import { injectActiveScope } from '@cloud/app/@core/state'
 import {
+  ZardIconComponent,
   ZardAlertDialogService,
   ZardButtonComponent,
   ZardComboboxComponent,
@@ -51,6 +52,7 @@ const emptyEvidence = {
   standalone: true,
   selector: 'xp-agent-evolution-release',
   imports: [
+    ZardIconComponent,
     CommonModule,
     FormsModule,
     RouterLink,

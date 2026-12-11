@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { ProjectPipelineOperationActionsService } from '../pipeline/operation-actions/operation-actions.service'
 import { projectPipelineParticipantUpdateSchema, projectPipelineOperationActionSchema } from '@xpert-ai/contracts'
 import { executionSummaryDto, taskIndexDto } from './task-data/task-view.dto'
@@ -75,7 +76,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 // Workbench can run in an isolated ChatKit iframe without the host icon font.
                 icon: {
                     type: 'svg',
-                    value: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7v10M18 7a11 11 0 0 1-11 11"/><circle cx="6" cy="4" r="3"/><circle cx="6" cy="20" r="3"/><circle cx="18" cy="4" r="3"/></svg>'
+                    value: builtinIcon('tasks')
                 },
                 ...(agent
                     ? {

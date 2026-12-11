@@ -20,7 +20,7 @@ import {
   KnowledgeDocumentAnalysisPage,
   KnowledgeDocumentAnalysisPreview
 } from '@xpert-ai/contracts'
-import { XpSpinComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { NgxJsonViewerModule } from 'ngx-json-viewer'
 import { MarkdownModule } from 'ngx-markdown'
@@ -45,17 +45,17 @@ type ScrollPane = MobilePane
 const ANALYSIS_PREVIEW_I18N = 'XP.Knowledgebase.AnalysisPreview'
 
 const TYPE_LABELS: Record<DocumentAnalysisBlockType, { icon: string; labelKey: string }> = {
-  text: { icon: 'ri-text', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Text` },
-  title: { icon: 'ri-heading', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Title` },
-  table: { icon: 'ri-table-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Table` },
-  image: { icon: 'ri-image-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Image` },
-  formula: { icon: 'ri-function-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Formula` },
-  header: { icon: 'ri-layout-top-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Header` },
-  footer: { icon: 'ri-layout-bottom-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Footer` },
-  footnote: { icon: 'ri-footprint-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Footnote` },
-  'page-number': { icon: 'ri-hashtag', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.PageNumber` },
-  seal: { icon: 'ri-stamp-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Seal` },
-  other: { icon: 'ri-shapes-line', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Other` }
+  text: { icon: 'huge-text', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Text` },
+  title: { icon: 'huge-heading', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Title` },
+  table: { icon: 'huge-table', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Table` },
+  image: { icon: 'huge-image', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Image` },
+  formula: { icon: 'huge-function', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Formula` },
+  header: { icon: 'huge-panel-top', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Header` },
+  footer: { icon: 'huge-panel-bottom', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Footer` },
+  footnote: { icon: 'huge-footprints', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Footnote` },
+  'page-number': { icon: 'huge-hash', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.PageNumber` },
+  seal: { icon: 'huge-stamp', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Seal` },
+  other: { icon: 'huge-shapes', labelKey: `${ANALYSIS_PREVIEW_I18N}.BlockTypes.Other` }
 }
 
 @Component({
@@ -118,6 +118,7 @@ export class KnowledgeDocumentAnalysisAssetComponent {
   templateUrl: './analysis-preview.component.html',
   styleUrls: ['./analysis-preview.component.scss'],
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     MarkdownModule,
@@ -184,7 +185,7 @@ export class KnowledgeDocumentAnalysisPreviewComponent {
     isDocxAnalysisSource(this.preview().sourceType, this.preview().sourceMimeType, this.fileName())
   )
   readonly sourceFileIcon = computed(() =>
-    this.isDocx() ? 'ri-file-word-2-line text-text-tertiary' : 'ri-file-pdf-2-line text-text-tertiary'
+    this.isDocx() ? 'huge-file-doc text-text-tertiary' : 'huge-file-pdf text-text-tertiary'
   )
 
   private readonly viewerHost = viewChild<ElementRef<HTMLElement>>('viewerHost')

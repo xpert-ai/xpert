@@ -1,7 +1,7 @@
 import { useId, useState, type ComponentProps } from 'react'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@xpert-ai/shadcn-ui'
-import { Folder } from 'lucide-react'
+import { Folder } from '@/icons/hugeicons'
 import { t, useLocale } from '../i18n'
 
 export function projectUpdatedLabel(value: string, locale: string, now = Date.now()) {

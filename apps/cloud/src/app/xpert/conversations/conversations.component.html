@@ -10,7 +10,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="closeDialog()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="relative flex-1 space-y-4">
@@ -32,7 +32,7 @@
           [attr.aria-label]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear' }"
           (click)="filterXpert(null)"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </div>
     }
@@ -65,7 +65,7 @@
                     [attr.aria-label]="'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' }"
                     (click)="exitEdit($event)"
                   >
-                    <z-icon zType="x" />
+                    <z-icon zType="huge-close" />
                   </button>
                   <button
                     type="button"
@@ -75,7 +75,7 @@
                     [attr.aria-label]="'XP.ACTIONS.Save' | translate: { Default: 'Save' }"
                     (click)="updateTitle(item)"
                   >
-                    <z-icon zType="check" />
+                    <z-icon zType="huge-check" />
                   </button>
                 </div>
               } @else {
@@ -96,7 +96,11 @@
                     @if (item.xpert) {
                       <button type="button" class="truncate hover:underline" (click)="filterXpert(item.xpert)">
                         @if (item.taskId) {
-                          <i class="ri-timer-line"></i>
+                          <z-icon
+                            zType="huge-timer"
+                            class="inline-flex size-[1em] text-[length:inherit]"
+                            aria-hidden="true"
+                          />
                         }
                         {{ item.xpert.title || item.xpert.name }}
                       </button>
@@ -118,7 +122,7 @@
                     [zTooltip]="'XP.ACTIONS.OpenInNewTab' | translate: { Default: 'OpenInNewTab' }"
                     (click)="openInTab(item)"
                   >
-                    <z-icon zType="arrow-up-right" />
+                    <z-icon zType="huge-arrow-up-right" />
                   </button>
                   <button
                     type="button"
@@ -130,7 +134,7 @@
                     [zTooltip]="'XP.ACTIONS.Edit' | translate: { Default: 'Edit' }"
                     (click)="editingConversation.set(item.id); editingTitle.set(item.title)"
                   >
-                    <z-icon zType="edit" />
+                    <z-icon zType="huge-edit" />
                   </button>
                   <button
                     type="button"
@@ -142,7 +146,7 @@
                     [zTooltip]="'XP.ACTIONS.Delete' | translate: { Default: 'Delete' }"
                     (click)="deleteConv(item.id)"
                   >
-                    <z-icon zType="trash" />
+                    <z-icon zType="huge-trash" />
                   </button>
                 </div>
               }
@@ -174,11 +178,15 @@
       [attr.aria-pressed]="expand()"
       (click)="toggleExpand()"
     >
-      <i [class]="expand() ? 'ri-collapse-diagonal-line' : 'ri-expand-diagonal-line'"></i></button
+      <z-icon
+        [zType]="expand() ? 'huge-collapse' : 'huge-expand'"
+        class="inline-flex size-[1em] text-[length:inherit]"
+        aria-hidden="true"
+      /></button
     ><button type="button" z-button zType="outline" (click)="closeDialog()">
       {{ 'XP.ACTIONS.Close' | translate: { Default: 'Close' } }}</button
     ><button type="button" z-button (click)="newConversation()">
-      <z-icon zType="plus" />{{ 'XP.Chat.NewChat' | translate: { Default: 'New Chat' } }}
+      <z-icon zType="huge-add" />{{ 'XP.Chat.NewChat' | translate: { Default: 'New Chat' } }}
     </button>
   </footer>
 </div>

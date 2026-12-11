@@ -3,7 +3,11 @@
     class="shrink-0 rounded-full w-8 h-8 flex justify-center items-center cursor-pointer hover:bg-hover-bg"
     (click)="close()"
   >
-    <i class="ri-arrow-left-line text-text-tertiary hover:text-text-secondary"></i>
+    <z-icon
+      zType="huge-arrow-left"
+      class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary hover:text-text-secondary"
+      aria-hidden="true"
+    />
   </div>
   <div class="flex items-center justify-start flex-1 mr-2">
     <div class="inline-block" data-state="closed">
@@ -28,7 +32,7 @@
           [class.!text-text-accent]="activeView() === 'analysis'"
           (click)="setView('analysis')"
         >
-          <i class="ri-layout-column-line text-sm"></i>
+          <z-icon zType="huge-columns" class="inline-flex size-[1em] text-sm" aria-hidden="true" />
           <span>{{ 'XP.Knowledgebase.AnalysisPreview.Title' | translate }}</span>
         </button>
         <button
@@ -40,7 +44,7 @@
           [class.!text-text-accent]="activeView() === 'chunks'"
           (click)="setView('chunks')"
         >
-          <i class="ri-text-block text-sm"></i>
+          <z-icon zType="huge-text" class="inline-flex size-[1em] text-sm" aria-hidden="true" />
           <span>{{ 'XP.Knowledgebase.Chunks' | translate: { Default: 'Chunks' } }}</span>
         </button>
       </div>
@@ -58,7 +62,7 @@
             [disabled]="systemManaged()"
             (click)="addChunk()"
           >
-            <i class="ri-file-add-line"></i>
+            <z-icon zType="huge-file-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span class="text-[13px] leading-[16px] font-medium capitalize px-0.5 ml-0.5 text-text-accent">
               {{ 'XP.Knowledgebase.AddChunk' | translate: { Default: 'Add Chunk' } }}
             </span>
@@ -74,7 +78,7 @@
               <i class="ri-arrow-down-s-line"></i>
             </div>
           </button>
-        </div> 
+        </div>
       </div>-->
         </div>
 
@@ -110,7 +114,7 @@
             class="inline-flex items-center px-2.5 py-2 rounded-l-lg hover:bg-hover-bg disabled:cursor-not-allowed disabled:hover:bg-transparent"
             (click)="toggleShowMetadata()"
           >
-            <i class="ri-file-info-line"></i>
+            <z-icon zType="huge-file-info" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             <span class="text-[13px] leading-[16px] font-medium capitalize px-0.5 ml-0.5 text-text-accent">
               {{ 'XP.Knowledgebase.Metadata' | translate: { Default: 'Metadata' } }}
             </span>
@@ -138,14 +142,18 @@
     class="mx-4 mt-3 flex shrink-0 items-start gap-2 rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-text-secondary"
     aria-label="Evidence excerpt"
   >
-    <i class="ri-focus-3-line mt-0.5 text-primary-500"></i>
+    <z-icon
+      zType="huge-target"
+      class="inline-flex size-[1em] text-[length:inherit] mt-0.5 text-primary-500"
+      aria-hidden="true"
+    />
     <p class="max-h-20 overflow-auto whitespace-pre-wrap break-words">{{ evidenceExcerpt() }}</p>
   </aside>
 }
 
 @if (documentError(); as error) {
   <div role="alert" class="flex grow flex-col items-center justify-center gap-3 p-8 text-center">
-    <z-icon zType="circle-alert" class="size-8 text-text-destructive" />
+    <z-icon zType="huge-alert" class="size-8 text-text-destructive" />
     <p class="max-w-xl text-sm text-text-secondary">{{ error }}</p>
     <button z-button zType="outline" type="button" data-document-retry (click)="refresh()">
       {{ 'XP.ACTIONS.Retry' | translate: { Default: 'Retry' } }}
@@ -166,13 +174,15 @@
           {{ 'XP.Knowledgebase.Chunks' | translate: { Default: 'Chunks' } }}: {{ total() }}
           {{ 'XP.Knowledgebase.Pieces' | translate: { Default: 'Pieces' } }}
         </div>
-        <i
-          class="ri-eye-fill cursor-pointer ml-2 text-text-tertiary hover:text-text-primary"
+        <z-icon
+          zType="huge-eye"
+          class="inline-flex size-[1em] text-[length:inherit] cursor-pointer ml-2 text-text-tertiary hover:text-text-primary"
           [class.!text-primary-500]="preview()"
           [zTooltip]="'XP.KEY_WORDS.Preview' | translate: { Default: 'Preview' }"
           zPosition="top"
           (click)="toggleAllPreview()"
-        ></i>
+          aria-hidden="true"
+        />
 
         <div class="grow flex justify-end items-center gap-2">
           <z-search-input
@@ -216,20 +226,32 @@
                   zPosition="top"
                   (click)="openChunkMetadata(chunk)"
                 >
-                  <i class="ri-database-2-line"></i>
+                  <z-icon
+                    zType="huge-database"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />
                 </div>
                 @if (!systemManaged()) {
                   <div
                     class="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg hover:bg-hover-bg cursor-pointer"
                     (click)="editChunk.set(chunk)"
                   >
-                    <i class="ri-edit-line text-text-tertiary"></i>
+                    <z-icon
+                      zType="huge-edit"
+                      class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div
                     class="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-text-tertiary hover:bg-status-error-bg hover:text-text-destructive cursor-pointer group/delete"
                     (click)="deleteChunk(chunk)"
                   >
-                    <i class="ri-delete-bin-3-line"></i>
+                    <z-icon
+                      zType="huge-trash"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div class="w-[1px] mx-2 h-3.5 bg-divider-deep"></div>
                   <div class="flex items-center">
@@ -259,7 +281,11 @@
           <div class="flex items-center">
             @if (editMetadata()) {
               <button type="button" class="btn disabled:btn-disabled btn-primary btn-small" (click)="saveMetadata()">
-                <i class="ri-edit-line mr-1"></i>
+                <z-icon
+                  zType="huge-edit"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 <div>{{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}</div>
               </button>
             } @else {
@@ -269,7 +295,11 @@
                 [disabled]="systemManaged()"
                 (click)="toggleEditMetadata()"
               >
-                <i class="ri-edit-line mr-1"></i>
+                <z-icon
+                  zType="huge-edit"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 <div>{{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}</div>
               </button>
             }
@@ -280,7 +310,7 @@
           @if (lastIncrementalSyncView(); as sync) {
             <div class="mb-4 rounded-lg border border-divider-subtle bg-components-panel-bg p-3">
               <div class="mb-2 flex items-center gap-x-1 text-text-secondary system-xs-semibold-uppercase">
-                <i class="ri-refresh-line"></i>
+                <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 <span>
                   {{ 'XP.Knowledgebase.LastIncrementalSync' | translate: { Default: 'Recent Incremental Update' } }}
                 </span>
@@ -418,7 +448,11 @@
               {{ 'XP.Knowledgebase.ChunkMetadata' | translate: { Default: 'Chunk Metadata' } }}
             </div>
             <div class="mt-0.5 flex min-w-0 items-center gap-x-2 text-text-tertiary">
-              <i class="ri-text-block shrink-0"></i>
+              <z-icon
+                zType="huge-text"
+                class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+                aria-hidden="true"
+              />
               <span class="system-xs-medium truncate">
                 {{ selectedMetadataChunk.id || selectedMetadataChunk.metadata?.chunkId || '-' }}
               </span>
@@ -443,7 +477,7 @@
               zPosition="top"
               (click)="closeChunkMetadata()"
             >
-              <i class="ri-close-line"></i>
+              <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -505,7 +539,11 @@
             </div>
             <div class="flex items-center gap-x-2">
               <div class="flex items-center text-text-tertiary">
-                <i class="ri-text-block mr-1"></i>
+                <z-icon
+                  zType="huge-text"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 <div class="system-xs-medium">{{ 'XP.Knowledgebase.Chunk' | translate: { Default: 'Chunk' } }}</div>
               </div>
               <div class="text-text-quaternary system-xs-medium">·</div>
@@ -516,7 +554,11 @@
           </div>
           <div class="flex items-center">
             <div class="w-8 h-8 flex justify-center items-center p-1.5 cursor-pointer" (click)="cancelEdit()">
-              <i class="ri-close-line text-text-tertiary"></i>
+              <z-icon
+                zType="huge-close"
+                class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+                aria-hidden="true"
+              />
             </div>
           </div>
         </div>

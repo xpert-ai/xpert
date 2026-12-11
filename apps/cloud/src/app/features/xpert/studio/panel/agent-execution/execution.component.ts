@@ -1,3 +1,4 @@
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
 
 import {
   ChangeDetectionStrategy,
@@ -63,6 +64,7 @@ function extractPromptVariables(promptText: string): string[] {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     TranslateModule,
     MarkdownModule,
@@ -70,7 +72,7 @@ function extractPromptVariables(promptText: string): string[] {
     XpertAgentExecutionStatusComponent,
     XpertParametersCardComponent,
     XpertAgentOperationComponent
-],
+  ],
   host: {
     tabindex: '-1',
     '[class.selected]': 'isSelected'

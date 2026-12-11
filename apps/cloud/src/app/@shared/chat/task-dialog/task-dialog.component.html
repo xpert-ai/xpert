@@ -11,7 +11,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody class="relative" [attr.inert]="loading() ? '' : null">
@@ -42,13 +42,17 @@
         [zDisabled]="lockXpertSelection() || connectorOnlyMode()"
         [cdkMenuTriggerFor]="lockXpertSelection() || connectorOnlyMode() ? null : xpertsMenu"
       >
-        <i class="ri-links-line ml-1 text-lg"></i>
+        <z-icon zType="huge-link" class="inline-flex size-[1em] ml-1 text-lg" aria-hidden="true" />
         <emoji-avatar [avatar]="xpert()?.avatar" xs class="shrink-0 rounded-lg overflow-hidden" />
         <span class="min-w-0 grow truncate">
           {{ xpert()?.title || xpert()?.name || ('XP.Xpert.SelectExpert' | translate: { Default: 'Select Expert' }) }}
         </span>
         @if (lockXpertSelection()) {
-          <i class="ri-lock-line text-text-tertiary"></i>
+          <z-icon
+            zType="huge-lock"
+            class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
+            aria-hidden="true"
+          />
         }
       </button>
 
@@ -63,7 +67,7 @@
           zPosition="top"
           (click)="editXpert()"
         >
-          <i class="ri-settings-3-line text-lg"></i>
+          <z-icon zType="huge-settings" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         </button>
       }
     </div>

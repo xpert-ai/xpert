@@ -1,4 +1,10 @@
-import { XpDialogFrameImports, ZardInputDirective, ZardButtonComponent, ZardSelectImports } from '@xpert-ai/headless-ui'
+import {
+  ZardIconComponent,
+  XpDialogFrameImports,
+  ZardInputDirective,
+  ZardButtonComponent,
+  ZardSelectImports
+} from '@xpert-ai/headless-ui'
 
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
@@ -9,6 +15,7 @@ import { DialogRef } from '@angular/cdk/dialog'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     ZardInputDirective,
     ZardButtonComponent,

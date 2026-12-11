@@ -4,6 +4,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardInputDirective,
   ZardSelectImports,
@@ -21,6 +22,7 @@ import { delegationAgents, eligibleParents, updateSubAgent } from './settings-de
   selector: 'xp-settings-subagents',
   standalone: true,
   imports: [
+    ZardIconComponent,
     ReactiveFormsModule,
     RouterLink,
     TranslateModule,

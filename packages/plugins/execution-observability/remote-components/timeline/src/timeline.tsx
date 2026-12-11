@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, ChevronRight, Focus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Focus } from '@/icons/hugeicons'
 import type { ExecutionObservationOverview, ExecutionObservationQuery } from '@xpert-ai/contracts'
 import { useI18n } from './i18n'
 import { AssistantAvatar } from './assistant-avatar'

@@ -10,7 +10,7 @@
         class="w-6 h-6 flex justify-center items-center rounded-md cursor-pointer hover:bg-hover-bg select-none pressable text-text-tertiary hover:text-text-primary"
         (click)="addInput()"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -29,7 +29,11 @@
           />
 
           <div class="grow"></div>
-          <i class="ri-arrow-right-circle-line mx-1"></i>
+          <z-icon
+            zType="huge-arrow-right-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mx-1"
+            aria-hidden="true"
+          />
 
           <xpert-state-variable-select
             class="truncate opacity-90 hover:opacity-100"
@@ -43,7 +47,7 @@
             class="btn hidden group-hover/item:inline-flex w-6 h-6 justify-center ml-1 p-1 rounded-md hover:bg-hover-bg cursor-pointer danger"
             (click)="removeInput(i)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </li>
       } @empty {
@@ -71,7 +75,7 @@
         class="w-6 h-6 flex justify-center items-center rounded-md cursor-pointer hover:bg-hover-bg select-none pressable text-text-tertiary hover:text-text-primary"
         (click)="addOutput()"
       >
-        <i class="ri-add-line"></i>
+        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </div>
     </div>
   </div>
@@ -90,7 +94,11 @@
           </div>
 
           <div class="grow"></div>
-          <i class="ri-arrow-left-circle-line mx-1"></i>
+          <z-icon
+            zType="huge-arrow-left-circle"
+            class="inline-flex size-[1em] text-[length:inherit] mx-1"
+            aria-hidden="true"
+          />
 
           <xpert-state-variable-select
             [varOptions]="subVarOutputOptions()"
@@ -102,7 +110,7 @@
             class="btn hidden group-hover/item:inline-flex w-6 h-6 justify-center group p-1 rounded-md hover:bg-hover-bg cursor-pointer danger"
             (click)="removeOutput(i)"
           >
-            <i class="ri-delete-bin-line"></i>
+            <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </button>
         </div>
       } @empty {

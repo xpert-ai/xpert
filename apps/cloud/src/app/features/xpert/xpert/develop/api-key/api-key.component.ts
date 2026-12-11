@@ -1,6 +1,7 @@
 import { Clipboard } from '@angular/cdk/clipboard'
 import { Dialog, DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import {
+  ZardIconComponent,
   CdkConfirmDeleteComponent,
   MaskPipe,
   XpDialogActionGroupDirective,
@@ -36,6 +37,7 @@ const EMPTY_API_KEYS: ApiKeyListItem[] = []
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
     FormsModule,

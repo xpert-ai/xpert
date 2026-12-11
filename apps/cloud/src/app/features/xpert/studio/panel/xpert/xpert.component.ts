@@ -2,7 +2,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { AsyncPipe } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, input, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
-import { OverlayAnimations } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { CloseSvgComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
 import { linkedModel, XpDensityDirective } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
@@ -29,6 +29,7 @@ import { ZardSwitchComponent, ZardTooltipImports } from '@xpert-ai/headless-ui'
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     AsyncPipe,
     FormsModule,
     ...ZardTooltipImports,

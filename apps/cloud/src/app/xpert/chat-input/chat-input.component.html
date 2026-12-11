@@ -67,9 +67,9 @@
                 [attr.aria-label]="'XP.Chat.DisablePlanMode' | translate: { Default: 'Turn off plan mode' }"
                 (click)="setPlanMode(false)"
               >
-                <z-icon zType="list-filter-plus"></z-icon>
+                <z-icon zType="huge-filter"></z-icon>
                 <span>{{ 'XP.Chat.PlanModeActive' | translate: { Default: 'Plan' } }}</span>
-                <z-icon zType="x"></z-icon>
+                <z-icon zType="huge-close"></z-icon>
               </button>
             }
 
@@ -86,10 +86,12 @@
                 (click)="removeRuntimeCapability(option)"
               >
                 <z-icon
-                  [zType]="option.type === 'skill' ? 'hammer' : option.type === 'plugin' ? 'puzzle' : 'users'"
+                  [zType]="
+                    option.type === 'skill' ? 'huge-tools' : option.type === 'plugin' ? 'huge-puzzle' : 'huge-users'
+                  "
                 ></z-icon>
                 <span class="max-w-[11rem] truncate">{{ option.label }}</span>
-                <z-icon zType="x"></z-icon>
+                <z-icon zType="huge-close"></z-icon>
               </button>
             }
           </div>
@@ -117,7 +119,7 @@
                   [attr.aria-label]="'XP.Chat.RemoveReference' | translate: { Default: 'Remove reference' }"
                   (click)="removeReference(reference)"
                 >
-                  <z-icon zType="x"></z-icon>
+                  <z-icon zType="huge-close"></z-icon>
                 </button>
               </div>
             }
@@ -195,7 +197,7 @@
                 zPosition="top"
                 (click)="toggleCanvas()"
               >
-                <z-icon zType="panel-top-open"></z-icon>
+                <z-icon zType="huge-panel-top-open"></z-icon>
                 <span>{{ 'XP.Chat.Canvas' | translate: { Default: 'Canvas' } }}</span>
               </button>
             </div>
@@ -235,7 +237,11 @@
                     class="action-btn action-btn-l flex h-10 w-10 items-center justify-center rounded-full text-lg"
                     (click)="stopRecording()"
                   >
-                    <i class="ri-stop-circle-line text-primary-500"></i>
+                    <z-icon
+                      zType="huge-stop-circle"
+                      class="inline-flex size-[1em] text-[length:inherit] text-primary-500"
+                      aria-hidden="true"
+                    />
                   </button>
                 }
                 @if (isRecording()) {
@@ -248,7 +254,7 @@
                     class="action-btn action-btn-l flex h-10 w-10 items-center justify-center rounded-full text-lg"
                     (click)="startRecording()"
                   >
-                    <i class="ri-mic-ai-fill text-lg"></i>
+                    <z-icon zType="huge-transcribe" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                   </button>
                 }
               </div>
@@ -261,16 +267,7 @@
                 [attr.aria-label]="'XP.Chat.StopGenerate' | translate: { Default: 'Stop generating' }"
                 (click)="stopGenerating()"
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="24"
-                  height="24"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  class="icon-lg"
-                >
-                  <rect width="10" height="10" x="7" y="7" fill="currentColor" rx="1.25"></rect>
-                </svg>
+                <z-icon zType="huge-stop" class="icon-lg" style="width: 24px; height: 24px" aria-hidden="true" />
               </button>
             } @else {
               <button
@@ -280,15 +277,12 @@
                 [attr.aria-label]="'XP.Chat.Send' | translate: { Default: 'Send' }"
                 (click)="send()"
               >
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="text-text-primary">
-                  <path
-                    d="M7 11L12 6L17 11M12 18V7"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  ></path>
-                </svg>
+                <z-icon
+                  zType="huge-arrow-up"
+                  class="text-text-primary"
+                  style="width: 24px; height: 24px"
+                  aria-hidden="true"
+                />
               </button>
             }
           </div>

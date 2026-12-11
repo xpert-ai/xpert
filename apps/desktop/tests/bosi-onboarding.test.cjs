@@ -44,7 +44,7 @@ async function mount(t, handler) {
               onChange: (event) => onCheckedChange(event.target.checked)
             })
         }
-      if (id === 'lucide-react')
+      if (id === '@/icons/hugeicons')
         return Object.fromEntries(
           ['ArrowLeft', 'Brain', 'Laptop', 'LoaderCircle', 'Monitor', 'ShieldCheck', 'Sparkles'].map((name) => [
             name,

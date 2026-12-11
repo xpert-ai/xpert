@@ -68,4 +68,21 @@ describe('SkillAllListComponent', () => {
     fixture.detectChanges()
     expect(loadMoreCount).toBe(1)
   })
+
+  it('renders Hugeicons for code, documents, data and the default skill category', async () => {
+    await TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot(), SkillAllListComponent]
+    }).compileComponents()
+    const fixture = TestBed.createComponent(SkillAllListComponent)
+    const items = ['code', 'document', 'data', 'other'].map((tag) =>
+      createSkill({ id: tag, skillId: tag, tags: [tag] })
+    )
+    fixture.componentRef.setInput('items', items)
+    fixture.detectChanges()
+    const root: HTMLElement = fixture.nativeElement
+    expect(root.querySelector('lucide-angular')).toBeNull()
+    expect(root.querySelectorAll('hugeicons-icon svg').length).toBeGreaterThanOrEqual(items.length)
+    expect(fixture.componentInstance.iconType(items[0])).toBe('huge-code')
+    root.querySelectorAll('hugeicons-icon svg').forEach((svg) => expect(svg.getAttribute('stroke-width')).toBe('1.5'))
+  })
 })

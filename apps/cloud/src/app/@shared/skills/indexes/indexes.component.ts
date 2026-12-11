@@ -1,4 +1,5 @@
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogActionGroupDirective,
   ZardInputDirective,
@@ -23,6 +24,7 @@ import { TranslateModule } from '@ngx-translate/core'
   templateUrl: './indexes.component.html',
   styleUrls: ['./indexes.component.scss'],
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterModule,
     FormsModule,

@@ -18,7 +18,7 @@ import {
   imports: [TranslateModule, ZardButtonComponent, ZardIconComponent],
   template: `
     <button z-button type="button" zType="outline" [zDisabled]="!canRebuild()" (click)="rebuild()">
-      <z-icon zType="refresh" [class.animate-spin]="requesting()" />
+      <z-icon zType="huge-refresh" [class.animate-spin]="requesting()" />
       {{ 'XP.Knowledgebase.RebuildGraph' | translate: { Default: 'Rebuild graph' } }}
     </button>
   `

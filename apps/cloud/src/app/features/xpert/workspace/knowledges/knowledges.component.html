@@ -11,7 +11,7 @@
           class="mb-1 flex cursor-pointer items-center rounded-lg px-6 py-[7px] text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
           (click)="newKnowledgebase()"
         >
-          <i class="ri-add-line mr-2 shrink-0 text-base"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] mr-2 shrink-0 text-base" aria-hidden="true" />
           {{ 'XP.Knowledgebase.AddKnowledgebase' | translate: { Default: 'Add knowledgebase' } }}
         </a>
         <a
@@ -19,7 +19,7 @@
           [routerLink]="['/xpert/knowledges/create-from-pipeline']"
           [queryParams]="{ workspaceId: workspaceId() }"
         >
-          <i class="ri-mind-map mr-2 shrink-0 text-base"></i>
+          <z-icon zType="huge-mind-map" class="inline-flex size-[1em] mr-2 shrink-0 text-base" aria-hidden="true" />
           {{
             'XP.Knowledgebase.CreateFromKnowledgePipeline' | translate: { Default: 'Create from Knowledge Pipeline' }
           }}
@@ -31,7 +31,7 @@
           [routerLink]="['/xpert/knowledges/connect']"
           [queryParams]="{ workspaceId: workspaceId() }"
         >
-          <i class="ri-plug-line mr-2 shrink-0 text-base"></i>
+          <z-icon zType="huge-plug" class="inline-flex size-[1em] mr-2 shrink-0 text-base" aria-hidden="true" />
           {{
             'XP.Knowledgebase.ConnectExternalKnowledgebase' | translate: { Default: 'Connect External Knowledgebase' }
           }}
@@ -52,13 +52,25 @@
           <div class="flex flex-col items-start overflow-hidden">
             <p class="text-xs flex items-center text-text-secondary opacity-80">
               @if (item.permission === KnowledgebasePermission.Public) {
-                <i class="ri-earth-line mr-1"></i>
+                <z-icon
+                  zType="huge-globe"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 {{ 'XP.Knowledgebase.Permission_Public' | translate: { Default: 'Public' } }}
               } @else if (item.permission === KnowledgebasePermission.Organization) {
-                <i class="ri-community-line mr-1"></i>
+                <z-icon
+                  zType="huge-building"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 {{ 'XP.Knowledgebase.Permission_Organization' | translate: { Default: 'Organization' } }}
               } @else {
-                <i class="ri-git-repository-private-line mr-1"></i>
+                <z-icon
+                  zType="huge-git-repository"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 {{ 'XP.Knowledgebase.Permission_Private' | translate: { Default: 'Private' } }}
               }
             </p>
@@ -102,7 +114,7 @@
             (click)="$event.stopPropagation()"
           >
             <div class="flex w-8 h-8 items-center justify-center rounded-[10px] hover:bg-hover-bg">
-              <i class="ri-more-fill text-lg text-text-tertiary"></i>
+              <z-icon zType="huge-more" class="inline-flex size-[1em] text-lg text-text-tertiary" aria-hidden="true" />
             </div>
           </button>
         </div>
@@ -114,14 +126,14 @@
 <ng-template #menu let-item="item">
   <div class="xp-cdk-menu p-2" cdkMenu>
     <button cdkMenuItem class="xp-cdk-menu-item p-1" (click)="edit(item)">
-      <i class="ri-pencil-line mr-1"></i>
+      <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       <span>
         {{ 'XP.ACTIONS.Edit' | translate: { Default: 'Edit' } }}
       </span>
     </button>
 
     <button cdkMenuItem class="xp-cdk-menu-item danger p-1" (click)="remove(item)">
-      <i class="ri-delete-bin-line mr-1"></i>
+      <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
       <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
     </button>
   </div>

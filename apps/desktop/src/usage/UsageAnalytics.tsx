@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons/hugeicons'
 import { Button } from '../ui'
 import { invoke } from '../host'
 import { t } from '../i18n'

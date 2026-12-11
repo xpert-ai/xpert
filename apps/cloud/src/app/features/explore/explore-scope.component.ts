@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
-import { Building2, Globe2 } from 'lucide-angular'
+
 import { ExploreScopeService } from './explore-scope.service'
 
 @Component({
@@ -37,7 +37,7 @@ import { ExploreScopeService } from './explore-scope.service'
           <span class="truncate text-sm font-medium text-foreground" [class]="compact() ? 'max-w-40' : 'max-w-72'">{{
             scope.isTenant() ? ('XP.Explore.Scope.Tenant' | translate) : scope.organizationName()
           }}</span>
-          <z-icon zType="chevron-down" zSize="sm" class="ml-1 text-muted-foreground" aria-hidden="true" />
+          <z-icon zType="huge-chevron-down" zSize="sm" class="ml-1 text-muted-foreground" aria-hidden="true" />
         </button>
       </div>
       @if (!compact()) {
@@ -54,6 +54,6 @@ import { ExploreScopeService } from './explore-scope.service'
 export class ExploreScopeComponent {
   readonly compact = input(false)
   readonly scope = inject(ExploreScopeService)
-  readonly tenantIcon = Globe2
-  readonly organizationIcon = Building2
+  readonly tenantIcon = 'huge-globe'
+  readonly organizationIcon = 'huge-building'
 }

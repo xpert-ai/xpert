@@ -23,7 +23,11 @@
               class="group ml-2 self-end text-xs leading-5 font-light text-primary-400 hover:text-primary-600 hover:underline hover:font-normal"
             >
               {{ 'FORMLY.COMMON.Help' | translate: { Default: 'Help' } }}
-              <i class="ri-external-link-line inline-block group-hover:translate-x-1 transition-transform"></i>
+              <z-icon
+                zType="huge-external-link"
+                class="inline-flex size-[1em] text-[length:inherit] inline-block group-hover:translate-x-1 transition-transform"
+                aria-hidden="true"
+              />
             </a>
           }
         </z-accordion-title>

@@ -6,6 +6,7 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, computed, inject,
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import {
+  ZardIconComponent,
   CapitalizePipe,
   XpDynamicGridDirective,
   injectConfirmUnique,
@@ -42,6 +43,7 @@ import { XpertMCPManageComponent } from '../manage/manage.component'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,

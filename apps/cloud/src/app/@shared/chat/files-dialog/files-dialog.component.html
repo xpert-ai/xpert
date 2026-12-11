@@ -10,14 +10,14 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div xpDialogBody>
     <div class="divide-y divide-border">
       @for (item of files(); track item.filePath) {
         <div class="flex min-w-0 items-center gap-3 py-3">
-          <z-icon zType="file" class="shrink-0 text-muted-foreground" />
+          <z-icon zType="huge-file" class="shrink-0 text-muted-foreground" />
           <div class="min-w-0 flex-1">
             <p class="break-all">{{ item.filePath }}</p>
             <p class="text-xs text-muted-foreground">{{ item.createdAt | relative }}</p>
@@ -32,7 +32,7 @@
               [cdkMenuTriggerData]="{ file: item }"
               [attr.aria-label]="'XP.KEY_WORDS.More' | translate: { Default: 'More actions' }"
             >
-              <z-icon zType="ellipsis" />
+              <z-icon zType="huge-more" />
             </button>
           </div>
         </div>
@@ -51,10 +51,10 @@
   <ng-template #fileMenu let-file="file"
     ><div cdkMenu class="cdk-menu__medium">
       <button cdkMenuItem (click)="preview(file)">
-        <z-icon zType="eye" />{{ 'XP.KEY_WORDS.Preview' | translate: { Default: 'Preview' } }}
+        <z-icon zType="huge-eye" />{{ 'XP.KEY_WORDS.Preview' | translate: { Default: 'Preview' } }}
       </button>
       <button cdkMenuItem (click)="download(file)">
-        <z-icon zType="file_download" />{{ 'XP.KEY_WORDS.Download' | translate: { Default: 'Download' } }}
+        <z-icon zType="huge-download" />{{ 'XP.KEY_WORDS.Download' | translate: { Default: 'Download' } }}
       </button>
     </div></ng-template
   >

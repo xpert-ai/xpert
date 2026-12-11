@@ -18,7 +18,7 @@
           <div
             class="w-6 h-6 shrink-0 mr-2 flex items-center justify-center border-[0.5px] border-white/2 text-white bg-fuchsia-500 rounded-lg shadow-sm"
           >
-            <i class="ri-message-3-fill"></i>
+            <z-icon zType="huge-message" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           </div>
         }
       }
@@ -39,7 +39,11 @@
         [zTooltip]="'XP.Xpert.StartNodeTip' | translate: { Default: 'Start node, agent pre-processing logic entry' }"
         zPosition="top"
       >
-        <i class="ri-run-line text-primary-500"></i>
+        <z-icon
+          zType="huge-play"
+          class="inline-flex size-[1em] text-[length:inherit] text-primary-500"
+          aria-hidden="true"
+        />
       </div>
     }
   </div>

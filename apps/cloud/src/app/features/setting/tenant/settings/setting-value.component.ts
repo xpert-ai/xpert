@@ -1,12 +1,12 @@
 import { Clipboard } from '@angular/cdk/clipboard'
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, ZardButtonComponent } from '@xpert-ai/headless-ui'
 
 @Component({
   standalone: true,
   selector: 'xp-tenant-setting-value',
-  imports: [TranslateModule, ZardButtonComponent],
+  imports: [ZardIconComponent, TranslateModule, ZardButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
   template: `
@@ -32,10 +32,11 @@ import { ZardButtonComponent } from '@xpert-ai/headless-ui'
                 </button>
               }
               <button z-button zType="ghost" zSize="sm" type="button" (click)="copy()">
-                <i
-                  [class]="copyStatus() === 'XP.SettingsValue.Copied' ? 'ri-check-line' : 'ri-file-copy-line'"
+                <z-icon
+                  [zType]="copyStatus() === 'XP.SettingsValue.Copied' ? 'huge-check' : 'huge-copy'"
+                  class="inline-flex size-[1em] text-[length:inherit]"
                   aria-hidden="true"
-                ></i>
+                />
                 {{ (copyStatus() === 'XP.SettingsValue.Copied' ? copyStatus() : 'XP.ACTIONS.Copy') | translate }}
               </button>
             </div>
@@ -65,10 +66,11 @@ import { ZardButtonComponent } from '@xpert-ai/headless-ui'
             [attr.aria-label]="'XP.ACTIONS.Copy' | translate"
             (click)="copy()"
           >
-            <i
-              [class]="copyStatus() === 'XP.SettingsValue.Copied' ? 'ri-check-line' : 'ri-file-copy-line'"
+            <z-icon
+              [zType]="copyStatus() === 'XP.SettingsValue.Copied' ? 'huge-check' : 'huge-copy'"
+              class="inline-flex size-[1em] text-[length:inherit]"
               aria-hidden="true"
-            ></i>
+            />
           </button>
         </div>
       }

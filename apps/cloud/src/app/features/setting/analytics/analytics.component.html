@@ -5,20 +5,20 @@
   </header>
   <nav class="flex flex-wrap gap-3">
     <a z-button zType="outline" routerLink="/settings/integration">
-      <z-icon zType="puzzle" />{{ 'XP.Analytics.Integrations' | translate }}
+      <z-icon zType="huge-puzzle" />{{ 'XP.Analytics.Integrations' | translate }}
     </a>
   </nav>
   @if (loading()) {
     <div role="status" class="flex items-center gap-2 text-muted-foreground">
-      <z-icon zType="loader-circle" class="animate-spin" />{{ 'XP.Analytics.Loading' | translate }}
+      <z-icon zType="huge-loader" class="animate-spin" />{{ 'XP.Analytics.Loading' | translate }}
     </div>
   }
   <section class="flex flex-wrap gap-2">
     @for (item of providers(); track item.descriptor.id) {
-      <z-badge zType="secondary"><z-icon zType="layout-dashboard" />{{ item.descriptor.name }}</z-badge>
+      <z-badge zType="secondary"><z-icon zType="huge-dashboard" />{{ item.descriptor.name }}</z-badge>
     } @empty {
       @if (!loading()) {
-        <z-empty class="w-full" zIcon="puzzle" [zTitle]="'XP.Analytics.NoProviders' | translate" />
+        <z-empty class="w-full" zIcon="huge-puzzle" [zTitle]="'XP.Analytics.NoProviders' | translate" />
       }
     }
   </section>
@@ -28,7 +28,7 @@
       <z-alert [zDescription]="'XP.Analytics.ScriptHelp' | translate" />
       @for (item of artifacts(); track $index) {
         <button z-button zType="outline" (click)="copyArtifact(item)">
-          <z-icon zType="copy" />{{ item.name }} · {{ 'XP.Analytics.CopySource' | translate }}
+          <z-icon zType="huge-copy" />{{ item.name }} · {{ 'XP.Analytics.CopySource' | translate }}
         </button>
       }
     </section>
@@ -60,7 +60,7 @@
       </div>
     } @empty {
       @if (!loading()) {
-        <z-empty zIcon="layout-dashboard" [zTitle]="'XP.Analytics.Empty' | translate" />
+        <z-empty zIcon="huge-dashboard" [zTitle]="'XP.Analytics.Empty' | translate" />
       }
     }
     <div class="flex items-center gap-3">
@@ -72,7 +72,7 @@
         [attr.aria-label]="'XP.Analytics.PreviousPage' | translate"
         (click)="next(-1)"
       >
-        <z-icon zType="chevron-left" />
+        <z-icon zType="huge-chevron-left" />
       </button>
       <span>{{ page() }}</span>
       <button
@@ -83,7 +83,7 @@
         [attr.aria-label]="'XP.Analytics.NextPage' | translate"
         (click)="next(1)"
       >
-        <z-icon zType="chevron-right" />
+        <z-icon zType="huge-chevron-right" />
       </button>
     </div>
   </section>
@@ -103,7 +103,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate"
         (click)="closeConfiguration()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     @if (provider()?.configuration?.kind === 'artifact') {
@@ -112,7 +112,7 @@
         <code class="break-all text-sm">{{ artifactConfiguration()?.registrationTool }}</code>
         @for (item of providerArtifacts(); track $index) {
           <button z-button zType="outline" (click)="copyArtifact(item)">
-            <z-icon zType="copy" />{{ item.name }} · {{ 'XP.Analytics.CopySource' | translate }}
+            <z-icon zType="huge-copy" />{{ item.name }} · {{ 'XP.Analytics.CopySource' | translate }}
           </button>
         }
       </section>
@@ -145,7 +145,7 @@
           <p class="text-sm text-muted-foreground">{{ 'XP.Analytics.VisibilityHelp' | translate }}</p>
           <z-alert [zDescription]="'XP.Analytics.ConnectionHelp' | translate" />
           <button z-button zType="outline" type="button" class="self-start" (click)="toggleAdvanced()">
-            <z-icon zType="code" />{{ 'XP.Analytics.ToggleJson' | translate }}
+            <z-icon zType="huge-code" />{{ 'XP.Analytics.ToggleJson' | translate }}
           </button>
           @if (advanced() || !schema()) {
             <textarea
@@ -192,7 +192,7 @@
                 [attr.aria-label]="'XP.Analytics.PreviousPage' | translate"
                 (click)="nextHistory(-1)"
               >
-                <z-icon zType="chevron-left" />
+                <z-icon zType="huge-chevron-left" />
               </button>
               <button
                 z-button
@@ -203,7 +203,7 @@
                 [attr.aria-label]="'XP.Analytics.NextPage' | translate"
                 (click)="nextHistory(1)"
               >
-                <z-icon zType="chevron-right" />
+                <z-icon zType="huge-chevron-right" />
               </button>
             </div>
           }
@@ -233,7 +233,7 @@
         </button>
         @if (selectedVersion()) {
           <button z-button zType="outline" type="button" (click)="copySource()">
-            <z-icon zType="copy" />{{ 'XP.Analytics.CopySource' | translate }}
+            <z-icon zType="huge-copy" />{{ 'XP.Analytics.CopySource' | translate }}
           </button>
         }
       </footer>

@@ -23,7 +23,7 @@
 
     @if (canManageMcp()) {
       <button z-button type="button" [zDisabled]="saving()" (click)="openCreateServiceDialog()">
-        <z-icon zType="plus" />
+        <z-icon zType="huge-add" />
         {{ 'XP.McpPublication.Create' | translate: { Default: 'Create service' } }}
       </button>
     }
@@ -58,7 +58,7 @@
           [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
           (click)="closeCreateServiceDialog()"
         >
-          <z-icon zType="x" />
+          <z-icon zType="huge-close" />
         </button>
       </header>
 
@@ -666,7 +666,11 @@
                         [zDisabled]="auditLoading()"
                         (click)="refreshAudit()"
                       >
-                        <i class="ri-refresh-line"></i>
+                        <z-icon
+                          zType="huge-refresh"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                         <span>{{ 'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' } }}</span>
                       </button>
                     </div>

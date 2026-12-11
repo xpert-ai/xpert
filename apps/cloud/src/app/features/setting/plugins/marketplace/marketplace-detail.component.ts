@@ -20,6 +20,7 @@ import {
   XpertTypeEnum
 } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   myRxResource,
   XpDialogActionGroupDirective,
   XpDialogFrameImports,
@@ -67,6 +68,7 @@ export type PluginMarketplaceDetailDialogData = {
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     XpI18nPipe,
@@ -413,25 +415,25 @@ export class PluginMarketplaceDetailComponent {
   contentTypeIcon(type: string) {
     switch (type) {
       case 'app':
-        return 'ri-apps-2-line'
+        return 'huge-apps'
       case 'view':
-        return 'ri-layout-4-line'
+        return 'huge-dashboard'
       case 'middleware':
-        return 'ri-flow-chart'
+        return 'huge-workflow'
       case 'assistant-template':
-        return 'ri-robot-2-line'
+        return 'huge-bot'
       case 'skill':
-        return 'ri-puzzle-line'
+        return 'huge-puzzle'
       case 'hook':
-        return 'ri-plug-line'
+        return 'huge-plug'
       case 'feature':
-        return 'ri-sparkling-2-line'
+        return 'huge-sparkles'
       case 'tool':
-        return 'ri-tools-line'
+        return 'huge-tools'
       case 'mcp':
-        return 'ri-server-line'
+        return 'huge-server'
       default:
-        return 'ri-puzzle-2-line'
+        return 'huge-puzzle'
     }
   }
 

@@ -6,16 +6,16 @@
           @if (parentId()) {
             <div class="flex items-center gap-1.5 text-sm text-text-secondary">
               <button z-button zType="ghost" zSize="xs" (click)="backHome()">
-                <z-icon zType="home" />
+                <z-icon zType="huge-home" />
                 {{ 'XP.Knowledgebase.Root' | translate: { Default: 'Root' } }}
               </button>
               @if (grandParent(); as grand) {
-                <z-icon zType="chevron-right" class="size-3.5 text-text-tertiary" />
+                <z-icon zType="huge-chevron-right" class="size-3.5 text-text-tertiary" />
                 <a [routerLink]="['.']" [queryParams]="{ parentId: grand.id }" class="hover:text-text-primary">
                   {{ grand.name }}
                 </a>
               }
-              <z-icon zType="chevron-right" class="size-3.5 text-text-tertiary" />
+              <z-icon zType="huge-chevron-right" class="size-3.5 text-text-tertiary" />
               <span class="truncate text-text-primary">{{ parentFolder()?.name }}</span>
             </div>
           } @else {
@@ -35,11 +35,11 @@
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
           <button z-button zType="outline" [cdkMenuTriggerFor]="columnsMenu">
-            <z-icon zType="table_view" />
+            <z-icon zType="huge-table" />
             {{ 'XP.KEY_WORDS.Columns' | translate: { Default: 'Columns' } }}
           </button>
           <button z-button zType="outline" (click)="openMetadataDialog(metadataTemplate)">
-            <z-icon zType="info" />
+            <z-icon zType="huge-info" />
             {{ 'XP.Knowledgebase.Metadata' | translate: { Default: 'Metadata' } }}
           </button>
           <xp-document-import-menu
@@ -53,7 +53,7 @@
         </div>
       </div>
       <div class="mt-3 flex flex-wrap items-center gap-2">
-        <ng-template #searchIcon><z-icon zType="search" class="size-4 text-text-tertiary" /></ng-template>
+        <ng-template #searchIcon><z-icon zType="huge-search" class="size-4 text-text-tertiary" /></ng-template>
         <z-input-group class="min-w-[240px] flex-1 xl:max-w-[400px]" [zAddonBefore]="searchIcon">
           <input
             z-input
@@ -236,13 +236,13 @@
                       @if (element.sourceType === eKDocumentSourceType.FOLDER) {
                         <div class="flex items-center gap-2 text-xs text-text-secondary">
                           <span class="inline-flex items-center gap-1">
-                            <z-icon zType="description" class="size-3.5 text-text-tertiary" />
+                            <z-icon zType="huge-file-text" class="size-3.5 text-text-tertiary" />
                             {{ folderChildCount(element.id).documentCount }}
                             {{ 'XP.Knowledgebase.DocumentsShort' | translate: { Default: 'docs' } }}
                           </span>
                           <span class="text-border">·</span>
                           <span class="inline-flex items-center gap-1">
-                            <z-icon zType="folder" class="size-3.5 text-text-tertiary" />
+                            <z-icon zType="huge-folder" class="size-3.5 text-text-tertiary" />
                             {{ folderChildCount(element.id).folderCount }}
                             {{ 'XP.Knowledgebase.FoldersShort' | translate: { Default: 'folders' } }}
                           </span>
@@ -288,7 +288,7 @@
                             }
                             @case (eKnowledgebaseStatusEnum.REBUILDING) {
                               <z-badge zType="secondary" zShape="pill">
-                                <z-icon zType="loader-circle" class="size-3 animate-spin" />
+                                <z-icon zType="huge-loader" class="size-3 animate-spin" />
                                 {{ 'XP.Knowledgebase.Status_Rebuilding' | translate: { Default: 'Vector rebuilding' } }}
                               </z-badge>
                             }
@@ -309,7 +309,7 @@
                               @switch (element.status) {
                                 @case (eKBDocumentStatusEnum.RUNNING) {
                                   <z-badge zType="secondary" zShape="pill">
-                                    <z-icon zType="loader-circle" class="size-3 animate-spin" />
+                                    <z-icon zType="huge-loader" class="size-3 animate-spin" />
                                     {{ 'XP.Knowledgebase.Status_Running' | translate: { Default: 'Running' } }}
                                   </z-badge>
                                 }
@@ -376,7 +376,7 @@
                                 }
                                 @case (eKBDocumentStatusEnum.EMBEDDING) {
                                   <z-badge zType="secondary" zShape="pill">
-                                    <z-icon zType="loader-circle" class="size-3 animate-spin" />
+                                    <z-icon zType="huge-loader" class="size-3 animate-spin" />
                                     {{ element.progress }}%
                                   </z-badge>
                                 }
@@ -441,9 +441,11 @@
                         zPosition="left"
                         (click)="viewOriginalFile(element, $event)"
                       >
-                        <i
-                          [class]="isOriginalFileViewing(element.id) ? 'ri-loader-4-line animate-spin' : 'ri-eye-line'"
-                        ></i>
+                        <z-icon
+                          [zType]="isOriginalFileViewing(element.id) ? 'huge-loader animate-spin' : 'huge-eye'"
+                          class="inline-flex size-[1em] text-[length:inherit]"
+                          aria-hidden="true"
+                        />
                       </button>
                     }
                     <button
@@ -453,7 +455,11 @@
                       [zDisabled]="vectorMutationLocked()"
                       (click)="openChunkSettings(element)"
                     >
-                      <i class="ri-equalizer-2-line"></i>
+                      <z-icon
+                        zType="huge-sliders"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     </button>
                   }
                   <button
@@ -464,7 +470,7 @@
                     [cdkMenuTriggerFor]="rowMenu"
                     [cdkMenuTriggerData]="{ doc: element }"
                   >
-                    <i class="ri-more-fill"></i>
+                    <z-icon zType="huge-more" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   </button>
                 </div>
               </td>
@@ -487,11 +493,11 @@
       </div>
       <div class="mx-1 h-4 w-px bg-border"></div>
       <button z-button zType="ghost" zSize="sm" (click)="enableSelected()">
-        <z-icon zType="circle-check" />
+        <z-icon zType="huge-check-circle" />
         {{ 'XP.ACTIONS.Enable' | translate: { Default: 'Enable' } }}
       </button>
       <button z-button zType="ghost" zSize="sm" (click)="disableSelected()">
-        <z-icon zType="circle-x" />
+        <z-icon zType="huge-close-circle" />
         {{ 'XP.ACTIONS.Disable' | translate: { Default: 'Disable' } }}
       </button>
       <button
@@ -501,7 +507,7 @@
         [zDisabled]="vectorMutationLocked()"
         (click)="reprocess(selectionModel.selected)"
       >
-        <z-icon zType="autorenew" />
+        <z-icon zType="huge-refresh" />
         <span>{{ 'XP.Knowledgebase.Reprocess' | translate: { Default: 'Reprocess' } }}</span>
       </button>
       <button
@@ -512,7 +518,7 @@
         (click)="downloadSelectedOriginalFiles()"
       >
         <z-icon
-          [zType]="downloadingSelectedOriginalFiles() ? 'loader-circle' : 'file_download'"
+          [zType]="downloadingSelectedOriginalFiles() ? 'huge-loader' : 'huge-download'"
           [class.animate-spin]="downloadingSelectedOriginalFiles()"
         />
         <span>{{ 'XP.Knowledgebase.DownloadOriginalFiles' | translate: { Default: 'Download Originals' } }}</span>
@@ -524,12 +530,12 @@
         [zDisabled]="vectorMutationLocked() || movingSelectedDocuments()"
         (click)="openMoveSelectedDialog(moveDocumentsDialog)"
       >
-        <z-icon zType="drive_file_move" />
+        <z-icon zType="huge-folder-transfer" />
         <span>{{ 'XP.ACTIONS.MoveTo' | translate: { Default: 'Move to' } }}</span>
       </button>
       <div class="mx-1 h-4 w-px bg-border"></div>
       <button z-button zType="destructive" zSize="sm" [zDisabled]="vectorMutationLocked()" (click)="deleteSelected()">
-        <z-icon zType="trash" />
+        <z-icon zType="huge-trash" />
         {{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}
       </button>
     </div>
@@ -562,11 +568,11 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="closeMoveSelectedDialog()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>
-      <ng-template #moveSearchIcon><z-icon zType="search" class="size-4 text-text-tertiary" /></ng-template>
+      <ng-template #moveSearchIcon><z-icon zType="huge-search" class="size-4 text-text-tertiary" /></ng-template>
       <z-input-group class="w-full" [zAddonBefore]="moveSearchIcon">
         <input
           z-input
@@ -585,17 +591,17 @@
           [class.font-medium]="moveTargetFolderId() === null"
           (click)="moveTargetFolderId.set(null)"
         >
-          <z-icon zType="home" class="size-4 shrink-0 text-text-tertiary" />
+          <z-icon zType="huge-home" class="size-4 shrink-0 text-text-tertiary" />
           <span class="min-w-0 flex-1 truncate">
             {{ 'XP.Knowledgebase.Root' | translate: { Default: 'Root' } }}
           </span>
           @if (moveTargetFolderId() === null) {
-            <z-icon zType="check" class="size-4 shrink-0 text-text-accent" />
+            <z-icon zType="huge-check" class="size-4 shrink-0 text-text-accent" />
           }
         </button>
         @if (moveFolderLoading()) {
           <div class="flex items-center justify-center gap-2 px-3 py-8 text-sm text-text-tertiary">
-            <z-icon zType="loader-circle" class="size-4 animate-spin" />
+            <z-icon zType="huge-loader" class="size-4 animate-spin" />
             {{ 'XP.KEY_WORDS.Loading' | translate: { Default: 'Loading' } }}
           </div>
         } @else {
@@ -610,11 +616,11 @@
               [attr.title]="folder.path"
               (click)="moveTargetFolderId.set(folder.id)"
             >
-              <z-icon zType="folder" class="size-4 shrink-0 text-text-tertiary" />
+              <z-icon zType="huge-folder" class="size-4 shrink-0 text-text-tertiary" />
               <span class="min-w-0 flex-1 truncate">{{ folder.name }}</span>
               <span class="max-w-[55%] truncate text-xs font-normal text-text-tertiary">{{ folder.path }}</span>
               @if (moveTargetFolderId() === folder.id) {
-                <z-icon zType="check" class="size-4 shrink-0 text-text-accent" />
+                <z-icon zType="huge-check" class="size-4 shrink-0 text-text-accent" />
               }
             </button>
           } @empty {
@@ -642,7 +648,7 @@
           [zLoading]="movingSelectedDocuments()"
           (click)="moveSelectedDocuments()"
         >
-          <z-icon zType="drive_file_move" />
+          <z-icon zType="huge-folder-transfer" />
           {{ 'XP.ACTIONS.MoveTo' | translate: { Default: 'Move to' } }}
         </button>
       </div>
@@ -660,7 +666,7 @@
         {{ 'XP.Knowledgebase.TableColumns' | translate: { Default: 'Table columns' } }}
       </div>
       <button z-button zType="ghost" zSize="xs" (click)="resetColumns()">
-        <z-icon zType="restart_alt" />
+        <z-icon zType="huge-refresh" />
         {{ 'XP.ACTIONS.Reset' | translate: { Default: 'Reset' } }}
       </button>
     </div>
@@ -717,7 +723,7 @@
               zPosition="top"
               (click)="moveColumn(column.key, -1)"
             >
-              <z-icon zType="chevron-up" />
+              <z-icon zType="huge-chevron-up" />
             </button>
             <button
               z-button
@@ -728,7 +734,7 @@
               zPosition="top"
               (click)="moveColumn(column.key, 1)"
             >
-              <z-icon zType="chevron-down" />
+              <z-icon zType="huge-chevron-down" />
             </button>
           </div>
         </div>
@@ -748,9 +754,13 @@
         @if (canViewOriginalFile(doc)) {
           <div cdkMenuItem [cdkMenuItemDisabled]="isOriginalFileViewing(doc.id)" (click)="viewOriginalFile(doc)">
             @if (isOriginalFileViewing(doc.id)) {
-              <i class="ri-loader-4-line mr-2 animate-spin"></i>
+              <z-icon
+                zType="huge-loader"
+                class="inline-flex size-[1em] text-[length:inherit] mr-2 animate-spin"
+                aria-hidden="true"
+              />
             } @else {
-              <i class="ri-eye-line mr-2"></i>
+              <z-icon zType="huge-eye" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
             }
             <span>{{ 'XP.Knowledgebase.ViewOriginalFile' | translate: { Default: 'View original file' } }}</span>
           </div>
@@ -762,9 +772,17 @@
             (click)="downloadOriginalFile(doc)"
           >
             @if (isOriginalFileDownloading(doc.id)) {
-              <i class="ri-loader-4-line mr-2 animate-spin"></i>
+              <z-icon
+                zType="huge-loader"
+                class="inline-flex size-[1em] text-[length:inherit] mr-2 animate-spin"
+                aria-hidden="true"
+              />
             } @else {
-              <i class="ri-download-2-line mr-2"></i>
+              <z-icon
+                zType="huge-download"
+                class="inline-flex size-[1em] text-[length:inherit] mr-2"
+                aria-hidden="true"
+              />
             }
             <span>{{
               'XP.Knowledgebase.DownloadOriginalFile' | translate: { Default: 'Download original file' }
@@ -772,25 +790,37 @@
           </div>
         }
         <div cdkMenuItem [cdkMenuItemDisabled]="vectorMutationLocked()" (click)="reprocess([doc.id])">
-          <i class="ri-reset-right-line mr-2"></i>
+          <z-icon
+            zType="huge-rotate-right"
+            class="inline-flex size-[1em] text-[length:inherit] mr-2"
+            aria-hidden="true"
+          />
           <span>{{ 'XP.Knowledgebase.Reprocess' | translate: { Default: 'Reprocess' } }}</span>
         </div>
       }
       <div cdkMenuItem (click)="enableDoc(doc)">
-        <i class="ri-checkbox-circle-line mr-2"></i>
+        <z-icon
+          zType="huge-check-circle"
+          class="inline-flex size-[1em] text-[length:inherit] mr-2"
+          aria-hidden="true"
+        />
         {{ 'XP.ACTIONS.Enable' | translate: { Default: 'Enable' } }}
       </div>
       <div cdkMenuItem class="danger" (click)="disableDoc(doc)">
-        <i class="ri-close-circle-line mr-2"></i>
+        <z-icon
+          zType="huge-close-circle"
+          class="inline-flex size-[1em] text-[length:inherit] mr-2"
+          aria-hidden="true"
+        />
         {{ 'XP.ACTIONS.Disable' | translate: { Default: 'Disable' } }}
       </div>
       <div class="w-full border-t border-solid border-divider-regular my-1"></div>
       <div cdkMenuItem (click)="renameDoc(doc)">
-        <i class="ri-edit-line mr-2"></i>
+        <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
         <span>{{ 'XP.ACTIONS.Rename' | translate: { Default: 'Rename' } }}</span>
       </div>
       <div cdkMenuItem class="danger" [cdkMenuItemDisabled]="vectorMutationLocked()" (click)="deleteDocument(doc)">
-        <i class="ri-delete-bin-line mr-2"></i>
+        <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
         <span>{{ 'XP.ACTIONS.Delete' | translate: { Default: 'Delete' } }}</span>
       </div>
     }
@@ -812,7 +842,7 @@
         [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
         (click)="ref.close()"
       >
-        <z-icon zType="x" />
+        <z-icon zType="huge-close" />
       </button>
     </header>
     <div xpDialogBody>
@@ -829,7 +859,7 @@
 
       <div xpDialogActionGroup="inline">
         <button type="button" z-button class="mt-3" (click)="addMetadataField()">
-          <i class="ri-add-large-line"></i>
+          <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.Knowledgebase.AddField' | translate: { Default: 'Add Field' } }}
         </button>
       </div>
@@ -843,13 +873,17 @@
               <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-muted-foreground">
                 @switch (field.type) {
                   @case ('string') {
-                    <i class="ri-text-snippet"></i>
+                    <z-icon zType="huge-note" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   }
                   @case ('number') {
-                    <i class="ri-hashtag"></i>
+                    <z-icon zType="huge-hash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                   }
                   @case ('datetime') {
-                    <i class="ri-time-line"></i>
+                    <z-icon
+                      zType="huge-clock"
+                      class="inline-flex size-[1em] text-[length:inherit]"
+                      aria-hidden="true"
+                    />
                   }
                 }
                 <input
@@ -911,7 +945,7 @@
                   [attr.aria-label]="'XP.ACTIONS.Remove' | translate: { Default: 'Remove' }"
                   (click)="removeMetadata(i)"
                 >
-                  <i class="ri-delete-bin-line"></i>
+                  <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -930,13 +964,25 @@
                 <div class="flex h-full items-center space-x-1 text-text-tertiary">
                   @switch (field.type) {
                     @case ('string') {
-                      <i class="ri-text-snippet"></i>
+                      <z-icon
+                        zType="huge-note"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     }
                     @case ('number') {
-                      <i class="ri-hashtag"></i>
+                      <z-icon
+                        zType="huge-hash"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     }
                     @case ('datetime') {
-                      <i class="ri-time-line"></i>
+                      <z-icon
+                        zType="huge-clock"
+                        class="inline-flex size-[1em] text-[length:inherit]"
+                        aria-hidden="true"
+                      />
                     }
                   }
                   <div class="system-sm-medium max-w-[250px] truncate text-text-primary outline-none">

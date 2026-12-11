@@ -3,19 +3,26 @@
 >
   <nav [attr.aria-label]="p + 'Breadcrumb' | translate" class="flex items-center gap-2 text-sm text-text-secondary">
     <span>{{ 'XP.AgentEvolution.Title' | translate }}</span
-    ><i class="ri-arrow-right-s-line" aria-hidden="true"></i
-    ><a class="hover:underline" routerLink="/agent-evolution/targets">{{
-      'XP.AgentEvolution.TabTargets' | translate
-    }}</a
-    ><i class="ri-arrow-right-s-line" aria-hidden="true"></i
-    ><strong aria-current="page" class="font-medium text-foreground">{{ p + 'Title' | translate }}</strong>
+    ><z-icon zType="huge-chevron-right" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" /><a
+      class="hover:underline"
+      routerLink="/agent-evolution/targets"
+      >{{ 'XP.AgentEvolution.TabTargets' | translate }}</a
+    ><z-icon
+      zType="huge-chevron-right"
+      class="inline-flex size-[1em] text-[length:inherit]"
+      aria-hidden="true"
+    /><strong aria-current="page" class="font-medium text-foreground">{{ p + 'Title' | translate }}</strong>
   </nav>
   <div class="flex items-center gap-2">
     <a z-button zType="outline" zSize="lg" routerLink="/agent-evolution/targets"
-      ><i class="ri-arrow-left-line" aria-hidden="true"></i>{{ p + 'Back' | translate }}</a
+      ><z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        p + 'Back' | translate
+      }}</a
     >
     <button type="button" z-button zType="outline" zSize="lg" [zDisabled]="!descriptor()" (click)="openTechnical()">
-      <i class="ri-braces-line" aria-hidden="true"></i>{{ p + 'Technical' | translate }}
+      <z-icon zType="huge-variable" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />{{
+        p + 'Technical' | translate
+      }}
     </button>
   </div>
 </header>
@@ -50,8 +57,11 @@
                   r.version?.semanticVersion ? 'v' + r.version?.semanticVersion : r.pointer.activeVersionId
                 }}</span
                 ><span class="inline-flex items-center gap-1 text-xs"
-                  ><i class="ri-circle-fill text-[0.5rem] text-text-success" aria-hidden="true"></i
-                  >{{ p + 'Live' | translate }}</span
+                  ><z-icon
+                    zType="huge-circle"
+                    class="inline-flex size-[1em] text-[0.5rem] text-text-success"
+                    aria-hidden="true"
+                  />{{ p + 'Live' | translate }}</span
                 >
               </dd>
             </div>

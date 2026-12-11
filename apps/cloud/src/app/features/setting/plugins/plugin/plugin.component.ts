@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common'
 import { Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { getErrorMessage, injectHelpWebsite, injectToastr, routeAnimations } from '@cloud/app/@core'
-import { OverlayAnimations, XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, OverlayAnimations, XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { Dialog } from '@angular/cdk/dialog'
 import { Router } from '@angular/router'
@@ -19,6 +19,7 @@ import { IconComponent } from '@cloud/app/@shared/avatar'
 @Component({
   standalone: true,
   imports: [
+    ZardIconComponent,
     CommonModule,
     TranslateModule,
     FormsModule,

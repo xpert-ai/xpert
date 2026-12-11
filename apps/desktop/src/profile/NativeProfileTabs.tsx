@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert, CirclePause, Clock3, LoaderCircle, MessageSquare } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  CirclePause,
+  Clock3,
+  LoaderCircle,
+  MessageSquare
+} from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { Button } from '../ui'
 import { t, useLocale } from '../i18n'

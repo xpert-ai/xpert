@@ -14,6 +14,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop'
 import { TranslateModule } from '@ngx-translate/core'
 import { AssistantSharingGroup, AssistantSharingState, AssistantSharingUser } from '@xpert-ai/contracts'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   ZardCheckboxComponent,
   ZardInputDirective,
@@ -35,6 +36,7 @@ type Panel = 'users' | 'groups' | 'inherited'
   host: { class: 'flex h-full min-w-0 flex-1 flex-col bg-components-panel-bg text-foreground' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ZardIconComponent,
     FormsModule,
     RouterLink,
     TranslateModule,

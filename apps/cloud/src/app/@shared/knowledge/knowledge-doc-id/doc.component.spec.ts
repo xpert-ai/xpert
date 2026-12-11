@@ -11,7 +11,7 @@ describe('KnowledgeDocIdComponent', () => {
       "input<(IKnowledgeFAQChunkMetadata | IKnowledgeWikiChunkMetadata)['contentKind'] | undefined>()"
     )
     expect(template).toContain("@if (contentKind() === 'faq')")
-    expect(template).toContain('<z-icon zType="help_outline"')
+    expect(template).toContain('<z-icon zType="huge-help"')
     expect(chunkTemplate).toContain('[contentKind]="chunk().metadata.contentKind"')
   })
 })

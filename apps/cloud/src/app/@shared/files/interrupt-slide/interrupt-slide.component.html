@@ -14,7 +14,8 @@
   [disabled]="!fileList.length || loading() || value()?.filePath"
   (click)="upload()"
 >
-  <i class="ri-add-line mr-1"></i> {{ 'XP.ACTIONS.Upload' | translate: { Default: 'Upload' } }}
+  <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
+  {{ 'XP.ACTIONS.Upload' | translate: { Default: 'Upload' } }}
 </button>
 
 @if (loading()) {

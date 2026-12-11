@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BosiOnboardingCatalog, BosiOnboardingItem } from '@xpert-ai/contracts'
 import { Button } from '@xpert-ai/shadcn-ui'
-import { Check, LoaderCircle, Plug, RefreshCw } from 'lucide-react'
+import { Check, LoaderCircle, Plug, RefreshCw } from '@/icons/hugeicons'
 import { invoke } from '../host'
 import { t } from '../i18n'
 import { platformCommandUrl } from '../../electron/workbench-platform.mjs'

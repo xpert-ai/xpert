@@ -67,7 +67,7 @@ body {
 .icon svg {
     width: 1.15em;
     height: 1.15em;
-    fill: currentColor;
+    fill: none;
 }
 .execution-surface [data-status='succeeded'] {
     color: var(--viewer-success);

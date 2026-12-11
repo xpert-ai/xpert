@@ -1,5 +1,5 @@
 <div class="w-96 -mt-32 flex flex-col justify-start items-start gap-2 text-text-warning">
-  <i class="ri-alarm-warning-line text-2xl"></i>
+  <z-icon zType="huge-alert" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
   <div class="">
     {{
       'XP.Onboarding.UnknownSystemStatus'
@@ -16,6 +16,10 @@
     target="_blank"
   >
     {{ 'XP.Onboarding.faqs_domain' | translate: { Default: 'FAQs (Domain Configuration)' } }}
-    <i class="ri-external-link-line transition-all group-hover:translate-x-1"></i>
+    <z-icon
+      zType="huge-external-link"
+      class="inline-flex size-[1em] text-[length:inherit] transition-all group-hover:translate-x-1"
+      aria-hidden="true"
+    />
   </a>
 </div>

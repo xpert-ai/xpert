@@ -29,12 +29,12 @@
     } @else {
       <div class="flex flex-col gap-5">
         @if (conflicts().length) {
-          <z-alert zType="default" zIcon="triangle-alert" [zDescription]="conflictDescription()"></z-alert>
+          <z-alert zType="default" zIcon="huge-alert" [zDescription]="conflictDescription()"></z-alert>
         }
         @if (!profileConfigured()) {
           <z-alert
             zType="default"
-            zIcon="info"
+            zIcon="huge-info"
             [zDescription]="
               'XP.PromptWorkflow.WorkspaceScopeCommandsHelp'
                 | translate
@@ -162,7 +162,7 @@
           } @else {
             <z-empty
               class="rounded-2xl border border-dashed border-divider-regular"
-              zIcon="message-circle-more"
+              zIcon="huge-message"
               [zTitle]="'XP.PromptWorkflow.NoCommandsEnabled' | translate: { Default: 'No commands enabled yet.' }"
             ></z-empty>
           }

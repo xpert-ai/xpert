@@ -1,5 +1,5 @@
 import React from 'react'
-import { MessagesSquare, Network, Search, List, Sprout, Loader2, RefreshCw } from 'lucide-react'
+import { MessagesSquare, Network, Search, List, Sprout, Loader2, RefreshCw } from '@/icons/hugeicons'
 import { Button, InputGroup, InputGroupAddon, InputGroupInput, TabsList, TabsTrigger } from '@xpert-ai/shadcn-ui'
 import type { MapPage } from '../../../schema'
 import { preferredMapMode, readOptions, type Prefs } from './bridge'

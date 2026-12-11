@@ -23,7 +23,7 @@
           [zLoading]="previewing()"
           (click)="previewChunks()"
         >
-          <i class="ri-eye-line" aria-hidden="true"></i>
+          <z-icon zType="huge-eye" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
           {{ 'XP.Knowledgebase.PreviewChunks' | translate: { Default: 'Preview Chunks' } }}
         </button>
       </div>
@@ -35,7 +35,11 @@
               @if (strategy.icon; as icon) {
                 <xp-icon class="block size-6" [icon]="icon" />
               } @else {
-                <i class="ri-scissors-cut-line text-text-secondary" aria-hidden="true"></i>
+                <z-icon
+                  zType="huge-scissors"
+                  class="inline-flex size-[1em] text-[length:inherit] text-text-secondary"
+                  aria-hidden="true"
+                />
               }
             </div>
             <div class="min-w-0">
@@ -84,12 +88,20 @@
             [zDisabled]="!documents()?.length"
             [cdkMenuTriggerFor]="docsMenu"
           >
-            <i class="ri-file-text-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-file-text"
+              class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+              aria-hidden="true"
+            />
             <span class="truncate">{{
               previewDocName() ||
                 ('XP.Knowledgebase.SelectFilePreview' | translate: { Default: 'Select file to preview' })
             }}</span>
-            <i class="ri-arrow-down-s-line shrink-0" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-chevron-down"
+              class="inline-flex size-[1em] text-[length:inherit] shrink-0"
+              aria-hidden="true"
+            />
           </button>
           @if (previewCompleted()) {
             <span class="shrink-0 rounded-md bg-components-panel-bg px-2 py-1 text-xs tabular-nums text-text-secondary">
@@ -108,7 +120,11 @@
             xpDialogActionGroup="inline"
             class="flex h-full min-h-64 flex-col items-center justify-center gap-3 text-center"
           >
-            <i class="ri-error-warning-line text-2xl text-text-destructive" aria-hidden="true"></i>
+            <z-icon
+              zType="huge-alert"
+              class="inline-flex size-[1em] text-2xl text-text-destructive"
+              aria-hidden="true"
+            />
             <p class="max-w-sm break-words text-sm leading-6 text-text-tertiary">{{ error }}</p>
             <button z-button zType="outline" type="button" [zDisabled]="!canPreview()" (click)="previewChunks()">
               {{ 'XP.Knowledgebase.PipelineProcessing.Retry' | translate }}
@@ -123,7 +139,7 @@
                 xpDialogActionGroup="inline"
                 class="flex min-h-64 flex-col items-center justify-center gap-3 text-center text-text-tertiary"
               >
-                <i class="ri-file-search-line text-2xl" aria-hidden="true"></i>
+                <z-icon zType="huge-file-search" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
                 <p class="max-w-sm text-sm leading-6">{{ 'XP.Knowledgebase.PipelineProcessing.Empty' | translate }}</p>
               </div>
             }
@@ -134,7 +150,7 @@
             class="flex h-full min-h-64 flex-col items-center justify-center gap-3 text-center"
           >
             <div class="flex size-12 items-center justify-center rounded-xl bg-components-panel-bg text-text-tertiary">
-              <i class="ri-file-search-line text-2xl" aria-hidden="true"></i>
+              <z-icon zType="huge-file-search" class="inline-flex size-[1em] text-2xl" aria-hidden="true" />
             </div>
             <p class="max-w-sm text-sm leading-6 text-text-tertiary">
               {{ 'XP.Knowledgebase.PipelineProcessing.PreviewHint' | translate }}

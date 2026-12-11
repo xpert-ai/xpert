@@ -77,7 +77,11 @@ type ClawXpertDocumentCard = {
                 data-clawxpert-loading-spinner
                 class="absolute inset-3 animate-spin rounded-full border-2 border-transparent border-t-primary motion-reduce:animate-none"
               ></span>
-              <i class="ri-sparkling-2-line text-xl text-text-primary"></i>
+              <z-icon
+                zType="huge-sparkles"
+                class="inline-flex size-[1em] text-xl text-text-primary"
+                aria-hidden="true"
+              />
             </div>
 
             <div class="mt-5 text-base font-medium text-text-primary">
@@ -109,7 +113,7 @@ type ClawXpertDocumentCard = {
           <div
             class="flex h-full min-h-128 flex-col items-center justify-center rounded-3xl border border-dashed border-divider-regular bg-background-default-subtle px-6 text-center"
           >
-            <z-icon zType="domain" class="text-3xl text-text-tertiary"></z-icon>
+            <z-icon zType="huge-building" class="text-3xl text-text-tertiary"></z-icon>
             <div class="mt-4 text-base font-medium text-text-primary">
               {{
                 'XP.Chat.ClawXpert.OrganizationRequired'
@@ -128,7 +132,7 @@ type ClawXpertDocumentCard = {
         <div
           class="flex h-full min-h-[32rem] flex-col items-center justify-center rounded-3xl border border-divider-regular bg-background-default-subtle px-6 text-center"
         >
-          <z-icon zType="warning" class="text-3xl text-text-tertiary"></z-icon>
+          <z-icon zType="huge-alert" class="text-3xl text-text-tertiary"></z-icon>
           <div class="mt-4 text-base font-medium text-text-primary">
             {{ 'XP.Chat.ClawXpert.LoadFailed' | translate: { Default: 'Failed to load digital expert.' } }}
           </div>
@@ -177,7 +181,7 @@ type ClawXpertDocumentCard = {
                   [disabled]="facade.savingCopilotModel()"
                 >
                   <span class="flex min-w-0 items-center gap-2">
-                    <i class="ri-sparkling-2-line text-sm"></i>
+                    <z-icon zType="huge-sparkles" class="inline-flex size-[1em] text-sm" aria-hidden="true" />
                     <span class="truncate">{{ modelSelectButtonLabel() }}</span>
                   </span>
                 </button>
@@ -192,7 +196,7 @@ type ClawXpertDocumentCard = {
                   [disabled]="facade.clearing() || facade.savingCopilotModel()"
                   [attr.aria-label]="'XP.Chat.ClawXpert.MoreActions' | translate: { Default: 'More actions' }"
                 >
-                  <z-icon zType="more_vert"></z-icon>
+                  <z-icon zType="huge-more-vertical"></z-icon>
                 </button>
               </div>
 
@@ -287,7 +291,7 @@ type ClawXpertDocumentCard = {
                 [disabled]="facade.viewState() !== 'ready' || facade.publishingXpert()"
                 (click)="goToChat()"
               >
-                <z-icon zType="message-circle-more"></z-icon>
+                <z-icon zType="huge-message"></z-icon>
                 {{ 'XP.Chat.ClawXpert.GoToChat' | translate: { Default: 'Go to chat' } }}
               </button>
 
@@ -302,7 +306,7 @@ type ClawXpertDocumentCard = {
                   "
                   (click)="publishXpert()"
                 >
-                  <z-icon zType="upload"></z-icon>
+                  <z-icon zType="huge-upload"></z-icon>
                   {{ 'XP.Xpert.Publish' | translate: { Default: 'Publish' } }}
                 </button>
               }

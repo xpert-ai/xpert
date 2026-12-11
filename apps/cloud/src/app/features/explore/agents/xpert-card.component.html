@@ -11,14 +11,14 @@
 
       @if (isMine()) {
         <span [class]="badgeClass()">
-          <i [class]="typeIcon()"></i>
+          <z-icon [zType]="typeIcon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </span>
       } @else {
         <span
           [class]="badgeClass()"
           [zTooltip]="'XP.Explore.AgentType.' + typeLabel() | translate: { Default: typeLabel() }"
         >
-          <i [class]="typeIcon()"></i>
+          <z-icon [zType]="typeIcon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         </span>
       }
     </div>
@@ -40,7 +40,7 @@
           <span
             class="inline-flex items-center gap-1 rounded-full border border-divider-regular bg-background-default-subtle px-2.5 py-1 font-medium text-text-secondary"
           >
-            <i [class]="typeIcon()"></i>
+            <z-icon [zType]="typeIcon()" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Explore.AgentType.' + typeLabel() | translate: { Default: typeLabel() } }}
           </span>
           <span

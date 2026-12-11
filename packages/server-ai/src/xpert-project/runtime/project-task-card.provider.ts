@@ -1,3 +1,4 @@
+import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { codingToolBrand } from '../../shared/coding-tools/branding'
 // Runtime success never implies task acceptance. Read only persisted facts;
 // invocation details require the original message, task, conversation and owner bindings.
@@ -73,7 +74,10 @@ export class ProjectTaskCardProvider implements IResourceCardProvider {
             description: [...parts, status].filter(Boolean).join(' · '),
             icon: brand
                 ? { type: 'svg', value: brand.svg, alt: brand.name }
-                : { type: 'emoji', value: input.type === 'execution' && input.purpose === 'review' ? '🔎' : '📋' },
+                : {
+                      type: 'svg',
+                      value: builtinIcon(input.type === 'execution' && input.purpose === 'review' ? 'search' : 'tasks')
+                  },
             // Keep task-level cards on the timeline; execution cards open their own viewer.
             open:
                 input.type === 'execution' && input.invocationId

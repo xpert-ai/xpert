@@ -14,7 +14,7 @@
       (click)="close()"
       [attr.aria-label]="'XP.ACTIONS.Close' | translate"
     >
-      <z-icon zType="x" />
+      <z-icon zType="huge-close" />
     </button>
   </header>
   <div class="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[300px_minmax(0,1fr)] md:overflow-hidden">
@@ -74,7 +74,7 @@
         </div>
         <div xpDialogActionGroup="inline" class="my-3 flex gap-1">
           <button type="button" z-button zType="outline" class="w-full" (click)="selectTool(null)">
-            <z-icon zType="settings" />
+            <z-icon zType="huge-settings" />
             <div class="leading-5 text-sm font-medium text-text-secondary">
               {{ 'XP.Xpert.Configure' | translate: { Default: 'Configure' } }}
             </div>
@@ -118,7 +118,7 @@
               </button>
             } @empty {
               <div class="h-full flex flex-col justify-center items-center text-sm text-text-warning">
-                <i class="ri-information-2-line text-lg"></i>
+                <z-icon zType="huge-info" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
                 <span>
                   {{
                     'XP.Xpert.ConnectMCPTools'
@@ -132,7 +132,7 @@
 
         @if (!atLeastOne()) {
           <div class="flex items-center gap-1 mr-2 text-sm text-text-warning">
-            <i class="ri-alarm-warning-line"></i>
+            <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             {{ 'XP.Xpert.AtLeastOneTool' | translate: { Default: 'Enable at least one tool' } }}
           </div>
         }
@@ -349,7 +349,7 @@
       [zDisabled]="!canSave() || (!toolsDirty() && !dirty()) || loading()"
       (click)="upsertToolset()"
     >
-      <z-icon zType="save" />{{ 'XP.ACTIONS.Save' | translate }}
+      <z-icon zType="huge-save" />{{ 'XP.ACTIONS.Save' | translate }}
     </button>
   </footer>
 </section>

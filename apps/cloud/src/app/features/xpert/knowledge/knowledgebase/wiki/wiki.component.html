@@ -2,7 +2,7 @@
   <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background">
     @if (loadError() || (enabled() === undefined && statusError())) {
       <div class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-        <z-icon zType="circle-alert" class="size-8 text-text-destructive" />
+        <z-icon zType="huge-alert" class="size-8 text-text-destructive" />
         <p class="max-w-xl text-sm text-text-secondary">{{ loadError() || statusError() }}</p>
         <button z-button zType="outline" type="button" (click)="refresh()">
           {{ 'XP.ACTIONS.Retry' | translate: { Default: 'Retry' } }}
@@ -23,7 +23,7 @@
     } @else if (enabled() === false) {
       <div class="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
         <div class="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <z-icon zType="book-open" class="size-7" />
+          <z-icon zType="huge-book-open" class="size-7" />
         </div>
         <div>
           <h1 class="text-xl font-semibold text-text-primary">
@@ -41,7 +41,7 @@
           </p>
         </div>
         <button z-button zType="default" type="button" (click)="openConfiguration()">
-          <z-icon zType="settings" />
+          <z-icon zType="huge-settings" />
           {{ 'XP.Knowledgebase.Wiki.Configure' | translate: { Default: 'Configure Wiki' } }}
         </button>
       </div>
@@ -93,7 +93,7 @@
                   </div>
                   @if (status()?.status === 'indexing') {
                     <z-badge zType="secondary" zShape="pill">
-                      <z-icon zType="loader-circle" class="size-3 animate-spin" />
+                      <z-icon zType="huge-loader" class="size-3 animate-spin" />
                       {{ 'XP.Knowledgebase.Wiki.Indexing' | translate: { Default: 'Building' } }}
                     </z-badge>
                   }
@@ -109,7 +109,7 @@
                     (keydown.enter)="applySearch()"
                   />
                   <button z-button zType="outline" zSize="icon-sm" type="button" (click)="applySearch()">
-                    <z-icon zType="search" />
+                    <z-icon zType="huge-search" />
                   </button>
                 </div>
 
@@ -136,7 +136,7 @@
                       (click)="editFolder()"
                       [attr.aria-label]="'XP.Knowledgebase.Wiki.Organization.NewFolder' | translate"
                     >
-                      <z-icon zType="folder-plus" />
+                      <z-icon zType="huge-folder-add" />
                     </button>
                   }
                 </div>
@@ -310,7 +310,7 @@
                 <ng-container [ngTemplateOutlet]="pageSkeleton" />
               } @else if (pageError()) {
                 <div class="flex min-h-80 flex-col items-center justify-center gap-3 p-8 text-center">
-                  <z-icon zType="file-question" class="size-8 text-text-tertiary" />
+                  <z-icon zType="huge-file-question" class="size-8 text-text-tertiary" />
                   <p class="text-sm text-text-secondary">{{ pageError() }}</p>
                 </div>
               } @else if (selectedPage(); as page) {

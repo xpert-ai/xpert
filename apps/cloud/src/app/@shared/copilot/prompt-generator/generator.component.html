@@ -10,7 +10,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="cancel()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -35,8 +35,11 @@
             <div xpDialogActionGroup="inline" class="flex flex-wrap gap-2">
               @for (item of PRESET_INSTRUCTIONS; track item.key) {
                 <button z-button zType="outline" type="button" (click)="presetInstruction(item.key)">
-                  <i [class]="item.icon" aria-hidden="true"></i
-                  >{{ 'XP.Copilot.PromptGenerator.' + item.key + '.name' | translate: { Default: item.name } }}
+                  <z-icon
+                    [zType]="item.icon"
+                    class="inline-flex size-[1em] text-[length:inherit]"
+                    aria-hidden="true"
+                  />{{ 'XP.Copilot.PromptGenerator.' + item.key + '.name' | translate: { Default: item.name } }}
                 </button>
               }
             </div>
@@ -61,7 +64,7 @@
               [zLoading]="loading()"
               (click)="generate()"
             >
-              <z-icon zType="sparkles" aria-hidden="true" />{{
+              <z-icon zType="huge-sparkles" aria-hidden="true" />{{
                 'XP.ACTIONS.Generate' | translate: { Default: 'Generate' }
               }}
             </button>
@@ -79,7 +82,7 @@
             [attr.aria-expanded]="show()"
             (click)="toggleGen()"
           >
-            <z-icon zType="sparkles" aria-hidden="true" />
+            <z-icon zType="huge-sparkles" aria-hidden="true" />
           </button>
           <h3 class="font-medium">{{ 'XP.Copilot.Prompt' | translate: { Default: 'Prompt' } }}</h3>
         </div>

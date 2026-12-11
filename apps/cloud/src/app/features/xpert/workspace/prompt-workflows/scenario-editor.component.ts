@@ -42,7 +42,7 @@ export function createPromptScenarioForm(value?: PromptWorkflowScenario) {
           [disabled]="disabled() || scenarios().length >= 20"
           (click)="add()"
         >
-          <z-icon zType="plus" />{{ 'XP.PromptWorkflow.Scenarios.Add' | translate }}
+          <z-icon zType="huge-add" />{{ 'XP.PromptWorkflow.Scenarios.Add' | translate }}
         </button>
       </div>
       <p class="text-xs text-text-tertiary">{{ 'XP.PromptWorkflow.Scenarios.Help' | translate }}</p>
@@ -62,7 +62,7 @@ export function createPromptScenarioForm(value?: PromptWorkflowScenario) {
                 (click)="move(index, -1)"
                 [attr.aria-label]="'XP.PromptWorkflow.Scenarios.MoveUp' | translate"
               >
-                <z-icon zType="arrow-up" />
+                <z-icon zType="huge-arrow-up" />
               </button>
               <button
                 z-button
@@ -73,7 +73,7 @@ export function createPromptScenarioForm(value?: PromptWorkflowScenario) {
                 (click)="move(index, 1)"
                 [attr.aria-label]="'XP.PromptWorkflow.Scenarios.MoveDown' | translate"
               >
-                <z-icon zType="arrow-down" />
+                <z-icon zType="huge-arrow-down" />
               </button>
               <button
                 z-button
@@ -84,7 +84,7 @@ export function createPromptScenarioForm(value?: PromptWorkflowScenario) {
                 (click)="remove(index)"
                 [attr.aria-label]="'XP.PromptWorkflow.Scenarios.Remove' | translate"
               >
-                <z-icon zType="trash" />
+                <z-icon zType="huge-trash" />
               </button>
             </div>
           </div>

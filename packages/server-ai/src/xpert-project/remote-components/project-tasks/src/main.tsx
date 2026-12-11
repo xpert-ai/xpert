@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { z } from 'zod'
-import { Table2, GitBranch, ChartNoAxesGantt, Columns3, RefreshCw, LoaderCircle, Workflow } from 'lucide-react'
+import { Table2, GitBranch, ChartNoAxesGantt, Columns3, RefreshCw, LoaderCircle, Workflow } from '@/icons/hugeicons'
 import {
     Button,
     Tabs,

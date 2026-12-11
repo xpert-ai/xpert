@@ -48,8 +48,9 @@
             {{ middleware.meta.label ? (middleware.meta.label | i18n) : middleware.meta.name }}
           </span>
           @if (middleware.meta.deprecated) {
-          <i
-            class="ri-alert-line shrink-0 text-text-warning"
+          <z-icon
+            zType="huge-alert"
+            class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-warning"
             [zTooltip]="
                             middleware.meta.deprecationMessage
                               ? (middleware.meta.deprecationMessage | i18n)
@@ -61,7 +62,8 @@
                                     })
                           "
             zPosition="top"
-          ></i>
+            aria-hidden="true"
+          />
           } @if (middleware.unavailable) {
           <span
             class="inline-flex items-center rounded-md bg-components-input-bg-normal px-2 py-px text-xs text-text-warning"
@@ -132,7 +134,7 @@
         [zDisabled]="!vm().workspaceId() || vm().installingSkillPackage()"
         (click)="vm().openSkillInstallDialog()"
       >
-        <i class="ri-download-cloud-2-line"></i>
+        <z-icon zType="huge-cloud-download" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
         <span>{{ 'XP.Xpert.BrowseWorkspaceSkills' | translate: { Default: 'Browse & install skills' } }}</span>
       </button>
     </div>
@@ -148,7 +150,7 @@
   } @else if (vm().templatePluginSkillInstallError()) {
   <div class="rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-4">
     <div class="flex items-start gap-3">
-      <i class="ri-error-warning-line mt-0.5 text-base text-text-warning"></i>
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] mt-0.5 text-base text-text-warning" aria-hidden="true" />
       <div class="min-w-0">
         <div class="text-sm font-semibold text-text-primary">
           {{ 'XP.Xpert.TemplatePluginSkillsInstallFailed' | translate: { Default: 'Failed to initialize template skills'
@@ -165,7 +167,7 @@
   } @else { @if (vm().skillState().errorMessage) {
   <div class="rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-4">
     <div class="flex items-start gap-3">
-      <i class="ri-error-warning-line mt-0.5 text-base text-text-warning"></i>
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] mt-0.5 text-base text-text-warning" aria-hidden="true" />
       <div class="min-w-0">
         <div class="text-sm font-semibold text-text-primary">
           {{ 'XP.Xpert.WorkspaceSkillsLoadFailed' | translate: { Default: 'Failed to load workspace skills' } }}
@@ -217,7 +219,7 @@
       @for (skill of vm().selectedSkillItems(); track skill.id) {
       <button type="button" z-button zType="outline" xpDialogActionGroup="inline" (click)="vm().removeSkill(skill.id)">
         <span>{{ skill.label | i18n }}</span>
-        <i class="ri-close-line"></i>
+        <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
       }
     </div>
@@ -246,7 +248,7 @@
       [zDisabled]="!vm().workspaceId() || vm().loadingTemplateToolsets()"
       (click)="vm().refreshTemplateToolsetStep()"
     >
-      <z-icon zType="refresh"></z-icon>
+      <z-icon zType="huge-refresh"></z-icon>
       <span>{{ 'XP.Xpert.TemplateToolsetRefresh' | translate: { Default: 'Refresh' } }}</span>
     </button>
   </div>
@@ -261,7 +263,7 @@
   } @else { @if (vm().templateToolsetInstallError()) {
   <div class="rounded-xl border border-components-panel-border bg-components-card-bg px-4 py-4">
     <div class="flex items-start gap-3">
-      <i class="ri-error-warning-line mt-0.5 text-base text-text-warning"></i>
+      <z-icon zType="huge-alert" class="inline-flex size-[1em] mt-0.5 text-base text-text-warning" aria-hidden="true" />
       <div class="min-w-0">
         <div class="text-sm font-semibold text-text-primary">
           {{ 'XP.Xpert.TemplateToolsetsInstallFailed' | translate: { Default: 'Failed to initialize template toolsets' }
@@ -341,7 +343,7 @@
           [zLoading]="vm().configuringTemplateToolsetKey() === state.key"
           (click)="vm().configureTemplateToolset(state.key)"
         >
-          <z-icon zType="settings"></z-icon>
+          <z-icon zType="huge-settings"></z-icon>
           <span> {{ 'XP.Xpert.ConfigureToolset' | translate: { Default: 'Configure Toolset' } }} </span>
         </button>
       </div>

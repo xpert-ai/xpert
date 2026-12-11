@@ -1,5 +1,6 @@
 import { injectLanguage } from '@cloud/app/@core/providers/translate'
 import {
+  ZardIconComponent,
   ZardButtonComponent,
   XpDialogFrameImports,
   ZardInputDirective,
@@ -63,6 +64,7 @@ interface ResourceOptions {
   standalone: true,
   selector: 'xp-agent-plugins',
   imports: [
+    ZardIconComponent,
     CommonModule,
     RouterLink,
     DialogModule,

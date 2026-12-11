@@ -26,9 +26,9 @@
         (click)="sideMenuToggle.emit()"
       >
         @if (sideMenuVisible()) {
-          <i class="ri-sidebar-fold-line text-lg"></i>
+          <z-icon zType="huge-panel-close" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         } @else {
-          <i class="ri-sidebar-unfold-line text-lg"></i>
+          <z-icon zType="huge-panel-open" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
         }
       </button>
     }
@@ -43,7 +43,7 @@
         [attr.aria-label]="'XP.Files.BackToTree' | translate: { Default: 'Back to tree' }"
         (click)="back.emit()"
       >
-        <i class="ri-arrow-left-line" aria-hidden="true"></i>
+        <z-icon zType="huge-arrow-left" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     }
 
@@ -59,11 +59,19 @@
           @for (directory of pathDirectories(); track $index; let last = $last) {
             <span>{{ directory }}</span>
             @if (!last) {
-              <i class="ri-arrow-right-s-line mx-1.5 align-middle" aria-hidden="true"></i>
+              <z-icon
+                zType="huge-chevron-right"
+                class="inline-flex size-[1em] text-[length:inherit] mx-1.5 align-middle"
+                aria-hidden="true"
+              />
             }
           }
         </span>
-        <i class="ri-arrow-right-s-line shrink-0 text-text-tertiary" aria-hidden="true"></i>
+        <z-icon
+          zType="huge-chevron-right"
+          class="inline-flex size-[1em] text-[length:inherit] shrink-0 text-text-tertiary"
+          aria-hidden="true"
+        />
       }
       <span
         class="min-w-0 truncate font-medium text-text-primary"
@@ -96,16 +104,24 @@
         data-file-actions="viewer"
       >
         @if (loading() || saving()) {
-          <i class="ri-loader-4-line animate-spin" aria-hidden="true"></i>
+          <z-icon
+            zType="huge-loader"
+            class="inline-flex size-[1em] text-[length:inherit] animate-spin"
+            aria-hidden="true"
+          />
         } @else {
-          <i [class]="mode() === 'edit' ? 'ri-edit-line' : 'ri-eye-line'" aria-hidden="true"></i>
+          <z-icon
+            [zType]="mode() === 'edit' ? 'huge-edit' : 'huge-eye'"
+            class="inline-flex size-[1em] text-[length:inherit]"
+            aria-hidden="true"
+          />
         }
         {{
           mode() === 'edit'
             ? ('XP.Chat.Edit' | translate: { Default: 'Edit' })
             : ('XP.Chat.View' | translate: { Default: 'View' })
         }}
-        <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+        <z-icon zType="huge-chevron-down" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
       </button>
     }
   </div>
@@ -113,10 +129,10 @@
   <ng-template #fileActions>
     <div z-menu-content class="min-w-44">
       <button z-menu-item type="button" [zDisabled]="loading() || saving()" (menuItemTriggered)="requestMode('view')">
-        <i class="ri-eye-line mr-2" aria-hidden="true"></i>
+        <z-icon zType="huge-eye" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
         <span class="flex-1">{{ 'XP.Chat.View' | translate: { Default: 'View' } }}</span>
         @if (mode() === 'view') {
-          <i class="ri-check-line ml-3" aria-hidden="true"></i>
+          <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit] ml-3" aria-hidden="true" />
         }
       </button>
       <button
@@ -125,10 +141,10 @@
         [zDisabled]="!editable() || loading() || saving()"
         (menuItemTriggered)="requestMode('edit')"
       >
-        <i class="ri-edit-line mr-2" aria-hidden="true"></i>
+        <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
         <span class="flex-1">{{ 'XP.Chat.Edit' | translate: { Default: 'Edit' } }}</span>
         @if (mode() === 'edit') {
-          <i class="ri-check-line ml-3" aria-hidden="true"></i>
+          <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit] ml-3" aria-hidden="true" />
         }
       </button>
 
@@ -142,7 +158,7 @@
         >
           <span class="flex-1">{{ 'XP.Chat.Preview' | translate: { Default: 'Preview' } }}</span>
           @if (previewMode() === 'preview') {
-            <i class="ri-check-line ml-3" aria-hidden="true"></i>
+            <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit] ml-3" aria-hidden="true" />
           }
         </button>
         <button
@@ -153,7 +169,7 @@
         >
           <span class="flex-1">{{ 'XP.Chat.Code' | translate: { Default: 'Code' } }}</span>
           @if (previewMode() === 'code') {
-            <i class="ri-check-line ml-3" aria-hidden="true"></i>
+            <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit] ml-3" aria-hidden="true" />
           }
         </button>
       }
@@ -166,12 +182,16 @@
         [zDisabled]="loading() || saving()"
         (menuItemTriggered)="refreshPreview()"
       >
-        <i class="ri-refresh-line mr-2" aria-hidden="true"></i>
+        <z-icon zType="huge-refresh" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
         {{ 'XP.Files.RefreshFile' | translate: { Default: 'Refresh' } }}
       </button>
       @if (canReferenceFile()) {
         <button z-menu-item type="button" data-reference-button="file" (menuItemTriggered)="emitFileReference()">
-          <i class="ri-attachment-2 mr-2" aria-hidden="true"></i>
+          <z-icon
+            zType="huge-attachment"
+            class="inline-flex size-[1em] text-[length:inherit] mr-2"
+            aria-hidden="true"
+          />
           {{ 'XP.Files.ReferenceFile' | translate: { Default: 'Reference file' } }}
         </button>
       }
@@ -182,10 +202,10 @@
           data-html-inspect-button="viewer"
           (menuItemTriggered)="toggleHtmlInspectMode()"
         >
-          <i class="ri-focus-3-line mr-2" aria-hidden="true"></i>
+          <z-icon zType="huge-target" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
           <span class="flex-1">{{ 'XP.Chat.ClawXpert.Inspect' | translate: { Default: 'Inspect' } }}</span>
           @if (htmlInspectMode()) {
-            <i class="ri-check-line ml-3" aria-hidden="true"></i>
+            <z-icon zType="huge-check" class="inline-flex size-[1em] text-[length:inherit] ml-3" aria-hidden="true" />
           }
         </button>
       }
@@ -199,7 +219,7 @@
           [zDisabled]="!dirty() || loading() || saving()"
           (menuItemTriggered)="save.emit()"
         >
-          <i class="ri-save-line mr-2" aria-hidden="true"></i>
+          <z-icon zType="huge-save" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
           {{ 'XP.ACTIONS.Save' | translate: { Default: 'Save' } }}
         </button>
         <button
@@ -209,7 +229,7 @@
           [zDisabled]="!dirty() || loading() || saving()"
           (menuItemTriggered)="discard.emit()"
         >
-          <i class="ri-arrow-go-back-line mr-2" aria-hidden="true"></i>
+          <z-icon zType="huge-undo" class="inline-flex size-[1em] text-[length:inherit] mr-2" aria-hidden="true" />
           {{ 'XP.Files.Discard' | translate: { Default: 'Discard' } }}
         </button>
       }
@@ -314,7 +334,7 @@
             <div
               class="flex h-14 w-14 items-center justify-center rounded-2xl border border-divider-regular bg-components-panel-bg text-2xl text-text-tertiary"
             >
-              <i class="ri-file-warning-line"></i>
+              <z-icon zType="huge-alert" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
             </div>
             <div class="mt-4 text-lg font-semibold text-text-primary">
               {{ unsupportedPreviewTitle() }}
@@ -328,7 +348,11 @@
 
             @if (downloadable()) {
               <button z-button zType="default" zSize="sm" type="button" class="mt-6" (click)="download.emit()">
-                <i class="ri-download-2-line mr-1"></i>
+                <z-icon
+                  zType="huge-download"
+                  class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                  aria-hidden="true"
+                />
                 {{ 'XP.Files.Download' | translate: { Default: 'Download' } }}
               </button>
             }
@@ -350,7 +374,11 @@
               (mousedown)="$event.preventDefault()"
               (click)="emitMarkdownPreviewReference()"
             >
-              <i class="ri-code-box-line mr-1"></i>
+              <z-icon
+                zType="huge-code-square"
+                class="inline-flex size-[1em] text-[length:inherit] mr-1"
+                aria-hidden="true"
+              />
               {{ 'XP.Files.ReferenceSelection' | translate: { Default: 'Reference selection' } }}
             </button>
           }

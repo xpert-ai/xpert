@@ -112,7 +112,7 @@ async function mount(
     './appearance-types': { defaultAppearance: () => ({}) },
     './app-activation': { subscribeAppActivation: () => () => {} },
     '@xpert-ai/shadcn-ui': { Button: 'button' },
-    'lucide-react': { Bot: () => null, LoaderCircle: () => null },
+    '@/icons/hugeicons': { Bot: () => null, LoaderCircle: () => null },
     './Sidebar': {
       Sidebar: (props) => {
         view.sidebar = props

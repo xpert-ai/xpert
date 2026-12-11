@@ -24,6 +24,7 @@ jest.mock('@xpert-ai/headless-ui', () => {
   }
 
   return {
+    ZardIconComponent: jest.requireActual('@xpert-ai/headless-ui').ZardIconComponent,
     ZardSliderComponent,
     FileTypePipe
   }

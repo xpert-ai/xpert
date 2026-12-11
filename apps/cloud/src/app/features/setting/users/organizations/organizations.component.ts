@@ -2,7 +2,7 @@ import { CdkMenuModule } from '@angular/cdk/menu'
 import { Component, computed, signal } from '@angular/core'
 import { toObservable, toSignal } from '@angular/core/rxjs-interop'
 
-import { injectConfirmDelete, ZardTableImports } from '@xpert-ai/headless-ui'
+import { ZardIconComponent, injectConfirmDelete, ZardTableImports } from '@xpert-ai/headless-ui'
 import { TranslationBaseComponent } from 'apps/cloud/src/app/@shared/language'
 import { SharedModule } from 'apps/cloud/src/app/@shared/shared.module'
 import { differenceWith } from 'lodash-es'
@@ -32,7 +32,14 @@ import { ZardButtonComponent, ZardSwitchComponent } from '@xpert-ai/headless-ui'
       }
     `
   ],
-  imports: [SharedModule, CdkMenuModule, ZardButtonComponent, ZardSwitchComponent, ...ZardTableImports]
+  imports: [
+    ZardIconComponent,
+    SharedModule,
+    CdkMenuModule,
+    ZardButtonComponent,
+    ZardSwitchComponent,
+    ...ZardTableImports
+  ]
 })
 export class XpUserOrganizationsComponent extends TranslationBaseComponent {
   readonly confirmDelete = injectConfirmDelete()

@@ -13,7 +13,7 @@
       [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
       (click)="close()"
     >
-      <z-icon zType="x" aria-hidden="true" />
+      <z-icon zType="huge-close" aria-hidden="true" />
     </button>
   </header>
   <div xpDialogBody>
@@ -26,7 +26,7 @@
             class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="optiongeneral.isSelected() ? 'bg-muted font-medium' : 'hover:bg-muted/50'"
           >
-            <z-icon zType="settings" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
+            <z-icon zType="huge-settings" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
               'XP.Xpert.General' | translate: { Default: 'General' }
             }}</span>
           </li>
@@ -36,7 +36,7 @@
             class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="optionmembers.isSelected() ? 'bg-muted font-medium' : 'hover:bg-muted/50'"
           >
-            <z-icon zType="users" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
+            <z-icon zType="huge-users" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
               'XP.Xpert.Members' | translate: { Default: 'Members' }
             }}</span>
           </li>
@@ -46,7 +46,7 @@
             class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="optionapiKeys.isSelected() ? 'bg-muted font-medium' : 'hover:bg-muted/50'"
           >
-            <z-icon zType="lock" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
+            <z-icon zType="huge-lock" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
               'XP.Xpert.ApiKeys' | translate: { Default: 'API Keys' }
             }}</span>
           </li>

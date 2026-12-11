@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { ImagePreview } from './ImagePreview'
 import type { Client, WorkspaceFileScope, XpertWorkspaceFile } from './client'
-import { Download, Loader2, Save } from 'lucide-react'
+import { Download, Loader2, Save } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { useFilesTranslation } from './i18n'
 import type { FileEditorHandle } from './client'

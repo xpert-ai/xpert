@@ -17,7 +17,7 @@ export function toPluginMarketplaceDetails(plugin: TInstalledPlugin): TPluginWit
     category: plugin.meta.category ?? 'integration',
     icon: plugin.meta.icon ?? {
       type: 'font',
-      value: 'ri-puzzle-2-line'
+      value: 'huge-puzzle'
     },
     author: {
       name: plugin.meta.author ?? 'XpertAI',
