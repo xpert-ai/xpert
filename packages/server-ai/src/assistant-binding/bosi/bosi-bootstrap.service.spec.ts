@@ -100,6 +100,11 @@ function fixture() {
     }
     const published = { getAccessiblePublishedXpert: jest.fn(async (id) => ({ id })) }
     const capabilities = {
+        assertCreationSelection: jest.fn(),
+        creationOptions: jest.fn(async () => [
+            { key: 'cloud-computer', label: 'Cloud computer', description: '', available: true },
+            { key: 'desktop-shell', label: 'Local shell', description: '', available: true }
+        ]),
         setup: jest.fn(async () => ({
             canInstall: true,
             requiredModelFeatures: [],
@@ -208,17 +213,55 @@ describe('Bosi bootstrap recovery and ownership', () => {
         }
         expect(responses.at(-1).progress.phase).toBe('ready')
     })
-    it.each<BosiCapability[]>([[], ['cloud-computer'], ['desktop-shell'], ['cloud-computer', 'desktop-shell']])(
-        'persists and composes capability combination %j without changing it on repeat',
-        async (...capabilities) => {
-            const f = fixture()
-            await f.service.create({ ...choice, capabilities })
-            expect(f.install.mock.calls[0][0].capabilities).toEqual(capabilities)
-            await f.service.create({ ...choice, capabilities: [] })
-            expect(f.binding.desktopBootstrap.capabilities).toEqual(capabilities)
-            expect(f.install).toHaveBeenCalledTimes(1)
-        }
-    )
+    it('validates fresh selections before persistence and preserves cross-client choices on recovery', async () => {
+        const f = fixture()
+        f.capabilities.assertCreationSelection.mockRejectedValueOnce(new Error('Unsupported capability'))
+        await expect(f.service.create({ ...choice, capabilities: ['unknown'], client: 'web' })).rejects.toThrow(
+            'Unsupported capability'
+        )
+        expect(f.binding).toBeNull()
+        expect(f.install).not.toHaveBeenCalled()
+        f.binding = {
+            id: 'saved',
+            desktopBootstrap: {
+                version: 1,
+                phase: 'installing',
+                capabilities: ['desktop-shell', 'plugin.custom'],
+                modelId: 'p/model',
+                threadId: 'welcome',
+                welcomeMessageId: 'message'
+            }
+        } as AssistantBinding
+        f.capabilities.assertCreationSelection.mockClear()
+        const result = await f.service.setup(['request-user-input'], 'web')
+        expect(result.progress.capabilities).toEqual(['desktop-shell', 'plugin.custom'])
+        expect(f.capabilities.setup).toHaveBeenLastCalledWith(
+            expect.anything(),
+            'en-US',
+            ['desktop-shell', 'plugin.custom'],
+            undefined,
+            undefined,
+            undefined
+        )
+        expect(f.capabilities.assertCreationSelection).not.toHaveBeenCalled()
+        await f.service.create({ ...choice, capabilities: ['request-user-input'], modelId: 'different', client: 'web' })
+        expect(f.install.mock.calls[0][0].capabilities).toEqual(['desktop-shell', 'plugin.custom'])
+        expect(f.binding.desktopBootstrap.modelId).toBe('p/model')
+    })
+    it.each<BosiCapability[]>([
+        [],
+        ['cloud-computer'],
+        ['desktop-shell'],
+        ['cloud-computer', 'desktop-shell'],
+        ['request-user-input', 'plugin.custom']
+    ])('persists and composes capability combination %j without changing it on repeat', async (...capabilities) => {
+        const f = fixture()
+        await f.service.create({ ...choice, capabilities })
+        expect(f.install.mock.calls[0][0].capabilities).toEqual(capabilities)
+        await f.service.create({ ...choice, capabilities: [] })
+        expect(f.binding.desktopBootstrap.capabilities).toEqual(capabilities)
+        expect(f.install).toHaveBeenCalledTimes(1)
+    })
     it('reuses existing bindings without changing capabilities or sending a welcome', async () => {
         const f = fixture()
         f.binding = { id: 'old', assistantId: 'existing' } as AssistantBinding

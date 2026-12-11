@@ -264,12 +264,12 @@ describe('ServerAIBootstrapService', () => {
         })
         const xpertTemplateService = {
             getTemplateDetail: jest.fn().mockResolvedValue({
-                id: 'xpert-my-claw-xpert',
-                name: 'ClawXpert',
+                id: 'xpert-bosi-base',
+                name: 'Bosi',
                 dependencies: {
                     plugins: []
                 },
-                export_data: 'team:\n  name: ClawXpert\n'
+                export_data: 'team:\n  name: Bosi\n'
             }),
             readSkillRepositories: jest.fn().mockResolvedValue(defaultRepositories),
             getTemplateSkillBundles: jest.fn().mockResolvedValue([]),
@@ -371,7 +371,7 @@ describe('ServerAIBootstrapService', () => {
         }
     }
 
-    function configureAvailableClawXpertModel({
+    function configureAvailableBosiModel({
         queryBus,
         userService,
         workspaceService,
@@ -459,20 +459,20 @@ describe('ServerAIBootstrapService', () => {
         })
     })
 
-    it('preinstalls ClawXpert template plugins for newly created organizations', async () => {
+    it('preinstalls Bosi template plugins for newly created organizations', async () => {
         const { pluginManagementService, service, xpertTemplateService } = createService()
         xpertTemplateService.getTemplateDetail.mockResolvedValue({
-            id: 'xpert-my-claw-xpert',
-            name: 'ClawXpert',
+            id: 'xpert-bosi-base',
+            name: 'Bosi',
             dependencies: {
                 plugins: ['@xpert-ai/plugin-file-memory', '@xpert-ai/plugin-file-memory']
             },
-            export_data: 'team:\n  name: ClawXpert\n'
+            export_data: 'team:\n  name: Bosi\n'
         })
 
         await service.bootstrapOrganization(createOrganizationCreatedEvent())
 
-        expect(xpertTemplateService.getTemplateDetail).toHaveBeenCalledWith('xpert-my-claw-xpert', 'en_US')
+        expect(xpertTemplateService.getTemplateDetail).toHaveBeenCalledWith('xpert-bosi-base', 'en_US')
         expect(pluginManagementService.findLoadedPlugin).toHaveBeenCalledWith('@xpert-ai/plugin-file-memory', 'org-1')
         expect(pluginManagementService.installPlugin).toHaveBeenCalledTimes(1)
         expect(pluginManagementService.installPlugin).toHaveBeenCalledWith({
@@ -480,15 +480,15 @@ describe('ServerAIBootstrapService', () => {
         })
     })
 
-    it('does not fail organization bootstrap when ClawXpert plugin preinstall fails', async () => {
+    it('does not fail organization bootstrap when Bosi plugin preinstall fails', async () => {
         const { pluginManagementService, service, xpertTemplateService } = createService()
         xpertTemplateService.getTemplateDetail.mockResolvedValue({
-            id: 'xpert-my-claw-xpert',
-            name: 'ClawXpert',
+            id: 'xpert-bosi-base',
+            name: 'Bosi',
             dependencies: {
                 plugins: ['@xpert-ai/plugin-file-memory']
             },
-            export_data: 'team:\n  name: ClawXpert\n'
+            export_data: 'team:\n  name: Bosi\n'
         })
         pluginManagementService.installPlugin.mockRejectedValue(new Error('install failed'))
 
@@ -797,167 +797,7 @@ connections: []`
         })
     })
 
-    it('initializes and binds ClawXpert when an LLM is available after user organization bootstrap', async () => {
-        const setup = createService()
-        const {
-            assistantBindingService,
-            commandBus,
-            environmentService,
-            membershipService,
-            pluginManagementService,
-            queryBus,
-            service,
-            xpertService,
-            xpertTemplateService
-        } = setup
-        configureAvailableClawXpertModel(setup)
-        xpertTemplateService.getTemplateDetail.mockResolvedValue({
-            id: 'xpert-my-claw-xpert',
-            name: 'ClawXpert',
-            dependencies: {
-                plugins: ['@xpert-ai/plugin-file-memory']
-            },
-            export_data: 'team:\n  name: ClawXpert\n'
-        })
-        commandBus.execute.mockResolvedValue({
-            xpert: {
-                id: 'clawxpert-1'
-            }
-        })
-        xpertService.publish.mockResolvedValue({
-            id: 'clawxpert-1'
-        })
-        assistantBindingService.upsertBinding.mockResolvedValue({
-            assistantId: 'clawxpert-1'
-        })
-
-        await service.bootstrapUserInOrganization({
-            tenantId: 'tenant-1',
-            organizationId: 'org-1',
-            userId: 'member-1'
-        } as UserOrganizationCreatedEvent)
-
-        expect(membershipService.ensureUserAssignedIfScopeInitialized.mock.invocationCallOrder[0]).toBeLessThan(
-            queryBus.execute.mock.invocationCallOrder[0]
-        )
-        expect(pluginManagementService.installPlugin).toHaveBeenCalledWith({
-            pluginName: '@xpert-ai/plugin-file-memory'
-        })
-        expect(pluginManagementService.installPlugin.mock.invocationCallOrder[0]).toBeLessThan(
-            commandBus.execute.mock.invocationCallOrder[0]
-        )
-        expect(commandBus.execute).toHaveBeenCalledWith(
-            expect.objectContaining({
-                templateId: 'xpert-my-claw-xpert',
-                workspaceId: 'workspace-2',
-                language: LanguagesEnum.English,
-                basic: {
-                    name: 'clawxpert-workspace-2',
-                    title: 'ClawXpert',
-                    copilotModel: {
-                        copilotId: 'copilot-1',
-                        model: 'gpt-4o',
-                        modelType: AiModelTypeEnum.LLM
-                    }
-                },
-                publish: false
-            } satisfies Partial<PluginTemplateInstallCommand>)
-        )
-        expect(xpertService.publish).toHaveBeenCalledWith(
-            'clawxpert-1',
-            false,
-            'environment-1',
-            'Initial ClawXpert bootstrap release.'
-        )
-        expect(assistantBindingService.upsertBinding).toHaveBeenCalledWith({
-            code: AssistantCode.CLAWXPERT,
-            scope: AssistantBindingScope.USER,
-            assistantId: 'clawxpert-1'
-        })
-        expect(environmentService.create).toHaveBeenCalled()
-    })
-
-    it('continues ClawXpert initialization when plugin preparation fails', async () => {
-        const setup = createService()
-        const {
-            assistantBindingService,
-            commandBus,
-            pluginManagementService,
-            service,
-            xpertService,
-            xpertTemplateService
-        } = setup
-        configureAvailableClawXpertModel(setup)
-        xpertTemplateService.getTemplateDetail.mockResolvedValue({
-            id: 'xpert-my-claw-xpert',
-            name: 'ClawXpert',
-            dependencies: {
-                plugins: ['@xpert-ai/plugin-file-memory']
-            },
-            export_data: 'team:\n  name: ClawXpert\n'
-        })
-        pluginManagementService.installPlugin.mockRejectedValue(new Error('install failed'))
-        commandBus.execute.mockResolvedValue({
-            xpert: {
-                id: 'clawxpert-1'
-            }
-        })
-        xpertService.publish.mockResolvedValue({
-            id: 'clawxpert-1'
-        })
-        assistantBindingService.upsertBinding.mockResolvedValue({
-            assistantId: 'clawxpert-1'
-        })
-
-        await expect(
-            service.bootstrapUserInOrganization({
-                tenantId: 'tenant-1',
-                organizationId: 'org-1',
-                userId: 'member-1'
-            } as UserOrganizationCreatedEvent)
-        ).resolves.toEqual({
-            workspaceId: 'workspace-2',
-            createdNewUserDefaultWorkspace: true
-        })
-
-        expect(pluginManagementService.installPlugin).toHaveBeenCalledWith({
-            pluginName: '@xpert-ai/plugin-file-memory'
-        })
-        expect(commandBus.execute).toHaveBeenCalledWith(expect.any(PluginTemplateInstallCommand))
-        expect(assistantBindingService.upsertBinding).toHaveBeenCalledWith({
-            code: AssistantCode.CLAWXPERT,
-            scope: AssistantBindingScope.USER,
-            assistantId: 'clawxpert-1'
-        })
-    })
-
-    it('does not fail user organization bootstrap when ClawXpert creation fails', async () => {
-        const setup = createService()
-        const { commandBus, membershipService, service } = setup
-        configureAvailableClawXpertModel(setup)
-        commandBus.execute.mockRejectedValue(new Error('template install failed'))
-
-        await expect(
-            service.bootstrapUserInOrganization({
-                tenantId: 'tenant-1',
-                organizationId: 'org-1',
-                userId: 'member-1'
-            } as UserOrganizationCreatedEvent)
-        ).resolves.toEqual({
-            workspaceId: 'workspace-2',
-            createdNewUserDefaultWorkspace: true,
-            clawXpertError: 'template install failed'
-        })
-
-        expect(membershipService.ensureUserAssignedIfScopeInitialized).toHaveBeenCalledWith({
-            tenantId: 'tenant-1',
-            organizationId: 'org-1',
-            userId: 'member-1',
-            assignedById: 'member-1'
-        })
-    })
-
-    it('skips ClawXpert initialization when no LLM is available', async () => {
+    it('skips Bosi initialization when no LLM is available', async () => {
         const { assistantBindingService, commandBus, queryBus, service, userService, workspaceService, xpertService } =
             createService()
         userService.findOne.mockResolvedValue({
@@ -1297,5 +1137,17 @@ connections: []`
             organizationId: 'org-1',
             userId: 'user-1'
         })
+    })
+    it('prepares the personal workspace without preempting Bosi onboarding even when a model is available', async () => {
+        const fixture = createService()
+        configureAvailableBosiModel(fixture)
+        await fixture.service.bootstrapUserInOrganization({
+            tenantId: 'tenant-1',
+            organizationId: 'org-1',
+            userId: 'member-1'
+        })
+        expect(fixture.assistantBindingService.upsertBinding).not.toHaveBeenCalled()
+        expect(fixture.commandBus.execute).not.toHaveBeenCalledWith(expect.any(PluginTemplateInstallCommand))
+        expect(fixture.xpertService.publish).not.toHaveBeenCalled()
     })
 })

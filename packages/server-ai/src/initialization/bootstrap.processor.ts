@@ -130,9 +130,6 @@ export class ServerAIBootstrapProcessor {
                     }
                 )
             }
-            if (result.clawXpertError) {
-                throw new Error(result.clawXpertError)
-            }
         } catch (error) {
             this.logger.error(
                 `Failed user organization bootstrap for '${job.data.organizationId}:${job.data.userId}': ${

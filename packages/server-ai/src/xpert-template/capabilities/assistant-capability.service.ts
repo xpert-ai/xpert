@@ -2,6 +2,8 @@ import { normalizeAssistantTemplate } from '../definition/normalize-assistant-te
 import {
     templateManifestSchema,
     AiModelTypeEnum,
+    AssistantCapabilityClient,
+    AssistantCapabilityOption,
     AssistantCapabilityToolsetBinding,
     RealtimeVoiceSelection,
     AssistantCapabilityConfiguration,
@@ -48,6 +50,67 @@ export class AssistantCapabilityService {
 
     blankTemplate(): TXpertTemplate {
         return blankAssistantTemplate(this.registry.list().filter((provider) => provider.availableForBlankAssistant))
+    }
+
+    /** Extend a seed with quick-creation providers without changing its existing workflow. */
+    quickCreationTemplate(template: TXpertTemplate): TXpertTemplate {
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        const declarations = new Map((template.capabilities ?? []).map((item) => [item.key, item.required === true]))
+        for (const provider of this.registry.list()) {
+            const enabled = provider.isEnabled?.(draft) === true
+            if (enabled || (provider.availableForBlankAssistant && provider.supportsQuickCreation))
+                declarations.set(provider.key, enabled || declarations.get(provider.key) === true)
+        }
+        return { ...template, capabilities: [...declarations].map(([key, required]) => ({ key, required })) }
+    }
+
+    async creationOptions(
+        template: TXpertTemplate,
+        language: LanguagesEnum,
+        client: AssistantCapabilityClient,
+        workspaceId?: string
+    ): Promise<(AssistantCapabilityOption & { available: boolean })[]> {
+        const { active, options } = this.resolve(template, [])
+        const keys = new Set([...active.map((provider) => provider.key), ...options.map((item) => item.key)])
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        return Promise.all(
+            this.registry
+                .list()
+                .filter((provider) => keys.has(provider.key))
+                .sort((a, b) => a.key.localeCompare(b.key))
+                .map(async (provider) => {
+                    const enabled = provider.isEnabled?.(draft) === true
+                    const supported = !provider.supportedClients || provider.supportedClients.includes(client)
+                    const check = supported
+                        ? await this.setup(template, language, [provider.key], undefined, undefined, workspaceId)
+                        : { canInstall: false, reason: t('server-ai:Error.CapabilityClientUnsupported') }
+                    return {
+                        key: provider.key,
+                        label: resolveI18nText(provider.label, language) || provider.key,
+                        description: resolveI18nText(provider.description, language) || '',
+                        supportsQuickCreation: provider.supportsQuickCreation,
+                        enabled,
+                        available: check.canInstall,
+                        reason: check.reason,
+                        supportedClients: provider.supportedClients,
+                        clientRequirements: provider.clientRequirements
+                    }
+                })
+        )
+    }
+
+    async assertCreationSelection(template: TXpertTemplate, selected: string[], client: AssistantCapabilityClient) {
+        const { active } = this.resolve(template, selected)
+        const draft = parseCapabilityTemplateDraft(template.export_data)
+        for (const provider of active) {
+            if (
+                selected.includes(provider.key) &&
+                !provider.isEnabled?.(draft) &&
+                provider.supportedClients &&
+                !provider.supportedClients.includes(client)
+            )
+                throw new BadRequestException(t('server-ai:Error.CapabilityClientUnsupported'))
+        }
     }
 
     realtimeModels() {
@@ -314,7 +377,9 @@ export class AssistantCapabilityService {
         if (!active.length && !template.requiresModelSelection) return template
         const draft = parseCapabilityTemplateDraft(template.export_data)
         const before = structuredClone(draft)
-        for (const provider of active) await provider.apply({ template, draft, language, loadTemplate })
+        for (const provider of active) {
+            if (!provider.isEnabled?.(draft)) await provider.apply({ template, draft, language, loadTemplate })
+        }
         recordCapabilityState(before, draft, selected)
         const id = capabilityTemplateId(template.id, selected)
         return {
@@ -357,7 +422,9 @@ export class AssistantCapabilityService {
                     key,
                     label: resolveI18nText(provider.label, RequestContext.getLanguageCode()) || key,
                     description: resolveI18nText(provider.description, RequestContext.getLanguageCode()) || '',
-                    ...(provider.supportsQuickCreation === true ? { supportsQuickCreation: true } : {})
+                    ...(provider.supportsQuickCreation === true ? { supportsQuickCreation: true } : {}),
+                    ...(provider.supportedClients ? { supportedClients: provider.supportedClients } : {}),
+                    ...(provider.clientRequirements ? { clientRequirements: provider.clientRequirements } : {})
                 })
             if (required || requested.includes(key)) active.push(provider)
         }

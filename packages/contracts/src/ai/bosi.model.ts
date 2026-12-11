@@ -45,8 +45,8 @@ export type BosiOnboardingChoice = {
   selected: boolean
 }
 
-/** Optional bootstrap capabilities; these keys match the existing template capability registry. */
-export type BosiCapability = 'cloud-computer' | 'desktop-shell' | 'desktop-computer-use'
+/** Stable capability registry key, validated against the serving catalog before installation. */
+export type BosiCapability = string
 
 /** Authorized setup snapshot; access/query errors must not be represented as an empty binding. */
 export type BosiSetup = {
@@ -64,6 +64,6 @@ export type BosiSetup = {
   } | null
   /** Installation choices are returned while the binding has no published Assistant. */
   setup?: XpertTemplateSetup
-  /** Server availability only; Desktop must additionally check its local Shell support. */
-  capabilities?: { key: BosiCapability; available: boolean; reason?: string }[]
+  /** Server preflight; native requirements are additionally checked by the Desktop host. */
+  capabilities?: (import('./assistant-capability.model').AssistantCapabilityOption & { available: boolean })[]
 }

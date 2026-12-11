@@ -1,9 +1,12 @@
 import { z } from 'zod/v3'
 
-export const bosiCapabilitySchema = z.enum(['cloud-computer', 'desktop-shell', 'desktop-computer-use'])
+export const bosiCapabilitySchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/)
+const capabilities = z.array(bosiCapabilitySchema).max(32)
+const client = z.enum(['web', 'desktop']).optional()
 export const bosiSelectionSchema = z
     .object({
-        capabilities: z.array(bosiCapabilitySchema).max(bosiCapabilitySchema.options.length).default([]),
+        capabilities: capabilities.default([]).transform((keys) => [...new Set(keys)]),
+        client,
         modelId: z.string().trim().min(1).max(1000)
     })
     .strict()
@@ -12,10 +15,12 @@ export const bosiSetupQuerySchema = z
     .object({
         capabilities: z
             .string()
-            .max(64)
+            .max(3103)
             .optional()
             .transform((value) => (value ? value.split(',') : []))
-            .pipe(z.array(bosiCapabilitySchema).max(bosiCapabilitySchema.options.length))
+            .pipe(capabilities)
+            .transform((keys) => [...new Set(keys)]),
+        client
     })
     .strict()
 export type BosiSetupQuery = z.output<typeof bosiSetupQuerySchema>
@@ -24,7 +29,7 @@ export const bosiProgressSchema = z
     .object({
         version: z.literal(1),
         phase: z.enum(['installing', 'welcome_pending', 'welcome_running', 'ready', 'welcome_failed']),
-        capabilities: z.array(bosiCapabilitySchema).max(bosiCapabilitySchema.options.length),
+        capabilities,
         modelId: z.string(),
         // Imported Assistant reference, before or after publication.
         draftId: z.string().optional(),

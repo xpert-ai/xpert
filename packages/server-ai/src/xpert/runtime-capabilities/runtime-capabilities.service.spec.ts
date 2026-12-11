@@ -70,7 +70,7 @@ describe('RuntimeCapabilitiesService', () => {
             )
 
             const result = await service.getRuntimeCapabilities({
-                id: 'clawxpert',
+                id: 'bosi',
                 workspaceId: 'workspace-1',
                 agent: {
                     key: 'agent-1'
@@ -142,9 +142,9 @@ describe('RuntimeCapabilitiesService', () => {
         )
 
         const result = await service.getRuntimeCapabilities({
-            id: 'clawxpert',
-            slug: 'clawxpert',
-            name: 'ClawXpert',
+            id: 'bosi',
+            slug: 'bosi',
+            name: 'Bosi',
             type: XpertTypeEnum.Agent,
             workspaceId: 'workspace-1',
             agent: {

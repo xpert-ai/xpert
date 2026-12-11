@@ -1,7 +1,7 @@
 import type { IAssistantBinding } from './assistant-binding.model'
 import type { IXpert } from './xpert.model'
 
-export type ClawXpertRecoveryStatus = {
+export type BosiRecoveryStatus = {
   status: 'ready' | 'missing' | 'binding_inaccessible' | 'dependency_unavailable' | 'initializing' | 'error'
   code:
     | 'ready'
@@ -16,3 +16,6 @@ export type ClawXpertRecoveryStatus = {
   candidates: Array<Pick<IXpert, 'id' | 'name' | 'title' | 'workspaceId'>>
   canRecover: boolean
 }
+
+/** @deprecated Use BosiRecoveryStatus. */
+export type ClawXpertRecoveryStatus = BosiRecoveryStatus

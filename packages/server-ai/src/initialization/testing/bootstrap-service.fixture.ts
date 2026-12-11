@@ -73,13 +73,20 @@ export function createService() {
         getAdminUsers: jest.fn().mockResolvedValue([
             {
                 id: 'owner-1',
+                tenantId: 'tenant-1',
+                roleId: 'role-1',
                 role: {
-                    name: 'SUPER_ADMIN'
+                    name: 'SUPER_ADMIN',
+                    rolePermissions: [
+                        { permission: 'XPERT_EDIT', enabled: true, tenantId: 'tenant-1', roleId: 'role-1' }
+                    ]
                 }
             }
         ]),
         findOne: jest.fn().mockResolvedValue({
             id: 'owner-1',
+            tenantId: 'tenant-1',
+            roleId: 'role-1',
             preferredLanguage: 'en_US'
         })
     }
@@ -137,12 +144,12 @@ export function createService() {
     }
     const xpertTemplateService = {
         getTemplateDetail: jest.fn().mockResolvedValue({
-            id: 'xpert-my-claw-xpert',
-            name: 'ClawXpert',
+            id: 'xpert-bosi-base',
+            name: 'Bosi',
             dependencies: {
                 plugins: []
             },
-            export_data: 'team:\n  name: ClawXpert\n'
+            export_data: 'team:\n  name: Bosi\n'
         }),
         readSkillRepositories: jest.fn().mockResolvedValue(defaultRepositories),
         getTemplateSkillBundles: jest.fn().mockResolvedValue([]),
@@ -245,7 +252,7 @@ export function createService() {
     }
 }
 
-export function configureAvailableClawXpertModel({
+export function configureAvailableBosiModel({
     queryBus,
     userService,
     workspaceService,
@@ -253,9 +260,12 @@ export function configureAvailableClawXpertModel({
 }: ReturnType<typeof createService>) {
     userService.findOne.mockResolvedValue({
         id: 'member-1',
+        tenantId: 'tenant-1',
+        roleId: 'role-1',
         preferredLanguage: LanguagesEnum.English,
         role: {
-            name: 'ADMIN'
+            name: 'ADMIN',
+            rolePermissions: [{ permission: 'XPERT_EDIT', enabled: true, tenantId: 'tenant-1', roleId: 'role-1' }]
         }
     })
     workspaceService.findUserDefaultWorkspace.mockResolvedValue(null)

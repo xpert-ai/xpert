@@ -24,6 +24,7 @@ import { EventNameXpertValidate, type XpertDraftValidateEvent } from '../../xper
 @AssistantCapabilityProvider('request-user-input')
 export class RequestUserInputCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = 'request-user-input'
+    readonly supportsQuickCreation = true
     readonly availableForBlankAssistant = true
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'Ask for user input', zh_Hans: '向用户提问' }
@@ -83,6 +84,9 @@ export class RequestUserInputCapabilityProvider implements IAssistantCapabilityP
 @AssistantCapabilityProvider('desktop-shell')
 export class DesktopShellCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = 'desktop-shell'
+    readonly supportedClients = ['desktop'] as const
+    readonly clientRequirements = ['desktop-shell'] as const
+    readonly supportsQuickCreation = true
     readonly availableForBlankAssistant = true
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'Local command line', zh_Hans: '本机命令行' }
@@ -109,6 +113,9 @@ export class DesktopShellCapabilityProvider implements IAssistantCapabilityProvi
 @AssistantCapabilityProvider('desktop-computer-use')
 export class DesktopComputerCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = 'desktop-computer-use'
+    readonly supportedClients = ['desktop'] as const
+    readonly clientRequirements = ['desktop-window-control'] as const
+    readonly supportsQuickCreation = true
     readonly availableForBlankAssistant = true
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL, ModelFeature.VISION]
     readonly label = { en_US: 'Local window control', zh_Hans: '本机窗口操作' }
@@ -131,6 +138,7 @@ export class DesktopComputerCapabilityProvider implements IAssistantCapabilityPr
 @AssistantCapabilityProvider('sandbox-tools')
 export class SandboxToolsCapabilityProvider implements IAssistantCapabilityProvider {
     readonly key = 'sandbox-tools'
+    readonly supportsQuickCreation = true
     readonly availableForBlankAssistant = true
     readonly requiredModelFeatures = [ModelFeature.TOOL_CALL]
     readonly label = { en_US: 'Server sandbox', zh_Hans: '服务端沙箱' }

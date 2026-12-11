@@ -4,7 +4,6 @@ import {
     DefaultModelRole,
     AssistantBindingScope,
     AssistantCode,
-    ICopilotWithProvider,
     IXpert,
     LanguagesEnum,
     RolesEnum,
@@ -57,7 +56,6 @@ export type TenantSkillRepositoryBootstrapResult = {
 export type UserOrganizationBootstrapResult = {
     workspaceId: string | null
     createdNewUserDefaultWorkspace: boolean
-    clawXpertError?: string
 }
 
 type EnsuredUserWorkspaceResult = {
@@ -71,10 +69,7 @@ type WorkspaceWithId = {
 }
 
 const DEFAULT_ORGANIZATION_ASSISTANT_TEMPLATE_KEY = 'xpert-authoring-assistant'
-const CLAWXPERT_TEMPLATE_KEY = 'xpert-my-claw-xpert'
-const CLAWXPERT_NAME = 'clawxpert'
-const CLAWXPERT_TITLE = 'ClawXpert'
-const CLAWXPERT_AUTO_PUBLISH_RELEASE_NOTES = 'Initial ClawXpert bootstrap release.'
+const BOSI_TEMPLATE_KEY = 'xpert-bosi-base'
 
 type BootstrapModelScanContext = {
     nodeType?: string
@@ -128,7 +123,7 @@ export class ServerAIBootstrapService {
         await this.runInOrganizationContext(owner, event.organizationId, async () => {
             const workspace = await this.ensureOrganizationWorkspace(event.organizationId, owner.id)
             await this.ensureDefaultEnvironment(workspace.id)
-            await this.preinstallClawXpertTemplatePlugins(event.organizationId, owner)
+            await this.preinstallBosiTemplatePlugins(event.organizationId, owner)
 
             for (const memberId of memberIds) {
                 await this.workspaceService.ensureMember(workspace.id, memberId)
@@ -171,9 +166,7 @@ export class ServerAIBootstrapService {
         if (!userHasPermission(user, AIPermissionsEnum.XPERT_EDIT))
             return { workspaceId: null, createdNewUserDefaultWorkspace: false }
         let workspaceId: string | null = null
-        let environmentId: string | null = null
         let createdNewUserDefaultWorkspace = false
-        let clawXpertError: string | undefined
 
         await this.membershipService.ensureTenantDefaultMembership({
             tenantId: event.tenantId,
@@ -183,9 +176,8 @@ export class ServerAIBootstrapService {
         await this.runInOrganizationContext(user, event.organizationId, async () => {
             if (this.shouldBootstrapPersonalWorkspace(user)) {
                 const { workspace, created } = await this.ensureUserWorkspace(event.organizationId, user)
-                const environment = await this.ensureDefaultEnvironment(workspace.id)
+                await this.ensureDefaultEnvironment(workspace.id)
                 workspaceId = workspace.id
-                environmentId = environment.id
                 createdNewUserDefaultWorkspace = created
             }
 
@@ -204,30 +196,13 @@ export class ServerAIBootstrapService {
                 assignedById: event.userId
             })
 
-            if (workspaceId && environmentId) {
-                try {
-                    await this.initializeClawXpertIfModelAvailable({
-                        organizationId: event.organizationId,
-                        workspaceId,
-                        environmentId,
-                        user
-                    })
-                } catch (error) {
-                    this.logger.warn(
-                        `Failed initializing ClawXpert for user '${event.userId}' in organization '${event.organizationId}': ${getErrorMessage(
-                            error
-                        )}`
-                    )
-                    // The processor schedules workspace skills before retaining this failure for retry.
-                    clawXpertError = getErrorMessage(error)
-                }
-            }
+            // Bosi is created after the user's capability/model selection in either client.
+            // Membership bootstrap prepares resources only; it must not preempt onboarding.
         })
 
         return {
             workspaceId,
-            createdNewUserDefaultWorkspace,
-            ...(clawXpertError ? { clawXpertError } : {})
+            createdNewUserDefaultWorkspace
         }
     }
 
@@ -489,113 +464,10 @@ export class ServerAIBootstrapService {
         })
     }
 
-    private async initializeClawXpertIfModelAvailable({
-        organizationId,
-        workspaceId,
-        environmentId,
-        user
-    }: {
-        organizationId: string
-        workspaceId: string
-        environmentId: string
-        user: IUser
-    }) {
-        const existingBinding = await this.assistantBindingService.getBinding(
-            AssistantCode.CLAWXPERT,
-            AssistantBindingScope.USER
-        )
-        if (existingBinding?.assistantId) {
-            const available = await this.assistantBindingService.getAvailableXperts(
-                AssistantBindingScope.USER,
-                AssistantCode.CLAWXPERT
-            )
-            if (available.some((xpert) => xpert.id === existingBinding.assistantId)) {
-                return
-            }
-        }
-
-        const copilotModel = await this.getAvailableClawXpertModel()
-        if (!copilotModel) {
-            return
-        }
-
-        await this.preinstallClawXpertTemplatePlugins(organizationId, user)
-
-        let clawXpert = await this.findUserClawXpert(workspaceId, user.id)
-        if (!clawXpert) {
-            const language = Object.values(LanguagesEnum).find((value) => value === user.preferredLanguage)
-            const installResult = await this.commandBus.execute<
-                PluginTemplateInstallCommand,
-                PluginResourceInstallResult
-            >(
-                new PluginTemplateInstallCommand(
-                    CLAWXPERT_TEMPLATE_KEY,
-                    workspaceId,
-                    language ?? LanguagesEnum.English,
-                    {
-                        name: `${CLAWXPERT_NAME}-${workspaceId}`,
-                        title: CLAWXPERT_TITLE,
-                        copilotModel
-                    }
-                )
-            )
-            if (!installResult.xpert?.id) {
-                throw new Error('ClawXpert template installation did not return an xpert id')
-            }
-            clawXpert = installResult.xpert
-        }
-
-        if (!clawXpert.publishAt) {
-            clawXpert = await this.xpertService.publish(
-                clawXpert.id,
-                false,
-                environmentId,
-                CLAWXPERT_AUTO_PUBLISH_RELEASE_NOTES
-            )
-        }
-
-        await this.assistantBindingService.upsertBinding({
-            code: AssistantCode.CLAWXPERT,
-            scope: AssistantBindingScope.USER,
-            assistantId: clawXpert.id
-        })
-    }
-
-    async getAvailableClawXpertModel(): Promise<TCopilotModel | null> {
-        const copilots = await this.queryBus.execute<FindCopilotModelsQuery, ICopilotWithProvider[]>(
-            new FindCopilotModelsQuery(AiModelTypeEnum.LLM)
-        )
-        for (const copilot of copilots ?? []) {
-            const model = copilot.providerWithModels?.models?.[0]
-            if (copilot.id && model?.model) {
-                return {
-                    copilotId: copilot.id,
-                    model: model.model,
-                    modelType: AiModelTypeEnum.LLM
-                }
-            }
-        }
-
-        return null
-    }
-
-    private findUserClawXpert(workspaceId: string, userId: string): Promise<IXpert | null> {
-        return this.xpertService.repository
-            .createQueryBuilder('xpert')
-            .where('xpert.workspaceId = :workspaceId', { workspaceId })
-            .andWhere('xpert.createdById = :userId', { userId })
-            .andWhere('xpert.latest = true')
-            .andWhere('xpert.deletedAt IS NULL')
-            .andWhere(`COALESCE((xpert.options)::jsonb -> 'templateSource' ->> 'templateKey', '') = :templateKey`, {
-                templateKey: CLAWXPERT_TEMPLATE_KEY
-            })
-            .getOne()
-    }
-
-    private async preinstallClawXpertTemplatePlugins(organizationId: string, user: IUser) {
+    private async preinstallBosiTemplatePlugins(organizationId: string, user: IUser) {
         try {
             const template = await this.xpertTemplateService.getTemplateDetail(
-                CLAWXPERT_TEMPLATE_KEY,
+                BOSI_TEMPLATE_KEY,
                 (user.preferredLanguage as LanguagesEnum) ?? LanguagesEnum.English
             )
             const pluginNames = this.readTemplateRequiredPluginNames(template.dependencies)
@@ -608,7 +480,7 @@ export class ServerAIBootstrapService {
                     await this.pluginManagementService.installPlugin({ pluginName })
                 } catch (error) {
                     this.logger.error(
-                        `Failed preinstalling ClawXpert plugin '${pluginName}' for organization '${organizationId}': ${getErrorMessage(
+                        `Failed preinstalling Bosi plugin '${pluginName}' for organization '${organizationId}': ${getErrorMessage(
                             error
                         )}`,
                         error as Error
@@ -617,7 +489,7 @@ export class ServerAIBootstrapService {
             }
         } catch (error) {
             this.logger.warn(
-                `Failed resolving ClawXpert template dependencies for organization '${organizationId}': ${getErrorMessage(
+                `Failed resolving Bosi template dependencies for organization '${organizationId}': ${getErrorMessage(
                     error
                 )}`
             )

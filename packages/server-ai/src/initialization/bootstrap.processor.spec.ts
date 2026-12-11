@@ -20,13 +20,12 @@ import type { UserOrganizationCreatedEvent } from '@xpert-ai/server-core'
 import type { Job, Queue } from 'bull'
 
 describe('ServerAIBootstrapProcessor', () => {
-    it('queues new workspace skills before propagating a ClawXpert failure for retry', async () => {
+    it('queues new workspace skills after membership preparation without creating Bosi', async () => {
         const bootstrapQueue = { add: jest.fn().mockResolvedValue(undefined) }
         const bootstrapService = {
             bootstrapUserInOrganization: jest.fn().mockResolvedValue({
                 workspaceId: 'workspace-1',
-                createdNewUserDefaultWorkspace: true,
-                clawXpertError: 'template dependency unavailable'
+                createdNewUserDefaultWorkspace: true
             })
         }
         const processor = new ServerAIBootstrapProcessor(
@@ -41,7 +40,7 @@ describe('ServerAIBootstrapProcessor', () => {
                     userId: 'user-1'
                 }
             } as Job<UserOrganizationCreatedEvent>)
-        ).rejects.toThrow('template dependency unavailable')
+        ).resolves.toBeUndefined()
         expect(bootstrapQueue.add).toHaveBeenCalledWith(
             AI_USER_DEFAULT_WORKSPACE_SKILLS_BOOTSTRAP_JOB,
             expect.objectContaining({ workspaceId: 'workspace-1' }),

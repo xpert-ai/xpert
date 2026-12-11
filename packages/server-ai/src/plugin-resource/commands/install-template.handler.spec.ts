@@ -480,8 +480,8 @@ describe('PluginTemplateInstallHandler', () => {
                 'workspace-1',
                 LanguagesEnum.English,
                 {
-                    name: 'clawxpert-abc123',
-                    title: 'clawxpert-abc123',
+                    name: 'bosi-abc123',
+                    title: 'bosi-abc123',
                     copilotModel: {
                         copilotId: 'copilot-deepseek',
                         model: 'deepseek-v4-flash',

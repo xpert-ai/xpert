@@ -1,15 +1,9 @@
 team:
-    name: Claw Xpert
+    name: Bosi
     type: agent
-    title: Claw Xpert
-    description: 一只专家级龙虾智能体。
-    avatar:
-        emoji:
-            id: lobster
-            set: ''
-            colons: ':lobster:'
-            unified: 1F99E
-        background: rgba(254, 247, 195, 0.8)
+    title: Bosi
+    description: Bosi，你的个人 AI 助理。
+    avatar: {}
     starters: null
     options:
         agent:

@@ -101,10 +101,10 @@ export const DEFAULT_FEATURES: Partial<IFeatureCreateInput>[] = [
                 status: 'info'
             },
             {
-                name: 'ClawXpert',
-                code: AiFeatureEnum.FEATURE_XPERT_CLAWXPERT,
-                description: 'Show the ClawXpert entry in chat sidebar',
-                link: 'chat/clawxpert',
+                name: 'Bosi',
+                code: AiFeatureEnum.FEATURE_XPERT_BOSI,
+                description: 'Show the Bosi entry in chat sidebar',
+                link: 'chat/bosi',
                 isEnabled: true,
                 icon: 'account-circle',
                 status: 'info'

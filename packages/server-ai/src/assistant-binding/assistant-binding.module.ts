@@ -31,6 +31,6 @@ import { BosiConversationInitializer } from './bosi/bosi-conversation.initialize
     ],
     controllers: [BosiBootstrapController, AssistantBindingController],
     providers: [AssistantBindingService, BosiBootstrapService, BosiOnboardingService, BosiConversationInitializer],
-    exports: [AssistantBindingService]
+    exports: [AssistantBindingService, BosiBootstrapService]
 })
 export class AssistantBindingModule {}

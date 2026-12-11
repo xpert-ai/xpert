@@ -83,10 +83,10 @@ describe('assistant binding catalog response', () => {
             providers: [{ provide: AssistantBindingService, useValue: service }]
         }).compile()
         const controller = module.get(AssistantBindingController)
-        const result = instanceToPlain(await controller.getAvailableXperts(scope, AssistantCode.CLAWXPERT))
+        const result = instanceToPlain(await controller.getAvailableXperts(scope, AssistantCode.BOSI))
         const serialized = JSON.stringify(result)
 
-        expect(service.getAvailableXperts).toHaveBeenCalledWith(scope, AssistantCode.CLAWXPERT)
+        expect(service.getAvailableXperts).toHaveBeenCalledWith(scope, AssistantCode.BOSI)
         expect(serialized).not.toContain('internal-private-data')
         expect(serialized.length).toBeLessThan(1_500)
         expect(result).toEqual([

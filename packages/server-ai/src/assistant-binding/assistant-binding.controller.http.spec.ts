@@ -31,7 +31,7 @@ import { AssistantBindingService } from './assistant-binding.service'
 
 const secret = 'assistant-binding-http-test-secret'
 const personal = AssistantBindingScope.USER
-const code = AssistantCode.CLAWXPERT
+const code = AssistantCode.BOSI
 const systemCode = AssistantCode.CHAT_COMMON
 
 describe('personal Assistant bindings through default authentication and endpoint permissions', () => {
@@ -139,6 +139,23 @@ describe('personal Assistant bindings through default authentication and endpoin
         })
         xperts.findOne.mockResolvedValue({ id: 'published', type: XpertTypeEnum.Agent, latest: true })
     })
+
+    it.each([AssistantCode.BOSI, AssistantCode.CLAWXPERT])(
+        'preserves the requested %s identity without exposing the bootstrap checkpoint',
+        async (requestedCode) => {
+            binding.findOne.mockImplementation(async () =>
+                Object.assign(ownBinding(), {
+                    desktopBootstrap: { phase: 'installing', draftId: 'private-draft' }
+                })
+            )
+            const response = await request(`${requestedCode}?scope=user`)
+            expect(response.status).toBe(200)
+            const body = await response.json()
+            expect(body).toMatchObject({ id: 'binding', code: requestedCode, assistantId: 'published' })
+            expect(body).not.toHaveProperty('desktopBootstrap')
+            expect(JSON.stringify(body)).not.toContain('private-draft')
+        }
+    )
 
     it('lets a chat user select, read, customize and remove their own binding without accepting owner overrides', async () => {
         const forged = { tenantId: 'other-tenant', organizationId: 'other-org', userId: 'other-user' }

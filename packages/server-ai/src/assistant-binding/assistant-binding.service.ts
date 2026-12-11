@@ -158,7 +158,7 @@ export class AssistantBindingService
                 organizationId,
                 userId,
                 scope: AssistantBindingScope.USER,
-                code: AssistantCode.CLAWXPERT,
+                code: AssistantCode.BOSI,
                 assistantId: normalizedAssistantId
             }
         })

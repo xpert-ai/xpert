@@ -287,6 +287,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         language: LanguagesEnum,
         query?: TXpertTemplateQuery
     ): Promise<TXpertTemplateDescriptor> {
+        if (id === 'xpert-my-claw-xpert') id = BOSI_BASE_TEMPLATE_ID
         if (id.startsWith('shared-')) return this.publications.get(id)
         if (id.startsWith('agent-plugin/')) {
             const [template] = await this.commands.execute(new AgentPluginTemplatesCommand(id, language))
@@ -295,7 +296,7 @@ export class XpertTemplateService extends TenantAwareCrudService<XpertTemplate> 
         }
         if (id === BOSI_TEMPLATE_ID) {
             const base = await this.getTemplateSourceDetail(BOSI_BASE_TEMPLATE_ID, language, query)
-            return bosiTemplate(toXpertTemplate(base))
+            return this.capabilities.quickCreationTemplate(bosiTemplate(toXpertTemplate(base)))
         }
         if (id === BLANK_ASSISTANT_TEMPLATE_ID) return this.capabilities.blankTemplate()
         const pluginTemplate = await this.getPluginTemplateById(id, language, query)
