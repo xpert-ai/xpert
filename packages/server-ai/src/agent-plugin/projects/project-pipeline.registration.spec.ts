@@ -1,3 +1,4 @@
+import { AgentPipelineTemplateResources } from '../pipeline-templates/template-resources.service'
 import { MODULE_METADATA } from '@nestjs/common/constants'
 import { DiscoveryModule } from '@nestjs/core'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -42,6 +43,7 @@ describe('Agent Plugin pipeline registration', () => {
                     AgentProjectPipelineContribution,
                     ...agentProjectStageAdapters
                 ].filter((provider) => registered.includes(provider)),
+                { provide: AgentPipelineTemplateResources, useValue: {} },
                 StrategyBus,
                 ProjectPipelineContributionRegistry,
                 ProjectPipelineRuntimeAdapterRegistry,

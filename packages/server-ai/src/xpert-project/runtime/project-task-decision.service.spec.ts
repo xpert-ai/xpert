@@ -1,3 +1,4 @@
+import { ProjectTaskFileDeliveryService } from './project-task-file-delivery.service'
 import { ProjectReviewEnvironment } from '../review/project-review.environment'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID, createHash } from 'node:crypto'
@@ -210,7 +211,8 @@ async function fixture() {
             { provide: XpertProjectAccessService, useValue: access },
             { provide: ProjectTaskRuntimeContextService, useValue: context },
             { provide: AgentInvocationFactoryService, useValue: { createCapturedApi: () => ({ inspect }) } },
-            { provide: ProjectReviewEnvironment, useValue: { verify } }
+            { provide: ProjectReviewEnvironment, useValue: { verify } },
+            { provide: ProjectTaskFileDeliveryService, useValue: { validate: jest.fn(async () => undefined) } }
         ]
     }).compile()
     const service = module.get(ProjectTaskDecisionService)
@@ -398,6 +400,16 @@ describe('Project task decision inspection boundaries', () => {
             expect(f.task.decisions).toEqual([])
         }
     )
+
+    it('rejects file-stage acceptance before any decision transaction and preserves historical replay', async () => {
+        const guard = f.module.get(ProjectTaskFileDeliveryService)
+        jest.spyOn(guard, 'validate').mockRejectedValueOnce(new Error('FILE_STAGE_OUTPUT_MISSING'))
+        await expect(decide()).rejects.toThrow('FILE_STAGE_OUTPUT_MISSING')
+        expect(f.transaction).not.toHaveBeenCalled()
+        const accepted = await decide()
+        jest.spyOn(guard, 'validate').mockRejectedValue(new Error('now unavailable'))
+        await expect(decide()).resolves.toEqual(accepted)
+    })
 
     it('accepts a reference with no model-assembled versions/evidence and replays after a lost response', async () => {
         executionReview()

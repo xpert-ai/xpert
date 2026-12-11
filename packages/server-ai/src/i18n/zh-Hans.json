@@ -1751,10 +1751,15 @@
         "PipelinePublicationConflict": "流水线发布未完成（{{code}}）。请查询回执或修正文件包后重试。",
         "PipelineTemplateRefExpected": "请使用声明中的 templateRef：{{ref}}。不可变包引用使用单独的 reference 字段。",
         "PipelineConfigurationKeys": "请仅提供这些声明字段：{{keys}}。空列表对应空对象。",
-        "PipelinePublicationRequestContextConflict": "此发布请求编号已被另一个发布上下文占用。本次操作未改写原回执；请为独立的新发布使用新的随机 UUID，不要沿用示例、项目或 Assistant 编号。",
         "PipelineResourcePreviewLimit": "文件超过预览大小限制。",
+        "PipelinePublicationRequestContextConflict": "此发布请求编号已被另一个发布上下文占用。本次操作未改写原回执；请为独立的新发布使用新的随机 UUID，不要沿用示例、项目或 Assistant 编号。",
         "PipelineCopyConflict": "目标目录包含已编辑文件。请选择其他目录；已有文件已保留。",
-        "PipelineAuthoringFailed": "操作未完成。请根据错误修正字段；重试写入前先查询原请求回执。"
+        "PipelineAuthoringFailed": "操作未完成。请根据错误修正字段；重试写入前先查询原请求回执。",
+        "FILE_STAGE_ARTIFACTS_REQUIRED": "此文件阶段总结需要所选实现提交的独立不可变 Artifact 版本，本次未记录接受。请恢复所请求的交付，重新读取任务并评估新的决定引用。",
+        "FILE_STAGE_OUTPUT_MISSING": "所选 Artifact 版本缺少文件阶段的必需产物，本次未记录接受。请对照 fileDelivery.files 与结果产物，恢复交付后再决定。",
+        "FILE_STAGE_ARTIFACT_SCOPE": "文件阶段证据属于不同项目或权限范围，本次未记录接受。",
+        "FILE_STAGE_REVIEW_REQUIRED": "此文件阶段需要独立执行审查，本次未记录接受。请选择明确支持该审查模式的 Runtime。",
+        "FILE_STAGE_ARTIFACT_UNAVAILABLE": "无法读取或验证文件阶段的不可变 Artifact，本次未记录接受。请检查准确版本和当前访问权限后重试。"
     },
     "Mcp": {
         "Test": {

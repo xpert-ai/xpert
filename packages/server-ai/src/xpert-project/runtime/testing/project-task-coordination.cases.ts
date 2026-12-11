@@ -1,3 +1,5 @@
+import { ProjectTaskFileDeliveryService } from '../project-task-file-delivery.service'
+import { ArtifactsService } from '../../../artifacts/artifacts.service'
 import { randomUUID } from 'node:crypto'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ProjectTaskDecisionInput } from '@xpert-ai/contracts'
@@ -29,7 +31,8 @@ export function projectTaskCoordinationCases(fixture: () => ReportFixture) {
                 access,
                 f.context,
                 f.factory,
-                f.reviews
+                f.reviews,
+                new ProjectTaskFileDeliveryService(Object.create(ArtifactsService.prototype) as ArtifactsService)
             )
         })
         async function finish(invocationId: string, text = 'Implementation with checks') {
@@ -139,7 +142,9 @@ export function projectTaskCoordinationCases(fixture: () => ReportFixture) {
         }
         const task = (id: string) => f.database.getRepository(XpertProjectTask).findOneBy({ id })
 
-        async function feedbackDecision(report = '# Review\nRegister the tool. Improve metadata description. Fixture report; no real CLI execution.') {
+        async function feedbackDecision(
+            report = '# Review\nRegister the tool. Improve metadata description. Fixture report; no real CLI execution.'
+        ) {
             const input = await implemented(),
                 binding = await reviewer(false)
             const receipt = await review(input, binding, 'changes_required')
@@ -192,17 +197,25 @@ export function projectTaskCoordinationCases(fixture: () => ReportFixture) {
         }
 
         it('hands a 3 MiB review to rework as an intact file through the persisted dispatch and replay', async () => {
-            const report = '# Review\n![screenshot](data:image/png;base64,' + 'a'.repeat(3 * 1024 * 1024) + ')\nFix registration'
+            const report =
+                '# Review\n![screenshot](data:image/png;base64,' + 'a'.repeat(3 * 1024 * 1024) + ')\nFix registration'
             const { receipt: review } = await feedbackDecision(report)
             const source = await f.store.read(review.invocationId, f.scope)
-            const reference = projectTaskReportFile('review_report', source.invocation.id, source.invocation.revision, report)
+            const reference = projectTaskReportFile(
+                'review_report',
+                source.invocation.id,
+                source.invocation.revision,
+                report
+            )
             const next = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
             const run = await f.store.read(next.invocationId, f.scope)
             expect(Buffer.byteLength(JSON.stringify(run.invocation.request))).toBeLessThan(16 * 1024)
             expect(run.invocation.request.input.prompt).not.toContain('data:image')
             expect(run.invocation.request.input.prompt).toContain(reference.sha256)
             expect(await f.readReportFile(reference)).toBe(report)
-            expect((await f.service.dispatch(f.scope.projectId, f.input, f.caller)).invocationId).toBe(next.invocationId)
+            expect((await f.service.dispatch(f.scope.projectId, f.input, f.caller)).invocationId).toBe(
+                next.invocationId
+            )
             expect(await f.readReportFile(reference)).toBe(report)
         })
 
@@ -407,6 +420,60 @@ export function projectTaskCoordinationCases(fixture: () => ReportFixture) {
             await expect(
                 decisions.decide(f.scope.projectId, { ...input, reviewExecutionId: first.taskExecutionId }, f.caller)
             ).rejects.toThrow()
+        })
+        it('pins original file-stage paths and accepted evidence in child dispatch even when delegation omits them', async () => {
+            const parent = await summaryParent()
+            const description = JSON.stringify({
+                candidateDirectory: 'workarea/original-candidate',
+                priorAcceptedEvidence: { fileName: 'candidate.tgz', sha256: 'a'.repeat(64) }
+            })
+            await f.database.getRepository(XpertProjectTask).update(
+                { id: parent.id },
+                {
+                    description,
+                    requirements: ['Create .agent-project/runs/original/produce/candidate.tgz'],
+                    fileDelivery: {
+                        version: 1,
+                        operationId: randomUUID(),
+                        files: ['candidate.tgz'],
+                        requireExecutionReview: false
+                    }
+                }
+            )
+            const receipt = await f.service.dispatch(
+                f.scope.projectId,
+                { ...f.input, instructions: 'Implement in the working directory.' },
+                f.caller
+            )
+            const saved = await f.store.read(receipt.invocationId, f.scope)
+            expect(saved.invocation.request.input.prompt).toContain('workarea/original-candidate')
+            expect(saved.invocation.request.input.prompt).toContain(
+                '.agent-project/runs/original/produce/candidate.tgz'
+            )
+            expect(saved.invocation.request.input.prompt).toContain('a'.repeat(64))
+            expect(saved.invocation.request.dispatch.projectTask.purpose).toMatchObject({
+                coordination: { taskId: parent.id }
+            })
+            await f.database
+                .getRepository(XpertProjectTask)
+                .update({ id: parent.id }, { description: 'Later unrelated replacement' })
+            expect(
+                await f.service.dispatch(
+                    f.scope.projectId,
+                    { ...f.input, instructions: 'Implement in the working directory.' },
+                    f.caller
+                )
+            ).toMatchObject({ invocationId: receipt.invocationId })
+            expect((await f.store.read(receipt.invocationId, f.scope)).invocation.request.input.prompt).toBe(
+                saved.invocation.request.input.prompt
+            )
+        })
+        it('keeps ordinary summary delegation unchanged', async () => {
+            await summaryParent()
+            const receipt = await f.service.dispatch(f.scope.projectId, f.input, f.caller)
+            expect((await f.store.read(receipt.invocationId, f.scope)).invocation.request.input.prompt).not.toContain(
+                'Original parent file-stage context'
+            )
         })
         it('accepts a summary and its pinned child atomically, with a sibling review and replay-safe decisions', async () => {
             const parent = await summaryParent(),

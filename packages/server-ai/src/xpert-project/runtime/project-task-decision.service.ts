@@ -1,3 +1,4 @@
+import { ProjectTaskFileDeliveryService } from './project-task-file-delivery.service'
 import { createHash } from 'node:crypto'
 import { ProjectReviewEnvironment } from '../review/project-review.environment'
 // Invariants: only the responsible caller or an authorized human can decide business completion.
@@ -49,7 +50,8 @@ export class ProjectTaskDecisionService {
         private readonly access: XpertProjectAccessService,
         private readonly context: ProjectTaskRuntimeContextService,
         private readonly factory: AgentInvocationFactoryService,
-        private readonly reviews: ProjectReviewEnvironment
+        private readonly reviews: ProjectReviewEnvironment,
+        private readonly fileDelivery: ProjectTaskFileDeliveryService
     ) {}
 
     async decideReference(
@@ -207,6 +209,7 @@ export class ProjectTaskDecisionService {
                     throw projectTaskRuntimeError('ReviewCandidateChanged')
             }
         }
+        await this.fileDelivery.validate(previousTask, input, actor, this.tasks.manager)
         // Only persisted-state validation and the atomic decision/status write belong under the lock.
         return this.tasks.manager.transaction(async (manager) => {
             const where = { tenantId: actor.tenantId, organizationId: actor.organizationId }
@@ -233,6 +236,8 @@ export class ProjectTaskDecisionService {
                     throw projectTaskRuntimeError('Conflict')
                 return existing
             }
+            if (!sameInvocationData(task.fileDelivery ?? null, previousTask.fileDelivery ?? null))
+                throw projectTaskRuntimeError('Conflict')
             if (task.revision !== input.expectedRevision || !taskCanReceiveDecision(task))
                 throw projectTaskRuntimeError('Conflict')
             const implementation = await decisionImplementationTask(

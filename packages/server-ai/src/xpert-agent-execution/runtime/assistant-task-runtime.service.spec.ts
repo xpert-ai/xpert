@@ -2,6 +2,7 @@ jest.mock('../../xpert/published-access/published-xpert-query', () => ({
     executePublishedXpertQuery: jest.fn((_repository, query, read) => read(query))
 }))
 
+import { ControlAssistantTaskCommand } from './control-assistant-task.command'
 import { unknownExecutionControl } from '@xpert-ai/contracts'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 
@@ -107,6 +108,7 @@ function fixture(external: boolean) {
     const chat = jest.fn(async (_command: XpertChatCommand): Promise<Observable<MessageEvent>> => NEVER)
     const commands = {
         execute: jest.fn(async (command: unknown) => {
+            if (command instanceof ControlAssistantTaskCommand) return { status: 'running' }
             if (command instanceof AuthorizePipelineNativeExecutionCommand) return nativeAuthorize(command.input)
             if (command instanceof PreparePipelineNativeExecutionCommand) return nativePrepare(command.input)
             if (command instanceof ChatConversationUpsertCommand) return { ...command.entity, threadId: 'thread' }
@@ -146,6 +148,8 @@ function fixture(external: boolean) {
     )
     const reader = new NativeAgentInvocationReader(
         queries as unknown as QueryBus,
+        commands as unknown as CommandBus,
+        runtime,
         new DefaultRuntimeCapabilityRegistry()
     )
     const input: AgentMiddlewareAssistantTaskInput = {
@@ -483,7 +487,8 @@ describe('Assistant Task workspace scope', () => {
                             transaction: async (work: (value: typeof manager) => Promise<unknown>) => work(manager)
                         }
                     },
-                    { provide: ThreadRunControlService, useValue: { start: jest.fn() } }
+                    { provide: ThreadRunControlService, useValue: { start: jest.fn() } },
+                    { provide: QueryBus, useValue: f.queries }
                 ]
             }).compile()
             const admission = module.get(ChatExecutionAdmissionService)

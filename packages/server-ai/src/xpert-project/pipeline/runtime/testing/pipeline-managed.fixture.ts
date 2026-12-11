@@ -24,6 +24,7 @@ import { coreEntities } from '../../../../../../server/src/core/entities'
 import { ALL_AI_ENTITIES } from '../../../../core/entities'
 import {
     projectPipelineConfigurationSchema,
+    projectPipelineSubjectVersionSchema,
     type ProjectPipelineOperationReceipt,
     type ProjectPipelinePolicyReceipt
 } from '@xpert-ai/contracts'
@@ -397,6 +398,15 @@ export function managedPipelineFixture() {
                     { kind: 'completion', ref: 'neutral.accept@1' },
                     { kind: 'policy', ref: 'neutral.route@1', outcomes: ['accept', 'revise'] }
                 ]
+            },
+            provenance
+        )
+        adapters.register(
+            'schema:neutral.document@1',
+            {
+                kind: 'schema',
+                ref: 'neutral.document@1',
+                parse: (value) => projectPipelineSubjectVersionSchema.parse(value)
             },
             provenance
         )

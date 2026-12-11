@@ -2,7 +2,14 @@ import { Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { isDeepStrictEqual } from 'node:util'
 import type { ProjectPipelineContext, ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
-import { agentProjectAppReferenceSchema, type ProjectPipelineSubjectVersion } from '@xpert-ai/contracts'
+import {
+    agentProjectAppReferenceSchema,
+    agentPipelineTemplateReferenceSchema,
+    isProjectPipelineApplicable,
+    type ProjectPipelineSubjectVersion,
+    type ProjectPipelineJsonValue
+} from '@xpert-ai/contracts'
+import { AgentPipelineTemplateResources } from '../pipeline-templates/template-resources.service'
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { ReadProjectPipelineOperationQuery } from '../../xpert-project/queries/index'
 import { AgentPluginInstallationsService } from '../installations/agent-plugin-installations.service'
@@ -19,7 +26,8 @@ export class AgentProjectRuntime {
         private readonly installations: AgentPluginInstallationsService,
         private readonly subjects: AgentProjectSubject,
         private readonly accessService: ProjectAccessRuntimeService,
-        private readonly queries: QueryBus
+        private readonly queries: QueryBus,
+        private readonly templates: AgentPipelineTemplateResources
     ) {}
     async app(reference: unknown, workspaceId?: string) {
         const ref = agentProjectAppReferenceSchema.parse(reference)
@@ -36,6 +44,28 @@ export class AgentProjectRuntime {
     async current(c: ProjectPipelineContext, version: ProjectPipelineSubjectVersion) {
         if (!(await this.subjects.checkCurrent(c, version))) throw projectAppConflict('SUBJECT_IDENTITY_MISMATCH')
     }
+    async source(parameters: { [key: string]: ProjectPipelineJsonValue }, workspaceId?: string) {
+        if (parameters.pipelineTemplate !== undefined) {
+            if (parameters.agentProjectApp !== undefined) throw projectAppConflict('STAGE_SOURCE_AMBIGUOUS')
+            const resolved = await this.templates.resolve(
+                agentPipelineTemplateReferenceSchema.parse(parameters.pipelineTemplate),
+                workspaceId
+            )
+            return {
+                kind: 'pipeline_template' as const,
+                ...resolved,
+                stages: resolved.template.declaration.stages,
+                skillKey: resolved.template.declaration.skillKey
+            }
+        }
+        const resolved = await this.app(parameters.agentProjectApp, workspaceId)
+        return {
+            kind: 'project_app' as const,
+            ...resolved,
+            stages: resolved.app.declaration.stages,
+            skillKey: resolved.app.declaration.skillKey
+        }
+    }
     async stage(c: ProjectPipelineContext, id: string, mode: 'read' | 'edit' = 'edit') {
         const operation = await this.queries.execute(new ReadProjectPipelineOperationQuery(c, id, mode))
         if (!operation.executor) throw projectAppConflict('EXECUTOR_SCOPE_MISMATCH')
@@ -51,10 +81,13 @@ export class AgentProjectRuntime {
         const context = parseProjectStageContext(c)
         await this.current(c, context.subjects[0])
         const access = await this.accessService.assertEdit(c)
-        const { app, pkg } = await this.app(c.parameters.agentProjectApp, c.executor.workspaceId)
+        const source = await this.source(c.parameters, c.executor.workspaceId)
         if (
-            access.applicationKey !== `agent-plugin/${pkg.descriptor.name}:${app.declaration.key}` ||
-            access.projectTypeKey !== app.declaration.projectType.key
+            source.kind === 'pipeline_template'
+                ? !isProjectPipelineApplicable(source.template.configuration.template, access)
+                : access.applicationKey !==
+                      `agent-plugin/${source.pkg.descriptor.name}:${source.app.declaration.key}` ||
+                  access.projectTypeKey !== source.app.declaration.projectType.key
         )
             throw projectAppConflict('PIPELINE_APP_BINDING_MISMATCH')
         const operation = await this.queries.execute(
@@ -66,7 +99,7 @@ export class AgentProjectRuntime {
             (operation.executor && !isDeepStrictEqual(operation.executor, executor))
         )
             throw projectAppConflict('STAGE_IDENTITY_CONFLICT')
-        if (!app.declaration.stages[operation.nodeKey]) throw projectAppConflict('STAGE_NOT_DECLARED')
+        if (!source.stages[operation.nodeKey]) throw projectAppConflict('STAGE_NOT_DECLARED')
         if (!operation.active) throw projectAppConflict('STAGE_NOT_ACTIVE')
         return { stage: operation.nodeKey }
     }

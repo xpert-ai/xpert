@@ -146,6 +146,25 @@ const dispatchInput = () => ({
 })
 const createInput = () => ({ tasks: [{ name: 'Task', requirements: ['Evidence'], steps: [] }] })
 
+it('exposes a configured tool subset without granting task decisions or changing default tools', async () => {
+    const f = fixture()
+    const selected = f.strategy.createMiddleware(
+        { tools: [ProjectToolEnum.StartPipeline, ProjectToolEnum.GetTask] },
+        f.context
+    )
+    expect(selected.tools.map((tool) => tool.name)).toEqual([ProjectToolEnum.StartPipeline, ProjectToolEnum.GetTask])
+    expect(selected.tools.find((tool) => tool.name === ProjectToolEnum.DecideTask)).toBeUndefined()
+    expect(selected.tools.find((tool) => tool.name === ProjectToolEnum.DispatchTask)).toBeUndefined()
+    expect(f.strategy.createMiddleware({ tools: [] }, f.context).tools).toEqual([])
+    expect(f.strategy.createMiddleware({}, f.context).tools.map((tool) => tool.name)).toContain(
+        ProjectToolEnum.DecideTask
+    )
+    const start = selected.tools.find((tool) => tool.name === ProjectToolEnum.StartPipeline)
+    await expect(start.invoke({})).resolves.toMatchObject({ started: false, code: 'PIPELINE_BINDING_REQUIRED' })
+    expect(f.permission).toHaveBeenCalledWith(f.context.projectId, 'edit')
+    expect(f.pipelineLaunch.start).not.toHaveBeenCalled()
+})
+
 it.each([false, true])(
     'lets coordination dispatch independent group work before waiting (legacy hint=%s)',
     async (legacy) => {
@@ -537,6 +556,7 @@ describe('built-in Project Tasks Plugin', () => {
 
     it('rejects scope in Plugin options and in model arguments', async () => {
         const { strategy, context, permission } = fixture()
+        // @ts-expect-error Project identity is host-owned; also reject forged JSON at runtime.
         expect(() => strategy.createMiddleware({ projectId: randomUUID() }, context)).toThrow()
         const middleware = strategy.createMiddleware({}, context)
         for (const [name, input] of [

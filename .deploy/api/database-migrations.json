@@ -142,6 +142,7 @@
     "ai/agent-evolution/migrations/checks/20261115010000-execution-review.sql",
     "ai/agent-evolution/migrations/checks/20261115020000-execution-review-audit.sql",
     "ai/xpert-project/pipeline/migrations/checks/20261209010000-lifecycle-events.sql",
-    "ai/agent-plugin/migrations/checks/20261209020000-pipeline-publication.sql"
+    "ai/agent-plugin/migrations/checks/20261209020000-pipeline-publication.sql",
+    "ai/xpert-project/migrations/checks/20261210000000-task-file-delivery.sql"
   ]
 }

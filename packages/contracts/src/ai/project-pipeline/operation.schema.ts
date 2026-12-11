@@ -76,7 +76,8 @@ export const projectPipelineOperationReceiptSchema = z.discriminatedUnion('statu
       control: receipt.control,
       receiptKey: receipt.receiptKey.optional(),
       execution: receipt.execution,
-      status: z.literal('unknown')
+      status: z.literal('unknown'),
+      code: projectPipelineKeySchema.optional()
     })
     .strict()
 ])

@@ -1,12 +1,13 @@
 import { applyDecorators, Injectable, SetMetadata } from '@nestjs/common'
 import { DiscoveryService, Reflector } from '@nestjs/core'
-import type { ProjectTaskExecutionContext } from '@xpert-ai/contracts'
+import type { AgentOutputDelivery, ProjectTaskExecutionContext } from '@xpert-ai/contracts'
 import type { RuntimeCapabilityRegistry } from '../../core/runtime-capability'
 import { BaseStrategyRegistry, type StrategySource } from '../../strategy'
 import { STRATEGY_META_KEY } from '../../types'
 import type { AgentActivityRecorder } from './activity'
 import type {
   AgentInvocationInput,
+  AgentInvocationResult,
   AgentInvocationScope,
   AgentJson,
   AgentRuntimeCapabilities,
@@ -63,6 +64,14 @@ export interface AgentRuntimeAdmissionInspection {
   cancellationRequested: boolean
 }
 
+/** Pinned delivery request and settled result; neither grants new execution authority. */
+export interface AgentRuntimeDeliveryRecovery {
+  delivery: Readonly<AgentOutputDelivery>
+  result: Readonly<AgentInvocationResult>
+  /** Exact selection, constrained by the original delivery request. */
+  paths?: string[]
+}
+
 /**
  * Extension point for native and third-party runtimes. Strategies may serve concurrent calls;
  * keep per-invocation state isolated. The host owns authorization and persistence.
@@ -91,6 +100,12 @@ export interface IAgentRuntimeStrategy {
   ): Promise<AgentRuntimeObservation | undefined>
   /** Reconcile existing work without relaunching it. Return unknown if its outcome cannot be established. */
   inspect(handle: AgentRuntimeHandle, context: AgentRuntimeContext): Promise<AgentRuntimeObservation>
+  /** Recollect original output without starting work or changing the execution outcome. */
+  recoverDelivery?(
+    handle: AgentRuntimeHandle,
+    request: AgentRuntimeDeliveryRecovery,
+    context: Pick<AgentRuntimeContext, 'invocationId' | 'scope' | 'capabilities' | 'signal'>
+  ): Promise<Pick<AgentInvocationResult, 'text' | 'report' | 'export' | 'artifacts'>>
   /** Required when cancellation is supported. Return cancelled only after termination is confirmed. */
   cancel?(handle: AgentRuntimeHandle, context: AgentRuntimeContext): Promise<AgentRuntimeObservation>
   /** Required when interactions are supported. Validate the response against the pending interaction. */

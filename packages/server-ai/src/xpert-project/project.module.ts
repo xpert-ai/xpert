@@ -135,6 +135,7 @@ import { ProjectMiddleware } from './plugins/project/project.middleware'
 import { ProjectCapabilityProvider } from './plugins/project/project.capability'
 import { ProjectSelectionService } from './services/project-selection-request'
 import { ProjectTasksCapabilityProvider } from './plugins/project-tasks/project-tasks.capability'
+import { ProjectTaskFileDeliveryService } from './runtime/project-task-file-delivery.service'
 import { ProjectTaskDecisionService } from './runtime/project-task-decision.service'
 import { ProjectPluginDeploymentService } from './pipeline/plugin-deployment/plugin-deployment.service'
 import { ProjectPluginDeploymentStore } from './pipeline/plugin-deployment/plugin-deployment.store'
@@ -323,6 +324,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         ProjectPipelineCatalogService,
         ProjectPipelineBindingsService,
         ProjectTaskDecisionService,
+        ProjectTaskFileDeliveryService,
         ProjectPipelineOperationActionsService,
         ProjectPipelineRecoveryService,
         ProjectPipelineRecoveryStore,
