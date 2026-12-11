@@ -1,8 +1,8 @@
 ---
-title: '运行中用户输入：阻塞式表单'
+title: '运行中用户输入：问题卡片与表单'
 ---
 
-Assistant 可以在普通对话中主动询问缺失信息，以结构化表单收集答案，再继续原任务，无需开启 Plan Mode。本文描述 [Issue #1288](https://github.com/xpert-ai/xpert/issues/1288) 已实现的阻塞式功能。源码实现与本地联调完成不代表共享包已经发布或生产环境已经部署。
+Assistant 可以在普通对话中主动询问缺失信息，通过选项、自由回答或结构化表单收集答案，再继续原任务，无需开启 Plan Mode。本文描述 [Issue #1288](https://github.com/xpert-ai/xpert/issues/1288) 已实现的阻塞式功能。源码实现与本地联调完成不代表共享包已经发布或生产环境已经部署。
 
 非阻塞提问尚未实现，其持久化、human message 投递和调度设计见[后续 proposal](../../proposal/issue-1288-non-blocking-user-input.md)。
 
@@ -19,6 +19,39 @@ Assistant 可以在普通对话中主动询问缺失信息，以结构化表单�
 回答历史卡保留字段标签和选项标签，区分已提交与已取消。任务摘要以表单标题展示用户输入事项；群聊交互沿用发起 Agent 的回答入口。
 
 刷新页面可以从持久化中断恢复待答请求，但尚未提交的填写草稿不持久化。不要把请求恢复理解为草稿自动保存。
+
+## 问题卡片
+
+普通对话也支持 Markdown 题干、两个或三个建议选项，以及始终可用的自由回答。点击选项立即提交。多题时，选择选项后进入下一题，最后一题选择完成后提交全部已回答内容。自由回答支持多行：Enter 换行，点击「发送」或按 Ctrl/Cmd+Enter 提交。「跳过」与右上角关闭按钮都返回明确的取消结果。麦克风在问答语音输入接入前保持隐藏。现有 Plan Mode 点击选项即提交的行为保持不变。
+
+使用以下带版本的普通澄清请求。每次包含 1–3 个问题，问题 ID 唯一，选项标签不重复。无需添加「其他」选项，ChatKit 会提供自由回答入口。`questions` 与 `fields` 不能混用。
+
+```json
+{
+  "schemaVersion": 1,
+  "mode": "blocking",
+  "purpose": "clarification",
+  "questions": [
+    {
+      "id": "report_scope",
+      "header": "问题",
+      "question": "**这次报告使用哪个数据范围？** 可选择 `current_month` 或全部历史数据。",
+      "options": [
+        { "label": "本月数据", "description": "聚焦近期情况。" },
+        { "label": "全部历史数据", "description": "分析长期趋势。" }
+      ]
+    }
+  ]
+}
+```
+
+结果包含 `schemaVersion: 1`、原始 `requestId`、`purpose: clarification`、`status` 和 `answers`。每个答案包含问题 `id`、原始 Markdown `question`、`type: option | other` 和字符串 `value`。选项答案必须匹配声明的标签；空白自由回答、未知或重复 ID、过期请求会被拒绝。取消时丢弃全部答案。即使问题 ID 为 `implement_plan`，也仍是普通澄清，不能产生 Plan Mode 实施授权。
+
+待答卡片与回答历史复用现有 Markdown 渲染器，支持段落、列表、链接、行内代码和代码块。不执行原始 HTML，并过滤不安全的 URL 协议。
+
+本地视觉验收启动 ChatKit UI 后访问 `/dev/user-question/`。此页面使用真实卡片和客户端提交流程、合成数据，不连接模型或后端；运行时测试另行覆盖选项、自由回答和取消的真实 LangGraph 挂起及恢复。
+
+本功能依赖配套的 ChatKit UI 与 `@xpert-ai/chatkit-types` 改动，后者需要导出 `USER_INPUT_QUESTIONS_SCHEMA` 和 `isRequestUserInputQuestions`。本地开发可链接对应的 ChatKit 构建产物；Xpert 独立发布前，需先发布共享类型包，并将 Xpert 的依赖 catalog 和 lockfile 更新到该版本。
 
 ## 字段与校验
 
@@ -41,7 +74,7 @@ Assistant 可以在普通对话中主动询问缺失信息，以结构化表单�
 
 ## 工具协议
 
-工具名为 `request_user_input`。普通模式使用版本化表单，当前只支持 `schemaVersion: 1`、`mode: blocking`、`purpose: clarification`。
+工具名为 `request_user_input`。普通模式使用版本化问题卡片或表单，当前只支持 `schemaVersion: 1`、`mode: blocking`、`purpose: clarification`。
 
 以下是工具参数示例：
 
@@ -92,7 +125,7 @@ sequenceDiagram
 - Plan Mode 要求助手已启用「向用户提问」能力；未启用时，调用入口拒绝进入 Plan Mode。启用后保留 `questions` 协议、计划澄清和 `implement_plan` 实施确认流程。如果用户工具偏好关闭了已配置中间件中的提问工具，则给出计划后结束，不请求实施确认。
 - 中间件固定注册一份工具 schema，包含互斥的 `fields` 与 `questions` 格式，再通过运行时钩子中的现有 `state.human.planMode` 添加对应提示并校验允许的格式。subgraph 构建不再注入 Plan Mode 提示，也不改写 provider 或 schema；插件 SDK 上下文不增加模式或 Agent 选项字段。
 - 服务端校验问题 ID、所选选项和回答所属请求，并从原始请求确定结果用途；取消时丢弃附带的答案。
-- 普通表单的 purpose 固定为 `clarification`，即使某字段名为 `implement_plan`，也不能产生实施授权。
+- 普通问题卡片与表单的 purpose 固定为 `clarification`，即使某个问题或字段名为 `implement_plan`，也不能产生实施授权。
 - 输入收集与工具 HITL 授权分别处理；表单不收集密码、令牌等凭证。
 
 ## 实现位置
@@ -101,7 +134,7 @@ ChatKit 路径相对于独立的 `chatkit-js` 仓库，其余路径相对于本�
 
 | 责任             | 关键文件                                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 共享协议与校验   | ChatKit `packages/chatkit/src/user-input-form.ts`、`interrupt.ts`。                                                                               |
+| 共享协议与校验   | ChatKit `packages/chatkit/src/user-input-form.ts`、`user-input-questions.ts`、`interrupt.ts`。                                                    |
 | 工具及可信结果   | `packages/server-ai/src/xpert-middleware/request-user-input.middleware.ts`、`packages/server-ai/src/shared/agent/user-input.ts`。                 |
 | 计划问答结果     | `packages/server-ai/src/shared/agent/user-input-plan.ts`。                                                                                        |
 | 能力挂载         | `packages/server-ai/src/xpert-template/capabilities/builtin-capabilities.ts`。                                                                    |
