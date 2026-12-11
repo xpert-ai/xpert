@@ -152,3 +152,41 @@ This feature does not provide independent plugin processes or undo arbitrary con
 - [Plugins and installation scopes](/en/guides/plugin)
 - [Runtime control](/en/architecture/runtime-control)
 - [Graceful API shutdown](/en/guides/graceful-api-shutdown)
+
+## Application plugin dependencies
+
+Onboarding recursively resolves platform plugin dependencies, reuses compatible installations visible to the current organization, and stages missing plugins before publishing one runtime change for the complete set. Initialization configuration becomes available only after every required plugin is loaded. Retrying an interrupted installation reuses staged artifacts and preserves configuration.
+
+Declare plugin prerequisites in `package.json` under `xpert.plugin.dependencies`, aligned with `PluginMeta.dependencies`. Applications can add prerequisites independently using `appConfig.pluginDependencies`:
+
+```ts
+pluginDependencies: [{ pluginName: '@acme/plugin-search', version: '^2.0.0' }]
+```
+
+Linked Assistant templates also contribute their existing plugin/version and component-owner dependencies. Agent Plugin packages retain their separate installation lifecycle.
+
+Versions are semver ranges; omission accepts the existing version or the latest release. The installer intersects constraints across branches, rejects cycles and incompatible existing installations, and preserves plugin scope and installation permissions. Ordinary npm library dependencies are not registered as platform plugins.
+
+Legacy template-only declarations may be discovered after staging the owning plugin. Additional dependencies are staged in the same batch before activation. New plugins should declare startup prerequisites in the package manifest so ordering and compatibility can be checked before staging.
+
+## Configure the setup application list
+
+Onboarding and ClawXpert share **`config/applications.json`** at the platform root. This is the only external application list; neither the compiled code nor the image contains a fallback list. Edit it before setup and restart the API to apply changes. No rebuild is required.
+
+Each entry contains `pluginName`, the exact declared `appName`, `version`, and `displayName` (`en_US` and `zh_Hans`). Optional `pluginDependencies` adds application prerequisites that are not declared by the owning plugin:
+
+```json
+[
+  {
+    "pluginName": "@acme/plugin-review",
+    "appName": "review",
+    "version": "latest",
+    "displayName": { "en_US": "Review", "zh_Hans": "审查" },
+    "pluginDependencies": [{ "pluginName": "@acme/plugin-connector", "version": "^1.2.0" }]
+  }
+]
+```
+
+The repository's Compose files mount this same file read-only at `/srv/xpert/config/applications.json` for both API and schema-sync containers. Mount the file at that path when running the API image on its own.
+
+A missing or unreadable file, malformed JSON, invalid fields, or duplicate application identities produces an explicit API startup error. No alternative list is loaded. Use `[]` to offer no uninstalled recommendations; installed, visible organization applications still appear. Changing the list preserves saved onboarding progress and application settings.

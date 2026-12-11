@@ -144,3 +144,60 @@ Xpert 在准备插件更新时保留上一份已提交的安装。新安装与�
 - [插件及安装作用域](/zh-Hans/guides/plugin)
 - [运行时控制](/zh-Hans/architecture/runtime-control)
 - [API 优雅关闭](/zh-Hans/guides/graceful-api-shutdown)
+
+## 应用安装与依赖插件
+
+初始化向导安装应用时，会递归解析平台插件依赖，复用当前组织可见且版本兼容的安装。缺失插件按依赖顺序暂存；全部安装完成后发布一次运行时变更，尽量合并重启。系统恢复后，还会确认整个依赖集合已加载，再显示应用初始化配置。安装中断后重试会复用已经暂存的插件，不重新覆盖配置。
+
+插件自身的运行时依赖声明在 `package.json` 的 `xpert.plugin.dependencies`，并与 `PluginMeta.dependencies` 保持一致：
+
+```json
+{
+  "xpert": {
+    "plugin": {
+      "dependencies": [{ "pluginName": "@acme/plugin-connector", "version": "^1.2.0" }]
+    }
+  }
+}
+```
+
+应用可以通过 `appConfig.pluginDependencies` 补充依赖，无需把它们加入所属插件的依赖声明：
+
+```ts
+appConfig: {
+  scope: 'organization',
+  assistantTemplateKey: 'review-assistant',
+  pluginDependencies: [
+    { pluginName: '@acme/plugin-search', version: '^2.0.0' }
+  ],
+  workspace: { mode: 'dedicated', name: 'Review' }
+}
+```
+
+应用关联的 Assistant 模板中现有 `dependencies.plugins`、`dependencies.versions` 和组件的 `pluginName` 声明会一并解析；Agent Plugin 包依赖仍由各自安装流程管理。
+
+版本字段采用 semver 范围，省略表示接受兼容的现有版本或安装最新版本。安装器会合并多个依赖路径的版本约束，拒绝循环依赖和不兼容的现有版本，不自动升级已安装插件。插件级别决定安装范围，依赖不会绕过系统、租户或组织权限。普通 npm 库依赖由包管理器处理，不会被当作独立平台插件安装。
+
+旧插件只在运行时模板中声明依赖时，需要先暂存插件以读取声明；新发现的依赖会在同一批次中安装，全部完成之前不会触发激活。新插件应把启动依赖放入包级声明，以便在暂存之前完成依赖顺序和版本检查。
+
+## 配置初始化应用列表
+
+初始化向导与 ClawXpert 共用平台根目录的 **`config/applications.json`**。这是唯一的外置应用列表，代码和镜像中不包含备用列表。请在 setup 前修改该文件，重启 API 后生效，无需重新构建。
+
+每个条目包含 `pluginName`、插件声明的准确 `appName`、`version` 和 `displayName`（`en_US`、`zh_Hans`）。可选的 `pluginDependencies` 用于补充应用所需、但未在应用插件中声明的依赖：
+
+```json
+[
+  {
+    "pluginName": "@acme/plugin-review",
+    "appName": "review",
+    "version": "latest",
+    "displayName": { "en_US": "Review", "zh_Hans": "审查" },
+    "pluginDependencies": [{ "pluginName": "@acme/plugin-connector", "version": "^1.2.0" }]
+  }
+]
+```
+
+仓库中的 Compose 文件已将这同一个配置文件以只读方式挂载到 API 和 schema-sync 容器的 `/srv/xpert/config/applications.json`。单独运行 API 镜像时，也需要挂载该文件。
+
+文件缺失、不可读、JSON 格式或字段错误、应用标识重复时，API 启动会明确报错，不会回退到其他列表。填入 `[]` 表示不推荐任何未安装应用；已安装且可见的组织级应用仍自动展示。已保存的初始化进度和应用配置不受列表调整影响。
