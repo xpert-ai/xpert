@@ -18,7 +18,7 @@
       <div class="xp-auth-brand__copy">
         <p class="xp-auth-brand__eyebrow">
           <span aria-hidden="true"></span>
-          XPERTAI AGENT PLATFORM
+          {{ 'Auth.PlatformEyebrow' | translate: { Default: 'XPERTAI AGENT PLATFORM' } }}
         </p>
         <h1 id="xp-auth-platform-title">
           {{
@@ -40,25 +40,25 @@
           <div class="xp-auth-signal__line"></div>
           <div class="xp-auth-signal__node xp-auth-signal__node--plugin">
             <span>01</span>
-            <strong>PLUGIN</strong>
+            <strong>{{ 'Auth.Plugin' | translate: { Default: 'PLUGIN' } }}</strong>
           </div>
           <div class="xp-auth-signal__node xp-auth-signal__node--agent">
             <span>02</span>
-            <strong>AGENT</strong>
+            <strong>{{ 'Auth.Agent' | translate: { Default: 'AGENT' } }}</strong>
           </div>
           <div class="xp-auth-signal__node xp-auth-signal__node--workbench">
             <span>03</span>
-            <strong>WORKBENCH</strong>
+            <strong>{{ 'Auth.Workbench' | translate: { Default: 'WORKBENCH' } }}</strong>
           </div>
           <div class="xp-auth-signal__node xp-auth-signal__node--outcome">
             <span>04</span>
-            <strong>OUTCOME</strong>
+            <strong>{{ 'Auth.Outcome' | translate: { Default: 'OUTCOME' } }}</strong>
           </div>
         </div>
 
         <div class="xp-auth-brand__capabilities">
-          <span><i aria-hidden="true"></i>Agent + Workflow</span>
-          <span><i aria-hidden="true"></i>Knowledge + MCP</span>
+          <span><i aria-hidden="true"></i>{{ 'Auth.AgentWorkflow' | translate: { Default: 'Agent + Workflow' } }}</span>
+          <span><i aria-hidden="true"></i>{{ 'Auth.KnowledgeMcp' | translate: { Default: 'Knowledge + MCP' } }}</span>
           <span>
             <i aria-hidden="true"></i>
             {{ 'Auth.ObservableExecution' | translate: { Default: 'Observable execution' } }}

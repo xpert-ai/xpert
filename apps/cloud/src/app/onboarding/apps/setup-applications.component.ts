@@ -1,6 +1,6 @@
 import { Component } from '@angular/core'
 import { SetupApplicationsComponent } from '@cloud/app/@shared/applications/setup-applications.component'
-import { OnboardingHeaderComponent } from '../onboarding-header.component'
+import { OnboardingHeaderComponent } from '@cloud/app/@shared/onboarding/onboarding-header.component'
 
 /** The onboarding route supplies its header to the shared application directory. */
 @Component({

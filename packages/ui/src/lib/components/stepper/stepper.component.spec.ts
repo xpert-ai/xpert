@@ -97,6 +97,18 @@ describe('ZardStepperComponent', () => {
     expect(buttons[0].getAttribute('aria-selected')).toBe('true')
   })
 
+  it('renders restored explicit completion without requiring a previous step interaction', async () => {
+    const { fixture } = await createHost()
+    const review = fixture.nativeElement.querySelectorAll('[role="tab"]')[2] as HTMLButtonElement
+    fixture.componentInstance.reviewCompleted = true
+    fixture.detectChanges()
+    expect(review.getAttribute('data-state')).toBe('completed')
+    expect(review.querySelector('z-icon')).not.toBeNull()
+    fixture.componentInstance.reviewCompleted = false
+    fixture.detectChanges()
+    expect(review.getAttribute('data-state')).toBe('upcoming')
+  })
+
   it('supports compact size variants', async () => {
     const { fixture } = await createHost()
     fixture.componentInstance.zSize = 'sm'

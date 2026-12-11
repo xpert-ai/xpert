@@ -1,6 +1,13 @@
 export const ZhHant = {
   Auth: {
     AppName: 'XpertAI 雲端平台',
+    PlatformEyebrow: 'XpertAI 智能體平台',
+    Plugin: '外掛',
+    Agent: '智能體',
+    Workbench: '工作台',
+    Outcome: '成果',
+    AgentWorkflow: '智能體 + 工作流程',
+    KnowledgeMcp: '知識庫 + MCP',
     Copyright: '版權',
     PlatformTitle: '構建、編排並交付企業級智能體系統。',
     PlatformDescription: '將模型、工具、業務上下文與人工審核匯聚到一個可觀測的智能工作空間。',

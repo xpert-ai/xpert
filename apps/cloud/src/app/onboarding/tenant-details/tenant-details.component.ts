@@ -7,7 +7,7 @@ import { ITenant, Store } from '@cloud/app/@core/state'
 import { XpCommonModule } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
-import { OnboardingHeaderComponent } from '../onboarding-header.component'
+import { OnboardingHeaderComponent } from '@cloud/app/@shared/onboarding/onboarding-header.component'
 import {
   AuthStrategy,
   BonusTypeEnum,

@@ -12,7 +12,7 @@ import { injectLanguage } from '../@core'
   template: `
     <router-outlet></router-outlet>
     <button
-      class="absolute right-6 top-6 inline-flex items-center justify-center rounded-lg border border-divider-regular bg-components-card-bg px-[10px] py-[6px] text-[13px] font-medium text-text-primary shadow-sm transition-colors hover:bg-hover-bg"
+      class="absolute right-6 top-10 z-20 inline-flex -translate-y-1/2 items-center justify-center rounded-lg border border-divider-regular bg-components-card-bg px-[10px] py-[6px] text-[13px] font-medium text-text-primary shadow-sm transition-colors hover:bg-hover-bg"
       type="button"
       [cdkMenuTriggerFor]="languageMenu"
     >

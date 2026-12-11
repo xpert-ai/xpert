@@ -22,7 +22,7 @@ import {
 import { CopilotProviderComponent } from '../../@shared/copilot/copilot-provider/provider.component'
 import { ProviderMarketplaceComponent } from '../../features/setting/copilot/basic/provider-marketplace.component'
 import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
-import { OnboardingHeaderComponent } from '../onboarding-header.component'
+import { OnboardingHeaderComponent } from '@cloud/app/@shared/onboarding/onboarding-header.component'
 
 @Component({
   standalone: true,
