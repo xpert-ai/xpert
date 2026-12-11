@@ -102,6 +102,7 @@ export class CopilotModelSelectComponent implements ControlValueAccessor {
   readonly #dialog = inject(Dialog)
 
   // Inputs
+  readonly showManagementLink = input(true)
   readonly modelType = input<AiModelTypeEnum>()
   readonly features = input<ModelFeature[]>()
   /** Undefined uses the shared catalog; an empty list allows no models. */

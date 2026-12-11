@@ -285,19 +285,21 @@
       }
     </div>
 
-    <div class="flex shrink-0 justify-end border-t border-divider-subtle bg-components-panel-bg px-2 py-1">
-      <a
-        z-button
-        zType="ghost"
-        href="/copilot/basic"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="w-auto gap-1.5 text-text-accent"
-      >
-        <span class="system-xs-medium">{{ 'XP.Copilot.ModelConfig' | translate: { Default: 'Model config' } }}</span>
-        <z-icon [zType]="externalLinkIcon" aria-hidden="true" />
-      </a>
-    </div>
+    @if (showManagementLink()) {
+      <div class="flex shrink-0 justify-end border-t border-divider-subtle bg-components-panel-bg px-2 py-1">
+        <a
+          z-button
+          zType="ghost"
+          href="/copilot/basic"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="w-auto gap-1.5 text-text-accent"
+        >
+          <span class="system-xs-medium">{{ 'XP.Copilot.ModelConfig' | translate: { Default: 'Model config' } }}</span>
+          <z-icon [zType]="externalLinkIcon" aria-hidden="true" />
+        </a>
+      </div>
+    }
 
     <ng-template #copilotModels let-copilot let-menuWidth="menuWidth" let-menuRailWidth="menuRailWidth">
       @let showInlineTags = showInlineModelTags(menuWidth, menuRailWidth);

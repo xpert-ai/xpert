@@ -8,7 +8,21 @@ import {
 } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { DragDropModule } from '@angular/cdk/drag-drop'
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, model, signal } from '@angular/core'
+import { NgTemplateOutlet } from '@angular/common'
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  model,
+  OnInit,
+  output,
+  signal,
+  viewChild
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { derivedAsync } from 'ngxtension/derived-async'
@@ -20,10 +34,22 @@ import {
   ProviderCredentialCheckInput,
   ProviderCredentialValidationCapabilities,
   ProviderCredentialValidationResult,
-  ProviderCredentialValidationTarget
+  ProviderCredentialValidationTarget,
+  ICopilotProvider
 } from '@xpert-ai/contracts'
 import { CopilotProviderService, getErrorMessage, IAiProviderEntity, ICopilot, ToastrService } from '../../../@core'
 import { CopilotCredentialFormComponent } from '../credential-form/form.component'
+
+export interface ProviderAuthorizationData {
+  provider: IAiProviderEntity
+  copilot?: ICopilot
+  providerId?: string
+}
+
+export interface ProviderAuthorizationDraft {
+  credentials: Record<string, unknown>
+  connectionName: string
+}
 
 @Component({
   standalone: true,
@@ -31,6 +57,7 @@ import { CopilotCredentialFormComponent } from '../credential-form/form.componen
   templateUrl: './authorization.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     ...ZardSelectImports,
     ...XpDialogFrameImports,
     ZardButtonComponent,
@@ -43,17 +70,25 @@ import { CopilotCredentialFormComponent } from '../credential-form/form.componen
     CopilotCredentialFormComponent
   ]
 })
-export class CopilotAiProviderAuthComponent {
-  readonly #dialogRef = inject(DialogRef)
-  readonly #data = inject<{ provider: IAiProviderEntity; copilot?: ICopilot; providerId?: string }>(DIALOG_DATA)
-  readonly connectionName = signal(this.#data.copilot?.name ?? '')
+export class CopilotAiProviderAuthComponent implements OnInit {
+  readonly #dialogRef = inject(DialogRef, { optional: true })
+  readonly #data = inject<ProviderAuthorizationData>(DIALOG_DATA, { optional: true })
+  readonly configuration = input<ProviderAuthorizationData>()
+  readonly initialDraft = input<ProviderAuthorizationDraft>()
+  readonly inline = input(false)
+  readonly saved = output<ICopilotProvider>()
+  readonly data = computed(() => this.configuration() ?? this.#data)
+  readonly connectionName = signal('')
   readonly #service = inject(CopilotProviderService)
   readonly #toastr = inject(ToastrService)
   readonly #destroyRef = inject(DestroyRef)
 
-  readonly providerId = computed(() => this.#data.providerId)
-  readonly provider = computed(() => this.#data.provider)
-  readonly copilot = computed(() => this.#data.copilot)
+  readonly providerId = computed(() => this.data()?.providerId)
+  readonly provider = computed(() => this.data()?.provider)
+  readonly copilot = computed(() => this.data()?.copilot)
+  readonly credentialsForm = viewChild(CopilotCredentialFormComponent)
+  readonly savedCredentials = signal<Record<string, unknown> | null>(null)
+  readonly savedName = signal<string | null>(null)
   readonly credential_form_schemas = computed(
     () => this.provider()?.provider_credential_schema?.credential_form_schemas ?? []
   )
@@ -72,8 +107,15 @@ export class CopilotAiProviderAuthComponent {
   readonly testModel = signal('')
   readonly dirty = computed(
     () =>
-      !isEqual(this.copilotProvider()?.credentials, this.credentials()) ||
-      this.connectionName().trim() !== (this.#data.copilot?.name ?? '')
+      !isEqual(this.savedCredentials() ?? this.copilotProvider()?.credentials ?? {}, this.credentials()) ||
+      this.connectionName().trim() !== (this.savedName() ?? this.copilot()?.name ?? '')
+  )
+  readonly busy = computed(() => this.loading() || this.testing())
+  readonly authorizationSaved = computed(
+    () =>
+      !!(this.savedCredentials() || this.copilotProvider()) &&
+      !this.dirty() &&
+      (!!this.savedCredentials() || this.copilotProvider()?.isValid !== false)
   )
   readonly modelCapabilities = computed(() => {
     const capabilities = this.capabilities()
@@ -110,10 +152,31 @@ export class CopilotAiProviderAuthComponent {
 
   constructor() {
     effect(() => {
-      if (this.copilotProvider()) this.credentials.set(this.copilotProvider().credentials)
+      if (this.copilotProvider() && !this.initialDraft()) this.credentials.set(this.copilotProvider().credentials)
     })
+  }
+
+  ngOnInit() {
+    this.connectionName.set(
+      this.copilot()?.name || new XpI18nPipe().transform(this.provider()?.label) || this.provider()?.provider || ''
+    )
+    const draft = this.initialDraft()
+    if (draft) {
+      this.credentials.set(draft.credentials)
+      this.connectionName.set(draft.connectionName)
+    }
     if (this.modelScopedCredentials()) this.loadingCapabilities.set(false)
     else void this.loadCapabilities()
+  }
+
+  async verifyAndSave() {
+    if (this.credentialsForm()?.invalid || this.busy() || !this.connectionName().trim()) return
+    if (!this.modelScopedCredentials()) {
+      if (!this.canTest()) return
+      await this.testCredentials()
+      if (!this.validationResult()) return
+    }
+    await this.apply()
   }
 
   async loadCapabilities() {
@@ -163,7 +226,7 @@ export class CopilotAiProviderAuthComponent {
   }
 
   cancel() {
-    this.#dialogRef.close()
+    this.#dialogRef?.close()
   }
 
   async apply() {
@@ -187,8 +250,11 @@ export class CopilotAiProviderAuthComponent {
         })
       )
       if (this.#destroyRef.destroyed) return
+      this.savedCredentials.set({ ...this.credentials() })
+      this.savedName.set(this.connectionName().trim())
       this.#toastr.success(this.providerId() ? 'XP.Messages.UpdatedSuccessfully' : 'XP.Messages.CreatedSuccessfully')
-      this.#dialogRef.close(provider)
+      this.saved.emit(provider)
+      if (!this.inline()) this.#dialogRef?.close(provider)
     } catch (error) {
       if (this.#destroyRef.destroyed) return
       this.checked.set(null)

@@ -1,8 +1,8 @@
-import { Component, DestroyRef, computed, effect, inject, output, signal, untracked } from '@angular/core'
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
-import { PluginMarketplaceResponse } from '@xpert-ai/contracts'
+import { PluginMarketplaceItem, PluginMarketplaceResponse } from '@xpert-ai/contracts'
 import { XpI18nPipe, ZardButtonComponent, ZardInputDirective, ZardLoaderComponent } from '@xpert-ai/headless-ui'
 import { lastValueFrom } from 'rxjs'
 import { getErrorMessage } from '../../../../@core'
@@ -19,6 +19,7 @@ import { normalizeMarketplacePlugin } from '../../plugins/marketplace/plugin-mar
   selector: 'xp-provider-marketplace',
   imports: [
     FormsModule,
+    XpI18nPipe,
     RouterLink,
     TranslateModule,
     ZardButtonComponent,
@@ -35,20 +36,27 @@ export class ProviderMarketplaceComponent {
   readonly #destroyRef = inject(DestroyRef)
   readonly #i18n = new XpI18nPipe()
   readonly providersChanged = output<void>()
+  readonly onboarding = input(false)
+  readonly compact = input(false)
+  readonly providerInstalled = output<string>()
+  readonly expanded = signal(false)
+  readonly activePluginNames = input<string[]>([])
+  readonly pendingProviders = computed(() =>
+    this.onboarding()
+      ? (this.manifest()?.items ?? [])
+          .filter(
+            (item) => item.installed && this.isModelProvider(item) && !this.activePluginNames().includes(item.name)
+          )
+          .map(normalizeMarketplacePlugin)
+      : []
+  )
   readonly manifest = signal<PluginMarketplaceResponse | null>(null)
   readonly loading = signal(true)
   readonly error = signal('')
   readonly search = signal('')
   readonly available = computed(() =>
     (this.manifest()?.items ?? [])
-      .filter((item) => {
-        const type = resolvePluginMarketplaceGrouping(item).subcategory
-        return (
-          !item.installed &&
-          !item.deprecated &&
-          (item.category === 'model' || item.category === 'vlm' || type === 'model' || type === 'vlm')
-        )
-      })
+      .filter((item) => !item.installed && !item.deprecated && this.isModelProvider(item))
       .map(normalizeMarketplacePlugin)
   )
   readonly filtered = computed(() => {
@@ -68,6 +76,9 @@ export class ProviderMarketplaceComponent {
     )
   })
   readonly reload = () => void this.load()
+  readonly visibleProviders = computed(() =>
+    this.compact() && !this.expanded() && !this.search() ? this.filtered().slice(0, 5) : this.filtered()
+  )
   readonly refreshProviders = () => this.providersChanged.emit()
   private request = 0
 
@@ -76,6 +87,15 @@ export class ProviderMarketplaceComponent {
       this.#scope()
       untracked(() => void this.load())
     })
+  }
+
+  private isModelProvider(item: PluginMarketplaceItem) {
+    const type = resolvePluginMarketplaceGrouping(item).subcategory
+    return (
+      item.category === 'model' ||
+      type === 'model' ||
+      (!this.onboarding() && (item.category === 'vlm' || type === 'vlm'))
+    )
   }
 
   async load() {

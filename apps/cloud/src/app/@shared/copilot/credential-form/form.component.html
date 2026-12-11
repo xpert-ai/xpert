@@ -12,14 +12,33 @@
           <div class="relative">
             <input
               z-input
-              class="block w-full"
+              [class]="allowSecretReveal() ? 'block w-full pr-10' : 'block w-full'"
               [placeholder]="credential.placeholder | i18n"
-              type="password"
+              [type]="allowSecretReveal() && revealedSecrets().has(credential.variable) ? 'text' : 'password'"
               autocomplete="new-password"
               [attr.aria-label]="credential.label | i18n"
               [ngModel]="credentials()[credential.variable]"
               (ngModelChange)="updateValue(credential.variable, $event)"
             />
+            @if (allowSecretReveal()) {
+              <button
+                type="button"
+                class="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                (click)="toggleSecret(credential.variable)"
+                [attr.aria-pressed]="revealedSecrets().has(credential.variable)"
+                [attr.aria-label]="
+                  (revealedSecrets().has(credential.variable)
+                    ? 'XP.PasswordSettings.HidePassword'
+                    : 'XP.PasswordSettings.ShowPassword'
+                  ) | translate: { field: credential.label | i18n }
+                "
+              >
+                <i
+                  [class]="revealedSecrets().has(credential.variable) ? 'ri-eye-off-line' : 'ri-eye-line'"
+                  aria-hidden="true"
+                ></i>
+              </button>
+            }
           </div>
         }
         @case ('text-input') {

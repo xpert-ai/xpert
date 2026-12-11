@@ -1,4 +1,4 @@
-@if (modelProvider()) {
+@if (modelProvider() && showProviderCard()) {
   <copilot-provider
     [providerId]="modelProvider().id"
     class="mb-2 rounded-xl border-[0.5px] border-black/5 shadow-sm"
@@ -6,7 +6,7 @@
     (addedModel)="onAddedModel($event)"
     (modelsImported)="onModelsImported()"
   />
-} @else {
+} @else if (showProviderSelection()) {
   <div
     class="mb-2 flex w-full cursor-pointer items-center rounded-lg bg-components-list-option-active-bg px-3 py-2 text-base text-text-secondary hover:bg-components-card-bg hover:text-text-primary"
     (click)="openAiProviders()"
@@ -20,12 +20,19 @@
 
 <form
   [formGroup]="formGroup"
-  class="relative flex w-full flex-col items-start gap-4 overflow-hidden rounded-xl border-[0.5px] border-solid border-divider-deep bg-background-default-subtle p-4 shadow-sm"
+  [class]="
+    inline()
+      ? 'relative flex w-full flex-col gap-4'
+      : 'relative flex w-full flex-col items-start gap-4 overflow-hidden rounded-xl border-[0.5px] border-solid border-divider-deep bg-background-default-subtle p-4 shadow-sm'
+  "
 >
   <copilot-model-select
     class="w-full"
     formControlName="copilotModel"
     [copilot]="copilot()"
+    [showManagementLink]="showManagementLink()"
+    [showParameters]="!inline()"
+    [confirmChanges]="!inline()"
     [modelType]="defaultModelType()"
     [label]="'XP.Copilot.DefaultModel' | translate: { Default: 'Default Model' }"
   />
