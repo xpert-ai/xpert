@@ -1,4 +1,6 @@
 {
+  "Already enabled": "Already enabled",
+  "This capability is unavailable on this client.": "This capability is unavailable on this client.",
   "Organization members": "Organization members",
   "Organization groups": "Organization groups",
   "Project roles": "Project roles",
@@ -1647,5 +1649,7 @@
   "Approve in Feishu card": "Approve in Feishu card",
   "Use organization email service": "Use organization email service",
   "Save notification settings": "Save notification settings",
-  "Notification settings saved.": "Notification settings saved."
+  "Notification settings saved.": "Notification settings saved.",
+  "Optional capabilities": "Optional capabilities",
+  "Unavailable on this client": "Unavailable on this client"
 }

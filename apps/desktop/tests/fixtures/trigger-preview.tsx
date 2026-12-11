@@ -214,7 +214,7 @@ window.fetch = async (input, init) => {
   } else if (method === 'cancelAssistantTriggerQr') value = undefined
   else if (method === 'assistantTriggerOptions')
     value = [
-      { value: 'demo-telegram', label: '@ClawXpertBot', disabled: false },
+      { value: 'demo-telegram', label: '@BosiBot', disabled: false },
       { value: 'demo-linear', label: 'XpertAI Workspace', disabled: false },
       { value: 'demo-feishu', label: 'Feishu Test Bot', disabled: false }
     ]
@@ -251,7 +251,7 @@ window.fetch = async (input, init) => {
   } else if (method === 'botProfile')
     value = {
       id: 'preview',
-      name: 'ClawXpert',
+      name: 'Bosi',
       description: 'A coding and analysis expert.',
       workspace: { id: 'demo', name: 'XpertAI Workspace' },
       version: '1.0',
@@ -265,7 +265,7 @@ window.fetch = async (input, init) => {
 const row: AssistantRow = {
   bot: {
     id: 'preview',
-    name: 'ClawXpert',
+    name: 'Bosi',
     description: 'A coding and analysis expert.',
     avatarUrl: null,
     avatarEmoji: { id: 'lobster', unified: '1f99e' }
@@ -284,7 +284,7 @@ function Preview() {
         <main className="flex h-full items-center bg-background p-4 text-foreground">
           <div ref={anchor} className="w-48">
             <AssistantPreview row={row} anchorRef={anchor} onSelect={() => {}} onEdit={() => {}}>
-              <button type="button">Preview ClawXpert</button>
+              <button type="button">Preview Bosi</button>
             </AssistantPreview>
           </div>
         </main>

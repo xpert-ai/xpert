@@ -1,4 +1,6 @@
 {
+  "Already enabled": "已启用",
+  "This capability is unavailable on this client.": "此能力不支持当前客户端。",
   "Channel unavailable. Check the installed plugin and integration permissions.": "渠道不可用，请检查已安装插件和集成权限。",
   "Organization members": "组织成员",
   "Organization groups": "组织用户组",
@@ -1647,5 +1649,7 @@
   "Notification settings saved.": "通知设置已保存。",
   "Application": "应用",
   "Project application": "项目应用",
-  "Project type": "项目类型"
+  "Project type": "项目类型",
+  "Optional capabilities": "可选能力",
+  "Unavailable on this client": "当前端不可用"
 }

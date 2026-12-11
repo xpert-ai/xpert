@@ -1,4 +1,6 @@
 {
+  "Already enabled": "有効済み",
+  "This capability is unavailable on this client.": "この機能は現在のクライアントでは利用できません。",
   "Organization members": "組織のメンバー",
   "Organization groups": "組織のグループ",
   "Project roles": "プロジェクトのロール",
@@ -1647,5 +1649,7 @@
   "Approve in Feishu card": "Feishu カードで承認",
   "Use organization email service": "組織のメールサービスを使用",
   "Save notification settings": "通知設定を保存",
-  "Notification settings saved.": "通知設定を保存しました。"
+  "Notification settings saved.": "通知設定を保存しました。",
+  "Optional capabilities": "選択可能な機能",
+  "Unavailable on this client": "現在のクライアントでは利用不可"
 }

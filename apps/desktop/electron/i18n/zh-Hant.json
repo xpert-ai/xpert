@@ -1,4 +1,6 @@
 {
+  "Already enabled": "已啟用",
+  "This capability is unavailable on this client.": "此能力不支援目前用戶端。",
   "Organization members": "組織成員",
   "Organization groups": "組織使用者群組",
   "Project roles": "專案角色",
@@ -1647,5 +1649,7 @@
   "Approve in Feishu card": "在飛書卡片中審批",
   "Use organization email service": "使用組織電子郵件服務",
   "Save notification settings": "儲存通知設定",
-  "Notification settings saved.": "通知設定已儲存。"
+  "Notification settings saved.": "通知設定已儲存。",
+  "Optional capabilities": "可選能力",
+  "Unavailable on this client": "目前用戶端不可用"
 }
