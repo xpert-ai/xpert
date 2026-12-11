@@ -5,8 +5,6 @@ import {
   PLUGIN_LOAD_STATUS,
   replaceAgentInDraft,
   type TXpertTeamDraft,
-  type TXpertTemplate,
-  type PluginTemplateSummary,
   type XpertWorkspaceDataScope,
   type XpertTemplatePluginDependencies
 } from '@xpert-ai/contracts'
@@ -35,12 +33,10 @@ import { CLAWXPERT_TEMPLATE_ID } from './clawxpert-template.constants'
 const CLAWXPERT_NAME = 'clawxpert'
 const CLAWXPERT_TITLE = 'ClawXpert'
 const CLAWXPERT_AUTO_PUBLISH_RELEASE_NOTES = 'Initial ClawXpert bootstrap release.'
-const TEMPLATE_AUTO_PUBLISH_RELEASE_NOTES = 'Initial template bootstrap release.'
 const CLAWXPERT_DEFAULT_WORKSPACE_NAME = 'Default Workspace'
 
 type CreateXpertOptions = {
   suppressAutoPublishWarning?: boolean
-  suppressPluginPrepareWarning?: boolean
   workspaceDataScope?: XpertWorkspaceDataScope
 }
 
@@ -93,40 +89,6 @@ export class ClawXpertBootstrapService {
     )
 
     return bindableXpert
-  }
-
-  async createTemplateXpert(
-    template: PluginTemplateSummary,
-    selectedCopilotModel: ICopilotModel,
-    options?: CreateXpertOptions
-  ): Promise<IXpert> {
-    if (!template.id) {
-      throw new Error('Template id is required.')
-    }
-
-    const detail = await this.prepareTemplatePlugins(template.id, options)
-    const workspace = await this.ensureDefaultWorkspace()
-    const installName = createTemplateInstallName(template.name || template.title || 'xpert')
-    const installed = await firstValueFrom(
-      this.#xpertTemplateService.installTemplate(template.id, {
-        workspaceId: workspace.id,
-        basic: {
-          name: installName,
-          title: template.title || installName,
-          description: template.description,
-          ...(detail?.avatar ? { avatar: detail.avatar } : {}),
-          copilotModel: selectedCopilotModel,
-          workspaceDataScope: options?.workspaceDataScope ?? 'shared'
-        }
-      })
-    )
-    const createdXpert = installed.xpert
-    if (!createdXpert?.id) {
-      throw new Error('Template installation did not return an xpert id.')
-    }
-
-    await this.refreshDraftSnapshotBeforePublish(createdXpert)
-    return this.publishCreatedXpertOrFallback(createdXpert, TEMPLATE_AUTO_PUBLISH_RELEASE_NOTES, options)
   }
 
   async createAndOpenClawXpert(selectedCopilotModel: ICopilotModel): Promise<IXpert> {
@@ -211,22 +173,6 @@ export class ClawXpertBootstrapService {
     this.#workspaceService.refresh()
 
     return workspace?.id ? workspace : createdWorkspace
-  }
-
-  private async prepareTemplatePlugins(templateId: string, options?: CreateXpertOptions) {
-    let template: TXpertTemplate | undefined
-    try {
-      template = await firstValueFrom(this.#xpertTemplateService.getTemplate(templateId))
-      await this.ensureTemplatePlugins(template.dependencies)
-    } catch {
-      if (!options?.suppressPluginPrepareWarning) {
-        this.#toastr.warning('XP.Chat.ClawXpert.PluginPrepareFailed', {
-          Default:
-            'Digital expert was created, but plugin preparation did not finish. Some middleware may appear missing until plugins are installed.'
-        })
-      }
-    }
-    return template
   }
 
   private async ensureTemplatePlugins(dependencies?: XpertTemplatePluginDependencies): Promise<void> {

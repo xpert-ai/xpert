@@ -60,7 +60,9 @@ jest.mock('../../xpert/xpert', () => ({
   XpertNewBlankComponent: class XpertNewBlankComponent {}
 }))
 
-jest.mock('../explore-scope.service', () => ({ ExploreScopeService: class ExploreScopeService {} }))
+jest.mock('@cloud/app/@core/services/application-scope.service', () => ({
+  ApplicationScopeService: class ApplicationScopeService {}
+}))
 jest.mock('../explore-scope.component', () => ({ ExploreScopeComponent: class ExploreScopeComponent {} }))
 
 jest.mock('./access-request-dialog.component', () => ({
@@ -82,7 +84,7 @@ import {
   XpertTemplateService,
   XpertTypeEnum
 } from '@cloud/app/@core'
-import { ExploreScopeService } from '../explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { XpertNewBlankComponent } from '../../xpert/xpert'
 import { AgentSquareAccessRequestDialogComponent } from './access-request-dialog.component'
 import { ExploreAgentSquareComponent, normalizeAgentSquareCatalog } from './agent-square.component'
@@ -186,7 +188,7 @@ describe('ExploreAgentSquareComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ExploreAgentSquareComponent],
       providers: [
-        { provide: ExploreScopeService, useValue: scope },
+        { provide: ApplicationScopeService, useValue: scope },
         { provide: XpertMarketplaceService, useValue: marketplaceService },
         { provide: PluginApplicationService, useValue: applicationService },
         { provide: XpertTemplateService, useValue: templateService },

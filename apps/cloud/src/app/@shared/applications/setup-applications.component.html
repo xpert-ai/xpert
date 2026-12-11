@@ -1,0 +1,418 @@
+@if (embedded()) {
+  <ng-container [ngTemplateOutlet]="embeddedCatalog" />
+} @else {
+  <ng-content select="[setupHeader]" />
+  <main class="mx-auto w-full max-w-[1440px] px-8 pb-8 pt-4 sm:px-12">
+    <ng-container [ngTemplateOutlet]="catalog" />
+  </main>
+}
+
+<ng-template #catalog>
+  <header class="mb-8 flex flex-col gap-2">
+    <p class="max-w-3xl text-base text-muted-foreground">
+      {{ 'XP.Onboarding.InitializeApplicationsDescription' | translate }}
+    </p>
+    <p class="text-sm text-muted-foreground">
+      {{ 'XP.Onboarding.ApplicationDefaultOrganization' | translate: { name: organization()?.name } }}
+    </p>
+  </header>
+  @if (error()) {
+    <div role="alert" class="mb-6 flex items-center gap-3 text-sm text-destructive">
+      <p class="break-words">{{ error() }}</p>
+      <button z-button zType="outline" [zDisabled]="loading() || hasActiveSetup()" (click)="load()">
+        {{ 'XP.Onboarding.ApplicationRetry' | translate }}
+      </button>
+    </div>
+  }
+  <div class="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
+    <aside class="min-w-0 lg:border-r lg:border-border lg:pr-8" aria-labelledby="application-directory-title">
+      <h2 id="application-directory-title" class="mb-5 text-lg font-semibold">
+        {{ 'XP.Onboarding.ApplicationsDirectory' | translate }}
+      </h2>
+      <label class="mb-6 flex flex-col gap-2">
+        <span class="sr-only">{{ 'XP.Onboarding.SearchApplications' | translate }}</span>
+        <input
+          z-input
+          type="search"
+          [formControl]="search"
+          [placeholder]="'XP.Onboarding.SearchApplicationsPlaceholder' | translate"
+        />
+      </label>
+      @if (loading() && !items().length) {
+        <p role="status" class="py-6 text-sm text-muted-foreground">
+          {{ 'XP.Explore.Application.LoadingDetails' | translate }}
+        </p>
+      } @else {
+        <section aria-labelledby="installed-applications-title">
+          <h3 id="installed-applications-title" class="mb-3 text-sm font-medium text-muted-foreground">
+            {{ 'XP.Onboarding.InstalledApplications' | translate }} · {{ installed().length }}
+          </h3>
+          <ng-container [ngTemplateOutlet]="applicationList" [ngTemplateOutletContext]="{ $implicit: installed() }" />
+          @if (!installed().length) {
+            <p role="status" class="py-4 text-sm text-muted-foreground">
+              {{
+                (searchText() ? 'XP.Onboarding.NoMatchingApplications' : 'XP.Onboarding.NoInstalledApplications')
+                  | translate
+              }}
+            </p>
+          }
+        </section>
+        <section class="mt-6 border-t border-border pt-6" aria-labelledby="uninstalled-applications-title">
+          <h3 id="uninstalled-applications-title" class="mb-3 text-sm font-medium text-muted-foreground">
+            {{ 'XP.Onboarding.UninstalledApplications' | translate }} · {{ uninstalled().length }}
+          </h3>
+          <ng-container [ngTemplateOutlet]="applicationList" [ngTemplateOutletContext]="{ $implicit: uninstalled() }" />
+          @if (!uninstalled().length) {
+            <p role="status" class="py-4 text-sm text-muted-foreground">
+              {{
+                (searchText() ? 'XP.Onboarding.NoMatchingApplications' : 'XP.Onboarding.NoUninstalledApplications')
+                  | translate
+              }}
+            </p>
+          }
+        </section>
+      }
+    </aside>
+    <section id="application-configuration" class="min-w-0 scroll-mt-24" aria-labelledby="application-detail-title">
+      @if (selected(); as item) {
+        <header class="mb-6 flex items-start gap-4">
+          <xp-icon [icon]="item.icon ?? null" [size]="40" class="shrink-0" />
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 id="application-detail-title" class="text-xl font-semibold sm:text-2xl">
+                {{ item.displayName | i18n }}
+              </h2>
+              <span class="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">{{
+                progressLabel(item) | translate
+              }}</span>
+            </div>
+            <p class="mt-2 text-sm leading-6 text-muted-foreground">{{ item.description | i18n }}</p>
+          </div>
+        </header>
+        @if (progress(item)?.error || (!progress(item)?.busy && item.errorMessage)) {
+          <p role="alert" class="mb-4 break-words text-sm text-destructive">
+            {{ progress(item)?.error || item.errorMessage }}
+          </p>
+        }
+        @if (progress(item)?.busy) {
+          <p role="status" class="mb-6 flex items-center gap-2 text-sm text-muted-foreground">
+            <span
+              aria-hidden="true"
+              class="size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
+            ></span>
+            {{ progressLabel(item) | translate }}
+          </p>
+        }
+        @if (progress(item)?.stage === 'restarting') {
+          <p class="mb-6 text-sm text-muted-foreground">
+            {{ 'XP.Onboarding.ApplicationRestartingDescription' | translate }}
+          </p>
+        }
+        @if (progress(item)?.stage === 'waiting_restart') {
+          <p class="mb-4 text-sm text-muted-foreground">
+            {{ 'XP.Onboarding.ApplicationRestartExplanation' | translate }}
+          </p>
+          @if (setup.runtime.canRestart()) {
+            <button z-button (click)="setup.restart()">
+              {{ 'XP.Onboarding.ApplicationRestartContinue' | translate }}
+            </button>
+          } @else {
+            <p class="text-sm text-muted-foreground">{{ setup.runtime.restartUnavailableMessageKey() | translate }}</p>
+          }
+        }
+        @for (panel of panels(); track panel.key) {
+          <fieldset class="min-w-0" [class.hidden]="panel.key !== selectedKey()" [disabled]="hasActiveSetup()">
+            <ng-container
+              [ngTemplateOutlet]="applicationPanel"
+              [ngTemplateOutletInjector]="panel.injector"
+              [ngTemplateOutletContext]="{ $implicit: panel }"
+            />
+          </fieldset>
+        }
+        @if (item.availability !== 'available' && !progress(item)?.busy) {
+          <div class="border-t border-border pt-6">
+            <h3 class="text-lg font-semibold">{{ 'XP.Onboarding.ApplicationConfiguration' | translate }}</h3>
+            <p class="my-4 text-sm leading-6 text-muted-foreground">
+              {{ 'XP.Onboarding.InstallApplicationDescription' | translate }}
+            </p>
+            <button
+              z-button
+              [zDisabled]="hasActiveSetup() || item.availability === 'unavailable'"
+              (click)="prepareApplication(item)"
+            >
+              {{
+                (progress(item)?.stage === 'failed'
+                  ? 'XP.Onboarding.ApplicationRetry'
+                  : item.availability === 'activating'
+                    ? 'XP.Onboarding.ContinueApplicationSetup'
+                    : 'XP.Onboarding.InstallApplication'
+                ) | translate
+              }}
+            </button>
+          </div>
+        }
+      } @else {
+        <h2 id="application-detail-title" class="text-xl font-semibold">
+          {{ 'XP.Onboarding.ChooseApplication' | translate }}
+        </h2>
+        <p class="mt-3 text-sm text-muted-foreground">{{ 'XP.Onboarding.ChooseApplicationDescription' | translate }}</p>
+      }
+    </section>
+  </div>
+  <footer
+    class="sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border bg-background py-4"
+  >
+    <p aria-live="polite" class="text-sm text-muted-foreground">
+      {{ 'XP.Onboarding.ApplicationsReadyCount' | translate: { count: readyCount() } }}
+    </p>
+    <button
+      z-button
+      [zDisabled]="finishing() || hasActiveSetup() || loading()"
+      [zLoading]="finishing()"
+      (click)="enterOrganization()"
+    >
+      {{
+        (returnToClawXpert()
+          ? 'XP.Chat.ClawXpert.BackToSetup'
+          : readyCount()
+            ? 'XP.Onboarding.EnterOrganization'
+            : 'XP.Onboarding.SkipApplications'
+        ) | translate
+      }}
+    </button>
+  </footer>
+</ng-template>
+
+<ng-template #applicationList let-applications>
+  <div class="flex flex-col gap-1">
+    @for (item of applications; track itemKey(item)) {
+      <button
+        type="button"
+        [attr.data-setup-app]="item.appName"
+        [attr.aria-pressed]="selectedKey() === itemKey(item)"
+        aria-controls="application-configuration"
+        [disabled]="hasActiveSetup() || disabled()"
+        (click)="selectApplication(item)"
+        class="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60"
+        [class.bg-muted]="selectedKey() === itemKey(item)"
+      >
+        <xp-icon [icon]="item.icon ?? null" [size]="32" class="shrink-0" />
+        <span class="min-w-0 flex-1">
+          <span class="block truncate font-semibold">{{ item.displayName | i18n }}</span>
+          <span
+            class="mt-1 block text-sm text-muted-foreground"
+            [class.text-text-success]="item.application?.status.status === 'ready'"
+            >{{ progressLabel(item) | translate }}</span
+          >
+        </span>
+        <z-icon
+          [zType]="selectedKey() === itemKey(item) ? 'check' : 'chevron-right'"
+          class="shrink-0"
+          aria-hidden="true"
+        />
+      </button>
+    }
+  </div>
+</ng-template>
+
+<ng-template #applicationPanel let-panel>
+  <xp-application-setup-inline
+    [refreshVersion]="setup.completedRevision()"
+    (busyChange)="setPanelBusy(panel.key, $event)"
+  />
+</ng-template>
+
+<ng-template #embeddedCatalog>
+  <section
+    [class]="embedded() ? 'flex min-w-0 flex-col gap-4 border-t border-border pt-4' : 'flex min-w-0 flex-col gap-6'"
+  >
+    @if (embedded()) {
+      <h3 class="text-sm font-semibold text-foreground">{{ 'XP.Chat.ClawXpert.ApplicationsTitle' | translate }}</h3>
+    } @else {
+      <header class="flex flex-col gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          {{ 'XP.Onboarding.InitializeApplications' | translate }}
+        </h1>
+        <p class="text-muted-foreground">{{ 'XP.Onboarding.InitializeApplicationsDescription' | translate }}</p>
+        <p class="text-sm font-medium text-foreground">
+          {{ 'XP.Onboarding.ApplicationDefaultOrganization' | translate: { name: organization()?.name } }}
+        </p>
+      </header>
+    }
+
+    @if (error()) {
+      <div role="alert" class="flex flex-wrap items-center gap-3 text-destructive">
+        <p class="min-w-0 break-words">{{ error() }}</p>
+        <button
+          z-button
+          class="pointer-coarse:min-h-[44px] whitespace-normal"
+          zType="outline"
+          type="button"
+          [zDisabled]="loading() || disabled()"
+          (click)="load()"
+        >
+          {{ 'XP.Onboarding.ApplicationRetry' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (requiresOrganizationSwitch()) {
+      <div>
+        <button
+          z-button
+          class="pointer-coarse:min-h-[44px]"
+          zType="outline"
+          type="button"
+          [zDisabled]="disabled()"
+          (click)="openDefaultOrganization()"
+        >
+          {{ 'XP.Chat.ClawXpert.ConfigureDefaultOrganizationApplications' | translate }}
+        </button>
+      </div>
+    } @else {
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+        <label class="flex w-full flex-col gap-2 sm:max-w-sm">
+          <span class="text-sm font-medium">{{ 'XP.Onboarding.SearchApplications' | translate }}</span>
+          <input
+            z-input
+            class="pointer-coarse:min-h-[44px]"
+            type="search"
+            [formControl]="search"
+            [placeholder]="'XP.Onboarding.SearchApplicationsPlaceholder' | translate"
+          />
+        </label>
+      </div>
+
+      @if (loading() && !items().length) {
+        <p role="status" class="py-12 text-center text-muted-foreground">
+          {{ 'XP.Explore.Application.LoadingDetails' | translate }}
+        </p>
+      } @else if (!error()) {
+        <div [class]="embedded() ? 'grid gap-4 sm:grid-cols-2' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'">
+          @for (item of filtered(); track item.id) {
+            <article
+              [attr.data-setup-app]="item.appName"
+              class="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground"
+            >
+              <div class="flex items-start gap-3">
+                @if (item.icon) {
+                  <xp-icon [icon]="item.icon ?? null" [size]="40" />
+                } @else {
+                  <div
+                    class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground"
+                  >
+                    <z-icon zType="layers" />
+                  </div>
+                }
+                <div class="min-w-0">
+                  <h2 class="break-words text-lg font-semibold">{{ item.displayName | i18n }}</h2>
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    class="mt-1 flex items-center gap-2 text-sm text-muted-foreground"
+                  >
+                    @if (progress(item)?.busy && progress(item)?.stage !== 'waiting_restart') {
+                      <span
+                        aria-hidden="true"
+                        class="size-3 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
+                      ></span>
+                    }
+                    {{ progressLabel(item) | translate }}
+                  </p>
+                </div>
+              </div>
+              <p class="flex-1 break-words text-sm leading-6 text-muted-foreground">
+                {{ item.description | i18n }}
+              </p>
+              @if (
+                progress(item)?.error ||
+                (!progress(item)?.busy && (item.errorMessage || item.application?.status.errorMessage))
+              ) {
+                <p role="alert" class="break-words text-sm text-destructive">
+                  {{ progress(item)?.error || item.errorMessage || item.application?.status.errorMessage }}
+                </p>
+              }
+              @if (progress(item)?.stage === 'restarting') {
+                <p class="text-sm text-muted-foreground">
+                  {{ 'XP.Onboarding.ApplicationRestartingDescription' | translate }}
+                </p>
+              }
+              @if (progress(item)?.stage === 'waiting_restart') {
+                <p class="text-sm leading-6 text-muted-foreground">
+                  {{ 'XP.Onboarding.ApplicationRestartExplanation' | translate }}
+                </p>
+                @if (setup.runtime.canRestart()) {
+                  <button
+                    z-button
+                    class="pointer-coarse:min-h-[44px] whitespace-normal"
+                    type="button"
+                    (click)="setup.restart()"
+                  >
+                    {{ 'XP.Onboarding.ApplicationRestartContinue' | translate }}
+                  </button>
+                } @else {
+                  <p class="text-sm text-muted-foreground">
+                    {{
+                      setup.runtime.restartUnavailableMessageKey()
+                        | translate
+                          : {
+                              Default:
+                                setup.runtime.restartUnavailableMessageKey() ===
+                                'XP.Plugin.RestartDefaultTenantRequired'
+                                  ? 'The API service can only be restarted from the default tenant.'
+                                  : 'Ask a SuperAdmin in the default tenant scope to restart the API service.'
+                            }
+                    }}
+                  </p>
+                }
+              } @else {
+                <button
+                  z-button
+                  class="pointer-coarse:min-h-[44px] whitespace-normal"
+                  zType="outline"
+                  type="button"
+                  [zDisabled]="disabled() || !!progress(item)?.busy || item.availability === 'unavailable'"
+                  (click)="configureApplication(item)"
+                >
+                  {{ actionLabel(item) | translate }}
+                </button>
+              }
+            </article>
+          } @empty {
+            <p class="col-span-full py-6 text-center text-muted-foreground">
+              {{
+                (items().length ? 'XP.Onboarding.NoMatchingApplications' : 'XP.Onboarding.NoApplications') | translate
+              }}
+            </p>
+          }
+        </div>
+      }
+    }
+    @if (!embedded()) {
+      <footer
+        class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background py-4"
+      >
+        <p aria-live="polite" class="text-sm text-muted-foreground">
+          {{ 'XP.Onboarding.ApplicationsReadyCount' | translate: { count: readyCount() } }}
+        </p>
+        <button
+          z-button
+          class="pointer-coarse:min-h-[44px] whitespace-normal"
+          type="button"
+          [zDisabled]="finishing() || hasActiveSetup() || loading()"
+          [zLoading]="finishing()"
+          (click)="enterOrganization()"
+        >
+          {{
+            (returnToClawXpert()
+              ? 'XP.Chat.ClawXpert.BackToSetup'
+              : readyCount()
+                ? 'XP.Onboarding.EnterOrganization'
+                : 'XP.Onboarding.SkipApplications'
+            ) | translate
+          }}
+        </button>
+      </footer>
+    }
+  </section>
+</ng-template>

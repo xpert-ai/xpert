@@ -32,8 +32,19 @@ import { getErrorMessage, PluginApplicationService } from '@cloud/app/@core'
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [XpI18nPipe, TranslateModule, ZardButtonComponent, ...ZardSelectImports],
   template: `<section class="@container space-y-3 py-4">
-    <h3 class="font-semibold">{{ 'XP.Notifications.ApplicationTitle' | translate }}</h3>
-    <p class="text-sm text-muted-foreground">{{ 'XP.Notifications.ApplicationHint' | translate }}</p>
+    <h3 class="font-semibold">
+      {{ 'XP.Notifications.ApplicationTitle' | translate: { Default: 'Approval notifications' } }}
+    </h3>
+    <p class="text-sm text-muted-foreground">
+      {{
+        'XP.Notifications.ApplicationHint'
+          | translate
+            : {
+                Default:
+                  'In-app approvals remain available. Select optional external channels; recipients use their linked account identities and notification preferences.'
+              }
+      }}
+    </p>
     @if (error()) {
       <p role="alert" class="text-destructive">{{ error() }}</p>
     }
@@ -54,7 +65,13 @@ import { getErrorMessage, PluginApplicationService } from '@cloud/app/@core'
               }
             </z-select>
             @if (!section.available) {
-              <p class="text-sm text-muted-foreground">{{ 'XP.Notifications.ChannelUnavailable' | translate }}</p>
+              <p class="text-sm text-muted-foreground">
+                {{
+                  'XP.Notifications.ChannelUnavailable'
+                    | translate
+                      : { Default: 'Channel unavailable. Check the installed plugin and integration permissions.' }
+                }}
+              </p>
             }
             @if (section.value.enabled) {
               @for (field of section.fields; track field.key) {
@@ -76,11 +93,13 @@ import { getErrorMessage, PluginApplicationService } from '@cloud/app/@core'
       </div>
       @if (installed()) {
         <button z-button [zDisabled]="disabled() || busy() || !dirty()" (click)="save()">
-          {{ 'XP.Notifications.SaveApplication' | translate }}
+          {{ 'XP.Notifications.SaveApplication' | translate: { Default: 'Save notification settings' } }}
         </button>
       }
       @if (saved()) {
-        <p role="status">{{ 'XP.Notifications.SettingsSaved' | translate }}</p>
+        <p role="status">
+          {{ 'XP.Notifications.SettingsSaved' | translate: { Default: 'Notification settings saved.' } }}
+        </p>
       }
     }
   </section>`

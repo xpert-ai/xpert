@@ -18,7 +18,7 @@ import { firstValueFrom } from 'rxjs'
 import { ExploreAgentSquareComponent } from './agent-square/agent-square.component'
 import { DEFAULT_EXPLORE_TAB, normalizeExploreTab, type ExploreTab } from './explore-route-state'
 import { ExploreSkillsComponent } from './skills/skills.component'
-import { ExploreScopeService } from './explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { ExploreScopeComponent } from './explore-scope.component'
 
 type ExploreMode = 'square' | 'mine'
@@ -52,7 +52,7 @@ export class ExploreComponent {
   readonly #route = inject(ActivatedRoute)
   readonly #store = inject(Store)
   readonly #workspaceService = inject(XpertWorkspaceService)
-  readonly #scope = inject(ExploreScopeService)
+  readonly #scope = inject(ApplicationScopeService)
   #workspaceVersion = 0
 
   readonly #queryMode = injectQueryParams<string>('mode')

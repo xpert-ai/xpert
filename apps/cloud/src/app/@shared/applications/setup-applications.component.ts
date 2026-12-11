@@ -1,0 +1,310 @@
+import { NgTemplateOutlet } from '@angular/common'
+import {
+  Component,
+  DestroyRef,
+  Injector,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked
+} from '@angular/core'
+import { FormControl, ReactiveFormsModule } from '@angular/forms'
+import { toSignal } from '@angular/core/rxjs-interop'
+import { ActivatedRoute, Router } from '@angular/router'
+import { TranslateModule } from '@ngx-translate/core'
+import { firstValueFrom } from 'rxjs'
+import { XpI18nPipe, ZardButtonComponent, ZardInputDirective, ZardIconComponent } from '@xpert-ai/headless-ui'
+import {
+  RequestScopeLevel,
+  type SetupApplicationCatalogItem,
+  type PluginApplicationStatusSummary,
+  type IOrganization,
+  type XpertWorkspaceDataScope
+} from '@xpert-ai/contracts'
+import { SetupApplicationCoordinator } from '@cloud/app/@core/services/setup-application-coordinator.service'
+import { SetupApplicationsService } from '@cloud/app/@core/services/setup-applications.service'
+import { OnboardingProgressService } from '@cloud/app/@core/services/onboarding-progress.service'
+import { getErrorMessage } from '@cloud/app/@core'
+import { injectOrganization, Store } from '@cloud/app/@core/state'
+import { IconComponent } from '@cloud/app/@shared/avatar'
+import { ApplicationSetupInlineComponent } from './app-setup-inline.component'
+import { APPLICATION_SETUP_CONTEXT, type ApplicationSetupContext } from './app-setup-context'
+import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
+
+@Component({
+  standalone: true,
+  selector: 'xp-setup-applications',
+  host: { class: 'block w-full min-w-0 overflow-y-auto text-foreground' },
+  providers: [SetupApplicationCoordinator],
+  imports: [
+    NgTemplateOutlet,
+    ReactiveFormsModule,
+    TranslateModule,
+    XpI18nPipe,
+    ZardButtonComponent,
+    ZardInputDirective,
+    ZardIconComponent,
+    ApplicationSetupInlineComponent,
+    IconComponent
+  ],
+  templateUrl: './setup-applications.component.html'
+})
+export class SetupApplicationsComponent implements OnInit {
+  readonly setup = inject(SetupApplicationCoordinator)
+  readonly #setup = inject(SetupApplicationsService)
+  readonly #onboarding = inject(OnboardingProgressService)
+  readonly finishing = signal(false)
+  readonly #store = inject(Store)
+  readonly #route = inject(ActivatedRoute)
+  readonly #router = inject(Router)
+  readonly #destroy = inject(DestroyRef)
+  readonly #injector = inject(Injector)
+  readonly #flows = inject(SetupApplicationFlowService)
+  #loadVersion = 0
+  readonly embedded = input(false)
+  readonly disabled = input(false)
+  readonly workspaceDataScope = input<XpertWorkspaceDataScope>('shared')
+  readonly organization = injectOrganization()
+  readonly defaultOrganization = signal<IOrganization | null>(null)
+  readonly requiresOrganizationSwitch = signal(false)
+  readonly returnToClawXpert = computed(
+    () => this.embedded() || this.#route.snapshot.queryParamMap.get('returnTo') === 'clawxpert'
+  )
+  readonly returnParams = computed(() =>
+    this.returnToClawXpert()
+      ? {
+          returnTo: 'clawxpert',
+          workspaceDataScope: this.embedded()
+            ? this.workspaceDataScope()
+            : this.#route.snapshot.queryParamMap.get('workspaceDataScope') === 'user'
+              ? 'user'
+              : 'shared'
+        }
+      : {}
+  )
+  readonly statusKeys = {
+    not_installed: 'XP.Explore.Application.Status.NotInstalled',
+    configuring: 'XP.Explore.Application.Status.Configuring',
+    initializing: 'XP.Explore.Application.Status.Initializing',
+    ready: 'XP.Explore.Application.Status.Ready',
+    failed: 'XP.Explore.Application.Status.Failed',
+    degraded: 'XP.Explore.Application.Status.Degraded'
+  }
+  readonly search = new FormControl('', { nonNullable: true })
+  readonly searchText = toSignal(this.search.valueChanges, { initialValue: '' })
+  readonly items = signal<SetupApplicationCatalogItem[]>([])
+  readonly loading = signal(true)
+  readonly panelBusy = signal<Record<string, boolean>>({})
+  readonly hasActiveSetup = computed(
+    () =>
+      Object.values(this.setup.progress()).some((item) => item.busy) || Object.values(this.panelBusy()).some(Boolean)
+  )
+  readonly selectedKey = signal<string | null>(null)
+  readonly panels = signal<Array<{ key: string; injector: Injector }>>([])
+  readonly selected = computed(() => this.items().find((item) => this.itemKey(item) === this.selectedKey()))
+  readonly error = signal<string | null>(null)
+  readonly readyCount = computed(
+    () => this.items().filter((item) => item.application?.status.status === 'ready').length
+  )
+  readonly filtered = computed(() => {
+    const search = this.searchText().trim().toLowerCase()
+    return this.items().filter((item) =>
+      [item.appName, ...localizedValues(item.displayName), ...localizedValues(item.description)]
+        .join(' ')
+        .toLowerCase()
+        .includes(search)
+    )
+  })
+  readonly installed = computed(() => this.filtered().filter((item) => this.isInstalled(item)))
+  readonly uninstalled = computed(() => this.filtered().filter((item) => !this.isInstalled(item)))
+
+  constructor() {
+    effect(() => {
+      if (this.setup.completedRevision()) untracked(() => void this.load())
+    })
+  }
+
+  ngOnInit() {
+    void this.load()
+  }
+
+  async load() {
+    const version = ++this.#loadVersion
+    this.loading.set(true)
+    this.error.set(null)
+    try {
+      if (this.embedded()) {
+        const { organization } = await firstValueFrom(this.#setup.context())
+        if (this.#destroy.destroyed || version !== this.#loadVersion) return
+        this.defaultOrganization.set(organization)
+        this.requiresOrganizationSwitch.set(!this.isDefaultOrganization())
+        if (this.requiresOrganizationSwitch()) return
+      }
+      await this.loadCatalog(version)
+    } catch (error) {
+      if (!this.#destroy.destroyed && version === this.#loadVersion) this.error.set(getErrorMessage(error))
+    } finally {
+      if (!this.#destroy.destroyed && version === this.#loadVersion) this.loading.set(false)
+    }
+  }
+
+  private isDefaultOrganization() {
+    const scope = this.#store.activeScope
+    return scope.level === RequestScopeLevel.ORGANIZATION && scope.organizationId === this.defaultOrganization()?.id
+  }
+
+  private async loadCatalog(version: number) {
+    const items = await firstValueFrom(this.#setup.catalog())
+    if (this.#destroy.destroyed || version !== this.#loadVersion) return
+    if (this.embedded() && !this.isDefaultOrganization()) {
+      this.requiresOrganizationSwitch.set(true)
+      return
+    }
+    this.items.set(items)
+    for (const item of items) this.setup.resume(item, this.embedded() ? 'dialog' : 'inline')
+    if (!this.embedded()) {
+      const selected = this.selected() ?? items.find((item) => item.availability === 'available') ?? items[0]
+      if (selected) {
+        this.selectedKey.set(this.itemKey(selected))
+        this.ensurePanel(selected)
+      }
+    }
+  }
+
+  itemKey(item: SetupApplicationCatalogItem) {
+    return JSON.stringify([item.pluginName, item.appName])
+  }
+
+  isInstalled(item: SetupApplicationCatalogItem) {
+    return !!item.application || item.availability === 'available' || item.availability === 'activating'
+  }
+
+  selectApplication(item: SetupApplicationCatalogItem) {
+    if (this.disabled() || this.hasActiveSetup()) return
+    this.selectedKey.set(this.itemKey(item))
+    this.ensurePanel(item)
+  }
+
+  private ensurePanel(item: SetupApplicationCatalogItem) {
+    const key = this.itemKey(item)
+    if (item.availability !== 'available' || this.panels().some((panel) => panel.key === key)) return
+    const context: ApplicationSetupContext = {
+      pluginName: item.pluginName,
+      appName: item.appName,
+      operationId: this.#flows.get(item.pluginName, item.appName)?.operationId,
+      close: (status) => this.applicationStatusChanged(item, status)
+    }
+    this.panels.update((panels) => [
+      ...panels,
+      {
+        key,
+        injector: Injector.create({
+          parent: this.#injector,
+          providers: [{ provide: APPLICATION_SETUP_CONTEXT, useValue: context }]
+        })
+      }
+    ])
+  }
+
+  private applicationStatusChanged(item: SetupApplicationCatalogItem, status?: PluginApplicationStatusSummary) {
+    if (status) this.setup.acceptStatus(item, status)
+  }
+
+  setPanelBusy(key: string, busy: boolean) {
+    this.panelBusy.update((current) => ({ ...current, [key]: busy }))
+  }
+
+  prepareApplication(item: SetupApplicationCatalogItem) {
+    if (this.disabled() || this.hasActiveSetup() || item.availability === 'unavailable') return
+    return this.setup.prepare(item)
+  }
+
+  changeStep(index: number) {
+    if (index === 1 && !this.hasActiveSetup() && !this.finishing()) return this.#router.navigate(['/onboarding/models'])
+  }
+
+  async enterOrganization() {
+    if (this.returnToClawXpert())
+      return this.#router.navigate(['/chat/clawxpert'], {
+        queryParams: { onboarding: 'clawxpert', workspaceDataScope: this.returnParams().workspaceDataScope }
+      })
+    if (this.finishing()) return false
+    this.finishing.set(true)
+    try {
+      await this.#onboarding.finish()
+      return await this.#router.navigate(['/'])
+    } catch (error) {
+      this.error.set(getErrorMessage(error))
+      return false
+    } finally {
+      this.finishing.set(false)
+    }
+  }
+
+  async configureApplication(item: SetupApplicationCatalogItem) {
+    if (this.disabled() || item.availability === 'unavailable') return
+    if (item.application?.status.status === 'ready') return this.setup.configure(item)
+    return this.setup.start(item)
+  }
+
+  progress(item: SetupApplicationCatalogItem) {
+    return this.setup.progress()[item.id]
+  }
+
+  progressLabel(item: SetupApplicationCatalogItem) {
+    const stage = this.progress(item)?.stage
+    switch (stage) {
+      case 'installing':
+        return 'XP.Onboarding.ApplicationInstalling'
+      case 'activating':
+        return 'XP.Onboarding.ApplicationActivating'
+      case 'restarting':
+        return 'XP.Onboarding.ApplicationRestarting'
+      case 'waiting_restart':
+        return 'XP.Onboarding.ApplicationWaitingRestart'
+      case 'initializing':
+        return 'XP.Onboarding.ApplicationInitializing'
+      case 'configuring':
+        return 'XP.Onboarding.ApplicationConfiguration'
+      case 'failed':
+        return 'XP.Onboarding.ApplicationSetupFailed'
+      case 'ready':
+        return 'XP.Onboarding.ApplicationInitialized'
+      default:
+        return this.statusLabel(item)
+    }
+  }
+
+  actionLabel(item: SetupApplicationCatalogItem) {
+    if (this.progress(item)?.stage === 'failed') return 'XP.Onboarding.ApplicationRetry'
+    if (this.progress(item)?.stage === 'configuring') return 'XP.Onboarding.ContinueApplicationSetup'
+    if (item.application?.status.status === 'ready') return 'XP.Onboarding.ApplicationReady'
+    if (item.availability === 'installable') return 'XP.Onboarding.InstallAndInitializeApplication'
+    if (item.availability === 'activating') return 'XP.Onboarding.ContinueApplicationSetup'
+    if (item.availability === 'unavailable') return 'XP.Onboarding.ApplicationUnavailable'
+    return 'XP.Onboarding.InitializeApplication'
+  }
+
+  statusLabel(item: SetupApplicationCatalogItem) {
+    if (item.application?.status.status === 'ready') return 'XP.Onboarding.ApplicationInitialized'
+    if (item.application?.status.status === 'not_installed') return 'XP.Onboarding.ApplicationNotInitialized'
+    if (item.application) return this.statusKeys[item.application.status.status]
+    return item.availability === 'activating'
+      ? 'XP.Onboarding.ApplicationActivating'
+      : item.availability === 'installable'
+        ? 'XP.Onboarding.ApplicationPluginNotInstalled'
+        : 'XP.Onboarding.ApplicationUnavailable'
+  }
+
+  openDefaultOrganization() {
+    if (this.disabled()) return
+    return this.#router.navigate(['/onboarding/apps'], { queryParams: this.returnParams() })
+  }
+}
+
+function localizedValues(value: SetupApplicationCatalogItem['displayName'] | undefined): string[] {
+  return typeof value === 'string' ? [value] : Object.values(value ?? {})
+}

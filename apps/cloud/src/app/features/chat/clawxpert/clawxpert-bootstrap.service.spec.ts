@@ -288,7 +288,7 @@ describe('ClawXpertBootstrapService', () => {
     mockPluginAPI.getPlugins.mockReturnValue(of([]))
     mockPluginAPI.install.mockReturnValue(throwError(() => new Error('Cannot load image provider')))
 
-    await expect(service.createClawXpert(createCopilotModel(), { suppressPluginPrepareWarning: true })).rejects.toThrow(
+    await expect(service.createClawXpert(createCopilotModel())).rejects.toThrow(
       `${pluginName}: Cannot load image provider`
     )
 
@@ -316,76 +316,6 @@ describe('ClawXpertBootstrapService', () => {
 
     expect(xpertService.publish).toHaveBeenCalled()
     expect(toastrService.warning).not.toHaveBeenCalled()
-  })
-
-  it('installs and publishes a recommended template with the avatar from its single detail request', async () => {
-    const { service, xpertService, xpertTemplateService } = setup()
-    const template: PluginTemplateSummary = {
-      id: '@xpert-ai/plugin-canvas:canvas-assistant',
-      name: 'canvas-assistant',
-      title: 'Canvas Assistant',
-      description: 'Canvas template',
-      category: 'Canvas'
-    }
-    const avatar = { emoji: { id: 'art' } }
-    xpertTemplateService.getTemplate.mockReturnValue(of({ id: template.id, avatar, dependencies: {} }))
-    xpertTemplateService.installTemplate.mockReturnValue(of({ xpert: createXpert('created-canvas') }))
-    xpertService.getTeam.mockReturnValue(
-      of({
-        ...createXpert('created-canvas'),
-        agent: {
-          key: 'agent-created'
-        },
-        draft: createDraft()
-      })
-    )
-    xpertService.publish.mockReturnValue(of(createXpert('created-canvas')))
-
-    await expect(service.createTemplateXpert(template, createCopilotModel())).resolves.toMatchObject({
-      id: 'created-canvas'
-    })
-
-    expect(xpertTemplateService.getTemplate).toHaveBeenCalledTimes(1)
-    expect(xpertTemplateService.getTemplate).toHaveBeenCalledWith(template.id)
-    expect(xpertTemplateService.installTemplate).toHaveBeenCalledWith(template.id, {
-      workspaceId: 'workspace-1',
-      basic: {
-        name: 'canvas-assistant-abc123',
-        title: 'Canvas Assistant',
-        description: 'Canvas template',
-        avatar,
-        copilotModel: createCopilotModel(),
-        workspaceDataScope: 'shared'
-      }
-    })
-    expect(xpertService.publish).toHaveBeenCalledWith('created-canvas', false, {
-      environmentId: null,
-      releaseNotes: 'Initial template bootstrap release.'
-    })
-  })
-
-  it.each([true, false])('continues installation after preparation fails (detail available: %s)', async (hasDetail) => {
-    const { service, toastrService, xpertTemplateService } = setup()
-    const template = { id: '@xpert/canvas:desk', name: 'desk', title: 'Desk', description: '', category: '' }
-    const avatar = { url: 'https://example.test/desk.png' }
-    xpertTemplateService.getTemplate.mockReturnValue(
-      hasDetail
-        ? of({ avatar, dependencies: { plugins: ['@xpert/dep'] } })
-        : throwError(() => new Error('detail failed'))
-    )
-    mockPluginAPI.getPlugins.mockReturnValue(throwError(() => new Error('plugin list failed')))
-    xpertTemplateService.installTemplate.mockReturnValue(of({ xpert: createXpert('installed') }))
-
-    await service.createTemplateXpert(template, createCopilotModel())
-
-    expect(xpertTemplateService.getTemplate).toHaveBeenCalledTimes(1)
-    expect(toastrService.warning).toHaveBeenCalledWith('XP.Chat.ClawXpert.PluginPrepareFailed', expect.anything())
-    const basic = xpertTemplateService.installTemplate.mock.calls[0][1].basic
-    if (hasDetail) {
-      expect(basic.avatar).toEqual(avatar)
-    } else {
-      expect(basic).not.toHaveProperty('avatar')
-    }
   })
 
   it('creates ClawXpert when the template omits required plugin dependencies', async () => {

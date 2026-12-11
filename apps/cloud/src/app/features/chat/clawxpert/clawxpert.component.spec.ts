@@ -230,7 +230,8 @@ describe('ClawXpertComponent', () => {
       [],
       expect.objectContaining({
         queryParams: {
-          onboarding: null
+          onboarding: null,
+          workspaceDataScope: null
         },
         queryParamsHandling: 'merge',
         replaceUrl: true
@@ -254,18 +255,19 @@ describe('ClawXpertComponent', () => {
     })
   })
 
-  it('does not open the onboarding dialog from the route when the current user already has a self-created xpert', async () => {
-    const { dialog, fixture, router, xpertService } = await setup('wizard', { onboarding: 'clawxpert', xpertCount: 1 })
+  it('opens explicit onboarding without a binding even when applications have already created assistants', async () => {
+    const { dialog, fixture, router, xpertService } = await setup('wizard', { onboarding: 'clawxpert', xpertCount: 3 })
     await Promise.resolve()
     fixture.detectChanges()
 
     expect(xpertService.getMyAll).toHaveBeenCalled()
-    expect(dialog.open).not.toHaveBeenCalled()
+    expect(dialog.open).toHaveBeenCalledWith(ClawXpertSetupWizardComponent, expect.any(Object))
     expect(router.navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({
         queryParams: {
-          onboarding: null
+          onboarding: null,
+          workspaceDataScope: null
         },
         queryParamsHandling: 'merge',
         replaceUrl: true

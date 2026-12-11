@@ -42,7 +42,7 @@ import { type BlankXpertWizardResult, XpertNewBlankComponent } from '../../xpert
 import { createAgentTemplateWizardData } from '../agents/agent-template-wizard'
 import { AgentSquareAccessRequestDialogComponent } from './access-request-dialog.component'
 import { AgentSquareReviewRequestsDialogComponent } from './review-requests-dialog.component'
-import { ExploreScopeService } from '../explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 
 export type AgentSquareCatalog = 'experts' | 'applications' | 'templates'
 type ExpertSort = 'match' | 'updated'
@@ -72,7 +72,7 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ExploreAgentSquareComponent {
-  readonly scope = inject(ExploreScopeService)
+  readonly scope = inject(ApplicationScopeService)
   readonly search = input('')
   readonly workspace = input<IXpertWorkspace | null>(null)
 

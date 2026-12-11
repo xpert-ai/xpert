@@ -5,7 +5,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import { catchError, firstValueFrom, of } from 'rxjs'
 import { XpertAPIService, XpertTypeEnum } from '../../../@core'
-import { shouldCreateClawXpertAfterEntryOnboarding } from '../../features-onboarding'
 import { ClawXpertFacade } from './clawxpert.facade'
 import { TranslateModule } from '@ngx-translate/core'
 import { ClawXpertBindingWizardComponent } from './clawxpert-binding-wizard.component'
@@ -215,11 +214,10 @@ export class ClawXpertComponent implements OnDestroy {
         this.cancelEntryOnboarding()
       } else if (xpertCount === null) {
         this.entryOnboardingCheck.set('error')
-      } else if (shouldCreateClawXpertAfterEntryOnboarding(xpertCount)) {
+      } else {
+        // An explicit setup link must also work after other applications have created assistants.
         this.openSetupDialog()
         void this.clearEntryOnboardingQuery()
-      } else {
-        this.cancelEntryOnboarding()
       }
     } catch {
       if (isCurrent()) this.entryOnboardingCheck.set('error')
@@ -248,7 +246,8 @@ export class ClawXpertComponent implements OnDestroy {
     return this.#router.navigate([], {
       relativeTo: this.#route,
       queryParams: {
-        onboarding: null
+        onboarding: null,
+        workspaceDataScope: null
       },
       queryParamsHandling: 'merge',
       replaceUrl: true

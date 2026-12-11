@@ -21,7 +21,7 @@ import {
 } from '../../@shared/copilot/provider-authorization/authorization.component'
 import { CopilotProviderComponent } from '../../@shared/copilot/copilot-provider/provider.component'
 import { ProviderMarketplaceComponent } from '../../features/setting/copilot/basic/provider-marketplace.component'
-import { PluginRuntimeRestartService } from '../../features/setting/plugins/plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 import { OnboardingHeaderComponent } from '../onboarding-header.component'
 
 @Component({

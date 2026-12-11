@@ -1,13 +1,15 @@
 import { Dialog } from '@angular/cdk/dialog'
 import { computed, inject, Injectable } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { RequestScopeLevel, ScopeService, Store } from '@cloud/app/@core'
+import { RequestScopeLevel } from '@xpert-ai/contracts'
+import { Store } from '../state'
+import { ScopeService } from './scope.service'
 import { firstValueFrom } from 'rxjs'
-import { ExploreScopeDialogComponent, ExploreScopeSelection } from './explore-scope-dialog.component'
+import type { ApplicationScopeSelection } from '@cloud/app/@shared/applications/application-scope-dialog.component'
 
 /** Reuses the app's scope transition; selecting a scope never initializes resources. */
 @Injectable({ providedIn: 'root' })
-export class ExploreScopeService {
+export class ApplicationScopeService {
   readonly #store = inject(Store)
   readonly #scope = inject(ScopeService)
   readonly #dialog = inject(Dialog)
@@ -24,8 +26,10 @@ export class ExploreScopeService {
   })
 
   async choose(organizationOnly = false) {
+    const { ApplicationScopeDialogComponent } =
+      await import('@cloud/app/@shared/applications/application-scope-dialog.component')
     const selection = await firstValueFrom(
-      this.#dialog.open<ExploreScopeSelection>(ExploreScopeDialogComponent, {
+      this.#dialog.open<ApplicationScopeSelection>(ApplicationScopeDialogComponent, {
         data: { allowTenant: !organizationOnly && this.#scope.canUseTenantScope() },
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',

@@ -1,6 +1,6 @@
 import type { ApplicationNotificationForm, ApplicationNotificationSettings } from '@xpert-ai/contracts'
 import { HttpClient, HttpParams } from '@angular/common/http'
-import { inject, Injectable } from '@angular/core'
+import { inject, Injectable, InjectionToken } from '@angular/core'
 import {
   OrganizationApplicationSettings,
   OrganizationApplicationSetupForm,
@@ -20,21 +20,30 @@ import { forkJoin, map, tap } from 'rxjs'
 import { XpertWorkspaceService } from './xpert-workspace.service'
 import { XpertAPIService } from './xpert.service'
 
+export const PLUGIN_APPLICATION_API = new InjectionToken<string>('Plugin application API', {
+  providedIn: 'root',
+  factory: () => `${API_PREFIX}/plugin-applications`
+})
+
 /** Typed client for the host-governed plugin application control plane. */
 @Injectable({ providedIn: 'root' })
 export class PluginApplicationService {
   readonly #http = inject(HttpClient)
+  readonly #baseUrl = inject(PLUGIN_APPLICATION_API)
   readonly #workspaces = inject(XpertWorkspaceService)
   readonly #xperts = inject(XpertAPIService)
 
   getStatuses(installationScope?: PluginApplicationScope) {
-    return this.#http.get<PluginApplicationStatusSummary[]>(`${API_PREFIX}/plugin-applications/status`, {
+    return this.#http.get<PluginApplicationStatusSummary[]>(`${this.#baseUrl}/status`, {
       params: this.scopeParams(installationScope)
     })
   }
 
-  getCatalog() {
-    const url = `${API_PREFIX}/plugin-applications/catalog`
+  getCatalog(installationScope?: PluginApplicationScope) {
+    const url = `${this.#baseUrl}/catalog`
+    if (installationScope) {
+      return this.#http.get<PluginApplicationCatalogItem[]>(url, { params: this.scopeParams(installationScope) })
+    }
     return forkJoin([
       this.#http.get<PluginApplicationCatalogItem[]>(url),
       this.#http.get<PluginApplicationCatalogItem[]>(url, { params: this.scopeParams('personal') })
@@ -51,7 +60,7 @@ export class PluginApplicationService {
 
   getDetail(pluginName: string, appName: string, installationScope?: PluginApplicationScope) {
     const params = this.scopeParams(installationScope).set('pluginName', pluginName).set('appName', appName)
-    return this.#http.get<PluginApplicationDetail>(`${API_PREFIX}/plugin-applications/detail`, { params })
+    return this.#http.get<PluginApplicationDetail>(`${this.#baseUrl}/detail`, { params })
   }
 
   private scopeParams(installationScope?: PluginApplicationScope) {
@@ -62,13 +71,13 @@ export class PluginApplicationService {
     const params = this.scopeParams(input.installationScope)
       .set('pluginName', input.pluginName)
       .set('appName', input.appName)
-    return this.#http.get<PluginApplicationUpdateProgress | null>(`${API_PREFIX}/plugin-applications/update`, {
+    return this.#http.get<PluginApplicationUpdateProgress | null>(`${this.#baseUrl}/update`, {
       params
     })
   }
 
   updateApplication(input: PluginApplicationUpdateInput) {
-    return this.#http.post<PluginApplicationUpdateProgress>(`${API_PREFIX}/plugin-applications/update`, input).pipe(
+    return this.#http.post<PluginApplicationUpdateProgress>(`${this.#baseUrl}/update`, input).pipe(
       tap((release) => {
         if (release.status === 'completed') {
           this.#workspaces.refresh()
@@ -80,13 +89,13 @@ export class PluginApplicationService {
 
   notificationSettings(app: PluginApplicationSetupInput) {
     const params = this.scopeParams(app.installationScope).set('pluginName', app.pluginName).set('appName', app.appName)
-    return this.#http.get<ApplicationNotificationForm>(`${API_PREFIX}/plugin-applications/notification-settings`, {
+    return this.#http.get<ApplicationNotificationForm>(`${this.#baseUrl}/notification-settings`, {
       params
     })
   }
 
   saveNotificationSettings(app: PluginApplicationSetupInput, notifications: ApplicationNotificationSettings) {
-    return this.#http.put<ApplicationNotificationForm>(`${API_PREFIX}/plugin-applications/notification-settings`, {
+    return this.#http.put<ApplicationNotificationForm>(`${this.#baseUrl}/notification-settings`, {
       ...app,
       notifications
     })
@@ -94,7 +103,7 @@ export class PluginApplicationService {
 
   organizationSettings(app: PluginApplicationSetupInput) {
     const params = this.scopeParams(app.installationScope).set('pluginName', app.pluginName).set('appName', app.appName)
-    return this.#http.get<OrganizationApplicationSetupForm>(`${API_PREFIX}/plugin-applications/organization-settings`, {
+    return this.#http.get<OrganizationApplicationSetupForm>(`${this.#baseUrl}/organization-settings`, {
       params
     })
   }
@@ -103,14 +112,14 @@ export class PluginApplicationService {
     app: PluginApplicationSetupInput,
     organizationSettings: OrganizationApplicationSettings
   ) {
-    return this.#http.put<{ revision: number }>(`${API_PREFIX}/plugin-applications/organization-settings`, {
+    return this.#http.put<{ revision: number }>(`${this.#baseUrl}/organization-settings`, {
       ...app,
       organizationSettings
     })
   }
 
   initialize(input: PluginApplicationInitializeInput) {
-    return this.#http.post<PluginApplicationStatusSummary>(`${API_PREFIX}/plugin-applications/initialize`, input).pipe(
+    return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/initialize`, input).pipe(
       tap((status) => {
         if (status.status === 'ready') {
           this.#workspaces.refresh()
@@ -121,16 +130,16 @@ export class PluginApplicationService {
   }
 
   prepare(input: PluginApplicationSetupInput) {
-    return this.#http.post<PluginApplicationStatusSummary>(`${API_PREFIX}/plugin-applications/prepare`, input)
+    return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/prepare`, input)
   }
 
   bindToolset(input: PluginApplicationBindToolsetInput) {
-    return this.#http.post<PluginApplicationStatusSummary>(`${API_PREFIX}/plugin-applications/bind-toolset`, input)
+    return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/bind-toolset`, input)
   }
 
   discardConfiguration(input: PluginApplicationSetupInput) {
     return this.#http
-      .post<PluginApplicationStatusSummary>(`${API_PREFIX}/plugin-applications/discard-configuration`, input)
+      .post<PluginApplicationStatusSummary>(`${this.#baseUrl}/discard-configuration`, input)
       .pipe(tap(() => this.#workspaces.refresh()))
   }
 }

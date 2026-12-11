@@ -7,7 +7,7 @@ import { TranslateModule } from '@ngx-translate/core'
 import { of, Subject, throwError } from 'rxjs'
 import type { AssistantTemplateOverview, TemplateReadiness, XpertTemplateSetup } from '@xpert-ai/contracts'
 import { XpertTemplateService } from '@cloud/app/@core'
-import { ExploreScopeService } from '../explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { TemplateDetailComponent } from './template-detail.component'
 import { TemplateRequirementsComponent } from './template-requirements.component'
 
@@ -53,7 +53,7 @@ describe('TemplateDetailComponent', () => {
           }
         },
         { provide: XpertTemplateService, useValue: api },
-        { provide: ExploreScopeService, useValue: scope },
+        { provide: ApplicationScopeService, useValue: scope },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: true }) } },
         { provide: Dialog, useValue: dialog }
       ]

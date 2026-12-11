@@ -11,7 +11,7 @@ import { PluginAPIService, Store } from '../../@core/state'
 import { OnboardingProgressService } from '../../@core/services/onboarding-progress.service'
 import { CopilotAiProviderAuthComponent } from '../../@shared/copilot/provider-authorization/authorization.component'
 import { CopilotConfigFormComponent } from '../../@shared/copilot/copilot-config-form/form.component'
-import { PluginRuntimeRestartService } from '../../features/setting/plugins/plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 import { OnboardingModelsComponent } from './onboarding-models.component'
 
 describe('onboarding provider catalog and model handoff', () => {

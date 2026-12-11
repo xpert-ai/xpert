@@ -55,7 +55,7 @@ export class ApplicationToolsetsComponent {
         ? await firstValueFrom(this.#toolsets.getById(requirement.configuredToolsetId, { relations: ['tools'] }))
         : undefined
       const { XpertToolConfigureBuiltinComponent } =
-        await import('../../xpert/tools/builtin/configure/configure.component')
+        await import('@cloud/app/features/xpert/tools/builtin/configure/configure.component')
       const result = await firstValueFrom(
         this.#dialog.open<IXpertToolset | boolean>(XpertToolConfigureBuiltinComponent, {
           backdropClass: 'backdrop-blur-xs-black',

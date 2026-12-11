@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { TranslateModule } from '@ngx-translate/core'
 import { ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
 import { Building2, Globe2 } from 'lucide-angular'
-import { ExploreScopeService } from './explore-scope.service'
+import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 
 @Component({
   standalone: true,
@@ -53,7 +53,7 @@ import { ExploreScopeService } from './explore-scope.service'
 })
 export class ExploreScopeComponent {
   readonly compact = input(false)
-  readonly scope = inject(ExploreScopeService)
+  readonly scope = inject(ApplicationScopeService)
   readonly tenantIcon = Globe2
   readonly organizationIcon = Building2
 }

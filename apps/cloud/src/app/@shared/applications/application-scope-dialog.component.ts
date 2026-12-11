@@ -11,7 +11,7 @@ import {
 } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 
-export type ExploreScopeSelection = { kind: 'tenant' } | { kind: 'organization'; organization: IOrganization }
+export type ApplicationScopeSelection = { kind: 'tenant' } | { kind: 'organization'; organization: IOrganization }
 
 @Component({
   standalone: true,
@@ -88,8 +88,8 @@ export type ExploreScopeSelection = { kind: 'tenant' } | { kind: 'organization';
   `,
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class ExploreScopeDialogComponent {
-  readonly dialogRef = inject(DialogRef<ExploreScopeSelection>)
+export class ApplicationScopeDialogComponent {
+  readonly dialogRef = inject(DialogRef<ApplicationScopeSelection>)
   readonly data = inject<{ allowTenant: boolean }>(DIALOG_DATA)
   readonly #store = inject(Store)
   readonly #organizations = inject(OrganizationsService)

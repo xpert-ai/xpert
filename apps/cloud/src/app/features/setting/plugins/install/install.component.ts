@@ -10,7 +10,7 @@ import { PluginComponent, TPlugin } from '@cloud/app/@shared/plugins'
 import { injectActiveScope, injectPluginAPI, injectScopeLevel, Store } from '@cloud/app/@core/state'
 import { IPluginInstallResult, PLUGIN_LEVEL, RequestScopeLevel } from '@xpert-ai/contracts'
 import { TranslateModule } from '@ngx-translate/core'
-import { PluginRuntimeRestartService } from '../plugin-runtime-restart.service'
+import { PluginRuntimeRestartService } from '@cloud/app/@core/services/plugin-runtime-restart.service'
 
 export type PluginInstallResult = {
   action: 'installed'

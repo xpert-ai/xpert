@@ -40,7 +40,8 @@ const routes: Routes = [
         children: [
           {
             path: '',
-            loadComponent: () => import('./apps/setup-applications.component').then((m) => m.SetupApplicationsComponent)
+            loadComponent: () =>
+              import('./apps/setup-applications.component').then((m) => m.SetupApplicationsPageComponent)
           },
           { path: ':appName/install', pathMatch: 'full', redirectTo: '' },
           { path: ':appName', pathMatch: 'full', redirectTo: '' }

@@ -7,7 +7,7 @@ import { of, Subject, throwError } from 'rxjs'
 import { ApplicationToolsetsComponent } from './app-toolsets.component'
 import { applicationToolsetsSelected, reconcileApplicationToolsets } from './app-toolsets.util'
 
-jest.mock('../../xpert/tools/builtin/configure/configure.component', () => ({
+jest.mock('@cloud/app/features/xpert/tools/builtin/configure/configure.component', () => ({
   XpertToolConfigureBuiltinComponent: class {}
 }))
 
