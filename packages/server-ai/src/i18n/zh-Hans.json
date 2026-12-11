@@ -146,6 +146,16 @@
         "invalid_review_observation": "运行观测记录与本次复核不匹配。"
     },
     "Error": {
+        "OnboardingModelRequired": "请先配置并保存可用的默认 AI 模型，再继续初始化。",
+        "SetupApplicationRuntimeUnavailable": "已安装的插件未提供此应用，请检查版本和加载状态。",
+        "SetupApplicationCatalogUnavailable": "暂时无法读取应用插件信息，请重试。",
+        "SetupApplicationConfigUnreadable": "无法读取应用配置 {{filePath}}。请在启动 API 前准备可读取的 JSON 数组文件；不需要推荐应用时请填写 []。",
+        "SetupApplicationConfigInvalidJson": "应用配置 {{filePath}} 不是有效的 JSON。请修正后重新启动 API。",
+        "SetupApplicationConfigInvalid": "应用配置 {{filePath}} 有误：{{fields}}。请检查字段后重新启动 API。",
+        "SetupApplicationNotListed": "此应用不在初始化清单中。",
+        "SetupApplicationDefinitionUnavailable": "插件尚未声明可用的组织级应用。",
+        "SetupApplicationsDefaultOrganizationUnavailable": "初始化应用前，租户必须有且仅有一个默认组织。",
+        "SetupApplicationsDefaultOrganizationRequired": "应用初始化必须在租户的默认组织中进行，请重新进入引导以恢复组织上下文。",
         "InvalidCheckpointRetentionPayloadSize": "检查点清理载荷大小无效",
         "CheckpointRetentionBatchRetry": "检查点清理批次因语句超时已回滚，将以最多 {{batchSize}} 条检查点重试",
         "AssistantArchiveInvalid": "专家归档请求无效。",
@@ -1724,7 +1734,20 @@
         "APPLICATION_NOTIFICATIONS_UNAVAILABLE": "此应用未声明外部通知。",
         "APPLICATION_NOTIFICATIONS_CHANGED": "通知配置已变更，请重新加载后保存。",
         "APPLICATION_NOTIFICATION_CHANNEL_UNDECLARED": "此应用未声明该通知渠道。",
-        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。"
+        "NOTIFICATION_CHANNEL_CONFIGURATION_INVALID": "通知渠道或其配置不可用，请刷新并检查所选集成。",
+        "ApplicationPluginComplex": "插件依赖的版本约束过于复杂。",
+        "ApplicationPluginCycle": "插件存在循环依赖：{{path}}",
+        "ApplicationPluginLimit": "一个应用最多支持 64 个依赖插件。",
+        "ApplicationPluginConflict": "已选择的插件 {{pluginName}} 版本 {{version}} 与要求的版本 {{range}} 不兼容。请调整依赖配置或先处理已安装版本。",
+        "ApplicationPluginUnresolved": "无法解析兼容的插件依赖版本。",
+        "ApplicationPluginDefinition": "应用定义暂不可用：{{app}}",
+        "ApplicationPluginNotInstalled": "尚未安装插件：{{pluginName}}",
+        "ApplicationPluginVersion": "无法获取插件版本：{{pluginName}}",
+        "ApplicationPluginInstall": "插件安装失败：{{pluginName}}",
+        "ApplicationPluginForbidden": "您没有安装所需插件的权限：{{pluginName}}",
+        "ApplicationPluginScope": "此应用不支持在组织中初始化。",
+        "ApplicationPluginPending": "系统重启中，正在等待所有应用插件就绪。",
+        "ApplicationPluginMetadata": "无法读取插件 {{pluginName}} 的依赖信息，请在插件源恢复后重试。"
     },
     "Mcp": {
         "Test": {

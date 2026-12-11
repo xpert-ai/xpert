@@ -1,3 +1,14 @@
+import { OnboardingProgressController } from './onboarding/onboarding-progress.controller'
+import { OnboardingProgressService } from './onboarding/onboarding-progress.service'
+import { Organization } from '@xpert-ai/server-core'
+import {
+    SetupApplicationsController,
+    SetupApplicationsContextController
+} from './setup-applications/setup-applications.controller'
+import {
+    SetupApplicationsGuard,
+    SetupApplicationsScopeService
+} from './setup-applications/setup-applications-scope.service'
 import { NotificationChannelsModule } from '../user-notification/channels/notification-channels.module'
 import { ApplicationNotificationsService } from './application-setup/application-notifications.service'
 import { ApplicationModelReaderService } from './application-setup/application-model-reader.service'
@@ -105,6 +116,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
             PluginResourceInstallation,
             TemplateInstallationEntity,
             PluginApplicationInstallation,
+            Organization,
             SkillPackage,
             XpertToolset,
             XpertTool,
@@ -127,13 +139,19 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         McpPublicationModule
     ],
     controllers: [
+        OnboardingProgressController,
         ApplicationModelSetupController,
         PluginResourceController,
         PluginApplicationController,
+        SetupApplicationsController,
+        SetupApplicationsContextController,
         TemplateInstallationController,
         AppPlatformController
     ],
     providers: [
+        OnboardingProgressService,
+        SetupApplicationsScopeService,
+        SetupApplicationsGuard,
         ApplicationNotificationsService,
         ApplicationModelSetupService,
         ApplicationModelReaderService,

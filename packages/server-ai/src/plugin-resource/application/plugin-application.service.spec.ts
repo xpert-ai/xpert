@@ -20,8 +20,7 @@ function withToolsets(service: PluginApplicationService) {
         assistantModels: new ApplicationAssistantModelsService(
             service['xpertRepo'],
             service['workspaceRepo'],
-            { getTemplateDetail: jest.fn().mockResolvedValue({}) } as never,
-            { modelSetup: jest.fn().mockResolvedValue({ requiresModel: false }) } as never,
+            { getTemplateModelSetup: jest.fn().mockResolvedValue({ requiresModel: false }) } as never,
             service['assistantSuites'],
             service['queryBus']
         ),

@@ -5,7 +5,7 @@ import type { AnalyticsBinding, AnalyticsSourceSummary } from './analytics/analy
 import type { AiModelTypeEnum } from './agent'
 import type { ModelSelectionMetadata } from './ai/copilot-model.model'
 import type { IBasePerTenantAndOrganizationEntityModel } from './base-entity.model'
-import type { PluginMarketplaceCategory } from './plugin'
+import type { PluginDependency, PluginMarketplaceCategory } from './plugin'
 import type { IconDefinition, I18nObject } from './types'
 
 /** Stable placement scopes declared by plugin application contributions. */
@@ -166,6 +166,8 @@ export interface ProjectApplicationBindings {
  * The host executes this contract from a loaded native contribution or a verified installed Agent Plugin.
  */
 export interface PluginMarketplaceAppConfig {
+  /** Additional platform plugins required by this application, beyond the owning plugin. */
+  pluginDependencies?: PluginDependency[]
   notifications?: ApplicationNotificationDeclaration
   /** Explicit public binding contract; the owning App retains shared resource lifecycle. */
   resources?: {
