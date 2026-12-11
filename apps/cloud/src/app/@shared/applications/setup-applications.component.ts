@@ -70,13 +70,13 @@ export class SetupApplicationsComponent implements OnInit {
   readonly organization = injectOrganization()
   readonly defaultOrganization = signal<IOrganization | null>(null)
   readonly requiresOrganizationSwitch = signal(false)
-  readonly returnToClawXpert = computed(
-    () => this.embedded() || this.#route.snapshot.queryParamMap.get('returnTo') === 'clawxpert'
+  readonly returnToBosi = computed(
+    () => this.embedded() || this.#route.snapshot.queryParamMap.get('returnTo') === 'bosi'
   )
   readonly returnParams = computed(() =>
-    this.returnToClawXpert()
+    this.returnToBosi()
       ? {
-          returnTo: 'clawxpert',
+          returnTo: 'bosi',
           workspaceDataScope: this.embedded()
             ? this.workspaceDataScope()
             : this.#route.snapshot.queryParamMap.get('workspaceDataScope') === 'user'
@@ -227,9 +227,9 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   async enterOrganization() {
-    if (this.returnToClawXpert())
-      return this.#router.navigate(['/chat/clawxpert'], {
-        queryParams: { onboarding: 'clawxpert', workspaceDataScope: this.returnParams().workspaceDataScope }
+    if (this.returnToBosi())
+      return this.#router.navigate(['/chat/bosi'], {
+        queryParams: { onboarding: 'bosi', workspaceDataScope: this.returnParams().workspaceDataScope }
       })
     if (this.finishing()) return false
     this.finishing.set(true)

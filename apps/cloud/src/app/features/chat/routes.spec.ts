@@ -1,17 +1,17 @@
-jest.mock('./clawxpert/clawxpert-assistant-settings.component', () => ({
-  ClawXpertAssistantSettingsComponent: class ClawXpertAssistantSettingsComponent {}
+jest.mock('./bosi/bosi-assistant-settings.component', () => ({
+  BosiAssistantSettingsComponent: class BosiAssistantSettingsComponent {}
 }))
 
 jest.mock('../../@core', () => ({
   AiFeatureEnum: {
     FEATURE_XPERT: 'FEATURE_XPERT',
-    FEATURE_XPERT_CLAWXPERT: 'FEATURE_XPERT_CLAWXPERT'
+    FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
   },
   AssistantBindingScope: {
     USER: 'user'
   },
   AssistantCode: {
-    CLAWXPERT: 'clawxpert'
+    BOSI: 'bosi'
   },
   AssistantBindingService: class AssistantBindingService {},
   Store: class Store {
@@ -34,16 +34,16 @@ jest.mock('./xpert-workbench/xpert-workbench.component', () => ({
   ChatXpertWorkbenchComponent: class ChatXpertWorkbenchComponent {}
 }))
 
-jest.mock('./clawxpert/clawxpert.component', () => ({
-  ClawXpertComponent: class ClawXpertComponent {}
+jest.mock('./bosi/bosi.component', () => ({
+  BosiComponent: class BosiComponent {}
 }))
 
-jest.mock('./clawxpert/clawxpert-overview.component', () => ({
-  ClawXpertOverviewComponent: class ClawXpertOverviewComponent {}
+jest.mock('./bosi/bosi-overview.component', () => ({
+  BosiOverviewComponent: class BosiOverviewComponent {}
 }))
 
-jest.mock('./clawxpert/clawxpert-conversation-pane.component', () => ({
-  ClawXpertConversationRouteComponent: class ClawXpertConversationRouteComponent {}
+jest.mock('./bosi/bosi-conversation-pane.component', () => ({
+  BosiConversationRouteComponent: class BosiConversationRouteComponent {}
 }))
 
 jest.mock('./tasks/tasks.component', () => ({
@@ -75,9 +75,9 @@ import { CurrentUserHydrationService } from '@cloud/app/@core/state'
 import { routes } from './routes'
 import { ChatXpertComponent } from './xpert/xpert.component'
 import { ChatXpertWorkbenchComponent } from './xpert-workbench/xpert-workbench.component'
-import { ClawXpertConversationRouteComponent } from './clawxpert/clawxpert-conversation-pane.component'
-import { ClawXpertComponent } from './clawxpert/clawxpert.component'
-import { ClawXpertOverviewComponent } from './clawxpert/clawxpert-overview.component'
+import { BosiConversationRouteComponent } from './bosi/bosi-conversation-pane.component'
+import { BosiComponent } from './bosi/bosi.component'
+import { BosiOverviewComponent } from './bosi/bosi-overview.component'
 
 const { AssistantBindingService, Store } = jest.requireMock('../../@core') as {
   AssistantBindingService: new (...args: any[]) => unknown
@@ -97,11 +97,28 @@ describe('chat routes', () => {
   }
   let router: {
     createUrlTree: jest.Mock
+    parseUrl: jest.Mock
   }
   let currentUserHydrationService: {
     getFeatureHydration: jest.Mock
   }
   const groups = { list: jest.fn(), conversationRoute: jest.fn() }
+
+  it('redirects old Bosi bookmarks without losing the conversation, query or fragment', async () => {
+    const alias = children.find((route) => route.matcher)
+    const segments = ['clawxpert', 'assistant', 'thread-1'].map((path) => new UrlSegment(path, {}))
+    expect(alias.matcher(segments, new UrlSegmentGroup([], {}), alias)?.consumed).toEqual(segments)
+    const guard = alias.canActivate[0] as CanActivateFn
+    const result = runInInjectionContext(injector, () =>
+      guard(
+        {} as ActivatedRouteSnapshot,
+        { url: '/chat/clawxpert/assistant/thread-1?onboarding=clawxpert#message' } as RouterStateSnapshot
+      )
+    )
+    expect(await firstValueFrom(result as Observable<string>)).toBe(
+      '/chat/bosi/assistant/thread-1?onboarding=clawxpert#message'
+    )
+  })
 
   beforeEach(() => {
     store = {
@@ -118,6 +135,7 @@ describe('chat routes', () => {
       getAvailableXperts: jest.fn(() => of([]))
     }
     router = {
+      parseUrl: jest.fn((value) => value),
       createUrlTree: jest.fn((commands: string[]) => commands[0])
     }
     currentUserHydrationService = {
@@ -141,22 +159,22 @@ describe('chat routes', () => {
     jest.useRealTimers()
   })
 
-  it('redirects deprecated /chat/x/common to ClawXpert', () => {
+  it('redirects deprecated /chat/x/common to Bosi', () => {
     const route = children.find((item) => item.path === 'x/common')
 
-    expect(route?.redirectTo).toBe('/chat/clawxpert')
+    expect(route?.redirectTo).toBe('/chat/bosi')
   })
 
-  it('redirects legacy common conversation urls to ClawXpert', () => {
+  it('redirects legacy common conversation urls to Bosi', () => {
     const route = children.find((item) => item.path === 'x/common/c/:id')
 
-    expect(route?.redirectTo).toBe('/chat/clawxpert')
+    expect(route?.redirectTo).toBe('/chat/bosi')
   })
 
-  it('redirects /chat/x/welcome to ClawXpert', () => {
+  it('redirects /chat/x/welcome to Bosi', () => {
     const route = children.find((item) => item.path === 'x/welcome')
 
-    expect(route?.redirectTo).toBe('/chat/clawxpert')
+    expect(route?.redirectTo).toBe('/chat/bosi')
   })
 
   it('keeps /chat/c/:id on the legacy chat xpert component', () => {
@@ -200,7 +218,7 @@ describe('chat routes', () => {
   it('does not mount a group when the legacy link is inaccessible', async () => {
     groups.conversationRoute.mockReturnValue(throwError(() => new Error('Membership required')))
     await redirectGroup('groups/:groupId', 'group')
-    expect(router.createUrlTree).toHaveBeenCalledWith(['/chat/clawxpert'])
+    expect(router.createUrlTree).toHaveBeenCalledWith(['/chat/bosi'])
   })
 
   it('redirects assistant entry urls to ChatKit while preserving view context and fragments', () => {
@@ -244,7 +262,7 @@ describe('chat routes', () => {
     )
 
     expect(route?.component).toBe(ChatXpertWorkbenchComponent)
-    expect(route?.canActivate).toHaveLength(1)
+    expect(route?.canActivate).toHaveLength(2)
     expect(entryMatch?.posParams?.['name']?.path).toBe('sales')
     expect(entryMatch?.posParams?.['threadId']).toBeUndefined()
     expect(threadMatch?.posParams?.['name']?.path).toBe('sales')
@@ -256,8 +274,8 @@ describe('chat routes', () => {
     expect(children.some((item) => item.path === 'p/:id')).toBe(false)
   })
 
-  it('routes /chat/clawxpert to the ClawXpert page', () => {
-    const route = children.find((item) => item.path === 'clawxpert')
+  it('routes /chat/bosi to the Bosi page', () => {
+    const route = children.find((item) => item.path === 'bosi')
     const conversationRoute = route?.children?.find((item) => !!item.matcher)
     const matchedRoute = conversationRoute?.matcher?.(
       [new UrlSegment('c', {}), new UrlSegment('thread-1', {})],
@@ -265,27 +283,25 @@ describe('chat routes', () => {
       {} as Route
     )
 
-    expect(route?.component).toBe(ClawXpertComponent)
+    expect(route?.component).toBe(BosiComponent)
     expect(route?.canActivate).toBeUndefined()
     expect(route?.canActivateChild).toHaveLength(1)
     expect(route?.children?.find((item) => item.path === '')?.redirectTo).toBe('c')
     expect(route?.children?.find((item) => item.path === 'settings')?.redirectTo).toBe('c')
-    expect(route?.children?.some((item) => item.component === ClawXpertOverviewComponent)).toBe(false)
-    expect(conversationRoute?.component).toBe(ClawXpertConversationRouteComponent)
+    expect(route?.children?.some((item) => item.component === BosiOverviewComponent)).toBe(false)
+    expect(conversationRoute?.component).toBe(BosiConversationRouteComponent)
     expect(matchedRoute?.posParams?.threadId?.path).toBe('thread-1')
   })
 
   it('uses separate assistant routes while the shell owns both conversation panes', () => {
-    const route = children.find((item) => item.path === 'clawxpert')
-    expect(route.children.find((item) => item.path === 'assistant')?.component).toBe(
-      ClawXpertConversationRouteComponent
-    )
+    const route = children.find((item) => item.path === 'bosi')
+    expect(route.children.find((item) => item.path === 'assistant')?.component).toBe(BosiConversationRouteComponent)
     expect(route.children.find((item) => item.path === 'assistant/:threadId')?.component).toBe(
-      ClawXpertConversationRouteComponent
+      BosiConversationRouteComponent
     )
   })
 
-  it('redirects /chat to the default ClawXpert conversation when a valid binding exists', async () => {
+  it('redirects /chat to the default Bosi conversation when a valid binding exists', async () => {
     assistantBindingService.get.mockReturnValue(of({ assistantId: 'assistant-1' }))
     assistantBindingService.getAvailableXperts.mockReturnValue(of([{ id: 'assistant-1' }]))
 
@@ -294,10 +310,10 @@ describe('chat routes', () => {
     const result = await runInInjectionContext(injector, () => firstValueFrom(guard()))
 
     expect(currentUserHydrationService.getFeatureHydration).toHaveBeenCalledWith({ skipSessionCache: true })
-    expect(result).toBe('/chat/clawxpert/c')
+    expect(result).toBe('/chat/bosi/c')
   })
 
-  it('redirects /chat to the ClawXpert setup page when the binding is missing or orphaned', async () => {
+  it('redirects /chat to the Bosi setup page when the binding is missing or orphaned', async () => {
     assistantBindingService.get.mockReturnValue(of({ assistantId: 'assistant-1' }))
     assistantBindingService.getAvailableXperts.mockReturnValue(of([{ id: 'assistant-2' }]))
 
@@ -306,24 +322,24 @@ describe('chat routes', () => {
     const result = await runInInjectionContext(injector, () => firstValueFrom(guard()))
 
     expect(currentUserHydrationService.getFeatureHydration).toHaveBeenCalledWith({ skipSessionCache: true })
-    expect(result).toBe('/chat/clawxpert')
+    expect(result).toBe('/chat/bosi')
   })
 
-  it('redirects /chat to ClawXpert even when ClawXpert availability must be resolved by the child guard', async () => {
+  it('redirects /chat to Bosi even when Bosi availability must be resolved by the child guard', async () => {
     store.hasFeatureEnabled.mockImplementation((feature: string) => feature === 'FEATURE_XPERT')
 
     const route = children.find((item) => item.path === '' && item.canActivate?.length)
     const guard = route?.canActivate?.[0] as () => any
     const result = await runInInjectionContext(injector, () => firstValueFrom(guard()))
 
-    expect(result).toBe('/chat/clawxpert')
+    expect(result).toBe('/chat/bosi')
     expect(assistantBindingService.get).not.toHaveBeenCalled()
   })
 
-  it('guards direct ClawXpert child routes to Explore when the feature is unavailable', async () => {
+  it('guards direct Bosi child routes to Explore when the feature is unavailable', async () => {
     store.hasFeatureEnabled.mockImplementation((feature: string) => feature === 'FEATURE_XPERT')
 
-    const route = children.find((item) => item.path === 'clawxpert')
+    const route = children.find((item) => item.path === 'bosi')
     const guard = route?.canActivateChild?.[0] as () => any
     const result = await runInInjectionContext(injector, () => firstValueFrom(guard()))
 
@@ -331,21 +347,21 @@ describe('chat routes', () => {
     expect(result).toBe('/explore')
   })
 
-  it('guards direct ClawXpert child routes to Explore when feature hydration fails', async () => {
+  it('guards direct Bosi child routes to Explore when feature hydration fails', async () => {
     currentUserHydrationService.getFeatureHydration.mockRejectedValue(new Error('hydration failed'))
 
-    const route = children.find((item) => item.path === 'clawxpert')
+    const route = children.find((item) => item.path === 'bosi')
     const guard = route?.canActivateChild?.[0] as () => any
     const result = await runInInjectionContext(injector, () => firstValueFrom(guard()))
 
     expect(result).toBe('/explore')
   })
 
-  it('guards direct ClawXpert child routes to Explore when feature hydration stays pending', async () => {
+  it('guards direct Bosi child routes to Explore when feature hydration stays pending', async () => {
     jest.useFakeTimers()
     currentUserHydrationService.getFeatureHydration.mockReturnValue(new Promise(() => {}))
 
-    const route = children.find((item) => item.path === 'clawxpert')
+    const route = children.find((item) => item.path === 'bosi')
     const guard = route?.canActivateChild?.[0] as () => any
     const result = runInInjectionContext(injector, () => firstValueFrom(guard()))
 
@@ -354,19 +370,19 @@ describe('chat routes', () => {
     await expect(result).resolves.toBe('/explore')
   })
 
-  it('redirects /chat to ClawXpert when feature hydration fails', async () => {
+  it('redirects /chat to Bosi when feature hydration fails', async () => {
     currentUserHydrationService.getFeatureHydration.mockRejectedValue(new Error('hydration failed'))
 
     const route = children.find((item) => item.path === '' && item.canActivate?.length)
     const guard = route?.canActivate?.[0] as () => any
     const result = await runInInjectionContext(injector, () => firstValueFrom(guard()))
 
-    expect(result).toBe('/chat/clawxpert')
+    expect(result).toBe('/chat/bosi')
     expect(store.hasFeatureEnabled).not.toHaveBeenCalled()
     expect(assistantBindingService.get).not.toHaveBeenCalled()
   })
 
-  it('redirects /chat to ClawXpert when feature hydration stays pending', async () => {
+  it('redirects /chat to Bosi when feature hydration stays pending', async () => {
     jest.useFakeTimers()
     currentUserHydrationService.getFeatureHydration.mockReturnValue(new Promise(() => {}))
 
@@ -376,14 +392,14 @@ describe('chat routes', () => {
 
     jest.advanceTimersByTime(3000)
 
-    await expect(result).resolves.toBe('/chat/clawxpert')
+    await expect(result).resolves.toBe('/chat/bosi')
     expect(store.hasFeatureEnabled).not.toHaveBeenCalled()
     expect(assistantBindingService.get).not.toHaveBeenCalled()
   })
 
-  it('redirects unknown chat routes to ClawXpert', () => {
+  it('redirects unknown chat routes to Bosi', () => {
     const route = children.find((item) => item.path === '**')
 
-    expect(route?.redirectTo).toBe('clawxpert')
+    expect(route?.redirectTo).toBe('bosi')
   })
 })

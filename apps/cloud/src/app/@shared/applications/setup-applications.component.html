@@ -172,8 +172,8 @@
       (click)="enterOrganization()"
     >
       {{
-        (returnToClawXpert()
-          ? 'XP.Chat.ClawXpert.BackToSetup'
+        (returnToBosi()
+          ? 'XP.Chat.Bosi.BackToSetup'
           : readyCount()
             ? 'XP.Onboarding.EnterOrganization'
             : 'XP.Onboarding.SkipApplications'
@@ -227,7 +227,7 @@
     [class]="embedded() ? 'flex min-w-0 flex-col gap-4 border-t border-border pt-4' : 'flex min-w-0 flex-col gap-6'"
   >
     @if (embedded()) {
-      <h3 class="text-sm font-semibold text-foreground">{{ 'XP.Chat.ClawXpert.ApplicationsTitle' | translate }}</h3>
+      <h3 class="text-sm font-semibold text-foreground">{{ 'XP.Chat.Bosi.ApplicationsTitle' | translate }}</h3>
     } @else {
       <header class="flex flex-col gap-2">
         <h1 class="text-2xl font-semibold tracking-tight text-foreground sm:text-4xl">
@@ -266,7 +266,7 @@
           [zDisabled]="disabled()"
           (click)="openDefaultOrganization()"
         >
-          {{ 'XP.Chat.ClawXpert.ConfigureDefaultOrganizationApplications' | translate }}
+          {{ 'XP.Chat.Bosi.ConfigureDefaultOrganizationApplications' | translate }}
         </button>
       </div>
     } @else {
@@ -404,8 +404,8 @@
           (click)="enterOrganization()"
         >
           {{
-            (returnToClawXpert()
-              ? 'XP.Chat.ClawXpert.BackToSetup'
+            (returnToBosi()
+              ? 'XP.Chat.Bosi.BackToSetup'
               : readyCount()
                 ? 'XP.Onboarding.EnterOrganization'
                 : 'XP.Onboarding.SkipApplications'

@@ -147,7 +147,7 @@ export abstract class BlankWizardState {
 
   readonly basicForm = viewChild(XpertBasicFormComponent)
 
-  readonly clawCopilotForm = viewChild<CopilotConfigFormComponent>('clawCopilotForm')
+  readonly bosiCopilotForm = viewChild<CopilotConfigFormComponent>('bosiCopilotForm')
 
   readonly requestedType = signal(this._dialogData.type ?? null)
 
@@ -157,7 +157,7 @@ export abstract class BlankWizardState {
 
   readonly templateCategory = normalizeBlankXpertDialogCategory(this._dialogData.category)
 
-  readonly usesWorkspaceSkillDefaults = computed(() => this.templateCategory === BLANK_XPERT_DIALOG_CATEGORY.CLAW)
+  readonly usesWorkspaceSkillDefaults = computed(() => this.templateCategory === BLANK_XPERT_DIALOG_CATEGORY.BOSI)
 
   readonly allowWorkspaceSelection = !!this._dialogData.allowWorkspaceSelection
 
@@ -192,8 +192,8 @@ export abstract class BlankWizardState {
 
   readonly isKnowledgeType = computed(() => this.selectedMode() === XpertTypeEnum.Knowledge)
 
-  readonly isClawAgentWizard = computed(
-    () => this.templateCategory === BLANK_XPERT_DIALOG_CATEGORY.CLAW && this.isAgentType()
+  readonly isBosiAgentWizard = computed(
+    () => this.templateCategory === BLANK_XPERT_DIALOG_CATEGORY.BOSI && this.isAgentType()
   )
 
   readonly startMode = model<BlankXpertStartMode>(this._dialogData.initialStartMode ?? 'blank')
@@ -347,7 +347,7 @@ export abstract class BlankWizardState {
   readonly modelProviderLoadError = signal<string | null>(null)
 
   readonly availableLlmCopilots = toSignal(
-    toObservable(this.isClawAgentWizard).pipe(
+    toObservable(this.isBosiAgentWizard).pipe(
       distinctUntilChanged(),
       switchMap((enabled) => {
         if (!enabled) {
@@ -536,7 +536,7 @@ export abstract class BlankWizardState {
   readonly workflowTransformNodeOptions = WORKFLOW_TRANSFORM_NODE_OPTIONS
 
   readonly primaryCopilot = toSignal(
-    toObservable(this.isClawAgentWizard).pipe(
+    toObservable(this.isBosiAgentWizard).pipe(
       distinctUntilChanged(),
       switchMap((enabled) => {
         if (!enabled) {
@@ -558,12 +558,12 @@ export abstract class BlankWizardState {
   readonly hasAvailableLlmProvider = computed(() => (this.availableLlmCopilots()?.length ?? 0) > 0)
 
   readonly checkingModelProviders = computed(
-    () => this.isClawAgentWizard() && this.availableLlmCopilots() === null && !this.modelProviderSetupCompleted()
+    () => this.isBosiAgentWizard() && this.availableLlmCopilots() === null && !this.modelProviderSetupCompleted()
   )
 
   readonly needsModelProviderSetup = computed(
     () =>
-      this.isClawAgentWizard() &&
+      this.isBosiAgentWizard() &&
       !this.modelProviderSetupCompleted() &&
       this.availableLlmCopilots() !== null &&
       !this.hasAvailableLlmProvider()
@@ -571,7 +571,7 @@ export abstract class BlankWizardState {
 
   readonly canConfigureModelProvider = computed(() => !!this.hasCopilotEditPermission())
 
-  readonly showClawModelProviderForm = computed(() => !!this.primaryCopilot()?.enabled)
+  readonly showBosiModelProviderForm = computed(() => !!this.primaryCopilot()?.enabled)
 
   readonly agentModelProviderStepIndex = computed(() => (this.needsModelProviderSetup() ? 1 : -1))
 

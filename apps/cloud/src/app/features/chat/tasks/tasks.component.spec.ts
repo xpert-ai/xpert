@@ -50,10 +50,10 @@ describe('scheduled task presentation helpers', () => {
       id: 'task-1',
       name: 'Weekly report',
       status: ScheduleTaskStatus.SCHEDULED,
-      xpert: { title: 'Claw Xpert' }
+      xpert: { title: 'Bosi' }
     } as IXpertTask
 
-    expect(filterCurrentTasks([task], 'all', 'claw')).toEqual([task])
+    expect(filterCurrentTasks([task], 'all', 'bosi')).toEqual([task])
     expect(filterCurrentTasks([task], 'all', 'missing')).toEqual([])
   })
 

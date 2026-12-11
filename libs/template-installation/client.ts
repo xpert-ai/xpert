@@ -8,7 +8,7 @@ export type InstallationIntent = Pick<
 > & {
   basic: Pick<
     NonNullable<TemplateInstallationInput['basic']>,
-    'title' | 'prompt' | 'description' | 'workspaceDataScope' | 'realtimeVoice'
+    'title' | 'prompt' | 'description' | 'avatar' | 'workspaceDataScope' | 'realtimeVoice'
   > & {
     copilotModel?: Pick<
       NonNullable<NonNullable<TemplateInstallationInput['basic']>['copilotModel']>,
@@ -56,6 +56,20 @@ function readSaved(text: string | null): Saved | null {
     return null
   const { basic } = input
   for (const key of ['title', 'description', 'prompt']) if (!optionalString(Reflect.get(basic, key))) return null
+  if ('avatar' in basic && basic.avatar !== undefined) {
+    const avatar = basic.avatar
+    if (
+      !isObject(avatar) ||
+      !optionalString(Reflect.get(avatar, 'url')) ||
+      !optionalString(Reflect.get(avatar, 'background'))
+    )
+      return null
+    if ('emoji' in avatar && avatar.emoji !== undefined) {
+      const emoji = avatar.emoji
+      if (!isObject(emoji) || !('id' in emoji) || typeof emoji.id !== 'string') return null
+      for (const key of ['set', 'colons', 'unified']) if (!optionalString(Reflect.get(emoji, key))) return null
+    }
+  }
   if ('workspaceDataScope' in basic && !['shared', 'user'].includes(String(basic.workspaceDataScope))) return null
   if ('copilotModel' in basic && basic.copilotModel !== undefined) {
     const model = basic.copilotModel

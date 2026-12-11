@@ -16,11 +16,11 @@
         <a
           class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-base font-semibold transition-colors hover:bg-muted hover:text-foreground"
           [class]="
-            currentUrl().includes('clawxpert-skills')
+            currentUrl().includes('bosi-skills')
               ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
               : 'text-muted-foreground'
           "
-          [attr.aria-current]="currentUrl().includes('clawxpert-skills') ? 'page' : null"
+          [attr.aria-current]="currentUrl().includes('bosi-skills') ? 'page' : null"
           [routerLink]="['/explore']"
           [queryParams]="{ tab: 'skills' }"
         >
@@ -30,19 +30,19 @@
         <a
           class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-base font-semibold transition-colors hover:bg-muted hover:text-foreground"
           [class]="
-            currentUrl().includes('clawxpert-connectors')
+            currentUrl().includes('bosi-connectors')
               ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
               : 'text-muted-foreground'
           "
-          [attr.aria-current]="currentUrl().includes('clawxpert-connectors') ? 'page' : null"
-          [routerLink]="['/xpert/w', paramId(), 'clawxpert-connectors']"
+          [attr.aria-current]="currentUrl().includes('bosi-connectors') ? 'page' : null"
+          [routerLink]="['/xpert/w', paramId(), 'bosi-connectors']"
         >
           <i class="ri-plug-line"></i>
           {{ 'XP.Explore.ConnectorsTab' | translate: { Default: 'Connectors' } }}
         </a>
       </nav>
 
-      @if (currentUrl().includes('clawxpert-connectors')) {
+      @if (currentUrl().includes('bosi-connectors')) {
         <div class="flex w-full items-center gap-2 sm:w-auto">
           <z-search-input
             class="min-w-0 flex-1 sm:w-64"

@@ -11,7 +11,7 @@ import type { XpertSettingsSource } from '../../@shared/xpert/assistant-settings
 function setup() {
   const binding = {
     id: 'binding',
-    code: AssistantCode.CLAWXPERT,
+    code: AssistantCode.BOSI,
     scope: AssistantBindingScope.USER,
     assistantId: 'assistant'
   }
@@ -56,7 +56,7 @@ describe('shared settings context boundaries', () => {
     const { context, source, bindings } = setup()
     const before = source.draft()
     await context.saveUserPreference({ soul: 'Behavior', profile: 'Profile' })
-    expect(bindings.upsertPreference).toHaveBeenCalledWith(AssistantCode.CLAWXPERT, {
+    expect(bindings.upsertPreference).toHaveBeenCalledWith(AssistantCode.BOSI, {
       scope: AssistantBindingScope.USER,
       soul: 'Behavior',
       profile: 'Profile'

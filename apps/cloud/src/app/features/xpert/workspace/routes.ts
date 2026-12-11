@@ -10,10 +10,10 @@ import { XpertWorkspaceKnowledgesPageComponent } from './knowledges/knowledges-p
 import { XpertWorkspaceMCPToolsComponent } from './mcp-tools/tools.component'
 import { XpertWorkspaceXpertsComponent } from './xperts/xperts.component'
 import { XpertWorkspaceDatabaseComponent } from './database/database.component'
-import { ClawXpertWorkspaceSkillsPageComponent } from './skills/clawxpert-skills-page.component'
+import { BosiWorkspaceSkillsPageComponent } from './skills/bosi-skills-page.component'
 import { XpertWorkspaceSkillsComponent } from './skills/skills.component'
 import { XpertWorkspacePromptWorkflowsComponent } from './prompt-workflows/workflows.component'
-import { ClawXpertConnectorsComponent, XpertConnectorsComponent } from './connectors/connectors.component'
+import { BosiConnectorsComponent, XpertConnectorsComponent } from './connectors/connectors.component'
 import { XpertWorkspaceFilesComponent } from './files/files.component'
 
 function redirectToSelectedWorkspace(route: ActivatedRouteSnapshot) {
@@ -25,11 +25,11 @@ function redirectToSelectedWorkspace(route: ActivatedRouteSnapshot) {
   const section = route.queryParamMap.get('section')
   const routeSegment =
     section === 'skills'
-      ? 'clawxpert-skills'
+      ? 'bosi-skills'
       : section === 'knowledges'
-        ? 'clawxpert-knowledges'
+        ? 'bosi-knowledges'
         : section === 'connectors'
-          ? 'clawxpert-connectors'
+          ? 'bosi-connectors'
           : section === 'files' || section === 'settings'
             ? section
             : null
@@ -70,6 +70,11 @@ export default [
       },
       {
         path: 'clawxpert-knowledges',
+        redirectTo: 'bosi-knowledges',
+        pathMatch: 'full'
+      },
+      {
+        path: 'bosi-knowledges',
         component: XpertWorkspaceKnowledgesPageComponent
       },
       {
@@ -86,7 +91,12 @@ export default [
       },
       {
         path: 'clawxpert-connectors',
-        component: ClawXpertConnectorsComponent
+        redirectTo: 'bosi-connectors',
+        pathMatch: 'full'
+      },
+      {
+        path: 'bosi-connectors',
+        component: BosiConnectorsComponent
       },
       {
         path: 'builtin',
@@ -106,11 +116,16 @@ export default [
       },
       {
         path: 'clawxpert-skills',
-        component: ClawXpertWorkspaceSkillsPageComponent
+        redirectTo: 'bosi-skills',
+        pathMatch: 'full'
+      },
+      {
+        path: 'bosi-skills',
+        component: BosiWorkspaceSkillsPageComponent
       },
       {
         path: 'settings',
-        redirectTo: '/chat/clawxpert',
+        redirectTo: '/chat/bosi',
         pathMatch: 'full'
       },
       {

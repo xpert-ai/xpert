@@ -590,7 +590,7 @@ export class ExploreSkillsComponent {
       return
     }
 
-    void this.#router.navigate(['/xpert/w', workspaceId, 'clawxpert-skills'])
+    void this.#router.navigate(['/xpert/w', workspaceId, 'bosi-skills'])
   }
 
   isLocalSkill(item: ISkillPackage) {

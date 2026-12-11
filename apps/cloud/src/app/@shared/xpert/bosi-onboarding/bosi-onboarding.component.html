@@ -1,0 +1,70 @@
+<div class="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-7 px-6 py-10">
+  <div class="text-center">
+    <div
+      class="mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl bg-components-panel-bg text-text-primary"
+      aria-hidden="true"
+    >
+      <!-- Same idle expression as Desktop's AnimatedAssistantAvatar. -->
+      <svg
+        viewBox="0 0 100 100"
+        class="size-full"
+        fill="none"
+        stroke="currentColor"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M23 31 L39 46 L23 60" stroke-width="7.5" />
+        <path d="M78 35 L64 46 L78 59" stroke-width="3.3" />
+        <path d="M39 70 Q50 78 61 70" stroke-width="4.4" />
+      </svg>
+    </div>
+    <h1 class="text-2xl font-semibold text-text-primary">{{ 'XP.BosiSetup.Title.' + step() | translate }}</h1>
+    <p class="mt-3 text-sm leading-6 text-text-secondary">{{ 'XP.BosiSetup.Description' | translate }}</p>
+  </div>
+  @if (step() === 'intro') {
+    <p class="text-sm leading-7 text-text-secondary">{{ 'XP.BosiSetup.Intro' | translate }}</p>
+    <div class="flex flex-wrap items-center justify-center gap-3">
+      <button z-button (click)="step.set('services')">{{ 'XP.ACTIONS.Next' | translate }}</button>
+    </div>
+  }
+  @if (step() === 'services') {
+    <xp-bosi-connections [scope]="scope()" (continued)="continueToCapabilities()" (empty)="continueToCapabilities()" />
+  }
+  @if (step() === 'capabilities') {
+    <xp-assistant-capabilities
+      [setup]="setup()?.setup"
+      [selected]="selected()"
+      (selectedChange)="select($event)"
+      [(modelId)]="modelId"
+      [disabled]="busy() || !!setup()?.progress"
+      [unavailable]="unavailable()"
+    />
+    <p class="text-sm text-text-secondary">{{ 'XP.AssistantCreate.ConfigureLater' | translate }}</p>
+    <div class="flex flex-wrap items-center justify-center gap-3">
+      <button z-button [zDisabled]="!canCreate()" [zLoading]="busy()" (click)="create()">
+        {{ 'XP.BosiSetup.Create' | translate }}
+      </button>
+      @if (!setup()?.progress) {
+        <button z-button zType="ghost" [zDisabled]="busy()" (click)="step.set('intro')">
+          {{ 'XP.ACTIONS.Back' | translate }}
+        </button>
+      }
+    </div>
+  }
+  @if (busy()) {
+    <p role="status" class="text-center text-sm text-text-secondary">
+      {{ (restarting() ? 'XP.AssistantCreate.Reconnecting' : 'XP.BosiSetup.Preparing') | translate }}
+    </p>
+  }
+  @if (error()) {
+    <p role="alert" class="text-sm text-text-destructive">{{ error() }}</p>
+    <button z-button zType="outline" class="self-center" [zDisabled]="busy()" (click)="load()">
+      {{ 'XP.ACTIONS.Retry' | translate }}
+    </button>
+  }
+  @if (step() === 'services' && !setup()?.progress) {
+    <button z-button zType="ghost" class="self-center" [zDisabled]="busy()" (click)="step.set('intro')">
+      {{ 'XP.ACTIONS.Back' | translate }}
+    </button>
+  }
+</div>

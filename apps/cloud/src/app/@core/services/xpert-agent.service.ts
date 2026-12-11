@@ -21,6 +21,12 @@ export class XpertAgentService extends XpertWorkspaceBaseCrudService<IXpertAgent
     shareReplay(1)
   )
 
+  /** Includes read-only built-ins carried by capability-generated nodes. Pickers use agentMiddlewares$. */
+  readonly agentMiddlewareCatalog$ = this.#refresh$.pipe(
+    switchMap(() => this.getAgentMiddlewareStrategies(true)),
+    shareReplay(1)
+  )
+
   constructor() {
     super(API_XPERT_AGENT)
   }
@@ -38,8 +44,10 @@ export class XpertAgentService extends XpertWorkspaceBaseCrudService<IXpertAgent
     return this.httpClient.post(this.apiBaseUrl + `/xpert/${xpertId}/test/${nodeKey}`, { state })
   }
 
-  getAgentMiddlewareStrategies() {
-    return this.httpClient.get<TAgentMiddlewareDescriptor[]>(this.apiBaseUrl + `/middlewares`)
+  getAgentMiddlewareStrategies(includeBuiltin = false) {
+    return this.httpClient.get<TAgentMiddlewareDescriptor[]>(this.apiBaseUrl + `/middlewares`, {
+      params: { includeBuiltin }
+    })
   }
 
   getAgentMiddleware(provider: string, options: unknown, xpertId?: string) {

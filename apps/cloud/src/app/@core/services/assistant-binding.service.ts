@@ -27,6 +27,10 @@ export class AssistantBindingService {
   readonly #changes = new Subject<AssistantBindingChange>()
   readonly changes$ = this.#changes.asObservable()
 
+  refreshPersonalBinding() {
+    this.#changes.next({ code: AssistantCode.BOSI, scope: AssistantBindingScope.USER })
+  }
+
   getByScope(scope: AssistantBindingScope) {
     return this.#http.get<IAssistantBinding[]>(API_ASSISTANT_BINDING, {
       params: {

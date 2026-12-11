@@ -237,12 +237,12 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
     {
       title: 'New task',
       icon: 'ri-chat-new-line',
-      link: '/chat/clawxpert/c',
+      link: '/chat/bosi/c',
       pathMatch: 'full',
       scopeContext: 'dual-scope',
       data: {
         translationKey: 'New task',
-        action: 'newClawXpertConversation',
+        action: 'newBosiConversation',
         featureKey: AiFeatureEnum.FEATURE_XPERT,
         permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
       }

@@ -149,7 +149,7 @@ export class PluginMarketplaceSkillDetailDialogComponent {
     })
   }
 
-  async tryInClawXpert(event?: MouseEvent) {
+  async tryInBosi(event?: MouseEvent) {
     event?.stopPropagation()
     if (this.trialSubmitting()) {
       return
@@ -157,7 +157,7 @@ export class PluginMarketplaceSkillDetailDialogComponent {
 
     this.trialSubmitting.set(true)
     try {
-      const started = await this.#trialLauncher.tryInClawXpert({
+      const started = await this.#trialLauncher.tryInBosi({
         plugin: this.plugin(),
         resource: this.resource(),
         label: this.title()
@@ -166,7 +166,7 @@ export class PluginMarketplaceSkillDetailDialogComponent {
         this.#dialogRef.close({ action: 'trial-started' })
       }
     } catch (error) {
-      this.#toastr.error(getErrorMessage(error) || 'Failed to try this skill in ClawXpert.')
+      this.#toastr.error(getErrorMessage(error) || 'Failed to try this skill in Bosi.')
     } finally {
       this.trialSubmitting.set(false)
     }

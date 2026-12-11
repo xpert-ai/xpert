@@ -165,12 +165,12 @@ jest.mock('apps/cloud/src/app/@core', () => {
   return {
     AiFeatureEnum: {
       FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_CLAWXPERT: 'FEATURE_XPERT_CLAWXPERT'
+      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
     },
     AssistantCode: {
       CHAT_COMMON: 'chat_common',
       XPERT_SHARED: 'xpert_shared',
-      CLAWXPERT: 'clawxpert'
+      BOSI: 'bosi'
     },
     AssistantBindingScope: {
       TENANT: 'tenant',
@@ -203,7 +203,7 @@ const { AssistantCode, AssistantBindingScope, AssistantBindingService, RolesEnum
     AssistantCode: {
       CHAT_COMMON: string
       XPERT_SHARED: string
-      CLAWXPERT: string
+      BOSI: string
     }
     AssistantBindingScope: {
       TENANT: string
@@ -432,7 +432,7 @@ describe('AssistantsSettingsComponent', () => {
     expect(ASSISTANT_REGISTRY.some((item) => item.code === AssistantCode.CHAT_COMMON)).toBe(true)
   })
 
-  it('keeps ClawXpert out of the admin assistants settings list', async () => {
+  it('keeps Bosi out of the admin assistants settings list', async () => {
     const fixture = TestBed.createComponent(AssistantsSettingsComponent)
     fixture.detectChanges()
     await fixture.whenStable()
@@ -440,7 +440,7 @@ describe('AssistantsSettingsComponent', () => {
     const facade = fixture.debugElement.injector.get(AssistantsSettingsFacade)
     const assistantCodes = facade.assistants().map((item) => item.code)
 
-    expect(assistantCodes).not.toContain(AssistantCode.CLAWXPERT)
+    expect(assistantCodes).not.toContain(AssistantCode.BOSI)
     expect(assistantCodes).toContain(AssistantCode.CHAT_COMMON)
   })
 

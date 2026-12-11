@@ -1,0 +1,1653 @@
+import { computed, effect, inject, Injectable, Signal, signal } from '@angular/core'
+import { toObservable, toSignal } from '@angular/core/rxjs-interop'
+import { NavigationEnd, Router } from '@angular/router'
+import { environment } from '@cloud/environments/environment'
+import { TranslateService } from '@ngx-translate/core'
+import { ChatKitControl } from '@xpert-ai/chatkit-angular'
+import { firstValueFrom, of } from 'rxjs'
+import { catchError, filter, map, startWith, switchMap } from 'rxjs/operators'
+import {
+  AssistantBindingToolPreferenceSourceMetadata,
+  AssistantBindingToolPreferenceSourceType,
+  EnvironmentService,
+  AssistantBindingScope,
+  AssistantBindingService,
+  AssistantCode,
+  IAssistantBinding,
+  IAssistantBindingConversationPreferences,
+  IChatConversation,
+  IEnvironment,
+  ICopilotModel,
+  IAssistantBindingToolPreferences,
+  IAssistantBindingUserPreference,
+  IAssistantBindingUserPreferenceUpsertInput,
+  IXpert,
+  IXpertTask,
+  OrderTypeEnum,
+  ScheduleTaskStatus,
+  Store,
+  TWorkflowTriggerMeta,
+  TXpertTeamDraft,
+  ToastrService,
+  ChatConversationService,
+  getAssistantBindingDisabledSkillIds,
+  getAssistantBindingDisabledTools,
+  XpertAPIService,
+  XpertTaskService,
+  isAssistantBindingToolPreferencesEmpty,
+  normalizeAssistantBindingToolPreferences,
+  updateAssistantBindingSkillPreferences,
+  updateAssistantBindingToolPreferences,
+  getErrorMessage
+} from '../../../@core'
+import { sanitizeAssistantFrameUrl } from '../../assistant/assistant-chatkit.runtime'
+import { getAssistantRegistryItem } from '../../assistant/assistant.registry'
+import {
+  buildEditableXpertDraft,
+  CHAT_WORKFLOW_TRIGGER_PROVIDER,
+  readTriggerEditorItemsFromDraft,
+  upsertTriggerEditorItemsIntoDraft,
+  WorkflowTriggerProviderOption,
+  XPERT_DRAFT_PRIMARY_AGENT_NODE_MISSING,
+  XpertDraftTriggerEditorItem
+} from '../../xpert/draft/index'
+import { WorkbenchChatFacade } from '../workbench-chat/workbench-chat.facade'
+import { BosiConversationStartIntentService } from './bosi-conversation-start-intent.service'
+import { BosiBindingState, normalizeBosiXperts } from './bosi-binding-state'
+
+export type BosiViewState = 'organization-required' | 'wizard' | 'ready' | 'error'
+
+export type BosiDailyConversation = {
+  date: string
+  count: number
+}
+
+export type BosiSidebarStatus = 'setup' | 'idle' | 'busy'
+
+type BosiTaskSummary = {
+  items: IXpertTask[]
+  total: number
+}
+
+export type BosiTriggerEditorItem = XpertDraftTriggerEditorItem
+
+export type BosiToolPreferenceSourceType = AssistantBindingToolPreferenceSourceType
+
+export type BosiToolPreferenceSourceMetadata = AssistantBindingToolPreferenceSourceMetadata
+
+type BosiBindPublishedXpertOptions = {
+  navigateToChat?: boolean
+  bindNextConversationToXpert?: boolean
+  notifySuccess?: boolean
+  notifyError?: boolean
+  rethrowOnError?: boolean
+}
+
+const HEATMAP_DAY_COUNT = 84
+const ALL_TIME_START = '2000-01-01'
+const BOSI_PUBLISH_RELEASE_NOTES = 'Published from Bosi workspace.'
+const XPERT_TEAM_RELATIONS = [
+  'agent',
+  'agent.copilotModel',
+  'agents',
+  'agents.copilotModel',
+  'executors',
+  'executors.agent',
+  'executors.copilotModel',
+  'copilotModel',
+  'knowledgebase'
+]
+
+@Injectable()
+export class BosiFacade implements WorkbenchChatFacade {
+  #preferenceLoadRequestId = 0
+  #triggerDraftLoadRequestId = 0
+  #lastConversationEntryKey: string | null = null
+  #lastPersistedThreadKey: string | null = null
+  #awaitingBlankConversationReset = false
+  #pendingWizardConversationXpertId: string | null = null
+  #consumedConversationStartIntentId = 0
+  #nullThreadChangeGuard: { threadId: string | null; expiresAt: number } = {
+    threadId: null,
+    expiresAt: 0
+  }
+
+  readonly #assistantBindingService = inject(AssistantBindingService)
+  readonly #store = inject(Store)
+  readonly #toastr = inject(ToastrService)
+  readonly #translate = inject(TranslateService)
+  readonly #router = inject(Router)
+  readonly #environmentService = inject(EnvironmentService)
+  readonly #xpertService = inject(XpertAPIService)
+  readonly #taskService = inject(XpertTaskService)
+  readonly #conversationService = inject(ChatConversationService)
+  readonly #conversationStartIntent = inject(BosiConversationStartIntentService)
+
+  readonly definition = getAssistantRegistryItem(AssistantCode.BOSI)!
+  readonly organizationId = toSignal(this.#store.selectOrganizationId(), {
+    initialValue: this.#store.organizationId ?? null
+  })
+  readonly userId = toSignal(this.#store.user$.pipe(map((user) => user?.id ?? this.#store.userId ?? null)), {
+    initialValue: this.#store.userId ?? null
+  })
+  readonly currentUrl = toSignal(
+    this.#router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => normalizeBosiPath(this.#router.url))
+    ),
+    { initialValue: normalizeBosiPath(this.#router.url) }
+  )
+  readonly threadId = computed(() => parseBosiThreadId(this.currentUrl()))
+  readonly #bindingState = new BosiBindingState(this)
+  readonly preference = this.#bindingState.preference
+  readonly userPreference = signal<IAssistantBindingUserPreference | null>(null)
+  readonly availableXperts = this.#bindingState.availableXperts
+  readonly loading = this.#bindingState.loading
+  readonly saving = signal(false)
+  readonly clearing = signal(false)
+  readonly loadingUserPreference = signal(false)
+  readonly savingUserPreference = signal(false)
+  readonly loadingTriggerDraft = signal(false)
+  readonly savingTriggerDraft = signal(false)
+  readonly publishingXpert = signal(false)
+  readonly savingCopilotModel = signal(false)
+  readonly showWizard = this.#bindingState.showWizard
+  readonly suppressAutoResume = signal(false)
+  readonly pendingConversationStartId = signal(0)
+  readonly taskRefreshTick = signal(0)
+  readonly activeConversation = signal<IChatConversation | null>(null)
+  readonly errorMessage = this.#bindingState.errorMessage
+  readonly triggerDraftErrorMessage = signal<string | null>(null)
+  readonly hasLoadedXperts = this.#bindingState.hasLoadedXperts
+  readonly triggerDraftSource = signal<IXpert | null>(null)
+  readonly triggerDraft = signal<TXpertTeamDraft | null>(null)
+  readonly identity = computed(() => AssistantCode.BOSI)
+  readonly chatkitFrameUrl = computed(() => sanitizeAssistantFrameUrl(environment.CHATKIT_FRAME_URL))
+  readonly toolPreferences = computed(
+    () => normalizeAssistantBindingToolPreferences(this.userPreference()?.toolPreferences) ?? { version: 1 }
+  )
+  readonly conversationPreferences = computed(() =>
+    normalizeConversationPreferences(this.userPreference()?.conversationPreferences)
+  )
+  readonly defaultThreadId = computed(() => this.conversationPreferences()?.defaultThreadId ?? null)
+  readonly defaultFollowUpBehavior = computed(() => this.conversationPreferences()?.defaultFollowUpBehavior ?? 'queue')
+  readonly triggerProviders = toSignal(
+    this.#xpertService.getTriggerProviders().pipe(catchError(() => of([] as TWorkflowTriggerMeta[]))),
+    { initialValue: [] as TWorkflowTriggerMeta[] }
+  ) as Signal<TWorkflowTriggerMeta[]>
+  readonly resolvedPreference = computed(() => {
+    const preference = this.preference()
+    if (!preference) {
+      return null
+    }
+    if (!this.hasLoadedXperts()) {
+      return preference
+    }
+
+    return this.availableXperts().some((item) => item.id === preference.assistantId) ? preference : null
+  })
+  readonly orphanedPreference = computed(() => {
+    return !!this.preference() && this.hasLoadedXperts() && !this.resolvedPreference()
+  })
+  readonly currentXpert = computed(() => {
+    const assistantId = this.resolvedPreference()?.assistantId
+    return assistantId ? (this.availableXperts().find((item) => item.id === assistantId) ?? null) : null
+  })
+  readonly assistantId = computed(() => this.resolvedPreference()?.assistantId ?? null)
+  readonly xpertId = computed(() => this.currentXpert()?.id ?? this.resolvedPreference()?.assistantId ?? null)
+  readonly initialLayout = computed(() => this.currentXpert()?.options?.workbench?.initialLayout ?? null)
+  readonly defaultViewKey = computed(() => this.currentXpert()?.options?.workbench?.defaultViewKey?.trim() || null)
+  readonly currentWorkspaceId = computed(() => {
+    return this.triggerDraftSource()?.workspaceId ?? this.currentXpert()?.workspaceId ?? null
+  })
+  readonly currentXpertAvatar = computed(() => this.currentXpert()?.avatar ?? null)
+  readonly currentXpertLabel = computed(() => {
+    return this.getXpertLabel(this.currentXpert() ?? this.resolvedPreference())
+  })
+  readonly assistantTitle = this.currentXpertLabel
+  readonly assistantAvatar = this.currentXpertAvatar
+  readonly currentXpertDescription = computed(() => {
+    return (
+      this.currentXpert()?.description ||
+      this.#translate.instant('XP.Chat.Bosi.NoDescription', {
+        Default: 'This assistant does not have a public description yet.'
+      })
+    )
+  })
+  readonly viewState = computed<BosiViewState>(() => {
+    if (!this.organizationId()) {
+      return 'organization-required'
+    }
+    if (!this.chatkitFrameUrl()) {
+      return 'error'
+    }
+    if (this.errorMessage()) {
+      return 'error'
+    }
+    if (this.showWizard() || !this.resolvedPreference()) {
+      return 'wizard'
+    }
+    return 'ready'
+  })
+  readonly isConversationRoute = computed(() => isBosiConversationPath(this.currentUrl()))
+  readonly sidebarStatus = computed<BosiSidebarStatus>(() => {
+    if (this.viewState() !== 'ready') {
+      return 'setup'
+    }
+
+    if (!this.isConversationRoute()) {
+      return 'idle'
+    }
+
+    return this.activeConversation()?.status === 'busy' ? 'busy' : 'idle'
+  })
+  readonly boundDays = computed(() => calculateBoundDays(this.preference()?.createdAt))
+  readonly conversationCount = toSignal(
+    toObservable(this.xpertId).pipe(
+      switchMap((xpertId: string | null) =>
+        xpertId
+          ? this.#xpertService.getConversations(xpertId, { take: 1 }, buildAllTimeRange()).pipe(
+              map(({ total }) => total ?? 0),
+              catchError(() => of(0))
+            )
+          : of(0)
+      )
+    ),
+    { initialValue: 0 }
+  )
+  readonly dailyMessageSeries = toSignal(
+    toObservable(this.xpertId).pipe(
+      switchMap((xpertId: string | null) =>
+        xpertId
+          ? this.#xpertService.getDailyMessages(xpertId, buildHeatmapRange(), { currentUserOnly: true }).pipe(
+              map((items: Array<{ date: string; count?: number }>) => normalizeDailyConversations(items)),
+              catchError(() => of([] as BosiDailyConversation[]))
+            )
+          : of([] as BosiDailyConversation[])
+      )
+    ),
+    { initialValue: [] as BosiDailyConversation[] }
+  )
+  readonly taskScope = computed(() => ({
+    xpertId: this.xpertId(),
+    refreshTick: this.taskRefreshTick()
+  }))
+  readonly taskSummary = toSignal(
+    toObservable(this.taskScope).pipe(
+      switchMap(({ xpertId }) =>
+        xpertId
+          ? this.#taskService
+              .getMyAll({
+                relations: ['xpert', 'conversations'],
+                order: { updatedAt: OrderTypeEnum.DESC },
+                take: 5,
+                where: { xpertId } as never
+              })
+              .pipe(
+                map(({ items, total }) => ({
+                  items: items ?? [],
+                  total: total ?? items?.length ?? 0
+                })),
+                catchError(() => of({ items: [], total: 0 } satisfies BosiTaskSummary))
+              )
+          : of({ items: [], total: 0 } satisfies BosiTaskSummary)
+      )
+    ),
+    { initialValue: { items: [], total: 0 } satisfies BosiTaskSummary }
+  )
+  readonly scheduledTaskSummary = toSignal(
+    toObservable(this.taskScope).pipe(
+      switchMap(({ xpertId }) =>
+        xpertId
+          ? this.#taskService
+              .getMyAll({
+                order: { updatedAt: OrderTypeEnum.DESC },
+                take: 5,
+                where: {
+                  xpertId,
+                  status: ScheduleTaskStatus.SCHEDULED
+                } as never
+              })
+              .pipe(
+                map(({ items, total }) => ({
+                  items: items ?? [],
+                  total: total ?? items?.length ?? 0
+                })),
+                catchError(() => of({ items: [], total: 0 } satisfies BosiTaskSummary))
+              )
+          : of({ items: [], total: 0 } satisfies BosiTaskSummary)
+      )
+    ),
+    { initialValue: { items: [], total: 0 } satisfies BosiTaskSummary }
+  )
+  readonly recentTasks = computed(() => this.taskSummary().items ?? [])
+  readonly taskCount = computed(() => this.taskSummary().total ?? this.recentTasks().length)
+  readonly scheduledTasks = computed(() => this.scheduledTaskSummary().items ?? [])
+  readonly scheduledTaskCount = computed(() => this.scheduledTaskSummary().total ?? this.scheduledTasks().length)
+  readonly triggerProviderOptions = computed<WorkflowTriggerProviderOption[]>(() => {
+    const deduped = new Map<string, WorkflowTriggerProviderOption>()
+
+    for (const provider of [CHAT_WORKFLOW_TRIGGER_PROVIDER, ...this.triggerProviders()]) {
+      const name = provider?.name?.trim()
+      if (!name || deduped.has(name)) {
+        continue
+      }
+
+      deduped.set(name, {
+        ...provider,
+        name
+      })
+    }
+
+    return Array.from(deduped.values())
+  })
+  readonly triggerEditorItems = computed<BosiTriggerEditorItem[]>(() => {
+    return readTriggerEditorItemsFromDraft(this.triggerDraft(), this.triggerProviderOptions())
+  })
+  readonly hasPersistedDraft = computed(() => !!this.triggerDraftSource()?.draft)
+
+  constructor() {
+    effect(() => {
+      const organizationId = this.organizationId()
+
+      if (!organizationId) {
+        this.userPreference.set(null)
+        this.loadingUserPreference.set(false)
+        this.loadingTriggerDraft.set(false)
+        this.savingTriggerDraft.set(false)
+        this.publishingXpert.set(false)
+        this.suppressAutoResume.set(false)
+        this.#pendingWizardConversationXpertId = null
+        this.activeConversation.set(null)
+        this.triggerDraftErrorMessage.set(null)
+        this.triggerDraftSource.set(null)
+        this.triggerDraft.set(null)
+      }
+    })
+
+    effect(() => {
+      const organizationId = this.organizationId()
+      const assistantId = this.preference()?.assistantId
+
+      if (!organizationId || !assistantId) {
+        this.#preferenceLoadRequestId++
+        this.userPreference.set(null)
+        this.loadingUserPreference.set(false)
+        return
+      }
+
+      void this.loadUserPreference()
+    })
+
+    effect(() => {
+      const organizationId = this.organizationId()
+      const xpertId = this.xpertId()
+      const viewState = this.viewState()
+
+      if (!organizationId || !xpertId || viewState !== 'ready') {
+        this.#triggerDraftLoadRequestId++
+        this.loadingTriggerDraft.set(false)
+        this.savingTriggerDraft.set(false)
+        this.publishingXpert.set(false)
+        this.triggerDraftErrorMessage.set(null)
+        this.triggerDraftSource.set(null)
+        this.triggerDraft.set(null)
+        return
+      }
+
+      void this.loadTriggerDraft(xpertId)
+    })
+
+    effect(() => {
+      const currentUrl = this.currentUrl()
+
+      if (currentUrl === '/chat/bosi/c' && !this.threadId()) {
+        this.#awaitingBlankConversationReset = true
+        this.suppressAutoResume.set(true)
+      } else {
+        this.#awaitingBlankConversationReset = false
+      }
+
+      if (currentUrl !== '/chat/bosi/c') {
+        this.#lastConversationEntryKey = null
+      }
+
+      if (!this.threadId()) {
+        this.#lastPersistedThreadKey = null
+      }
+    })
+
+    effect(() => {
+      const requestId = this.#conversationStartIntent.requestId()
+      if (!requestId || requestId === this.#consumedConversationStartIntentId || this.currentUrl() !== '/chat/bosi/c') {
+        return
+      }
+
+      this.#consumedConversationStartIntentId = requestId
+      this.#lastConversationEntryKey = null
+      this.suppressAutoResume.set(true)
+      this.pendingConversationStartId.update((value) => value + 1)
+    })
+
+    effect(() => {
+      const xpertId = this.xpertId()
+      const threadId = this.threadId()
+
+      if (!xpertId || !threadId || this.viewState() !== 'ready') {
+        return
+      }
+
+      const persistKey = `${xpertId}:${threadId}`
+      if (this.#lastPersistedThreadKey === persistKey) {
+        return
+      }
+
+      this.#lastPersistedThreadKey = persistKey
+      void this.persistConversationPreferences(
+        {
+          defaultThreadId: threadId
+        },
+        {
+          notifySuccess: false,
+          notifyError: false,
+          rollbackOnError: false
+        }
+      )
+    })
+  }
+
+  openWizard() {
+    this.navigateToOverview()
+    this.showWizard.set(true)
+    this.errorMessage.set(null)
+  }
+
+  cancelWizard() {
+    if (!this.resolvedPreference()) {
+      return
+    }
+
+    this.showWizard.set(false)
+    this.errorMessage.set(null)
+  }
+
+  async savePreference(assistantId: string) {
+    await this.persistPreference(assistantId)
+  }
+
+  async bindPublishedXpert(xpert: IXpert, options?: BosiBindPublishedXpertOptions) {
+    if (!xpert?.id) {
+      return
+    }
+
+    this.mergeAvailableXpert(xpert)
+    if (options?.bindNextConversationToXpert) {
+      this.#pendingWizardConversationXpertId = xpert.id
+    }
+    await this.persistPreference(xpert.id, {
+      forceAssistantId: true,
+      navigateToChat: options?.navigateToChat,
+      notifySuccess: options?.notifySuccess,
+      notifyError: options?.notifyError,
+      rethrowOnError: options?.rethrowOnError
+    })
+    if (options?.bindNextConversationToXpert && this.resolvedPreference()?.assistantId !== xpert.id) {
+      this.#pendingWizardConversationXpertId = null
+    }
+  }
+
+  private async persistPreference(
+    assistantId: string,
+    options?: {
+      forceAssistantId?: boolean
+      navigateToChat?: boolean
+      notifySuccess?: boolean
+      notifyError?: boolean
+      rethrowOnError?: boolean
+    }
+  ) {
+    this.saving.set(true)
+    const scope = this.#bindingState.scope()
+    const currentPreference = this.preference()
+    const previousAssistantId = currentPreference?.assistantId?.trim() || null
+    try {
+      const persistedPreference = (await firstValueFrom(
+        this.#assistantBindingService.upsert({
+          code: AssistantCode.BOSI,
+          scope: AssistantBindingScope.USER,
+          assistantId
+        })
+      )) as IAssistantBinding
+
+      if (!this.#bindingState.isCurrentScope(scope)) return
+
+      const preference = this.normalizePersistedPreference(
+        persistedPreference,
+        currentPreference,
+        options?.forceAssistantId ? assistantId : undefined
+      )
+
+      this.#bindingState.commit(preference)
+      if (previousAssistantId && previousAssistantId !== assistantId) {
+        await this.persistConversationPreferences(
+          {
+            defaultThreadId: null
+          },
+          {
+            notifySuccess: false,
+            notifyError: false,
+            rollbackOnError: false
+          }
+        )
+      }
+      this.showWizard.set(false)
+      if (options?.notifySuccess !== false) {
+        this.#toastr.success('XP.MESSAGE.UpdateSuccess', { Default: 'Saved successfully' })
+      }
+      if (options?.navigateToChat) {
+        await this.navigateToChat()
+      }
+    } catch (error) {
+      if (options?.notifyError !== false) {
+        this.#toastr.error(
+          getErrorMessage(error) ||
+            this.#translate.instant('XP.Chat.Bosi.SaveFailed', {
+              Default: 'Failed to save the Bosi binding.'
+            })
+        )
+      }
+      if (options?.rethrowOnError) {
+        throw error
+      }
+    } finally {
+      this.saving.set(false)
+    }
+  }
+
+  private normalizePersistedPreference(
+    persistedPreference: IAssistantBinding | null | undefined,
+    currentPreference: IAssistantBinding | null,
+    assistantId?: string
+  ): IAssistantBinding {
+    return {
+      ...(currentPreference ?? {}),
+      ...(persistedPreference ?? {}),
+      ...(assistantId ? { assistantId } : {})
+    } as IAssistantBinding
+  }
+
+  private mergeAvailableXpert(xpert: IXpert) {
+    if (!xpert?.id) {
+      return
+    }
+
+    this.availableXperts.update((items) => {
+      const nextItems = [xpert, ...items.filter((item) => item.id !== xpert.id)]
+      return normalizeBosiXperts(nextItems)
+    })
+    this.hasLoadedXperts.set(true)
+    this.errorMessage.set(null)
+  }
+
+  async clearPreference() {
+    this.clearing.set(true)
+    const scope = this.#bindingState.scope()
+    try {
+      await firstValueFrom(this.#assistantBindingService.delete(AssistantCode.BOSI, AssistantBindingScope.USER))
+      if (!this.#bindingState.isCurrentScope(scope)) return
+      this.#bindingState.commit(null)
+      this.userPreference.set(null)
+      this.showWizard.set(true)
+      this.navigateToOverview()
+      this.#toastr.success('XP.MESSAGE.UpdateSuccess', { Default: 'Saved successfully' })
+    } catch (error) {
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.DeleteFailed', {
+            Default: 'Failed to clear the Bosi binding.'
+          })
+      )
+    } finally {
+      this.clearing.set(false)
+    }
+  }
+
+  // Optimistically update the bound xpert model locally, then reconcile state with the persisted server result.
+  async updateCurrentXpertCopilotModel(copilotModel: Partial<ICopilotModel> | null) {
+    const currentXpert = this.currentXpert()
+    const xpertId = currentXpert?.id
+
+    if (!currentXpert || !xpertId) {
+      return null
+    }
+
+    const scope = this.#bindingState.scope()
+    const previousAvailableXperts = this.availableXperts()
+    const previousTriggerDraftSource = this.triggerDraftSource()
+    const previousTriggerDraft = this.triggerDraft()
+    const nextCopilotModel = copilotModel ? { ...copilotModel } : null
+    const currentCopilotModel = this.triggerDraft()?.team?.copilotModel ?? currentXpert.copilotModel ?? null
+    const nextTriggerDraft = previousTriggerDraft
+      ? updateDraftCopilotModel(previousTriggerDraft, xpertId, nextCopilotModel)
+      : previousTriggerDraft
+
+    if (areCopilotModelSelectionsEqual(currentCopilotModel, nextCopilotModel)) {
+      return currentXpert
+    }
+
+    this.savingCopilotModel.set(true)
+    this.availableXperts.update((items) =>
+      items.map((item) => (item.id === xpertId ? ({ ...item, copilotModel: nextCopilotModel } as IXpert) : item))
+    )
+    this.triggerDraftSource.update((state) =>
+      state?.id === xpertId ? ({ ...state, copilotModel: nextCopilotModel } as IXpert) : state
+    )
+    this.triggerDraft.set(nextTriggerDraft)
+
+    try {
+      const updatePayload: Partial<IXpert> = {
+        copilotModelId: nextCopilotModel?.id ?? null,
+        copilotModel: nextCopilotModel
+      }
+
+      if (previousTriggerDraftSource?.draft && nextTriggerDraft) {
+        updatePayload.draft = nextTriggerDraft
+      }
+
+      await firstValueFrom(this.#xpertService.update(xpertId, updatePayload))
+      if (!this.#bindingState.isCurrentScope(scope)) return null
+
+      const refreshedXpert = (await firstValueFrom(
+        this.#xpertService.getTeam(xpertId, { relations: [...XPERT_TEAM_RELATIONS] }).pipe(catchError(() => of(null)))
+      )) as IXpert | null
+      if (!this.#bindingState.isCurrentScope(scope)) return null
+
+      const nextXpert = {
+        ...(currentXpert ?? {}),
+        ...(refreshedXpert ?? {}),
+        copilotModel: refreshedXpert?.copilotModel ?? nextCopilotModel
+      } as IXpert
+
+      this.mergeAvailableXpert(nextXpert)
+      this.#bindingState.commit(this.preference())
+      this.triggerDraftErrorMessage.set(null)
+      this.triggerDraftSource.set(nextXpert)
+      this.triggerDraft.set(buildEditableXpertDraft(nextXpert))
+      this.#toastr.success('XP.MESSAGE.UpdateSuccess', { Default: 'Saved successfully' })
+
+      return nextXpert
+    } catch (error) {
+      if (!this.#bindingState.isCurrentScope(scope)) return null
+      this.availableXperts.set(previousAvailableXperts)
+      this.triggerDraftSource.set(previousTriggerDraftSource)
+      this.triggerDraft.set(previousTriggerDraft)
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.CopilotModelSaveFailed', {
+            Default: 'Failed to update the Bosi model.'
+          })
+      )
+      return null
+    } finally {
+      this.savingCopilotModel.set(false)
+    }
+  }
+
+  async saveUserPreference(input: Pick<IAssistantBindingUserPreferenceUpsertInput, 'soul' | 'profile'>) {
+    this.savingUserPreference.set(true)
+    this.invalidateUserPreferenceLoads()
+    const previousPreference = this.userPreference()
+    try {
+      const preference = (await firstValueFrom(
+        this.#assistantBindingService.upsertPreference(AssistantCode.BOSI, {
+          scope: AssistantBindingScope.USER,
+          soul: input.soul ?? '',
+          profile: input.profile ?? ''
+        })
+      )) as IAssistantBindingUserPreference
+
+      this.userPreference.set(this.normalizePersistedUserPreference(preference, previousPreference))
+      this.#toastr.success('XP.MESSAGE.UpdateSuccess', { Default: 'Saved successfully' })
+      return this.userPreference()
+    } catch (error) {
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.PreferenceSaveFailed', {
+            Default: 'Failed to save the Bosi markdown documents.'
+          })
+      )
+      return null
+    } finally {
+      this.savingUserPreference.set(false)
+    }
+  }
+
+  isToolEnabled(sourceType: BosiToolPreferenceSourceType, nodeKey: string, toolName: string) {
+    return !getAssistantBindingDisabledTools(this.toolPreferences(), sourceType, nodeKey).includes(toolName)
+  }
+
+  isSkillEnabled(workspaceId: string, skillId: string) {
+    return !getAssistantBindingDisabledSkillIds(this.toolPreferences(), workspaceId).includes(skillId)
+  }
+
+  async setToolEnabled(
+    sourceType: BosiToolPreferenceSourceType,
+    nodeKey: string,
+    metadata: BosiToolPreferenceSourceMetadata,
+    toolName: string,
+    enabled: boolean
+  ) {
+    if (!this.preference()?.assistantId) {
+      return false
+    }
+
+    this.invalidateUserPreferenceLoads()
+    const previousPreference = this.userPreference()
+    const nextToolPreferences = updateAssistantBindingToolPreferences(
+      this.toolPreferences(),
+      sourceType,
+      nodeKey,
+      metadata,
+      toolName,
+      enabled
+    )
+    const nextPreference = {
+      ...(previousPreference ?? {}),
+      toolPreferences: nextToolPreferences
+    } as IAssistantBindingUserPreference
+
+    this.userPreference.set(nextPreference)
+
+    try {
+      const preference = (await firstValueFrom(
+        this.#assistantBindingService.upsertPreference(AssistantCode.BOSI, {
+          scope: AssistantBindingScope.USER,
+          toolPreferences: nextPreference.toolPreferences ?? null
+        })
+      )) as IAssistantBindingUserPreference
+
+      this.userPreference.set(this.normalizePersistedUserPreference(preference, nextPreference))
+      return true
+    } catch (error) {
+      this.userPreference.set(previousPreference ?? null)
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.ToolPreferenceSaveFailed', {
+            Default: 'Failed to save the Bosi tool preferences.'
+          })
+      )
+      return false
+    }
+  }
+
+  async setSkillEnabled(workspaceId: string, skillId: string, enabled: boolean) {
+    if (!this.preference()?.assistantId || !workspaceId?.trim() || !skillId?.trim()) {
+      return false
+    }
+
+    this.invalidateUserPreferenceLoads()
+    const previousPreference = this.userPreference()
+    const nextToolPreferences = updateAssistantBindingSkillPreferences(
+      this.toolPreferences(),
+      workspaceId,
+      skillId,
+      enabled
+    )
+    const nextPreference = {
+      ...(previousPreference ?? {}),
+      toolPreferences: nextToolPreferences
+    } as IAssistantBindingUserPreference
+
+    this.userPreference.set(nextPreference)
+
+    try {
+      const preference = (await firstValueFrom(
+        this.#assistantBindingService.upsertPreference(AssistantCode.BOSI, {
+          scope: AssistantBindingScope.USER,
+          toolPreferences: nextPreference.toolPreferences ?? null
+        })
+      )) as IAssistantBindingUserPreference
+
+      this.userPreference.set(this.normalizePersistedUserPreference(preference, nextPreference))
+      return true
+    } catch (error) {
+      this.userPreference.set(previousPreference ?? null)
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.SkillPreferenceSaveFailed', {
+            Default: 'Failed to save the Bosi skill preferences.'
+          })
+      )
+      return false
+    }
+  }
+
+  async saveTriggerDraft(items: BosiTriggerEditorItem[]) {
+    const draft = this.triggerDraft()
+    const xpertId = draft?.team?.id ?? this.xpertId()
+
+    if (!draft || !xpertId) {
+      return null
+    }
+
+    let nextDraft: TXpertTeamDraft
+    try {
+      nextDraft = upsertTriggerEditorItemsIntoDraft(draft, items)
+    } catch (error) {
+      if (error instanceof Error && error.message === XPERT_DRAFT_PRIMARY_AGENT_NODE_MISSING) {
+        this.#toastr.error(
+          this.#translate.instant('XP.Chat.Bosi.TriggerDraftAgentMissing', {
+            Default: 'Unable to save the trigger draft because the primary agent node could not be resolved.'
+          })
+        )
+        return null
+      }
+
+      throw error
+    }
+
+    this.savingTriggerDraft.set(true)
+    try {
+      const savedDraft = (await firstValueFrom(this.#xpertService.saveDraft(xpertId, nextDraft))) as TXpertTeamDraft
+
+      this.triggerDraft.set(savedDraft)
+      this.triggerDraftSource.update((state) => (state ? ({ ...state, draft: savedDraft } as IXpert) : state))
+      this.#toastr.success('XP.MESSAGE.UpdateSuccess', { Default: 'Saved successfully' })
+
+      return savedDraft
+    } catch (error) {
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.TriggerDraftSaveFailed', {
+            Default: 'Failed to save the Bosi trigger draft.'
+          })
+      )
+      return null
+    } finally {
+      this.savingTriggerDraft.set(false)
+    }
+  }
+
+  async publishXpert() {
+    const xpert = this.triggerDraftSource() ?? this.currentXpert()
+    const xpertId = xpert?.id ?? this.xpertId()
+
+    if (!xpertId || !xpert?.draft) {
+      return null
+    }
+
+    this.publishingXpert.set(true)
+    try {
+      const workspaceId = xpert.workspaceId ?? null
+      const environment: IEnvironment | null = workspaceId
+        ? await firstValueFrom(
+            this.#environmentService.getDefaultByWorkspace(workspaceId).pipe(catchError(() => of(null)))
+          )
+        : null
+      const publishedXpert = (await firstValueFrom(
+        this.#xpertService.publish(xpertId, false, {
+          environmentId: environment?.id ?? null,
+          releaseNotes: BOSI_PUBLISH_RELEASE_NOTES
+        })
+      )) as IXpert
+
+      const nextXpert = {
+        ...(this.triggerDraftSource() ?? {}),
+        ...(publishedXpert ?? {}),
+        draft: null
+      } as IXpert
+
+      this.mergeAvailableXpert(nextXpert)
+      this.triggerDraftSource.set(nextXpert)
+      this.triggerDraft.set(buildEditableXpertDraft(nextXpert))
+      this.#toastr.success(
+        'XP.Xpert.PublishedSuccessfully',
+        { Default: 'Published successfully' },
+        publishedXpert?.version ? `v${publishedXpert.version}` : undefined
+      )
+
+      return publishedXpert
+    } catch (error) {
+      this.#toastr.error(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.PublishFailed', {
+            Default: 'Failed to publish the current Bosi xpert.'
+          })
+      )
+      return null
+    } finally {
+      this.publishingXpert.set(false)
+    }
+  }
+
+  async startConversation() {
+    this.suppressAutoResume.set(true)
+    const startId = this.pendingConversationStartId() + 1
+    this.pendingConversationStartId.set(startId)
+    await this.navigateToChat()
+  }
+
+  async continueConversation() {
+    this.suppressAutoResume.set(false)
+    const xpertId = this.xpertId()
+    if (!xpertId) {
+      await this.navigateToChat()
+      return
+    }
+
+    const threadId = await this.resolvePreferredThreadId(xpertId)
+    if (threadId) {
+      this.navigateToThread(threadId)
+      return
+    }
+
+    await this.startConversation()
+  }
+
+  refreshTaskSummaries() {
+    this.taskRefreshTick.update((value) => value + 1)
+  }
+
+  navigateToOverview() {
+    if (this.currentUrl() === '/chat/bosi') {
+      return
+    }
+
+    void this.#router.navigate(['/chat/bosi'])
+  }
+
+  async navigateToChat() {
+    if (this.currentUrl() === '/chat/bosi/c') {
+      return
+    }
+
+    await this.#router.navigate(['/chat/bosi', 'c'])
+  }
+
+  navigateToThread(threadId: string) {
+    if (this.threadId() === threadId && this.currentUrl() === `/chat/bosi/c/${encodeURIComponent(threadId)}`) {
+      return
+    }
+
+    // A thread switch can originate from an extension view (for example, an
+    // execution-history record opening its ChatKit conversation). Keep the
+    // active fixed-view state in the URL so the workbench does not fall back
+    // to its default view while ChatKit changes threads.
+    void this.#router.navigate(['/chat/bosi', 'c', threadId], { queryParamsHandling: 'preserve' })
+  }
+
+  async beginPendingConversation(startId: number, control: ChatKitControl) {
+    if (!startId || this.pendingConversationStartId() !== startId) {
+      return
+    }
+
+    try {
+      this.#awaitingBlankConversationReset = true
+      await control.setThreadId(null)
+      await control.setRuntimeCapabilities(null)
+      await control.focusComposer()
+    } finally {
+      this.#awaitingBlankConversationReset = false
+      if (this.pendingConversationStartId() === startId) {
+        this.pendingConversationStartId.set(0)
+      }
+    }
+  }
+
+  async ensureConversationEntry(control: ChatKitControl) {
+    if (this.currentUrl() !== '/chat/bosi/c') {
+      this.#lastConversationEntryKey = null
+      return
+    }
+
+    const xpertId = this.xpertId()
+    if (!control || !xpertId || this.threadId() || this.viewState() !== 'ready' || this.loadingUserPreference()) {
+      return
+    }
+
+    const entryKey = `${xpertId}:blank`
+    if (this.#lastConversationEntryKey === entryKey) {
+      return
+    }
+
+    this.#lastConversationEntryKey = entryKey
+    this.suppressAutoResume.set(true)
+    this.#awaitingBlankConversationReset = true
+    try {
+      await control.setThreadId(null)
+      await control.setRuntimeCapabilities(null)
+      await control.focusComposer()
+    } finally {
+      this.#awaitingBlankConversationReset = false
+    }
+  }
+
+  setActiveConversation(conversation: IChatConversation | null) {
+    const nextConversation = conversation ? ({ ...conversation } as IChatConversation) : null
+    this.activeConversation.set(nextConversation)
+    void this.bindPendingWizardConversation(nextConversation)
+  }
+
+  patchActiveConversationStatus(status: 'busy' | 'idle') {
+    this.activeConversation.update((conversation) =>
+      conversation ? ({ ...conversation, status } as IChatConversation) : conversation
+    )
+  }
+
+  async setDefaultFollowUpBehavior(behavior: 'queue' | 'steer') {
+    await this.persistConversationPreferences(
+      {
+        defaultFollowUpBehavior: behavior
+      },
+      {
+        notifySuccess: false,
+        notifyError: false,
+        rollbackOnError: false
+      }
+    )
+  }
+
+  getXpertLabel(xpert: Partial<IXpert> | Partial<IAssistantBinding> | null | undefined) {
+    if (!xpert) {
+      return ''
+    }
+
+    return (
+      ('title' in xpert ? xpert.title : null) ||
+      ('titleCN' in xpert ? xpert.titleCN : null) ||
+      ('name' in xpert ? xpert.name : null) ||
+      ('slug' in xpert ? xpert.slug : null) ||
+      ('assistantId' in xpert ? xpert.assistantId : null) ||
+      ('id' in xpert ? xpert.id : null) ||
+      ''
+    )
+  }
+
+  viewErrorMessage() {
+    if (!this.chatkitFrameUrl()) {
+      return this.#translate.instant('XP.Chat.Bosi.FrameMissing', {
+        Default: 'CHATKIT_FRAME_URL is not configured for Bosi.'
+      })
+    }
+
+    return (
+      this.errorMessage() ||
+      this.#translate.instant('XP.Chat.Bosi.LoadFailedDesc', {
+        Default: 'Check your assistant access and try again.'
+      })
+    )
+  }
+
+  onChatThreadChange(threadId: string | null) {
+    if (threadId && this.#pendingWizardConversationXpertId) {
+      void this.bindPendingWizardConversationByThread(threadId).finally(() => {
+        this.handleThreadChange(threadId)
+      })
+      return
+    }
+
+    this.handleThreadChange(threadId)
+  }
+
+  private async bindPendingWizardConversationByThread(threadId: string) {
+    const pendingXpertId = this.#pendingWizardConversationXpertId
+    if (!pendingXpertId) {
+      return
+    }
+
+    const conversation = (await firstValueFrom(
+      this.#conversationService.getByThreadId(threadId).pipe(catchError(() => of(null)))
+    )) as IChatConversation | null
+    if (this.#pendingWizardConversationXpertId !== pendingXpertId) {
+      return
+    }
+
+    await this.bindPendingWizardConversation(conversation)
+  }
+
+  private async bindPendingWizardConversation(conversation: IChatConversation | null) {
+    const pendingXpertId = this.#pendingWizardConversationXpertId
+    if (!pendingXpertId || !conversation?.id) {
+      return
+    }
+
+    if (this.xpertId() !== pendingXpertId) {
+      this.#pendingWizardConversationXpertId = null
+      return
+    }
+
+    const resolvedXpertId = conversation.xpertId ?? conversation.xpert?.id ?? null
+    if (resolvedXpertId) {
+      this.#pendingWizardConversationXpertId = null
+      return
+    }
+
+    this.#pendingWizardConversationXpertId = null
+    this.activeConversation.update((current) =>
+      current?.id === conversation.id ? ({ ...current, xpertId: pendingXpertId } as IChatConversation) : current
+    )
+    await this.persistPendingWizardConversationBinding(conversation.id, pendingXpertId)
+  }
+
+  private async persistPendingWizardConversationBinding(conversationId: string, xpertId: string) {
+    try {
+      await firstValueFrom(this.#conversationService.update(conversationId, { xpertId }))
+    } catch (error) {
+      const message = getErrorMessage(error)
+      if (message) {
+        this.#toastr.error(message)
+      }
+    }
+  }
+
+  private handleThreadChange(threadId: string | null) {
+    if (threadId === this.threadId()) {
+      return
+    }
+
+    if (threadId) {
+      if (this.currentUrl() === '/chat/bosi/c' && this.#awaitingBlankConversationReset) {
+        return
+      }
+      this.suppressAutoResume.set(false)
+      this.armNullThreadChangeGuard(threadId)
+      this.navigateToThread(threadId)
+      return
+    }
+
+    if (this.shouldIgnoreNullThreadChange()) {
+      return
+    }
+
+    // Treat a chatkit-driven reset from an active thread as an explicit
+    // "start a new conversation" action so we do not auto-resume preferences.
+    if (this.threadId()) {
+      this.suppressAutoResume.set(true)
+    }
+
+    void this.navigateToChat()
+  }
+
+  private armNullThreadChangeGuard(threadId: string) {
+    this.#nullThreadChangeGuard = {
+      threadId,
+      expiresAt: Date.now() + 1000
+    }
+  }
+
+  private shouldIgnoreNullThreadChange() {
+    const activeThreadId = this.threadId()
+    if (!activeThreadId) {
+      return false
+    }
+
+    return this.#nullThreadChangeGuard.threadId === activeThreadId && this.#nullThreadChangeGuard.expiresAt > Date.now()
+  }
+
+  private async resolvePreferredThreadId(xpertId: string) {
+    const validatedThreadIds = new Set<string>()
+    const savedPreferences = this.conversationPreferences()
+    const defaultThreadId = savedPreferences?.defaultThreadId ?? null
+    const candidateThreadIds = [defaultThreadId].filter((threadId): threadId is string => !!threadId?.trim())
+
+    for (const threadId of candidateThreadIds) {
+      const resolvedThreadId = await this.resolveValidSavedThreadId(threadId, xpertId)
+      validatedThreadIds.add(threadId)
+      if (resolvedThreadId) {
+        return resolvedThreadId
+      }
+    }
+
+    const latestThreadId = await this.getLatestConversationThreadId(xpertId)
+    if (!latestThreadId || validatedThreadIds.has(latestThreadId)) {
+      return null
+    }
+
+    return this.resolveValidSavedThreadId(latestThreadId, xpertId, false)
+  }
+
+  private async resolveValidSavedThreadId(threadId: string, xpertId: string, clearWhenInvalid = true) {
+    const conversation = (await firstValueFrom(
+      this.#conversationService.getByThreadId(threadId).pipe(catchError(() => of(null)))
+    )) as IChatConversation | null
+    const resolvedXpertId = conversation?.xpertId ?? conversation?.xpert?.id ?? null
+
+    if (conversation?.threadId && (!resolvedXpertId || resolvedXpertId === xpertId)) {
+      return conversation.threadId
+    }
+
+    if (clearWhenInvalid) {
+      await this.clearInvalidConversationThread(threadId)
+    }
+
+    return null
+  }
+
+  private async getLatestConversationThreadId(xpertId: string) {
+    const result = (await firstValueFrom(
+      this.#conversationService
+        .findAllByXpert(xpertId, {
+          take: 1,
+          order: {
+            updatedAt: OrderTypeEnum.DESC
+          }
+        })
+        .pipe(catchError(() => of({ items: [] as IChatConversation[] })))
+    )) as { items?: IChatConversation[] } | null
+
+    return normalizeConversationThreadId(result?.items?.[0]?.threadId)
+  }
+
+  private async clearInvalidConversationThread(threadId: string) {
+    const preferences = this.conversationPreferences()
+    if (!preferences) {
+      return
+    }
+
+    const nextDefaultThreadId = preferences.defaultThreadId === threadId ? null : undefined
+    if (nextDefaultThreadId === undefined) {
+      return
+    }
+
+    await this.persistConversationPreferences(
+      {
+        defaultThreadId: nextDefaultThreadId
+      },
+      {
+        notifySuccess: false,
+        notifyError: false,
+        rollbackOnError: false
+      }
+    )
+  }
+
+  private async persistConversationPreferences(
+    patch: Partial<IAssistantBindingConversationPreferences>,
+    options: {
+      notifySuccess: boolean
+      notifyError: boolean
+      rollbackOnError: boolean
+    }
+  ) {
+    if (!this.preference()?.assistantId?.trim()) {
+      return null
+    }
+
+    this.invalidateUserPreferenceLoads()
+    const previousPreference = this.userPreference()
+    const previousConversationPreferences = normalizeConversationPreferences(
+      previousPreference?.conversationPreferences
+    )
+    const nextConversationPreferences = mergeConversationPreferences(previousConversationPreferences, patch)
+    const nextPreference = {
+      ...(previousPreference ?? {}),
+      conversationPreferences: nextConversationPreferences
+    } as IAssistantBindingUserPreference
+
+    this.userPreference.set(nextPreference)
+
+    try {
+      const preference = (await firstValueFrom(
+        this.#assistantBindingService.upsertPreference(AssistantCode.BOSI, {
+          scope: AssistantBindingScope.USER,
+          conversationPreferences: nextConversationPreferences
+        })
+      )) as IAssistantBindingUserPreference
+
+      const normalizedPreference = this.normalizePersistedUserPreference(preference, nextPreference)
+      this.userPreference.set(normalizedPreference)
+
+      if (options.notifySuccess) {
+        this.#toastr.success('XP.MESSAGE.UpdateSuccess', { Default: 'Saved successfully' })
+      }
+
+      return normalizedPreference
+    } catch (error) {
+      if (options.rollbackOnError) {
+        this.userPreference.set(previousPreference ?? null)
+      }
+
+      if (options.notifyError) {
+        this.#toastr.error(
+          getErrorMessage(error) ||
+            this.#translate.instant('XP.Chat.Bosi.ConversationPreferenceSaveFailed', {
+              Default: 'Failed to save the Bosi conversation preferences.'
+            })
+        )
+      }
+
+      return null
+    }
+  }
+
+  private async loadUserPreference() {
+    const requestId = ++this.#preferenceLoadRequestId
+    this.loadingUserPreference.set(true)
+
+    try {
+      const preference = (await firstValueFrom(
+        this.#assistantBindingService.getPreference(AssistantCode.BOSI, AssistantBindingScope.USER)
+      )) as IAssistantBindingUserPreference | null
+
+      if (requestId !== this.#preferenceLoadRequestId) {
+        return
+      }
+
+      this.userPreference.set(preference ?? null)
+    } catch {
+      if (requestId !== this.#preferenceLoadRequestId) {
+        return
+      }
+
+      this.userPreference.set(null)
+    } finally {
+      if (requestId === this.#preferenceLoadRequestId) {
+        this.loadingUserPreference.set(false)
+      }
+    }
+  }
+
+  private invalidateUserPreferenceLoads() {
+    this.#preferenceLoadRequestId++
+    this.loadingUserPreference.set(false)
+  }
+
+  private normalizePersistedUserPreference(
+    persistedPreference: IAssistantBindingUserPreference | null | undefined,
+    currentPreference: IAssistantBindingUserPreference | null | undefined
+  ): IAssistantBindingUserPreference | null {
+    if (!persistedPreference && !currentPreference) {
+      return null
+    }
+
+    return {
+      ...(currentPreference ?? {}),
+      ...(persistedPreference ?? {}),
+      toolPreferences:
+        persistedPreference && Object.prototype.hasOwnProperty.call(persistedPreference, 'toolPreferences')
+          ? mergePersistedToolPreferences(
+              persistedPreference.toolPreferences,
+              currentPreference?.toolPreferences ?? null
+            )
+          : (currentPreference?.toolPreferences ?? null),
+      conversationPreferences:
+        persistedPreference && Object.prototype.hasOwnProperty.call(persistedPreference, 'conversationPreferences')
+          ? mergePersistedConversationPreferences(
+              persistedPreference.conversationPreferences,
+              currentPreference?.conversationPreferences ?? null
+            )
+          : (currentPreference?.conversationPreferences ?? null)
+    } as IAssistantBindingUserPreference
+  }
+
+  private async loadTriggerDraft(xpertId: string) {
+    const requestId = ++this.#triggerDraftLoadRequestId
+    this.loadingTriggerDraft.set(true)
+    this.triggerDraftErrorMessage.set(null)
+
+    try {
+      const xpert = (await firstValueFrom(
+        this.#xpertService.getTeam(xpertId, { relations: [...XPERT_TEAM_RELATIONS] })
+      )) as IXpert
+
+      if (requestId !== this.#triggerDraftLoadRequestId) {
+        return
+      }
+
+      this.triggerDraftSource.set(xpert ?? null)
+      this.triggerDraft.set(xpert ? buildEditableXpertDraft(xpert) : null)
+    } catch (error) {
+      if (requestId !== this.#triggerDraftLoadRequestId) {
+        return
+      }
+
+      this.triggerDraftSource.set(null)
+      this.triggerDraft.set(null)
+      this.triggerDraftErrorMessage.set(
+        getErrorMessage(error) ||
+          this.#translate.instant('XP.Chat.Bosi.TriggerDraftLoadFailedDesc', {
+            Default: 'Failed to load the bound xpert draft for trigger configuration.'
+          })
+      )
+    } finally {
+      if (requestId === this.#triggerDraftLoadRequestId) {
+        this.loadingTriggerDraft.set(false)
+      }
+    }
+  }
+}
+
+function normalizeBosiPath(url: string) {
+  const [pathname] = url.split('?')
+  if (!pathname || pathname === '/') {
+    return '/chat/bosi'
+  }
+
+  return pathname.endsWith('/') && pathname.length > 1 ? pathname.slice(0, -1) : pathname
+}
+
+function areCopilotModelSelectionsEqual(
+  left: Partial<ICopilotModel> | null | undefined,
+  right: Partial<ICopilotModel> | null | undefined
+) {
+  if (!left && !right) {
+    return true
+  }
+
+  if (!left || !right) {
+    return false
+  }
+
+  return (
+    (left.copilotId ?? null) === (right.copilotId ?? null) &&
+    (left.model ?? null) === (right.model ?? null) &&
+    (left.modelType ?? null) === (right.modelType ?? null) &&
+    areCopilotModelOptionsEqual(left.options, right.options)
+  )
+}
+
+function areCopilotModelOptionsEqual(
+  left: ICopilotModel['options'] | undefined,
+  right: ICopilotModel['options'] | undefined
+) {
+  const leftKeys = Object.keys(left ?? {}).filter((key) => left?.[key] !== undefined)
+  const rightKeys = Object.keys(right ?? {}).filter((key) => right?.[key] !== undefined)
+
+  if (leftKeys.length !== rightKeys.length) {
+    return false
+  }
+
+  return leftKeys.every((key) => rightKeys.includes(key) && Object.is(left?.[key], right?.[key]))
+}
+
+function updateDraftCopilotModel(
+  draft: TXpertTeamDraft,
+  xpertId: string,
+  copilotModel: Partial<ICopilotModel> | null
+): TXpertTeamDraft {
+  if (draft.team?.id !== xpertId) {
+    return draft
+  }
+
+  return {
+    ...draft,
+    team: {
+      ...draft.team,
+      copilotModel
+    }
+  }
+}
+
+function normalizeConversationPreferences(
+  value?: IAssistantBindingConversationPreferences | null
+): IAssistantBindingConversationPreferences | null {
+  if (!value) {
+    return null
+  }
+
+  const defaultThreadId = normalizeConversationThreadId(value.defaultThreadId)
+  const defaultFollowUpBehavior = normalizeConversationFollowUpBehavior(value.defaultFollowUpBehavior)
+  if (defaultThreadId == null && defaultFollowUpBehavior === undefined) {
+    return null
+  }
+
+  return {
+    version: 2,
+    ...(defaultThreadId !== undefined ? { defaultThreadId } : {}),
+    ...(defaultFollowUpBehavior !== undefined ? { defaultFollowUpBehavior } : {})
+  }
+}
+
+function normalizeConversationFollowUpBehavior(value?: 'queue' | 'steer' | null): 'queue' | 'steer' | undefined {
+  if (value === undefined || value === null) {
+    return undefined
+  }
+
+  return value === 'steer' ? 'steer' : 'queue'
+}
+
+function mergePersistedToolPreferences(
+  persisted: IAssistantBindingToolPreferences | null | undefined,
+  current: IAssistantBindingToolPreferences | null
+): IAssistantBindingToolPreferences | null {
+  if (persisted === undefined) {
+    return current ? normalizeAssistantBindingToolPreferences(current) : null
+  }
+
+  if (persisted === null) {
+    return null
+  }
+
+  const normalizedPersisted = normalizeAssistantBindingToolPreferences(persisted)
+  const normalizedCurrent = current ? normalizeAssistantBindingToolPreferences(current) : null
+  const hasToolsets = Object.prototype.hasOwnProperty.call(persisted, 'toolsets')
+  const hasMiddlewares = Object.prototype.hasOwnProperty.call(persisted, 'middlewares')
+  const hasSkills = Object.prototype.hasOwnProperty.call(persisted, 'skills')
+  const toolsets = hasToolsets ? normalizedPersisted?.toolsets : normalizedCurrent?.toolsets
+  const middlewares = hasMiddlewares ? normalizedPersisted?.middlewares : normalizedCurrent?.middlewares
+  const skills = hasSkills ? normalizedPersisted?.skills : normalizedCurrent?.skills
+  const mergedPreferences = {
+    version: 1,
+    ...(toolsets ? { toolsets } : {}),
+    ...(middlewares ? { middlewares } : {}),
+    ...(skills ? { skills } : {})
+  } satisfies IAssistantBindingToolPreferences
+
+  return isAssistantBindingToolPreferencesEmpty(mergedPreferences) ? null : mergedPreferences
+}
+
+function mergePersistedConversationPreferences(
+  persisted: IAssistantBindingConversationPreferences | null | undefined,
+  current: IAssistantBindingConversationPreferences | null
+): IAssistantBindingConversationPreferences | null {
+  if (persisted === undefined) {
+    return current ? normalizeConversationPreferences(current) : null
+  }
+
+  if (persisted === null) {
+    return null
+  }
+
+  const normalizedCurrent = current ? normalizeConversationPreferences(current) : null
+  const hasDefaultThreadId = Object.prototype.hasOwnProperty.call(persisted, 'defaultThreadId')
+  const hasDefaultFollowUpBehavior = Object.prototype.hasOwnProperty.call(persisted, 'defaultFollowUpBehavior')
+  const defaultThreadId = hasDefaultThreadId
+    ? normalizeConversationThreadId(persisted.defaultThreadId)
+    : (normalizedCurrent?.defaultThreadId ?? undefined)
+  const defaultFollowUpBehavior = hasDefaultFollowUpBehavior
+    ? normalizeConversationFollowUpBehavior(persisted.defaultFollowUpBehavior)
+    : (normalizedCurrent?.defaultFollowUpBehavior ?? undefined)
+
+  return normalizeConversationPreferences({
+    version: 2,
+    ...(defaultThreadId !== undefined ? { defaultThreadId } : {}),
+    ...(defaultFollowUpBehavior !== undefined ? { defaultFollowUpBehavior } : {})
+  })
+}
+
+function mergeConversationPreferences(
+  current: IAssistantBindingConversationPreferences | null,
+  patch: Partial<IAssistantBindingConversationPreferences>
+): IAssistantBindingConversationPreferences | null {
+  const normalizedCurrent = current ? normalizeConversationPreferences(current) : null
+  const nextDefaultThreadId = Object.prototype.hasOwnProperty.call(patch, 'defaultThreadId')
+    ? normalizeConversationThreadId(patch.defaultThreadId)
+    : (normalizedCurrent?.defaultThreadId ?? undefined)
+  const nextDefaultFollowUpBehavior = Object.prototype.hasOwnProperty.call(patch, 'defaultFollowUpBehavior')
+    ? normalizeConversationFollowUpBehavior(patch.defaultFollowUpBehavior)
+    : (normalizedCurrent?.defaultFollowUpBehavior ?? undefined)
+
+  return normalizeConversationPreferences({
+    version: 2,
+    ...(nextDefaultThreadId !== undefined ? { defaultThreadId: nextDefaultThreadId } : {}),
+    ...(nextDefaultFollowUpBehavior !== undefined ? { defaultFollowUpBehavior: nextDefaultFollowUpBehavior } : {})
+  })
+}
+
+function normalizeConversationThreadId(value?: string | null): string | null | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+
+  const normalized = value?.trim()
+  return normalized || null
+}
+
+function parseBosiThreadId(url: string) {
+  const match = normalizeBosiPath(url).match(/^\/chat\/bosi\/c\/([^/]+)$/)
+  return match?.[1] ? decodeURIComponent(match[1]) : null
+}
+
+function isBosiConversationPath(url: string) {
+  return /^\/chat\/bosi\/c(?:\/|$)/.test(normalizeBosiPath(url))
+}
+
+function calculateBoundDays(createdAt?: Date | string | null) {
+  if (!createdAt) {
+    return 0
+  }
+
+  const start = new Date(createdAt)
+  if (Number.isNaN(start.getTime())) {
+    return 0
+  }
+
+  const now = new Date()
+  const diffMs = now.getTime() - start.getTime()
+  return Math.max(1, Math.floor(diffMs / 86400000) + 1)
+}
+
+function cloneTriggerConfig<T>(value: T): T {
+  if (value == null || typeof value !== 'object') {
+    return value
+  }
+
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function buildAllTimeRange() {
+  return [ALL_TIME_START, formatDateKey(new Date())]
+}
+
+function buildHeatmapRange() {
+  const end = new Date()
+  end.setDate(end.getDate() + 1)
+  const start = new Date()
+  start.setDate(start.getDate() - (HEATMAP_DAY_COUNT - 1))
+  return [formatDateKey(start), formatDateKey(end)]
+}
+
+function formatDateKey(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function normalizeDailyConversations(items: Array<{ date: string; count?: number }> | null | undefined) {
+  return (items ?? []).map((item) => ({
+    date: item.date,
+    count: Number(item.count ?? 0)
+  }))
+}

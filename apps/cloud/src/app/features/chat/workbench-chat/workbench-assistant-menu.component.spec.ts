@@ -15,7 +15,7 @@ jest.mock('../../../@core', () => ({
   ScopeService: class ScopeService {},
   Store: class Store {},
   AssistantBindingScope: { TENANT: 'tenant', USER: 'user' },
-  AssistantCode: { CHAT_COMMON: 'chat_common', CLAWXPERT: 'clawxpert' },
+  AssistantCode: { CHAT_COMMON: 'chat_common', BOSI: 'bosi' },
   RequestScopeLevel: { TENANT: 'tenant', ORGANIZATION: 'organization' }
 }))
 jest.mock('../../../@shared/avatar/emoji-avatar/avatar.component', () => {
@@ -83,7 +83,7 @@ describe('WorkbenchAssistantMenuComponent', () => {
 
   it('uses the existing accessible assistant list and filters duplicate and old versions', async () => {
     const fixture = await render()
-    expect(api.getAvailableXperts).toHaveBeenCalledWith('user', 'clawxpert')
+    expect(api.getAvailableXperts).toHaveBeenCalledWith('user', 'bosi')
     expect(fixture.componentInstance.assistants().map((item) => item.id)).toEqual(['a', 'b'])
     const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-assistant-search]')
     input.value = 'Quality'

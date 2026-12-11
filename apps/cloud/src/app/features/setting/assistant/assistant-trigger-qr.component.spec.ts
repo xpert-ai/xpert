@@ -2,12 +2,12 @@ import { Clipboard } from '@angular/cdk/clipboard'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { ClawXpertFacade } from '../../chat/clawxpert/clawxpert.facade'
+import { BosiFacade } from '../../chat/bosi/bosi.facade'
 import { AssistantTriggerConnectionService } from './assistant-trigger-connection.service'
 import { AssistantTriggerQrComponent } from './assistant-trigger-qr.component'
 
 jest.mock('../../../@core', () => ({ getErrorMessage: (error: Error) => error.message }))
-jest.mock('../../chat/clawxpert/clawxpert.facade', () => ({ ClawXpertFacade: class {} }))
+jest.mock('../../chat/bosi/bosi.facade', () => ({ BosiFacade: class {} }))
 
 describe('Assistant QR quick connection', () => {
   const session = {
@@ -33,7 +33,7 @@ describe('Assistant QR quick connection', () => {
         { provide: AssistantTriggerConnectionService, useValue: api },
         { provide: DialogRef, useValue: ref },
         { provide: Clipboard, useValue: clipboard },
-        { provide: ClawXpertFacade, useValue: facade },
+        { provide: BosiFacade, useValue: facade },
         {
           provide: DIALOG_DATA,
           useValue: { organizationId: 'org', xpertId: 'xpert', card: { provider: { name: 'dingtalk' } } }

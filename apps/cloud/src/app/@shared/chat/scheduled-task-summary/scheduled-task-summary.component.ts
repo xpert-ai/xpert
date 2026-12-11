@@ -14,10 +14,12 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
         <div class="flex items-center justify-between gap-3 border-b border-divider-regular px-5 py-4">
           <div class="text-lg font-semibold text-text-primary">
             {{
-              'XP.Chat.ClawXpert.ScheduledTasksHeading'
+              'XP.Chat.Bosi.ScheduledTasksHeading'
                 | translate
                   : {
                       Default: 'Scheduled tasks({{count
+
+
 
 
 
@@ -36,7 +38,7 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
               class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-text-secondary transition-colors hover:text-text-primary"
               (click)="action.emit()"
             >
-              {{ 'XP.Chat.ClawXpert.ViewAllTasks' | translate: { Default: 'View all' } }}
+              {{ 'XP.Chat.Bosi.ViewAllTasks' | translate: { Default: 'View all' } }}
               <i class="ri-arrow-right-s-line text-lg"></i>
             </button>
           </div>
@@ -56,13 +58,13 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
                   <div class="flex items-start justify-between gap-3">
                     <div class="min-w-0 flex-1">
                       <div class="truncate text-sm font-medium text-text-primary">
-                        {{ task.name || ('XP.Chat.ClawXpert.UnnamedTask' | translate: { Default: 'Untitled task' }) }}
+                        {{ task.name || ('XP.Chat.Bosi.UnnamedTask' | translate: { Default: 'Untitled task' }) }}
                       </div>
                       <div class="mt-1 truncate text-xs font-mono text-text-secondary">
                         {{
                           task.scheduleDescription ||
                             task.schedule ||
-                            ('XP.Chat.ClawXpert.SchedulePlaceholder'
+                            ('XP.Chat.Bosi.SchedulePlaceholder'
                               | translate: { Default: 'Schedule details coming soon' })
                         }}
                       </div>
@@ -88,7 +90,7 @@ import { DateRelativePipe, IXpertTask } from '../../../@core'
           <div class="flex min-h-[12rem] flex-1 items-center justify-center px-6 text-center">
             <p class="max-w-lg text-lg font-medium text-text-tertiary">
               {{
-                'XP.Chat.ClawXpert.NoScheduledTasksHint'
+                'XP.Chat.Bosi.NoScheduledTasksHint'
                   | translate
                     : {
                         Default: 'No scheduled tasks yet. You can create one from a conversation.'

@@ -137,7 +137,7 @@ export class ExploreComponent {
   openSkillManagement() {
     const workspaceId = this.defaultWorkspace()?.id
     void this.#router.navigate(
-      workspaceId ? ['/xpert/w', workspaceId, 'clawxpert-skills'] : ['/xpert/w'],
+      workspaceId ? ['/xpert/w', workspaceId, 'bosi-skills'] : ['/xpert/w'],
       workspaceId ? undefined : { queryParams: { section: 'skills' } }
     )
   }
@@ -145,7 +145,7 @@ export class ExploreComponent {
   openConnectorManagement() {
     const workspaceId = this.defaultWorkspace()?.id
     void this.#router.navigate(
-      workspaceId ? ['/xpert/w', workspaceId, 'clawxpert-connectors'] : ['/xpert/w'],
+      workspaceId ? ['/xpert/w', workspaceId, 'bosi-connectors'] : ['/xpert/w'],
       workspaceId ? undefined : { queryParams: { section: 'connectors' } }
     )
   }

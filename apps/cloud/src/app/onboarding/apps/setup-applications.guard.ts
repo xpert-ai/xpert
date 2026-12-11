@@ -15,7 +15,7 @@ export const setupApplicationsGuard: CanActivateFn = async (route) => {
   const store = inject(Store)
   const toastr = inject(ToastrService)
   try {
-    if (route.queryParamMap.get('returnTo') !== 'clawxpert') {
+    if (route.queryParamMap.get('returnTo') !== 'bosi') {
       const { step } = await progress.restore()
       if (step === 'model') return router.createUrlTree(['/onboarding/models'])
     }

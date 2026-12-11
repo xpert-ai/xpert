@@ -18,7 +18,7 @@ export interface CloudMenuData {
   badge?: string | number
   onboardingTarget?: string
   workspaceSection?: 'skills' | 'connectors' | 'files' | 'knowledges' | 'settings'
-  action?: 'newClawXpertConversation' | 'openAssistantSettings'
+  action?: 'newBosiConversation' | 'openAssistantSettings'
   sidebarSection?: 'projects' | 'workspaces'
   panel?: 'evolution' | 'plugins' | 'mcp' | 'models' | 'approvals' | 'settings'
   [key: string]: unknown

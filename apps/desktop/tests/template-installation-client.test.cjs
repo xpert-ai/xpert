@@ -236,3 +236,35 @@ test('storage failure prevents POST; invalid persisted input is never sent', asy
   await client.start(input)
   assert.equal(called, false)
 })
+
+test('preserves the chosen avatar when replaying a lost creation response', async (t) => {
+  const avatar = { emoji: { id: 'robot_face', set: 'apple' }, background: '#ffffff' }
+  const first = harness(t, {
+    create: async () => {
+      throw Error('offline')
+    }
+  })
+  await first.client.start({ ...input, basic: { ...input.basic, avatar } })
+  first.client.dispose()
+  const resumed = harness(t, {}, first.entries)
+  await resumed.client.restore()
+  assert.deepEqual(resumed.calls[0].basic.avatar, avatar)
+})
+
+test('rejects a malformed saved avatar before replaying an installation', async (t) => {
+  const first = harness(t, {
+    create: async () => {
+      throw Error('offline')
+    }
+  })
+  await first.client.start(input)
+  first.client.dispose()
+  for (const [key, value] of first.entries) {
+    const saved = JSON.parse(value)
+    saved.input.basic.avatar = { emoji: { id: 99 } }
+    first.entries.set(key, JSON.stringify(saved))
+  }
+  const resumed = harness(t, {}, first.entries)
+  await resumed.client.restore()
+  assert.equal(resumed.calls.length, 0)
+})

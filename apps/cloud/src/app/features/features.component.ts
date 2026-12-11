@@ -65,7 +65,7 @@ import {
   hasFeatureEntryOnboardingAutoShown,
   isFeatureEntryOnboardingBlocked,
   isFeatureEntryOnboardingScopeStep,
-  shouldCreateClawXpertAfterEntryOnboarding,
+  shouldCreateBosiAfterEntryOnboarding,
   shouldExpandSidebarForEntryOnboarding,
   shouldShowFeatureEntryOnboardingForXpertCount,
   shouldAdvanceFeatureEntryOnboardingAfterScopeChange
@@ -392,7 +392,7 @@ export class FeaturesComponent implements OnInit {
   private canCreateEntryOnboardingXpert() {
     return (
       this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT) &&
-      this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_CLAWXPERT) &&
+      this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT_BOSI) &&
       this.#store.hasPermission(AIPermissionsEnum.XPERT_EDIT)
     )
   }
@@ -595,7 +595,7 @@ export class FeaturesComponent implements OnInit {
       return
     }
 
-    const couldCreateBeforeRefresh = shouldCreateClawXpertAfterEntryOnboarding(
+    const couldCreateBeforeRefresh = shouldCreateBosiAfterEntryOnboarding(
       this.entryOnboardingXpertCount(),
       this.canCreateEntryOnboardingXpert()
     )
@@ -603,12 +603,12 @@ export class FeaturesComponent implements OnInit {
       this.entryOnboardingCreating.set(true)
     }
 
-    const shouldCreateClawXpert = shouldCreateClawXpertAfterEntryOnboarding(
+    const shouldCreateBosi = shouldCreateBosiAfterEntryOnboarding(
       await this.loadEntryOnboardingEligibility(),
       this.canCreateEntryOnboardingXpert()
     )
 
-    if (!shouldCreateClawXpert) {
+    if (!shouldCreateBosi) {
       this.closeEntryOnboarding()
       this.entryOnboardingCreating.set(false)
       return
@@ -616,9 +616,9 @@ export class FeaturesComponent implements OnInit {
 
     this.closeEntryOnboarding()
     this.entryOnboardingCreating.set(false)
-    void this.#router.navigate(['/chat/clawxpert'], {
+    void this.#router.navigate(['/chat/bosi'], {
       queryParams: {
-        onboarding: 'clawxpert'
+        onboarding: 'bosi'
       }
     })
   }

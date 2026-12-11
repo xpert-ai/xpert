@@ -127,10 +127,10 @@ export class XpertWorkspaceHomeComponent {
     { initialValue: this.router.url }
   )
   readonly isStandaloneWorkspaceRoute = computed(() =>
-    /\/(?:clawxpert-connectors|clawxpert-skills|files|clawxpert-knowledges|settings)(?:\/|$)/.test(this.currentUrl())
+    /\/(?:bosi-connectors|bosi-skills|files|bosi-knowledges|settings)(?:\/|$)/.test(this.currentUrl())
   )
   readonly isMarketplaceWorkspaceRoute = computed(() =>
-    /\/xpert\/w\/[^/]+\/clawxpert-(?:connectors|skills)(?:\/|$)/.test(this.currentUrl())
+    /\/xpert\/w\/[^/]+\/bosi-(?:connectors|skills)(?:\/|$)/.test(this.currentUrl())
   )
 
   readonly loading = signal(true)
@@ -452,11 +452,11 @@ export class XpertWorkspaceHomeComponent {
     const requestedSection = urlTree.queryParams['section']
     const routeSegment =
       requestedSection === 'skills'
-        ? 'clawxpert-skills'
+        ? 'bosi-skills'
         : requestedSection === 'knowledges'
-          ? 'clawxpert-knowledges'
+          ? 'bosi-knowledges'
           : requestedSection === 'connectors'
-            ? 'clawxpert-connectors'
+            ? 'bosi-connectors'
             : requestedSection === 'files' || requestedSection === 'settings'
               ? requestedSection
               : null

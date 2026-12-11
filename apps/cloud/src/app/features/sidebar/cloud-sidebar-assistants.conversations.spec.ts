@@ -75,7 +75,7 @@ jest.mock('../../@core', () => {
   return {
     AiFeatureEnum: {
       FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_CLAWXPERT: 'FEATURE_XPERT_CLAWXPERT'
+      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
     },
     AIPermissionsEnum: {
       XPERT_EDIT: 'XPERT_EDIT'
@@ -88,7 +88,7 @@ jest.mock('../../@core', () => {
     AssistantCode: {
       CHAT_COMMON: 'chat_common',
       XPERT_SHARED: 'xpert_shared',
-      CLAWXPERT: 'clawxpert'
+      BOSI: 'bosi'
     },
     RequestScopeLevel: {
       TENANT: 'tenant',
@@ -208,7 +208,7 @@ describe('CloudSidebarAssistantsComponent', () => {
             id: 'bound-xpert',
             slug: 'personal-assistant',
             title: 'Personal Assistant',
-            description: 'Bound ClawXpert assistant',
+            description: 'Bound Bosi assistant',
             latest: true,
             workspaceId: 'workspace-1',
             workspace: {
@@ -262,7 +262,7 @@ describe('CloudSidebarAssistantsComponent', () => {
       featureContextHydrated$: of(true),
       featureContextHydrated: true,
       hasFeatureEnabled: jest.fn((feature: string) =>
-        [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_CLAWXPERT].includes(feature as AiFeatureEnum)
+        [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_BOSI].includes(feature as AiFeatureEnum)
       ),
       userRolePermissions$: new BehaviorSubject<unknown[]>([]),
       hasPermission: jest.fn((permission: string) => permission === 'XPERT_EDIT')

@@ -209,7 +209,7 @@ describe('getFeatureMenus', () => {
     const menus = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null)
     const chat = menus.find((item) => item.link === '/chat')
     const tasks = menus.find((item) => item.link === '/chat/tasks')
-    const newTask = menus.find((item) => item.link === '/chat/clawxpert/c')
+    const newTask = menus.find((item) => item.link === '/chat/bosi/c')
 
     expect(chat).toBeUndefined()
     expect(newTask).toMatchObject({
@@ -217,7 +217,7 @@ describe('getFeatureMenus', () => {
       icon: 'ri-chat-new-line',
       pathMatch: 'full',
       data: {
-        action: 'newClawXpertConversation'
+        action: 'newBosiConversation'
       }
     })
     expect(tasks).toMatchObject({

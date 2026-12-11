@@ -203,13 +203,13 @@ export function getWorkspaceModuleSection(item: CloudMenuItem): CloudWorkspaceMo
     : null
 }
 
-export function isNewClawXpertTaskMenuItem(item: CloudMenuItem) {
-  return item.data?.action === 'newClawXpertConversation'
+export function isNewBosiTaskMenuItem(item: CloudMenuItem) {
+  return item.data?.action === 'newBosiConversation'
 }
 
 export function buildWorkspaceModuleMenuLink(section: CloudWorkspaceModuleSection, workspaceId?: string | null) {
   if (section === 'settings') {
-    return '/chat/clawxpert'
+    return '/chat/bosi'
   }
 
   const normalizedWorkspaceId = workspaceId?.trim()
@@ -220,13 +220,13 @@ export function buildWorkspaceModuleMenuLink(section: CloudWorkspaceModuleSectio
 
 function workspaceModuleRouteSegment(section: CloudWorkspaceModuleSection) {
   if (section === 'skills') {
-    return 'clawxpert-skills'
+    return 'bosi-skills'
   }
   if (section === 'knowledges') {
-    return 'clawxpert-knowledges'
+    return 'bosi-knowledges'
   }
   if (section === 'connectors') {
-    return 'clawxpert-connectors'
+    return 'bosi-connectors'
   }
   return section
 }
@@ -283,7 +283,7 @@ function workMenuRank(item: CloudMenuItem | null) {
   if (item?.data?.translationKey === 'Assistant') {
     return 1
   }
-  if (item?.data?.action === 'newClawXpertConversation' || path === '/chat/clawxpert/c') {
+  if (item?.data?.action === 'newBosiConversation' || path === '/chat/bosi/c') {
     return 0
   }
   if (item?.data?.workspaceSection === 'skills') {
@@ -335,15 +335,13 @@ export function isCloudMenuRouteForcedActive(currentUrl: string, item: CloudMenu
  * activate the parent workspace entry.
  */
 export function isCloudWorkspaceStandaloneRoute(currentUrl: string) {
-  return /^\/xpert\/w\/[^/]+\/(?:clawxpert-connectors|clawxpert-skills|files|clawxpert-knowledges|settings)(?:\/|$)/.test(
-    currentUrl
-  )
+  return /^\/xpert\/w\/[^/]+\/(?:bosi-connectors|bosi-skills|files|bosi-knowledges|settings)(?:\/|$)/.test(currentUrl)
 }
 
 export function isCloudMarketplaceHubRoute(currentUrl: string) {
   return (
     normalizeMenuPath(currentUrl) === '/explore' ||
-    /^\/xpert\/w\/[^/]+\/clawxpert-(?:connectors|skills)(?:\/|$)/.test(normalizeMenuPath(currentUrl))
+    /^\/xpert\/w\/[^/]+\/bosi-(?:connectors|skills)(?:\/|$)/.test(normalizeMenuPath(currentUrl))
   )
 }
 
@@ -356,8 +354,8 @@ function isWorkCloudMenuItem(item: CloudMenuItem) {
   return (
     path === '/chat/event-inbox' ||
     path === '/chat' ||
-    path === '/chat/clawxpert' ||
-    path.startsWith('/chat/clawxpert/c') ||
+    path === '/chat/bosi' ||
+    path.startsWith('/chat/bosi/c') ||
     isAssistantTrailingWorkMenuItem(item)
   )
 }

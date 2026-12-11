@@ -118,22 +118,22 @@ describe('shared application setup in onboarding', () => {
     expect(component.setupOpen()).toBe(true)
   })
 
-  it('returns to ClawXpert after initializing an application while preserving runtime isolation', async () => {
+  it('returns to Bosi after initializing an application while preserving runtime isolation', async () => {
     TestBed.inject(ActivatedRoute).snapshot.queryParamMap = convertToParamMap({
       plugin: 'fixture',
       setup: '1',
-      returnTo: 'clawxpert',
+      returnTo: 'bosi',
       workspaceDataScope: 'user'
     })
     const component = TestBed.runInInjectionContext(() => new ApplicationDetailComponent())
     await component.load()
     await component.initialize()
     expect(api.initialize).toHaveBeenCalledWith(expect.objectContaining({ installationScope: 'organization' }))
-    expect(router.navigate).toHaveBeenLastCalledWith(['/chat/clawxpert'], {
-      queryParams: { onboarding: 'clawxpert', workspaceDataScope: 'user' }
+    expect(router.navigate).toHaveBeenLastCalledWith(['/chat/bosi'], {
+      queryParams: { onboarding: 'bosi', workspaceDataScope: 'user' }
     })
-    expect(component.backRoute).toBe('/chat/clawxpert')
-    expect(component.primaryActionLabel()).toBe('XP.Chat.ClawXpert.BackToSetup')
+    expect(component.backRoute).toBe('/chat/bosi')
+    expect(component.primaryActionLabel()).toBe('XP.Chat.Bosi.BackToSetup')
   })
 
   it('automatically initializes once after plugin installation when defaults satisfy all requirements', async () => {

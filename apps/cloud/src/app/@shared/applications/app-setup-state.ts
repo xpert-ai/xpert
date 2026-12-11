@@ -44,23 +44,18 @@ export abstract class ApplicationSetupState {
   readonly setupContext = inject(APPLICATION_SETUP_CONTEXT, { optional: true })
 
   readonly isApplicationSetup = !!this.setupContext || this.#route.snapshot.data?.['applicationSetup'] === true
-  readonly returnsToClawXpert =
-    this.isApplicationSetup && this.#route.snapshot.queryParamMap.get('returnTo') === 'clawxpert'
-  readonly backRoute = this.returnsToClawXpert
-    ? '/chat/clawxpert'
-    : this.isApplicationSetup
-      ? '/onboarding/apps'
-      : '/explore'
-  readonly backQueryParams = this.returnsToClawXpert
+  readonly returnsToBosi = this.isApplicationSetup && this.#route.snapshot.queryParamMap.get('returnTo') === 'bosi'
+  readonly backRoute = this.returnsToBosi ? '/chat/bosi' : this.isApplicationSetup ? '/onboarding/apps' : '/explore'
+  readonly backQueryParams = this.returnsToBosi
     ? {
-        onboarding: 'clawxpert',
+        onboarding: 'bosi',
         workspaceDataScope: this.#route.snapshot.queryParamMap.get('workspaceDataScope') === 'user' ? 'user' : 'shared'
       }
     : this.isApplicationSetup
       ? {}
       : { tab: 'agent-square', catalog: 'applications' }
-  readonly backLabel = this.returnsToClawXpert
-    ? 'XP.Chat.ClawXpert.BackToSetup'
+  readonly backLabel = this.returnsToBosi
+    ? 'XP.Chat.Bosi.BackToSetup'
     : this.isApplicationSetup
       ? 'XP.Onboarding.BackToApplications'
       : 'XP.Explore.Application.Marketplace'
@@ -496,7 +491,7 @@ export abstract class ApplicationSetupState {
       this.setupContext.close(status)
       return
     }
-    if (this.returnsToClawXpert) {
+    if (this.returnsToBosi) {
       void this.#router.navigate([this.backRoute], { queryParams: this.backQueryParams })
       return
     }

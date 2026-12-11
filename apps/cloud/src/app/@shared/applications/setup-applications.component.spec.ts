@@ -319,7 +319,7 @@ describe('application onboarding catalog', () => {
     expect(applications.getCatalog).toHaveBeenCalledWith()
     expect(fixture.nativeElement.querySelectorAll('article')).toHaveLength(1)
     expect(fixture.nativeElement.querySelector('footer')).toBeNull()
-    expect(fixture.nativeElement.textContent).toContain('XP.Chat.ClawXpert.ApplicationsTitle')
+    expect(fixture.nativeElement.textContent).toContain('XP.Chat.Bosi.ApplicationsTitle')
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
     fixture.nativeElement.querySelector('article button').click()
     expect(coordinator.start).toHaveBeenCalledWith(expect.objectContaining({ appName: 'Contracts' }))
@@ -341,7 +341,7 @@ describe('application onboarding catalog', () => {
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
       fixture.nativeElement.querySelector('button').click()
       expect(navigate).toHaveBeenCalledWith(['/onboarding/apps'], {
-        queryParams: { returnTo: 'clawxpert', workspaceDataScope: 'shared' }
+        queryParams: { returnTo: 'bosi', workspaceDataScope: 'shared' }
       })
       expect(store.activeScope.organizationId).toBe('other')
       expect(applications.initialize).not.toHaveBeenCalled()
@@ -374,7 +374,7 @@ describe('application onboarding catalog', () => {
     expect(fixture.componentInstance.requiresOrganizationSwitch()).toBe(true)
   })
 
-  it('uses ready status and prevents navigation while ClawXpert is initializing', async () => {
+  it('uses ready status and prevents navigation while Bosi is initializing', async () => {
     const ready = item('Contracts')
     ready.application!.status.status = 'ready'
     applications.getCatalog.mockReturnValue(of([ready]))
@@ -392,13 +392,13 @@ describe('application onboarding catalog', () => {
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('returns from the default organization catalog to the ClawXpert guide', async () => {
-    route.snapshot.queryParamMap = convertToParamMap({ returnTo: 'clawxpert', workspaceDataScope: 'user' })
+  it('returns from the default organization catalog to the Bosi guide', async () => {
+    route.snapshot.queryParamMap = convertToParamMap({ returnTo: 'bosi', workspaceDataScope: 'user' })
     const fixture = TestBed.createComponent(SetupApplicationsComponent)
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
     await fixture.componentInstance.enterOrganization()
-    expect(navigate).toHaveBeenCalledWith(['/chat/clawxpert'], {
-      queryParams: { onboarding: 'clawxpert', workspaceDataScope: 'user' }
+    expect(navigate).toHaveBeenCalledWith(['/chat/bosi'], {
+      queryParams: { onboarding: 'bosi', workspaceDataScope: 'user' }
     })
   })
 })

@@ -1,5 +1,5 @@
 import { SidebarSearchResultsComponent } from './search/sidebar-search-results.component'
-import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/clawxpert/clawxpert-workbench-view-url-state.service'
+import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/bosi/bosi-workbench-view-url-state.service'
 import { CloudSidebarGroupsComponent } from './cloud-sidebar-groups.component'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import {
@@ -101,7 +101,7 @@ const DEFAULT_VISIBLE_ASSISTANT_COUNT = 5
 const ALL_ASSISTANT_CATEGORY = 'all'
 const ASSISTANT_ORDER_STORAGE_KEY = 'xpert.cloud-sidebar.assistant-order'
 const SYSTEM_ASSISTANT_SCOPE_CODE = AssistantCode.CHAT_COMMON
-const CLAWXPERT_SETUP_URL = '/chat/clawxpert'
+const BOSI_SETUP_URL = '/chat/bosi'
 const ASSISTANT_CONVERSATION_PAGE_SIZE = 10
 
 @Component({
@@ -154,7 +154,7 @@ export class CloudSidebarAssistantsComponent {
   readonly #xpertAPI = inject(XpertAPIService)
   readonly #settings = inject(XpertSettingsService)
   readonly #viewContainerRef = inject(ViewContainerRef)
-  readonly #clawXpertDefinition = getAssistantRegistryItem(AssistantCode.CLAWXPERT)
+  readonly #bosiDefinition = getAssistantRegistryItem(AssistantCode.BOSI)
   readonly organizationId = toSignal(this.#store.selectOrganizationId(), {
     initialValue: this.#store.organizationId ?? null
   })
@@ -195,10 +195,7 @@ export class CloudSidebarAssistantsComponent {
           : isTenantScope || (isOrganizationScope && !!organizationId)
       const featureKeys =
         mode === 'current-card'
-          ? (this.#clawXpertDefinition?.featureKeys ?? [
-              AiFeatureEnum.FEATURE_XPERT,
-              AiFeatureEnum.FEATURE_XPERT_CLAWXPERT
-            ])
+          ? (this.#bosiDefinition?.featureKeys ?? [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_BOSI])
           : [AiFeatureEnum.FEATURE_XPERT]
       const enabled =
         this.enabled() &&
@@ -244,7 +241,7 @@ export class CloudSidebarAssistantsComponent {
         return merge(
           this.#xpertAPI.onRefresh(),
           this.#assistantBindingService.changes$.pipe(
-            filter((event) => event.code === AssistantCode.CLAWXPERT && event.scope === AssistantBindingScope.USER)
+            filter((event) => event.code === AssistantCode.BOSI && event.scope === AssistantBindingScope.USER)
           )
         ).pipe(
           switchMap(() => {
@@ -252,7 +249,7 @@ export class CloudSidebarAssistantsComponent {
               isTenantListScope || !this.hasXpertEditPermission()
                 ? of(null)
                 : this.#assistantBindingService
-                    .get(AssistantCode.CLAWXPERT, AssistantBindingScope.USER)
+                    .get(AssistantCode.BOSI, AssistantBindingScope.USER)
                     .pipe(catchError(() => of(null)))
 
             const items$ = isTenantListScope
@@ -260,7 +257,7 @@ export class CloudSidebarAssistantsComponent {
                   .getAvailableXperts(AssistantBindingScope.TENANT, SYSTEM_ASSISTANT_SCOPE_CODE)
                   .pipe(catchError(() => of([] as IXpert[])))
               : this.#assistantBindingService
-                  .getAvailableXperts(AssistantBindingScope.USER, AssistantCode.CLAWXPERT)
+                  .getAvailableXperts(AssistantBindingScope.USER, AssistantCode.BOSI)
                   .pipe(catchError(() => of([] as IXpert[])))
 
             return forkJoin({
@@ -300,7 +297,7 @@ export class CloudSidebarAssistantsComponent {
 
     return this.xperts().find((xpert) => xpert.id === assistantId) ?? null
   })
-  readonly isClawXpertConfigured = computed(() => !!this.boundXpert())
+  readonly isBosiConfigured = computed(() => !!this.boundXpert())
   readonly listXperts = computed(() => {
     const boundId = this.boundXpert()?.id
     const items = this.xperts().filter((xpert) => xpert.id !== boundId)
@@ -443,11 +440,11 @@ export class CloudSidebarAssistantsComponent {
     })
   }
 
-  openClawXpert(event: Event) {
+  openBosi(event: Event) {
     event.stopPropagation()
     const boundXpert = this.boundXpert()
     if (!boundXpert) {
-      this.openClawXpertSetup()
+      this.openBosiSetup()
       return
     }
 
@@ -460,28 +457,28 @@ export class CloudSidebarAssistantsComponent {
     void this.#router.navigate(unreadThreadId ? ['/chat/x', routeId, 'c', unreadThreadId] : ['/chat/x', routeId, 'c'])
   }
 
-  startClawXpertConversation(event: Event) {
+  startBosiConversation(event: Event) {
     event.stopPropagation()
-    if (!this.isClawXpertConfigured()) {
-      this.openClawXpertSetup()
+    if (!this.isBosiConfigured()) {
+      this.openBosiSetup()
       return
     }
 
-    void this.#router.navigate(['/chat/clawxpert', 'c'])
+    void this.#router.navigate(['/chat/bosi', 'c'])
   }
 
-  openClawXpertOverview(event: Event) {
+  openBosiOverview(event: Event) {
     event.stopPropagation()
-    if (!this.isClawXpertConfigured()) {
-      this.openClawXpertSetup()
+    if (!this.isBosiConfigured()) {
+      this.openBosiSetup()
       return
     }
 
-    void this.#router.navigateByUrl('/chat/clawxpert')
+    void this.#router.navigateByUrl('/chat/bosi')
   }
 
-  private openClawXpertSetup() {
-    void this.#router.navigateByUrl(CLAWXPERT_SETUP_URL)
+  private openBosiSetup() {
+    void this.#router.navigateByUrl(BOSI_SETUP_URL)
   }
 
   openAssistant(event: Event, xpert: IXpert) {
@@ -678,29 +675,29 @@ export class CloudSidebarAssistantsComponent {
     return this.hasXpertEditPermission()
   }
 
-  clawXpertLabel() {
+  bosiLabel() {
     const boundXpert = this.boundXpert()
-    return getAssistantLabel(boundXpert ?? {}) || this.#clawXpertDefinition?.defaultLabel || 'ClawXpert'
+    return getAssistantLabel(boundXpert ?? {}) || this.#bosiDefinition?.defaultLabel || 'Bosi'
   }
 
   currentAssistantLabel() {
-    return this.clawXpertLabel()
+    return this.bosiLabel()
   }
 
   currentAssistantAvatar() {
-    return this.clawXpertAvatar()
+    return this.bosiAvatar()
   }
 
-  clawXpertDescription() {
+  bosiDescription() {
     const boundXpert = this.boundXpert()
     if (boundXpert) {
       return getAssistantDescription(boundXpert)
     }
 
-    return this.#clawXpertDefinition?.defaultDescription || 'Configure your personal assistant.'
+    return this.#bosiDefinition?.defaultDescription || 'Configure your personal assistant.'
   }
 
-  clawXpertAvatar() {
+  bosiAvatar() {
     return this.boundXpert()?.avatar ?? null
   }
 

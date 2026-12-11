@@ -15,24 +15,24 @@
     @if (boundDays() !== null) {
       <div class="text-center">
         <div class="text-lg font-semibold">{{ boundDays() }}</div>
-        <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.ClawXpert.BoundDays' | translate }}</div>
+        <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.Bosi.BoundDays' | translate }}</div>
       </div>
     }
     <div class="text-center">
       <div class="text-lg font-semibold">{{ conversations() }}</div>
-      <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.ClawXpert.ConversationCount' | translate }}</div>
+      <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.Bosi.ConversationCount' | translate }}</div>
     </div>
     <div class="text-center">
       <div class="text-lg font-semibold">{{ taskCount() }}</div>
-      <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.ClawXpert.TaskCount' | translate }}</div>
+      <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.Bosi.TaskCount' | translate }}</div>
     </div>
   </div>
   <section class="pt-4">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="min-w-0 flex-1 basis-64">
-        <h3 class="text-lg font-semibold">{{ 'XP.Chat.ClawXpert.ConversationStatsTitle' | translate }}</h3>
+        <h3 class="text-lg font-semibold">{{ 'XP.Chat.Bosi.ConversationStatsTitle' | translate }}</h3>
         <p class="mt-1 text-sm leading-5 text-text-secondary">
-          {{ 'XP.Chat.ClawXpert.ConversationStatsDesc' | translate }}
+          {{ 'XP.Chat.Bosi.ConversationStatsDesc' | translate }}
         </p>
       </div>
       <div class="grid grid-cols-2 gap-3">
@@ -40,13 +40,13 @@
           class="rounded-[var(--assistant-settings-item-radius)] border border-divider-regular px-3 py-2 text-center"
         >
           <div class="text-lg font-semibold">{{ heatmap().totalMessages }}</div>
-          <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.ClawXpert.TotalMessages' | translate }}</div>
+          <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.Bosi.TotalMessages' | translate }}</div>
         </div>
         <div
           class="rounded-[var(--assistant-settings-item-radius)] border border-divider-regular px-3 py-2 text-center"
         >
           <div class="text-lg font-semibold">{{ heatmap().activeDays }}</div>
-          <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.ClawXpert.ActiveDays' | translate }}</div>
+          <div class="mt-1 text-sm text-text-tertiary">{{ 'XP.Chat.Bosi.ActiveDays' | translate }}</div>
         </div>
       </div>
     </div>
@@ -86,11 +86,11 @@
     <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-text-tertiary">
       <span>
         @if (!heatmap().totalMessages) {
-          {{ 'XP.Chat.ClawXpert.NoMessageActivity' | translate }}
+          {{ 'XP.Chat.Bosi.NoMessageActivity' | translate }}
         }
       </span>
       <div class="flex items-center gap-2">
-        <span>{{ 'XP.Chat.ClawXpert.HeatmapLegendQuiet' | translate }}</span>
+        <span>{{ 'XP.Chat.Bosi.HeatmapLegendQuiet' | translate }}</span>
         @for (cell of legend; track cell.key) {
           <div
             class="size-4 rounded border"
@@ -99,7 +99,7 @@
             [style.opacity]="cell.opacity"
           ></div>
         }
-        <span>{{ 'XP.Chat.ClawXpert.HeatmapLegendBusy' | translate }}</span>
+        <span>{{ 'XP.Chat.Bosi.HeatmapLegendBusy' | translate }}</span>
       </div>
     </div>
   </section>

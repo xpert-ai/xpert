@@ -42,7 +42,7 @@ export function batchEightFixture(scene, busy, notify, close) {
       trialSubmitting: busy,
       normalizeMarkdownLinks: () => {},
       installToWorkspace: noop,
-      tryInClawXpert: noop
+      tryInBosi: noop
     }
   if (scene === 'pluginInstall')
     return {

@@ -50,7 +50,7 @@ describe('Collapsed recent tasks', () => {
                           id: 'old',
                           title: 'Older matching task',
                           icon: 'ri-chat-3-line',
-                          route: ['/chat/clawxpert/c/older']
+                          route: ['/chat/bosi/c/older']
                         }
                       ]
                     : [],
@@ -89,7 +89,7 @@ describe('Collapsed recent tasks', () => {
     await open()
 
     expect(overlay.querySelector('[role="dialog"]')?.textContent).toContain('Recent task')
-    expect(overlay.querySelector('a')?.getAttribute('href')).toBe('/chat/clawxpert/c/thread-1')
+    expect(overlay.querySelector('a')?.getAttribute('href')).toBe('/chat/bosi/c/thread-1')
     expect(fixture.componentInstance.expanded()).toBe(false)
   })
 
@@ -103,7 +103,7 @@ describe('Collapsed recent tasks', () => {
     expect(navigate).toHaveBeenCalledTimes(1)
     const target = navigate.mock.calls[0][0]
     expect(typeof target === 'string' ? target : TestBed.inject(Router).serializeUrl(target)).toBe(
-      '/chat/clawxpert/c/thread-1'
+      '/chat/bosi/c/thread-1'
     )
     expect(overlay.querySelector('[role="dialog"]')).toBeNull()
   })
@@ -146,7 +146,7 @@ describe('Collapsed recent tasks', () => {
     fixture.componentRef.setInput('panelMode', true)
     fixture.detectChanges()
     expect(fixture.nativeElement.querySelector('h3')?.textContent).toContain('XP.Sidebar.RecentTasks')
-    expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe('/chat/clawxpert/c/thread-1')
+    expect(fixture.nativeElement.querySelector('a')?.getAttribute('href')).toBe('/chat/bosi/c/thread-1')
     expect(overlay.querySelector('[role="dialog"]')).toBeNull()
     fixture.componentRef.setInput('query', 'no matching title')
     fixture.detectChanges()
@@ -159,7 +159,7 @@ describe('Collapsed recent tasks', () => {
     fixture.detectChanges()
     expect(TestBed.inject(SidebarSearchService).search).toHaveBeenCalledWith('conversations', 'task', 0, {
       assistantId: 'claw-xpert',
-      conversationRoute: ['/chat/clawxpert/c']
+      conversationRoute: ['/chat/bosi/c']
     })
     expect(fixture.nativeElement.querySelector('a')?.textContent).toContain('Older matching task')
   })

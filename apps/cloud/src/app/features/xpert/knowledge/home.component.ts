@@ -20,7 +20,7 @@ import {
   ToastrService,
   XpertWorkspaceService
 } from '../../../@core'
-import { ClawXpertBindingTargetService } from '../../chat/clawxpert/clawxpert-binding-target.service'
+import { BosiBindingTargetService } from '../../chat/bosi/bosi-binding-target.service'
 import { XpertNewKnowledgeComponent } from './new/new.component'
 
 type KnowledgeScope = 'all' | 'favorites' | 'recents' | 'personal' | 'team'
@@ -67,7 +67,7 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
   readonly #knowledgeDocumentService = inject(KnowledgeDocumentService)
   readonly #toastr = inject(ToastrService)
   readonly #translate = inject(TranslateService)
-  readonly #clawXpertBindingTargetService = inject(ClawXpertBindingTargetService)
+  readonly #bosiBindingTargetService = inject(BosiBindingTargetService)
   readonly #workspaceService = inject(XpertWorkspaceService)
   readonly confirmDelete = injectConfirmDelete()
 
@@ -79,10 +79,10 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
     { key: 'team', label: 'XP.Knowledgebase.ScopeTeam', icon: 'ri-team-line' }
   ]
 
-  readonly #clawXpertContext = toSignal(
+  readonly #bosiContext = toSignal(
     this.#store.selectOrganizationId().pipe(
       switchMap(() =>
-        this.#clawXpertBindingTargetService.getCurrentUserTarget().pipe(
+        this.#bosiBindingTargetService.getCurrentUserTarget().pipe(
           switchMap((target) =>
             target
               ? this.#workspaceService.getAllMy(undefined, { purpose: 'authoring' }).pipe(
@@ -100,9 +100,9 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
     { initialValue: undefined }
   )
 
-  readonly workspaceId = computed(() => this.#clawXpertContext()?.target?.workspaceId ?? null)
+  readonly workspaceId = computed(() => this.#bosiContext()?.target?.workspaceId ?? null)
   readonly canWriteWorkspace = computed(() => {
-    const workspace = this.#clawXpertContext()?.workspace
+    const workspace = this.#bosiContext()?.workspace
     return !!workspace && this.#workspaceService.canWrite(workspace)
   })
 
@@ -203,7 +203,7 @@ export class KnowledgebaseHomeComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
-      const context = this.#clawXpertContext()
+      const context = this.#bosiContext()
       if (context === undefined) {
         return
       }

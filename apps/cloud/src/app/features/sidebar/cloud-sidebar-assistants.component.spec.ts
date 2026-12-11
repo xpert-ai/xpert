@@ -66,7 +66,7 @@ jest.mock('../../@core', () => {
   return {
     AiFeatureEnum: {
       FEATURE_XPERT: 'FEATURE_XPERT',
-      FEATURE_XPERT_CLAWXPERT: 'FEATURE_XPERT_CLAWXPERT'
+      FEATURE_XPERT_BOSI: 'FEATURE_XPERT_BOSI'
     },
     AIPermissionsEnum: {
       XPERT_EDIT: 'XPERT_EDIT'
@@ -79,7 +79,7 @@ jest.mock('../../@core', () => {
     AssistantCode: {
       CHAT_COMMON: 'chat_common',
       XPERT_SHARED: 'xpert_shared',
-      CLAWXPERT: 'clawxpert'
+      BOSI: 'bosi'
     },
     RequestScopeLevel: {
       TENANT: 'tenant',
@@ -199,7 +199,7 @@ describe('CloudSidebarAssistantsComponent', () => {
             id: 'bound-xpert',
             slug: 'personal-assistant',
             title: 'Personal Assistant',
-            description: 'Bound ClawXpert assistant',
+            description: 'Bound Bosi assistant',
             latest: true,
             workspaceId: 'workspace-1',
             workspace: {
@@ -253,7 +253,7 @@ describe('CloudSidebarAssistantsComponent', () => {
       featureContextHydrated$: of(true),
       featureContextHydrated: true,
       hasFeatureEnabled: jest.fn((feature: string) =>
-        [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_CLAWXPERT].includes(feature as AiFeatureEnum)
+        [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_BOSI].includes(feature as AiFeatureEnum)
       ),
       userRolePermissions$: new BehaviorSubject<unknown[]>([]),
       hasPermission: jest.fn((permission: string) => permission === 'XPERT_EDIT')
@@ -317,7 +317,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(settings.open).toHaveBeenCalledTimes(1)
   })
 
-  it('hides the current ClawXpert assistant from the normal assistant list', async () => {
+  it('hides the current Bosi assistant from the normal assistant list', async () => {
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
 
     fixture.detectChanges()
@@ -335,7 +335,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(descriptions).toEqual(['General workbench assistant'])
     expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__subtitle').textContent).toContain('1')
     expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__filters')).toBeNull()
-    expect(assistantBindingService.getAvailableXperts).toHaveBeenCalledWith('user', 'clawxpert')
+    expect(assistantBindingService.getAvailableXperts).toHaveBeenCalledWith('user', 'bosi')
   })
 
   it('attaches the Profile hover trigger only to the Assistant avatar', async () => {
@@ -474,7 +474,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     )
   })
 
-  it('renders the current bound ClawXpert card from the existing expert source', async () => {
+  it('renders the current bound Bosi card from the existing expert source', async () => {
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
 
     fixture.componentRef.setInput('mode', 'current-card')
@@ -487,8 +487,8 @@ describe('CloudSidebarAssistantsComponent', () => {
       'Personal Assistant'
     )
     expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__list')).toBeNull()
-    expect(assistantBindingService.get).toHaveBeenCalledWith('clawxpert', 'user')
-    expect(assistantBindingService.getAvailableXperts).toHaveBeenCalledWith('user', 'clawxpert')
+    expect(assistantBindingService.get).toHaveBeenCalledWith('bosi', 'user')
+    expect(assistantBindingService.getAvailableXperts).toHaveBeenCalledWith('user', 'bosi')
   })
 
   it('loads tenant-scoped assistants when the active sidebar scope is tenant', async () => {
@@ -522,7 +522,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(assistantBindingService.getAvailableXperts).toHaveBeenCalledWith('tenant', 'chat_common')
   })
 
-  it('shows setup status and routes setup actions when ClawXpert is not bound', async () => {
+  it('shows setup status and routes setup actions when Bosi is not bound', async () => {
     assistantBindingService.get.mockReturnValue(of(null))
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     const router = TestBed.inject(Router)
@@ -548,10 +548,10 @@ describe('CloudSidebarAssistantsComponent', () => {
     fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-config').click()
 
     expect(navigateByUrlSpy).toHaveBeenCalledTimes(3)
-    expect(navigateByUrlSpy).toHaveBeenCalledWith('/chat/clawxpert')
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/chat/bosi')
   })
 
-  it('refreshes the current ClawXpert card after the binding changes', async () => {
+  it('refreshes the current Bosi card after the binding changes', async () => {
     let currentBinding: { assistantId: string } | null = null
     assistantBindingService.get.mockImplementation(() => of(currentBinding))
 
@@ -567,7 +567,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     )
 
     currentBinding = { assistantId: 'bound-xpert' }
-    assistantBindingChanges$.next({ code: 'clawxpert', scope: 'user' })
+    assistantBindingChanges$.next({ code: 'bosi', scope: 'user' })
     fixture.detectChanges()
     await fixture.whenStable()
     fixture.detectChanges()
@@ -584,13 +584,13 @@ describe('CloudSidebarAssistantsComponent', () => {
   })
 
   it.each([null, { assistantId: 'missing-xpert' }, { assistantId: 'bound-xpert', enabled: false }])(
-    'does not expose a configured ClawXpert for an unavailable binding: %j',
+    'does not expose a configured Bosi for an unavailable binding: %j',
     async (binding) => {
       assistantBindingService.get.mockReturnValue(of(binding))
       const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
       fixture.detectChanges()
       await fixture.whenStable()
-      expect(fixture.componentInstance.isClawXpertConfigured()).toBe(false)
+      expect(fixture.componentInstance.isBosiConfigured()).toBe(false)
     }
   )
 
@@ -600,12 +600,12 @@ describe('CloudSidebarAssistantsComponent', () => {
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     fixture.detectChanges()
     await fixture.whenStable()
-    expect(fixture.componentInstance.isClawXpertConfigured()).toBe(true)
+    expect(fixture.componentInstance.isBosiConfigured()).toBe(true)
 
     const staleBinding = new Subject<{ assistantId: string }>()
     assistantBindingService.get.mockReturnValueOnce(staleBinding)
-    assistantBindingChanges$.next({ code: 'clawxpert', scope: 'user' })
-    expect(fixture.componentInstance.isClawXpertConfigured()).toBe(true)
+    assistantBindingChanges$.next({ code: 'bosi', scope: 'user' })
+    expect(fixture.componentInstance.isBosiConfigured()).toBe(true)
 
     const nextBinding = new Subject<{ assistantId: string } | null>()
     assistantBindingService.get.mockReturnValueOnce(nextBinding)
@@ -616,26 +616,26 @@ describe('CloudSidebarAssistantsComponent', () => {
     await fixture.whenStable()
     staleBinding.next({ assistantId: 'bound-xpert' })
     staleBinding.complete()
-    expect(fixture.componentInstance.isClawXpertConfigured()).toBe(false)
+    expect(fixture.componentInstance.isBosiConfigured()).toBe(false)
 
     nextBinding.next(null)
     nextBinding.complete()
     fixture.detectChanges()
-    expect(fixture.componentInstance.isClawXpertConfigured()).toBe(false)
+    expect(fixture.componentInstance.isBosiConfigured()).toBe(false)
 
     assistantBindingService.get.mockReturnValue(of({ assistantId: 'bound-xpert' }))
-    assistantBindingChanges$.next({ code: 'clawxpert', scope: 'user' })
+    assistantBindingChanges$.next({ code: 'bosi', scope: 'user' })
     fixture.detectChanges()
     await fixture.whenStable()
-    expect(fixture.componentInstance.isClawXpertConfigured()).toBe(true)
+    expect(fixture.componentInstance.isBosiConfigured()).toBe(true)
 
     assistantBindingService.get.mockReturnValue(new Subject())
     store.organizationId = 'org-3'
     organizations.next('org-3')
-    expect(fixture.componentInstance.isClawXpertConfigured()).toBe(false)
+    expect(fixture.componentInstance.isBosiConfigured()).toBe(false)
   })
 
-  it('routes the current ClawXpert card actions without changing the binding', async () => {
+  it('routes the current Bosi card actions without changing the binding', async () => {
     const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
     const router = TestBed.inject(Router)
     const navigateSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true)
@@ -657,8 +657,8 @@ describe('CloudSidebarAssistantsComponent', () => {
       fixture.nativeElement.querySelector('.cloud-sidebar-assistants__current-action--primary z-icon')
     ).not.toBeNull()
     expect(navigateSpy).toHaveBeenCalledWith(['/chat/x', 'personal-assistant', 'c'])
-    expect(navigateSpy).toHaveBeenCalledWith(['/chat/clawxpert', 'c'])
-    expect(navigateByUrlSpy).toHaveBeenCalledWith('/chat/clawxpert')
+    expect(navigateSpy).toHaveBeenCalledWith(['/chat/bosi', 'c'])
+    expect(navigateByUrlSpy).toHaveBeenCalledWith('/chat/bosi')
   })
 
   it('shows only five assistants by default and expands the remaining assistants on demand', async () => {
@@ -931,7 +931,7 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__empty')).toBeNull()
   })
 
-  it('hides only the bound ClawXpert from the normal assistant list', async () => {
+  it('hides only the bound Bosi from the normal assistant list', async () => {
     assistantBindingService.getAvailableXperts.mockReturnValue(
       of([
         {
@@ -947,9 +947,9 @@ describe('CloudSidebarAssistantsComponent', () => {
           latest: true
         },
         {
-          id: 'builtin-clawxpert',
-          slug: 'clawxpert',
-          title: 'Claw Xpert',
+          id: 'builtin-bosi',
+          slug: 'bosi',
+          title: 'Bosi',
           latest: true
         }
       ])
@@ -964,6 +964,6 @@ describe('CloudSidebarAssistantsComponent', () => {
       item.textContent.trim()
     )
 
-    expect(names).toEqual(['Other Assistant', 'Claw Xpert'])
+    expect(names).toEqual(['Other Assistant', 'Bosi'])
   })
 })

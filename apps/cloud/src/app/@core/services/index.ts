@@ -116,3 +116,4 @@ export * from './conversation-sharing.service'
 export * from './user-notifications.service'
 
 export * from './workbench-entry-navigation.service'
+export * from './bosi.service'
