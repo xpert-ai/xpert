@@ -2799,6 +2799,15 @@
       "CurrentScopeActiveRuntimes": "active runtimes in the current tenant and organization"
     },
     "Plugin": {
+      "Operation_update": "Update",
+      "Operation_refresh": "Reload",
+      "Operation_uninstall": "Uninstall",
+      "OperationPhase_confirming": "Awaiting confirmation",
+      "OperationPhase_running": "Processing",
+      "OperationPhase_applying": "Applying runtime changes",
+      "OperationPhase_restart_required": "Awaiting API restart",
+      "OperationPhase_succeeded": "Completed",
+      "OperationPhase_failed": "Failed",
       "StagedVersionShort": "Pending {{version}}",
       "VersionCheckFailedShort": "Check failed",
       "RunningVersion": "Running",

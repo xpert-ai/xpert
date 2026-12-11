@@ -3618,6 +3618,15 @@
       "SelectEnv": "選擇環境"
     },
     "Plugin": {
+      "Operation_update": "更新",
+      "Operation_refresh": "重新載入",
+      "Operation_uninstall": "解除安裝",
+      "OperationPhase_confirming": "等待確認",
+      "OperationPhase_running": "處理中",
+      "OperationPhase_applying": "等待執行階段生效",
+      "OperationPhase_restart_required": "等待 API 重新啟動",
+      "OperationPhase_succeeded": "已完成",
+      "OperationPhase_failed": "失敗",
       "StagedVersionShort": "待生效 {{version}}",
       "VersionCheckFailedShort": "查詢失敗",
       "RunningVersion": "目前執行",

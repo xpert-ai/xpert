@@ -1,3 +1,6 @@
+import { PluginOperationsService } from './plugin-operations.service'
+import { InstalledPluginsResource } from './installed-plugins.resource'
+import { PluginOperationStatusComponent } from './plugin-operation-status.component'
 import { PluginVersionStatusComponent } from './plugin-version-status.component'
 import { PluginVersionChecks, pluginVersionCheckKey } from './plugin-version-checks'
 import {
@@ -6,7 +9,6 @@ import {
   XpDialogActionGroupDirective,
   ZardInputDirective,
   OverlayAnimations,
-  injectConfirmDelete,
   XpHighlightDirective,
   XpSpinComponent,
   debouncedSignal,
@@ -22,7 +24,18 @@ import { AgentPluginsComponent } from './agent-plugins/agent-plugins.component'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
-import { Component, computed, effect, inject, model, signal, TemplateRef, untracked, viewChild } from '@angular/core'
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  model,
+  signal,
+  TemplateRef,
+  untracked,
+  viewChild
+} from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import {
@@ -51,7 +64,6 @@ import {
   type I18nText,
   IPluginInstallResult,
   IPluginUninstallResult,
-  IPluginUpdateResult,
   IRuntimePluginRequirement,
   PluginMarketplaceCategory,
   PermissionsEnum,
@@ -94,6 +106,7 @@ function parseListParam(value: string | null): string[] {
   imports: [
     CommonModule,
     PluginVersionStatusComponent,
+    PluginOperationStatusComponent,
     TranslateModule,
     FormsModule,
     CdkMenuModule,
@@ -111,6 +124,7 @@ function parseListParam(value: string | null): string[] {
     XpDialogActionGroupDirective,
     ZardInputDirective
   ],
+  providers: [PluginOperationsService],
   selector: 'xp-settings-plugins',
   templateUrl: './plugins.component.html',
   styleUrls: ['./plugins.component.scss'],
@@ -127,8 +141,8 @@ export class PluginsComponent {
   readonly #activeScope = injectActiveScope()
   readonly #store = inject(Store)
   readonly currentUser = injectUser()
+  readonly operations = inject(PluginOperationsService)
   readonly #toastr = injectToastr()
-  readonly confirmDelete = injectConfirmDelete()
   readonly #agentService = inject(XpertAgentService)
   readonly #knowledgebaseService = inject(KnowledgebaseService)
   readonly #toolsetService = inject(XpertToolsetService)
@@ -151,12 +165,14 @@ export class PluginsComponent {
     }
   })
 
-  readonly #plugins = myRxResource({
-    request: () => ({
-      scope: this.#activeScope()
-    }),
-    loader: () => this.pluginAPI.getPlugins()
+  readonly #pluginContext = computed(() => {
+    const user = this.currentUser()
+    return JSON.stringify([user?.id, user?.tenantId ?? user?.tenant?.id, this.#activeScope()])
   })
+  readonly #plugins = new InstalledPluginsResource(
+    () => this.pluginAPI.getPlugins(),
+    (error) => this.#toastr.error(getErrorMessage(error))
+  )
 
   readonly #installedMarketplace = myRxResource({
     request: () => ({
@@ -169,8 +185,11 @@ export class PluginsComponent {
         : of(null)
   })
 
-  readonly pluginsLoading = computed(() => this.#plugins.status() === 'loading')
+  readonly pluginsLoading = computed(
+    () => this.#plugins.context() !== this.#pluginContext() || (!this.#plugins.hasValue() && this.#plugins.loading())
+  )
   readonly pluginsError = computed(() => {
+    if (this.#plugins.context() !== this.#pluginContext() || this.#plugins.hasValue()) return null
     const error = this.#plugins.error()
     return error ? getErrorMessage(error) : null
   })
@@ -181,12 +200,13 @@ export class PluginsComponent {
 
   readonly #basePlugins = computed(() => {
     const marketplacePluginsByName = this.#marketplacePluginsByName()
-    return (this.#plugins.value() ?? []).map((plugin, index) => {
+    if (this.#plugins.context() !== this.#pluginContext()) return []
+    return this.#plugins.value().map((plugin) => {
       const enrichedPlugin = enrichInstalledPluginWithMarketplaceMetadata(plugin, marketplacePluginsByName)
 
       return {
         ...enrichedPlugin,
-        __trackId: this.buildPluginTrackId(plugin, index)
+        __trackId: pluginVersionCheckKey(plugin)
       }
     })
   })
@@ -196,9 +216,6 @@ export class PluginsComponent {
   )
   readonly versionChecks = this.#versionChecks.states
   readonly versionCheckKey = pluginVersionCheckKey
-  readonly removing = signal('')
-  readonly updating = signal('')
-  readonly refreshing = signal('')
   readonly npmPackageName = model('')
   readonly npmPackageVersion = model('')
   readonly npmInstalling = signal(false)
@@ -344,6 +361,13 @@ export class PluginsComponent {
   // }
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.#plugins.destroy())
+    effect(() => {
+      if (this.operations.installedRevision()) untracked(() => this.reloadInstalledPlugins())
+    })
+    effect(() => {
+      if (this.operations.activatedRevision()) untracked(() => this.refreshStrategyCaches())
+    })
     effect(() => {
       if (this.runtimeRestart.completedRevision()) {
         untracked(() => {
@@ -353,52 +377,19 @@ export class PluginsComponent {
       }
     })
 
-    effect(
-      () => {
-        this.#activeScope()
+    effect(() => {
+      const context = this.#pluginContext()
+      untracked(() => {
         this.#versionChecks.reset()
-        this.removing.set('')
-        this.updating.set('')
-        this.refreshing.set('')
-      },
-      { allowSignalWrites: true }
-    )
+        this.plugins.set([])
+        this.#plugins.setContext(context)
+      })
+    })
 
-    effect(
-      () => {
-        const basePlugins = this.#basePlugins()
-        this.plugins.set(basePlugins)
-        this.#versionChecks.reset()
-        const pluginNames = Array.from(
-          new Set(
-            basePlugins
-              .filter((plugin) => plugin.canUpdate && !plugin.updateUnavailableReason)
-              .map((plugin) => plugin.name)
-              .filter((name): name is string => !!name)
-          )
-        )
-
-        if (!pluginNames.length) {
-          return
-        }
-
-        untracked(() => void this.#versionChecks.load(pluginNames))
-      },
-      { allowSignalWrites: true }
-    )
-  }
-
-  private buildPluginTrackId(plugin: TInstalledPlugin, index: number): string {
-    const name =
-      typeof plugin?.name === 'string'
-        ? plugin.name
-        : typeof plugin?.meta?.name === 'string'
-          ? plugin.meta.name
-          : `plugin-${index}`
-    const scope =
-      typeof plugin?.organizationId === 'string' ? plugin.organizationId : plugin?.isGlobal ? 'global' : 'org'
-
-    return `${scope}:${name}:${index}`
+    effect(() => {
+      const basePlugins = this.#basePlugins()
+      untracked(() => this.#versionChecks.reconcile(basePlugins))
+    })
   }
 
   #navigate(queryParams: Record<string, string | null>) {
@@ -571,66 +562,15 @@ export class PluginsComponent {
   }
 
   uninstall(plugin: TInstalledPlugin) {
-    if (!plugin.canUninstall) {
-      return
-    }
-
-    this.confirmDelete(
-      {
-        title: this.i18nService.instant('XP.Plugin.Uninstall_Title', { Default: 'Uninstall Plugin' }),
-        information: this.i18nService.instant('XP.Plugin.Uninstall_Message', {
-          Default: `Are you sure you want to uninstall plugin "${plugin.meta?.displayName || plugin.name}"?`
-        })
-      },
-      () => {
-        this.removing.set(plugin.name)
-        return this.pluginAPI.uninstall([plugin.name], plugin.organizationId, plugin.scopeKey)
-      }
-    ).subscribe({
-      next: (result) => {
-        this.removing.set('')
-        this.trackRuntimeConvergence(result as IPluginUninstallResult, plugin.name)
-        this.reloadInstalledPlugins()
-        if ((result as IPluginUninstallResult).restartRequired) {
-          this.showRestartRequired(plugin.name, (result as IPluginUninstallResult).runtimeRequirements)
-        } else {
-          this.refreshStrategyCaches()
-        }
-      },
-      error: () => {
-        this.removing.set('')
-      }
-    })
+    void this.operations.uninstall(plugin)
   }
 
   update(plugin: TInstalledPlugin) {
-    if (!plugin.canUpdate || !plugin.hasUpdate) {
-      return
-    }
-
-    this.updating.set(plugin.name)
-    this.pluginAPI.update(plugin.name).subscribe({
-      next: (result) => this.handleUpdateSuccess(plugin, result),
-      error: (err) => {
-        this.updating.set('')
-        this.#toastr.error(getErrorMessage(err))
-      }
-    })
+    void this.operations.update(plugin)
   }
 
   refresh(plugin: TInstalledPlugin) {
-    if (!plugin.canRefresh) {
-      return
-    }
-
-    this.refreshing.set(plugin.name)
-    this.pluginAPI.refresh(plugin.name).subscribe({
-      next: (result) => this.handleRefreshSuccess(plugin, result),
-      error: (err) => {
-        this.refreshing.set('')
-        this.#toastr.error(getErrorMessage(err))
-      }
-    })
+    void this.operations.refresh(plugin)
   }
 
   installNpm() {
@@ -790,39 +730,6 @@ export class PluginsComponent {
     }
   }
 
-  private handleUpdateSuccess(plugin: TInstalledPlugin, result: IPluginUpdateResult) {
-    this.trackRuntimeConvergence(result, plugin.name)
-    this.updating.set('')
-    this.reloadInstalledPlugins()
-    if (result.restartRequired) {
-      this.showRestartRequired(plugin.name, result.runtimeRequirements)
-      return
-    }
-    this.refreshStrategyCaches()
-    if (result.updated) {
-      this.#toastr.success(`${plugin.meta?.displayName || plugin.name} updated to ${result.currentVersion ?? 'latest'}`)
-    } else {
-      this.#toastr.info({
-        code: `${plugin.meta?.displayName || plugin.name} is already on the latest version`,
-        default: `${plugin.meta?.displayName || plugin.name} is already on the latest version`
-      })
-    }
-  }
-
-  private handleRefreshSuccess(plugin: TInstalledPlugin, result: IPluginInstallResult) {
-    this.trackRuntimeConvergence(result, plugin.name)
-    this.refreshing.set('')
-    this.reloadInstalledPlugins()
-    if (result.restartRequired) {
-      this.showRestartRequired(plugin.name, result.runtimeRequirements)
-      return
-    }
-    this.refreshStrategyCaches()
-    this.#toastr.success('XP.Plugin.RefreshPluginSuccess', {
-      Default: `${plugin.meta?.displayName || plugin.name} reloaded from local workspace`
-    })
-  }
-
   private trackRuntimeConvergence(result: IPluginInstallResult | IPluginUninstallResult, pluginName?: string | null) {
     if (result.runtimeConvergence) {
       this.runtimeRestart.trackPluginConvergence(
@@ -839,14 +746,6 @@ export class PluginsComponent {
   }
 
   private reloadInstalledPlugins() {
-    this.#versionChecks.reset()
-    this.plugins.update((plugins) =>
-      plugins.map((plugin) => ({
-        ...plugin,
-        latestVersion: undefined,
-        hasUpdate: false
-      }))
-    )
     this.#plugins.reload()
   }
 

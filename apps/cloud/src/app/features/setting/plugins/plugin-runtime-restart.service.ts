@@ -57,6 +57,8 @@ export class PluginRuntimeRestartService {
   readonly convergence = signal<PendingPluginRuntimeConvergence | null>(this.readConvergence())
   readonly restartCapability = signal<IRuntimeRestartCapability | null>(null)
   readonly completedRevision = signal(0)
+  readonly completedGeneration = signal(0)
+  readonly completedRequirements = signal<IRuntimePluginRequirement[]>([])
   readonly canRestart = computed(() => this.restartCapability()?.allowed === true)
   readonly requiresManualRestart = computed(
     () => !this.hasActiveRestart() && (!!this.pending() || this.convergence()?.awaitingRestart === true)
@@ -102,6 +104,8 @@ export class PluginRuntimeRestartService {
       untracked(() => {
         if (!this.isSameStorageScope(scope)) {
           this.#contextRevision++
+          this.completedGeneration.set(0)
+          this.completedRequirements.set([])
           this.#reconciliation = null
           this.#storageScope = scope
           this.pending.set(this.readPending())
@@ -194,7 +198,10 @@ export class PluginRuntimeRestartService {
         this.setConvergence(null)
         completed = true
       }
-      if (completed) this.completedRevision.update((revision) => revision + 1)
+      if (completed) {
+        this.recordCompletion(snapshot.requirements, snapshot.generation)
+        this.completedRevision.update((revision) => revision + 1)
+      }
       return snapshot
     } catch {
       // An unavailable or unauthorized status endpoint is not evidence of recovery.
@@ -228,19 +235,37 @@ export class PluginRuntimeRestartService {
     pluginName?: string | null,
     runtimeRequirements: IRuntimePluginRequirement[] = []
   ) {
+    if (convergence.generation <= this.completedGeneration()) return
     const normalizedName = pluginName?.trim()
     const existing = this.convergence()
+    const pending = this.pending()
+    // A delayed response must not revive a failed newer rollout or replace newer requirements.
+    if (!existing && pending?.generation && pending.generation >= convergence.generation) {
+      this.setPending({
+        ...pending,
+        pluginNames: Array.from(new Set([...(pending.pluginNames ?? []), ...(normalizedName ? [normalizedName] : [])])),
+        runtimeRequirements: this.mergeRuntimeRequirements([
+          ...runtimeRequirements,
+          ...(pending.runtimeRequirements ?? [])
+        ])
+      })
+      return
+    }
+    const generation = Math.max(existing?.generation ?? 0, convergence.generation)
+    const requirements =
+      existing && existing.generation > convergence.generation
+        ? [...runtimeRequirements, ...existing.runtimeRequirements]
+        : [...(existing?.runtimeRequirements ?? []), ...runtimeRequirements]
     this.setConvergence({
+      ...existing,
       pluginNames: Array.from(new Set([...(existing?.pluginNames ?? []), ...(normalizedName ? [normalizedName] : [])])),
       requestedAt: existing?.requestedAt ?? new Date().toISOString(),
-      generation: convergence.generation,
-      runtimeRequirements: this.mergeRuntimeRequirements([
-        ...(existing?.runtimeRequirements ?? []),
-        ...runtimeRequirements
-      ])
+      generation,
+      ...(generation > (existing?.generation ?? 0) ? { awaitingRestart: false } : {}),
+      runtimeRequirements: this.mergeRuntimeRequirements(requirements)
     })
 
-    void this.monitorPluginConvergence(convergence.generation)
+    void this.monitorPluginConvergence(generation)
   }
 
   clearPending() {
@@ -414,6 +439,7 @@ export class PluginRuntimeRestartService {
         }
       )
       if (status && context === this.#contextRevision && this.convergence()?.generation === generation) {
+        this.recordCompletion(this.convergence()?.runtimeRequirements ?? [], generation)
         this.setConvergence(null)
         this.completedRevision.update((revision) => revision + 1)
       }
@@ -432,6 +458,7 @@ export class PluginRuntimeRestartService {
     try {
       const status = await this.pollRestart(restartId, initialDelay, context)
       if (status && context === this.#contextRevision && this.pending()?.restartId === restartId) {
+        this.recordCompletion(this.pending()?.runtimeRequirements ?? [], this.pending()?.generation)
         this.clearPending()
         this.completedRevision.update((revision) => revision + 1)
       }
@@ -466,6 +493,7 @@ export class PluginRuntimeRestartService {
         }
       )
       if (status && context === this.#contextRevision && this.pending()?.generation === generation) {
+        this.recordCompletion(this.pending()?.runtimeRequirements ?? [], this.pending()?.generation)
         this.clearPending()
         this.completedRevision.update((revision) => revision + 1)
       }
@@ -569,6 +597,11 @@ export class PluginRuntimeRestartService {
     if (pending) {
       this.setPending({ ...pending, error })
     }
+  }
+
+  private recordCompletion(requirements: IRuntimePluginRequirement[], generation?: number) {
+    this.completedGeneration.update((current) => Math.max(current, generation ?? 0))
+    this.completedRequirements.update((current) => this.mergeRuntimeRequirements([...current, ...requirements]))
   }
 
   private mergeRuntimeRequirements(requirements: IRuntimePluginRequirement[]) {

@@ -5140,6 +5140,15 @@
       "SelectEnv": "选择环境"
     },
     "Plugin": {
+      "Operation_update": "更新",
+      "Operation_refresh": "重新加载",
+      "Operation_uninstall": "卸载",
+      "OperationPhase_confirming": "等待确认",
+      "OperationPhase_running": "处理中",
+      "OperationPhase_applying": "等待运行时生效",
+      "OperationPhase_restart_required": "等待 API 重启",
+      "OperationPhase_succeeded": "已完成",
+      "OperationPhase_failed": "失败",
       "StagedVersionShort": "待生效 {{version}}",
       "VersionCheckFailedShort": "查询失败",
       "RunningVersion": "当前运行",
