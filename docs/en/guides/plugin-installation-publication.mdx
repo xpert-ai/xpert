@@ -171,7 +171,7 @@ Legacy template-only declarations may be discovered after staging the owning plu
 
 ## Configure the setup application list
 
-Onboarding and ClawXpert share **`config/applications.json`** at the platform root. This is the only external application list; neither the compiled code nor the image contains a fallback list. Edit it before setup and restart the API to apply changes. No rebuild is required.
+Onboarding and Bosi share **`config/applications.json`** at the platform root. This is the only external application list; neither the compiled code nor the image contains a fallback list. Edit it before setup and restart the API to apply changes. No rebuild is required.
 
 Each entry contains `pluginName`, the exact declared `appName`, `version`, and `displayName` (`en_US` and `zh_Hans`). Optional `pluginDependencies` adds application prerequisites that are not declared by the owning plugin:
 

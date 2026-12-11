@@ -6,9 +6,9 @@
 - Xpert SDK：`Client.content` 提供有类型的 `resolve/review/preview/mutate`，复用请求凭据、组织上下文和取消信号。
 - ChatKit Workbench：资源导航、编辑器实例和未保存状态、链接生成、审阅与 Assistant 交互。
 - 编辑器插件：具体格式的 UI、保存和定位；通过既有 Remote View bridge 汇报状态、回应保存握手。
-- ClawXpert Detail：只承载 ChatKit，路由离开时调用通用 `prepareLeave()`。不注册内容命令、不持有文档状态、不打开另一套文档审阅界面。
+- Bosi Detail：只承载 ChatKit，路由离开时调用通用 `prepareLeave()`。不注册内容命令、不持有文档状态、不打开另一套文档审阅界面。
 
-删除 Angular `ContentWorkbenchService`、`ContentEditorHostService`、原生文档审阅弹窗和文档链接工具；不保留旧 `workbench.content.open` 兼容入口。ClawXpert 的其他通用视图与导航能力保持独立。
+删除 Angular `ContentWorkbenchService`、`ContentEditorHostService`、原生文档审阅弹窗和文档链接工具；不保留旧 `workbench.content.open` 兼容入口。Bosi 的其他通用视图与导航能力保持独立。
 
 ## 打开资源
 
@@ -16,7 +16,7 @@
 2. 调用 `workbench.content.resolve`，传入 `{ resourceId, providerKey? }`。Assistant、Project 和组织来自可信 Workbench runtime。
 3. ChatKit 调用 SDK；服务端鉴权并返回编辑器注册的 `viewKey` 和 provider 参数。解析操作没有导航和保存副作用。
 4. 插件校验结果，再用同一 bridge 调用 `workbench.navigation.open`。ChatKit 只在内部打开目标标签；替换该标签的资源前等待未保存内容写入。
-5. 任一步失败都保留原文档，不回退到 ClawXpert 外层工作台。
+5. 任一步失败都保留原文档，不回退到 Bosi 外层工作台。
 
 ```ts
 const result = await request('invokeClientCommand', {
@@ -42,7 +42,7 @@ await request('invokeClientCommand', {
 
 - Spaces 将 `workbench.content.resolve` 标记为必需。
 - Markdown / Office 编辑器将 `workbench.content.status` 标记为必需。
-- ClawXpert 原生视图入口通过通用命令注册表过滤无法满足的 manifest；包括项目视图入口。它不识别 Spaces、Markdown 或 Office 名称。
+- Bosi 原生视图入口通过通用命令注册表过滤无法满足的 manifest；包括项目视图入口。它不识别 Spaces、Markdown 或 Office 名称。
 - ChatKit 实现这些命令；optional 命令仍可声明并根据返回值处理不可用状态。资源 API 的服务端鉴权始终执行。
 
 ## 生命周期和审阅
@@ -54,7 +54,7 @@ await request('invokeClientCommand', {
 - `workbench.content.status`：插件上报当前 resource 和 dirty。仅接受当前实例、scopeRevision 和选中资源。
 - 关闭脏标签、替换资源、审阅/恢复、切换 Assistant/Project/会话、刷新时，ChatKit 发出 `editorEvent/prepareClose`。插件保存并返回 `closePrepared`，携带原 requestId 与 scopeRevision。只有 `ready: true` 且状态干净才可继续。
 - 错误、超时、实例卸载或过期响应均不视为保存成功；清洁标签的关闭和历史导航维持同步交互。
-- `beforeunload` 在存在未保存内容时提示。ClawXpert 的 Angular 路由通过 `ChatkitLifecycleService` 调用公开 `prepareLeave()`；只处理布尔结果，不解释文档协议，15 秒无回应时阻止离开。
+- `beforeunload` 在存在未保存内容时提示。Bosi 的 Angular 路由通过 `ChatkitLifecycleService` 调用公开 `prepareLeave()`；只处理布尔结果，不解释文档协议，15 秒无回应时阻止离开。
 - `assistant.content.review` 在 ChatKit 打开审阅 UI：提案、评论、版本、外部修改冲突。接受/恢复前检查当前保存状态；恢复和冲突处理携带 epoch、sequence/hash 基线，服务端拒绝过期请求。
 - `workbench.content.link/copyLink` 先校验资源权限，再按宿主提供的公开 `workbench.linkBaseUrl` 生成项目入口，保留 provider/块锚点，不携带当前私有会话、查询凭据。未配置时返回 `link_unavailable`。
 
@@ -69,7 +69,7 @@ SDK 源码位于同级 `xpert-sdk/packages/core`。ChatKit 当前声明的 SDK 0
 - SDK：`packages/core/src/tests/content.test.ts`（请求作用域、凭据、取消、拒绝访问）。
 - ChatKit：`WorkbenchShell.content.test.tsx`、`content/*test*`、`editors/editor-lifecycle.test.ts`、`RemoteViewFrame.test.tsx`、`ParentMessenger.test.tsx`，及既有 Workbench 导航/生命周期测试。
 - 平台：`chatkit-lifecycle.service.spec.ts`、`view-client-command-registry.service.spec.ts`、`workbench-project-navigation.spec.ts`、`view-extension.utils.spec.ts`。
-- SDK/ChatKit 发布后的浏览器验收：Spaces → 编辑器 → 切换文档/复制链接/审阅；保存失败关闭与跨项目切换被阻止；恢复保存后可离开；ClawXpert 原生工作台没有另一套内容视图入口。
+- SDK/ChatKit 发布后的浏览器验收：Spaces → 编辑器 → 切换文档/复制链接/审阅；保存失败关闭与跨项目切换被阻止；恢复保存后可离开；Bosi 原生工作台没有另一套内容视图入口。
 
 ## 本次本地验证记录
 

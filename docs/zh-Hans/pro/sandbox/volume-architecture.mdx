@@ -104,7 +104,7 @@ Project 和 Xpert 运行态工作区遵循同样的容器规则：选中的 proj
 - 共享 Xpert: `${tenantId}/xpert/${xpertId}`
 - 用户隔离 Xpert: `${tenantId}/xpert/${xpertId}/user/${userId}`
 
-当前 Xpert 运行态产品语义是：项目对话使用 project 根作为 `/workspace`，非项目 ClawXpert / Xpert 对话使用共享 Xpert 根作为 `/workspace`。用户隔离 Xpert 仍然是受支持的 Volume 形状，但不是共享 Xpert 的默认运行态 cwd。
+当前 Xpert 运行态产品语义是：项目对话使用 project 根作为 `/workspace`，非项目 Bosi / Xpert 对话使用共享 Xpert 根作为 `/workspace`。用户隔离 Xpert 仍然是受支持的 Volume 形状，但不是共享 Xpert 的默认运行态 cwd。
 
 对应代码入口：
 
