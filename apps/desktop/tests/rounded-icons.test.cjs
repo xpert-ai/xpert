@@ -63,24 +63,25 @@ test('rounded icons retain accessible labels and explicit stroke scaling', () =>
 
 test('rounded icons forward refs and mouse events to their SVG host', async () => {
   const dom = new JSDOM('<div id="root"></div>')
-  const previous = { window: global.window, document: global.document }
+  const previous = { window: global.window, document: global.document, actEnvironment: global.IS_REACT_ACT_ENVIRONMENT }
+  global.IS_REACT_ACT_ENVIRONMENT = true
   global.window = dom.window
   global.document = dom.window.document
   const { createRoot } = require('react-dom/client')
-  const { flushSync } = require('react-dom')
   const root = createRoot(dom.window.document.getElementById('root'))
   const ref = React.createRef()
   let clicks = 0
   try {
-    flushSync(() => root.render(React.createElement(icons.Plus, { ref, onClick: () => clicks++ })))
+    await React.act(async () => root.render(React.createElement(icons.Plus, { ref, onClick: () => clicks++ })))
     assert.equal(ref.current.tagName.toLowerCase(), 'svg')
-    ref.current.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+    await React.act(async () => ref.current.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })))
     assert.equal(clicks, 1)
   } finally {
-    flushSync(() => root.unmount())
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // Flush React work before restoring the DOM globals, including on slower CI runners.
+    await React.act(async () => root.unmount())
     global.window = previous.window
     global.document = previous.document
+    global.IS_REACT_ACT_ENVIRONMENT = previous.actEnvironment
     dom.window.close()
   }
 })
