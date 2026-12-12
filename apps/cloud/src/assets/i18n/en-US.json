@@ -4737,6 +4737,14 @@
       "RequiredTriggerConfig": "Complete the required trigger configuration before continuing."
     },
     "XProject": {
+      "OverviewPage": {
+        "Title": "Project overview",
+        "Description": "View progress and collaborate with project experts.",
+        "Details": "View details",
+        "Refresh": "Refresh project",
+        "ExpertHint": "Manage project tasks through chat",
+        "StartChat": "Start a project conversation"
+      },
       "ListView": {
         "MoreActions": "More project actions",
         "Filters": "Filters",
@@ -4832,6 +4840,7 @@
       "StatusActive": "Active",
       "StatusArchived": "Archived",
       "BackToProjects": "Back to projects",
+      "Unclassified": "Unclassified",
       "ProjectFallback": "Project",
       "ProjectWorkspace": "Project workspace",
       "ProjectChat": "Project chat",

@@ -6752,6 +6752,14 @@
       }
     },
     "XProject": {
+      "OverviewPage": {
+        "Title": "Project overview",
+        "Description": "View progress and collaborate with project experts.",
+        "Details": "View details",
+        "Refresh": "Refresh project",
+        "ExpertHint": "Manage project tasks through chat",
+        "StartChat": "Start a project conversation"
+      },
       "TaskExecutionResult": "Execution result",
       "Portfolio": {
         "Cost": "Priced cost",

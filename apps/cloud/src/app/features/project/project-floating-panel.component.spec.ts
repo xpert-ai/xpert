@@ -38,6 +38,7 @@ describe('Project floating panel actions', () => {
             tasks: signal([]),
             projectLoading: signal(false),
             projectError: signal(null),
+            projectAccess: signal(null),
             loadProject: jest.fn()
           }
         }
@@ -62,7 +63,9 @@ describe('Project floating panel actions', () => {
   it('focuses the close button on open, closes on click and restores focus without losing the conversation', async () => {
     const { harness, shell, element } = await open()
     const close = element.querySelector<HTMLButtonElement>('[aria-label="XP.XProject.CloseProjectChat"]')!
-    const trigger = element.querySelector<HTMLButtonElement>('button[aria-controls="project-experts-panel"]')!
+    const trigger = element.querySelector<HTMLButtonElement>('button[aria-label="XP.XProject.ProjectDetails"]')!
+    expect(trigger).not.toBeNull()
+    const conversationUrl = TestBed.inject(Router).url
     expect(document.activeElement).toBe(close)
     close.click()
     await harness.fixture.whenStable()
@@ -78,7 +81,8 @@ describe('Project floating panel actions', () => {
     })
     expect(handleError).not.toHaveBeenCalled()
 
-    trigger.click()
+    // The old panel toggle was removed. A conversation deep link still restores its thread.
+    await harness.navigateByUrl(conversationUrl, XpertProjectShellComponent)
     await harness.fixture.whenStable()
     harness.detectChanges()
     expect(shell.chatPanelOpen()).toBe(true)

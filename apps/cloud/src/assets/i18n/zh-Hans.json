@@ -4427,6 +4427,14 @@
       "ChooseWorkspace": "选择工作空间"
     },
     "XProject": {
+      "OverviewPage": {
+        "Title": "项目概览",
+        "Description": "查看项目进度，与项目专家协作。",
+        "Details": "查看详情",
+        "Refresh": "刷新项目",
+        "ExpertHint": "通过对话操作项目任务",
+        "StartChat": "发起项目对话"
+      },
       "ListView": {
         "MoreActions": "更多项目操作",
         "Filters": "筛选",
@@ -4491,11 +4499,11 @@
       "WorkspaceSubtitle": "在统一的企业工作台中规划、执行和复盘 AI 协作任务。",
       "NewProject": "新建项目",
       "ImportDSL": "从 DSL 文件导入",
-      "Overview": "总览",
+      "Overview": "概览",
       "Plan": "计划",
       "Tasks": "任务",
       "Assets": "资产",
-      "Conversations": "会话",
+      "Conversations": "对话",
       "ConversationsDescription": "查看项目专家会话，并在原始 ChatKit 线程中继续处理。",
       "FilterConversations": "搜索会话或线程 ID",
       "ConversationFilter": "会话状态筛选",
@@ -4512,7 +4520,7 @@
       },
       "Config": "配置",
       "NoProjects": "没有匹配的项目",
-      "RecentActivity": "最近活动",
+      "RecentActivity": "最近动态",
       "Automations": "自动化",
       "WorkspaceLabel": "工作台",
       "SearchProjects": "搜索项目",

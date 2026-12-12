@@ -397,6 +397,40 @@ describe('FeaturesComponent sidebar organization default', () => {
     expect(component.sidebarCollapsed()).toBe(false)
   })
 
+  it('shows the sidebar when a framed link is opened in a normal tab', async () => {
+    const { component } = await setup()
+    component.activeRouteUrl.set('/project/example?embed=1')
+    expect(component.platformSidebarHidden()).toBe(false)
+    expect(component.projectListLink()).toBe('/project')
+  })
+
+  it('leaves project navigation to the host only when the frame supplies a directory', async () => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    const parent = jest.spyOn(window, 'parent', 'get').mockReturnValue(frame.contentWindow!)
+    try {
+      const { component } = await setup()
+      component.activeRouteUrl.set('/project/example')
+      expect(component.platformSidebarHidden()).toBe(false)
+      expect(component.projectListLink()).toBe('/project')
+      component.activeRouteUrl.set('/project/example?embed=1')
+      expect(component.projectListLink()).toBeNull()
+      component.activeRouteUrl.set('/project/example/timeline?embed=1')
+      expect(component.platformSidebarHidden()).toBe(true)
+      expect(component.projectListLink()).toBeNull()
+      expect(component.workbenchImmersive()).toBe(false)
+      component.activeRouteUrl.set('/project/example?embed=0')
+      expect(component.platformSidebarHidden()).toBe(false)
+      expect(component.projectListLink()).toBe('/project')
+      component.activeRouteUrl.set('/chat?embed=1')
+      expect(component.platformSidebarHidden()).toBe(false)
+      expect(component.projectListLink()).toBe('/project')
+    } finally {
+      parent.mockRestore()
+      frame.remove()
+    }
+  })
+
   it('hides the platform sidebar only inside settings without changing its saved layout', async () => {
     const { component } = await setup()
     component.sidebarWidth.set(320)

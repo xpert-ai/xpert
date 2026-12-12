@@ -5308,6 +5308,14 @@
       "Joined": "加入时间"
     },
     "XProject": {
+      "OverviewPage": {
+        "Title": "项目概览",
+        "Description": "查看项目进度，与项目专家协作。",
+        "Details": "查看详情",
+        "Refresh": "刷新项目",
+        "ExpertHint": "通过对话操作项目任务",
+        "StartChat": "发起项目对话"
+      },
       "TaskExecutionResult": "执行结果",
       "Portfolio": {
         "Cost": "已定价费用",
@@ -5346,7 +5354,7 @@
       "WorkspaceSubtitle": "在统一的企业工作台中规划、执行和复盘 AI 协作任务。",
       "NewProject": "新建项目",
       "ImportDSL": "导入 DSL",
-      "Overview": "总览",
+      "Overview": "概览",
       "Plan": "计划",
       "Tasks": "任务",
       "Assets": "资产",
@@ -5367,7 +5375,7 @@
       },
       "Config": "配置",
       "NoProjects": "没有匹配的项目",
-      "RecentActivity": "最近活动",
+      "RecentActivity": "最近动态",
       "Automations": "自动化",
       "WorkspaceLabel": "工作台",
       "SearchProjects": "搜索项目",
@@ -5386,6 +5394,7 @@
       "StatusActive": "进行中",
       "StatusArchived": "已归档",
       "BackToProjects": "返回项目列表",
+      "Unclassified": "未分类",
       "ProjectFallback": "项目",
       "ProjectWorkspace": "项目工作台",
       "ProjectChat": "项目对话",

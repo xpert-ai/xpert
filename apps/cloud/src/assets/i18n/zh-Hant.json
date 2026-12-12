@@ -2942,6 +2942,14 @@
       "Reset": "重設"
     },
     "XProject": {
+      "OverviewPage": {
+        "Title": "專案概覽",
+        "Description": "查看專案進度，與專案專家協作。",
+        "Details": "查看詳情",
+        "Refresh": "重新整理專案",
+        "ExpertHint": "透過對話操作專案任務",
+        "StartChat": "發起專案對話"
+      },
       "TaskExecutionResult": "執行結果",
       "Portfolio": {
         "Cost": "已定价费用",
@@ -2982,11 +2990,11 @@
       "WorkspaceSubtitle": "在統一的企業工作台中規劃、執行和復盤 AI 協作任務。",
       "NewProject": "新建項目",
       "ImportDSL": "從 DSL 文件導入",
-      "Overview": "總覽",
+      "Overview": "概覽",
       "Plan": "計劃",
       "Tasks": "任務",
       "Assets": "資產",
-      "Conversations": "會話",
+      "Conversations": "對話",
       "ConversationsDescription": "查看項目專家會話，並在原始 ChatKit 線程中繼續處理。",
       "FilterConversations": "搜尋會話或線程 ID",
       "ConversationFilter": "會話狀態篩選",
@@ -3003,7 +3011,7 @@
       },
       "Config": "配置",
       "NoProjects": "沒有匹配的項目",
-      "RecentActivity": "最近活動",
+      "RecentActivity": "最近動態",
       "Automations": "自動化",
       "WorkspaceLabel": "工作台",
       "SearchProjects": "搜尋項目",
@@ -3022,6 +3030,7 @@
       "StatusActive": "進行中",
       "StatusArchived": "已歸檔",
       "BackToProjects": "返回項目列表",
+      "Unclassified": "未分類",
       "ProjectFallback": "項目",
       "ProjectWorkspace": "項目工作台",
       "ProjectChat": "項目對話",

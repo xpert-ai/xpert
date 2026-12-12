@@ -1,173 +1,181 @@
-import { CommonModule } from '@angular/common'
 import { Component, computed, inject } from '@angular/core'
 import { RouterLink } from '@angular/router'
-import { TranslateModule } from '@ngx-translate/core'
-import { ZardIconComponent, ZardBadgeComponent, ZardButtonComponent, ZardCardImports } from '@xpert-ai/headless-ui'
+import { TranslateModule, TranslateService } from '@ngx-translate/core'
+import { ZardIconComponent } from '@xpert-ai/headless-ui'
+import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
+import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
 
 @Component({
   standalone: true,
   selector: 'xp-project-overview',
-  imports: [
-    ZardIconComponent,
-    CommonModule,
-    RouterLink,
-    TranslateModule,
-    ZardBadgeComponent,
-    ZardButtonComponent,
-    ...ZardCardImports
-  ],
+  imports: [TranslateModule, RouterLink, ZardIconComponent, EmojiAvatarComponent],
+  host: { class: 'block min-w-0 @container' },
   template: `
-    <section class="mx-auto flex w-full flex-col gap-4 p-4 sm:p-6">
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    @let project = facade.project();
+    <section class="space-y-7 p-4 @min-[40rem]:p-6">
+      <div>
+        <h2 class="text-xl font-semibold">{{ 'XP.XProject.OverviewPage.Title' | translate }}</h2>
+        <p class="mt-2 max-w-3xl whitespace-pre-wrap break-words text-base leading-6 text-muted-foreground">
+          {{ project?.description || ('XP.XProject.OverviewPage.Description' | translate) }}
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 @min-[46rem]:grid-cols-4">
         @for (metric of metrics(); track metric.label) {
-          <z-card class="border border-divider-regular bg-components-card-bg shadow-none"
-            ><z-card-content class="p-4"
-              ><div class="flex items-center justify-between text-xs text-text-secondary">
-                <span>{{ metric.label | translate }}</span
-                ><z-icon
-                  [zType]="metric.icon"
-                  class="inline-flex size-[1em] text-[length:inherit]"
-                  aria-hidden="true"
-                />
-              </div>
-              <p class="mt-3 text-2xl font-semibold tabular-nums text-text-primary">{{ metric.value }}</p>
-              @if (metric.error) {
-                <p role="alert" class="mt-1 text-xs text-text-destructive">{{ metric.error }}</p>
-              } @else {
-                <p class="mt-1 text-xs text-text-tertiary">
-                  {{ metric.detail | translate: metric.params }}
-                </p>
-              }
-              @if (metric.path) {
-                <a
-                  z-button
-                  zType="link"
-                  zSize="sm"
-                  class="mt-2"
-                  [routerLink]="['/project', facade.project()?.id, metric.path]"
-                  queryParamsHandling="preserve"
-                  >{{ 'XP.XProject.ViewAll' | translate
-                  }}<z-icon
-                    zType="huge-arrow-up-right"
-                    class="inline-flex size-[1em] text-[length:inherit]"
-                    aria-hidden="true"
-                /></a>
-              }</z-card-content
-          ></z-card>
+          <div class="min-w-0 rounded-3xl border p-3 @min-[40rem]:p-4" [class]="metric.border">
+            <div class="flex items-center justify-between gap-1 text-sm text-foreground/80 @min-[55rem]:text-base">
+              <span class="min-w-0 break-words">{{ metric.label | translate }}</span>
+              <span class="-my-1 flex size-7 shrink-0 items-center justify-center rounded-full" [class]="metric.tone">
+                <z-icon [zType]="metric.icon" class="size-4" aria-hidden="true" />
+              </span>
+            </div>
+            <p class="mt-3 text-3xl font-semibold tabular-nums">{{ metric.value ?? '—' }}</p>
+            @if (metric.error) {
+              <p role="alert" class="mt-1 break-words text-xs text-destructive">{{ metric.error }}</p>
+            }
+            @if (metric.path) {
+              <a
+                class="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-ring"
+                [routerLink]="['/project', project?.id, metric.path]"
+                queryParamsHandling="preserve"
+                [attr.aria-label]="
+                  (metric.label | translate) + ' · ' + ('XP.XProject.OverviewPage.Details' | translate)
+                "
+              >
+                {{ 'XP.XProject.OverviewPage.Details' | translate }}
+                <z-icon zType="huge-arrow-up-right" class="size-3" aria-hidden="true" />
+              </a>
+            }
+          </div>
         }
       </div>
-      <div class="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
-        <z-card class="overflow-hidden border border-divider-regular bg-components-card-bg shadow-none"
-          ><z-card-header class="border-b border-divider-subtle px-5 py-4"
-            ><z-card-title>{{ 'XP.XProject.RecentActivity' | translate }}</z-card-title
-            ><z-card-subtitle class="mt-1">{{
-              'XP.XProject.ActivitySubtitle' | translate
-            }}</z-card-subtitle></z-card-header
-          ><z-card-content class="p-0">
-            @if (!facade.activities().length) {
-              <div class="px-5 py-10 text-center text-sm text-text-tertiary">
-                {{ 'XP.XProject.NoActivity' | translate }}
-              </div>
-            } @else {
-              @for (activity of facade.activities().slice(0, 8); track activity.id) {
-                <div class="flex gap-3 border-b border-divider-subtle px-5 py-3 last:border-0">
-                  <span
-                    class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-background-default-subtle text-text-secondary"
-                    ><z-icon
-                      zType="huge-activity"
-                      class="inline-flex size-[1em] text-[length:inherit]"
-                      aria-hidden="true"
-                  /></span>
-                  <div class="min-w-0">
-                    <p class="text-sm text-text-primary">{{ activity.summary }}</p>
-                    <p class="mt-0.5 text-xs text-text-tertiary">
-                      {{ activity.type }} · {{ formatDate(activity.createdAt) }}
-                    </p>
-                  </div>
-                </div>
-              }
-            }
-          </z-card-content></z-card
-        >
-        <div class="flex flex-col gap-4">
-          <z-card class="border border-divider-regular bg-components-card-bg shadow-none"
-            ><z-card-header class="px-5 py-4"
-              ><div class="flex items-center justify-between">
-                <z-card-title>{{ 'XP.XProject.InProgress' | translate }}</z-card-title
-                ><a
-                  z-button
-                  zType="ghost"
-                  zSize="sm"
-                  [routerLink]="['/project', facade.project()?.id, 'timeline']"
-                  queryParamsHandling="preserve"
-                  >{{ 'XP.XProject.OpenTasks' | translate }}</a
-                >
-              </div></z-card-header
-            ><z-card-content class="space-y-3 px-5 pb-5">
-              @for (task of inProgress(); track task.id) {
-                <div class="flex items-center justify-between gap-3">
-                  <span class="truncate text-sm text-text-primary">{{ task.title || task.name }}</span
-                  ><z-badge zType="secondary">{{
-                    task.priority || ('XP.XProject.PriorityMedium' | translate)
-                  }}</z-badge>
-                </div>
-              } @empty {
-                <p class="text-sm text-text-tertiary">{{ 'XP.XProject.NoInProgressTasks' | translate }}</p>
-              }
-            </z-card-content></z-card
-          >
+
+      <section>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-semibold">{{ 'XP.XProject.ProjectExperts' | translate }}</h3>
+          <span class="text-sm text-muted-foreground">{{ 'XP.XProject.OverviewPage.ExpertHint' | translate }}</span>
         </div>
-      </div>
+        <div class="grid gap-3 @min-[42rem]:grid-cols-2">
+          @for (expert of project?.xperts; track expert.id) {
+            <button
+              type="button"
+              class="flex min-w-0 items-center gap-3 rounded-3xl border border-border p-4 text-left transition-colors enabled:hover:bg-muted focus-visible:outline-ring disabled:opacity-60"
+              [disabled]="!facade.projectAccess()?.capabilities?.canUse || facade.projectLoading()"
+              (click)="shell.chatWithExpert(expert.id)"
+            >
+              <emoji-avatar
+                [avatar]="expert.avatar"
+                [fallbackLabel]="expert.title || expert.name"
+                xs
+                class="size-9 shrink-0 overflow-hidden rounded-full"
+              />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ expert.title || expert.name }}</span>
+                <span class="mt-1 block truncate text-sm text-muted-foreground">
+                  {{ expert.description || ('XP.XProject.OverviewPage.StartChat' | translate) }}
+                </span>
+              </span>
+              <z-icon zType="huge-message" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+          } @empty {
+            <p class="text-sm text-muted-foreground">{{ 'XP.XProject.NoProjectExperts' | translate }}</p>
+          }
+        </div>
+      </section>
+
+      <section>
+        <div class="mb-3 flex items-center justify-between">
+          <h3 class="font-semibold">{{ 'XP.XProject.RecentActivity' | translate }}</h3>
+          <z-icon zType="huge-activity" class="size-4 text-muted-foreground" aria-hidden="true" />
+        </div>
+        <div class="divide-y divide-border rounded-3xl border border-border px-4">
+          @for (activity of facade.activities(); track activity.id) {
+            <div class="flex items-start gap-4 py-3">
+              <span class="min-w-0 flex-1 break-words">{{ activity.summary }}</span>
+              <time class="shrink-0 text-sm text-muted-foreground" [attr.datetime]="activity.createdAt">
+                {{ dateLabel(activity.createdAt) }}
+              </time>
+            </div>
+          } @empty {
+            <p class="py-3 text-sm text-muted-foreground">{{ 'XP.XProject.NoActivity' | translate }}</p>
+          }
+        </div>
+      </section>
+      @if (inProgress().length) {
+        <section>
+          <div class="mb-3 flex items-center justify-between">
+            <h3 class="font-semibold">{{ 'XP.XProject.InProgress' | translate }}</h3>
+            <a
+              class="text-sm text-muted-foreground hover:text-foreground focus-visible:outline-ring"
+              [routerLink]="['/project', project?.id, 'timeline']"
+              queryParamsHandling="preserve"
+              >{{ 'XP.XProject.OpenTasks' | translate }}</a
+            >
+          </div>
+          <div class="divide-y divide-border rounded-3xl border border-border px-4">
+            @for (task of inProgress(); track task.id) {
+              <div class="flex items-center justify-between gap-3 py-3">
+                <span class="truncate">{{ task.title || task.name }}</span>
+                <span class="shrink-0 rounded-full bg-muted px-2 py-1 text-xs">
+                  {{ task.priority || ('XP.XProject.PriorityMedium' | translate) }}
+                </span>
+              </div>
+            }
+          </div>
+        </section>
+      }
     </section>
-  `,
-  host: { class: 'block w-full min-w-0' }
+  `
 })
 export class XpertProjectOverviewComponent {
   readonly facade = inject(XpertProjectFacade)
+  readonly shell = inject(XpertProjectShellComponent)
   readonly inProgress = computed(() =>
     this.facade
       .tasks()
       .filter((task) => task.status === 'in_progress')
       .slice(0, 6)
   )
+  readonly #translate = inject(TranslateService)
   readonly metrics = computed(() => [
     {
       label: 'XP.XProject.Tasks',
-      value: this.facade.tasks().length,
-      detail: 'XP.XProject.InProgressCount',
-      params: { count: this.inProgress().length },
-      icon: 'huge-checklist'
+      value: this.facade.taskTotal(),
+      path: 'timeline',
+      icon: 'huge-check-square',
+      border: 'border-info/20',
+      tone: 'bg-info/10 text-info'
     },
     {
       label: 'XP.XProject.ProjectExperts',
       value: this.facade.project()?.xperts?.length ?? 0,
-      detail: 'XP.XProject.ProjectExpertsHint',
-      params: {},
-      icon: 'huge-users'
+      icon: 'huge-users',
+      border: 'border-info/20',
+      tone: 'bg-info/10 text-info'
     },
     {
       label: 'XP.XProject.ProjectConversations',
-      value: this.facade.conversationsTotal() ?? '—',
-      detail: this.facade.conversationsLoading()
-        ? 'XP.XProject.LoadingConversations'
-        : 'XP.XProject.ProjectConversationsHint',
-      error: this.facade.conversationsError(),
+      value: this.facade.conversationsTotal(),
       path: 'tasks',
-      params: {},
-      icon: 'huge-message'
+      error: this.facade.conversationsError(),
+      icon: 'huge-message',
+      border: 'border-chart-2/20',
+      tone: 'bg-chart-2/10 text-chart-2'
     },
     {
       label: 'XP.XProject.Automations',
-      value: this.facade.scheduledTasks().length,
-      detail: 'XP.XProject.AutomationPanelHint',
-      params: {},
-      icon: 'huge-repeat'
+      value: this.facade.automationTotal(),
+      icon: 'huge-activity',
+      border: 'border-chart-5/20',
+      tone: 'bg-chart-5/10 text-chart-5'
     }
   ])
-  formatDate(value?: Date | string) {
-    return value
-      ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-      : '—'
+
+  dateLabel(value?: Date | string) {
+    if (!value) return '—'
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return '—'
+    return date.toLocaleDateString(this.#translate.currentLang || undefined, { month: 'short', day: 'numeric' })
   }
 }
