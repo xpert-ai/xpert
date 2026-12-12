@@ -354,7 +354,8 @@ export class AssistantBindingService
 
     async upsertBindingPreference(
         code: AssistantCode,
-        input: IAssistantBindingUserPreferenceUpsertInput
+        input: IAssistantBindingUserPreferenceUpsertInput,
+        expected?: { id: string; assistantId: string }
     ): Promise<IAssistantBindingUserPreference> {
         this.ensureUserPreferenceScope(input.scope)
         this.ensureUserManagedCode(code)
@@ -366,6 +367,12 @@ export class AssistantBindingService
             userId
         })
 
+        if (
+            expected &&
+            (binding?.id !== expected.id || binding.assistantId !== expected.assistantId || binding.enabled === false)
+        ) {
+            throw new ForbiddenException()
+        }
         if (!binding?.id) {
             throw new BadRequestException('Assistant binding is required before user preferences can be saved.')
         }

@@ -1,3 +1,4 @@
+import { checkDraftRevision, draftRevision } from './shared/draft-revision'
 import { assertAuthoringUser } from '../shared/authoring-access'
 import { AssertBusinessAreaAccessCommand, isPublicVisitorSession } from '@xpert-ai/server-core'
 import { ResolveAssistantPrincipalCommand } from './assistant-principal/resolve-assistant-principal.command'
@@ -479,6 +480,33 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
 
     async saveDraft(id: string, draft: TXpertTeamDraft) {
         const xpert = await this.findOne(id)
+        await this.prepareDraft(xpert, draft)
+        await super.save(xpert)
+        return xpert.draft
+    }
+
+    async saveSettingsDraft(snapshot: Xpert, draft: TXpertTeamDraft, revision: string) {
+        await this.assertCanAuthorById(snapshot.id, snapshot.workspaceId)
+        checkDraftRevision(snapshot, revision)
+        await this.prepareDraft(snapshot, draft)
+        // Validation can await providers. Lock only the final comparison and write, never the provider calls.
+        return this.repository.manager.transaction(async (manager) => {
+            const repo = manager.getRepository(Xpert)
+            const where = { id: snapshot.id, tenantId: snapshot.tenantId, organizationId: snapshot.organizationId }
+            const current = await repo.findOne({
+                where,
+                loadEagerRelations: false,
+                lock: { mode: 'pessimistic_write' }
+            })
+            checkDraftRevision(current, revision)
+            await manager
+                .getRepository<Pick<Xpert, 'id' | 'draft'>>(Xpert)
+                .update(current.id, { draft: snapshot.draft })
+            return draftRevision(await repo.findOneOrFail({ where, loadEagerRelations: false }))
+        })
+    }
+
+    private async prepareDraft(xpert: Xpert, draft: TXpertTeamDraft) {
         if (xpert.businessAreaId)
             await this.commandBus.execute(new AssertBusinessAreaAccessCommand(xpert.businessAreaId, 'publish'))
         const templateSource = draft.team?.options?.templateSource
@@ -506,9 +534,6 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             xpertId: xpert.id,
             creatorId: xpert.createdById
         })
-
-        await super.save(xpert)
-        return xpert.draft
     }
 
     async updateDraft(id: string, draft: Partial<TXpertTeamDraft>) {

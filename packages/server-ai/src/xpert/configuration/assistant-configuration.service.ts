@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto'
+import { clearLegacyInheritedPrimaryAgentModel } from '../shared/primary-agent-model.util'
+import { draftRevision } from '../shared/draft-revision'
 import {
     AssistantConfiguration,
     AssistantConfigurationInput,
     AssistantCapabilityConfiguration,
     AssistantCapabilityDraftInput,
+    type TCopilotModel,
     LanguagesEnum,
     TXpertTeamDraft
 } from '@xpert-ai/contracts'
@@ -54,9 +56,7 @@ export class AssistantConfigurationService {
         const nodes = saved?.nodes ?? graph?.nodes
         const connections = saved?.connections ?? graph?.connections
         if (!nodes || !connections) throw new BadRequestException(t('server-ai:Error.TemplateCapabilityDraftInvalid'))
-        const revision = createHash('sha256')
-            .update(JSON.stringify([xpert.updatedAt, saved, graph]))
-            .digest('hex')
+        const revision = draftRevision(xpert)
         // Publishing clears the draft; the persisted graph is the editable baseline in that case.
         const draft: TXpertTeamDraft = structuredClone({
             team: { ...team, ...saved?.team, agent: saved?.team?.agent ?? xpert.agent },
@@ -187,10 +187,19 @@ export class AssistantConfigurationService {
     async previewCapabilities(
         id: string,
         language: LanguagesEnum,
-        input: AssistantCapabilityDraftInput
+        input: AssistantCapabilityDraftInput,
+        selectedModel?: TCopilotModel
     ): Promise<TXpertTeamDraft> {
         const { revision, base, xpert, realtimeVoice } = await this.load(id, language)
         if (revision !== input.revision) throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
+        // Workbench can change the primary model and capabilities in the same revision.
+        if (selectedModel) {
+            base.nodes = clearLegacyInheritedPrimaryAgentModel(base) ?? base.nodes
+            base.team.copilotModel = selectedModel
+            base.team.copilotModelId = undefined
+            if (base.team.agent)
+                base.team.agent = { ...base.team.agent, copilotModel: selectedModel, copilotModelId: undefined }
+        }
         // Apply a user's provider choice only after removing capability-owned sandbox settings.
         // Mutating the recorded overlay first would make removeCapabilityState report a conflict.
         if (input.sandboxProvider !== undefined) {
