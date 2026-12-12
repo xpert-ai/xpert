@@ -1,4 +1,7 @@
 import { Routes } from '@angular/router'
+import { inject } from '@angular/core'
+import { PageLeaveService } from '../../@core/services/page-leave.service'
+import { XpertProjectContentComponent } from './project-content.component'
 import { projectEntryScopeGuard } from './project-entry-scope.guard'
 import { XpertProjectApplicationComponent } from './project-application.component'
 import { XpertProjectListComponent } from './project-list.component'
@@ -35,6 +38,14 @@ export const routes: Routes = [
       { path: 'application', component: XpertProjectApplicationComponent, data: { title: 'Project application' } },
       { path: 'tasks', component: XpertProjectTasksComponent, data: { title: 'Project conversations' } },
       { path: 'assets', redirectTo: 'files', pathMatch: 'full' },
+      {
+        path: 'library',
+        component: XpertProjectContentComponent,
+        data: { title: 'Project library' },
+        runGuardsAndResolvers: 'always',
+        canActivate: [() => inject(PageLeaveService).prepareLeave()],
+        canDeactivate: [(component: XpertProjectContentComponent) => component.prepareLeave()]
+      },
       { path: 'files', children: [], data: { title: 'Project files' } },
       { path: 'config', children: [], data: { title: 'Project configuration' } }
     ]

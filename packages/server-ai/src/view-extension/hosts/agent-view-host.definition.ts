@@ -303,12 +303,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
                       .catch(async (error: unknown) => {
                           if (!(error instanceof ForbiddenException)) throw error
                           const readable = await this.projectAccessService.assertCanReadXpert(projectId, xpert.id)
-                          if (
-                              readable.project.status !== 'archived' ||
-                              readable.project.applicationKey !== 'platform' ||
-                              readable.project.projectTypeKey !== 'space'
-                          )
-                              throw error
+                          if (readable.project.status !== 'archived') throw error
                           return readable
                       })
             return {

@@ -56,7 +56,7 @@ it('keeps the localized project type in both the standalone and hosted header', 
   expect(firstIcon().getAttribute('zType')).toBe('huge-folder')
   expect(firstIcon().closest('a, button, [tabindex]')).toBeNull()
   expect(header.querySelector('[aria-label="XP.XProject.BackToProjects"]')).toBeNull()
-  expect(header.querySelectorAll('nav a')).toHaveLength(5)
+  expect(header.querySelectorAll('nav a')).toHaveLength(6)
 
   listLink.set('/project')
   await firstValueFrom(translate.use('en'))

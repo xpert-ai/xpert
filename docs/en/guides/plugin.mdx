@@ -87,6 +87,18 @@ Notes:
 - use an explicit single-major range such as `^3.8.0`
 - the host validates SDK compatibility before activating a plugin and rejects packages that bundle their own SDK copy
 
+## Host NestJS peers
+
+Declare `@nestjs/common` and `@nestjs/core` in `peerDependencies` when the plugin
+uses them, and in `devDependencies` for local builds. The host validates their
+ranges before loading, then links each declared peer to its own runtime package,
+including the staged plugin's nested dependency directory. This keeps decorators,
+injection tokens and exception constructors aligned with the host.
+
+This requires a host loader with NestJS peer support; upgrade older hosts before
+deploying plugins that rely on these links. Other runtime imports still need their
+own declared dependencies unless the host explicitly supplies them.
+
 ## Host ORM peers
 
 Plugins using the host database declare `typeorm` and, when using Nest repositories,

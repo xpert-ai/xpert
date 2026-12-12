@@ -380,6 +380,7 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
     { label: 'XP.XProject.Overview', path: '', icon: 'huge-dashboard' },
     { label: 'XP.XProject.Tasks', path: 'timeline', icon: 'huge-check-square' },
     { label: 'XP.XProject.Conversations', path: 'tasks', icon: 'huge-message' },
+    { label: 'XP.XProject.Library', path: 'library', icon: 'huge-folder' },
     { label: 'XP.XProject.Files', path: 'files', icon: 'huge-folder' },
     { label: 'XP.XProject.Config', path: 'config', icon: 'huge-sliders' }
   ]

@@ -3449,6 +3449,8 @@
       "PleaseSelectIntegration": "請選擇整合",
       "AfterCreatingProject": "創建項目後",
       "DragandDropFiles": "拖放文件到此處以上傳",
+      "Library": "資料庫",
+      "LibraryUnavailable": "安裝專案內容外掛後即可使用資料庫。現有檔案仍可在「檔案」中存取。",
       "Files": "文件",
       "UploadAFile": "上傳一個文件",
       "Recent": "最近",

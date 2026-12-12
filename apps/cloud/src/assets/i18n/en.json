@@ -7269,6 +7269,8 @@
       "NoToolset": "No toolsets yet",
       "AfterCreatingProject": "After creating the project",
       "DragandDropFiles": "Drag and drop files here to upload",
+      "Library": "Library",
+      "LibraryUnavailable": "Install a project content provider to use the library. Files remain available in the Files tab.",
       "Files": "Files",
       "UploadAFile": "Upload a file",
       "Recent": "Recent",
