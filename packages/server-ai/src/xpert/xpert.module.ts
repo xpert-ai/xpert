@@ -1,3 +1,9 @@
+import { ConnectorModule } from '../connector/connector.module'
+import { SkillRepositoryModule } from '../skill-repository/skill-repository.module'
+import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
+import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
+import { AssistantSettingsService } from './assistant-settings/settings.service'
+import { SettingsGraphService } from './assistant-settings/graph.service'
 import { ChatAppController } from './chat-app/chat-app.controller'
 import { ChatAppSessionRateLimitService } from './chat-app/chat-app-session-rate-limit.service'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
@@ -35,6 +41,7 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import {
     BusinessArea,
+    StorageFileModule,
     IntegrationModule,
     RedisModule,
     SecretTokenModule,
@@ -114,6 +121,9 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         ]),
         AssistantSharingModule,
         DiscoveryModule,
+        StorageFileModule,
+        ConnectorModule,
+        SkillRepositoryModule,
         IntegrationModule,
         TenantModule,
         SecretTokenModule,
@@ -176,6 +186,10 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         AssistantTemplateSetupService,
         AssistantAppearanceService,
         AssistantTriggerService,
+        AssistantSettingsAccessPolicy,
+        AssistantSettingsViewProvider,
+        AssistantSettingsService,
+        SettingsGraphService,
         AssistantConfigurationService,
         XpertService,
         XpertTriggerConnectionService,
