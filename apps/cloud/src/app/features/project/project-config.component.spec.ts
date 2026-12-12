@@ -9,16 +9,27 @@ import { XpertProjectFacade } from './project.facade'
 import { XpertProjectConfigComponent } from './project-config.component'
 @Component({ standalone: true, selector: 'xp-extension-host-outlet', template: '' })
 class ViewOutlet {
-  hostType = input(''); hostId = input(''); runtimeUserId = input<string | null>(); slot = input('');
-  viewKey = input(''); fillAvailableHeight = input(false); mode = input('')
+  active = input(true)
+  hostType = input('')
+  hostId = input('')
+  runtimeUserId = input<string | null>()
+  slot = input('')
+  viewKey = input('')
+  fillAvailableHeight = input(false)
+  mode = input('')
 }
 it('uses the same portable view and follows project and user changes', () => {
   const project = signal<IXpertProject | null>({ id: 'first', name: 'First' })
   const user$ = new BehaviorSubject({ id: 'user-a' })
-  TestBed.configureTestingModule({ imports: [XpertProjectConfigComponent], providers: [
-    { provide: XpertProjectFacade, useValue: { project } }, { provide: Store, useValue: { user$ } }
-  ] }).overrideComponent(XpertProjectConfigComponent, {
-    remove: { imports: [ExtensionHostOutletComponent] }, add: { imports: [ViewOutlet] }
+  TestBed.configureTestingModule({
+    imports: [XpertProjectConfigComponent],
+    providers: [
+      { provide: XpertProjectFacade, useValue: { project } },
+      { provide: Store, useValue: { user$ } }
+    ]
+  }).overrideComponent(XpertProjectConfigComponent, {
+    remove: { imports: [ExtensionHostOutletComponent] },
+    add: { imports: [ViewOutlet] }
   })
   const fixture = TestBed.createComponent(XpertProjectConfigComponent)
   fixture.detectChanges()
@@ -28,9 +39,13 @@ it('uses the same portable view and follows project and user changes', () => {
   expect(outlet.viewKey()).toBe(PROJECT_CONFIGURATION_VIEW)
   expect(outlet.hostId()).toBe('first')
   expect(outlet.runtimeUserId()).toBe('user-a')
-  project.set({ id: 'second', name: 'Second' }); user$.next({ id: 'user-b' }); fixture.detectChanges()
-  expect(outlet.hostId()).toBe('second'); expect(outlet.runtimeUserId()).toBe('user-b')
-  project.set(null); fixture.detectChanges()
+  project.set({ id: 'second', name: 'Second' })
+  user$.next({ id: 'user-b' })
+  fixture.detectChanges()
+  expect(outlet.hostId()).toBe('second')
+  expect(outlet.runtimeUserId()).toBe('user-b')
+  project.set(null)
+  fixture.detectChanges()
   expect(fixture.debugElement.query(By.directive(ViewOutlet))).toBeNull()
   TestBed.resetTestingModule()
 })

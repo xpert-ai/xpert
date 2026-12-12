@@ -1,7 +1,26 @@
+import { Component, input } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { of, Subject, throwError } from 'rxjs'
 import { XpertExtensionViewManifest } from '@xpert-ai/contracts'
 import { RemoteComponentRendererComponent } from './remote-component-renderer.component'
+import { RETAINED_VIEW_TAB } from './remote-frame-layout'
+
+@Component({
+  standalone: true,
+  providers: [{ provide: RETAINED_VIEW_TAB, useValue: true }],
+  imports: [RemoteComponentRendererComponent],
+  template: `<xp-remote-component-renderer
+    hostType="project"
+    [hostId]="hostId()"
+    [manifest]="manifest()"
+    [isolatedOrigin]="isolatedOrigin()"
+  />`
+})
+class RetainedTab {
+  readonly hostId = input('one')
+  readonly manifest = input.required<XpertExtensionViewManifest>()
+  readonly isolatedOrigin = input(false)
+}
 
 export function registerContextTests(
   getState: () => {
@@ -19,6 +38,71 @@ export function registerContextTests(
   beforeEach(() => {
     ;({ api, manifest } = getState())
   })
+  it.each([false, true])(
+    'covers the initial dark project document until init is painted (isolated: %s)',
+    async (isolated) => {
+      document.documentElement.dataset.theme = 'dark'
+      const fixture = TestBed.createComponent(RetainedTab)
+      fixture.componentRef.setInput('manifest', { ...manifest, hostType: 'project' })
+      fixture.componentRef.setInput('isolatedOrigin', isolated)
+      await flushRemoteEntry(fixture)
+      const frame: HTMLIFrameElement = fixture.nativeElement.querySelector('iframe')
+      const loading = () => fixture.nativeElement.querySelector('[role="status"]')
+      expect(frame.style.colorScheme).toBe('dark')
+      expect(frame.classList.contains('invisible')).toBe(true)
+      expect(loading().classList.contains('bg-background')).toBe(true)
+      const send = jest.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined)
+      const callbacks: FrameRequestCallback[] = []
+      const paint = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => callbacks.push(fn))
+      try {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: frame.contentWindow,
+            data: { channel: 'xpertai.remote_component', protocolVersion: 1, type: 'ready' }
+          })
+        )
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'init', theme: expect.objectContaining({ mode: 'dark' }) }),
+          '*'
+        )
+        callbacks.shift()!(0)
+        fixture.detectChanges()
+        expect(loading()).not.toBeNull()
+        callbacks.shift()!(16)
+        fixture.detectChanges()
+        expect(loading()).toBeNull()
+        expect(frame.classList.contains('invisible')).toBe(false)
+        fixture.componentRef.setInput('hostId', 'two')
+        await flushRemoteEntry(fixture)
+        expect(loading()).not.toBeNull()
+        expect(fixture.nativeElement.querySelector('iframe').classList.contains('invisible')).toBe(true)
+      } finally {
+        paint.mockRestore()
+      }
+    }
+  )
+
+  it('offers retry when a retained iframe never sends ready', async () => {
+    const fixture = TestBed.createComponent(RetainedTab)
+    fixture.componentRef.setInput('manifest', { ...manifest, hostType: 'project' })
+    const timers = jest.spyOn(window, 'setTimeout')
+    try {
+      await flushRemoteEntry(fixture)
+      const timeout = timers.mock.calls.find(([, delay]) => delay === 15_000)?.[0]
+      if (typeof timeout !== 'function') throw Error('Missing ready timeout')
+      timeout()
+      fixture.detectChanges()
+      expect(fixture.nativeElement.querySelector('iframe')).toBeNull()
+      expect(fixture.nativeElement.querySelector('[data-remote-component-error]').textContent).toContain('Try again')
+      fixture.nativeElement.querySelector('[data-error-state-retry]').click()
+      await flushRemoteEntry(fixture)
+      expect(fixture.nativeElement.querySelector('iframe')).not.toBeNull()
+      expect(api.getRemoteComponentEntry).toHaveBeenCalledTimes(2)
+    } finally {
+      timers.mockRestore()
+    }
+  })
+
   it('revalidates a conversation change without replacing an identical iframe document', async () => {
     const fixture = TestBed.createComponent(RemoteComponentRendererComponent)
     fixture.componentRef.setInput('hostType', 'agent')

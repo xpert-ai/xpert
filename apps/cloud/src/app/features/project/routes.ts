@@ -1,9 +1,6 @@
 import { Routes } from '@angular/router'
 import { projectEntryScopeGuard } from './project-entry-scope.guard'
-import { XpertProjectTaskManagementComponent } from './project-task-management.component'
 import { XpertProjectApplicationComponent } from './project-application.component'
-import { XpertProjectFilesComponent } from './project-files.component'
-import { XpertProjectConfigComponent } from './project-config.component'
 import { XpertProjectListComponent } from './project-list.component'
 import { XpertProjectOverviewComponent } from './project-overview.component'
 import { XpertProjectShellComponent } from './project-shell.component'
@@ -32,17 +29,14 @@ export const routes: Routes = [
     children: [
       { path: '', component: XpertProjectOverviewComponent, pathMatch: 'full', data: { title: 'Project overview' } },
       { path: 'plan', redirectTo: 'timeline', pathMatch: 'full' },
-      { path: 'timeline', component: XpertProjectTaskManagementComponent, data: { title: 'Project tasks & timeline' } },
-      {
-        path: 'pipelines',
-        component: XpertProjectTaskManagementComponent,
-        data: { title: 'Project pipelines', pipelineManagement: true }
-      },
+      // The shell keeps these three iframe tabs attached. Detaching a routed view reloads its document.
+      { path: 'timeline', children: [], data: { title: 'Project tasks & timeline' } },
+      { path: 'pipelines', children: [], data: { title: 'Project pipelines' } },
       { path: 'application', component: XpertProjectApplicationComponent, data: { title: 'Project application' } },
       { path: 'tasks', component: XpertProjectTasksComponent, data: { title: 'Project conversations' } },
       { path: 'assets', redirectTo: 'files', pathMatch: 'full' },
-      { path: 'files', component: XpertProjectFilesComponent, data: { title: 'Project files' } },
-      { path: 'config', component: XpertProjectConfigComponent, data: { title: 'Project configuration' } }
+      { path: 'files', children: [], data: { title: 'Project files' } },
+      { path: 'config', children: [], data: { title: 'Project configuration' } }
     ]
   }
 ]

@@ -18,6 +18,7 @@ import { XpertProjectFacade } from './project.facade'
 import { XpertProjectAssistantPopoverComponent } from './project-assistant-popover.component'
 import { XpertProjectChatPanelComponent } from './project-chat-panel.component'
 import { PROJECT_LIST_LINK } from './project-navigation'
+import { ProjectViewTabsComponent } from './project-view-tabs.component'
 import { ASSISTANT_CHAT_SEND_MESSAGE_COMMAND, resolveI18nText } from '@xpert-ai/contracts'
 import { ViewClientCommandRegistry } from '@cloud/app/@shared/view-extension/view-client-command-registry.service'
 import { toSendUserMessageParams } from '../assistant/assistant-chat-client-command'
@@ -32,6 +33,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
     ZardPopoverDirective,
     RouterLink,
     RouterOutlet,
+    ProjectViewTabsComponent,
     TranslateModule,
     ZardAvatarComponent,
     ZardIconComponent,
@@ -243,7 +245,12 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
           </ng-template>
         </header>
         <div class="flex h-full min-h-0 w-full min-w-0 flex-1 items-stretch">
-          <main class="h-full min-h-0 min-w-0 flex-1 overflow-y-auto"><router-outlet /></main>
+          <main class="h-full min-h-0 min-w-0 flex-1 overflow-y-auto bg-background">
+            @if (activeProject()) {
+              <xp-project-view-tabs [projectId]="id()" [path]="routePath()" />
+            }
+            <router-outlet />
+          </main>
         </div>
       </div>
       @if (chatPanelOpen()) {
@@ -360,18 +367,15 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
   #resizeEndListener: ((event: PointerEvent) => void) | null = null
   #pendingExpertSelection: ((xpertId: string | null) => void) | null = null
   #unregisterAssistantCommand: (() => void) | null = null
-  readonly activeTab = toSignal(
+  readonly routePath = toSignal(
     this.#router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       startWith(null),
-      map(() => {
-        // Child snapshots are populated after the shell is constructed during initial navigation.
-        const path = this.#route.firstChild?.snapshot?.routeConfig?.path ?? ''
-        return path === 'pipelines' ? 'timeline' : path
-      })
+      map(() => this.#route.firstChild?.snapshot?.routeConfig?.path ?? '')
     ),
     { initialValue: '' }
   )
+  readonly activeTab = computed(() => (this.routePath() === 'pipelines' ? 'timeline' : this.routePath()))
   readonly tabs = [
     { label: 'XP.XProject.Overview', path: '', icon: 'huge-dashboard' },
     { label: 'XP.XProject.Tasks', path: 'timeline', icon: 'huge-check-square' },

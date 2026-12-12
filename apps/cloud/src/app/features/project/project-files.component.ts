@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core'
+import { Component, DestroyRef, inject, input } from '@angular/core'
 import { Dialog } from '@angular/cdk/dialog'
 import { z } from 'zod'
 import { PluginFileEditorComponent } from '../../@shared/files/plugin-file-editor.component'
@@ -19,6 +19,7 @@ import { XpertProjectFacade } from './project.facade'
     <xp-extension-host-outlet
       hostType="project"
       [hostId]="projectId"
+      [active]="active()"
       [runtimeUserId]="userId()"
       slot="project.files"
       [viewKey]="viewKey"
@@ -28,6 +29,7 @@ import { XpertProjectFacade } from './project.facade'
   }`
 })
 export class XpertProjectFilesComponent {
+  readonly active = input(true)
   readonly facade = inject(XpertProjectFacade)
   readonly viewKey = 'platform.workspace-files__files'
   readonly userId = toSignal(inject(Store).user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
@@ -40,6 +42,7 @@ export class XpertProjectFilesComponent {
         .safeParse(payload)
       const projectId = this.facade.project()?.id
       if (
+        !this.active() ||
         !input.success ||
         !projectId ||
         context.hostType !== 'project' ||

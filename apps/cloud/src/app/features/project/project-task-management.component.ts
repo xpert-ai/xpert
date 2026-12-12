@@ -1,8 +1,9 @@
 import { Dialog } from '@angular/cdk/dialog'
-import { Component, computed, inject, OnDestroy } from '@angular/core'
+import { Component, inject, input, linkedSignal, OnDestroy } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router } from '@angular/router'
 import { firstValueFrom, map } from 'rxjs'
+import type { XpertViewQuery } from '@xpert-ai/contracts'
 import { ChatConversationService, Store, XpertProjectService } from '@cloud/app/@core'
 import { ExtensionHostOutletComponent } from '@cloud/app/@shared/view-extension/extension-host-outlet.component'
 import { ViewClientCommandRegistry } from '@cloud/app/@shared/view-extension/view-client-command-registry.service'
@@ -18,6 +19,7 @@ import { XpertProjectConversationDialogComponent } from './project-conversation-
   template: `<xp-extension-host-outlet
     hostType="project"
     [hostId]="projectId()"
+    [active]="active()"
     [runtimeUserId]="runtimeUserId()"
     slot="task.management"
     viewKey="platform.project-tasks__timeline"
@@ -27,30 +29,35 @@ import { XpertProjectConversationDialogComponent } from './project-conversation-
   />`
 })
 export class XpertProjectTaskManagementComponent implements OnDestroy {
+  readonly active = input(true)
+  readonly pipelineManagement = input(false)
   readonly runtimeUserId = toSignal(inject(Store).user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
-  private readonly route = inject(ActivatedRoute).parent!
+  private readonly route = inject(ActivatedRoute)
   private readonly router = inject(Router)
-  private readonly entryRoute = inject(ActivatedRoute)
-  private readonly focusQuery = toSignal(this.entryRoute.queryParamMap, {
-    initialValue: this.entryRoute.snapshot.queryParamMap
+  private readonly focusQuery = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap
   })
-  readonly entryQuery = computed(() =>
-    this.entryRoute.snapshot.data['pipelineManagement']
-      ? {
-          parameters: {
-            initialTab: 'pipeline',
-            ...Object.fromEntries(
-              ['pipelineInstanceId', 'pipelineRoundId', 'pipelineNodeId'].flatMap((key) => {
-                const value = this.focusQuery()?.get(key)
-                return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
-                  ? [[key, value]]
-                  : []
-              })
-            )
-          }
+  readonly entryQuery = linkedSignal<boolean, XpertViewQuery | null>({
+    source: this.active,
+    computation: (active, previous) => {
+      // Other tabs' query parameters must not reinitialize a hidden pipeline.
+      if (!active) return previous?.value ?? null
+      if (!this.pipelineManagement()) return null
+      return {
+        parameters: {
+          initialTab: 'pipeline',
+          ...Object.fromEntries(
+            ['pipelineInstanceId', 'pipelineRoundId', 'pipelineNodeId'].flatMap((key) => {
+              const value = this.focusQuery()?.get(key)
+              return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+                ? [[key, value]]
+                : []
+            })
+          )
         }
-      : null
-  )
+      }
+    }
+  })
   readonly projectId = toSignal(this.route.paramMap.pipe(map((params) => params.get('id')!)), {
     initialValue: this.route.snapshot.paramMap.get('id')!
   })
@@ -59,6 +66,7 @@ export class XpertProjectTaskManagementComponent implements OnDestroy {
   readonly conversations = inject(ChatConversationService)
   readonly dialog = inject(Dialog)
   readonly unregister = registerWorkbenchNavigationOpenCommand(inject(ViewClientCommandRegistry), {
+    active: this.active,
     navigate: (commands, options) => this.router.navigate(commands, options),
     openAssistantProject: (target) => {
       if (
@@ -87,6 +95,7 @@ export class XpertProjectTaskManagementComponent implements OnDestroy {
       // A resolved conversation must still match the host identity and the exact requested execution context.
       if (
         this.destroyed ||
+        !this.active() ||
         userId !== this.runtimeUserId() ||
         projectId !== this.projectId() ||
         conversation.projectId !== projectId ||
