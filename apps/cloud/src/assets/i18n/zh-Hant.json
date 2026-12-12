@@ -9784,7 +9784,7 @@
       "UnavailableOnClient": "目前用戶端不可用"
     },
     "BosiSetup": {
-      "Description": "你在目前組織中的個人助手，Web 和 Desktop 使用同一個 Bosi。",
+      "Description": "你在目前組織中的個人助手，網頁版和桌面版使用同一個 Bosi。",
       "Intro": "Bosi 可以協助處理複雜任務、記住有用的上下文，並使用你選擇的能力。建立後可以繼續自訂形象。",
       "ServicesHint": "為個人工作區選擇可用外掛並連接帳號。這些設定均為選填，也可以稍後設定。",
       "Connect": "連接帳號",
@@ -9807,6 +9807,30 @@
         "configuration_required": "需要管理員設定",
         "unavailable": "不可用"
       }
+    },
+    "EntryOnboarding": {
+      "FinishApplications": "完成組織配置",
+      "BosiLater": "稍後建立 Bosi",
+      "Applications": "組織應用初始化",
+      "Bosi": "我的 Bosi",
+      "Menu": "選單導覽",
+      "OrganizationScope": "目前組織：{{name}} · 設定將由組織共用",
+      "PersonalScope": "目前組織：{{name}} · 這裡設定的是你的個人 Bosi",
+      "Later": "稍後設定",
+      "Deferred": "稍後繼續",
+      "Continue": "儲存並繼續",
+      "Loading": "正在恢復初始化進度…",
+      "Pending": "還有首次使用設定尚未完成，已儲存的設定會保留。",
+      "Resume": "繼續設定",
+      "SaveFailed": "進度儲存失敗，請重試後繼續。",
+      "MenuBosiTitle": "你的個人助手",
+      "MenuBosiDescription": "在這裡開始任務，與目前組織中屬於你的 Bosi 協作。",
+      "MenuAccountTitle": "帳號與使用說明",
+      "MenuAccountDescription": "管理個人設定、切換語言和外觀，也可以隨時重新開啟選單導覽。",
+      "MenuLearning": "學習系統選單",
+      "ManageApplications": "組織應用設定",
+      "NoPersonalModel": "目前沒有可用模型。請聯絡組織管理員設定，也可以稍後再建立 Bosi。",
+      "ApplicationsDescription": "選擇組織需要的應用並完成設定，已有應用資源和設定會保留。"
     }
   },
   "ViewExtension": {

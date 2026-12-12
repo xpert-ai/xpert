@@ -10,6 +10,9 @@
   let-next="next"
   let-finish="finish"
 >
+  @if (entryOnboardingError()) {
+    <p role="alert" class="text-sm text-destructive">{{ entryOnboardingError() }}</p>
+  }
   @if (entryOnboardingRequiresOrganizationSwitch(current)) {
     <div class="flex items-center gap-2">
       <span class="text-xs text-muted-foreground">
@@ -59,7 +62,7 @@
   [zActions]="entryOnboardingActions"
   [zFinishText]="entryOnboardingFinishText() | translate"
   (zOpenChange)="onEntryOnboardingOpenChange($event)"
-  (zCurrentChange)="entryOnboardingCurrent.set($event)"
+  (zCurrentChange)="onEntryOnboardingStepChange($event)"
   (zFinish)="onEntryOnboardingFinish()"
 />
 
@@ -141,6 +144,16 @@
       [@.disabled]="disableContentRouteAnimations()"
       [@routeAnimations]="o.isActivated && o.activatedRouteData?.title"
     >
+      @if (entrySetupPending() && !activeRouteUrl().startsWith('/organization/setup')) {
+        <div
+          class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-3 text-sm"
+        >
+          <span>{{ 'XP.EntryOnboarding.Pending' | translate }}</span>
+          <button z-button zType="outline" (click)="resumeEntrySetup()">
+            {{ 'XP.EntryOnboarding.Resume' | translate }}
+          </button>
+        </div>
+      }
       <div class="min-h-0 flex-1 relative flex">
         <router-outlet #o="outlet"></router-outlet>
       </div>

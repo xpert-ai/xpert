@@ -35,6 +35,7 @@ export class SetupApplicationCoordinator {
   readonly runtime = inject(PluginRuntimeRestartService)
   readonly progress = signal<Record<string, ApplicationSetupProgress>>({})
   readonly completedRevision = signal(0)
+  readonly applicationRevisions = signal<Record<string, number>>({})
   readonly #running = new Set<string>()
   readonly #wake = new Set<() => void>()
   readonly #dialogs = new Set<DialogRef<PluginApplicationStatusSummary>>()
@@ -85,7 +86,7 @@ export class SetupApplicationCoordinator {
     if (status.status === 'ready') {
       if (flow) this.#flows.complete(flow)
       this.set(item, 'ready', false)
-      this.completedRevision.update((value) => value + 1)
+      this.notifyApplicationChanged(item)
     } else if (status.status === 'initializing') {
       void this.run(item, false, 'inline')
     }
@@ -147,7 +148,7 @@ export class SetupApplicationCoordinator {
       if (presentation === 'inline') {
         this.#flows.update(flow, 'configuring')
         this.set(item, 'configuring', false)
-        this.completedRevision.update((value) => value + 1)
+        this.notifyApplicationChanged(item)
         return
       }
       const input = applicationSetupDefaults(detail, flow.operationId)
@@ -301,7 +302,7 @@ export class SetupApplicationCoordinator {
         const status = await firstValueFrom(ref.closed)
         if (active() && status?.status === 'ready') {
           if (flow) this.complete(item, flow)
-          else this.completedRevision.update((value) => value + 1)
+          else this.notifyApplicationChanged(item)
         } else if (active() && flow && status?.status === 'initializing') {
           await this.observeInitialization(item, flow, active)
         }
@@ -325,6 +326,12 @@ export class SetupApplicationCoordinator {
   private complete(item: SetupApplicationCatalogItem, flow: SetupApplicationFlow) {
     this.#flows.complete(flow)
     this.set(item, 'ready', false)
+    this.notifyApplicationChanged(item)
+  }
+
+  private notifyApplicationChanged(item: SetupApplicationCatalogItem) {
+    const key = JSON.stringify([item.pluginName, item.appName])
+    this.applicationRevisions.update((revisions) => ({ ...revisions, [key]: (revisions[key] ?? 0) + 1 }))
     this.completedRevision.update((value) => value + 1)
   }
 

@@ -1,9 +1,12 @@
 import { z } from 'zod/v3'
 import { applicationNotificationSettingsSchema } from '@xpert-ai/contracts'
-import { applicationDetailQuerySchema } from '../application/application-scope.schema'
-import { applicationInitializeSchema } from '../application-toolsets/application-initialize.schema'
-import { applicationBindToolsetSchema, applicationSetupSchema } from '../application-setup/application-setup.schema'
-import { saveOrganizationSettingsSchema } from '../application-setup/organization-settings.schema'
+import { applicationDetailQuerySchema } from '../../plugin-resource/application/application-scope.schema'
+import { applicationInitializeSchema } from '../../plugin-resource/application-toolsets/application-initialize.schema'
+import {
+    applicationBindToolsetSchema,
+    applicationSetupSchema
+} from '../../plugin-resource/application-setup/application-setup.schema'
+import { saveOrganizationSettingsSchema } from '../../plugin-resource/application-setup/organization-settings.schema'
 
 const organizationScope = z.literal('organization').default('organization')
 const isOrganization = (input: { installationScope?: string }) =>

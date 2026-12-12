@@ -1,9 +1,9 @@
 import { Controller, Get, Post } from '@nestjs/common'
-import { OnboardingProgressService } from './onboarding-progress.service'
+import { SystemOnboardingService } from './system-onboarding.service'
 
 @Controller('system/setup/onboarding')
-export class OnboardingProgressController {
-    constructor(private readonly onboarding: OnboardingProgressService) {}
+export class SystemOnboardingController {
+    constructor(private readonly onboarding: SystemOnboardingService) {}
 
     @Get()
     progress() {

@@ -2,30 +2,65 @@
   <ng-container [ngTemplateOutlet]="embeddedCatalog" />
 } @else {
   <ng-content select="[setupHeader]" />
-  <main class="mx-auto w-full max-w-[1440px] px-8 pb-8 pt-4 sm:px-12">
-    <ng-container [ngTemplateOutlet]="catalog" />
+  <main
+    class="min-w-0"
+    [class]="fixedLayout() ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain lg:overflow-hidden' : ''"
+  >
+    <div
+      class="mx-auto w-full max-w-[1440px] px-8 sm:px-12"
+      [class]="fixedLayout() ? 'lg:flex lg:h-full lg:min-h-0 lg:flex-col' : 'pb-8 pt-4'"
+    >
+      <ng-container [ngTemplateOutlet]="catalog" />
+      @if (!fixedLayout()) {
+        <ng-container [ngTemplateOutlet]="catalogFooter" />
+      }
+    </div>
   </main>
+  @if (fixedLayout()) {
+    <div class="shrink-0 bg-background">
+      <div class="mx-auto w-full max-w-[1440px] px-8 sm:px-12">
+        <ng-container [ngTemplateOutlet]="catalogFooter" />
+      </div>
+    </div>
+  }
 }
 
 <ng-template #catalog>
-  <header class="mb-8 flex flex-col gap-2">
-    <p class="max-w-3xl text-base text-muted-foreground">
-      {{ 'XP.Onboarding.InitializeApplicationsDescription' | translate }}
-    </p>
-    <p class="text-sm text-muted-foreground">
-      {{ 'XP.Onboarding.ApplicationDefaultOrganization' | translate: { name: organization()?.name } }}
-    </p>
-  </header>
+  @if (showIntroduction()) {
+    <header class="mb-8 flex shrink-0 flex-col gap-2">
+      <p class="max-w-3xl text-base text-muted-foreground">
+        {{
+          (navigation
+            ? 'XP.EntryOnboarding.ApplicationsDescription'
+            : 'XP.Onboarding.InitializeApplicationsDescription'
+          ) | translate
+        }}
+      </p>
+      <p class="text-sm text-muted-foreground">
+        {{
+          (navigation ? 'XP.EntryOnboarding.OrganizationScope' : 'XP.Onboarding.ApplicationDefaultOrganization')
+            | translate: { name: organization()?.name }
+        }}
+      </p>
+    </header>
+  }
   @if (error()) {
-    <div role="alert" class="mb-6 flex items-center gap-3 text-sm text-destructive">
+    <div role="alert" class="mb-6 flex shrink-0 items-center gap-3 text-sm text-destructive">
       <p class="break-words">{{ error() }}</p>
       <button z-button zType="outline" [zDisabled]="loading() || hasActiveSetup()" (click)="load()">
         {{ 'XP.Onboarding.ApplicationRetry' | translate }}
       </button>
     </div>
   }
-  <div class="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10">
-    <aside class="min-w-0 lg:border-r lg:border-border lg:pr-8" aria-labelledby="application-directory-title">
+  <div
+    class="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-10"
+    [class]="fixedLayout() ? 'lg:min-h-0 lg:flex-1 lg:overflow-hidden' : ''"
+  >
+    <aside
+      class="min-w-0 lg:border-r lg:border-border lg:pr-8"
+      [class]="fixedLayout() ? 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain' : ''"
+      aria-labelledby="application-directory-title"
+    >
       <h2 id="application-directory-title" class="mb-5 text-lg font-semibold">
         {{ 'XP.Onboarding.ApplicationsDirectory' | translate }}
       </h2>
@@ -73,7 +108,12 @@
         </section>
       }
     </aside>
-    <section id="application-configuration" class="min-w-0 scroll-mt-24" aria-labelledby="application-detail-title">
+    <section
+      id="application-configuration"
+      class="min-w-0 scroll-mt-24"
+      [class]="fixedLayout() ? 'lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-2' : ''"
+      aria-labelledby="application-detail-title"
+    >
       @if (selected(); as item) {
         <header class="mb-6 flex items-start gap-4">
           <xp-icon [icon]="item.icon ?? null" [size]="40" class="shrink-0" />
@@ -121,7 +161,11 @@
           }
         }
         @for (panel of panels(); track panel.key) {
-          <fieldset class="min-w-0" [class.hidden]="panel.key !== selectedKey()" [disabled]="hasActiveSetup()">
+          <fieldset
+            class="min-w-0"
+            [class.hidden]="panel.key !== selectedKey()"
+            [disabled]="hasActiveSetup() || !!navigation?.busy()"
+          >
             <ng-container
               [ngTemplateOutlet]="applicationPanel"
               [ngTemplateOutletInjector]="panel.injector"
@@ -159,27 +203,45 @@
       }
     </section>
   </div>
+</ng-template>
+
+<ng-template #catalogFooter>
   <footer
-    class="sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border bg-background py-4"
+    class="flex flex-wrap items-center justify-between gap-4 bg-background py-4"
+    [class]="fixedLayout() ? '' : 'sticky bottom-0 z-10 mt-8 border-t border-border'"
   >
     <p aria-live="polite" class="text-sm text-muted-foreground">
       {{ 'XP.Onboarding.ApplicationsReadyCount' | translate: { count: readyCount() } }}
     </p>
-    <button
-      z-button
-      [zDisabled]="finishing() || hasActiveSetup() || loading()"
-      [zLoading]="finishing()"
-      (click)="enterOrganization()"
-    >
-      {{
-        (returnToBosi()
-          ? 'XP.Chat.Bosi.BackToSetup'
-          : readyCount()
-            ? 'XP.Onboarding.EnterOrganization'
-            : 'XP.Onboarding.SkipApplications'
-        ) | translate
-      }}
-    </button>
+    <div class="flex flex-wrap items-center gap-3">
+      @if (navigation) {
+        <button
+          z-button
+          zType="ghost"
+          [zDisabled]="finishing() || hasActiveSetup() || navigation.busy()"
+          (click)="deferApplications()"
+        >
+          {{ 'XP.EntryOnboarding.Later' | translate }}
+        </button>
+      }
+      <button
+        z-button
+        [zDisabled]="finishing() || hasActiveSetup() || loading() || !canFinish() || !!navigation?.busy()"
+        [zLoading]="finishing()"
+        (click)="enterOrganization()"
+      >
+        {{
+          (navigation
+            ? 'XP.EntryOnboarding.FinishApplications'
+            : returnToBosi()
+              ? 'XP.Chat.Bosi.BackToSetup'
+              : readyCount()
+                ? 'XP.Onboarding.EnterOrganization'
+                : 'XP.Onboarding.SkipApplications'
+          ) | translate
+        }}
+      </button>
+    </div>
   </footer>
 </ng-template>
 
@@ -217,7 +279,7 @@
 
 <ng-template #applicationPanel let-panel>
   <xp-application-setup-inline
-    [refreshVersion]="setup.completedRevision()"
+    [refreshVersion]="setup.applicationRevisions()[panel.key] ?? 0"
     (busyChange)="setPanelBusy(panel.key, $event)"
   />
 </ng-template>

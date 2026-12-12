@@ -10,7 +10,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Organization, ResolveUserOrganizationAccessCommand } from '@xpert-ai/server-core'
 
 @Injectable()
-export class SetupApplicationsScopeService {
+export class SystemApplicationsScopeService {
     constructor(
         @InjectRepository(Organization) private readonly organizations: Repository<Organization>,
         private readonly commands: CommandBus
@@ -49,8 +49,8 @@ export class SetupApplicationsScopeService {
 }
 
 @Injectable()
-export class SetupApplicationsGuard implements CanActivate {
-    constructor(private readonly scope: SetupApplicationsScopeService) {}
+export class SystemApplicationsGuard implements CanActivate {
+    constructor(private readonly scope: SystemApplicationsScopeService) {}
     async canActivate() {
         await this.scope.assertScope()
         return true
