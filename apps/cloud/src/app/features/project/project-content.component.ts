@@ -5,7 +5,6 @@ import { ActivatedRoute, Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import type { XpertExtensionViewManifest, XpertViewQuery } from '@xpert-ai/contracts'
-import type { ContentEditorResolution } from '@xpert-ai/plugin-sdk'
 import { combineLatest, firstValueFrom, map } from 'rxjs'
 import { z } from 'zod'
 import { getErrorMessage, injectViewExtensionApi, Store } from '../../@core'
@@ -238,7 +237,7 @@ export class XpertProjectContentComponent {
       }
       const { blockId, ...resource } = contentReference.parse(payload)
       const resolved = await firstValueFrom(
-        this.http.post<ContentEditorResolution>(
+        this.http.post<Pick<ProjectContentNavigation, 'viewKey' | 'selectionId' | 'parameters'>>(
           `${API_XPERT_PROJECT}/${encodeURIComponent(this.projectId())}/content-files/resolve`,
           resource
         )
