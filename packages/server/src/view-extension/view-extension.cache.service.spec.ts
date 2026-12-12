@@ -4,7 +4,7 @@ import type { XpertResolvedViewHostContext, XpertViewProjectAccess } from '@xper
 import { StrategyBus } from '@xpert-ai/plugin-sdk'
 import { ViewExtensionCacheService } from './view-extension.cache.service'
 
-it('recomputes project slot manifests when the current user loses project management', async () => {
+async function createCache() {
 	const entries = new Map<string, unknown>()
 	const module = await Test.createTestingModule({
 		providers: [
@@ -19,7 +19,35 @@ it('recomputes project slot manifests when the current user loses project manage
 			}
 		]
 	}).compile()
-	const cache = module.get(ViewExtensionCacheService)
+	return module.get(ViewExtensionCacheService)
+}
+
+it('partitions cached menus by supported providers and scoped permissions, independently of order', async () => {
+	const cache = await createCache()
+	const context: XpertResolvedViewHostContext = {
+		tenantId: 'tenant',
+		organizationId: 'org',
+		userId: 'reviewer',
+		hostType: 'agent',
+		hostId: 'assistant',
+		slots: [],
+		permissions: ['read', 'write']
+	}
+	const load = jest.fn(async () => [])
+	const list = (providers: string[], permissions = context.permissions) =>
+		cache.getOrSetSlotViews({ ...context, permissions }, 'agent.workbench', 60_000, load, providers)
+	await list(['a', 'b'])
+	await list(['b', 'a'], ['write', 'read'])
+	expect(load).toHaveBeenCalledTimes(1)
+	await list(['a'])
+	await list(['a'], ['read'])
+	expect(load).toHaveBeenCalledTimes(3)
+	await list(['a', 'b'])
+	expect(load).toHaveBeenCalledTimes(3)
+})
+
+it('recomputes project slot manifests when the current user loses project management', async () => {
+	const cache = await createCache()
 	const scope = (projectAccess: XpertViewProjectAccess): XpertResolvedViewHostContext => ({
 		tenantId: 'tenant',
 		organizationId: 'org',

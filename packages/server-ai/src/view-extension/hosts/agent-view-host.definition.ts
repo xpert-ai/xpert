@@ -1,3 +1,4 @@
+import { agentViewFeatures } from './agent-view-features'
 import { toProjectViewAccess } from '../../xpert-project/services/project-view-access'
 import { t } from 'i18next'
 import { assertAppPlatformUpload } from '../../shared/app-platform-resource-policy'
@@ -7,8 +8,6 @@ import {
     UserType,
     AGENT_PROFILE_TABS_SLOT,
     AGENT_WORKBENCH_SLOT,
-    EVENT_INBOX_FEATURE,
-    WORKSPACE_FILES_FEATURE,
     IXpert,
     resolveRuntimeXpert,
     XpertResolvedViewHostContext,
@@ -113,21 +112,22 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
 
     private async describeRuntimeAssistant(runtimeXpert: IXpert, options?: ViewHostResolutionOptions) {
         const runtimeScope = await this.resolveRuntimeScope(runtimeXpert, options)
-        const agentContext = await this.resolveAgentContext(runtimeXpert)
 
-        let canManage = false
+        let canAuthor = false
         if (
+            runtimeXpert.tenantId === RequestContext.currentTenantId() &&
             RequestContext.currentUser()?.type === UserType.USER &&
             RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, false)
         ) {
             try {
                 await this.xpertService.assertCanAuthorById(runtimeXpert.id, runtimeXpert.workspaceId)
-                canManage = true
+                canAuthor = true
             } catch (error) {
                 if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
             }
         }
-        const permissions = assistantViewPermissions(canManage)
+        const permissions = assistantViewPermissions(canAuthor)
+        const agentContext = await this.resolveAgentContext(runtimeXpert)
         return {
             workspaceId: runtimeXpert.workspaceId ?? null,
             hostSnapshot: {
@@ -363,7 +363,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         return {
             agentKey,
             capabilities: {
-                features: [...new Set([...features, EVENT_INBOX_FEATURE, WORKSPACE_FILES_FEATURE])]
+                features: agentViewFeatures(xpert, features)
             },
             hostState: {
                 agent: {

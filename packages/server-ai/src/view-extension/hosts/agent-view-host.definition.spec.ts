@@ -157,7 +157,8 @@ describe('AgentViewHostDefinition', () => {
                     'platform.conversation-map',
                     'sandbox',
                     'platform.event-inbox',
-                    'platform.workspace-files'
+                    'platform.workspace-files',
+                    'platform.assistant-authoring'
                 ]
             },
             hostState: {
@@ -621,7 +622,12 @@ describe('AgentViewHostDefinition', () => {
 
         expect(published?.context).toMatchObject({
             capabilities: {
-                features: ['platform.conversation-map', 'platform.event-inbox', 'platform.workspace-files']
+                features: [
+                    'platform.conversation-map',
+                    'platform.event-inbox',
+                    'platform.workspace-files',
+                    'platform.assistant-authoring'
+                ]
             },
             hostState: {
                 agent: {
@@ -636,7 +642,8 @@ describe('AgentViewHostDefinition', () => {
                     'platform.conversation-map',
                     'story-studio',
                     'platform.event-inbox',
-                    'platform.workspace-files'
+                    'platform.workspace-files',
+                    'platform.assistant-authoring'
                 ]
             },
             hostState: {

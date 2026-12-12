@@ -43,9 +43,10 @@ export class ViewExtensionCacheService implements OnModuleInit {
 		context: XpertResolvedViewHostContext,
 		slot: string,
 		ttlMs: number,
-		loader: () => Promise<XpertExtensionViewManifest[]>
+		loader: () => Promise<XpertExtensionViewManifest[]>,
+		providerKeys: readonly string[] = []
 	) {
-		const cacheKey = this.getManifestCacheKey(context, slot)
+		const cacheKey = this.getManifestCacheKey(context, slot, providerKeys)
 		const cached = await this.cacheManager.get<XpertExtensionViewManifest[]>(cacheKey)
 		if (cached) {
 			return cached
@@ -125,11 +126,11 @@ export class ViewExtensionCacheService implements OnModuleInit {
 		this.logger.debug('Cleared view extension cache entries')
 	}
 
-	private getManifestCacheKey(context: XpertResolvedViewHostContext, slot: string) {
+	private getManifestCacheKey(context: XpertResolvedViewHostContext, slot: string, providerKeys: readonly string[]) {
 		// Slot manifests may depend on host-provided activation state, so the
 		// cache key must change when features or host state are added or removed.
 		const activationHash = createHash('sha1')
-			.update(JSON.stringify(this.normalizeActivationState(context)))
+			.update(JSON.stringify(this.normalizeActivationState(context, providerKeys)))
 			.digest('hex')
 		return `view-extension:${this.getHostScopeKey(context)}:slot:${slot}:${activationHash}`
 	}
@@ -181,8 +182,12 @@ export class ViewExtensionCacheService implements OnModuleInit {
 		})
 	}
 
-	private normalizeActivationState(context: XpertResolvedViewHostContext) {
+	private normalizeActivationState(context: XpertResolvedViewHostContext, providerKeys: readonly string[]) {
 		return {
+			hostType: context.hostType,
+			hostId: context.hostId,
+			providers: [...providerKeys].sort(),
+			permissions: [...(context.permissions ?? [])].sort(),
 			projectAccess: context.runtimeScope?.projectAccess,
 			capabilities: {
 				features: [...(context.capabilities?.features ?? [])].sort()

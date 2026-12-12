@@ -54,30 +54,32 @@ export class ViewExtensionService {
 		const context = await this.resolveHostContext(hostType, hostId, options)
 		this.ensureSlotExists(context, slot)
 
-		const manifests = await this.cacheService.getOrSetSlotViews(context, slot, 60 * 1000, async () => {
-			const manifests: XpertExtensionViewManifest[] = []
-
-			for (const { providerKey, provider } of this.providerRegistry.listEntries(context.organizationId)) {
-				try {
-					if (!(await provider.supports(context))) {
-						continue
+		// supports() may depend on the current grant even when the host and its features are unchanged.
+		const providers = await this.supportedProviders(context)
+		const manifests = await this.cacheService.getOrSetSlotViews(
+			context,
+			slot,
+			60 * 1000,
+			async () => {
+				const manifests: XpertExtensionViewManifest[] = []
+				for (const { providerKey, provider } of providers) {
+					try {
+						const declarations = await readProviderViewManifests(provider, context, slot)
+						manifests.push(
+							...declarations
+								.map((manifest) => normalizeManifest(manifest, providerKey, context, slot))
+								.filter((manifest) => isManifestActiveForContext(manifest, context))
+						)
+					} catch (error) {
+						this.logger.warn(
+							`Failed to load view manifests for provider '${providerKey}': ${error instanceof Error ? error.message : String(error)}`
+						)
 					}
-
-					const providerManifests = await readProviderViewManifests(provider, context, slot)
-					manifests.push(
-						...providerManifests
-							.map((manifest) => normalizeManifest(manifest, providerKey, context, slot))
-							.filter((manifest) => isManifestActiveForContext(manifest, context))
-					)
-				} catch (error) {
-					this.logger.warn(
-						`Failed to load view manifests for provider '${providerKey}': ${error instanceof Error ? error.message : String(error)}`
-					)
 				}
-			}
-
-			return manifests
-		})
+				return manifests
+			},
+			providers.map(({ providerKey }) => providerKey)
+		)
 		// Cached declarations are not grants: evaluate the current actor on every request.
 		return this.permissionService
 			.filterVisibleManifests(manifests, context)
@@ -94,9 +96,8 @@ export class ViewExtensionService {
 		if (!features.length) return []
 		const context = await this.resolveHostContext(hostType, hostId, options)
 		const manifests: XpertExtensionViewManifest[] = []
-		for (const { providerKey, provider } of this.providerRegistry.listEntries(context.organizationId)) {
+		for (const { providerKey, provider } of await this.supportedProviders(context)) {
 			try {
-				if (!(await provider.supports(context))) continue
 				for (const slot of context.slots) {
 					for (const manifest of await readProviderViewManifests(provider, context, slot.key)) {
 						if (!manifest.activation?.requiredFeatures?.some((feature) => features.includes(feature)))
@@ -411,6 +412,21 @@ export class ViewExtensionService {
 		if (!purposes?.includes(purpose)) {
 			throw new NotFoundException(`File access purpose '${purpose}' is not available for view '${viewKey}'`)
 		}
+	}
+
+	private async supportedProviders(context: XpertResolvedViewHostContext) {
+		const entries = this.providerRegistry.listEntries(context.organizationId)
+		const supported: typeof entries = []
+		for (const entry of entries) {
+			try {
+				if (await entry.provider.supports(context)) supported.push(entry)
+			} catch (error) {
+				this.logger.warn(
+					`Failed to check view provider '${entry.providerKey}': ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		}
+		return supported
 	}
 
 	private async resolveProviderManifest(context: XpertResolvedViewHostContext, publicViewKey: string) {
