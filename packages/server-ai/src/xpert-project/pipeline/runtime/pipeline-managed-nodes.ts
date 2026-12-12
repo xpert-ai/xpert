@@ -1,6 +1,8 @@
 import type { EntityManager } from 'typeorm'
 import type { ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import type { ProjectPipelineConfiguration } from '@xpert-ai/contracts'
+import { resolveI18nText } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { z } from 'zod/v3'
 import { XpertProjectTask } from '../../entities/project-task.entity'
 import {
@@ -26,6 +28,7 @@ export async function initializeManagedPipelineNodes(
         createdById: context.actor.userId
     }
     for (const [order, spec] of template.nodes.entries()) {
+        const displayLabel = resolveI18nText(spec.label, RequestContext.getLanguageCode()) ?? spec.key
         const id = pipelineIdentity(context, 'node', roundId, spec.key, 'root')
         const hasTask = ['work', 'human_gate', 'external_wait'].includes(spec.kind)
         const taskId = pipelineIdentity(context, 'managed-task', id)
@@ -35,8 +38,8 @@ export async function initializeManagedPipelineNodes(
             await manager.insert(XpertProjectTask, {
                 ...audit,
                 id: taskId,
-                name: spec.label ?? spec.key,
-                title: spec.label ?? spec.key,
+                name: displayLabel,
+                title: displayLabel,
                 assigneeXpertId,
                 kind: 'task',
                 type: `pipeline.${spec.kind}`,
@@ -61,7 +64,7 @@ export async function initializeManagedPipelineNodes(
                 key: spec.key,
                 nodeKey: spec.key,
                 expansionKey: 'root',
-                title: spec.label ?? spec.key,
+                title: displayLabel,
                 kind: spec.kind,
                 laneKey: 'laneKey' in spec ? spec.laneKey : null,
                 stageKey: spec.stageKey,

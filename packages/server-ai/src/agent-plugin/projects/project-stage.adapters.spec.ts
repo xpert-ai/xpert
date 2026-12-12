@@ -11,7 +11,9 @@ import { join } from 'node:path'
 import { writeProjectAppFixture } from './project-app-fixture'
 import { parseProjectApp } from './project-app-parser'
 import { portablePackageDigest } from '../packages/portable-package-files'
+import { LanguagesEnum } from '@xpert-ai/contracts'
 import type { ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AgentProjectStageOperations, AgentProjectStageCompletion } from './project-stage.adapters'
 import { AgentProjectRuntime } from './project-runtime.service'
 import { AgentProjectEvidence } from './project-evidence.service'
@@ -81,6 +83,7 @@ async function fixture(kind: 'project_app' | 'pipeline_template' = 'project_app'
     }).compile()
     return {
         root,
+        pkg,
         reference,
         c,
         row,
@@ -116,6 +119,21 @@ describe('automatic file stage collection', () => {
                 requireExecutionReview: false
             }
         })
+    })
+    it('selects the localized instruction file for the current request language', async () => {
+        const f = await fixture()
+        await writeFile(join(f.root, 'skills/example/produce.en.md'), 'Produce the requested files in English.')
+        f.pkg.digest = await portablePackageDigest(f.root, true)
+        const source = await f.store.source()
+        source.stages.produce.instructions = {
+            en_US: 'skills/example/produce.en.md',
+            zh_Hans: 'skills/example/produce.md'
+        }
+        const language = jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.English)
+        await expect(f.operations.prepare(f.c)).resolves.toMatchObject({
+            prompt: expect.stringContaining('Produce the requested files in English.')
+        })
+        language.mockRestore()
     })
     it('loads a Pipeline template package through the existing native runtime resource selection', async () => {
         const f = await fixture('pipeline_template')

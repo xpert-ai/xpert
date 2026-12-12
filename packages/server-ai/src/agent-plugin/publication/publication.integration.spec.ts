@@ -603,7 +603,7 @@ suite('Pipeline publication: real PostgreSQL, immutable files and durable receip
                 code: 'PUBLICATION_VALIDATION_FAILED',
                 issues: expect.arrayContaining([
                     { code: 'invalid_pipeline_template', path: ['app/sop.json'] },
-                    { code: 'invalid_literal', path: ['app/sop.json', 'schemaVersion'] }
+                    expect.objectContaining({ code: 'invalid_literal', path: ['app/sop.json', 'schemaVersion'] })
                 ])
             }
         })

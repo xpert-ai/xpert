@@ -6,10 +6,12 @@ import { isDeepStrictEqual } from 'node:util'
 import {
     AGENT_PROJECT_ADAPTERS as refs,
     projectPipelineSubjectVersionSchema,
+    resolveI18nText,
     type ProjectPipelineOperationReceipt
 } from '@xpert-ai/contracts'
 import {
     ProjectPipelineRuntimeAdapterProvider as Adapter,
+    RequestContext,
     type ProjectPipelineContext,
     type ProjectPipelineAssistantContext,
     type ProjectPipelineOperationContext
@@ -60,7 +62,9 @@ export class AgentProjectStageOperations {
         const source = await this.store.source(c.parameters, c.executor.workspaceId)
         const { stages, skillKey, pkg } = source
         const stage = stages[stageKey]
-        const instructions = await readVerifiedAgentPluginFile(pkg, stage.instructions)
+        const instructionPath = resolveI18nText(stage.instructions, RequestContext.getLanguageCode())
+        if (!instructionPath) throw projectAppConflict('STAGE_INSTRUCTIONS_UNAVAILABLE')
+        const instructions = await readVerifiedAgentPluginFile(pkg, instructionPath)
         // Stages share current Project files; retries reuse the same run paths.
         const projectFiles = Object.fromEntries(
             Object.entries(stages).map(([key, value]) => [

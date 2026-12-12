@@ -7,6 +7,16 @@ Xpert Platform 提供 `pipeline-authoring` middleware。Assistant 可以在当�
 
 原生贡献、内置文件包、自定义文件包和原有 Project App 使用同一个 Pipeline 目录。平台负责声明解析、版本、发布、权限和原生调度；LoopFactory 等应用负责领域模板、规划指导及领域适配器。声明文件只能引用已安装的处理器，不能定义新的服务端执行代码。
 
+## 模板身份与项目配置
+
+`AgentPipelineTemplate` 是 Agent Plugin 文件包中解析后的模板组件，包含可移植声明、原生 Pipeline 配置声明、可编辑表单、引用文件及内容摘要。它属于插件资源生命周期，负责解析、校验、不可变版本、发布和资源查看。
+
+`configuration.template` 中的原生图是 Project Pipeline 定义。用户选择 Assistant/Runtime 槽位并填写参数后，平台生成具体的 `ProjectPipelineConfiguration`，并为项目保存一个配置绑定。项目绑定用于配置、授权、调度和执行，不等同于已发布的 Agent Plugin 资源。
+
+`AgentPipelineTemplateReference` 连接这两个层次，使用资源 binding ID、版本、包摘要、组件 key 和内容摘要精确指向已发布资源。`configuration.binding.templateRef` 是类似 `agent-plugin:example-file-sops:delivery@1.0.0` 的版本化模板身份；资源引用和项目绑定 ID 是不同身份，不能互换。
+
+生命周期是：解析 Agent Plugin 文件包 → 发布 `AgentPipelineTemplate` → 作为 Project Pipeline 目录贡献项展示 → 创建项目配置绑定 → 启动并观察 Project Pipeline。当前 API 没有独立的 `ProjectPipelineTemplate` 类型：应使用 `AgentPipelineTemplate` 表示文件包组件，用 Project Pipeline 定义表示原生图，用 `ProjectPipelineConfiguration` 或项目绑定表示项目中的具体配置对象。
+
 ## 给总 Assistant 配置能力
 
 在 Assistant 图中配置 `pipeline-authoring` middleware，并配置普通 workarea 文件工具及 `project-tasks`。前者提供编写、发布和配置工具，后者提供 `project_start_pipeline`、运行查询及结果呈现。middleware 不强制工具调用顺序，不会因为发布成功而自动绑定或启动流程。
@@ -56,6 +66,22 @@ stages:
     files: [review.md]
 ```
 
+用户可见的声明文本支持旧的单字符串，也支持要求 `en_US`、可选 `zh_Hans`/`zh_Hant` 的多语言对象。原生模板标题、泳道/阶段/节点标签、人工门结果标签和阶段说明可以使用多语言文件路径：
+
+```yaml
+title:
+  en_US: File delivery
+  zh_Hans: 文件交付
+stages:
+  produce:
+    instructions:
+      en_US: delivery/en_US/produce.md
+      zh_Hans: delivery/zh_Hans/produce.md
+    files: [produce.md]
+```
+
+解析器会将声明的全部语言文件纳入不可变内容摘要；运行时按当前用户语言选择，缺少首选语言时回退到 `en_US`。机器 key、引用、节点类型、端口和 outcome code 保持语言无关。
+
 `pipeline` 和 `form` 直接使用原生 Pipeline 声明及配置表单，支持 JSON/YAML。原生模板的 `key` 必须是 `agent-plugin:<包名>:<组件 key>`，模板描述与原生定义的版本、适用项目类型必须一致。表单只开放实际可编辑的 Assistant/Runtime 槽、参数和预算，宿主填入精确资源身份。
 
 可选 `skillKey` 引用包内的 Skill；`resources` 列出其他需要固定版本的文件；`dependencies` 声明已安装能力引用。阶段说明、所选 Skill 目录、角色模板和相关声明参与内容摘要。修改这些内容时需要提高模板版本，即使图结构没有改变。
@@ -76,6 +102,10 @@ stages:
 | `project_pipeline_configure`    | 使用表单和真实执行目标建立固定版本的项目绑定，返回 bindingId/revision/definitionDigest                                          |
 
 发现结果中的 `schemaRef` 是已注册解析器的身份，不能当作完整 JSON Schema。缺少 adapter、错误输入端口、非法图和宿主不兼容分别返回诊断。发现和校验不分配执行器、不调用业务操作。发布回执的 `runtimeReadiness: not_checked` 表示执行目标、授权和实时依赖仍由配置及启动阶段检查。
+
+校验诊断保留 `code`、`path`、可选 `ref` 和修复说明 `message`。声明语法及字段错误提供包内相对文件路径与从 1 开始的行列号，不回显源文件内容或服务器文件系统路径。配置诊断指明流水线文件、节点和端口，并给出期望 schema/数量类型、实际来源 schema 以及操作的全部必需输入。重新绑定输入前应查看 `project_pipeline_capabilities`；删除必需端口不能修复类型不匹配。即使已经生成摘要或配置预览，`valid: false` 仍然是阻断性失败。
+
+通用文件阶段的 `requirement` 来自 `subject`（原始需求文档），`previous` 来自上游节点的 `result`（已接受的文件阶段证据），两者不是同一 schema。SOP 的 `stages` 键对应原生 **work 节点的 key**，不能使用展示阶段名称或人工门禁节点。阶段 `files` 声明 `report.md` 这类交付文件名，不是 `stages/review.md` 这类说明文件路径。
 
 例如，先将完整包写到 `sops/example`，再发布：
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readdir, stat, readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
-import { parse as parseYaml } from 'yaml'
+import { t } from 'i18next'
 import { z } from 'zod/v3'
 import {
     AGENT_PROJECT_ADAPTERS as refs,
@@ -9,21 +9,30 @@ import {
     projectPipelineConfigurationDeclarationSchema,
     projectPipelineConfigurationFormSchema,
     validateProjectPipelineConfigurationForm,
-    type AgentPipelineTemplate,
-    type AgentPluginAuthoringIssue
+    agentPluginFilePathVariants,
+    type AgentPipelineTemplate
 } from '@xpert-ai/contracts'
 import { containedPath } from '../packages/agent-plugin-path'
+import { parseTemplateDocument, PipelineTemplateParseError } from './template-diagnostics'
 
-export class PipelineTemplateParseError extends Error {
-    constructor(readonly issues: AgentPluginAuthoringIssue[]) {
-        super('PIPELINE_TEMPLATE_INVALID')
-    }
-}
+export { PipelineTemplateParseError } from './template-diagnostics'
 async function atFile<T>(path: string, parse: () => Promise<T>): Promise<T> {
     try {
         return await parse()
     } catch (error) {
         if (error instanceof PipelineTemplateParseError) throw error
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')
+            throw new PipelineTemplateParseError([
+                {
+                    code: 'PIPELINE_RESOURCE_NOT_FOUND',
+                    path: [path],
+                    message: t('server-ai:Error.PipelineResourceNotFound', {
+                        defaultValue:
+                            'Referenced package file "{{file}}" does not exist. Paths are relative to the package root.',
+                        file: path
+                    })
+                }
+            ])
         if (error instanceof z.ZodError)
             throw new PipelineTemplateParseError(
                 error.issues.map(({ code, message, path: fields }) => ({
@@ -57,28 +66,36 @@ async function parseTemplate(
 ): Promise<AgentPipelineTemplate> {
     const files = new Map<string, Buffer>()
     let total = 0
-    const read = async (path: string) => {
-        if (!files.has(path)) {
-            const file = await containedPath(root, path)
-            const info = await stat(file)
-            if (!info.isFile() || info.size > 4 * 1024 * 1024) throw new Error('PIPELINE_RESOURCE_SIZE_LIMIT')
-            const data = await readFile(file)
-            total += data.length
-            if (data.length !== info.size || total > 100 * 1024 * 1024 || files.size >= 10000)
-                throw new Error('PIPELINE_RESOURCE_CAPTURE_CONFLICT')
-            files.set(path, data)
-        }
-        return files.get(path)!.toString('utf8')
-    }
-    const declaration = await atFile(path, async () => agentPipelineTemplateSchema.parse(parseYaml(await read(path))))
-    const configuration = await atFile(declaration.pipeline, async () =>
-        projectPipelineConfigurationDeclarationSchema.parse(parseYaml(await read(declaration.pipeline)))
+    const read = async (path: string) =>
+        atFile(path, async () => {
+            if (!files.has(path)) {
+                const file = await containedPath(root, path)
+                const info = await stat(file)
+                if (!info.isFile() || info.size > 4 * 1024 * 1024) throw new Error('PIPELINE_RESOURCE_SIZE_LIMIT')
+                const data = await readFile(file)
+                total += data.length
+                if (data.length !== info.size || total > 100 * 1024 * 1024 || files.size >= 10000)
+                    throw new Error('PIPELINE_RESOURCE_CAPTURE_CONFLICT')
+                files.set(path, data)
+            }
+            return files.get(path)!.toString('utf8')
+        })
+    const sop = parseTemplateDocument(path, await read(path), agentPipelineTemplateSchema)
+    const declaration = sop.value
+    const pipeline = parseTemplateDocument(
+        declaration.pipeline,
+        await read(declaration.pipeline),
+        projectPipelineConfigurationDeclarationSchema
     )
-    const form = await atFile(declaration.form, async () =>
-        projectPipelineConfigurationFormSchema.parse(parseYaml(await read(declaration.form)))
+    const formDocument = parseTemplateDocument(
+        declaration.form,
+        await read(declaration.form),
+        projectPipelineConfigurationFormSchema
     )
+    const configuration = pipeline.value
+    const form = formDocument.value
     const { nativeModelBudgetPolicy, ...concrete } = configuration
-    await atFile(declaration.form, async () =>
+    formDocument.check(() =>
         validateProjectPipelineConfigurationForm(
             concrete,
             nativeModelBudgetPolicy ? { ...form, nativeModelBudget: nativeModelBudgetPolicy.maximum } : form
@@ -98,10 +115,24 @@ async function parseTemplate(
         throw new Error('PIPELINE_RESOURCE_IDENTITY_RESERVED')
     for (const [key, stage] of Object.entries(declaration.stages)) {
         if (!template.nodes.some((node) => node.kind === 'work' && node.key === key))
-            throw new Error('PIPELINE_STAGE_NOT_WORK')
-        await read(stage.instructions)
+            throw new PipelineTemplateParseError([
+                sop.issue(
+                    'PIPELINE_STAGE_NOT_WORK',
+                    ['stages', key],
+                    t('server-ai:Error.PipelineStageNotWork', {
+                        defaultValue:
+                            'Stage "{{stage}}" must identify a work node, not a lane, human gate or terminal. Work node keys: {{nodes}}.',
+                        stage: key,
+                        nodes: template.nodes
+                            .filter((node) => node.kind === 'work')
+                            .map((node) => node.key)
+                            .join(', ')
+                    })
+                )
+            ])
+        for (const instructionPath of agentPluginFilePathVariants(stage.instructions)) await read(instructionPath)
     }
-    for (const node of template.nodes) {
+    for (const [index, node] of template.nodes.entries()) {
         if (node.kind !== 'work' || ![refs.operation, refs.initialOperation].some((ref) => ref === node.operationRef))
             continue
         if (
@@ -110,7 +141,19 @@ async function parseTemplate(
             template.subjectResolverRef !== refs.subject ||
             configuration.binding.executorBindings?.[node.executorSlot]?.kind !== 'assistant'
         )
-            throw new Error('PIPELINE_FILE_STAGE_CONTRACT_REQUIRED')
+            throw new PipelineTemplateParseError([
+                pipeline.issue(
+                    'PIPELINE_FILE_STAGE_CONTRACT_REQUIRED',
+                    ['template', 'nodes', index],
+                    t('server-ai:Error.PipelineFileStageContract', {
+                        defaultValue:
+                            'Work node "{{node}}" requires a matching SOP stages entry, subject {{subject}}, completion {{completion}} and an assistant executor.',
+                        node: node.key,
+                        subject: refs.subject,
+                        completion: refs.completion
+                    })
+                )
+            ])
     }
     for (const file of [...declaration.resources, ...relatedFiles]) await read(file)
     if (declaration.skillKey) {

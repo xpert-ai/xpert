@@ -8,9 +8,11 @@ import type {
 } from '@xpert-ai/plugin-sdk'
 import {
     projectPipelineResponsibilitiesSchema,
+    resolveI18nText,
     type ProjectPipelineParticipant,
     type ProjectPipelineResponsibilities
 } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Xpert } from '../../../xpert/xpert.entity'
 import { pipelineHumanParticipant, type ParticipantPolicyResolver } from './pipeline-human-participants'
 
@@ -66,7 +68,9 @@ export async function pipelineParticipants(
                               name:
                                   assistant?.title ||
                                   assistant?.name ||
-                                  (executor.kind === 'service' ? lane.label : executor.selectionKey),
+                                  (executor.kind === 'service'
+                                      ? (resolveI18nText(lane.label, RequestContext.getLanguageCode()) ?? lane.key)
+                                      : executor.selectionKey),
                               available: executor.kind === 'service' || !!assistant?.version
                           }
                       ],

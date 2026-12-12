@@ -8,6 +8,7 @@ import {
     projectPipelineConfigurationFormSchema,
     type AgentPluginAuthoringIssue,
     type ProjectPipelineConfiguration,
+    type ProjectPipelineConfigurationCheck,
     type ProjectPipelineExtensionDescriptor
 } from '@xpert-ai/contracts'
 import {
@@ -19,6 +20,7 @@ import {
 import { ProjectAccessRuntimeService } from '../../xpert-project/services/project-access-runtime.service'
 import { pipelineHostCapabilities } from '../../xpert-project/pipeline/configuration/pipeline-host-profile'
 import type { PortablePlugin } from '../packages/agent-plugin-parser'
+import { describePipelineIssue } from './template-diagnostics'
 
 /** Inspects registration metadata only; validation never invokes a resolver or allocates an executor. */
 @Injectable()
@@ -64,11 +66,13 @@ export class AgentPipelineTemplateValidation {
         const components = [
             ...(pkg.projectApps ?? []).map((app) => ({
                 key: app.declaration.key,
+                file: app.declaration.pipeline,
                 configuration: app.configuration,
                 dependencies: []
             })),
             ...(pkg.pipelineTemplates ?? []).map((template) => ({
                 key: template.declaration.key,
+                file: template.declaration.pipeline,
                 configuration: template.configuration,
                 dependencies: template.declaration.dependencies
             }))
@@ -76,23 +80,26 @@ export class AgentPipelineTemplateValidation {
         for (const component of components) {
             const configuration = component.configuration
             const checks = checkProjectPipelineConfiguration(configuration, descriptors)
-            issues.push(...checks.issues.map((issue) => ({ ...issue, path: [component.key, ...issue.path] })))
+            issues.push(
+                ...checks.issues.map((issue) =>
+                    describePipelineIssue(issue, component.file, configuration, descriptors)
+                )
+            )
             issues.push(
                 ...checkProjectPipelineHostCompatibility(
                     configuration.template,
                     configuration.binding,
                     pipelineHostCapabilities()
-                ).map((issue) => ({ ...issue, path: [component.key, ...issue.path] }))
+                ).map((issue) => describePipelineIssue(issue, component.file, configuration, descriptors))
             )
             for (const ref of component.dependencies) {
                 if (!descriptors.some((descriptor) => descriptor.ref === ref))
                     issues.push({ code: 'PIPELINE_DEPENDENCY_UNAVAILABLE', path: [component.key, 'dependencies'], ref })
             }
             issues.push(
-                ...runtimeAdapterIssues(configuration, available, descriptors).map((issue) => ({
-                    ...issue,
-                    path: [component.key, ...issue.path]
-                }))
+                ...runtimeAdapterIssues(configuration, available, descriptors).map((issue) =>
+                    describePipelineIssue(issue, component.file, configuration, descriptors)
+                )
             )
         }
         return {
@@ -114,7 +121,7 @@ export function runtimeAdapterIssues(
     adapters: readonly Pick<ProjectPipelineRuntimeAdapter, 'kind' | 'ref'>[],
     descriptors: readonly ProjectPipelineExtensionDescriptor[] = []
 ) {
-    const issues: AgentPluginAuthoringIssue[] = []
+    const issues: ProjectPipelineConfigurationCheck['issues'] = []
     const requireAdapter = (kind: ProjectPipelineRuntimeAdapter['kind'], ref: string, path: Array<string | number>) => {
         if (!adapters.some((adapter) => adapter.kind === kind && adapter.ref === ref))
             issues.push({ code: 'PIPELINE_RUNTIME_ADAPTER_UNAVAILABLE', path, ref })

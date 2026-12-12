@@ -3,7 +3,7 @@ import { HttpException, Injectable, OnModuleInit } from '@nestjs/common'
 import { ProjectPipelineDecisionService } from '../runtime/pipeline-decision.service'
 import { pipelineDigest } from '../persistence/pipeline-identity'
 import { ProjectPipelineDecisionEntity, ProjectPipelineDefinitionEntity } from '../persistence/pipeline.entity'
-import { humanDecisionSchema, type HumanDecisionResult } from '@xpert-ai/contracts'
+import { humanDecisionSchema, resolveI18nText, type HumanDecisionResult } from '@xpert-ai/contracts'
 import { DataSource, IsNull } from 'typeorm'
 import { approvalRecipients } from '../runtime/approval-recipients'
 import { ProjectPipelineRuntimeAdapterRegistry } from '@xpert-ai/plugin-sdk'
@@ -146,7 +146,10 @@ export class ProjectPipelineNotificationSource implements OnModuleInit, ActionNo
             requestVersion: attention.revision,
             choices: attention.outcomes.map((key) => ({
                 key,
-                label: { en_US: (labels?.[key] ?? key).slice(0, 100), zh_Hans: (labels?.[key] ?? key).slice(0, 100) }
+                label: {
+                    en_US: (resolveI18nText(labels?.[key], 'en-US') ?? key).slice(0, 100),
+                    zh_Hans: (resolveI18nText(labels?.[key], 'zh-Hans') ?? key).slice(0, 100)
+                }
             }))
         })
         return {

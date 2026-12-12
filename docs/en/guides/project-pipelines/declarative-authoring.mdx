@@ -7,6 +7,16 @@ Xpert Platform provides the `pipeline-authoring` middleware. An Assistant can au
 
 Native contributions, built-in file packages, custom packages and existing Project Apps share the Pipeline catalog. The platform owns declaration parsing, versions, publication, authorization and native scheduling. Applications such as LoopFactory own domain templates, planning guidance and adapters. A declaration references installed handlers; it cannot register server execution code.
 
+## Template identities and project configuration
+
+`AgentPipelineTemplate` is the parsed component inside an Agent Plugin package. It contains the portable declaration, native Pipeline configuration declaration, editable form, referenced files and content digest. It belongs to the plugin resource lifecycle: parsing, validation, immutable versioning, publication and resource inspection.
+
+The native graph inside `configuration.template` is the Project Pipeline definition. After a user selects Assistant/Runtime slots and parameters, the platform creates a concrete `ProjectPipelineConfiguration` and persists a project binding for that configuration. The project binding is the object used for configuration, authorization, scheduling and execution; it is not the published Agent Plugin resource.
+
+`AgentPipelineTemplateReference` connects the two sides. It identifies the exact published resource with its resource binding ID, version, package digest, component key and content digest. `configuration.binding.templateRef` is the versioned template identity such as `agent-plugin:example-file-sops:delivery@1.0.0`; the resource reference and the Project binding ID are different identities and cannot be exchanged.
+
+The lifecycle is: parse an Agent Plugin package → publish an `AgentPipelineTemplate` → expose it as a Project Pipeline catalog contribution → configure a project binding → start and observe a Project Pipeline. The current API does not define a separate `ProjectPipelineTemplate` type. Use `AgentPipelineTemplate` for the package component, Project Pipeline definition for the graph, and `ProjectPipelineConfiguration` or project binding for the configured project object.
+
 ## Configure the coordinating Assistant
 
 Add `pipeline-authoring`, ordinary workarea file tools and `project-tasks` to the Assistant graph. Authoring supplies discovery, publication and configuration tools. Project Tasks supplies `project_start_pipeline`, run queries and result presentation. The middleware leaves tool choice to the Agent; publication does not automatically configure or start a pipeline.
@@ -56,6 +66,22 @@ stages:
     files: [review.md]
 ```
 
+User-visible declaration text accepts either a legacy string or a locale map with required `en_US` and optional `zh_Hans`/`zh_Hant`. Use the map for the native template title, lane/stage/node labels, human-gate outcome labels and stage instructions when a package carries localized Markdown files:
+
+```yaml
+title:
+  en_US: File delivery
+  zh_Hans: 文件交付
+stages:
+  produce:
+    instructions:
+      en_US: delivery/en_US/produce.md
+      zh_Hans: delivery/zh_Hans/produce.md
+    files: [produce.md]
+```
+
+The parser includes every declared locale file in the immutable content digest. Runtime selects the current user language and falls back to `en_US`; machine keys, references, node kinds, ports and outcome codes remain language-neutral.
+
 `pipeline` and `form` use the native Pipeline declaration and configuration form, as JSON or YAML. The native template key must be `agent-plugin:<package-name>:<component-key>`. Its version and project types must match the component declaration. Forms expose editable Assistant/Runtime slots, parameters and budgets; the host supplies immutable resource identity.
 
 Optional `skillKey` selects a packaged Skill, `resources` lists additional versioned files, and `dependencies` declares installed capability references. Stage instructions, the selected Skill directory, role templates and related declarations contribute to the content digest. Changing them requires a new template version even when the graph stays the same.
@@ -76,6 +102,10 @@ Every tool requires `changeSummary`, a concise operation summary in the user's l
 | `project_pipeline_configure`    | Bind a specific version using its form and real execution targets; return bindingId/revision/definitionDigest                                                |
 
 A discovered `schemaRef` identifies a registered parser; it is not a full JSON Schema. Missing adapters, invalid input ports, invalid graphs and incompatible hosts produce separate diagnostics. Discovery and validation allocate no executors and invoke no business operations. Publication reports `runtimeReadiness: not_checked`: configuration and startup still check execution targets, authorization and live dependencies.
+
+Validation issues retain `code`, `path`, optional `ref` and a corrective `message`. Declaration syntax and field errors identify the package-relative file and one-based line/column without echoing source text or server filesystem paths. Configuration diagnostics identify the pipeline file, node and port, with the expected schema/cardinality, actual source schema and all required operation inputs. Read `project_pipeline_capabilities` before rebinding an input; deleting a required port cannot fix a type mismatch. `valid: false` is blocking even if the package has a digest or a parsed configuration preview.
+
+For generic file stages, `requirement` comes from `subject` (the original document); `previous` comes from an upstream node's `result` (accepted file-stage evidence). These are different schemas. SOP `stages` keys identify native **work node keys**, not display stages or human gates. Stage `files` are output basenames such as `report.md`, not instruction paths such as `stages/review.md`.
 
 After writing a complete package to `sops/example`, publish it with:
 

@@ -33,7 +33,8 @@ import {
     type ProjectPipelineSavedConfiguration,
     type ProjectPipelineJsonValue,
     type ProjectPipelineParameterField,
-    type ProjectPipelineRuntimeSelection
+    type ProjectPipelineRuntimeSelection,
+    resolveI18nText
 } from '@xpert-ai/contracts'
 import { z } from 'zod'
 import { request } from '../bridge'
@@ -46,6 +47,7 @@ import { pipelineConfigurationTexts } from './configuration-i18n'
 
 type Label = { en_US: string; zh_Hans?: string }
 const label = (value: Label, locale: string) => (locale.startsWith('zh') ? (value.zh_Hans ?? value.en_US) : value.en_US)
+const templateLabel = (value: unknown, locale: string, fallback = '') => resolveI18nText(value, locale) ?? fallback
 const itemKey = (item: ProjectPipelineCatalog['items'][number]) =>
     JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
 
@@ -314,7 +316,12 @@ export function PipelineConfiguration({
                                     .filter((item) => item.configuration.template.executionAuthority === 'platform')
                                     .map((item) => (
                                         <SelectItem key={itemKey(item)} value={itemKey(item)}>
-                                            {item.configuration.template.title} · {item.configuration.template.version}
+                                            {templateLabel(
+                                                item.configuration.template.title,
+                                                locale,
+                                                item.configuration.template.key
+                                            )}{' '}
+                                            · {item.configuration.template.version}
                                         </SelectItem>
                                     ))}
                             </SelectContent>
@@ -495,7 +502,11 @@ export function PipelineConfiguration({
                                         className="flex items-center justify-between gap-3 border-b py-2 text-sm"
                                     >
                                         <div>
-                                            {binding.configuration.template.title}
+                                            {templateLabel(
+                                                binding.configuration.template.title,
+                                                locale,
+                                                binding.configuration.template.key
+                                            )}
                                             <p className="text-xs text-muted-foreground">
                                                 {binding.configuration.template.version} ·{' '}
                                                 {new Date(binding.createdAt).toLocaleString(locale)}
