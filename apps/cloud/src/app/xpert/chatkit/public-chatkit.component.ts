@@ -35,7 +35,7 @@ import {
     class: 'block h-dvh min-h-0 min-w-0 flex-1 bg-background-default'
   },
   template: `
-    @if (error(); as message) {
+    @if (pageError(); as message) {
       <div
         class="flex h-full min-h-0 flex-col items-center justify-center gap-4 px-6 text-center text-sm text-text-secondary"
       >
@@ -84,6 +84,24 @@ export class PublicChatkitComponent {
   #loadedEnterpriseH5Route: string | null = null
 
   readonly error = signal<string | null>(null)
+  readonly pageError = computed(() => {
+    if (this.error()) return this.error()
+    const status = this.#routeData()?.['chatAppErrorStatus']
+    if (typeof status !== 'number') return null
+    if (status === 403) {
+      return this.#translate.instant('XP.Xpert.ChatAppAccessDenied', {
+        Default: 'This chat app is disabled or you do not have access.'
+      })
+    }
+    if (status === 404) {
+      return this.#translate.instant('XP.Xpert.ChatAppNotFound', {
+        Default: 'This chat app was not found or is no longer available.'
+      })
+    }
+    return this.#translate.instant('XP.Xpert.ChatAppLoadFailed', {
+      Default: 'Unable to load this chat app. Please refresh and try again.'
+    })
+  })
 
   readonly identifier = computed(() => this.#paramMap().get('name'))
   readonly threadId = computed(() => this.#paramMap().get('id'))

@@ -59,7 +59,7 @@ export function useProjectReorder({
           moving = true
           onDrag(id)
         }
-        const list = rowAt(point)?.closest<HTMLElement>('[data-project-directory-scroll]')
+        const list = rowAt(point)?.closest<HTMLElement>('[data-sidebar-scroll="projects"]')
         if (list) {
           const bounds = list.getBoundingClientRect()
           if (point.clientY < bounds.top + 24) list.scrollTop -= 16

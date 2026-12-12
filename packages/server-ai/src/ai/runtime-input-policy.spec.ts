@@ -1,4 +1,4 @@
-import { IApiPrincipal, RolesEnum, UserType } from '@xpert-ai/contracts'
+import { IApiPrincipal, RolesEnum, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { applyRuntimeInputPolicy, assertRuntimeInputPolicy } from './runtime-input-policy'
 
@@ -15,6 +15,33 @@ describe('managed application run admission', () => {
         assistant_id: 'assigned-assistant',
         input: { action: 'send', message: { input: { input: 'Hello' } } }
     }
+    it('keeps public visitors from selecting environments, drafts or overriding bound variables', () => {
+        const principal: IApiPrincipal = {
+            id: 'visitor',
+            tenantId: 'tenant',
+            type: UserType.COMMUNICATION,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+            resourceScope: { kind: 'assistant', xpertId: request.assistant_id }
+        }
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        expect(() => assertRuntimeInputPolicy(request)).not.toThrow()
+        expect(() =>
+            assertRuntimeInputPolicy({
+                ...request,
+                input: { ...request.input, environmentId: 'unbound' }
+            })
+        ).toThrow()
+        expect(() => assertRuntimeInputPolicy({ ...request, config: { configurable: { isDraft: true } } })).toThrow()
+        expect(
+            applyRuntimeInputPolicy({
+                ...request,
+                context: { env: { SECRET: 'override' }, environmentId: 'unbound' }
+            }).context
+        ).toEqual({})
+    })
     it('rejects configuration overrides for a technical credential despite incidental edit permission', () => {
         const principal: IApiPrincipal = {
             id: 'technical',

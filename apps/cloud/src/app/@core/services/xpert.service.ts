@@ -1,3 +1,4 @@
+import { SKIP_AUTH_REFRESH } from '../auth/http-context'
 import type { AssistantSharingState, AssistantSharingUser, AssistantSharingGroup } from '@xpert-ai/contracts'
 import { computed, inject, Injectable } from '@angular/core'
 import {
@@ -10,7 +11,7 @@ import {
   TWorkflowTriggerMeta
 } from '@cloud/app/@core/state'
 import { toParams } from '@xpert-ai/headless-ui'
-import { HttpErrorResponse, HttpParams } from '@angular/common/http'
+import { HttpContext, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { derivedFrom } from 'ngxtension/derived-from'
 import { NGXLogger } from 'ngx-logger'
 import { BehaviorSubject, catchError, map, Observable, pipe, tap, throwError } from 'rxjs'
@@ -509,7 +510,10 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
   }
 
   getChatApp(slug: string) {
-    return this.httpClient.get<IXpert>(this.apiBaseUrl + `/${slug}/app`, { withCredentials: true })
+    return this.httpClient.get<IXpert>(this.apiBaseUrl + `/${encodeURIComponent(slug)}/app`, {
+      withCredentials: true,
+      context: new HttpContext().set(SKIP_AUTH_REFRESH, true)
+    })
   }
 
   createPublicChatkitSession(identifier: string, currentClientSecret?: string | null) {

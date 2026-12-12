@@ -3,11 +3,14 @@ jest.mock('@xpert-ai/server-core', () => ({
     ...jest.requireActual('@xpert-ai/server-core'),
     RequestContext: jest.requireActual('@xpert-ai/plugin-sdk').RequestContext
 }))
-import { KnowledgebasePermission } from '@xpert-ai/contracts'
+import { IApiPrincipal, KnowledgebasePermission, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
+import { QueryBus } from '@nestjs/cqrs'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { KnowledgebaseService } from '../management/knowledgebase.service'
 import { appPlatformKnowledgeIds } from '../runtime/app-platform-knowledge-access'
+import { KnowledgebaseGetOneHandler } from '../queries/handlers/get-one.handler'
+import { createKnowledgeRetriever } from '../retrieval/retriever'
 
 function fixture() {
     const row = { id: 'assigned', workspaceId: 'authoring-workspace', createdById: 'maintenance-user' }
@@ -47,6 +50,46 @@ describe('managed application knowledge access', () => {
     afterEach(() => {
         jest.restoreAllMocks()
         jest.clearAllMocks()
+    })
+
+    it('builds public retrieval tools through bound dependencies while management reads remain denied', async () => {
+        const f = fixture()
+        const visitor: IApiPrincipal = {
+            id: 'visitor',
+            tenantId: 'tenant',
+            type: UserType.COMMUNICATION,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+            clientSecretId: 'session',
+            resourceScope: { kind: 'assistant', xpertId: 'assistant' }
+        }
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(visitor)
+        jest.mocked(appPlatformKnowledgeIds).mockResolvedValue(null)
+        const findPublicBound = jest.fn().mockResolvedValue([{ ...f.row, name: 'Published docs', metadataSchema: [] }])
+        Object.assign(f.service, { assistantRetrieval: { findPublicBound } })
+        const manage = jest.spyOn(f.service, 'findOne').mockRejectedValue(new ForbiddenException())
+        const handler = new KnowledgebaseGetOneHandler(f.service)
+        const queryBus = { execute: (query) => handler.execute(query) } as QueryBus
+        const retriever = createKnowledgeRetriever(queryBus, 'assigned')
+        await expect(retriever.toTool()).resolves.toMatchObject({ name: 'retriever-assigned' })
+        await expect(retriever.toFilterOptionsTool()).resolves.toBeDefined()
+        expect(manage).not.toHaveBeenCalled()
+        expect(findPublicBound).toHaveBeenCalledWith(
+            ['assigned'],
+            {},
+            expect.objectContaining({
+                select: expect.objectContaining({ id: true, name: true, metadataSchema: true })
+            })
+        )
+        const scope = { tenantId: 'tenant', organizationId: 'org', xpertId: 'assistant' }
+        await expect(f.service.findAllForSearch(['assigned'], scope)).resolves.toMatchObject({ total: 1 })
+        expect(findPublicBound).toHaveBeenLastCalledWith(['assigned'], scope)
+        await expect(handler.execute({ input: { id: 'assigned' } } as never)).rejects.toBeInstanceOf(ForbiddenException)
+
+        findPublicBound.mockRejectedValue(new ForbiddenException())
+        await expect(f.service.findOneForSearch('unbound')).rejects.toBeInstanceOf(ForbiddenException)
+        await expect(f.service.findAllForSearch(['unbound'], scope)).rejects.toBeInstanceOf(ForbiddenException)
+        expect(manage).toHaveBeenCalledTimes(1)
     })
 
     it('reads an assigned library without granting authoring workspace membership', async () => {

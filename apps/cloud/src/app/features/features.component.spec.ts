@@ -53,7 +53,7 @@ jest.mock('../app.service', () => ({
 import { WorkbenchPresentationService } from '../@core/services/workbench-presentation.service'
 import { Renderer2, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
-import { Router } from '@angular/router'
+import { NavigationStart, Router } from '@angular/router'
 import { CurrentUserHydrationService, UsersService } from '@cloud/app/@core/state'
 import { TranslateService } from '@ngx-translate/core'
 import { NGXLogger } from 'ngx-logger'
@@ -72,7 +72,8 @@ import {
   XpertTypeEnum
 } from '../@core'
 import { AppService } from '../app.service'
-import { FEATURE_ENTRY_ONBOARDING_GUIDE_KEY } from './features-onboarding'
+import { OrganizationEntryOnboardingService } from '../@core/services/organization-entry-onboarding.service'
+import type { OrganizationOnboardingContext } from '@xpert-ai/contracts'
 import { FEATURE_SIDEBAR_WIDTH_STORAGE_KEY, FeaturesComponent } from './features.component'
 
 type FeatureTestOptions = {
@@ -82,6 +83,10 @@ type FeatureTestOptions = {
   hasXpertFeature?: boolean
   sidebarExpandedByDefault?: boolean
   xpertCount?: number
+  canManageApplications?: boolean
+  applicationStatus?: 'not_started' | 'completed'
+  bosiState?: 'not_started' | 'completed'
+  menuStatus?: 'not_started' | 'completed'
 }
 
 function mountEntryOnboardingTargets() {
@@ -226,11 +231,51 @@ async function setup(options: FeatureTestOptions = {}) {
   const router = {
     events: routerEvents$.asObservable(),
     navigate: jest.fn(),
+    navigateByUrl: jest.fn(),
     url: '/chat'
   }
 
+  const context = signal<OrganizationOnboardingContext>({
+    organization: userSubject.value.organizations[0].organization,
+    enabled: true,
+    canManageApplications: options.canManageApplications ?? false,
+    canCreateBosi: options.hasCreatePermission ?? true,
+    applications: options.canManageApplications
+      ? {
+          status: options.applicationStatus ?? 'completed',
+          revision: 0,
+          selectedApplications: [],
+          currentApplication: null
+        }
+      : null,
+    bosiState: options.bosiState ?? 'completed',
+    personal: {
+      revision: 0,
+      applicationsDeferred: false,
+      bosi: { step: 'intro', capabilities: [], modelId: null, deferred: false },
+      menu: { status: options.menuStatus ?? 'not_started', currentStep: null, deferred: false }
+    }
+  })
+  const entry = {
+    context,
+    scopeKey: () => 'tenant-1:org-1:user-1',
+    refresh: jest.fn(async () => context()),
+    saveMenu: jest.fn(async (menu) => context.update((value) => ({ ...value, personal: { ...value.personal, menu } }))),
+    defer: jest.fn(async (task: 'applications' | 'bosi' | 'menu', deferred = true) =>
+      context.update((value) => ({
+        ...value,
+        personal: {
+          ...value.personal,
+          ...(task === 'applications'
+            ? { applicationsDeferred: deferred }
+            : { [task]: { ...value.personal[task], deferred } })
+        }
+      }))
+    )
+  }
   await TestBed.configureTestingModule({
     providers: [
+      { provide: OrganizationEntryOnboardingService, useValue: entry },
       {
         provide: AppService,
         useValue: {
@@ -322,6 +367,7 @@ async function setup(options: FeatureTestOptions = {}) {
 
   return {
     component,
+    entry,
     activeScopeSubject,
     store,
     router,
@@ -349,6 +395,40 @@ describe('FeaturesComponent sidebar organization default', () => {
     expect(component.workbenchImmersive()).toBe(false)
     expect(component.sidebarWidth()).toBe(320)
     expect(component.sidebarCollapsed()).toBe(false)
+  })
+
+  it('shows the sidebar when a framed link is opened in a normal tab', async () => {
+    const { component } = await setup()
+    component.activeRouteUrl.set('/project/example?embed=1')
+    expect(component.platformSidebarHidden()).toBe(false)
+    expect(component.projectListLink()).toBe('/project')
+  })
+
+  it('leaves project navigation to the host only when the frame supplies a directory', async () => {
+    const frame = document.createElement('iframe')
+    document.body.appendChild(frame)
+    const parent = jest.spyOn(window, 'parent', 'get').mockReturnValue(frame.contentWindow!)
+    try {
+      const { component } = await setup()
+      component.activeRouteUrl.set('/project/example')
+      expect(component.platformSidebarHidden()).toBe(false)
+      expect(component.projectListLink()).toBe('/project')
+      component.activeRouteUrl.set('/project/example?embed=1')
+      expect(component.projectListLink()).toBeNull()
+      component.activeRouteUrl.set('/project/example/timeline?embed=1')
+      expect(component.platformSidebarHidden()).toBe(true)
+      expect(component.projectListLink()).toBeNull()
+      expect(component.workbenchImmersive()).toBe(false)
+      component.activeRouteUrl.set('/project/example?embed=0')
+      expect(component.platformSidebarHidden()).toBe(false)
+      expect(component.projectListLink()).toBe('/project')
+      component.activeRouteUrl.set('/chat?embed=1')
+      expect(component.platformSidebarHidden()).toBe(false)
+      expect(component.projectListLink()).toBe('/project')
+    } finally {
+      parent.mockRestore()
+      frame.remove()
+    }
   })
 
   it('hides the platform sidebar only inside settings without changing its saved layout', async () => {
@@ -463,73 +543,181 @@ describe('FeaturesComponent entry onboarding', () => {
     TestBed.resetTestingModule()
   })
 
-  it('auto opens the entry guide and marks it shown for an eligible current membership', async () => {
+  it('shows menu learning first and continues to organization setup for managers', async () => {
     mountEntryOnboardingTargets()
-    const { component, store, usersOrganizationsService, xpertService } = await setup()
-
-    await component['maybeOpenEntryOnboardingGuide']()
-    await Promise.resolve()
-
-    expect(component.entryOnboardingOpen()).toBe(true)
-    expect(component.entryOnboardingVisible()).toBe(true)
-    expect(xpertService.getMyAll).toHaveBeenCalledWith({
-      where: {
-        createdById: 'user-1',
-        type: XpertTypeEnum.Agent,
-        latest: true
-      },
-      take: 1
+    const { component, entry, router } = await setup({
+      canManageApplications: true,
+      applicationStatus: 'not_started',
+      bosiState: 'not_started'
     })
-    expect(usersOrganizationsService.markEntryGuideAutoShown).toHaveBeenCalledWith(FEATURE_ENTRY_ONBOARDING_GUIDE_KEY)
-    expect(store.user.organizations?.[0]?.preferences?.entryGuides?.bosi?.autoShownAt).toBe('2026-07-02T00:00:00.000Z')
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(component.entryOnboardingVisible()).toBe(true)
+    expect(router.navigate).not.toHaveBeenCalled()
+    await component.onEntryOnboardingFinish()
+    expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], { queryParams: { returnUrl: '/chat' } })
+    expect(component.entryOnboardingOpen()).toBe(false)
+    expect(entry.context().applications.status).toBe('not_started')
+    expect(entry.context().bosiState).toBe('not_started')
+    expect(entry.context().personal.menu.status).toBe('completed')
   })
 
-  it('does not auto open or mark the entry guide after it was already shown', async () => {
+  it('continues to personal setup after menu learning for members and retains the original destination', async () => {
     mountEntryOnboardingTargets()
-    const { component, usersOrganizationsService, xpertService } = await setup({
-      autoShownAt: '2026-07-01T00:00:00.000Z'
-    })
-
+    const { component, entry, router } = await setup({ bosiState: 'not_started' })
+    router.url = '/chat?onboardingReturn=%2Fsettings%2Fgeneral'
     await component['maybeOpenEntryOnboardingGuide']()
+    expect(component.entryOnboardingVisible()).toBe(true)
+    expect(router.navigate).not.toHaveBeenCalled()
+    await component.onEntryOnboardingFinish()
+    expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], {
+      queryParams: { returnUrl: '/settings/general' }
+    })
+    expect(router.navigateByUrl).not.toHaveBeenCalled()
+    expect(entry.context().canManageApplications).toBe(false)
+    expect(entry.context().applications).toBeNull()
+    expect(entry.context().bosiState).toBe('not_started')
+  })
 
-    expect(component.entryOnboardingOpen()).toBe(false)
+  it('keeps menu learning open when saving completion fails', async () => {
+    const { component, entry, router } = await setup({ bosiState: 'not_started' })
+    component.entryOnboardingOpen.set(true)
+    entry.saveMenu.mockRejectedValueOnce(new Error('Save failed'))
+    await component.onEntryOnboardingFinish()
+    expect(component.entryOnboardingOpen()).toBe(true)
+    expect(entry.context().personal.menu.status).toBe('not_started')
+    expect(component.entryOnboardingError()).toBe('XP.EntryOnboarding.SaveFailed')
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  it('continues after deferring menu learning without marking it complete', async () => {
+    const { component, entry, router } = await setup({
+      canManageApplications: true,
+      applicationStatus: 'not_started',
+      bosiState: 'not_started'
+    })
+    await component.onEntryOnboardingOpenChange(false)
+    expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], { queryParams: { returnUrl: '/chat' } })
+    expect(entry.context().personal.menu).toEqual({ status: 'not_started', currentStep: null, deferred: true })
+    expect(entry.context().applications.status).toBe('not_started')
+    expect(entry.context().bosiState).toBe('not_started')
+  })
+
+  it('does not interrupt logout with an unfinished organization or personal task', async () => {
+    const { component, entry, router } = await setup({
+      canManageApplications: true,
+      applicationStatus: 'not_started',
+      bosiState: 'not_started'
+    })
+    component.navigationInterceptor(new NavigationStart(1, '/auth/logout'))
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(entry.refresh).not.toHaveBeenCalled()
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  it('ignores a pending entry check after navigation leaves the workspace', async () => {
+    const { component, entry, router } = await setup({
+      canManageApplications: true,
+      applicationStatus: 'not_started',
+      bosiState: 'not_started'
+    })
+    let resolve: (value: OrganizationOnboardingContext) => void
+    const pending = new Promise<OrganizationOnboardingContext>((done) => {
+      resolve = done
+    })
+    entry.refresh.mockImplementationOnce(() => pending)
+    const check = component['maybeOpenEntryOnboardingGuide']()
+    component.navigationInterceptor(new NavigationStart(2, '/auth/logout'))
+    router.url = '/auth/logout'
+    resolve(entry.context())
+    await check
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
+  it('routes personal setup through the same entry after organization setup is complete', async () => {
+    const { component, router } = await setup({
+      canManageApplications: true,
+      bosiState: 'not_started',
+      menuStatus: 'completed'
+    })
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], { queryParams: { returnUrl: '/chat' } })
+  })
+
+  it('offers unfinished menu learning even with an existing Bosi without completing it on display', async () => {
+    mountEntryOnboardingTargets()
+    const { component, entry, usersOrganizationsService, xpertService } = await setup({
+      xpertCount: 5,
+      autoShownAt: '2026-07-01T00:00:00Z'
+    })
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(component.entryOnboardingVisible()).toBe(true)
+    expect(entry.saveMenu).toHaveBeenCalledWith({
+      status: 'in_progress',
+      currentStep: 'scope-switcher',
+      deferred: false
+    })
     expect(xpertService.getMyAll).not.toHaveBeenCalled()
     expect(usersOrganizationsService.markEntryGuideAutoShown).not.toHaveBeenCalled()
   })
 
-  it('uses completion instead of creation when the Bosi feature is unavailable', async () => {
-    const { component, router } = await setup({
-      hasBosiFeature: false,
-      xpertCount: 0
-    })
-
-    component.entryOnboardingXpertCount.set(0)
-
-    expect(component.entryOnboardingFinishText()).toBe('XP.ACTIONS.Done')
-
-    await component.onEntryOnboardingFinish()
-
+  it('offers menu learning to members without management or Assistant creation permissions', async () => {
+    mountEntryOnboardingTargets()
+    const { component, router } = await setup({ hasCreatePermission: false, bosiState: 'not_started' })
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(component.entryOnboardingVisible()).toBe(true)
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
-  it('opens the Bosi setup flow after entry onboarding instead of direct chat', async () => {
-    const { component, router } = await setup({
-      xpertCount: 0
-    })
-
-    component.entryOnboardingXpertCount.set(0)
-    component.entryOnboardingOpen.set(true)
-
-    expect(component.entryOnboardingFinishText()).toBe('XP.Chat.Bosi.EntryGuideCreate')
-
-    await component.onEntryOnboardingFinish()
-
-    expect(router.navigate).toHaveBeenCalledWith(['/chat/bosi'], {
-      queryParams: {
-        onboarding: 'bosi'
-      }
-    })
-    expect((component as { entryOnboardingCreating?: () => boolean }).entryOnboardingCreating?.()).toBe(false)
+  it('does not repeat completed menu learning', async () => {
+    mountEntryOnboardingTargets()
+    const { component, entry } = await setup({ menuStatus: 'completed' })
+    await component['maybeOpenEntryOnboardingGuide']()
     expect(component.entryOnboardingOpen()).toBe(false)
+    expect(entry.saveMenu).not.toHaveBeenCalled()
+  })
+
+  it('closes a manually opened guide when the account or organization changes', async () => {
+    mountEntryOnboardingTargets()
+    const { component, entry } = await setup({ menuStatus: 'completed' })
+    await component.openEntryOnboardingGuide()
+    expect(component.entryOnboardingOpen()).toBe(true)
+    jest.spyOn(entry, 'scopeKey').mockReturnValue('tenant-1:org-2:user-1')
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(component.entryOnboardingOpen()).toBe(false)
+    expect(component.entryOnboardingManuallyRequested()).toBe(false)
+  })
+
+  it('finishes only menu progress and restores the original internal destination', async () => {
+    const { component, entry, router } = await setup()
+    router.url = '/chat?onboardingReturn=%2Fsettings%2Fgeneral'
+    component.entryOnboardingOpen.set(true)
+    await component.onEntryOnboardingFinish()
+    expect(entry.saveMenu).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }))
+    expect(entry.defer).not.toHaveBeenCalled()
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/settings/general')
+    expect(component.entryOnboardingOpen()).toBe(false)
+  })
+
+  it('defers only menu learning when dismissed', async () => {
+    const { component, entry } = await setup()
+    await component.onEntryOnboardingOpenChange(false)
+    expect(entry.defer).toHaveBeenCalledWith('menu')
+    expect(entry.saveMenu).not.toHaveBeenCalled()
+  })
+
+  it('does not interrupt another dialog with automatic setup', async () => {
+    document.body.innerHTML = '<div class="cdk-dialog-container"></div>'
+    const { component, router } = await setup({ canManageApplications: true, applicationStatus: 'not_started' })
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(router.navigate).not.toHaveBeenCalled()
+    expect(component.entryOnboardingOpen()).toBe(false)
+  })
+
+  it('moves menu learning off layouts whose sidebar is hidden', async () => {
+    const { component, router } = await setup()
+    router.url = '/settings/general'
+    component.activeRouteUrl.set(router.url)
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(router.navigate).toHaveBeenCalledWith(['/chat'], { queryParams: { onboardingReturn: '/settings/general' } })
   })
 })

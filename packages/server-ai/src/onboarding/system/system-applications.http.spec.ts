@@ -1,3 +1,4 @@
+import { OnboardingApplicationCatalogService } from '../applications/onboarding-application-catalog.service'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -11,11 +12,11 @@ import {
     GetApplicationPluginReadinessQuery,
     ListSetupApplicationsQuery
 } from '@xpert-ai/server-core'
-import { PluginApplicationService } from '../application/plugin-application.service'
-import { OrganizationSettingsService } from '../application-setup/organization-settings.service'
-import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
-import { SetupApplicationsContextController, SetupApplicationsController } from './setup-applications.controller'
-import { SetupApplicationsGuard, SetupApplicationsScopeService } from './setup-applications-scope.service'
+import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
+import { OrganizationSettingsService } from '../../plugin-resource/application-setup/organization-settings.service'
+import { ApplicationNotificationsService } from '../../plugin-resource/application-setup/application-notifications.service'
+import { SystemApplicationsContextController, SystemApplicationsController } from './system-applications.controller'
+import { SystemApplicationsGuard, SystemApplicationsScopeService } from './system-applications-scope.service'
 
 describe('application onboarding ownership and HTTP boundary', () => {
     let app: INestApplication
@@ -47,11 +48,12 @@ describe('application onboarding ownership and HTTP boundary', () => {
     beforeAll(async () => {
         await init({ lng: 'en' })
         const module = await Test.createTestingModule({
-            controllers: [SetupApplicationsContextController, SetupApplicationsController],
+            controllers: [SystemApplicationsContextController, SystemApplicationsController],
             providers: [
                 { provide: QueryBus, useValue: queries },
-                SetupApplicationsScopeService,
-                SetupApplicationsGuard,
+                OnboardingApplicationCatalogService,
+                SystemApplicationsScopeService,
+                SystemApplicationsGuard,
                 { provide: getRepositoryToken(Organization), useValue: organizations },
                 { provide: CommandBus, useValue: commands },
                 { provide: PluginApplicationService, useValue: applications },

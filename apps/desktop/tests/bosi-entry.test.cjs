@@ -55,7 +55,7 @@ async function mount(t, { compact = false, membershipRequired = false } = {}) {
     },
     AssistantPreview: { AssistantPreview: fragment },
     AssistantDialog: { AssistantDialog: noop },
-    AssistantScrollArea: { AssistantScrollArea: ({ children }) => React.createElement('div', null, children) },
+    SidebarScrollArea: { SidebarScrollArea: ({ children }) => React.createElement('div', null, children) },
     SidebarResizer: { SidebarResizer: noop },
     SidebarAccount: { SidebarAccount: noop },
     useAssistantList: {

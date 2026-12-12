@@ -10,6 +10,7 @@ describe('XpertProjectFacade', () => {
   let api: {
     list: jest.Mock
     create: jest.Mock
+    createTask: jest.Mock
     get: jest.Mock
     overview: jest.Mock
     instructions: jest.Mock
@@ -23,6 +24,7 @@ describe('XpertProjectFacade', () => {
     api = {
       list: jest.fn(),
       create: jest.fn(),
+      createTask: jest.fn(),
       get: jest.fn(),
       overview: jest.fn(),
       instructions: jest.fn(),
@@ -108,8 +110,33 @@ describe('XpertProjectFacade', () => {
     expect(facade.error()).toBeNull()
     expect(api.conversations).toHaveBeenCalledWith(project.id)
 
-    pendingOverview.next(emptyOverview(project))
+    expect(facade.taskTotal()).toBeNull()
+    expect(facade.automationTotal()).toBeNull()
+    pendingOverview.next({
+      ...emptyOverview(project),
+      tasks: { items: [], total: 42 },
+      automations: { items: [], total: 3 }
+    })
     pendingOverview.complete()
+    await Promise.resolve()
+    expect(facade.taskTotal()).toBe(42)
+    expect(facade.automationTotal()).toBe(3)
+  })
+
+  it('increments a paginated task total without adding a late task to a different project', async () => {
+    const facade = TestBed.inject(XpertProjectFacade)
+    facade.project.set({ id: 'project' } as IXpertProject)
+    facade.taskTotal.set(150)
+    api.createTask.mockReturnValue(of({ id: 'task' }))
+    await facade.createTask({ title: 'Next' })
+    expect(facade.taskTotal()).toBe(151)
+    const pending = facade.createTask({ title: 'Last' })
+    facade.project.set({ id: 'other' } as IXpertProject)
+    facade.tasks.set([])
+    facade.taskTotal.set(0)
+    await pending
+    expect(facade.taskTotal()).toBe(0)
+    expect(facade.tasks()).toEqual([])
   })
 
   it('uses the server conversation total and distinguishes a failed count from an empty project', async () => {

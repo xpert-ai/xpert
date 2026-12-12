@@ -75,11 +75,11 @@ describe('ApiKeyOrClientSecretAuthGuard', () => {
 		await expect(guard.canActivate(executionContext)).resolves.toBe(true)
 	})
 
-	it('preserves existing client-secret behavior for other binding types', async () => {
+	it('denies public credentials without an explicit route declaration', async () => {
 		const guard = new TestGuard(reflector, queries as unknown as QueryBus)
 		const { context: executionContext } = context(principal(SecretTokenBindingType.PUBLIC_XPERT))
 
-		await expect(guard.canActivate(executionContext)).resolves.toBe(true)
+		await expect(guard.canActivate(executionContext)).rejects.toBeInstanceOf(ForbiddenException)
 	})
 
 	it('stores the allowed binding metadata on the decorated handler', () => {

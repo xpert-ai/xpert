@@ -303,7 +303,15 @@ export class PublishedXpertAccessService {
     }
 
     private assertPublicChatAppXpert(xpert: Xpert) {
-        if (!xpert.app?.enabled || !xpert.app.public) {
+        if (
+            !xpert.app?.enabled ||
+            !xpert.app.public ||
+            xpert.latest !== true ||
+            xpert.active === false ||
+            !xpert.publishAt ||
+            xpert.deletedAt ||
+            (xpert.organizationId ?? null) !== (this.currentApiPrincipal()?.requestedOrganizationId ?? null)
+        ) {
             throw new ForbiddenException('You do not have access to this assistant.')
         }
     }
@@ -774,7 +782,7 @@ export class PublishedXpertAccessService {
         return xpert
     }
 
-    async getAccessiblePublishedXpert(id: string, options?: Omit<FindOneOptions<Xpert>, 'where'>) {
+    async getAccessiblePublishedXpert(id: string, options?: Omit<FindOneOptions<Xpert>, 'where'>): Promise<Xpert> {
         const publicXpertId = this.currentPublicXpertId()
         if (publicXpertId) {
             if (publicXpertId !== id) {
@@ -784,7 +792,9 @@ export class PublishedXpertAccessService {
             const xpert = await this.getPublishedXpertInTenant(id, options)
             this.assertPublicChatAppXpert(xpert)
             await this.assertBoundGroupAudience(id, xpert, !!options?.select, true)
-            return xpert
+            // Public runs and Views share a visitor-owned volume, never the existing shared file root.
+            // This is an in-memory runtime projection; the published configuration is unchanged.
+            return { ...xpert, workspaceDataScope: 'user' }
         }
 
         const enterpriseScope = this.currentEnterpriseXpertScope()

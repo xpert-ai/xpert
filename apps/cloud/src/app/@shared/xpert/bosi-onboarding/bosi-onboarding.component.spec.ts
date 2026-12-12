@@ -152,4 +152,83 @@ describe('Web Bosi onboarding', () => {
     expect(completed).not.toHaveBeenCalled()
     expect(fixture.componentInstance.step()).toBe('intro')
   })
+  it('restores an unfinished personal draft and saves subsequent navigation independently of creation', async () => {
+    const fixture = TestBed.createComponent(BosiOnboardingComponent)
+    const draft = { step: 'capabilities', capabilities: ['request-user-input'], modelId: 'model-1', deferred: false }
+    const saveDraft = jest.fn().mockResolvedValue(undefined)
+    fixture.componentRef.setInput('draft', draft)
+    fixture.componentRef.setInput('saveDraft', saveDraft)
+    fixture.detectChanges()
+    await flush()
+    expect(fixture.componentInstance.step()).toBe('capabilities')
+    expect(fixture.componentInstance.selected()).toEqual(draft.capabilities)
+    await fixture.componentInstance.goTo('intro')
+    expect(saveDraft).toHaveBeenCalledWith({ ...draft, step: 'intro' })
+    expect(api.create).not.toHaveBeenCalled()
+  })
+  it('does not advance or create if persisting the draft fails', async () => {
+    const fixture = TestBed.createComponent(BosiOnboardingComponent)
+    fixture.componentRef.setInput('saveDraft', jest.fn().mockRejectedValue(new Error('Save failed')))
+    fixture.detectChanges()
+    await flush()
+    await fixture.componentInstance.goTo('services')
+    expect(fixture.componentInstance.step()).toBe('intro')
+    expect(fixture.componentInstance.error()).toBe('Save failed')
+    expect(api.create).not.toHaveBeenCalled()
+  })
+  it('allows model saving to recover after a failed draft write', async () => {
+    const fixture = TestBed.createComponent(BosiOnboardingComponent)
+    const saveDraft = jest.fn().mockRejectedValueOnce(new Error('Save failed')).mockResolvedValue(undefined)
+    fixture.componentRef.setInput('saveDraft', saveDraft)
+    fixture.detectChanges()
+    await flush()
+    const component = fixture.componentInstance
+    await component.selectModel('model-1')
+    expect(component.error()).toBe('Save failed')
+    expect(component.canCreate()).toBe(false)
+    await component.selectModel('model-1')
+    expect(component.error()).toBe('')
+    expect(component.canCreate()).toBe(true)
+    expect(api.create).not.toHaveBeenCalled()
+  })
+  it('waits for the model draft to be saved before allowing creation', async () => {
+    const fixture = TestBed.createComponent(BosiOnboardingComponent)
+    let done: () => void
+    const saveDraft = jest.fn(() => new Promise<void>((resolve) => (done = resolve)))
+    fixture.componentRef.setInput('saveDraft', saveDraft)
+    fixture.detectChanges()
+    await flush()
+    const component = fixture.componentInstance
+    const saving = component.selectModel('model-1')
+    expect(component.busy()).toBe(true)
+    await component.create()
+    await component.selectModel('another-model')
+    expect(api.create).not.toHaveBeenCalled()
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(component.modelId()).toBe('model-1')
+    done()
+    await saving
+    expect(component.busy()).toBe(false)
+    expect(component.canCreate()).toBe(true)
+  })
+  it('ignores a step transition save that finishes after an organization change', async () => {
+    const fixture = TestBed.createComponent(BosiOnboardingComponent)
+    let done: () => void
+    fixture.componentRef.setInput(
+      'saveDraft',
+      () =>
+        new Promise<void>((resolve) => {
+          done = resolve
+        })
+    )
+    fixture.detectChanges()
+    await flush()
+    const transition = fixture.componentInstance.goTo('services')
+    org.next('org-2')
+    fixture.detectChanges()
+    await flush()
+    done()
+    await transition
+    expect(fixture.componentInstance.step()).toBe('intro')
+  })
 })

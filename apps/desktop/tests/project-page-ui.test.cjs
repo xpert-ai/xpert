@@ -28,16 +28,21 @@ async function mount(t, handler, overrides = {}) {
       return handler(method, input)
     }
   }
-  const { NativeProjectPage } = projectRenderer('NativeProjectPage', { host })
+  const icons = new Proxy(
+    {},
+    {
+      get: (_, icon) => (props) => React.createElement('svg', { ...props, 'data-icon': icon })
+    }
+  )
+  const { NativeProjectPage } = projectRenderer('NativeProjectPage', { host, modules: { '@/icons/hugeicons': icons } })
   const { createRoot } = require('react-dom/client')
   const root = createRoot(dom.window.document.getElementById('root'))
   const props = {
     scope,
-    name: 'Native project',
+    project: facts.project,
     active: true,
     error: '',
     busy: false,
-    onClose() {},
     onExpert() {},
     onConversation() {},
     renderAssistantChat: (bot) => React.createElement('textarea', { 'data-chat-assistant': bot.id }),
@@ -64,6 +69,24 @@ async function mount(t, handler, overrides = {}) {
   }
   return { dom, calls, render, click, button }
 }
+test('the project header shows the directory type and a non-interactive folder', async (t) => {
+  const project = { ...facts.project, applicationKey: 'app', projectTypeKey: 'review' }
+  const app = await mount(t, () => facts, {
+    project: { ...project, projectTypeSnapshot: { title: 'Code review', applicationTitle: 'Tools' } }
+  })
+  const header = app.dom.window.document.querySelector('header')
+  const title = () => header.querySelector('h1').previousElementSibling.textContent
+  assert.equal(title(), 'Code review')
+  assert.equal(header.querySelector('h1').textContent, 'Native project')
+  const folder = header.querySelector('[data-icon="Folder"]')
+  assert.ok(folder.closest('[aria-hidden="true"]'))
+  assert.equal(folder.closest('button, a, [role="button"], [tabindex]'), null)
+  assert.equal(header.querySelector('[data-icon="ArrowLeft"], [aria-label="Close project"]'), null)
+  await app.render({ project })
+  assert.equal(title(), 'review')
+  await app.render({ project: facts.project })
+  assert.equal(title(), 'Unclassified')
+})
 test('native project loads domain facts without an iframe, routes a bound expert', async (t) => {
   let expert
   const app = await mount(
@@ -260,6 +283,11 @@ test('project conversation navigation uses host-resolved expert and thread and d
   assert.equal(navigation.current.threadId, 'existing-thread')
   assert.equal(navigation.current.bot.id, 'actual-expert')
   assert.equal(calls[1].input.assistantId, 'actual-expert')
+  await React.act(async () =>
+    navigation.open({ id: 'project', name: 'Project', projectTypeSnapshot: { title: 'Delivery' } })
+  )
+  assert.equal(navigation.current.project.projectTypeSnapshot.title, 'Delivery')
+  assert.equal(navigation.current.threadId, 'existing-thread')
   delayed = true
   let pending
   await React.act(async () => {

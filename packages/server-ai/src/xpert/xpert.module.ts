@@ -1,3 +1,5 @@
+import { ChatAppController } from './chat-app/chat-app.controller'
+import { ChatAppSessionRateLimitService } from './chat-app/chat-app-session-rate-limit.service'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
 import { AssistantWorkbenchEntryHandler } from './workbench-navigation/queries/assistant-workbench-entry.query'
 import { StudioMemoryHostDefinition } from '../view-extension/hosts/studio-memory-host.definition'
@@ -75,6 +77,8 @@ import { SkillPackageModule } from '../skill-package'
 import { XpertTemplateModule } from '../xpert-template/xpert-template.module'
 import { PromptWorkflowModule } from '../prompt-workflow'
 import { RuntimeCapabilitiesService } from './runtime-capabilities/runtime-capabilities.service'
+import { PublicRuntimeCapabilitiesService } from './runtime-capabilities/public-runtime-capabilities.service'
+import { SkillPackage } from '../skill-package/skill-package.entity'
 import { RuntimeCommandService } from './runtime-capabilities/runtime-command.service'
 import { SseStreamModule } from '../shared/stream'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
@@ -105,7 +109,8 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
             ChatConversation,
             ChatMessage,
             XpertFrequentQuestionCache,
-            AssistantUserPreference
+            AssistantUserPreference,
+            SkillPackage
         ]),
         AssistantSharingModule,
         DiscoveryModule,
@@ -139,6 +144,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         forwardRef(() => XpertProjectModule)
     ],
     controllers: [
+        ChatAppController,
         WorkbenchNavigationController,
         ModelReplacementController,
         AssistantSharingController,
@@ -156,6 +162,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertAccessController
     ],
     providers: [
+        ChatAppSessionRateLimitService,
         AssistantWorkbenchEntryHandler,
         ModelReplacementService,
         AuthorizeAssistantMcpHandler,
@@ -185,6 +192,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertPrincipalService,
         RuntimeCommandService,
         RuntimeCapabilitiesService,
+        PublicRuntimeCapabilitiesService,
         XpertFrequentQuestionsService,
         XpertTemplateWorkspaceInitializer,
         XpertModelAccessValidator,

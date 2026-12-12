@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core'
+import { Component, inject, input } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { map } from 'rxjs'
 import { PROJECT_CONFIGURATION_VIEW } from '@xpert-ai/contracts'
@@ -15,6 +15,7 @@ import { XpertProjectFacade } from './project.facade'
     <xp-extension-host-outlet
       hostType="project"
       [hostId]="projectId"
+      [active]="active()"
       [runtimeUserId]="userId()"
       slot="project.configuration"
       [viewKey]="viewKey"
@@ -24,6 +25,7 @@ import { XpertProjectFacade } from './project.facade'
   }`
 })
 export class XpertProjectConfigComponent {
+  readonly active = input(true)
   readonly facade = inject(XpertProjectFacade)
   readonly viewKey = PROJECT_CONFIGURATION_VIEW
   readonly userId = toSignal(inject(Store).user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })

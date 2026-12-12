@@ -1,8 +1,8 @@
 // Invariants: keep native checkpoint configuration and stable tool/node names.
 // Authorization runs outside the child graph, including on checkpoint resume.
 import { Runnable } from '@langchain/core/runnables'
-import type { DynamicStructuredTool } from '@langchain/core/tools'
-import { BadRequestException, Inject, Injectable } from '@nestjs/common'
+import { DynamicStructuredTool } from '@langchain/core/tools'
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import type { RuntimeResourcesSelection } from '@xpert-ai/contracts'
 import { t } from 'i18next'
@@ -22,6 +22,7 @@ import type { IXpert, IXpertAgent } from '@xpert-ai/contracts'
 import { createHash } from 'crypto'
 import { ExecutionCancelService } from '../execution-control/execution-cancel.service'
 import { parallelDelegationTool, PARALLEL_DELEGATION_TOOL } from './parallel-delegation'
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 
 export interface AgentInvocationGraphScope {
     xpertId: string
@@ -60,8 +61,34 @@ export class AgentInvocationGraphService {
         }
 
         const result: IXpertSubAgent[] = []
+        const unavailableTools: DynamicStructuredTool[] = []
         const { options } = context
         for (const delegation of delegations) {
+            if (isPublicVisitorSession(RequestContext.currentApiPrincipal())) {
+                try {
+                    await this.queryBus.execute(new GetAccessiblePublishedXpertQuery(delegation.target.id))
+                } catch (error) {
+                    if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
+                    // A denied dependency cannot execute, but must not prevent the public Agent from replying.
+                    // Keep the token audience unchanged and never compile the inaccessible child graph.
+                    unavailableTools.push(
+                        new DynamicStructuredTool({
+                            name: delegation.tool.name,
+                            description: delegation.tool.description,
+                            schema: delegation.tool.schema,
+                            func: async () =>
+                                JSON.stringify({
+                                    status: 'error',
+                                    code: 'assistant_access_denied',
+                                    message: error.message,
+                                    execution: 'not_started',
+                                    retryable: false
+                                })
+                        })
+                    )
+                    continue
+                }
+            }
             const child = await XpertCollaborator.build({
                 xpert: delegation.target,
                 tool: delegation.tool,
@@ -98,7 +125,10 @@ export class AgentInvocationGraphService {
                 ...(delegation.target.agentConfig?.mute ?? []).map((tags) => [delegation.target.id, ...tags])
             )
         }
-        const tools: DynamicStructuredTool[] = result.map((child) => nativeInvocationTool(child.tool, child.stateGraph))
+        const tools: DynamicStructuredTool[] = [
+            ...result.map((child) => nativeInvocationTool(child.tool, child.stateGraph)),
+            ...unavailableTools
+        ]
         // These tools have explicit caller graph control semantics. Keep using their
         // original nodes so a collection cannot bypass approval or an end node.
         const controls = context.caller.agentConfig

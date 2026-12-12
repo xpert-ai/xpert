@@ -6752,6 +6752,26 @@
       }
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "Project assistant",
+        "Choose": "Choose the main assistant for this project.",
+        "Back": "Back to conversation",
+        "Change": "Change assistant",
+        "CloseAssistant": "Close project assistant",
+        "AskManager": "Ask a project manager to select the main assistant.",
+        "SetAssistant": "Set as project assistant",
+        "ChatUnavailable": "You do not have permission to chat in this project.",
+        "Saving": "Saving…",
+        "Unavailable": "The project assistant is unavailable."
+      },
+      "OverviewPage": {
+        "Title": "Project overview",
+        "Description": "View progress and collaborate with project experts.",
+        "Details": "View details",
+        "Refresh": "Refresh project",
+        "ExpertHint": "Manage project tasks through chat",
+        "StartChat": "Start a project conversation"
+      },
       "TaskExecutionResult": "Execution result",
       "Portfolio": {
         "Cost": "Priced cost",
@@ -7547,6 +7567,9 @@
       "Assistant": "Assistant",
       "WorkspaceCreateAssistantHint": "Describe the expert you want, and the assistant will create a draft and open Studio.",
       "StudioAssistantHint": "Ask about the current draft, primary agent, or editing state.",
+      "ChatAppAccessDenied": "This chat app is disabled or you do not have access.",
+      "ChatAppNotFound": "This chat app was not found or is no longer available.",
+      "ChatAppLoadFailed": "Unable to load this chat app. Please refresh and try again.",
       "AssistantLoading": "Preparing assistant...",
       "FixedKnowledgeFilter": "Fixed filter boundary",
       "FixedKnowledgeFilterHint": "Always enforced by the server. The Agent cannot view, change, or remove it.",
@@ -9543,6 +9566,30 @@
         "configuration_required": "Administrator configuration required",
         "unavailable": "Unavailable"
       }
+    },
+    "EntryOnboarding": {
+      "FinishApplications": "Finish organization setup",
+      "BosiLater": "Set up my Bosi later",
+      "Applications": "Organization applications",
+      "Bosi": "My Bosi",
+      "Menu": "Learn the menus",
+      "OrganizationScope": "Organization: {{name}} · These settings are shared with your organization",
+      "PersonalScope": "Organization: {{name}} · These settings belong to your personal Bosi",
+      "Later": "Set up later",
+      "Deferred": "Continue later",
+      "Continue": "Save and continue",
+      "Loading": "Restoring setup progress…",
+      "Pending": "Your setup is not finished. Saved configuration is preserved.",
+      "Resume": "Continue setup",
+      "SaveFailed": "Progress could not be saved. Please try again.",
+      "MenuBosiTitle": "Your personal assistant",
+      "MenuBosiDescription": "Start a task here and work with your personal Bosi in this organization.",
+      "MenuAccountTitle": "Account and help",
+      "MenuAccountDescription": "Manage your profile, language and appearance, or reopen this menu guide at any time.",
+      "MenuLearning": "Learn the menus",
+      "ManageApplications": "Organization application setup",
+      "NoPersonalModel": "No model is available yet. Ask an organization administrator to configure one, or set up your Bosi later.",
+      "ApplicationsDescription": "Choose the applications your organization needs and complete their setup. Existing resources and settings are preserved."
     }
   },
   "ViewExtension": {

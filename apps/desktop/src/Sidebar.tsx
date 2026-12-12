@@ -26,7 +26,7 @@ import {
 import { AssistantItem, type AssistantAction } from './AssistantItems'
 import { AssistantDialog } from './AssistantDialog'
 import { useAssistantList } from './useAssistantList'
-import { AssistantScrollArea } from './AssistantScrollArea'
+import { SidebarScrollArea } from './SidebarScrollArea'
 import { assistantRows, type AssistantRow } from './assistant-list-model'
 import { SidebarResizer } from './SidebarResizer'
 import type { ConversationNotice } from './assistant-list-types'
@@ -280,17 +280,6 @@ export function Sidebar({
           </>
         )}
       </div>
-      {collapsed && navigationTab === 'projects' && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="mx-auto size-12"
-          aria-label={t('Projects')}
-          onClick={() => setCollapsed(false)}
-        >
-          <Folder />
-        </Button>
-      )}
       {collapsed && navigationTab === 'experts' && (
         <div className="flex min-h-0 flex-1 flex-col items-center">
           <Button
@@ -306,7 +295,11 @@ export function Sidebar({
           >
             <Search className="size-5" />
           </Button>
-          <AssistantScrollArea label={t('Conversation avatars')} className="flex flex-col items-center gap-1 px-1 py-1">
+          <SidebarScrollArea
+            kind="assistants"
+            label={t('Conversation avatars')}
+            className="flex flex-col items-center gap-1 px-1 py-1"
+          >
             {loadingAssistants && (
               <span
                 role="status"
@@ -345,7 +338,7 @@ export function Sidebar({
                   {group.rows.map((row) => renderConversation(row, 'compact'))}
                 </section>
               ))}
-          </AssistantScrollArea>
+          </SidebarScrollArea>
           <DesktopAddMenu
             onBrowse={onBrowse}
             onCreateGroup={onCreateGroup}
@@ -355,8 +348,17 @@ export function Sidebar({
           />
         </div>
       )}
-      <div id="bot-sidebar-content" className={collapsed ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-        <div className="flex shrink-0 flex-col items-start gap-(--desktop-navigation-gap) px-4 py-(--desktop-navigation-gap)">
+      <div
+        id="bot-sidebar-content"
+        className={collapsed && navigationTab === 'experts' ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}
+      >
+        <div
+          className={
+            collapsed
+              ? 'hidden'
+              : 'flex shrink-0 flex-col items-start gap-(--desktop-navigation-gap) px-4 py-(--desktop-navigation-gap)'
+          }
+        >
           <WorkspaceSwitcher
             mode="organization"
             profile={profile}
@@ -411,7 +413,7 @@ export function Sidebar({
           </div>
         </div>
         <div
-          role="tabpanel"
+          role={collapsed ? undefined : 'tabpanel'}
           id="directory-projects"
           aria-labelledby="navigation-projects"
           className={navigationTab === 'projects' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
@@ -421,6 +423,7 @@ export function Sidebar({
             <ProjectDirectory
               key={profile.organizationId}
               organizationId={profile.organizationId}
+              compact={collapsed}
               selected={selectedProject}
               onSelect={(project) => onSelectProject?.(project)}
             />
@@ -513,7 +516,11 @@ export function Sidebar({
               </>
             )}
           </div>
-          <AssistantScrollArea label={t('Conversations')} className="space-y-[var(--desktop-row-gap)] px-3 pb-2">
+          <SidebarScrollArea
+            kind="assistants"
+            label={t('Conversations')}
+            className="space-y-[var(--desktop-row-gap)] px-3 pb-2"
+          >
             {loadingAssistants && (
               <p role="status" className="flex items-center gap-2 px-3 py-5 text-sm text-muted-foreground">
                 <LoaderCircle className="size-4 animate-spin" />
@@ -604,7 +611,7 @@ export function Sidebar({
                     : t('No Bots are available in this workspace. Publish an assistant in Xpert, then refresh.')}
               </p>
             )}
-          </AssistantScrollArea>
+          </SidebarScrollArea>
         </div>
       </div>
       <SidebarAccount

@@ -3,6 +3,9 @@ import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { TranslateModule } from '@ngx-translate/core'
+import { of } from 'rxjs'
+import { Store } from '@cloud/app/@core/state'
+import { XpertProjectApiService } from './project-api.service'
 import { XpertProjectFacade } from './project.facade'
 import { XpertProjectShellComponent } from './project-shell.component'
 
@@ -31,6 +34,8 @@ describe('Project floating panel actions', () => {
           }
         ]),
         { provide: ErrorHandler, useValue: { handleError } },
+        { provide: Store, useValue: { user$: of(null), selectedOrganization$: of(null) } },
+        { provide: XpertProjectApiService, useValue: {} },
         {
           provide: XpertProjectFacade,
           useValue: {
@@ -38,6 +43,7 @@ describe('Project floating panel actions', () => {
             tasks: signal([]),
             projectLoading: signal(false),
             projectError: signal(null),
+            projectAccess: signal(null),
             loadProject: jest.fn()
           }
         }
@@ -62,7 +68,9 @@ describe('Project floating panel actions', () => {
   it('focuses the close button on open, closes on click and restores focus without losing the conversation', async () => {
     const { harness, shell, element } = await open()
     const close = element.querySelector<HTMLButtonElement>('[aria-label="XP.XProject.CloseProjectChat"]')!
-    const trigger = element.querySelector<HTMLButtonElement>('button[aria-controls="project-experts-panel"]')!
+    const trigger = element.querySelector<HTMLButtonElement>('button[aria-label="XP.XProject.ProjectDetails"]')!
+    expect(trigger).not.toBeNull()
+    const conversationUrl = TestBed.inject(Router).url
     expect(document.activeElement).toBe(close)
     close.click()
     await harness.fixture.whenStable()
@@ -78,7 +86,8 @@ describe('Project floating panel actions', () => {
     })
     expect(handleError).not.toHaveBeenCalled()
 
-    trigger.click()
+    // The old panel toggle was removed. A conversation deep link still restores its thread.
+    await harness.navigateByUrl(conversationUrl, XpertProjectShellComponent)
     await harness.fixture.whenStable()
     harness.detectChanges()
     expect(shell.chatPanelOpen()).toBe(true)

@@ -60,6 +60,7 @@ describe('Assistant View identity and permissions', () => {
             instanceId: 'assistant',
             currentId: 'assistant',
             versionIds: ['assistant'],
+            organizationId: 'org',
             principalUserId: 'assistant-user'
         })
         expect(result.hostSnapshot).toMatchObject({

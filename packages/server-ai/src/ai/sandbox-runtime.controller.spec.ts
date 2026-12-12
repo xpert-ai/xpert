@@ -65,6 +65,13 @@ describe('AI sandbox runtime HTTP authentication', () => {
     const threads = { findOne: jest.fn() }
     const conversations = { findOneBy: jest.fn() }
     const createHashed = jest.fn()
+    const publicPublication = {
+        select: jest.fn().mockReturnThis(),
+        from: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getRawOne: jest.fn()
+    }
     const services = { listByThreadId: jest.fn(), stopByThreadId: jest.fn(), listByConversationId: jest.fn() }
     let app: INestApplication
     let origin: string
@@ -150,7 +157,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
                         secretTokens as unknown as SecretTokenService,
                         apiKeyService as unknown as ApiKeyService,
                         users as unknown as UserService,
-                        {} as DataSource
+                        { createQueryBuilder: () => publicPublication } as unknown as DataSource
                     )
             }
         ]
@@ -184,6 +191,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
 
     beforeEach(() => {
         jest.clearAllMocks()
+        publicPublication.getRawOne.mockResolvedValue({ id: 'assistant' })
         actor.type = UserType.USER
         actor.role.name = RolesEnum.ADMIN
         actor.role.rolePermissions = [
@@ -374,13 +382,32 @@ describe('AI sandbox runtime HTTP authentication', () => {
         }
     )
 
-    it('accepts public sessions only within their own Assistant conversation', async () => {
+    it('keeps sandbox routes closed to public sessions even for their own Assistant conversation', async () => {
         tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
-        expect((await request()).status).toBe(200)
+        actor.type = UserType.COMMUNICATION
+        actor.role.rolePermissions = []
+        // CHAT_VIEW alone does not admit public credentials at the common authentication boundary.
+        const response = await request()
+        expect(response.status).toBe(403)
+        expect(publicPublication.getRawOne).toHaveBeenCalled()
+        expect(threads.findOne).not.toHaveBeenCalled()
+        expect(services.listByThreadId).not.toHaveBeenCalled()
+    })
+
+    it('rejects a still-unexpired public session over HTTP once its publication is unavailable', async () => {
+        tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
+        actor.type = UserType.COMMUNICATION
+        actor.role.rolePermissions = []
+        publicPublication.getRawOne.mockResolvedValue(null)
+        expect((await request()).status).toBe(401)
+        expect(threads.findOne).not.toHaveBeenCalled()
+        expect(services.listByThreadId).not.toHaveBeenCalled()
     })
 
     it("rejects public sessions accessing another user's conversation", async () => {
         tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
+        actor.type = UserType.COMMUNICATION
+        actor.role.rolePermissions = []
         threads.findOne.mockResolvedValue({
             conversation: { xpertId: 'assistant', tenantId: 'tenant', organizationId: 'org', createdById: 'other-user' }
         })

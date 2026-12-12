@@ -4,7 +4,6 @@ import { assertAppPlatformUpload } from '../../shared/app-platform-resource-poli
 import { agentCapabilities } from '../../xpert/published-agent/agent-capabilities'
 import {
     AIPermissionsEnum,
-    PermissionsEnum,
     UserType,
     AGENT_PROFILE_TABS_SLOT,
     AGENT_WORKBENCH_SLOT,
@@ -29,6 +28,7 @@ import {
     ViewHostResolution,
     ViewHostResolutionOptions
 } from '@xpert-ai/server-core'
+import { authorizeViewHost, currentViewActorAccess, assistantViewPermissions } from '@xpert-ai/server-core'
 import { normalizeUploadedFileName } from '@xpert-ai/server-common'
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
@@ -97,9 +97,13 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
     }
 
     private async loadRuntimeAssistant(hostId: string, options?: ViewHostResolutionOptions) {
-        const xpert = await this.xpertService.findOneByIdWithinTenant(hostId, {
-            relations: ['agent', 'organization', 'workspace']
-        })
+        const actorAccess = authorizeViewHost('agent', hostId, options)
+        const relations = ['agent', 'organization', 'workspace']
+        const xpert = actorAccess.publishedOnly
+            ? await this.publishedXpertAccessService.getAccessiblePublishedXpert(hostId, { relations })
+            : await this.xpertService.findOneByIdWithinTenant(hostId, {
+                  relations
+              })
         if (xpert.type !== XpertTypeEnum.Agent) {
             return null
         }
@@ -108,8 +112,8 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
     }
 
     private async describeRuntimeAssistant(runtimeXpert: IXpert, options?: ViewHostResolutionOptions) {
-        const agentContext = await this.resolveAgentContext(runtimeXpert)
         const runtimeScope = await this.resolveRuntimeScope(runtimeXpert, options)
+        const agentContext = await this.resolveAgentContext(runtimeXpert)
 
         let canManage = false
         if (
@@ -123,18 +127,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
                 if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error
             }
         }
-        const current = RequestContext.currentUser()
-        const permissions = (current?.role?.rolePermissions ?? [])
-            .filter(({ enabled }) => enabled)
-            .map(({ permission }) => permission)
-            .filter((permission) => permission && (permission !== AIPermissionsEnum.XPERT_EDIT || canManage))
-            .filter(
-                (permission) =>
-                    current?.type === UserType.USER ||
-                    ![PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.SUPER_ADMIN_EDIT].some(
-                        (value) => value === permission
-                    )
-            )
+        const permissions = assistantViewPermissions(canManage)
         return {
             workspaceId: runtimeXpert.workspaceId ?? null,
             hostSnapshot: {
@@ -178,6 +171,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
 
     async canRead(context: XpertViewHostContext, resolution: ViewHostResolution, options?: ViewHostResolutionOptions) {
         if (options?.isDraft) {
+            if (!currentViewActorAccess().allowDrafts) return false
             if (!RequestContext.hasPermission(AIPermissionsEnum.XPERT_EDIT, false)) {
                 return false
             }
@@ -267,6 +261,8 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
     ): Promise<XpertViewRuntimeScope> {
         const requestedProjectId = options?.runtimeScope?.projectId ?? null
         const conversationId = options?.runtimeScope?.conversationId ?? null
+        const actorAccess = currentViewActorAccess()
+        if (!actorAccess.allowProjects && requestedProjectId) throw new ForbiddenException()
         let projectId = requestedProjectId
 
         if (conversationId) {
@@ -274,11 +270,22 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
                 where: {
                     id: conversationId,
                     tenantId: RequestContext.currentTenantId(),
-                    organizationId: RequestContext.getOrganizationId() ?? IsNull()
+                    organizationId: RequestContext.getOrganizationId() ?? IsNull(),
+                    ...(actorAccess.conversationOwnerId
+                        ? { createdById: actorAccess.conversationOwnerId, projectId: IsNull() }
+                        : {})
                 },
                 relations: ['xpert']
             })
             if (!conversation) throw new NotFoundException('The requested conversation was not found')
+            if (
+                actorAccess.conversationOwnerId &&
+                (conversation.createdById !== actorAccess.conversationOwnerId ||
+                    conversation.projectId ||
+                    conversation.purpose === 'group' ||
+                    conversation.purpose === 'group_assistant_runtime')
+            )
+                throw new ForbiddenException()
             if (requestedProjectId && requestedProjectId !== (conversation.projectId ?? null)) {
                 throw new ForbiddenException('The requested Project does not match the conversation Project')
             }
@@ -375,7 +382,11 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         const candidates = await Promise.all(
             targetIds.map(async (id) => {
                 try {
-                    return await this.xpertService.findOneByIdWithinTenant(id, { relations: ['agent'] })
+                    return currentViewActorAccess().publishedOnly
+                        ? await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
+                              relations: ['agent']
+                          })
+                        : await this.xpertService.findOneByIdWithinTenant(id, { relations: ['agent'] })
                 } catch {
                     return null
                 }

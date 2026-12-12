@@ -27,6 +27,43 @@ describe('restricted xpert conversation scope', () => {
         ;(RequestContext.currentUserId as jest.Mock).mockReturnValue('communication-user-1')
     })
 
+    it.each(['owner', 'another-visitor'])(
+        'denies a public visitor access to %s conversations even in the same Assistant',
+        async (createdById) => {
+            ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
+                principalType: 'client_secret',
+                clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+                resourceScope: { kind: 'assistant', xpertId: 'public-assistant' }
+            })
+            expect(getPublicXpertSessionConversationScope()).toEqual({
+                createdById: 'communication-user-1',
+                xpertId: 'public-assistant'
+            })
+            await expect(
+                assertPublicXpertSessionConversationAccess({ createdById, xpertId: 'public-assistant' }, queryBus)
+            ).rejects.toThrow(ForbiddenException)
+            expect(queryBus.execute).not.toHaveBeenCalled()
+        }
+    )
+
+    it('denies access to an unrelated or unpublished Assistant version even for the same visitor', async () => {
+        ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+            resourceScope: { kind: 'assistant', xpertId: 'public-assistant' }
+        })
+        queryBus.execute.mockResolvedValue(false)
+        await expect(
+            assertPublicXpertSessionConversationAccess(
+                {
+                    createdById: 'communication-user-1',
+                    xpertId: 'draft-assistant'
+                },
+                queryBus
+            )
+        ).rejects.toThrow(ForbiddenException)
+    })
+
     it('rejects a user delegation used to read or control another assistant conversation', async () => {
         ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
             principalType: 'client_secret',

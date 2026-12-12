@@ -1,11 +1,8 @@
 import type { ElementRef } from '@angular/core'
-import type { IUserOrganizationPreferences } from '@xpert-ai/contracts'
-import { USER_ORGANIZATION_ENTRY_GUIDE_BOSI, hasUserOrganizationEntryGuideAutoShown } from '@xpert-ai/contracts'
 import type { ZardHighlightStep, ZardHighlightTarget } from '@xpert-ai/headless-ui'
 import { RequestScopeLevel } from '../@core/types'
 
-export type FeatureEntryOnboardingStepKey = 'scope-switcher' | 'model-providers' | 'workspace'
-export const FEATURE_ENTRY_ONBOARDING_GUIDE_KEY = USER_ORGANIZATION_ENTRY_GUIDE_BOSI
+export type FeatureEntryOnboardingStepKey = 'scope-switcher' | 'model-providers' | 'workspace' | 'bosi' | 'account'
 export const FEATURE_ENTRY_ONBOARDING_SIDEBAR_EXPAND_DELAY_MS = 320
 
 export interface FeatureEntryOnboardingStep extends ZardHighlightStep {
@@ -26,6 +23,14 @@ export function createFeatureEntryOnboardingSteps(translate = (key: string) => k
       type: 'primary'
     },
     {
+      key: 'bosi',
+      target: onboardingTarget('bosi'),
+      title: translate('XP.EntryOnboarding.MenuBosiTitle'),
+      description: translate('XP.EntryOnboarding.MenuBosiDescription'),
+      placement: 'rightTop',
+      type: 'primary'
+    },
+    {
       key: 'model-providers',
       target: onboardingTarget('model-providers'),
       title: translate('XP.Chat.Bosi.EntryGuideModelProvidersTitle'),
@@ -40,6 +45,14 @@ export function createFeatureEntryOnboardingSteps(translate = (key: string) => k
       description: translate('XP.Chat.Bosi.EntryGuideWorkspaceDesc'),
       placement: 'rightTop',
       type: 'primary'
+    },
+    {
+      key: 'account',
+      target: onboardingTarget('account'),
+      title: translate('XP.EntryOnboarding.MenuAccountTitle'),
+      description: translate('XP.EntryOnboarding.MenuAccountDescription'),
+      placement: 'rightTop',
+      type: 'primary'
     }
   ]
 }
@@ -50,7 +63,7 @@ export function getAvailableFeatureEntryOnboardingSteps(
   return steps.filter((step) => {
     const target = resolveOnboardingTarget(step.target)
 
-    if (!target?.isConnected) {
+    if (!target?.isConnected || target.closest('[inert], [hidden], [aria-hidden="true"]')) {
       return false
     }
 
@@ -65,29 +78,6 @@ export function isFeatureEntryOnboardingBlocked() {
 
 export function isFeatureEntryOnboardingScopeStep(step: FeatureEntryOnboardingStep | null | undefined) {
   return step?.key === 'scope-switcher'
-}
-
-export function shouldShowFeatureEntryOnboardingForXpertCount(
-  xpertCount: number | null | undefined,
-  manuallyRequested = false
-) {
-  return manuallyRequested || xpertCount === 0
-}
-
-export function hasFeatureEntryOnboardingAutoShown(preferences: IUserOrganizationPreferences | null | undefined) {
-  return hasUserOrganizationEntryGuideAutoShown(preferences)
-}
-
-export function shouldCreateBosiAfterEntryOnboarding(xpertCount: number | null | undefined, canCreateXpert = true) {
-  return canCreateXpert && xpertCount === 0
-}
-
-export function getFeatureEntryOnboardingFinishText(xpertCount: number | null | undefined, canCreateXpert = true) {
-  if (!shouldCreateBosiAfterEntryOnboarding(xpertCount, canCreateXpert)) {
-    return 'XP.ACTIONS.Done'
-  }
-
-  return 'XP.Chat.Bosi.EntryGuideCreate'
 }
 
 export function shouldExpandSidebarForEntryOnboarding(defaultCollapsed: boolean, entryOnboardingVisible: boolean) {

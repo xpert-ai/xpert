@@ -1,4 +1,6 @@
-import { PublicVisitorChatGuard } from './public-visitor-chat.guard'
+import { ApiKeyOrClientSecretAuthGuard } from './api-key-or-client-secret.guard'
+import { QueryBus } from '@nestjs/cqrs'
+import { AllowClientSecretBindings } from '../decorators/allowed-client-secret-bindings.decorator'
 import {
 	CanActivate,
 	Controller,
@@ -114,8 +116,11 @@ class AccountController {
 }
 
 @Injectable()
-class RouteAuthentication implements CanActivate {
-	canActivate(context: ExecutionContext) {
+class RouteAuthentication extends ApiKeyOrClientSecretAuthGuard {
+	constructor(reflector: Reflector, queries: QueryBus) {
+		super(reflector, queries)
+	}
+	protected override authenticateClientSecret(context: ExecutionContext) {
 		const request = context.switchToHttp().getRequest<{ user?: Partial<IUser>; headers: Record<string, string> }>()
 		if (request.headers['x-visitor']) {
 			const visitor: IApiPrincipal = {
@@ -183,13 +188,13 @@ class RuntimeController {
 	}
 
 	@Get('visitor-chat')
-	@UseGuards(PublicVisitorChatGuard)
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions(AIPermissionsEnum.CHAT_VIEW)
 	visitorChat() {
 		return { business: true }
 	}
 
-	@UseGuards(PublicVisitorChatGuard)
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Get('configuration')
 	@Permissions(AIPermissionsEnum.XPERT_EDIT)
 	configuration() {
@@ -203,9 +208,18 @@ describe('role-independent HTTP permissions after authentication', () => {
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
 			controllers: [FixtureController, UndeclaredController, AccountController, RuntimeController],
-			providers: [RuntimeAuthentication, RouteAuthentication]
+			providers: [
+				RuntimeAuthentication,
+				RouteAuthentication,
+				{ provide: QueryBus, useValue: { execute: jest.fn() } }
+			]
 		}).compile()
 		app = module.createNestApplication()
+		// Credential decoding is a fixture; the real common guard still controls route admission.
+		app.use((request: { url: string; headers: Record<string, string> }, _response: unknown, next: () => void) => {
+			if (request.url.startsWith('/runtime/')) request.headers['x-client-secret'] = 'cs-x-fixture'
+			next()
+		})
 		app.useGlobalGuards(module.get(RuntimeAuthentication))
 		app.useGlobalInterceptors(new EndpointPermissionInterceptor(module.get(Reflector)))
 		await app.listen(0, '127.0.0.1')

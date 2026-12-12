@@ -5308,6 +5308,26 @@
       "Joined": "加入时间"
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "项目主助理",
+        "Choose": "选择项目共享的默认对话助理。",
+        "Back": "返回对话",
+        "Change": "更换助理",
+        "CloseAssistant": "关闭项目主助理",
+        "AskManager": "请联系项目管理员设置主助理。",
+        "SetAssistant": "设为项目主助理",
+        "ChatUnavailable": "你当前无法在此项目中发起对话。",
+        "Saving": "正在保存…",
+        "Unavailable": "项目主助理暂不可用。"
+      },
+      "OverviewPage": {
+        "Title": "项目概览",
+        "Description": "查看项目进度，与项目专家协作。",
+        "Details": "查看详情",
+        "Refresh": "刷新项目",
+        "ExpertHint": "通过对话操作项目任务",
+        "StartChat": "发起项目对话"
+      },
       "TaskExecutionResult": "执行结果",
       "Portfolio": {
         "Cost": "已定价费用",
@@ -5346,7 +5366,7 @@
       "WorkspaceSubtitle": "在统一的企业工作台中规划、执行和复盘 AI 协作任务。",
       "NewProject": "新建项目",
       "ImportDSL": "导入 DSL",
-      "Overview": "总览",
+      "Overview": "概览",
       "Plan": "计划",
       "Tasks": "任务",
       "Assets": "资产",
@@ -5367,7 +5387,7 @@
       },
       "Config": "配置",
       "NoProjects": "没有匹配的项目",
-      "RecentActivity": "最近活动",
+      "RecentActivity": "最近动态",
       "Automations": "自动化",
       "WorkspaceLabel": "工作台",
       "SearchProjects": "搜索项目",
@@ -5386,6 +5406,7 @@
       "StatusActive": "进行中",
       "StatusArchived": "已归档",
       "BackToProjects": "返回项目列表",
+      "Unclassified": "未分类",
       "ProjectFallback": "项目",
       "ProjectWorkspace": "项目工作台",
       "ProjectChat": "项目对话",
@@ -6945,7 +6966,7 @@
       "UnavailableOnClient": "当前端不可用"
     },
     "BosiSetup": {
-      "Description": "你在当前组织中的个人助手，Web 和 Desktop 使用同一个 Bosi。",
+      "Description": "你在当前组织中的个人助手，网页版和桌面版使用同一个 Bosi。",
       "Intro": "Bosi 可以协助处理复杂任务、记住有用的上下文，并使用你选择的能力。创建后可以继续定制形象。",
       "ServicesHint": "为个人工作区选择可用插件并连接账号。这些设置均为可选，也可以稍后配置。",
       "Connect": "连接账号",
@@ -6968,6 +6989,30 @@
         "configuration_required": "需要管理员配置",
         "unavailable": "不可用"
       }
+    },
+    "EntryOnboarding": {
+      "FinishApplications": "完成组织配置",
+      "BosiLater": "稍后创建 Bosi",
+      "Applications": "组织应用初始化",
+      "Bosi": "我的 Bosi",
+      "Menu": "菜单学习",
+      "OrganizationScope": "当前组织：{{name}} · 配置将由组织共享",
+      "PersonalScope": "当前组织：{{name}} · 这里配置的是你个人的 Bosi",
+      "Later": "稍后设置",
+      "Deferred": "稍后继续",
+      "Continue": "保存并继续",
+      "Loading": "正在恢复初始化进度…",
+      "Pending": "还有首次使用设置尚未完成，已保存的配置会保留。",
+      "Resume": "继续设置",
+      "SaveFailed": "进度保存失败，请重试后继续。",
+      "MenuBosiTitle": "你的个人助手",
+      "MenuBosiDescription": "在这里开始任务，与当前组织中属于你的 Bosi 协作。",
+      "MenuAccountTitle": "账号与使用帮助",
+      "MenuAccountDescription": "管理个人设置、切换语言和外观，也可以随时重新打开菜单学习。",
+      "MenuLearning": "学习系统菜单",
+      "ManageApplications": "组织应用设置",
+      "NoPersonalModel": "当前没有可用模型。请联系组织管理员配置，也可以稍后再创建 Bosi。",
+      "ApplicationsDescription": "选择组织需要的应用并完成配置，已有应用资源和设置会保留。"
     }
   },
   "AUTH": {

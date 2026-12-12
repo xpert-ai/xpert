@@ -5,8 +5,8 @@ jest.mock('@xpert-ai/server-core', () => {
 
     return {
         assistantRuntimeCredential: () => null,
-        AllowClientSecretBindings: () => () => undefined,
-        ...jest.requireActual('../../../server/src/shared/guards/public-visitor-chat.guard'),
+        ...jest.requireActual('../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'),
+        ...jest.requireActual('../../../server/src/shared/guards/public-visitor-access.policy'),
         ApiKeyOrClientSecretAuthGuard: class {},
         Public: () => () => undefined,
         Permissions: () => () => undefined,
@@ -128,17 +128,17 @@ jest.mock('./public-xpert-principal', () => ({
     getPublicXpertSessionConversationScope: jest.fn()
 }))
 
-import { GUARDS_METADATA } from '@nestjs/common/constants'
-import { PublicVisitorChatGuard } from '@xpert-ai/server-core'
+import { ALLOWED_CLIENT_SECRET_BINDINGS_METADATA } from '../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'
+import { SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { getPublicXpertSessionConversationScope } from './public-xpert-principal'
 import { ConversationsController } from './conversation.controller'
 
 it('admits a public visitor when ChatKit searches the messages in their conversation', () => {
-    expect(Reflect.getMetadata(GUARDS_METADATA, ConversationsController.prototype.searchMessages)).toContain(
-        PublicVisitorChatGuard
-    )
+    expect(
+        Reflect.getMetadata(ALLOWED_CLIENT_SECRET_BINDINGS_METADATA, ConversationsController.prototype.searchMessages)
+    ).toContain(SecretTokenBindingType.PUBLIC_XPERT)
 })
 
 describe('ConversationsController searchConversations', () => {

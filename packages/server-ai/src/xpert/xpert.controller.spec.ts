@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
 import type { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { AiModelTypeEnum, LanguagesEnum, TChatOptions, TChatRequest } from '@xpert-ai/contracts'
-import { RequestContext, SecretTokenService, transformWhere, UserService } from '@xpert-ai/server-core'
+import { RequestContext, transformWhere } from '@xpert-ai/server-core'
 import { EventEmitter } from 'events'
 import type { Response } from 'express'
 import type { I18nService } from 'nestjs-i18n'
@@ -271,8 +271,6 @@ describe('XpertController', () => {
             xpertService as unknown as XpertService,
             {} as unknown as CopilotStoreService,
             environmentService as unknown as EnvironmentService,
-            {} as unknown as UserService,
-            {} as unknown as SecretTokenService,
             {} as unknown as I18nService,
             {} as unknown as PromptWorkflowService,
             handoffQueue as unknown as HandoffQueueService,

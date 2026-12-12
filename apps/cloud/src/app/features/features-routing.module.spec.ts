@@ -40,6 +40,7 @@ jest.mock('../app.service', () => ({
 }))
 
 import { NgxPermissionsGuard } from 'ngx-permissions'
+import { authGuard } from '../@core'
 import { routes, xpertMarketplaceRouteGate, xpertProjectRouteGate } from './features-routing.module'
 
 describe('features routing', () => {
@@ -49,7 +50,7 @@ describe('features routing', () => {
     const route = children.find((item) => item.path === 'project')
 
     expect(route?.loadChildren).toEqual(expect.any(Function))
-    expect(route?.canActivate).toContain(xpertProjectRouteGate)
+    expect(route?.canActivate).toEqual([authGuard, NgxPermissionsGuard, xpertProjectRouteGate])
     expect(route?.data?.permissions?.only).toEqual(['XPERT_PROJECT_VIEW'])
     expect(xpertProjectRouteGate).toEqual({
       featureKeys: ['FEATURE_XPERT', 'FEATURE_XPERT_PROJECT'],

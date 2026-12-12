@@ -19,7 +19,8 @@ import {
     TXpertTeamNode
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { PaginationParams } from '@xpert-ai/server-core'
+import { isPublicVisitorSession, PaginationParams } from '@xpert-ai/server-core'
+import { PublicRuntimeCapabilitiesService } from './public-runtime-capabilities.service'
 import { isNil, omitBy } from 'lodash-es'
 import { AssistantBindingService } from '../../assistant-binding/assistant-binding.service'
 import { PromptWorkflowService } from '../../prompt-workflow/prompt-workflow.service'
@@ -47,11 +48,17 @@ export class RuntimeCapabilitiesService {
         private readonly promptWorkflowService: PromptWorkflowService,
         private readonly assistantBindingService: AssistantBindingService,
         private readonly projectAccessService: XpertProjectAccessService,
-        private readonly projectContentService: XpertProjectContentService
+        private readonly projectContentService: XpertProjectContentService,
+        private readonly publicCapabilities: PublicRuntimeCapabilitiesService
     ) {}
 
     async getRuntimeCapabilities(xpert: RuntimeCapabilityXpert, assistantId?: string, projectId?: string) {
         const normalizedProjectId = projectId?.trim() || undefined
+        const publicVisitor = isPublicVisitorSession(RequestContext.currentApiPrincipal())
+        const publicXpert = publicVisitor
+            ? await this.publicCapabilities.resolveAssistant(xpert.id ?? assistantId, normalizedProjectId)
+            : null
+        if (publicXpert) xpert = publicXpert
         const targetXpertId = xpert.id ?? assistantId
         let projectAccess: XpertProjectAccess | null = null
         if (normalizedProjectId) {
@@ -72,9 +79,10 @@ export class RuntimeCapabilitiesService {
             return normalizeMiddlewareProvider(entity?.provider) === SKILLS_MIDDLEWARE_NAME
         })
         const defaultSkillSelection = collectDefaultSkillSelection(middlewareNodes)
-        const disabledSkillIds = hasSkillsMiddleware
-            ? await this.getDisabledSkillIds(xpert, assistantId)
-            : new Set<string>()
+        const disabledSkillIds =
+            hasSkillsMiddleware && !publicVisitor
+                ? await this.getDisabledSkillIds(xpert, assistantId)
+                : new Set<string>()
 
         const middlewareCapabilities = (agentKey && graph ? collectAssistantMiddleware(graph, agentKey) : [])
             .map(({ node, toolNames }) => {
@@ -132,6 +140,9 @@ export class RuntimeCapabilitiesService {
                   })
                 : xpert.workspaceId
                   ? await this.getRuntimeSkills(xpert.workspaceId, defaultSkillSelection, disabledSkillIds, {
+                        publicSkills: publicXpert
+                            ? await this.publicCapabilities.findSkills(publicXpert, defaultSkillSelection)
+                            : undefined,
                         // The first send can create a Project after the composer has loaded its skills.
                         // Keep Assistant skill identities stable across that scope transition.
                         source: targetXpertId
@@ -146,7 +157,9 @@ export class RuntimeCapabilitiesService {
             : { skills: [], commands: [], pluginSkillIds: undefined }
         const runtimeSkillWorkspaceId =
             xpert.workspaceId ?? (normalizedProjectId ? `project:${normalizedProjectId}` : undefined)
-        const subAgents = agentKey && graph ? collectRuntimeSubAgents(graph, agentKey) : []
+        const subAgents = (agentKey && graph ? collectRuntimeSubAgents(graph, agentKey) : []).filter(
+            (agent) => !publicVisitor || agent.type === 'agent'
+        )
         const commandAllowList = {
             workspaceId: runtimeSkillWorkspaceId,
             pluginSkillIds: runtimeSkills.pluginSkillIds,
@@ -154,7 +167,9 @@ export class RuntimeCapabilitiesService {
             pluginNodeKeys: plugins.map((plugin) => plugin.nodeKey),
             subAgentNodeKeys: subAgents.map((subAgent) => subAgent.nodeKey)
         }
-        const commandProfile = await this.promptWorkflowService.resolveRuntimeCommandProfile(xpert)
+        const commandProfile = await this.promptWorkflowService.resolveRuntimeCommandProfile(
+            publicVisitor ? { ...xpert, workspaceId: undefined } : xpert
+        )
         const xpertCommands = this.runtimeCommandService.normalizePromptWorkflowRuntimeSlashCommands(
             commandProfile.xpertCommands,
             {
@@ -237,6 +252,7 @@ export class RuntimeCapabilitiesService {
         disabledSkillIds: Set<string>,
         options?: {
             source?: Omit<TRuntimeSkillSource, 'skillId'>
+            publicSkills?: SkillPackage[]
         }
     ) {
         const query: PaginationParams<SkillPackage> = {
@@ -246,7 +262,8 @@ export class RuntimeCapabilitiesService {
             withDeleted: false
         } as PaginationParams<SkillPackage>
         const enabledItems = (
-            await this.getAccessibleWorkspaceSkillPackages(workspaceId, disabledSkillIds, query)
+            options?.publicSkills ??
+            (await this.getAccessibleWorkspaceSkillPackages(workspaceId, disabledSkillIds, query))
         ).filter((skill) => !skill.runtimeResourceOnly)
 
         const isDefaultSkill = (skill: SkillPackage) => {

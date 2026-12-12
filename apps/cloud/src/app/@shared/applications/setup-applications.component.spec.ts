@@ -22,6 +22,7 @@ import { ToastrService, XpertToolsetService } from '@cloud/app/@core'
 import { PluginAPIService } from '@cloud/app/@core/state'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 import { SetupApplicationsPageComponent } from '@cloud/app/onboarding/apps/setup-applications.component'
+import { APPLICATION_SETUP_NAVIGATION, ApplicationSetupNavigation } from './application-setup-navigation'
 
 @Component({ standalone: true, selector: 'xp-application-setup-inline', template: '<p>Configuration</p>' })
 class InlineSetupStub {
@@ -55,6 +56,7 @@ describe('application onboarding catalog', () => {
   const coordinator = {
     progress: signal({}),
     completedRevision: signal(0),
+    applicationRevisions: signal<Record<string, number>>({}),
     resume: jest.fn(),
     start: jest.fn(),
     configure: jest.fn(),
@@ -73,6 +75,7 @@ describe('application onboarding catalog', () => {
     jest.clearAllMocks()
     coordinator.progress.set({})
     coordinator.completedRevision.set(0)
+    coordinator.applicationRevisions.set({})
     sessionStorage.clear()
     applications.getCatalog.mockReturnValue(of([item('Contracts')]))
     setup.context.mockReturnValue(of({ organization: { id: 'default', name: 'Default organization' } }))
@@ -103,6 +106,64 @@ describe('application onboarding catalog', () => {
         }
       })
       .compileComponents()
+  })
+
+  function organizationNavigation() {
+    const navigation: ApplicationSetupNavigation = {
+      current: () => null,
+      busy: () => false,
+      completed: () => false,
+      select: jest.fn().mockResolvedValue(undefined),
+      finish: jest.fn().mockResolvedValue(undefined),
+      defer: jest.fn().mockResolvedValue(undefined)
+    }
+    TestBed.configureTestingModule({ providers: [{ provide: APPLICATION_SETUP_NAVIGATION, useValue: navigation }] })
+    return { navigation }
+  }
+
+  it('opens organization application details directly without a second selection or initialization', async () => {
+    const { navigation } = organizationNavigation()
+    const catalog = [item('First'), item('Second')]
+    applications.getCatalog.mockReturnValue(of(catalog))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    await fixture.componentInstance.load()
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('xp-application-setup-inline')).not.toBeNull()
+    await fixture.componentInstance.selectApplication(catalog[1])
+    fixture.detectChanges()
+    expect(navigation.select).toHaveBeenCalledWith({ pluginName: 'fixture', appName: 'Second' })
+    expect(fixture.nativeElement.querySelector('#application-detail-title').textContent).toContain('Second')
+    expect(fixture.nativeElement.querySelectorAll('fieldset:not(.hidden) xp-application-setup-inline')).toHaveLength(1)
+    expect(fixture.nativeElement.textContent).not.toContain('XP.EntryOnboarding.SelectApplication')
+    expect(coordinator.start).not.toHaveBeenCalled()
+    expect(coordinator.prepare).not.toHaveBeenCalled()
+    expect(fixture.componentInstance.canFinish()).toBe(false)
+  })
+
+  it('finishes with ready applications without requiring every browsed app to be initialized', async () => {
+    const { navigation } = organizationNavigation()
+    const ready = item('Contracts')
+    ready.application.status.status = 'ready'
+    const pending = item('Pending')
+    applications.getCatalog.mockReturnValue(of([ready, pending]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    await fixture.componentInstance.load()
+    await fixture.componentInstance.selectApplication(pending)
+    expect(fixture.componentInstance.canFinish()).toBe(true)
+    await fixture.componentInstance.enterOrganization()
+    expect(navigation.finish).toHaveBeenCalledWith([{ pluginName: 'fixture', appName: 'Contracts' }])
+    expect(TestBed.inject(OnboardingProgressService).finish).not.toHaveBeenCalled()
+  })
+
+  it('defers only through the organization flow without completing setup', async () => {
+    const { navigation } = organizationNavigation()
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    await fixture.componentInstance.load()
+    expect(fixture.componentInstance.canFinish()).toBe(false)
+    await fixture.componentInstance.deferApplications()
+    expect(navigation.defer).toHaveBeenCalledTimes(1)
+    expect(navigation.finish).not.toHaveBeenCalled()
+    expect(TestBed.inject(OnboardingProgressService).finish).not.toHaveBeenCalled()
   })
 
   it('retains the requested application when revisiting models and finishing setup', async () => {
@@ -138,6 +199,7 @@ describe('application onboarding catalog', () => {
   })
 
   it.each([false, true])('offers uninstalled applications from the shared catalog (embedded=%s)', async (embedded) => {
+    if (!embedded) organizationNavigation()
     const recommendation: SetupApplicationCatalogItem = {
       id: 'plugin:external',
       pluginName: 'plugin',
@@ -159,7 +221,7 @@ describe('application onboarding catalog', () => {
       cards[1].querySelector('button').click()
       expect(coordinator.start).toHaveBeenCalledWith(recommendation)
     } else {
-      cards[1].click()
+      await fixture.componentInstance.selectApplication(recommendation)
       fixture.detectChanges()
       expect(fixture.nativeElement.querySelector('#application-detail-title').textContent).toContain('External app')
       fixture.nativeElement.querySelector('#application-configuration button').click()
@@ -227,7 +289,8 @@ describe('application onboarding catalog', () => {
     expect(navigate).toHaveBeenCalledTimes(1)
   })
 
-  it('binds real inline forms to each selected app and retains unfinished input when switching', async () => {
+  it('binds real organization forms immediately and retains unfinished input when switching', async () => {
+    organizationNavigation()
     const catalog = [item('First'), item('Second')]
     applications.getCatalog.mockReturnValue(of(catalog))
     const getDetail = jest.fn((_plugin: string, appName: string) =>
@@ -275,7 +338,7 @@ describe('application onboarding catalog', () => {
       .componentInstance as ApplicationSetupInlineComponent
     expect(first.application()?.appName).toBe('First')
     first.primaryModel.set({ model: 'unfinished-choice' })
-    fixture.componentInstance.selectApplication(catalog[1])
+    await fixture.componentInstance.selectApplication(catalog[1])
     fixture.detectChanges()
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
     fixture.detectChanges()
@@ -283,9 +346,24 @@ describe('application onboarding catalog', () => {
     expect(
       panels.map((panel) => (panel.componentInstance as ApplicationSetupInlineComponent).application()?.appName)
     ).toEqual(['First', 'Second'])
-    fixture.componentInstance.selectApplication(catalog[0])
+    await fixture.componentInstance.selectApplication(catalog[0])
     fixture.detectChanges()
     expect(first.primaryModel()?.model).toBe('unfinished-choice')
+    const firstElement = panels[0].nativeElement
+    const second = panels[1].componentInstance as ApplicationSetupInlineComponent
+    getDetail.mockClear()
+    catalog[1].application.status.status = 'ready'
+    applications.getCatalog.mockReturnValue(of([...catalog]))
+    coordinator.applicationRevisions.set({ [fixture.componentInstance.itemKey(catalog[1])]: 1 })
+    coordinator.completedRevision.update((revision) => revision + 1)
+    fixture.detectChanges()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    fixture.detectChanges()
+    expect(fixture.debugElement.query(By.directive(ApplicationSetupInlineComponent)).nativeElement).toBe(firstElement)
+    expect(first.primaryModel()?.model).toBe('unfinished-choice')
+    expect(second.isReady()).toBe(true)
+    expect(fixture.componentInstance.readyCount()).toBe(1)
+    expect(getDetail).toHaveBeenCalledTimes(1)
     expect(getDetail).toHaveBeenCalledWith('fixture', 'Second', 'organization')
     expect(applications.initialize).not.toHaveBeenCalled()
   })

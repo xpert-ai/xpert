@@ -32,6 +32,8 @@ export class XpertProjectFacade {
   readonly projectsTotal = signal(0)
   readonly plans = signal<IXpertProjectPlan[]>([])
   readonly tasks = signal<IXpertProjectTask[]>([])
+  readonly taskTotal = signal<number | null>(null)
+  readonly automationTotal = signal<number | null>(null)
   readonly conversations = signal<IChatConversation[]>([])
   readonly conversationsTotal = signal<number | null>(null)
   readonly conversationsLoading = signal(false)
@@ -89,6 +91,8 @@ export class XpertProjectFacade {
     this.conversationsError.set(null)
     this.plans.set([])
     this.tasks.set([])
+    this.taskTotal.set(null)
+    this.automationTotal.set(null)
     this.assets.set([])
     this.assetsTotal.set(0)
     this.assetCount.set(0)
@@ -271,7 +275,9 @@ export class XpertProjectFacade {
     const project = this.project()
     if (!project) return null
     const task = await firstValueFrom(this.#api.createTask(project.id, input))
+    if (this.project()?.id !== project.id) return task
     this.tasks.update((items) => [...items, task])
+    this.taskTotal.update((total) => (total === null ? null : total + 1))
     return task
   }
 
@@ -374,6 +380,8 @@ export class XpertProjectFacade {
     this.project.set(overview.project)
     this.plans.set(itemsOf(overview.plans))
     this.tasks.set(itemsOf(overview.tasks))
+    this.taskTotal.set(totalOf(overview.tasks))
+    this.automationTotal.set(totalOf(overview.automations))
     this.assets.set(itemsOf(overview.assets))
     this.assetsTotal.set(totalOf(overview.assets))
     this.assetCount.set(overview.assetTotal ?? totalOf(overview.assets))

@@ -19,6 +19,7 @@ import {
 	XpertViewQuery,
 	SecretTokenBindingType
 } from '@xpert-ai/contracts'
+import { authorizeViewHost } from './view-access.policy'
 import { RequestContext } from '../core/context'
 import { normalizeWorkbenchSlot, readProviderViewManifests } from './workbench-manifest'
 import { ViewHostDefinitionRegistry } from './host-definition.registry'
@@ -53,7 +54,7 @@ export class ViewExtensionService {
 		const context = await this.resolveHostContext(hostType, hostId, options)
 		this.ensureSlotExists(context, slot)
 
-		return this.cacheService.getOrSetSlotViews(context, slot, 60 * 1000, async () => {
+		const manifests = await this.cacheService.getOrSetSlotViews(context, slot, 60 * 1000, async () => {
 			const manifests: XpertExtensionViewManifest[] = []
 
 			for (const { providerKey, provider } of this.providerRegistry.listEntries(context.organizationId)) {
@@ -75,10 +76,12 @@ export class ViewExtensionService {
 				}
 			}
 
-			return this.permissionService
-				.filterVisibleManifests(manifests, context)
-				.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
+			return manifests
 		})
+		// Cached declarations are not grants: evaluate the current actor on every request.
+		return this.permissionService
+			.filterVisibleManifests(manifests, context)
+			.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
 	}
 
 	/** Preview associations for selectable middleware without activating views or returning executable manifests. */
@@ -456,6 +459,7 @@ export class ViewExtensionService {
 		const baseContext = buildBaseViewHostContext(hostType, hostId)
 		const runtimeOptions = this.getRuntimeResolutionOptions()
 		const resolutionOptions = options || runtimeOptions ? { ...runtimeOptions, ...options } : undefined
+		const actorAccess = authorizeViewHost(hostType, hostId, resolutionOptions)
 		const resolution = await Promise.resolve(definition.resolve(hostId, resolutionOptions))
 
 		if (!resolution) {
@@ -471,7 +475,9 @@ export class ViewExtensionService {
 			...baseContext,
 			workspaceId: resolution.workspaceId ?? null,
 			hostSnapshot: resolution.hostSnapshot,
-			slots: [...definition.slots].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+			slots: definition.slots
+				.filter((slot) => !actorAccess.allowedSlots || actorAccess.allowedSlots.includes(slot.key))
+				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 		}
 	}
 

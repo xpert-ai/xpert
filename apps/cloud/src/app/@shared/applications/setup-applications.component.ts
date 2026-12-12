@@ -34,11 +34,15 @@ import { IconComponent } from '@cloud/app/@shared/avatar'
 import { ApplicationSetupInlineComponent } from './app-setup-inline.component'
 import { APPLICATION_SETUP_CONTEXT, type ApplicationSetupContext } from './app-setup-context'
 import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
+import { APPLICATION_SETUP_NAVIGATION } from './application-setup-navigation'
 
 @Component({
   standalone: true,
   selector: 'xp-setup-applications',
-  host: { class: 'block w-full min-w-0 overflow-y-auto text-foreground' },
+  host: {
+    class: 'w-full min-w-0 text-foreground',
+    '[class]': "fixedLayout() ? 'flex h-full min-h-0 flex-col overflow-hidden' : 'block overflow-y-auto'"
+  },
   providers: [SetupApplicationCoordinator],
   imports: [
     NgTemplateOutlet,
@@ -54,6 +58,7 @@ import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-app
   templateUrl: './setup-applications.component.html'
 })
 export class SetupApplicationsComponent implements OnInit {
+  readonly navigation = inject(APPLICATION_SETUP_NAVIGATION, { optional: true })
   readonly setup = inject(SetupApplicationCoordinator)
   readonly #setup = inject(SetupApplicationsService)
   readonly #onboarding = inject(OnboardingProgressService)
@@ -65,6 +70,8 @@ export class SetupApplicationsComponent implements OnInit {
   readonly #injector = inject(Injector)
   readonly #flows = inject(SetupApplicationFlowService)
   #loadVersion = 0
+  readonly fixedLayout = input(false)
+  readonly showIntroduction = input(true)
   readonly embedded = input(false)
   readonly disabled = input(false)
   readonly workspaceDataScope = input<XpertWorkspaceDataScope>('shared')
@@ -125,6 +132,13 @@ export class SetupApplicationsComponent implements OnInit {
   })
   readonly installed = computed(() => this.filtered().filter((item) => this.isInstalled(item)))
   readonly uninstalled = computed(() => this.filtered().filter((item) => !this.isInstalled(item)))
+  readonly canFinish = computed(
+    () =>
+      !this.navigation ||
+      this.navigation.completed() ||
+      this.readyCount() > 0 ||
+      (!this.items().length && !this.error())
+  )
 
   constructor() {
     effect(() => {
@@ -171,7 +185,12 @@ export class SetupApplicationsComponent implements OnInit {
     this.items.set(items)
     for (const item of items) this.setup.resume(item, this.embedded() ? 'dialog' : 'inline')
     if (!this.embedded()) {
-      const selected = this.selected() ?? items.find((item) => item.availability === 'available') ?? items[0]
+      const current = this.navigation?.current()
+      const selected =
+        this.selected() ??
+        items.find((item) => item.pluginName === current?.pluginName && item.appName === current?.appName) ??
+        items.find((item) => item.availability === 'available') ??
+        items[0]
       if (selected) {
         this.selectedKey.set(this.itemKey(selected))
         this.ensurePanel(selected)
@@ -187,10 +206,24 @@ export class SetupApplicationsComponent implements OnInit {
     return !!item.application || item.availability === 'available' || item.availability === 'activating'
   }
 
-  selectApplication(item: SetupApplicationCatalogItem) {
-    if (this.disabled() || this.hasActiveSetup()) return
-    this.selectedKey.set(this.itemKey(item))
-    this.ensurePanel(item)
+  async selectApplication(item: SetupApplicationCatalogItem) {
+    if (this.disabled() || this.hasActiveSetup() || this.navigation?.busy()) return
+    try {
+      if (this.navigation) await this.navigation.select({ pluginName: item.pluginName, appName: item.appName })
+      if (this.#destroy.destroyed) return
+      this.selectedKey.set(this.itemKey(item))
+      this.ensurePanel(item)
+    } catch (error) {
+      if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+    }
+  }
+
+  async deferApplications() {
+    try {
+      await this.navigation?.defer()
+    } catch (error) {
+      if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+    }
   }
 
   private ensurePanel(item: SetupApplicationCatalogItem) {
@@ -238,6 +271,23 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   async enterOrganization() {
+    if (this.navigation) {
+      if (this.finishing() || this.hasActiveSetup() || !this.canFinish()) return false
+      this.finishing.set(true)
+      try {
+        await this.navigation.finish(
+          this.items()
+            .filter((item) => item.application?.status.status === 'ready')
+            .map(({ pluginName, appName }) => ({ pluginName, appName }))
+        )
+        return true
+      } catch (error) {
+        if (!this.#destroy.destroyed) this.error.set(getErrorMessage(error))
+        return false
+      } finally {
+        this.finishing.set(false)
+      }
+    }
     if (this.returnToBosi())
       return this.#router.navigate(['/chat/bosi'], {
         queryParams: { onboarding: 'bosi', workspaceDataScope: this.returnParams().workspaceDataScope }
