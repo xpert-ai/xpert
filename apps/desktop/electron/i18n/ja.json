@@ -513,6 +513,8 @@
   "Invalid conversation activity response.": "会話のアクティビティデータが無効です。",
   "Scroll assistants up": "アシスタントを上にスクロール",
   "Scroll assistants down": "アシスタントを下にスクロール",
+  "Scroll projects up": "プロジェクトを上にスクロール",
+  "Scroll projects down": "プロジェクトを下にスクロール",
   "Idle": "待機中",
   "Working": "実行中",
   "Pausing": "一時停止中",

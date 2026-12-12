@@ -525,6 +525,8 @@
   "Invalid conversation activity response.": "会话活动数据无效。",
   "Scroll assistants up": "向上滚动助手",
   "Scroll assistants down": "向下滚动助手",
+  "Scroll projects up": "向上滚动项目",
+  "Scroll projects down": "向下滚动项目",
   "Idle": "空闲",
   "Working": "正在处理",
   "Pausing": "正在暂停",

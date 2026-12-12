@@ -524,6 +524,8 @@
   "Invalid conversation activity response.": "對話活動資料無效。",
   "Scroll assistants up": "向上捲動助理",
   "Scroll assistants down": "向下捲動助理",
+  "Scroll projects up": "向上捲動專案",
+  "Scroll projects down": "向下捲動專案",
   "Idle": "閒置",
   "Working": "正在處理",
   "Pausing": "正在暫停",

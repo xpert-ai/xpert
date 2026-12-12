@@ -1,23 +1,28 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp } from '@/icons/hugeicons'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { t } from './i18n'
 import { createPressScroller } from './press-scroll'
 
 // The scroll viewport still supports wheel, trackpad and focus scrolling.
-export function AssistantScrollArea({
+export function SidebarScrollArea({
   children,
   label,
+  kind,
+  viewportRef,
   className = ''
 }: {
   children: ReactNode
   label: string
+  kind: 'assistants' | 'projects'
+  viewportRef?: RefObject<HTMLElement | null>
   className?: string
 }) {
   const id = useId()
-  const viewport = useRef<HTMLElement>(null)
+  const internalViewport = useRef<HTMLElement>(null)
+  const viewport = viewportRef ?? internalViewport
   const content = useRef<HTMLDivElement>(null)
-  const [{ start, stop }] = useState(() => createPressScroller(() => viewport.current))
+  const { start, stop } = useMemo(() => createPressScroller(() => viewport.current), [viewport])
   const [edges, setEdges] = useState({ up: false, down: false })
   const measure = useCallback(() => {
     const node = viewport.current
@@ -25,7 +30,7 @@ export function AssistantScrollArea({
     const up = node.scrollTop > 1
     const down = node.scrollTop + node.clientHeight < node.scrollHeight - 1
     setEdges((current) => (current.up === up && current.down === down ? current : { up, down }))
-  }, [])
+  }, [viewport])
   useEffect(() => {
     const observer = new ResizeObserver(measure)
     if (viewport.current) observer.observe(viewport.current)
@@ -41,7 +46,7 @@ export function AssistantScrollArea({
       window.removeEventListener('pointerup', stop)
       document.removeEventListener('visibilitychange', stop)
     }
-  }, [measure, stop])
+  }, [measure, stop, viewport])
   const arrow = (direction: -1 | 1) => {
     const enabled = direction === -1 ? edges.up : edges.down
     if (!enabled) return null
@@ -50,7 +55,11 @@ export function AssistantScrollArea({
       <Button
         size="icon"
         variant="ghost"
-        aria-label={t(direction === -1 ? 'Scroll assistants up' : 'Scroll assistants down')}
+        aria-label={
+          kind === 'projects'
+            ? t(direction === -1 ? 'Scroll projects up' : 'Scroll projects down')
+            : t(direction === -1 ? 'Scroll assistants up' : 'Scroll assistants down')
+        }
         aria-controls={id}
         className="h-6 w-full shrink-0 touch-none rounded-none text-muted-foreground"
         onPointerDown={(event) => {
@@ -89,9 +98,10 @@ export function AssistantScrollArea({
       <nav
         id={id}
         ref={viewport}
+        data-sidebar-scroll={kind}
         aria-label={label}
         onScroll={measure}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <div ref={content} className={className}>
           {children}
