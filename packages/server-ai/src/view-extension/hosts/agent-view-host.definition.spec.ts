@@ -297,7 +297,7 @@ describe('AgentViewHostDefinition', () => {
     })
 
     it.each(['space', 'general'])(
-        'opens archived %s projects only when their type permits a read-only Space',
+        'opens archived %s projects read-only without granting execution',
         async (projectTypeKey) => {
             const xpert = {
                 id: 'agent-host-1',
@@ -328,14 +328,12 @@ describe('AgentViewHostDefinition', () => {
                 createApplicationRuntime()
             )
             const result = definition.resolve(xpert.id, { runtimeScope: { projectId: 'project-1' } })
-            if (projectTypeKey !== 'space') await expect(result).rejects.toThrow(ForbiddenException)
-            else
-                expect((await result)?.context.runtimeScope?.projectAccess).toMatchObject({
-                    canRead: true,
-                    canEdit: false,
-                    canManage: false,
-                    canUse: false
-                })
+            expect((await result)?.context.runtimeScope?.projectAccess).toMatchObject({
+                canRead: true,
+                canEdit: false,
+                canManage: false,
+                canUse: false
+            })
         }
     )
 
