@@ -3,6 +3,8 @@ import {
     XpertWorkbenchInitialLayoutEnum,
     toXpertOpenerPrompt,
     normalizeMiddlewareNodes,
+    type IconDefinition,
+    type TAvatar,
     type TCopilotModel,
     type TXpertTeamDraft
 } from '@xpert-ai/contracts'
@@ -28,6 +30,18 @@ export function editableDraft(xpert: Xpert): TXpertTeamDraft {
         nodes: normalizeMiddlewareNodes(source.nodes),
         connections: source.connections
     })
+}
+
+export function publicIcon(icon?: IconDefinition) {
+    if (!icon?.value || typeof icon.value !== 'string') return undefined
+    const { type, value, color } = icon
+    return { type, value, color }
+}
+
+export function publicAgentAvatar(avatar?: TAvatar) {
+    if (!avatar) return undefined
+    const { url, background, emoji } = avatar
+    return { url, background, emoji: emoji && { id: emoji.id, unified: emoji.unified } }
 }
 
 export function publicModel(value?: TCopilotModel) {

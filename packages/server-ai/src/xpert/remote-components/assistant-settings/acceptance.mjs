@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import assert from 'node:assert/strict'
+import { identityResources, testProviderIcons } from './identity-acceptance.mjs'
 import { sampleProvider, testSchemaForm } from './schema-acceptance.mjs'
 
 const require = createRequire(import.meta.url)
@@ -53,12 +54,21 @@ try {
     await page.setContent(
         '<style>* {margin:0;border:0} iframe {width:100%;height:100vh}</style><iframe sandbox="allow-scripts"></iframe>'
     )
-    await page.evaluate((provider) => {
-        window.sampleProvider = provider
-    }, sampleProvider)
+    await page.evaluate(
+        ({ sampleProvider, identityResources }) => {
+            window.sampleProvider = sampleProvider
+            window.identityResources = identityResources
+        },
+        { sampleProvider, identityResources }
+    )
     await page.evaluate((html) => {
         const frame = document.querySelector('iframe')
-        const general = { title: 'Assistant', description: '', avatar: null, tags: [] }
+        const general = {
+            title: 'Assistant',
+            description: '',
+            avatar: { emoji: { id: 'blossom', unified: '1f33c' } },
+            tags: []
+        }
         const primary = { model: 'demo', copilotId: 'cp', modelType: 'llm' }
         const values = {
             general,
@@ -239,20 +249,7 @@ try {
                     }
                 ]
             },
-            assistant: {
-                providers: [
-                    {
-                        name: 'qr',
-                        label: 'QR',
-                        quick: {},
-                        exists: false,
-                        enabled: false,
-                        config: {},
-                        instructions: ''
-                    },
-                    { name: 'custom', label: 'Custom', exists: false, enabled: false, config: {}, instructions: '' }
-                ]
-            },
+            ...window.identityResources,
             statistics: { conversations: 10, tasks: 3, series: [{ date: new Date().toISOString(), count: 5 }] },
             personalization: { bindingId: 'b', soul: '', profile: '' },
             middleware: graph,
@@ -316,7 +313,14 @@ try {
                             graph.agents.find((agent) => agent.key === key),
                             value
                         )
-                    else graph.agents.push({ ...value, primary: false, key: 'child', middlewares: [] })
+                    else
+                        graph.agents.push({
+                            ...value,
+                            primary: false,
+                            key: 'child',
+                            middlewares: [],
+                            avatar: { url: 'https://example.test/demo-icon.svg' }
+                        })
                 }
                 if (input.graph?.kind === 'middleware') {
                     const { agentKey, key, provider, ...fields } = input.graph
@@ -583,8 +587,10 @@ try {
     assert.equal(await agentName.inputValue(), 'Researcher')
     assert.equal(await editor.getByLabel(en.instructions).inputValue(), 'Check sources')
     assert.equal(await editor.getByRole('switch', { name: en.independentContext }).isChecked(), true)
-    await editor.getByRole('combobox', { name: en.parent }).click()
-    await frame.getByRole('option', { name: 'Main' }).waitFor()
+    const parent = editor.getByRole('combobox', { name: en.parent })
+    await parent.getByText('🌼').waitFor()
+    await parent.click()
+    await frame.getByRole('option', { name: 'Main', exact: true }).getByText('🌼').waitFor()
     assert.equal(await frame.getByRole('option').count(), 1)
     await page.keyboard.press('Escape')
     await agentName.fill('Discard this')
@@ -702,8 +708,13 @@ try {
     const savedNodes = () =>
         page.evaluate(() => window.calls.filter((c) => c.input?.graph?.kind === 'middleware').map((c) => c.input.graph))
     await nav(en['section.skills'])
-    await frame.getByRole('combobox', { name: en.callingAgent }).click()
-    await frame.getByRole('option', { name: 'Analyst', exact: true }).click()
+    const caller = frame.getByRole('combobox', { name: en.callingAgent })
+    await caller.getByText('🌼').waitFor()
+    await caller.click()
+    const analyst = frame.getByRole('option', { name: 'Analyst', exact: true })
+    await analyst.locator(brandIcon).waitFor()
+    await analyst.click()
+    await caller.locator(brandIcon).waitFor()
     await button(en.addSkills).click()
     await frame.getByRole('dialog', { name: en.addSkills }).waitFor()
     const findSkills = editor.getByPlaceholder(en.searchSkills)
@@ -825,7 +836,9 @@ try {
         window.calls.some((c) => c.actionKey === 'preferences' && c.input.soul === 'Personal')
     )
     await nav('Triggers & connections')
+    await testProviderIcons({ frame, button, en })
     await button('Connect via QR').click()
+    await frame.getByRole('heading', { name: /QR/ }).locator(brandIcon).waitFor()
     await frame.getByRole('img', { name: 'Authorization QR code' }).waitFor()
     await page.waitForFunction(() => window.calls.some((c) => c.input?.operation === 'complete'))
     await nav('General')
@@ -932,7 +945,7 @@ try {
     assert.equal(await page.evaluate(() => window.calls.filter((c) => c.actionKey === 'publish').length), 1)
     assert.deepEqual(errors, [])
     console.log(
-        'PASS built iframe · 15 sections · subagent, skill & middleware dialogs · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
+        'PASS built iframe · 15 sections · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
     )
 } catch (e) {
     console.error(e)

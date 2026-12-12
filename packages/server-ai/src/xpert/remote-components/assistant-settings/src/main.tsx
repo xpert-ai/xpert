@@ -461,6 +461,7 @@ function Settings({ initial, resource }: Context) {
                         {graphPages.includes(section) && (
                             <Graph
                                 section={section}
+                                assistantAvatar={values.general.avatar}
                                 owner={callingAgent}
                                 setOwner={setCallingAgent}
                                 busy={busy}

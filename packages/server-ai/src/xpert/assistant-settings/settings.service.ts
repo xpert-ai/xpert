@@ -36,7 +36,7 @@ import { XpertPublishCommand } from '../commands/index'
 import { XpertService } from '../xpert.service'
 import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
-import { editableDraft, projectSettings } from './projection'
+import { editableDraft, projectSettings, publicIcon } from './projection'
 import { applyXpertSettingsChanges } from './apply-settings'
 import { checkDraftRevision, draftRevision } from '../shared/draft-revision'
 import { invalid, SettingsGraphService } from './graph.service'
@@ -149,16 +149,28 @@ export class AssistantSettingsService {
                     await this.repositories.findAllInOrganizationOrTenant({ order: { updatedAt: 'DESC' } })
                 ).items.map(({ id, name }) => ({ value: id, label: name }))
             case 'connectorProviders':
+                if (!row.workspaceId) invalid()
+                return (await this.connectors.providerOptions(row.workspaceId)).map(({ value, label, icon }) => ({
+                    value,
+                    label,
+                    icon: publicIcon(icon)
+                }))
             case 'connectors': {
                 if (!row.workspaceId) invalid()
-                const list =
-                    params.resource === 'connectorProviders'
-                        ? await this.connectors.providerOptions(row.workspaceId)
-                        : await this.connectors.selectOptions(
-                              row.workspaceId,
-                              z.string().max(200).nullish().parse(params.provider)
-                          )
-                return list.map(({ value, label }) => ({ value, label }))
+                const list = await this.connectors.selectOptions(
+                    row.workspaceId,
+                    z.string().max(200).nullish().parse(params.provider)
+                )
+                const providers = list.some((option) => !option.avatarUrl)
+                    ? await this.connectors.providerOptions(row.workspaceId)
+                    : []
+                const icons = new Map(providers.map((p) => [p.value, publicIcon(p.icon)]))
+                return list.map(({ value, label, avatarUrl, provider }) => ({
+                    value,
+                    label,
+                    avatarUrl,
+                    icon: icons.get(provider)
+                }))
             }
             case 'integrations':
                 return (
@@ -167,7 +179,7 @@ export class AssistantSettingsService {
                         provider: z.string().max(200).nullish().parse(params.provider),
                         features: z.string().max(200).nullish().parse(params.features)
                     })
-                ).map(({ value, label }) => ({ value, label }))
+                ).map(({ value, label, avatar, icon }) => ({ value, label, avatarUrl: avatar, icon: publicIcon(icon) }))
             case 'views':
                 return (await this.views.listSlotViews('agent', id, AGENT_WORKBENCH_SLOT, { isDraft: true }))
                     .filter((m) => m.source.provider !== SETTINGS_PROVIDER)

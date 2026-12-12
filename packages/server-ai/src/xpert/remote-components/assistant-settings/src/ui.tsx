@@ -68,7 +68,7 @@ export function Group({
     action,
     icon: Icon
 }: {
-    title: string
+    title: ReactNode
     children: ReactNode
     action?: ReactNode
     icon?: RoundedIcon
@@ -330,8 +330,10 @@ export function Sort({
 export function Checks({
     items,
     value,
-    set
+    set,
+    icon
 }: {
+    icon?: (key: string) => ReactNode
     items: [string, string][]
     value: string[]
     set: (v: string[]) => void
@@ -354,6 +356,7 @@ export function Checks({
                         onClick={() => set(value.includes(id) ? value.filter((k) => k !== id) : [...value, id])}
                     >
                         {value.includes(id) && <Check />}
+                        {icon?.(id)}
                         {l}
                     </Button>
                 ))}

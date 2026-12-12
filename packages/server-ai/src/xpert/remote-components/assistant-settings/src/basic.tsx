@@ -18,26 +18,14 @@ import { Appearance } from './appearance'
 import { Files, Memory } from './preferences'
 import { useText } from './i18n'
 import { Models, ModelPicker } from './models'
-
-function avatarEmoji(avatar: Values['general']['avatar']) {
-    const codes = avatar?.emoji?.unified?.split('-').map((c) => parseInt(c, 16))
-    return codes?.every((c) => c >= 0 && c <= 1114111) ? String.fromCodePoint(...codes) : (avatar?.emoji?.id ?? '')
-}
+import { AgentAvatar, avatarEmoji } from './identity'
 
 export function AssistantIdentity({ general, name }: { general: Values['general']; name: string }) {
     const { avatar, title } = general
     const display = title.trim() || name
     return (
         <>
-            <Avatar className="size-7 shrink-0 rounded-lg after:hidden" aria-hidden>
-                {avatar?.url && <AvatarImage className="rounded-lg object-cover" src={avatar.url} alt="" />}
-                <AvatarFallback
-                    className="rounded-lg bg-muted font-semibold"
-                    style={{ backgroundColor: avatar?.background ?? undefined }}
-                >
-                    {avatarEmoji(avatar) || Array.from(display)[0]}
-                </AvatarFallback>
-            </Avatar>
+            <AgentAvatar avatar={avatar} title={display} size="md" />
             <span className="truncate font-medium" title={display}>
                 {display}
             </span>

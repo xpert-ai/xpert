@@ -8,8 +8,11 @@ import { ModelPicker } from './models'
 import { SkillPicker } from './skill-picker'
 import { Interrupt } from './interrupt'
 import { items, schema, strings } from './provider-schema'
+import { providerIcon, ProviderAvatar } from './identity'
 
-const remote = z.array(z.object({ value: z.string(), label }))
+const remote = z.array(
+    z.object({ value: z.string(), label, icon: providerIcon, avatarUrl: z.string().nullish().catch(undefined) })
+)
 const links = new Map([
     ['/api/connector/provider-options', 'connectorProviders'],
     ['/api/connector/select-options', 'connectors'],
@@ -41,13 +44,19 @@ function Remote({ field, title, value, onChange, dependencies, required }: Schem
                 hint={t('resourceIdRequired')}
             />
         )
+    const byValue = new Map(data.data?.map((item) => [item.value, item]))
+    const icon = (key: string) => {
+        const item = byValue.get(key)
+        if (!item || resource === 'repositories') return null
+        return <ProviderAvatar icon={item.icon} avatarUrl={item.avatarUrl} compact />
+    }
     const options = (data.data ?? []).map((m): [string, string] => [m.value, local(m.label, m.value)])
     return (
         <>
             <Pending state={data} />
             {ui?.multiple ? (
                 <Field title={title}>
-                    <Checks value={strings.safeParse(value).data ?? []} items={options} set={onChange} />
+                    <Checks value={strings.safeParse(value).data ?? []} items={options} icon={icon} set={onChange} />
                 </Field>
             ) : (
                 <Choice
@@ -55,6 +64,7 @@ function Remote({ field, title, value, onChange, dependencies, required }: Schem
                     value={typeof value === 'string' ? value : ''}
                     set={onChange}
                     options={options}
+                    icon={icon}
                     empty={required ? undefined : t('unset')}
                 />
             )}

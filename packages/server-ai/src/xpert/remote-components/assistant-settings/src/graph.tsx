@@ -14,8 +14,9 @@ import {
     Check
 } from '@/icons/hugeicons'
 import { z } from 'zod'
-import { label, model, move } from './model'
-import { Choice, Empty, Find, Group, Hint, Pending, Sort, useData } from './ui'
+import { avatar, label, model, move, type Values } from './model'
+import { AgentAvatar, AgentChoice } from './identity'
+import { Empty, Find, Group, Hint, Pending, Sort, useData } from './ui'
 import { useText } from './i18n'
 import { SubagentDialog } from './subagent-dialog'
 import { MiddlewareDialog } from './middleware-dialog'
@@ -38,6 +39,7 @@ const agent = z.object({
     prompt: z.string(),
     parentKey: z.string().nullish(),
     primary: z.boolean(),
+    avatar: avatar.nullish().catch(undefined),
     required: z.boolean(),
     disableMessageHistory: z.boolean(),
     copilotModel: model.nullable(),
@@ -65,30 +67,34 @@ export type GraphProps = {
 
 export function Graph({
     section,
+    assistantAvatar,
     owner,
     setOwner,
     busy,
     error,
     ...props
-}: GraphProps & { section: string; owner: string; setOwner: (key: string) => void; busy: boolean; error: string }) {
+}: GraphProps & {
+    assistantAvatar: Values['general']['avatar']
+    section: string
+    owner: string
+    setOwner: (key: string) => void
+    busy: boolean
+    error: string
+}) {
     const state = useData(section, listing)
     const { t, local } = useText()
     const [query, search] = useState('')
     const data = state.data
     if (!data) return <Pending state={state} />
-    const { agents, attached, experts, providers } = data
+    const { attached, experts, providers } = data
+    const agents = data.agents.map((agent) =>
+        agent.primary && !agent.avatar?.url && !agent.avatar?.emoji ? { ...agent, avatar: assistantAvatar } : agent
+    )
     const primary = agents.find((a) => a.primary)
     const current = agents.find((a) => a.key === owner) ?? primary
     if (!current) return <p>{t('primaryAgentRequired')}</p>
     const agentKey = current.key
-    const selector = (
-        <Choice
-            title={t('callingAgent')}
-            value={agentKey}
-            options={agents.map((a) => [a.key, a.title])}
-            set={setOwner}
-        />
-    )
+    const selector = <AgentChoice agents={agents} title={t('callingAgent')} value={agentKey} set={setOwner} />
     const studio = (id?: string) => (
         <Button size="sm" variant="ghost" onClick={() => props.open('studio', id)}>
             <ExternalLink />
@@ -193,9 +199,7 @@ export function Graph({
                                 const parent = agents.find((p) => p.key === a.parentKey)
                                 return (
                                     <div key={a.key} className="flex items-start gap-3 py-5 first:pt-0 last:pb-0">
-                                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
-                                            <Bot className="size-5 text-foreground/80" />
-                                        </span>
+                                        <AgentAvatar avatar={a.avatar} title={a.title} size="lg" />
                                         <div className="grid min-w-0 flex-1 grid-cols-1 gap-1.5">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="text-base font-semibold">{a.title}</span>

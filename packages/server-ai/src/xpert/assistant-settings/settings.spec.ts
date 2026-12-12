@@ -12,8 +12,8 @@ import {
     type TXpertTeamDraft,
     type XpertResolvedViewHostContext
 } from '@xpert-ai/contracts'
-import { ViewExtensionService } from '@xpert-ai/server-core'
-import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { IntegrationService, ViewExtensionService } from '@xpert-ai/server-core'
+import { RequestContext, WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
 import {
     isManifestActiveForContext,
     normalizeManifest
@@ -23,6 +23,8 @@ import { save } from './settings.schema'
 import { AssistantSettingsViewProvider } from './settings.provider'
 import { AssistantSettingsService } from './settings.service'
 import { SettingsGraphService, mergeOptions, visibleOptions } from './graph.service'
+import { ConnectorService } from '../../connector/connector.service'
+import { XpertAgentService } from '../../xpert-agent/xpert-agent.service'
 import { XpertService } from '../xpert.service'
 import { AssistantBindingService } from '../../assistant-binding/assistant-binding.service'
 import { XpertTriggerConnectionService } from '../trigger-connection/index'
@@ -87,7 +89,10 @@ async function setup() {
             .mockResolvedValue({ id: 'binding', assistantId: 'assistant', enabled: true, userId: 'user' }),
         upsertBindingPreference: jest.fn()
     }
-    const connections = { begin: jest.fn(), complete: jest.fn() }
+    const connections = { begin: jest.fn(), complete: jest.fn(), statuses: jest.fn().mockResolvedValue([]) }
+    const triggers = { list: jest.fn().mockReturnValue([]) }
+    const connectors = { providerOptions: jest.fn(), selectOptions: jest.fn() }
+    const integrations = { availableForUsage: jest.fn() }
     const commands = { execute: jest.fn() }
     const views = { listSlotViews: jest.fn() }
     const queries = { execute: jest.fn() }
@@ -97,6 +102,10 @@ async function setup() {
             AssistantSettingsViewProvider,
             AssistantSettingsService,
             SettingsGraphService,
+            { provide: WorkflowTriggerRegistry, useValue: triggers },
+            { provide: ConnectorService, useValue: connectors },
+            { provide: IntegrationService, useValue: integrations },
+            { provide: XpertAgentService, useValue: { getMiddlewareStrategies: () => [] } },
             { provide: ViewExtensionService, useValue: views },
             { provide: XpertService, useValue: xperts },
             { provide: AssistantBindingService, useValue: bindings },
@@ -115,6 +124,9 @@ async function setup() {
         queries,
         bindings,
         connections,
+        triggers,
+        connectors,
+        integrations,
         commands,
         row,
         revision: draftRevision(row)
@@ -225,6 +237,53 @@ describe('Assistant settings Workbench', () => {
         ])
         queries.execute.mockResolvedValueOnce([])
         await expect(settings.data(ctx, { parameters: { resource: 'rules', ...parameters } })).rejects.toThrow()
+    })
+    it('projects presentation fields for triggers and agents without exposing provider or avatar internals', async () => {
+        const { settings, triggers, row } = await setup()
+        const icon = { type: 'svg', value: '<svg/>', color: 'currentColor' }
+        triggers.list.mockReturnValue([{ meta: { name: 'test', icon: { ...icon, style: { width: 12 } } } }])
+        const result = await settings.data(ctx, { parameters: { resource: 'assistant' } })
+        expect(result).toMatchObject({ providers: [{ name: 'test', icon }] })
+        expect(result).not.toHaveProperty('providers.0.icon.style')
+        const avatar = { url: '/main.png', emoji: { id: 'blossom', unified: '1f33c' } }
+        row.draft.team.agent.avatar = { ...avatar, emoji: { ...avatar.emoji, set: 'apple' } }
+        row.draft.nodes.push({
+            type: 'agent',
+            key: 'helper',
+            position: { x: 0, y: 0 },
+            entity: { key: 'helper', avatar: { url: '/helper.png' } }
+        })
+        const graph = await settings.data(ctx, { parameters: { resource: 'subagents' } })
+        expect(graph).toMatchObject({
+            agents: [
+                { key: 'main', avatar },
+                { key: 'helper', avatar: { url: '/helper.png' } }
+            ]
+        })
+        expect(graph).not.toHaveProperty('agents.0.avatar.emoji.set')
+    })
+    it('keeps account avatars and provider icons on authorized options and leaves profile details out', async () => {
+        const { settings, connectors, integrations } = await setup()
+        const icon = { type: 'emoji', value: '🔗' }
+        const provider = { value: 'test', label: 'Test', icon }
+        connectors.providerOptions.mockResolvedValue([{ ...provider, description: 'private' }])
+        const account = { value: 'id', label: 'Test', avatarUrl: '/photo.png' }
+        connectors.selectOptions.mockResolvedValue([
+            { ...account, provider: 'test', description: 'private' },
+            { value: 'id2', label: 'Test', provider: 'test' }
+        ])
+        const options = (resource: string) => settings.data(ctx, { parameters: { resource, provider: 'test' } })
+        await expect(options('connectorProviders')).resolves.toEqual([provider])
+        await expect(options('connectors')).resolves.toEqual([
+            { ...account, icon },
+            { value: 'id2', label: 'Test', icon }
+        ])
+        expect(connectors.selectOptions).toHaveBeenCalledWith('workspace', 'test')
+        integrations.availableForUsage.mockResolvedValue([{ ...provider, avatar: '/logo.png', slug: 'private' }])
+        await expect(options('integrations')).resolves.toEqual([{ ...provider, avatarUrl: '/logo.png' }])
+        expect(integrations.availableForUsage).toHaveBeenCalledWith(
+            expect.objectContaining({ usage: 'bind', provider: 'test' })
+        )
     })
     it('uses Workbench menu labels and icons and excludes the settings view from default views', async () => {
         const { settings, views } = await setup()

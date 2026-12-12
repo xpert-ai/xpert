@@ -5,7 +5,8 @@ import { EditorDialog } from './editor-dialog'
 import type { Agent, GraphProps } from './graph'
 import { useText } from './i18n'
 import { ModelPicker } from './models'
-import { Choice, Toggle } from './ui'
+import { Toggle } from './ui'
+import { AgentChoice } from './identity'
 
 type Props = Pick<GraphProps, 'commit' | 'dirty'> & {
     agent?: Agent
@@ -27,7 +28,7 @@ function fields(agent: Agent | undefined, defaultParent: string) {
     }
 }
 
-function parentOptions(agents: Agent[], current?: Agent): [string, string][] {
+function parentOptions(agents: Agent[], current?: Agent): Agent[] {
     const excluded = new Set<string>()
     if (current) {
         excluded.add(current.key)
@@ -38,7 +39,7 @@ function parentOptions(agents: Agent[], current?: Agent): [string, string][] {
             }
         }
     }
-    return agents.filter((a) => !excluded.has(a.key)).map((a) => [a.key, a.title])
+    return agents.filter((a) => !excluded.has(a.key))
 }
 
 export function SubagentDialog({ agents, agent, defaultParent, commit, dirty, busy, error }: Props) {
@@ -69,7 +70,7 @@ export function SubagentDialog({ agents, agent, defaultParent, commit, dirty, bu
             error={error}
             modified={!!draft && modified(draft)}
             canSave={
-                !!draft && modified(draft) && !!draft.title.trim() && parents.some(([key]) => key === draft.parentKey)
+                !!draft && modified(draft) && !!draft.title.trim() && parents.some(({ key }) => key === draft.parentKey)
             }
             onSave={() => draft && commit({ kind: 'subagent', key: agent?.key, value: draft })}
             trigger={
@@ -106,10 +107,10 @@ export function SubagentDialog({ agents, agent, defaultParent, commit, dirty, bu
                                 onChange={(e) => edit({ ...draft, title: e.target.value })}
                             />
                         </div>
-                        <Choice
+                        <AgentChoice
                             title={t('parent')}
                             value={draft.parentKey}
-                            options={parents}
+                            agents={parents}
                             set={(parentKey) => edit({ ...draft, parentKey })}
                         />
                     </div>

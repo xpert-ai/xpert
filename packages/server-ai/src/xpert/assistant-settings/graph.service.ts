@@ -29,7 +29,7 @@ import {
 } from './settings-delegation.utils'
 import { assignedMiddlewares, removeMiddleware, saveMiddleware, withMiddlewareOrder } from './settings-middleware.utils'
 import { type GraphChange, fields } from './settings.schema'
-import { publicModel } from './projection'
+import { publicAgentAvatar, publicIcon, publicModel } from './projection'
 
 export function invalid(): never {
     throw new BadRequestException(t('server-ai:AssistantSettingsInvalid'))
@@ -147,6 +147,7 @@ export class SettingsGraphService {
                     name: meta.name,
                     label: meta.label,
                     schema: meta.configSchema,
+                    icon: publicIcon(meta.icon),
                     quick: meta.quickConnect,
                     title: node?.entity.title,
                     exists: !!node,
@@ -162,6 +163,7 @@ export class SettingsGraphService {
     async data(draft: TXpertTeamDraft, section: string) {
         const providers = this.providers()
         const agents = delegationAgents(draft).map(({ key, entity }) => {
+            const primary = key === draft.team.agent?.key
             const parent = draft.connections.find((c) => c.type === 'agent' && c.to === key)
             const toolsets = new Set(
                 draft.connections
@@ -183,7 +185,8 @@ export class SettingsGraphService {
                 required: !!parent?.required,
                 disableMessageHistory: !!entity.options?.disableMessageHistory,
                 copilotModel: publicModel(entity.copilotModel),
-                primary: key === draft.team.agent?.key,
+                primary,
+                avatar: publicAgentAvatar(entity.avatar ?? (primary ? draft.team.agent?.avatar : undefined)),
                 middlewares: assignedMiddlewares(draft, key).map(({ key: nodeKey, entity: m }) => ({
                     key: nodeKey,
                     title: m.title,

@@ -10,11 +10,13 @@ import { schema } from './provider-schema'
 import type { GraphProps } from './graph'
 import { Empty, Group, Hint, Pending, Text, Toggle, useData } from './ui'
 import { useText } from './i18n'
+import { ProviderAvatar, providerIcon } from './identity'
 
 const provider = z.object({
     name: z.string(),
     label,
     quick: z.unknown(),
+    icon: providerIcon,
     schema,
     title: z.string().nullish(),
     exists: z.boolean(),
@@ -89,9 +91,18 @@ export function Triggers({
                 )
         }
     }, [qr])
-    if (qr)
+    if (qr) {
+        const source = state.data?.providers.find((p) => p.name === qr.provider)
         return (
-            <Group title={t('scanToConnect')}>
+            <Group
+                title={
+                    <>
+                        <ProviderAvatar icon={source?.icon} compact />
+                        {t('scanToConnect')}
+                        {source && ' · ' + local(source.label, source.name)}
+                    </>
+                }
+            >
                 {failed ? (
                     <p role="alert">{t('sessionExpired')}</p>
                 ) : (
@@ -114,11 +125,19 @@ export function Triggers({
                 </Button>
             </Group>
         )
+    }
     if (draft) {
         const context = { xpertId, entity: draft }
         const form = resolveSchemaForm(draft.schema ?? {}, draft.config, context)
         return (
-            <Group title={local(draft.label, draft.name)}>
+            <Group
+                title={
+                    <>
+                        <ProviderAvatar icon={draft.icon} fallback={Zap} compact />
+                        {local(draft.label, draft.name)}
+                    </>
+                }
+            >
                 <Toggle title={t('enabled')} value={draft.enabled} set={(enabled) => set({ ...draft, enabled })} />
                 <Text title={t('name')} value={draft.title ?? ''} set={(title) => set({ ...draft, title })} />
                 <SettingsSchemaForm
@@ -196,9 +215,7 @@ export function Triggers({
                                             className="flex flex-wrap items-center gap-3 py-4 first:pt-0 last:pb-0"
                                         >
                                             <div className="flex min-w-36 flex-1 items-center gap-3">
-                                                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted">
-                                                    <Plug className="size-5 text-foreground/80" />
-                                                </span>
+                                                <ProviderAvatar icon={p.icon} fallback={quick ? Plug : Zap} />
                                                 <div className="grid min-w-0 gap-1">
                                                     <div className="flex flex-wrap items-center gap-2">
                                                         <span className="font-semibold">{name}</span>
