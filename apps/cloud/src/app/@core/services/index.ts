@@ -117,3 +117,4 @@ export * from './user-notifications.service'
 
 export * from './workbench-entry-navigation.service'
 export * from './bosi.service'
+export * from './organization-entry-onboarding.service'

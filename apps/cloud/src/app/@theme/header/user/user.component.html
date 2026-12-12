@@ -4,6 +4,7 @@
   [class.is-sidebar]="sidebar() && !compact()"
   [class.w-full]="fullWidth()"
   [cdkMenuTriggerFor]="menu"
+  data-onboarding-target="account"
   [attr.aria-label]="('XP.MENU.UserProfile' | translate: { Default: 'User Profile' }) + ': ' + (user() | user)"
   [cdkMenuPosition]="
     menuPlacement() === 'header'
@@ -137,6 +138,16 @@
           </div>
         }
 
+        @if (canManageOrganizationApplications()) {
+          <button
+            cdkMenuItem
+            class="flex items-center justify-between gap-3 rounded-lg px-3 text-text-primary hover:bg-hover-bg"
+            (click)="openOrganizationApplications()"
+          >
+            {{ 'XP.EntryOnboarding.ManageApplications' | translate }}
+            <z-icon class="size-5" zType="huge-apps" aria-hidden="true" />
+          </button>
+        }
         @if (canUseEntryGuide()) {
           <div
             class="flex items-center justify-between px-3 rounded-lg cursor-pointer group hover:bg-hover-bg"
@@ -144,7 +155,7 @@
             (click)="onEntryGuideClick()"
           >
             <div class="font-normal text-text-primary">
-              {{ 'XP.Chat.Bosi.Onboarding' | translate: { Default: 'Onboarding' } }}
+              {{ 'XP.EntryOnboarding.MenuLearning' | translate }}
             </div>
             <z-icon class="size-5" zType="huge-compass" aria-hidden="true" />
           </div>

@@ -1,3 +1,9 @@
+import { OrganizationEntryOnboardingService } from '../@core/services/organization-entry-onboarding.service'
+import {
+  deferredOrganizationEntryTasks,
+  entryOnboardingReturnUrl,
+  nextOrganizationEntryTask
+} from '../@core/services/organization-entry-onboarding'
 import { applicationSetupTarget } from '../@core/routing/application-setup-target'
 import {
   afterNextRender,
@@ -30,7 +36,6 @@ import {
   injectUserPreferences,
   UsersService
 } from '@cloud/app/@core/state'
-import type { IUserOrganization } from '@cloud/app/@core/state'
 import { TranslateService } from '@ngx-translate/core'
 import { NGXLogger } from 'ngx-logger'
 import { NgxPermissionsService, NgxRolesService } from 'ngx-permissions'
@@ -49,25 +54,17 @@ import {
   IUser,
   MenuCatalog,
   Store,
-  UsersOrganizationsService,
-  XpertAPIService,
-  XpertTypeEnum,
   routeAnimations
 } from '../@core'
 import { WorkbenchPresentationService } from '../@core/services/workbench-presentation.service'
 import { AppService } from '../app.service'
 import {
   createFeatureEntryOnboardingSteps,
-  FEATURE_ENTRY_ONBOARDING_GUIDE_KEY,
   getAvailableFeatureEntryOnboardingSteps,
-  getFeatureEntryOnboardingFinishText,
   getFeatureEntryOnboardingOpenDelayMs,
-  hasFeatureEntryOnboardingAutoShown,
   isFeatureEntryOnboardingBlocked,
   isFeatureEntryOnboardingScopeStep,
-  shouldCreateBosiAfterEntryOnboarding,
   shouldExpandSidebarForEntryOnboarding,
-  shouldShowFeatureEntryOnboardingForXpertCount,
   shouldAdvanceFeatureEntryOnboardingAfterScopeChange
 } from './features-onboarding'
 import { getFeatureMenus, syncMenuParentStateFromChildren } from './menus'
@@ -112,8 +109,11 @@ export class FeaturesComponent implements OnInit {
   readonly #employeeService = inject(EmployeesService)
   readonly #store = inject(Store)
   readonly #scopeService = inject(ScopeService)
-  readonly #xpertService = inject(XpertAPIService)
-  readonly #usersOrganizationsService = inject(UsersOrganizationsService)
+  readonly entry = inject(OrganizationEntryOnboardingService)
+  readonly entryOnboardingError = signal('')
+  #entryCheck: Promise<void> | null = null
+  #entryWaitingForDialog = false
+  #menuResumeStep: string | null = null
   readonly appService = this.#appService
   readonly activeScope = this.#scopeService.activeScope
 
@@ -131,24 +131,17 @@ export class FeaturesComponent implements OnInit {
   readonly entryOnboardingAllSteps = signal(this.createEntryOnboardingSteps())
   readonly entryOnboardingSteps = signal(this.entryOnboardingAllSteps())
   readonly entryOnboardingBlocked = signal(false)
-  readonly entryOnboardingXpertCount = signal<number | null>(null)
   readonly entryOnboardingCreating = signal(false)
   readonly entryOnboardingManuallyRequested = signal(false)
   readonly entryOnboardingSidebarExpanded = signal(false)
-  readonly entryOnboardingAutoRequestKey = signal<string | null>(null)
-  readonly entryOnboardingAutoMarkKey = signal<string | null>(null)
-  readonly entryOnboardingFinishText = computed(() =>
-    getFeatureEntryOnboardingFinishText(this.entryOnboardingXpertCount(), this.canCreateEntryOnboardingXpert())
+  readonly entryOnboardingScopeKey = signal<string | null>(null)
+  readonly entryOnboardingSavedStepKey = signal<string | null>(null)
+  readonly entryOnboardingFinishText = computed(() => 'XP.ACTIONS.Done')
+  readonly entrySetupPending = computed(
+    () => deferredOrganizationEntryTasks(this.entry.context(), this.canCreateEntryOnboardingXpert()).length > 0
   )
   readonly entryOnboardingVisible = computed(
-    () =>
-      this.entryOnboardingOpen() &&
-      shouldShowFeatureEntryOnboardingForXpertCount(
-        this.entryOnboardingXpertCount(),
-        this.entryOnboardingManuallyRequested()
-      ) &&
-      !this.entryOnboardingBlocked() &&
-      this.entryOnboardingSteps().length > 0
+    () => this.entryOnboardingOpen() && !this.entryOnboardingBlocked() && this.entryOnboardingSteps().length > 0
   )
   readonly renderedSidebarCollapsed = computed(() =>
     shouldExpandSidebarForEntryOnboarding(
@@ -206,7 +199,10 @@ export class FeaturesComponent implements OnInit {
 
   constructor() {
     this.#router.events
-      .pipe(filter((e: Event | RouterEvent): e is RouterEvent => e instanceof RouterEvent))
+      .pipe(
+        filter((e: Event | RouterEvent): e is RouterEvent => e instanceof RouterEvent),
+        takeUntilDestroyed(this.#destroyRef)
+      )
       .subscribe((e: RouterEvent) => {
         this.navigationInterceptor(e)
         this.scheduleEntryOnboardingRefresh()
@@ -339,34 +335,6 @@ export class FeaturesComponent implements OnInit {
       this.#store.featureContextHydrationFailed = true
     } finally {
       this.#store.featureContextHydrationLoading = false
-    }
-  }
-
-  private async loadEntryOnboardingEligibility(): Promise<number | null> {
-    const userId = this.#store.userId
-    if (!userId || !this.canCreateEntryOnboardingXpert()) {
-      this.entryOnboardingXpertCount.set(null)
-      return null
-    }
-
-    try {
-      const result = await firstValueFrom(
-        this.#xpertService.getMyAll({
-          where: {
-            createdById: userId,
-            type: XpertTypeEnum.Agent,
-            latest: true
-          },
-          take: 1
-        })
-      )
-      const xpertCount = result.total ?? result.items?.length ?? null
-      this.entryOnboardingXpertCount.set(xpertCount)
-      return xpertCount
-    } catch (error) {
-      this.#logger.warn('Failed to load feature entry onboarding eligibility', error)
-      this.entryOnboardingXpertCount.set(null)
-      return null
     }
   }
 
@@ -572,175 +540,161 @@ export class FeaturesComponent implements OnInit {
   }
 
   async onEntryOnboardingFinish() {
-    if (this.entryOnboardingCreating()) {
-      return
-    }
-
-    const couldCreateBeforeRefresh = shouldCreateBosiAfterEntryOnboarding(
-      this.entryOnboardingXpertCount(),
-      this.canCreateEntryOnboardingXpert()
-    )
-    if (couldCreateBeforeRefresh) {
-      this.entryOnboardingCreating.set(true)
-    }
-
-    const shouldCreateBosi = shouldCreateBosiAfterEntryOnboarding(
-      await this.loadEntryOnboardingEligibility(),
-      this.canCreateEntryOnboardingXpert()
-    )
-
-    if (!shouldCreateBosi) {
+    if (this.entryOnboardingCreating()) return
+    const scopeKey = this.entry.scopeKey()
+    this.entryOnboardingCreating.set(true)
+    this.entryOnboardingError.set('')
+    try {
+      await this.entry.saveMenu({
+        status: 'completed',
+        currentStep: this.entryOnboardingSteps()[this.entryOnboardingCurrent()]?.key ?? null,
+        deferred: false
+      })
+      if (scopeKey !== this.entry.scopeKey()) return
       this.closeEntryOnboarding()
-      this.entryOnboardingCreating.set(false)
-      return
+      await this.continueAfterMenuLearning()
+    } catch (error) {
+      if (scopeKey !== this.entry.scopeKey()) return
+      this.entryOnboardingError.set(this.#translateService.instant('XP.EntryOnboarding.SaveFailed'))
+      this.#logger.warn('Failed to complete menu learning', error)
+    } finally {
+      if (scopeKey === this.entry.scopeKey()) this.entryOnboardingCreating.set(false)
     }
+  }
 
-    this.closeEntryOnboarding()
-    this.entryOnboardingCreating.set(false)
-    void this.#router.navigate(['/chat/bosi'], {
-      queryParams: {
-        onboarding: 'bosi'
-      }
-    })
+  private async continueAfterMenuLearning() {
+    const target = new URLSearchParams(this.#router.url.split('?')[1]).get('onboardingReturn')
+    const returnUrl = entryOnboardingReturnUrl(target ?? this.#router.url)
+    const task = nextOrganizationEntryTask(this.entry.context(), this.canCreateEntryOnboardingXpert())
+    if (task === 'applications' || task === 'bosi') {
+      await this.#router.navigate(['/organization/setup'], { queryParams: { returnUrl } })
+    } else if (target) await this.#router.navigateByUrl(returnUrl)
   }
 
   private closeEntryOnboarding() {
+    this.cancelEntryOnboardingOpen()
+    this.entryOnboardingSidebarExpanded.set(false)
     this.entryOnboardingOpen.set(false)
     this.entryOnboardingManuallyRequested.set(false)
     this.entryOnboardingCurrent.set(0)
   }
 
-  openEntryOnboardingGuide() {
-    this.entryOnboardingCurrent.set(0)
-    this.entryOnboardingXpertCount.set(null)
+  async openEntryOnboardingGuide() {
+    const scopeKey = this.entry.scopeKey()
+    this.entryOnboardingScopeKey.set(scopeKey)
     this.entryOnboardingManuallyRequested.set(true)
-    void this.loadEntryOnboardingEligibility()
-    this.scheduleEntryOnboardingOpen()
-  }
-
-  private async maybeOpenEntryOnboardingGuide() {
-    if (
-      applicationSetupTarget(this.#router.url) ||
-      this.entryOnboardingOpen() ||
-      this.entryOnboardingManuallyRequested()
-    ) {
-      return
-    }
-
-    const organizationId = this.currentEntryOnboardingOrganizationId()
-    const userId = this.#store.userId
-    const membership = this.currentEntryOnboardingMembership(organizationId)
-    if (
-      !organizationId ||
-      !userId ||
-      !membership ||
-      !this.canCreateEntryOnboardingXpert() ||
-      hasFeatureEntryOnboardingAutoShown(membership.preferences)
-    ) {
-      return
-    }
-
-    const requestKey = this.getEntryOnboardingAutoKey(userId, organizationId)
-    if (this.entryOnboardingAutoRequestKey() === requestKey) {
-      return
-    }
-
-    this.entryOnboardingAutoRequestKey.set(requestKey)
-    const xpertCount = await this.loadEntryOnboardingEligibility()
-    const latestMembership = this.currentEntryOnboardingMembership(organizationId)
-
-    if (
-      this.entryOnboardingAutoRequestKey() !== requestKey ||
-      !latestMembership ||
-      !shouldShowFeatureEntryOnboardingForXpertCount(xpertCount, false) ||
-      hasFeatureEntryOnboardingAutoShown(latestMembership.preferences)
-    ) {
-      if (xpertCount === null && this.entryOnboardingAutoRequestKey() === requestKey) {
-        this.entryOnboardingAutoRequestKey.set(null)
-      }
-      return
-    }
-
     this.entryOnboardingCurrent.set(0)
-    this.entryOnboardingManuallyRequested.set(false)
-    this.scheduleEntryOnboardingOpen()
+    this.entryOnboardingError.set('')
+    try {
+      const context = await this.entry.refresh()
+      if (scopeKey !== this.entry.scopeKey()) return
+      if (!context?.enabled) {
+        this.entryOnboardingManuallyRequested.set(false)
+        return
+      }
+      await this.entry.defer('menu', false)
+      if (scopeKey !== this.entry.scopeKey()) return
+      if (this.#router.url.startsWith('/organization/setup') || this.platformSidebarHidden())
+        await this.#router.navigate(['/chat'])
+      if (scopeKey === this.entry.scopeKey()) this.scheduleEntryOnboardingOpen()
+    } catch (error) {
+      if (scopeKey !== this.entry.scopeKey()) return
+      this.entryOnboardingManuallyRequested.set(false)
+      this.#logger.warn('Failed to open menu learning', error)
+    }
   }
 
-  private currentEntryOnboardingOrganizationId() {
-    const scope = this.activeScope()
-    return scope.level === RequestScopeLevel.ORGANIZATION ? scope.organizationId : null
+  async resumeEntrySetup() {
+    const task = deferredOrganizationEntryTasks(this.entry.context(), this.canCreateEntryOnboardingXpert())[0]
+    if (!task) return
+    try {
+      await this.entry.defer(task, false)
+      await this.maybeOpenEntryOnboardingGuide()
+    } catch (error) {
+      this.entryOnboardingError.set(this.#translateService.instant('XP.EntryOnboarding.SaveFailed'))
+      this.#logger.warn('Failed to resume entry setup', error)
+    }
   }
 
-  private currentEntryOnboardingMembership(organizationId = this.currentEntryOnboardingOrganizationId()) {
+  private maybeOpenEntryOnboardingGuide() {
+    if (this.#entryCheck) return this.#entryCheck
+    const key = this.entry.scopeKey()
+    this.#entryCheck = this.checkEntryOnboarding().finally(() => {
+      this.#entryCheck = null
+      if (!this.#destroyRef.destroyed && key !== this.entry.scopeKey()) void this.maybeOpenEntryOnboardingGuide()
+    })
+    return this.#entryCheck
+  }
+
+  private entryGuidanceRouteActive() {
     return (
-      this.user?.organizations?.find(
-        (membership) => membership.organizationId === organizationId && membership.isActive !== false
-      ) ?? null
+      !this.#destroyRef.destroyed &&
+      !/^\/(?:auth|onboarding)(?:[/?#]|$)/.test(this.pendingRouteUrl() ?? this.#router.url)
     )
   }
 
-  private getEntryOnboardingAutoKey(userId: string, organizationId: string) {
-    return `${userId}:${organizationId}:${FEATURE_ENTRY_ONBOARDING_GUIDE_KEY}`
-  }
-
-  private async markEntryOnboardingAutoShownIfVisible() {
-    const organizationId = this.currentEntryOnboardingOrganizationId()
-    const userId = this.#store.userId
-    const membership = this.currentEntryOnboardingMembership(organizationId)
-
-    if (
-      this.entryOnboardingManuallyRequested() ||
-      !this.entryOnboardingVisible() ||
-      !organizationId ||
-      !userId ||
-      !membership ||
-      hasFeatureEntryOnboardingAutoShown(membership.preferences)
-    ) {
-      return
+  private async checkEntryOnboarding() {
+    if (!this.#store.featureContextHydrated || !this.entryGuidanceRouteActive()) return
+    const key = this.entry.scopeKey()
+    if (key !== this.entryOnboardingScopeKey()) {
+      this.closeEntryOnboarding()
+      this.entryOnboardingCreating.set(false)
+      this.entryOnboardingError.set('')
+      this.entryOnboardingScopeKey.set(key)
+      this.entryOnboardingSavedStepKey.set(null)
     }
-
-    const markKey = this.getEntryOnboardingAutoKey(userId, organizationId)
-    if (this.entryOnboardingAutoMarkKey() === markKey) {
-      return
-    }
-
-    this.entryOnboardingAutoMarkKey.set(markKey)
+    if (this.entryOnboardingManuallyRequested()) return
+    this.#entryWaitingForDialog = isFeatureEntryOnboardingBlocked()
+    if (this.#entryWaitingForDialog) return
     try {
-      const updatedMembership = await this.#usersOrganizationsService.markEntryGuideAutoShown(
-        FEATURE_ENTRY_ONBOARDING_GUIDE_KEY
-      )
-      this.updateCurrentUserOrganizationMembership(updatedMembership)
-    } catch (error) {
-      this.#logger.warn('Failed to mark feature entry onboarding as shown', error)
-      if (this.entryOnboardingAutoMarkKey() === markKey) {
-        this.entryOnboardingAutoMarkKey.set(null)
+      const context = await this.entry.refresh()
+      if (!context || key !== this.entry.scopeKey() || !this.entryGuidanceRouteActive()) return
+      if (this.#router.url.startsWith('/organization/setup') || applicationSetupTarget(this.#router.url)) return
+      const task = nextOrganizationEntryTask(context, this.canCreateEntryOnboardingXpert())
+      if (task === 'applications' || task === 'bosi') {
+        this.closeEntryOnboarding()
+        await this.#router.navigate(['/organization/setup'], {
+          queryParams: { returnUrl: entryOnboardingReturnUrl(this.#router.url) }
+        })
+      } else if (task === 'menu' && !this.entryOnboardingOpen()) {
+        this.#menuResumeStep = context.personal.menu.currentStep
+        if (this.platformSidebarHidden())
+          await this.#router.navigate(['/chat'], {
+            queryParams: { onboardingReturn: entryOnboardingReturnUrl(this.#router.url) }
+          })
+        if (key !== this.entry.scopeKey()) return
+        this.reloadEntryOnboardingSteps()
+        const index = this.entryOnboardingSteps().findIndex((step) => step.key === context.personal.menu.currentStep)
+        this.entryOnboardingCurrent.set(Math.max(0, index))
+        this.scheduleEntryOnboardingOpen()
       }
+    } catch (error) {
+      this.#logger.warn('Failed to load organization entry progress', error)
     }
   }
 
-  private updateCurrentUserOrganizationMembership(membership: IUserOrganization) {
-    if (!membership?.id) {
-      return
-    }
+  async onEntryOnboardingStepChange(index: number) {
+    this.entryOnboardingCurrent.set(index)
+    await this.saveVisibleMenuProgress()
+  }
 
-    const currentUser = this.#store.user
-    if (!currentUser?.organizations?.length) {
-      return
+  private async saveVisibleMenuProgress() {
+    if (!this.entryOnboardingVisible()) return
+    const context = this.entry.context(),
+      step = this.entryOnboardingSteps()[this.entryOnboardingCurrent()]?.key
+    if (!context || !step || context.personal.menu.status === 'completed') return
+    const scopeKey = this.entry.scopeKey()
+    const key = `${scopeKey}:${step}`
+    if (this.entryOnboardingSavedStepKey() === key) return
+    this.entryOnboardingSavedStepKey.set(key)
+    try {
+      await this.entry.saveMenu({ status: 'in_progress', currentStep: step, deferred: false })
+    } catch (error) {
+      if (scopeKey !== this.entry.scopeKey()) return
+      this.entryOnboardingSavedStepKey.set(null)
+      this.entryOnboardingError.set(this.#translateService.instant('XP.EntryOnboarding.SaveFailed'))
+      this.#logger.warn('Failed to save menu learning progress', error)
     }
-
-    this.#store.user = {
-      ...currentUser,
-      organizations: currentUser.organizations.map((item) =>
-        item.id === membership.id
-          ? {
-              ...item,
-              ...membership,
-              organization: membership.organization ?? item.organization
-            }
-          : item
-      )
-    }
-    this.user = this.#store.user
   }
 
   entryOnboardingRequiresOrganizationSwitch(current: number) {
@@ -754,11 +708,22 @@ export class FeaturesComponent implements OnInit {
     globalThis.document?.querySelector<HTMLElement>('[data-onboarding-target="scope-switcher"]')?.click()
   }
 
-  onEntryOnboardingOpenChange(open: boolean) {
+  async onEntryOnboardingOpenChange(open: boolean) {
+    const scopeKey = this.entry.scopeKey()
     this.entryOnboardingOpen.set(open)
     if (!open) {
       this.cancelEntryOnboardingOpen()
       this.entryOnboardingSidebarExpanded.set(false)
+      if (!this.entryOnboardingCreating()) {
+        try {
+          await this.entry.defer('menu')
+          if (scopeKey !== this.entry.scopeKey()) return
+          await this.continueAfterMenuLearning()
+        } catch (error) {
+          this.#logger.warn('Failed to defer menu learning', error)
+        }
+      }
+      this.entryOnboardingManuallyRequested.set(false)
     }
   }
 
@@ -804,7 +769,7 @@ export class FeaturesComponent implements OnInit {
       this.reloadEntryOnboardingSteps()
       this.entryOnboardingSidebarExpanded.set(false)
       this.scheduleEntryOnboardingRefresh()
-      void this.markEntryOnboardingAutoShownIfVisible()
+      void this.saveVisibleMenuProgress()
     }
     const delayMs = getFeatureEntryOnboardingOpenDelayMs(this.sidebarCollapsed())
 
@@ -841,11 +806,21 @@ export class FeaturesComponent implements OnInit {
       this.entryOnboardingBlocked.set(blocked)
     }
 
+    if (this.#menuResumeStep && availableSteps.length) {
+      this.entryOnboardingCurrent.set(
+        Math.max(
+          0,
+          availableSteps.findIndex((step) => step.key === this.#menuResumeStep)
+        )
+      )
+      this.#menuResumeStep = null
+    }
+
     if (this.entryOnboardingCurrent() >= availableSteps.length) {
       this.entryOnboardingCurrent.set(Math.max(availableSteps.length - 1, 0))
     }
 
-    void this.markEntryOnboardingAutoShownIfVisible()
+    void this.saveVisibleMenuProgress()
   }
 
   private observeEntryOnboardingTargets() {
@@ -853,10 +828,13 @@ export class FeaturesComponent implements OnInit {
       return
     }
 
-    this.#entryOnboardingObserver = new MutationObserver(() => this.scheduleEntryOnboardingRefresh())
+    this.#entryOnboardingObserver = new MutationObserver(() => {
+      this.scheduleEntryOnboardingRefresh()
+      if (this.#entryWaitingForDialog && !isFeatureEntryOnboardingBlocked()) void this.maybeOpenEntryOnboardingGuide()
+    })
     this.#entryOnboardingObserver.observe(globalThis.document.body, {
       attributes: true,
-      attributeFilter: ['class', 'style', 'hidden', 'data-onboarding-target'],
+      attributeFilter: ['class', 'style', 'hidden', 'inert', 'aria-hidden', 'data-onboarding-target'],
       childList: true,
       subtree: true
     })
@@ -882,13 +860,7 @@ export class FeaturesComponent implements OnInit {
   }
 
   private shouldTrackEntryOnboardingTargets() {
-    return (
-      this.entryOnboardingOpen() &&
-      shouldShowFeatureEntryOnboardingForXpertCount(
-        this.entryOnboardingXpertCount(),
-        this.entryOnboardingManuallyRequested()
-      )
-    )
+    return this.entryOnboardingOpen()
   }
 
   navigate(link: MenuCatalog) {
@@ -917,6 +889,7 @@ export class FeaturesComponent implements OnInit {
     }
     if (event instanceof NavigationEnd) {
       const url = event.urlAfterRedirects
+      void this.maybeOpenEntryOnboardingGuide()
       this.activeRouteUrl.set(url)
       this.pendingRouteUrl.set(null)
       this.loading.set(false)
