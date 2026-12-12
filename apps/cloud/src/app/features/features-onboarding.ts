@@ -76,6 +76,11 @@ export function isFeatureEntryOnboardingBlocked() {
   return !!globalThis.document?.querySelector('.cdk-dialog-container')
 }
 
+/** Plugin maintenance must remain reachable while an application dependency blocks setup. */
+export function isPluginManagementRoute(url: string) {
+  return /^\/plugins(?:[/?#]|$)/.test(url)
+}
+
 export function isFeatureEntryOnboardingScopeStep(step: FeatureEntryOnboardingStep | null | undefined) {
   return step?.key === 'scope-switcher'
 }

@@ -32,6 +32,14 @@ export interface DependencyCandidate {
 	dependencies: PluginDependency[]
 }
 
+export function satisfiesPluginDependency(
+	{ version, installed }: Pick<DependencyCandidate, 'version' | 'installed'>,
+	range: string
+) {
+	// An unconstrained dependency can reuse an installed prerelease, never opt into a new one.
+	return satisfies(version, range, { includePrerelease: installed && range === '*' })
+}
+
 export function dependencyRange(ranges: string[]) {
 	let alternatives = ['']
 	for (const range of ranges) {
@@ -40,7 +48,8 @@ export function dependencyRange(ranges: string[]) {
 		)
 		if (alternatives.length > 128) throw new BadRequestException(dependencyMessage('Complex'))
 	}
-	return alternatives.join(' || ') || '*'
+	// Semver also normalizes explicit stable-only ranges such as >=0.0.0 to an empty comparator.
+	return alternatives.join(' || ') || ranges.find((range) => range.trim() !== '*') || '*'
 }
 
 export async function resolvePluginDependencyPlan(
@@ -69,8 +78,9 @@ export async function resolvePluginDependencyPlan(
 		for (const [name, ranges] of constraints) {
 			const range = dependencyRange(ranges)
 			const candidate = selected.get(name)
-			const resolved = candidate && satisfies(candidate.version, range) ? candidate : await read(name, range)
-			if (!satisfies(resolved.version, range)) {
+			const resolved =
+				candidate && satisfiesPluginDependency(candidate, range) ? candidate : await read(name, range)
+			if (!satisfiesPluginDependency(resolved, range)) {
 				throw new BadRequestException(
 					dependencyMessage('Conflict', { pluginName: name, version: resolved.version, range })
 				)

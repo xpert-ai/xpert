@@ -4,7 +4,6 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { ModuleRef } from '@nestjs/core'
 import { createPluginLogger, RequestContext, type PluginContext, type XpertPlugin } from '@xpert-ai/plugin-sdk'
 import { getPluginApplicationScopes, type PluginMarketplaceAppConfig } from '@xpert-ai/contracts'
-import { satisfies } from 'semver'
 import { PluginInstanceService } from '../plugin-instance.service'
 import { PluginManagementService } from '../plugin-management.service'
 import { resolvePluginLevel, type PluginInstance } from '../plugin-instance.entity'
@@ -18,7 +17,7 @@ import { getCodeRuntimeName, getCodeWorkspacePath } from '../source-config'
 import { loadPlugin } from '../plugin-loader'
 import { normalizePluginName } from '../types'
 import { applicationConfig, applicationPluginDependencies } from './application-plugin-metadata'
-import { parsePluginDependencies, type DependencyCandidate } from './plugin-dependency-plan'
+import { parsePluginDependencies, satisfiesPluginDependency, type DependencyCandidate } from './plugin-dependency-plan'
 
 @Injectable()
 export class ApplicationPluginSource {
@@ -47,7 +46,7 @@ export class ApplicationPluginSource {
 		if (installed || loaded) {
 			const loadedPlugin: XpertPlugin | undefined = loaded?.instance
 			const version = installed?.version ?? loadedPlugin?.meta.version
-			if (!version || !satisfies(version, range))
+			if (!version || !satisfiesPluginDependency({ version, installed: true }, range))
 				throw new BadRequestException(
 					dependencyMessage('Conflict', { pluginName: name, version: version ?? 'unknown', range })
 				)

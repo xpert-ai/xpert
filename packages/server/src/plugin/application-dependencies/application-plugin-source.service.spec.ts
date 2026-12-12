@@ -74,6 +74,27 @@ describe('scoped dependency source', () => {
 		source = module.get(ApplicationPluginSource)
 	})
 	afterEach(() => jest.restoreAllMocks())
+	it('accepts an installed local build for * but still checks the running version and explicit constraints', async () => {
+		const version = '0.10.1-local.8'
+		instances.findVisibleInOrganization.mockResolvedValue([
+			{ pluginName: 'plugin', version, scopeKey: 'org', organizationId: 'org' }
+		])
+		const local = { ...plugin, meta: { ...plugin.meta, version } }
+		jest.mocked(loadPlugin).mockResolvedValue(local)
+		jest.mocked(readInstalledPluginManifest).mockReturnValue({ name: 'plugin', version })
+		expect(await source.read('plugin', '*')).toMatchObject({ installed: true, ready: false, version })
+		management.findLoadedPlugin.mockReturnValue({
+			instance: local,
+			scopeKey: 'org',
+			organizationId: 'org',
+			ctx: {}
+		})
+		expect(await source.read('plugin', '*')).toMatchObject({ installed: true, ready: true, version })
+		expect((await source.read('plugin', version)).ready).toBe(true)
+		await expect(source.read('plugin', '^0.10.0')).rejects.toThrow('incompatible')
+		expect(fetchRegistryPluginManifest).not.toHaveBeenCalled()
+	})
+
 	it('merges package and runtime declarations without consulting the registry for installed plugins', async () => {
 		expect(await source.read('plugin', '^1')).toMatchObject({
 			installed: true,

@@ -19,6 +19,39 @@ const candidate = (
 })
 
 describe('application dependency closure', () => {
+	it('reuses installed prereleases for the root and unconstrained dependencies', async () => {
+		const read = jest.fn(async (name: string) => ({
+			...candidate(name, name === 'app' ? [{ pluginName: 'shared' }] : [], '0.10.1-local.8'),
+			installed: true,
+			ready: true
+		}))
+		const plan = await resolvePluginDependencyPlan('app', read)
+		expect(plan.map((item) => item.pluginName)).toEqual(['shared', 'app'])
+		expect(read).toHaveBeenCalledTimes(2)
+	})
+
+	it.each(['^0.10.0', '>=0.0.0', '0.10.1'])(
+		'still enforces the explicit range %s on prereleases',
+		async (version) => {
+			await expect(
+				resolvePluginDependencyPlan('app', async (name) =>
+					name === 'app'
+						? candidate(name, [{ pluginName: 'shared' }, { pluginName: 'shared', version }])
+						: { ...candidate(name, [], '0.10.1-local.8'), installed: true }
+				)
+			).rejects.toThrow('incompatible')
+		}
+	)
+
+	it('keeps fresh prerelease selection and invalid installed versions out of wildcard resolution', async () => {
+		await expect(
+			resolvePluginDependencyPlan('app', async (name) => candidate(name, [], '0.10.1-local.8'))
+		).rejects.toThrow('incompatible')
+		await expect(
+			resolvePluginDependencyPlan('app', async (name) => ({ ...candidate(name, [], 'unknown'), installed: true }))
+		).rejects.toThrow('incompatible')
+	})
+
 	it('deduplicates a recursive diamond and orders dependencies first', async () => {
 		const items = {
 			app: candidate('app', [{ pluginName: 'a' }, { pluginName: 'b' }]),

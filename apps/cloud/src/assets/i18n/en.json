@@ -4654,6 +4654,8 @@
       "InitializeApplication": "Initialize application",
       "ContinueApplicationSetup": "Continue setup",
       "ApplicationUnavailable": "Application unavailable",
+      "RecheckPlugins": "Recheck plugins",
+      "ApplicationActivationPending": "Some required plugins are not ready. Continue setup or recheck after resolving the plugin issue.",
       "ApplicationPluginNotInstalled": "Plugin not installed",
       "ApplicationActivating": "Activating application…",
       "ApplicationsPreparing": "Preparing selected applications…",
@@ -9567,6 +9569,8 @@
     },
     "EntryOnboarding": {
       "FinishApplications": "Finish organization setup",
+      "ManagePlugins": "Manage plugins in a new tab",
+      "ContactPluginAdmin": "Ask an administrator to check the plugins, then recheck here.",
       "BosiLater": "Set up my Bosi later",
       "Applications": "Organization applications",
       "Bosi": "My Bosi",

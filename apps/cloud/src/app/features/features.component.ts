@@ -64,6 +64,7 @@ import {
   getFeatureEntryOnboardingOpenDelayMs,
   isFeatureEntryOnboardingBlocked,
   isFeatureEntryOnboardingScopeStep,
+  isPluginManagementRoute,
   shouldExpandSidebarForEntryOnboarding,
   shouldAdvanceFeatureEntryOnboardingAfterScopeChange
 } from './features-onboarding'
@@ -139,9 +140,14 @@ export class FeaturesComponent implements OnInit {
   readonly entryOnboardingScopeKey = signal<string | null>(null)
   readonly entryOnboardingSavedStepKey = signal<string | null>(null)
   readonly entryOnboardingFinishText = computed(() => 'XP.ACTIONS.Done')
-  readonly entrySetupPending = computed(
-    () => deferredOrganizationEntryTasks(this.entry.context(), this.canCreateEntryOnboardingXpert()).length > 0
-  )
+  readonly entrySetupPending = computed(() => {
+    const context = this.entry.context()
+    const bosiEnabled = this.canCreateEntryOnboardingXpert()
+    return (
+      (isPluginManagementRoute(this.activeRouteUrl()) && !!nextOrganizationEntryTask(context, bosiEnabled)) ||
+      deferredOrganizationEntryTasks(context, bosiEnabled).length > 0
+    )
+  })
   readonly entryOnboardingVisible = computed(
     () => this.entryOnboardingOpen() && !this.entryOnboardingBlocked() && this.entryOnboardingSteps().length > 0
   )
@@ -615,11 +621,20 @@ export class FeaturesComponent implements OnInit {
   }
 
   async resumeEntrySetup() {
-    const task = deferredOrganizationEntryTasks(this.entry.context(), this.canCreateEntryOnboardingXpert())[0]
-    if (!task) return
+    const context = this.entry.context()
+    const bosiEnabled = this.canCreateEntryOnboardingXpert()
+    const fromPlugins = isPluginManagementRoute(this.#router.url)
     try {
-      await this.entry.defer(task, false)
-      await this.maybeOpenEntryOnboardingGuide()
+      if (!fromPlugins || !nextOrganizationEntryTask(context, bosiEnabled)) {
+        const task = deferredOrganizationEntryTasks(context, bosiEnabled)[0]
+        if (!task) return
+        await this.entry.defer(task, false)
+      }
+      if (fromPlugins) {
+        await this.#router.navigate(['/organization/setup'], {
+          queryParams: { returnUrl: entryOnboardingReturnUrl(this.#router.url) }
+        })
+      } else await this.maybeOpenEntryOnboardingGuide()
     } catch (error) {
       this.entryOnboardingError.set(this.#translateService.instant('XP.EntryOnboarding.SaveFailed'))
       this.#logger.warn('Failed to resume entry setup', error)
@@ -659,6 +674,10 @@ export class FeaturesComponent implements OnInit {
     try {
       const context = await this.entry.refresh()
       if (!context || key !== this.entry.scopeKey() || !this.entryGuidanceRouteActive()) return
+      if (isPluginManagementRoute(this.pendingRouteUrl() ?? this.#router.url)) {
+        this.closeEntryOnboarding()
+        return
+      }
       if (this.#router.url.startsWith('/organization/setup') || applicationSetupTarget(this.#router.url)) return
       const task = nextOrganizationEntryTask(context, this.canCreateEntryOnboardingXpert())
       if (task === 'applications' || task === 'bosi') {

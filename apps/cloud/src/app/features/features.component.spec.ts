@@ -84,7 +84,7 @@ type FeatureTestOptions = {
   sidebarExpandedByDefault?: boolean
   xpertCount?: number
   canManageApplications?: boolean
-  applicationStatus?: 'not_started' | 'completed'
+  applicationStatus?: 'not_started' | 'in_progress' | 'completed'
   bosiState?: 'not_started' | 'completed'
   menuStatus?: 'not_started' | 'completed'
 }
@@ -600,6 +600,71 @@ describe('FeaturesComponent entry onboarding', () => {
     expect(entry.context().personal.menu).toEqual({ status: 'not_started', currentStep: null, deferred: true })
     expect(entry.context().applications.status).toBe('not_started')
     expect(entry.context().bosiState).toBe('not_started')
+  })
+
+  it.each(['/plugins', '/plugins?category=plugins&search=app', '/plugins/marketplace/@example/app#readme'])(
+    'keeps %s accessible and lets the user explicitly resume unfinished setup',
+    async (url) => {
+      const { component, entry, router } = await setup({
+        menuStatus: 'completed',
+        canManageApplications: true,
+        applicationStatus: 'in_progress',
+        bosiState: 'not_started'
+      })
+      router.url = url
+      component.activeRouteUrl.set(url)
+      await component['maybeOpenEntryOnboardingGuide']()
+      expect(router.navigate).not.toHaveBeenCalled()
+      expect(component.entrySetupPending()).toBe(true)
+      await component.resumeEntrySetup()
+      expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], { queryParams: { returnUrl: url } })
+      expect(entry.defer).not.toHaveBeenCalled()
+      expect(entry.context().applications.status).toBe('in_progress')
+    }
+  )
+
+  it('does not redirect a pending plugin navigation and resumes normal guidance elsewhere', async () => {
+    const { component, router } = await setup({
+      menuStatus: 'completed',
+      canManageApplications: true,
+      applicationStatus: 'not_started'
+    })
+    const check = component['maybeOpenEntryOnboardingGuide']()
+    component.navigationInterceptor(new NavigationStart(1, '/plugins?category=marketplace'))
+    await check
+    expect(router.navigate).not.toHaveBeenCalled()
+    component.pendingRouteUrl.set(null)
+    router.url = '/plugins-other'
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], {
+      queryParams: { returnUrl: '/plugins-other' }
+    })
+  })
+
+  it('allows plugin recovery even before menu learning and does not save a deferral', async () => {
+    mountEntryOnboardingTargets()
+    const { component, entry, router } = await setup()
+    router.url = '/plugins'
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(component.entryOnboardingOpen()).toBe(false)
+    expect(entry.saveMenu).not.toHaveBeenCalled()
+    expect(entry.defer).not.toHaveBeenCalled()
+  })
+
+  it('can resume previously deferred setup from the plugin page', async () => {
+    const { component, entry, router } = await setup({
+      menuStatus: 'completed',
+      canManageApplications: true,
+      applicationStatus: 'in_progress'
+    })
+    await entry.defer('applications')
+    router.url = '/plugins'
+    component.activeRouteUrl.set(router.url)
+    await component['maybeOpenEntryOnboardingGuide']()
+    expect(router.navigate).not.toHaveBeenCalled()
+    await component.resumeEntrySetup()
+    expect(entry.defer).toHaveBeenLastCalledWith('applications', false)
+    expect(router.navigate).toHaveBeenCalledWith(['/organization/setup'], { queryParams: { returnUrl: '/plugins' } })
   })
 
   it('does not interrupt logout with an unfinished organization or personal task', async () => {

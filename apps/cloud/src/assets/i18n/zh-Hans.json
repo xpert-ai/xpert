@@ -9288,6 +9288,8 @@
       "InitializeApplication": "初始化应用",
       "ContinueApplicationSetup": "继续初始化",
       "ApplicationUnavailable": "应用暂不可用",
+      "RecheckPlugins": "重新检查",
+      "ApplicationActivationPending": "应用所需的插件尚未就绪。可继续初始化，或在处理插件问题后重新检查。",
       "ApplicationPluginNotInstalled": "插件未安装",
       "ApplicationActivating": "正在启用应用…",
       "ApplicationsPreparing": "正在准备所选应用…",
@@ -13022,6 +13024,8 @@
     },
     "EntryOnboarding": {
       "FinishApplications": "完成组织配置",
+      "ManagePlugins": "在新标签页管理插件",
+      "ContactPluginAdmin": "请联系管理员检查插件，处理后再重新检查。",
       "BosiLater": "稍后创建 Bosi",
       "Applications": "组织应用初始化",
       "Bosi": "我的 Bosi",
