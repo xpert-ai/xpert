@@ -30,6 +30,11 @@
           },
           {
             "glob": "**/app.{js,css}",
+            "input": "packages/server-ai/src/xpert/remote-components",
+            "output": "remote-components"
+          },
+          {
+            "glob": "**/app.{js,css}",
             "input": "packages/server-ai/src/agent-event/remote-components",
             "output": "remote-components"
           },
