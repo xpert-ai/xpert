@@ -5,6 +5,7 @@ import { provideRouter, Router, RouterOutlet } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { firstValueFrom, of } from 'rxjs'
+import { XpertProjectApiService } from './project-api.service'
 import { PROJECT_LIST_LINK } from './project-navigation'
 import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
@@ -31,6 +32,7 @@ it('keeps the localized project type in both the standalone and hosted header', 
     providers: [
       provideRouter([]),
       { provide: PROJECT_LIST_LINK, useValue: listLink },
+      { provide: XpertProjectApiService, useValue: {} },
       {
         provide: XpertProjectFacade,
         useValue: { project, projectLoading: signal(false), projectError: signal(null), projectAccess: signal(null) }

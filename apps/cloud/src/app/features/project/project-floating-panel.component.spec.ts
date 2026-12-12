@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
 import { TranslateModule } from '@ngx-translate/core'
+import { XpertProjectApiService } from './project-api.service'
 import { XpertProjectFacade } from './project.facade'
 import { XpertProjectShellComponent } from './project-shell.component'
 
@@ -31,6 +32,7 @@ describe('Project floating panel actions', () => {
           }
         ]),
         { provide: ErrorHandler, useValue: { handleError } },
+        { provide: XpertProjectApiService, useValue: {} },
         {
           provide: XpertProjectFacade,
           useValue: {

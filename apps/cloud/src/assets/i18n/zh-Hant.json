@@ -2942,6 +2942,18 @@
       "Reset": "重設"
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "專案主助理",
+        "Choose": "選擇專案共用的預設對話助理。",
+        "Back": "返回對話",
+        "Change": "更換助理",
+        "CloseAssistant": "關閉專案主助理",
+        "AskManager": "請聯絡專案管理員設定主助理。",
+        "SetAssistant": "設為專案主助理",
+        "ChatUnavailable": "你目前無法在此專案中發起對話。",
+        "Saving": "正在儲存…",
+        "Unavailable": "專案主助理暫時無法使用。"
+      },
       "OverviewPage": {
         "Title": "專案概覽",
         "Description": "查看專案進度，與專案專家協作。",

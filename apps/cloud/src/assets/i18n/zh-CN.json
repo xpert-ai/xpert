@@ -5308,6 +5308,18 @@
       "Joined": "加入时间"
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "项目主助理",
+        "Choose": "选择项目共享的默认对话助理。",
+        "Back": "返回对话",
+        "Change": "更换助理",
+        "CloseAssistant": "关闭项目主助理",
+        "AskManager": "请联系项目管理员设置主助理。",
+        "SetAssistant": "设为项目主助理",
+        "ChatUnavailable": "你当前无法在此项目中发起对话。",
+        "Saving": "正在保存…",
+        "Unavailable": "项目主助理暂不可用。"
+      },
       "OverviewPage": {
         "Title": "项目概览",
         "Description": "查看项目进度，与项目专家协作。",

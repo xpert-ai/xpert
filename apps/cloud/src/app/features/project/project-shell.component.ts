@@ -15,6 +15,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { map, distinctUntilChanged, filter, startWith } from 'rxjs'
 import { XpertProjectFacade } from './project.facade'
+import { XpertProjectAssistantPopoverComponent } from './project-assistant-popover.component'
 import { XpertProjectChatPanelComponent } from './project-chat-panel.component'
 import { PROJECT_LIST_LINK } from './project-navigation'
 import { ASSISTANT_CHAT_SEND_MESSAGE_COMMAND, resolveI18nText } from '@xpert-ai/contracts'
@@ -35,6 +36,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
     ZardAvatarComponent,
     ZardIconComponent,
     ZardButtonComponent,
+    XpertProjectAssistantPopoverComponent,
     XpertProjectChatPanelComponent
   ],
   template: `
@@ -127,6 +129,13 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
               >
                 <z-icon zType="huge-refresh" aria-hidden="true" />
               </button>
+              @if (activeProject(); as project) {
+                <xp-project-assistant-popover
+                  [project]="project"
+                  [access]="facade.projectAccess()"
+                  (opened)="closeChatPanel(false)"
+                />
+              }
             </div>
           </div>
           <nav

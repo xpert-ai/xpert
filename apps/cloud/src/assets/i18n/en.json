@@ -6752,6 +6752,18 @@
       }
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "Project assistant",
+        "Choose": "Choose the main assistant for this project.",
+        "Back": "Back to conversation",
+        "Change": "Change assistant",
+        "CloseAssistant": "Close project assistant",
+        "AskManager": "Ask a project manager to select the main assistant.",
+        "SetAssistant": "Set as project assistant",
+        "ChatUnavailable": "You do not have permission to chat in this project.",
+        "Saving": "Saving…",
+        "Unavailable": "The project assistant is unavailable."
+      },
       "OverviewPage": {
         "Title": "Project overview",
         "Description": "View progress and collaborate with project experts.",
