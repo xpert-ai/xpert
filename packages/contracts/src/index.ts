@@ -125,6 +125,7 @@ export * from './ai/execution-activity.model'
 export * from './ai/conversation-trail.model'
 
 export * from './setup-applications'
+export * from './organization-onboarding'
 
 export * from './default-agent-plugins'
 export * from './content'

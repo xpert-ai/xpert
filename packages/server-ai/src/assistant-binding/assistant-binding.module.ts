@@ -1,3 +1,4 @@
+import { QueryHandlers as BosiQueryHandlers } from './bosi/queries/handlers'
 import { SharedModule, TenantModule } from '@xpert-ai/server-core'
 import { Module, forwardRef } from '@nestjs/common'
 import { RouterModule } from '@nestjs/core'
@@ -30,7 +31,13 @@ import { BosiConversationInitializer } from './bosi/bosi-conversation.initialize
         forwardRef(() => XpertWorkspaceModule)
     ],
     controllers: [BosiBootstrapController, AssistantBindingController],
-    providers: [AssistantBindingService, BosiBootstrapService, BosiOnboardingService, BosiConversationInitializer],
+    providers: [
+        ...BosiQueryHandlers,
+        AssistantBindingService,
+        BosiBootstrapService,
+        BosiOnboardingService,
+        BosiConversationInitializer
+    ],
     exports: [AssistantBindingService, BosiBootstrapService]
 })
 export class AssistantBindingModule {}

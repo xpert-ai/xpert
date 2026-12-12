@@ -1,3 +1,7 @@
+import {
+    OrganizationOnboarding,
+    UserOrganizationOnboarding
+} from '../../onboarding/organization/organization-onboarding.entity'
 import { SKILL_GOVERNANCE_ENTITIES } from '../../skill-package/governance/skill-governance.entities'
 import { XpertProjectConfiguration } from '../../xpert-project/configuration/project-configuration.entity'
 import { USER_NOTIFICATION_ENTITIES } from '../../user-notification/notification.entities'
@@ -189,6 +193,8 @@ import {
 } from './internal'
 
 export const ALL_AI_ENTITIES = [
+    OrganizationOnboarding,
+    UserOrganizationOnboarding,
     ...USER_NOTIFICATION_ENTITIES,
     ContentResourceEntry,
     ContentResourceOperation,

@@ -6,9 +6,9 @@ import { AiModelTypeEnum, ITenantSetting, LanguagesEnum } from '@xpert-ai/contra
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { TenantSettingGetCommand, TenantSettingSaveCommand } from '@xpert-ai/server-core'
 import { FindCopilotModelsQuery } from '../../copilot/queries/copilot-model-find.query'
-import { SetupApplicationsScopeService } from '../setup-applications/setup-applications-scope.service'
-import { OnboardingProgressController } from './onboarding-progress.controller'
-import { OnboardingProgressService } from './onboarding-progress.service'
+import { SystemApplicationsScopeService } from './system-applications-scope.service'
+import { SystemOnboardingController } from './system-onboarding.controller'
+import { SystemOnboardingService } from './system-onboarding.service'
 
 describe('persisted onboarding HTTP flow', () => {
     let app: INestApplication
@@ -24,10 +24,10 @@ describe('persisted onboarding HTTP flow', () => {
     beforeAll(async () => {
         await init({ lng: 'en' })
         const module = await Test.createTestingModule({
-            controllers: [OnboardingProgressController],
+            controllers: [SystemOnboardingController],
             providers: [
-                OnboardingProgressService,
-                { provide: SetupApplicationsScopeService, useValue: scope },
+                SystemOnboardingService,
+                { provide: SystemApplicationsScopeService, useValue: scope },
                 { provide: CommandBus, useValue: commands },
                 { provide: QueryBus, useValue: queries }
             ]

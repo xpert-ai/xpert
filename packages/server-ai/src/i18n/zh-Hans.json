@@ -1775,7 +1775,12 @@
         "WorkspaceFilesDirectoryTooLarge": "目录中的条目过多",
         "DesktopProjectDirectoryQueryInvalid": "项目目录查询参数无效。",
         "DesktopProjectResourceIdInvalid": "项目资源标识无效。",
-        "ProjectDefaultAssistantUnavailable": "请选择已加入此项目且已发布的专家。"
+        "ProjectDefaultAssistantUnavailable": "请选择已加入此项目且已发布的专家。",
+        "EntryOnboardingForbidden": "你没有权限在当前组织执行此设置。",
+        "EntryOnboardingConflict": "其他会话已更新初始化进度，请刷新后继续。",
+        "EntryOnboardingInvalidInput": "初始化请求无效，或所选应用当前不可用。",
+        "EntryOnboardingApplicationsRequired": "请选择并初始化应用，或选择稍后设置。",
+        "EntryOnboardingApplicationsPending": "请先完成所选应用的初始化。"
     },
     "Mcp": {
         "Test": {

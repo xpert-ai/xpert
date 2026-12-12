@@ -1775,7 +1775,12 @@
         "WorkspaceFilesDirectoryTooLarge": "Directory contains too many entries",
         "DesktopProjectDirectoryQueryInvalid": "Invalid directory query.",
         "DesktopProjectResourceIdInvalid": "Invalid resource ID.",
-        "ProjectDefaultAssistantUnavailable": "Select a published expert already bound to this Project."
+        "ProjectDefaultAssistantUnavailable": "Select a published expert already bound to this Project.",
+        "EntryOnboardingForbidden": "You do not have permission to perform this setup in the current organization.",
+        "EntryOnboardingConflict": "Setup progress changed in another session. Reload to continue with the latest progress.",
+        "EntryOnboardingInvalidInput": "The setup request is invalid or references an unavailable application.",
+        "EntryOnboardingApplicationsRequired": "Choose and initialize an application, or select Set up later.",
+        "EntryOnboardingApplicationsPending": "Complete the selected applications before continuing."
     },
     "Mcp": {
         "Test": {

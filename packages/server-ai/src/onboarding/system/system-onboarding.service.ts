@@ -11,13 +11,13 @@ import {
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { TenantSettingGetCommand, TenantSettingSaveCommand } from '@xpert-ai/server-core'
 import { t } from 'i18next'
-import { SetupApplicationsScopeService } from '../setup-applications/setup-applications-scope.service'
-import { applicationDefaultModel, applicationModelOptions } from '../application/application-models'
+import { SystemApplicationsScopeService } from './system-applications-scope.service'
+import { applicationDefaultModel, applicationModelOptions } from '../../plugin-resource/application/application-models'
 
 @Injectable()
-export class OnboardingProgressService {
+export class SystemOnboardingService {
     constructor(
-        private readonly scope: SetupApplicationsScopeService,
+        private readonly scope: SystemApplicationsScopeService,
         private readonly commands: CommandBus,
         private readonly queries: QueryBus
     ) {}
