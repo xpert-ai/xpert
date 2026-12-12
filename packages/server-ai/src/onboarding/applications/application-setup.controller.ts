@@ -1,36 +1,13 @@
-import { t } from 'i18next'
-import {
-    ServiceUnavailableException,
-    Body,
-    Controller,
-    Get,
-    Post,
-    Put,
-    Query,
-    UseGuards,
-    UseInterceptors
-} from '@nestjs/common'
-import { CommandBus, QueryBus } from '@nestjs/cqrs'
-import {
-    getPluginApplicationScopes,
-    AIPermissionsEnum,
-    type SetupApplicationPluginReadiness,
-    type SetupApplicationCatalogItem
-} from '@xpert-ai/contracts'
-import {
-    Permissions,
-    TransformInterceptor,
-    ZodValidationPipe,
-    ListSetupApplicationsQuery,
-    GetApplicationPluginReadinessQuery,
-    EnsureSetupApplicationPluginCommand
-} from '@xpert-ai/server-core'
+import { Injectable, Body, Get, Post, Put, Query } from '@nestjs/common'
+import { CommandBus } from '@nestjs/cqrs'
+import { getPluginApplicationScopes } from '@xpert-ai/contracts'
+import { ZodValidationPipe, EnsureSetupApplicationPluginCommand } from '@xpert-ai/server-core'
 import { z } from 'zod/v3'
-import { PluginApplicationService } from '../application/plugin-application.service'
-import { ApplicationNotificationsService } from '../application-setup/application-notifications.service'
-import { OrganizationSettingsService } from '../application-setup/organization-settings.service'
-import { invalidApplicationInitializeRequest } from '../application-toolsets/application-initialize.schema'
-import { SetupApplicationsGuard, SetupApplicationsScopeService } from './setup-applications-scope.service'
+import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
+import { ApplicationNotificationsService } from '../../plugin-resource/application-setup/application-notifications.service'
+import { OrganizationSettingsService } from '../../plugin-resource/application-setup/organization-settings.service'
+import { invalidApplicationInitializeRequest } from '../../plugin-resource/application-toolsets/application-initialize.schema'
+import { OnboardingApplicationCatalogService } from './onboarding-application-catalog.service'
 import {
     setupApplicationBindToolset,
     setupApplicationDetailQuery,
@@ -39,77 +16,24 @@ import {
     setupApplicationPrepare,
     setupApplicationSettings,
     setupApplicationsQuery
-} from './setup-applications.schema'
+} from './application-setup.schema'
 
-@Controller('system/setup/apps/context')
-@UseInterceptors(TransformInterceptor)
-export class SetupApplicationsContextController {
-    constructor(private readonly scope: SetupApplicationsScopeService) {}
-    @Get()
-    context() {
-        return this.scope.context()
-    }
-}
-
-/** Setup fixes ownership while retaining the normal application's validation and lifecycle. */
-@Controller('system/setup/apps')
-@UseGuards(SetupApplicationsGuard)
-@UseInterceptors(TransformInterceptor)
-@Permissions(AIPermissionsEnum.APPLICATION_INSTALL)
-export class SetupApplicationsController {
+@Injectable()
+export abstract class ApplicationSetupController {
     constructor(
         private readonly applications: PluginApplicationService,
         private readonly settings: OrganizationSettingsService,
         private readonly notifications: ApplicationNotificationsService,
-        private readonly queries: QueryBus,
+        private readonly catalogService: OnboardingApplicationCatalogService,
         private readonly commands: CommandBus
     ) {}
 
     @Get('catalog')
-    async catalog(
+    catalog(
         @Query(new ZodValidationPipe(setupApplicationsQuery, invalidApplicationInitializeRequest))
         _query: z.output<typeof setupApplicationsQuery>
     ) {
-        const available = (await this.applications.getCatalog('organization')).filter(({ application }) =>
-            getPluginApplicationScopes(application.config.scope).includes('organization')
-        )
-        const items: SetupApplicationCatalogItem[] = available.map((item) => ({
-            id: item.application.id,
-            pluginName: item.application.pluginName,
-            appName: item.application.appName,
-            displayName: item.application.displayName,
-            description: item.application.description,
-            icon: item.application.icon,
-            availability: 'available',
-            application: item
-        }))
-        for (const item of items) {
-            try {
-                const state = await this.pluginReadiness(item.pluginName, item.appName)
-                if (!state.ready) {
-                    item.dependenciesMissing =
-                        !state.plugins.length || state.plugins.some((plugin) => !plugin.installed)
-                    item.availability = item.dependenciesMissing ? 'installable' : 'activating'
-                }
-            } catch (error) {
-                item.availability = 'unavailable'
-                item.errorMessage = error instanceof Error ? error.message : 'Plugin dependencies unavailable'
-            }
-        }
-        return [...items, ...(await this.queries.execute(new ListSetupApplicationsQuery(items.map((item) => item.id))))]
-    }
-
-    private pluginReadiness(pluginName: string, appName: string): Promise<SetupApplicationPluginReadiness> {
-        return this.queries.execute(new GetApplicationPluginReadinessQuery(pluginName, appName))
-    }
-
-    private async assertPluginsReady(pluginName: string, appName: string) {
-        if (!(await this.pluginReadiness(pluginName, appName)).ready) {
-            throw new ServiceUnavailableException({
-                errorCode: 'APPLICATION_PLUGINS_ACTIVATING',
-                message: t('server-ai:Error.ApplicationPluginPending')
-            })
-        }
+        return this.catalogService.catalog()
     }
 
     @Post('ensure-plugin')
@@ -125,7 +49,7 @@ export class SetupApplicationsController {
         @Query(new ZodValidationPipe(setupApplicationDetailQuery, invalidApplicationInitializeRequest))
         query: z.output<typeof setupApplicationDetailQuery>
     ) {
-        await this.assertPluginsReady(query.pluginName, query.appName)
+        await this.catalogService.assertPluginsReady(query.pluginName, query.appName)
         const detail = await this.applications.getDetail(query.pluginName, query.appName, 'organization')
         if (!getPluginApplicationScopes(detail.application.config.scope).includes('organization')) {
             throw invalidApplicationInitializeRequest()
@@ -138,7 +62,7 @@ export class SetupApplicationsController {
         @Body(new ZodValidationPipe(setupApplicationInitialize, invalidApplicationInitializeRequest))
         input: z.output<typeof setupApplicationInitialize>
     ) {
-        await this.assertPluginsReady(input.pluginName, input.appName)
+        await this.catalogService.assertPluginsReady(input.pluginName, input.appName)
         return this.applications.initialize(input)
     }
 

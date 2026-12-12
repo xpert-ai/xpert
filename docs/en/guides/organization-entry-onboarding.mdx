@@ -1,0 +1,109 @@
+---
+title: 'Getting started in an organization'
+description: 'Learn the menus, set up organization applications and your personal Bosi according to your permissions, and resume saved progress.'
+---
+
+When you first enter an organization, Xpert introduces the system menus, then guides you through organization application setup or personal Bosi setup according to your permissions and existing configuration. Each task tracks progress separately: members with application management permission configure organization applications, while Bosi setup and menu learning belong to each user.
+
+This guide applies to the Xpert organization workspace after system setup is complete. Dedicated managed application interfaces do not use this onboarding flow.
+
+## Which guides you will see
+
+The sequence depends on your actual permissions in the current organization, rather than account or role names such as Trial or Administrator.
+
+| Your account's access                                       | First-use sequence                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------- |
+| Can manage organization applications and create Bosi        | Learn the menus → Organization applications → My Bosi |
+| Cannot manage organization applications but can create Bosi | Learn the menus → My Bosi                             |
+| Can manage organization applications but cannot create Bosi | Learn the menus → Organization applications           |
+| Has neither setup permission                                | Learn the menus                                       |
+
+Completed tasks are skipped. Bosi setup also requires the corresponding features to be enabled for the organization. If you already have an available Bosi, you will not be asked to create another.
+
+Organization applications and My Bosi have separate pages. After each task, Xpert opens the next unfinished task you are authorized to perform. Once there are no remaining tasks to handle, it returns you to the original application page.
+
+## Learn the menus
+
+The menu guide highlights the organization switcher, personal assistant, model providers, workspace and account entries. It only includes menus currently visible to your account.
+
+- Follow the prompts and click **Done** to mark menu learning as complete.
+- After a refresh, resume from the saved menu position.
+- Closing the guide defers menu learning and continues to the next setup task. Closing it does not mark it complete.
+- To review the guide, open **Learn the menus** from the account menu.
+
+If the current page hides the system sidebar, the guide first opens the chat page. The remaining onboarding flow returns you to the original page when it finishes.
+
+## Set up organization applications
+
+Members with organization application management permission are responsible for this task. The page identifies the current organization, and its configuration is shared within that organization.
+
+### Browse applications
+
+The left panel groups applications into installed and uninstalled applications. Installed applications also show whether initialization is pending or complete. Use the search field to find an application by name or function.
+
+Selecting an application immediately displays its details, required resources and configuration form on the right. Browsing does not install or initialize an application, and no additional selection confirmation is required.
+
+On wide screens, the page heading and bottom actions remain visible. The application list and details panel scroll independently.
+
+### Install and configure
+
+1. Select an application. If it is not installed, click the install button first.
+2. Xpert resolves the application plugin and its dependencies, including additional dependencies declared in the application catalog. Compatible plugins that are already installed are reused.
+3. Wait for the plugins to become available. If a restart is needed, the page shows a restart or waiting state and keeps checking service availability. If it requests a manual restart, follow the prompt before continuing.
+4. Complete the application's model, authorization and other settings in the right panel, then initialize the application.
+5. Once the application is initialized, configure another application or click **Finish organization setup**.
+
+Restart handling stays within the guide instead of opening the organization's plugin management page. An application only counts toward completion once both it and its required dependencies are ready.
+
+**Installing a plugin does not complete application initialization.** When the catalog contains applications, first-time organization setup requires at least one initialized application. Choose **Set up later** if you are not ready to configure one. If the catalog is empty, you can finish organization setup directly.
+
+You do not need to initialize every application in the catalog. Applications you only browsed do not block completion, and existing ready applications can be used to confirm completion.
+
+### Share completion within the organization
+
+Once an authorized member finishes organization setup, other members of that organization do not repeat this task. They still complete their own menu learning and Bosi setup.
+
+To add or adjust applications later, open **Organization application setup** from the account menu. New catalog entries do not force an organization that has already completed setup back through first-use onboarding.
+
+## Set up My Bosi
+
+Bosi is your personal assistant in the current organization. The web and desktop clients use the same Bosi. Completing your setup does not create a Bosi for other members.
+
+The creation flow introduces Bosi, offers optional services, and then lets you choose capabilities and a default model:
+
+- **Enabled** lists capabilities built into the template or already enabled, avoiding duplicate additions.
+- **Optional capabilities** lists capabilities supported and available on the current client for you to select.
+- **Unavailable on this client** is collapsed by default and explains why each capability is unavailable. For example, local capabilities supported only by the desktop client appear here.
+- **Default model** uses the shared model selector to choose a model you are authorized to use and that meets the selected capabilities' requirements.
+
+If no model is available, ask an organization administrator to configure one or choose **Set up my Bosi later**. After creation, you can configure skills, middleware and triggers in Assistant settings, and customize the name and appearance.
+
+An existing available Bosi is reused. If an existing binding is disabled or inaccessible to your account, onboarding does not create a replacement automatically. Resolve the access issue first.
+
+For more about service connections, capabilities and appearance, see [Bosi onboarding and public appearance](/en/guides/bosi-desktop-onboarding).
+
+## Save progress and continue later
+
+| Progress                  | Scope                                        | What resumes                                                         |
+| ------------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
+| Organization applications | Shared within the current organization       | The application being viewed and organization setup completion       |
+| My Bosi                   | The current user in the current organization | Saved steps, capability and model drafts, and actual creation status |
+| Menu learning             | The current user in the current organization | The current menu position and completion status                      |
+| Deferred tasks            | The current user in the current organization | Each deferred task independently, without affecting other members    |
+
+After a refresh or another sign-in, Xpert continues from saved progress. Unsubmitted application form fields are not saved configuration; complete the relevant save action before refreshing.
+
+Choosing to set up later defers only the current task. It does not mark the task complete or delete existing configuration. When the unfinished setup notice appears, click **Continue setup** to resume. If several tasks were deferred, they resume in this order: menu learning, organization applications, then Bosi.
+
+Switching accounts or organizations displays progress for that scope. Pending requests from the previous organization cannot update the new organization's guide or continue a completion operation there. If members make conflicting changes to organization setup, Xpert loads the latest progress and prompts a retry instead of overwriting another member's saved result.
+
+## Existing organizations and configuration
+
+Onboarding preserves existing application resources, models, Bosi and personal preferences. Entering the guide does not reinstall or reset them.
+
+- A default organization whose system setup is complete inherits completion of the organization application task.
+- Other existing organizations require an authorized member to confirm application setup. Applications that are already ready can be reused.
+- A menu prompt having been shown before does not count as learning completion. Completion requires clicking **Done**.
+- Organization application setup does not replace personal Bosi setup or automatically grant access to applications, models or tools.
+
+For permission configuration, see [Roles and permissions](/en/guides/role-permissions). For models, see [Model provider management](/en/guides/model-provider-management).

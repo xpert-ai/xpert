@@ -127,6 +127,19 @@ describe('shared inline application setup', () => {
     expect(coordinator.completedRevision()).toBe(1)
   })
 
+  it('notifies only the application whose installation or initialization changed', async () => {
+    await coordinator.prepare(item)
+    const firstKey = JSON.stringify([item.pluginName, item.appName])
+    expect(coordinator.applicationRevisions()).toEqual({ [firstKey]: 1 })
+    const second = { ...available, id: 'plugin:other', appName: 'other' }
+    coordinator.acceptStatus(second, { appId: second.id, status: 'ready' })
+    expect(coordinator.applicationRevisions()).toEqual({
+      [firstKey]: 1,
+      [JSON.stringify([second.pluginName, second.appName])]: 1
+    })
+    expect(coordinator.completedRevision()).toBe(2)
+  })
+
   it('resumes inline activation at configuration without replaying initialization', async () => {
     const flow = flows.begin('plugin', 'app')
     flows.update(flow, 'activating')

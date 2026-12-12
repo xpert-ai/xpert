@@ -24,18 +24,22 @@
   @if (step() === 'intro') {
     <p class="text-sm leading-7 text-text-secondary">{{ 'XP.BosiSetup.Intro' | translate }}</p>
     <div class="flex flex-wrap items-center justify-center gap-3">
-      <button z-button (click)="step.set('services')">{{ 'XP.ACTIONS.Next' | translate }}</button>
+      <button z-button (click)="goTo('services')">{{ 'XP.ACTIONS.Next' | translate }}</button>
     </div>
   }
   @if (step() === 'services') {
     <xp-bosi-connections [scope]="scope()" (continued)="continueToCapabilities()" (empty)="continueToCapabilities()" />
   }
   @if (step() === 'capabilities') {
+    @if (!busy() && setup()?.setup && !setup()?.setup?.models.length) {
+      <p role="status" class="text-sm text-muted-foreground">{{ 'XP.EntryOnboarding.NoPersonalModel' | translate }}</p>
+    }
     <xp-assistant-capabilities
       [setup]="setup()?.setup"
       [selected]="selected()"
       (selectedChange)="select($event)"
-      [(modelId)]="modelId"
+      [modelId]="modelId()"
+      (modelIdChange)="selectModel($event)"
       [disabled]="busy() || !!setup()?.progress"
       [unavailable]="unavailable()"
     />
@@ -45,7 +49,7 @@
         {{ 'XP.BosiSetup.Create' | translate }}
       </button>
       @if (!setup()?.progress) {
-        <button z-button zType="ghost" [zDisabled]="busy()" (click)="step.set('intro')">
+        <button z-button zType="ghost" [zDisabled]="busy()" (click)="goTo('intro')">
           {{ 'XP.ACTIONS.Back' | translate }}
         </button>
       }
@@ -63,7 +67,7 @@
     </button>
   }
   @if (step() === 'services' && !setup()?.progress) {
-    <button z-button zType="ghost" class="self-center" [zDisabled]="busy()" (click)="step.set('intro')">
+    <button z-button zType="ghost" class="self-center" [zDisabled]="busy()" (click)="goTo('intro')">
       {{ 'XP.ACTIONS.Back' | translate }}
     </button>
   }

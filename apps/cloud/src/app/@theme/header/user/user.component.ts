@@ -1,3 +1,4 @@
+import { RequestScopeLevel } from '@xpert-ai/contracts'
 import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { UserNotificationsService } from '../../../@core/services/user-notifications.service'
 import { Dialog } from '@angular/cdk/dialog'
@@ -104,10 +105,17 @@ export class HeaderUserComponent {
   )
 
   private readonly rolePermissions = toSignal(this.store.userRolePermissions$)
-  readonly canUseEntryGuide = computed(() => {
+  readonly activeScope = toSignal(this.store.selectActiveScope())
+  readonly canUseEntryGuide = computed(
+    () => this.activeScope()?.level === RequestScopeLevel.ORGANIZATION && !!this.userSignal()?.id
+  )
+  readonly canManageOrganizationApplications = computed(() => {
     this.rolePermissions()
-    return this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT)
+    return this.canUseEntryGuide() && this.store.hasPermission(AIPermissionsEnum.APPLICATION_INSTALL)
   })
+  openOrganizationApplications() {
+    return this.router.navigate(['/organization/setup'], { queryParams: { task: 'applications' } })
+  }
 
   readonly firstLetter = computed(() => new UserPipe().transform(this.user())?.[0].toUpperCase())
 

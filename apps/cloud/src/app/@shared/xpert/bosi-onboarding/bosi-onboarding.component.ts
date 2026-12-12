@@ -6,6 +6,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  input,
   output,
   signal,
   untracked
@@ -13,7 +14,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ZardButtonComponent } from '@xpert-ai/headless-ui'
-import type { BosiSetup } from '@xpert-ai/contracts'
+import type { BosiOnboardingStep, BosiSetup, PersonalBosiOnboardingProgress } from '@xpert-ai/contracts'
 import { Store, getErrorMessage } from '@cloud/app/@core'
 import { BosiService } from '@cloud/app/@core/services/bosi.service'
 import { AssistantCapabilitiesComponent } from '../assistant-creation/assistant-capabilities.component'
@@ -33,6 +34,8 @@ export function isBosiRestartError(error: unknown) {
 })
 export class BosiOnboardingComponent {
   readonly completed = output<BosiOnboardingResult>()
+  readonly draft = input<PersonalBosiOnboardingProgress | null>(null)
+  readonly saveDraft = input<((progress: PersonalBosiOnboardingProgress) => Promise<void>) | null>(null)
   private readonly api = inject(BosiService)
   private readonly store = inject(Store)
   private readonly translate = inject(TranslateService)
@@ -110,13 +113,19 @@ export class BosiOnboardingComponent {
         await this.finish(setup, epoch)
         return
       }
-      const selected = setup.progress?.capabilities ?? []
+      const selected = setup.progress?.capabilities ?? this.draft()?.capabilities ?? []
       this.selected.set(selected)
       const checked = await this.available(() => this.api.setup(selected), epoch)
       if (!checked || !this.current(epoch)) return
       this.setup.set(checked)
-      this.modelId.set(setup.progress?.modelId ?? checked.setup?.defaultModelId ?? checked.setup?.models[0]?.id ?? '')
-      this.step.set(setup.progress ? 'capabilities' : 'intro')
+      this.modelId.set(
+        setup.progress?.modelId ??
+          this.draft()?.modelId ??
+          checked.setup?.defaultModelId ??
+          checked.setup?.models[0]?.id ??
+          ''
+      )
+      this.step.set(setup.progress ? 'capabilities' : (this.draft()?.step ?? 'intro'))
     } catch (error) {
       if (this.current(epoch)) this.error.set(getErrorMessage(error))
     } finally {
@@ -142,6 +151,7 @@ export class BosiOnboardingComponent {
       this.setup.set(setup)
       if (!setup.setup?.models.some((item) => item.id === this.modelId()))
         this.modelId.set(setup.setup?.defaultModelId ?? setup.setup?.models[0]?.id ?? '')
+      await this.persistDraft()
     } catch (error) {
       if (this.current(epoch)) this.error.set(getErrorMessage(error))
     } finally {
@@ -155,6 +165,7 @@ export class BosiOnboardingComponent {
     this.error.set('')
     this.step.set('creating')
     try {
+      await this.persistDraft('capabilities')
       const setup = await this.available(() => this.api.create(this.selected(), this.modelId()), epoch)
       if (setup && this.current(epoch)) {
         this.setup.set(setup)
@@ -165,6 +176,45 @@ export class BosiOnboardingComponent {
     } finally {
       if (this.current(epoch)) this.busy.set(false)
     }
+  }
+  async goTo(step: BosiOnboardingStep) {
+    if (this.busy()) return
+    const epoch = this.epoch
+    this.error.set('')
+    this.busy.set(true)
+    try {
+      await this.persistDraft(step)
+      if (this.current(epoch)) this.step.set(step)
+    } catch (error) {
+      if (this.current(epoch)) this.error.set(getErrorMessage(error))
+    } finally {
+      if (this.current(epoch)) this.busy.set(false)
+    }
+  }
+
+  async selectModel(modelId: string) {
+    if (this.busy() || this.setup()?.progress) return
+    const epoch = this.epoch
+    this.busy.set(true)
+    this.error.set('')
+    this.modelId.set(modelId)
+    try {
+      await this.persistDraft('capabilities')
+    } catch (error) {
+      if (this.current(epoch)) this.error.set(getErrorMessage(error))
+    } finally {
+      if (this.current(epoch)) this.busy.set(false)
+    }
+  }
+
+  private persistDraft(step?: BosiOnboardingStep) {
+    const current = this.step()
+    return this.saveDraft()?.({
+      step: step ?? (current === 'intro' || current === 'services' ? current : 'capabilities'),
+      capabilities: [...this.selected()],
+      modelId: this.modelId() || null,
+      deferred: false
+    })
   }
   private async finish(setup: BosiSetup, epoch: number) {
     this.step.set('creating')
