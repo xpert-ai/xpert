@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Avatar, AvatarImage, Badge, Button } from '@xpert-ai/shadcn-ui'
+import { resolveSchemaForm, Avatar, AvatarImage, Badge, Button } from '@xpert-ai/shadcn-ui'
 import { QrCode, Plus, Plug, LinkOff, Settings2, Trash2, Zap } from '@/icons/hugeicons'
 import { z } from 'zod'
 import { toDataURL } from 'qrcode'
 import { scopedRequest } from '@xpert-ai/plugin-sdk/remote-component'
 import { action, label } from './model'
-import { Dynamic, schema } from './dynamic'
+import { SettingsSchemaForm } from './dynamic'
+import { schema } from './provider-schema'
 import type { GraphProps } from './graph'
 import { Empty, Group, Hint, Pending, Text, Toggle, useData } from './ui'
 import { useText } from './i18n'
@@ -32,6 +33,7 @@ const session = z.object({
 type Connection = { provider: string; id: string; expiresAt: number; intervalSeconds: number; url: string }
 
 export function Triggers({
+    xpertId,
     commit,
     dirty,
     run,
@@ -112,12 +114,19 @@ export function Triggers({
                 </Button>
             </Group>
         )
-    if (draft)
+    if (draft) {
+        const context = { xpertId, entity: draft }
+        const form = resolveSchemaForm(draft.schema ?? {}, draft.config, context)
         return (
             <Group title={local(draft.label, draft.name)}>
                 <Toggle title={t('enabled')} value={draft.enabled} set={(enabled) => set({ ...draft, enabled })} />
                 <Text title={t('name')} value={draft.title ?? ''} set={(title) => set({ ...draft, title })} />
-                <Dynamic definition={draft.schema} values={draft.config} set={(config) => set({ ...draft, config })} />
+                <SettingsSchemaForm
+                    context={context}
+                    definition={draft.schema}
+                    values={draft.config}
+                    set={(config) => set({ ...draft, config })}
+                />
                 <Text
                     area
                     title={t('additionalInstructions')}
@@ -136,14 +145,14 @@ export function Triggers({
                     </Button>
                     <Button
                         data-save-editor
-                        disabled={!draft.title?.trim()}
+                        disabled={!draft.title?.trim() || draft.schema === null || !form.valid}
                         onClick={() =>
                             commit({
                                 kind: 'trigger',
                                 provider: draft.name,
                                 title: draft.title,
                                 enabled: draft.enabled,
-                                config: { ...draft.config, additionalInstructions: draft.instructions }
+                                config: { ...form.values, additionalInstructions: draft.instructions }
                             })
                         }
                     >
@@ -152,6 +161,7 @@ export function Triggers({
                 </div>
             </Group>
         )
+    }
     const sourcesByMode = [true, false].map((quick) => ({
         quick,
         items: state.data?.providers.filter((p) => Boolean(p.quick) === quick) ?? []

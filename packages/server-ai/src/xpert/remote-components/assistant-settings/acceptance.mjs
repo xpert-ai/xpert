@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildSync } from 'esbuild'
 import assert from 'node:assert/strict'
+import { sampleProvider, testSchemaForm } from './schema-acceptance.mjs'
 
 const require = createRequire(import.meta.url)
 const here = dirname(fileURLToPath(import.meta.url))
@@ -52,6 +53,9 @@ try {
     await page.setContent(
         '<style>* {margin:0;border:0} iframe {width:100%;height:100vh}</style><iframe sandbox="allow-scripts"></iframe>'
     )
+    await page.evaluate((provider) => {
+        window.sampleProvider = provider
+    }, sampleProvider)
     await page.evaluate((html) => {
         const frame = document.querySelector('iframe')
         const general = { title: 'Assistant', description: '', avatar: null, tags: [] }
@@ -68,7 +72,10 @@ try {
             workbench: { initialLayout: 'two-columns', defaultViewKey: null, messagePresentation: null },
             files: { enabled: true, maxNum: 3, fileTypes: ['image'] },
             speech: { ttsEnabled: false, sttEnabled: false, ttsModel: null, sttModel: null },
-            memory: { enabled: false, summary: { enabled: false, maxMessages: 100, retainMessages: 90, prompt: '' } },
+            memory: {
+                enabled: false,
+                summary: { enabled: false, maxMessages: 100, retainMessages: 90, prompt: '' }
+            },
             runtime: { recursionLimit: 80 }
         }
         const graph = {
@@ -85,7 +92,11 @@ try {
                     middlewares: []
                 }
             ],
-            skills: [{ id: 'one', name: 'Research' }],
+            skills: [
+                { id: 'one', name: 'Research' },
+                { id: 'two', name: 'Analysis' },
+                { id: 'three', name: 'Translation' }
+            ],
             attached: [],
             experts: [{ id: 'external', title: 'Analyst' }],
             providers: [
@@ -93,14 +104,30 @@ try {
                     name: 'skills',
                     label: 'Skills',
                     skills: true,
-                    schema: { properties: { skills: { type: 'array', 'x-ui': { component: 'skills-select' } } } }
+                    schema: {
+                        properties: {
+                            defaults: {
+                                type: 'array',
+                                title: 'Default skills',
+                                'x-ui': { component: 'skills-select' }
+                            },
+                            prompt: { type: 'string', title: 'System prompt', 'x-ui': { component: 'textarea' } },
+                            discovery: {
+                                type: 'object',
+                                properties: { enabled: { type: 'boolean', title: 'Auto discovery' } }
+                            }
+                        }
+                    }
                 },
                 {
                     name: 'context',
                     label: 'Context',
+                    description: { en_US: 'Summarize message history' },
                     skills: false,
                     schema: { properties: { size: { type: 'number' } } }
-                }
+                },
+                window.sampleProvider,
+                { name: 'retry', label: 'Retry', skills: false }
             ]
         }
         const resources = {
@@ -121,7 +148,11 @@ try {
                     ...primary,
                     label: 'Demo Plus',
                     display: {
-                        provider: { id: 'demo', label: 'Demo provider', iconUrl: 'https://example.test/demo-icon.svg' },
+                        provider: {
+                            id: 'demo',
+                            label: 'Demo provider',
+                            iconUrl: 'https://example.test/demo-icon.svg'
+                        },
                         connectionName: 'Lab',
                         contextWindow: 128000,
                         features: ['vision', 'multi-tool-call', 'tool-call', 'agent-thought']
@@ -132,7 +163,11 @@ try {
                     copilotId: 'spare',
                     label: 'Demo Plus',
                     display: {
-                        provider: { id: 'demo', label: 'Demo provider', iconUrl: 'https://example.test/demo-icon.svg' },
+                        provider: {
+                            id: 'demo',
+                            label: 'Demo provider',
+                            iconUrl: 'https://example.test/demo-icon.svg'
+                        },
                         connectionName: 'Backup'
                     }
                 },
@@ -142,7 +177,11 @@ try {
                     modelType: 'llm',
                     label: 'Chat Two',
                     display: {
-                        provider: { id: 'example', label: 'Example AI', iconUrl: 'https://example.test/missing.svg' },
+                        provider: {
+                            id: 'example',
+                            label: 'Example AI',
+                            iconUrl: 'https://example.test/missing.svg'
+                        },
                         connectionName: 'East team',
                         features: ['structured-output']
                     }
@@ -202,7 +241,15 @@ try {
             },
             assistant: {
                 providers: [
-                    { name: 'qr', label: 'QR', quick: {}, exists: false, enabled: false, config: {}, instructions: '' },
+                    {
+                        name: 'qr',
+                        label: 'QR',
+                        quick: {},
+                        exists: false,
+                        enabled: false,
+                        config: {},
+                        instructions: ''
+                    },
                     { name: 'custom', label: 'Custom', exists: false, enabled: false, config: {}, instructions: '' }
                 ]
             },
@@ -213,7 +260,12 @@ try {
             subagents: graph,
             externalExperts: graph
         }
-        const base = { protocolVersion: 1, instanceId: 'test', channel: 'xpertai.remote_component', scopeRevision: 1 }
+        const base = {
+            protocolVersion: 1,
+            instanceId: 'test',
+            channel: 'xpertai.remote_component',
+            scopeRevision: 1
+        }
         const send = (msg) => frame.contentWindow.postMessage({ ...base, ...msg }, '*')
         window.calls = []
         window.send = send
@@ -244,8 +296,38 @@ try {
             if (m.type === 'invokeClientCommand') return reply({ success: true })
             if (m.type !== 'executeAction') throw Error(m.type)
             const { actionKey: key, input } = m
+            if (key === 'tools')
+                return reply({
+                    success: true,
+                    data: {
+                        tools: [
+                            { name: 'summarize', title: 'Summarize' },
+                            { name: 'read', title: 'Read' }
+                        ],
+                        variables: ['historyItems']
+                    }
+                })
             if (key === 'save') {
                 if (window.conflict) return reply({ success: false, failure: { code: 'conflict' } })
+                if (input.graph?.kind === 'subagent') {
+                    const { key, value } = input.graph
+                    if (key)
+                        Object.assign(
+                            graph.agents.find((agent) => agent.key === key),
+                            value
+                        )
+                    else graph.agents.push({ ...value, primary: false, key: 'child', middlewares: [] })
+                }
+                if (input.graph?.kind === 'middleware') {
+                    const { agentKey, key, provider, ...fields } = input.graph
+                    const list = graph.agents.find((a) => a.key === agentKey).middlewares
+                    if (key)
+                        Object.assign(
+                            list.find((m) => m.key === key),
+                            fields
+                        )
+                    else list.push({ ...fields, key: provider + '-' + agentKey, provider })
+                }
                 Object.assign(values, input.changes)
                 resources.settings.hasDraft = true
                 resources.settings.revision = String(+resources.settings.revision + 1)
@@ -458,7 +540,22 @@ try {
     await frame.getByText('Draft saved.', { exact: false }).waitFor()
     await nav(en['section.subagents'])
     await button(en.addSubagent).click()
-    const subagentModel = button(en.model)
+    const editor = frame.locator('[data-slot="dialog-content"]')
+    const agentName = editor.getByRole('textbox', { name: en.name, exact: true })
+    const saveAgent = editor.getByRole('button', { name: en.saveToDraft })
+    await frame.getByRole('dialog', { name: en.addSubagent, exact: true }).waitFor()
+    await editor.locator('input:focus').waitFor()
+    assert.equal(await saveAgent.isDisabled(), true)
+    await agentName.fill('   ')
+    assert.equal(await saveAgent.isDisabled(), true)
+    await agentName.fill('Researcher')
+    await editor.getByLabel(en.instructions).fill('Check sources')
+    await editor.getByRole('switch', { name: en.independentContext }).click()
+    await assertHugeicons('Subagent dialog')
+    const subagentModel = editor.getByRole('button', { name: en.model, exact: true })
+    await subagentModel.click()
+    await modelSearch.press('Escape')
+    await editor.waitFor()
     await subagentModel.getByText(en.inheritPrimary).waitFor()
     await subagentModel.click()
     await modelItems.filter({ hasText: 'Chat Two' }).click()
@@ -466,7 +563,61 @@ try {
     await subagentModel.click()
     await modelItems.filter({ hasText: en.inheritPrimary }).click()
     await subagentModel.getByText(en.inheritPrimary).waitFor()
-    await button(en.cancelEditing).click()
+    await page.keyboard.press('Escape')
+    const discardAgent = frame.getByRole('alertdialog')
+    await discardAgent.getByRole('button', { name: en.keepEditing }).click()
+    assert.equal(await agentName.inputValue(), 'Researcher')
+    await page.evaluate(() => {
+        window.conflict = true
+    })
+    await saveAgent.click()
+    await editor.getByText(en.draftConflict).waitFor()
+    assert.equal(await agentName.inputValue(), 'Researcher')
+    await page.evaluate(() => {
+        window.conflict = false
+    })
+    await saveAgent.click()
+    const editAgent = button(en.edit + ' · Researcher')
+    await editAgent.click()
+    await frame.getByRole('dialog', { name: en.editSubagent, exact: true }).waitFor()
+    assert.equal(await agentName.inputValue(), 'Researcher')
+    assert.equal(await editor.getByLabel(en.instructions).inputValue(), 'Check sources')
+    assert.equal(await editor.getByRole('switch', { name: en.independentContext }).isChecked(), true)
+    await editor.getByRole('combobox', { name: en.parent }).click()
+    await frame.getByRole('option', { name: 'Main' }).waitFor()
+    assert.equal(await frame.getByRole('option').count(), 1)
+    await page.keyboard.press('Escape')
+    await agentName.fill('Discard this')
+    await editor.getByRole('button', { name: en.close }).click()
+    await discardAgent.getByRole('button', { name: en.discard }).click()
+    await editAgent.click()
+    assert.equal(await agentName.inputValue(), 'Researcher')
+    await agentName.fill('Analyst')
+    await agentName.press('Control+s')
+    await button(en.edit + ' · Analyst').waitFor()
+    const savedAgents = await page.evaluate(() =>
+        window.calls.filter((c) => c.input?.graph?.kind === 'subagent').map((c) => c.input.graph)
+    )
+    assert.equal(savedAgents.length, 3)
+    assert.equal(savedAgents[1].key, undefined)
+    assert.deepEqual(savedAgents[2], {
+        kind: 'subagent',
+        key: 'child',
+        value: {
+            title: 'Analyst',
+            parentKey: 'main',
+            description: '',
+            prompt: 'Check sources',
+            required: true,
+            disableMessageHistory: true,
+            copilotModel: null
+        }
+    })
+    await button(en.addSubagent).click()
+    assert.equal(await agentName.inputValue(), '')
+    await editor.getByRole('button', { name: en.cancel, exact: true }).click()
+    await editor.waitFor({ state: 'hidden' })
+    await frame.locator('button[data-slot="dialog-trigger"]:focus').waitFor()
     await nav(en['section.speech'])
     await button(en.speechModel).click()
     await modelItems.filter({ hasText: 'Speak' }).click()
@@ -547,11 +698,125 @@ try {
                 c.input.changes.workbench.defaultViewKey === null
         )
     )
-    await nav('Skills')
-    await button('Add').click()
-    await button('Research').click()
-    await button('Save to draft').click()
-    await page.waitForFunction(() => window.calls.some((c) => c.input?.graph?.options?.skills?.[0] === 'one'))
+    const editButton = (name) => editor.getByRole('button', { name, exact: true })
+    const savedNodes = () =>
+        page.evaluate(() => window.calls.filter((c) => c.input?.graph?.kind === 'middleware').map((c) => c.input.graph))
+    await nav(en['section.skills'])
+    await frame.getByRole('combobox', { name: en.callingAgent }).click()
+    await frame.getByRole('option', { name: 'Analyst', exact: true }).click()
+    await button(en.addSkills).click()
+    await frame.getByRole('dialog', { name: en.addSkills }).waitFor()
+    const findSkills = editor.getByPlaceholder(en.searchSkills)
+    await findSkills.fill('ReSearch')
+    await editButton('Research').click()
+    await findSkills.fill('no-such-skill')
+    await editor.getByText(en.noMatches).waitFor()
+    await findSkills.fill('analysis')
+    await editButton('Analysis').click()
+    await findSkills.clear()
+    await editButton(en.selectedOnly).click()
+    assert.equal(await editButton('Translation').count(), 0)
+    await editor.getByText(en.selectedCount.replace('{number}', '2')).waitFor()
+    await editButton(en.advancedSettings).click()
+    await editor.getByLabel('System prompt').fill('Read files first')
+    await editor.getByRole('switch', { name: 'Auto discovery' }).click()
+    await editButton(en.advancedSettings).click()
+    await assertHugeicons('Skills dialog')
+    await editButton(en.cancel).click()
+    await discardAgent.getByRole('button', { name: en.keepEditing }).click()
+    assert.deepEqual(await savedNodes(), [])
+    await editButton(en.saveToDraft).click()
+    await editor.waitFor({ state: 'hidden' })
+    await frame.getByRole('combobox', { name: en.callingAgent }).getByText('Analyst').waitFor()
+    const manageSkills = button(en.manageSkills + ' · Skills')
+    await manageSkills.waitFor()
+    assert.equal(await button(en.addSkills).count(), 0)
+    const [selection] = await savedNodes()
+    assert.equal(selection.agentKey, 'child')
+    assert.equal(selection.provider, 'skills')
+    assert.deepEqual(selection.options, {
+        defaults: ['one', 'two'],
+        prompt: 'Read files first',
+        discovery: { enabled: true }
+    })
+    await manageSkills.click()
+    assert.equal(await editButton('Analysis').getAttribute('aria-pressed'), 'true')
+    assert.equal(await editButton(en.saveToDraft).isDisabled(), true)
+    await editButton('Analysis').click()
+    await editButton(en.saveToDraft).click()
+    await editor.waitFor({ state: 'hidden' })
+    const [, updatedSkills] = await savedNodes()
+    assert.equal(updatedSkills.key, 'skills-child')
+    assert.deepEqual(updatedSkills.options, { ...selection.options, defaults: ['one'] })
+
+    await nav(en['section.middleware'])
+    await button(en.addMiddleware).click()
+    const findMiddleware = editor.getByPlaceholder(en.searchMiddleware)
+    await findMiddleware.waitFor()
+    assert.equal(await editButton('Skills').count(), 0)
+    await findMiddleware.fill('unknown')
+    await editor.getByText(en.noMatches).waitFor()
+    await findMiddleware.fill('history')
+    assert.equal(await editButton('Retry').count(), 0)
+    await assertHugeicons('Middleware picker')
+    await editButton('Context').click()
+    const fieldName = editor.getByRole('textbox', { name: en.name, exact: true })
+    await fieldName.fill('   ')
+    assert.equal(await editButton(en.saveToDraft).isDisabled(), true)
+    await editButton(en.back).click()
+    await discardAgent.getByRole('button', { name: en.discard }).click()
+    await editor.locator('input:focus').waitFor()
+    assert.equal(await findMiddleware.inputValue(), 'history')
+    await editButton(en.cancel).click()
+    await button(en.addMiddleware).click()
+    assert.equal(await findMiddleware.inputValue(), '')
+    await editButton('Context').click()
+    assert.equal(await fieldName.inputValue(), 'Context')
+    await fieldName.fill('Recent messages')
+    await editor.getByRole('spinbutton', { name: 'size' }).fill('12')
+    await editor.getByRole('switch', { name: en.required }).click()
+    await editButton(en.loadTools).click()
+    await editor.getByText('historyItems').waitFor()
+    await editButton('Summarize').click()
+    await assertHugeicons('Middleware form')
+    await page.evaluate(() => {
+        window.conflict = true
+    })
+    await editButton(en.saveToDraft).click()
+    await editor.getByText(en.draftConflict).waitFor()
+    assert.equal(await fieldName.inputValue(), 'Recent messages')
+    await page.evaluate(() => {
+        window.conflict = false
+    })
+    await fieldName.press('Control+s')
+    const editNode = button(en.editMiddleware + ' · Recent messages')
+    await editNode.click()
+    await frame.getByRole('dialog', { name: en.editMiddleware }).waitFor()
+    assert.equal(await editButton(en.back).count(), 0)
+    assert.equal(await editor.getByRole('spinbutton', { name: 'size' }).inputValue(), '12')
+    await fieldName.fill('Discarded name')
+    await page.keyboard.press('Escape')
+    await discardAgent.getByRole('button', { name: en.discard }).click()
+    await editNode.waitFor()
+    const nodes = await savedNodes()
+    assert.equal(nodes.length, 4)
+    assert.deepEqual(nodes.at(-1), {
+        kind: 'middleware',
+        agentKey: 'main',
+        key: undefined,
+        provider: 'context',
+        title: 'Recent messages',
+        required: false,
+        options: { size: 12 },
+        tools: { summarize: false, read: true }
+    })
+    await editNode.click()
+    await editor.getByRole('spinbutton', { name: 'size' }).fill('24')
+    await editButton(en.saveToDraft).click()
+    await editor.waitFor({ state: 'hidden' })
+    const editedNode = (await savedNodes()).at(-1)
+    assert.deepEqual(editedNode, { ...nodes.at(-1), key: 'context-main', options: { size: 24 } })
+    await testSchemaForm({ frame, editor, button, editButton, en, savedNodes, assertHugeicons })
     await nav('Personalization')
     await frame.getByLabel('SOUL.md').fill('Personal')
     await frame.getByText(en.characterCount.replace('{number}', '8'), { exact: true }).waitFor()
@@ -612,10 +877,62 @@ try {
     })
     await narrowSearch.press('Escape')
     await button(zh.primaryModel).waitFor()
+    await frame.getByRole('combobox', { name: zh.section, exact: true }).click()
+    await frame.getByRole('option', { name: zh['section.subagents'], exact: true }).click()
+    await button(zh.addSubagent).click()
+    await editor.getByRole('button', { name: zh.model }).waitFor()
+    await editor.getByLabel(zh.instructions).fill('测试'.repeat(300))
+    assert.equal(
+        await editor.evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            const body = el.querySelector('[data-slot=dialog-body]')
+            const footer = el.querySelector('[data-slot=dialog-footer]').getBoundingClientRect()
+            return (
+                box.left >= 0 &&
+                box.right <= innerWidth &&
+                box.top >= 0 &&
+                footer.bottom <= innerHeight &&
+                body.scrollWidth <= body.clientWidth &&
+                body.scrollHeight > body.clientHeight
+            )
+        }),
+        true
+    )
+    await editor.getByRole('button', { name: zh.cancel, exact: true }).click()
+    await discardAgent.getByRole('button', { name: zh.discard }).click()
+    await editor.waitFor({ state: 'hidden' })
+    await page.setViewportSize({ width: 360, height: 600 })
+    for (const [section, add] of [
+        [zh['section.skills'], zh.addSkills],
+        [zh['section.middleware'], zh.addMiddleware]
+    ]) {
+        await frame.getByRole('combobox', { name: zh.section, exact: true }).click()
+        await frame.getByRole('option', { name: section, exact: true }).click()
+        await button(add).click()
+        if (add === zh.addSkills) await editButton(zh.advancedSettings).click()
+        else await editButton('Context').click()
+        await editButton(zh.saveToDraft).waitFor()
+        await assertHugeicons(section)
+        assert.ok(
+            await editor.evaluate((el) => {
+                const body = el.querySelector('[data-slot=dialog-body]')
+                const box = el.getBoundingClientRect()
+                return (
+                    box.left >= 0 &&
+                    box.right <= innerWidth &&
+                    box.top >= 0 &&
+                    box.bottom <= innerHeight &&
+                    body.scrollWidth <= body.clientWidth
+                )
+            })
+        )
+        await editButton(zh.cancel).click()
+        await editor.waitFor({ state: 'hidden' })
+    }
     assert.equal(await page.evaluate(() => window.calls.filter((c) => c.actionKey === 'publish').length), 1)
     assert.deepEqual(errors, [])
     console.log(
-        'PASS built iframe · 15 sections · models · save/publish · closing · skills · preferences · QR · conflicts · narrow dark view'
+        'PASS built iframe · 15 sections · subagent, skill & middleware dialogs · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
     )
 } catch (e) {
     console.error(e)

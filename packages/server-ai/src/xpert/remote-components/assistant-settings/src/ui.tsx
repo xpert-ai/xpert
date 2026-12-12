@@ -102,12 +102,23 @@ export function Empty({ icon: Icon, children }: { icon: RoundedIcon; children: R
         </div>
     )
 }
-export function Find({ title, query, set }: { title: string; query: string; set: (query: string) => void }) {
+export function Find({
+    title,
+    query,
+    set,
+    autoFocus
+}: {
+    title: string
+    query: string
+    set: (query: string) => void
+    autoFocus?: boolean
+}) {
     return (
         <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
                 className="h-9 pl-9"
+                autoFocus={autoFocus}
                 aria-label={title}
                 placeholder={title}
                 value={query}

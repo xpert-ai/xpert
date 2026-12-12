@@ -95,6 +95,7 @@ function Settings({ initial, resource }: Context) {
     const { t } = useText()
     const [base, setBase] = useState<Snapshot>()
     const [section, select] = useState<Section>(initial ?? 'general')
+    const [callingAgent, setCallingAgent] = useState('')
     const [query, search] = useState('')
     const [changes, edit] = useState<Changes>({})
     const [editing, mark] = useState<Section>()
@@ -117,6 +118,7 @@ function Settings({ initial, resource }: Context) {
         if (key === 'personalization' && !base?.bound) key = 'general'
         fail('')
         announce('')
+        if (section !== key) setCallingAgent('')
         select(key)
         saveViewState({ section: key })
     }
@@ -240,7 +242,9 @@ function Settings({ initial, resource }: Context) {
         const key = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                 e.preventDefault()
-                if (editing) document.querySelector<HTMLButtonElement>('[data-save-editor]')?.click()
+                if (document.querySelector('[role="alertdialog"]')) return
+                const editor = document.querySelector<HTMLButtonElement>('[data-save-editor]')
+                if (editing || document.querySelector('[role="dialog"]')) editor?.click()
                 else if (hasChanges)
                     void run(async () => {
                         await save()
@@ -278,13 +282,17 @@ function Settings({ initial, resource }: Context) {
     const options = pages.filter((k) => k !== 'personalization' || base.bound)
     const visible = options.filter((k) => matchesSection(k, query))
     const shared = {
+        xpertId: base.id,
         run,
         open,
         commit: (graph: object) =>
             void run(async () => {
                 await save(graph)
             }),
-        dirty: (flag: boolean) => mark(flag ? section : undefined)
+        dirty: (flag: boolean) => {
+            if (graphPages.includes(section)) fail('')
+            mark(flag ? section : undefined)
+        }
     }
     const titleText = dialog === 'publish' ? t('confirmPublishTitle') : t('confirmDiscardTitle')
     const HeadingIcon = icons[section]
@@ -450,7 +458,16 @@ function Settings({ initial, resource }: Context) {
                         )}
                         {section === 'statistics' && <Statistics />}
                         {section === 'personalization' && <Personal dirty={shared.dirty} run={run} />}
-                        {graphPages.includes(section) && <Graph section={section} {...shared} />}
+                        {graphPages.includes(section) && (
+                            <Graph
+                                section={section}
+                                owner={callingAgent}
+                                setOwner={setCallingAgent}
+                                busy={busy}
+                                error={error}
+                                {...shared}
+                            />
+                        )}
                         {section === 'assistant' && (
                             <Triggers {...shared} canConnect={base.canConnect} refresh={refresh} blocked={hasChanges} />
                         )}
@@ -458,7 +475,7 @@ function Settings({ initial, resource }: Context) {
                 </div>
             </div>
             <footer className="grid min-w-0 gap-2 border-t bg-background px-4 py-3 sm:px-7 md:col-start-2 md:row-start-3 lg:px-10">
-                {error && (
+                {error && !(editing && graphPages.includes(editing)) && (
                     <p role="alert" className="text-sm text-destructive">
                         {error}
                     </p>
