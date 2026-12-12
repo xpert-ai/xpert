@@ -1,0 +1,74 @@
+---
+title: 'Assistant settings Workbench View'
+description: 'Edit and publish an assistant draft, manage personal preferences and connections, and check usage from ChatKit Workbench.'
+---
+
+In an assistant conversation, open Workbench and choose **New tab** → **More tools** → **Assistant settings**. If Workbench is collapsed, open the view panel first. The new tab shows pinned shortcuts. You can also search for “Assistant settings” there.
+
+Clients that support built-in ChatKit Workbench views load the same page on demand. The existing Cloud dialog, Studio editor and local Desktop settings remain available.
+
+## Who can open the view
+
+Only personal accounts with permission to configure the current assistant see **Assistant settings**. The assistant must be active and belong to a workspace in the current organization. You need both assistant editing permission (`XPERT_EDIT`) and write access to that workspace. Any additional access checks on the assistant still apply. Run-only access does not show the entry.
+
+ChatKit client credentials must grant direct access to the same assistant. Public visitors and sessions delegated through a project or conversation cannot see the entry.
+
+The server checks access when loading the menu, opening a direct link, reading data, uploading files and saving changes. After access is revoked, an open page can no longer read or save settings. Refresh Workbench to update the menu.
+
+## Find a setting
+
+The interface follows the host language, with Chinese and English translations. You can search for section names in either language. Search the sidebar on wide screens or use the menu at the top on narrow screens. Available models, skills, integrations and capabilities depend on the workspace and platform configuration.
+
+| Section                | What you can do                                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General                | Change the avatar, title, description and tags. The internal name and file scope are read-only.                                                           |
+| Models                 | Choose the primary model, configure its parameters and order the alternatives users can select.                                                           |
+| Conversation           | Set a greeting, starter questions, frequent questions, follow-up suggestions and title generation.                                                        |
+| Appearance             | Preview four layouts, select App default, Transcript or Bubbles, and choose a default view by icon and name.                                              |
+| File uploads           | Enable attachments, select file types and limit the number of files per upload.                                                                           |
+| Voice & calls          | Configure speech synthesis and recognition. Enable realtime calls to choose a realtime model and voice.                                                   |
+| Memory & context       | Set the summary prompt and threshold. Preview how many messages are summarized or retained. Toggle file memory.                                           |
+| Capabilities           | Check availability and dependencies, select optional capabilities and set the sandbox provider and recursion limit.                                       |
+| External experts       | Search published experts in the same workspace and link or unlink them from an agent.                                                                     |
+| Subagents              | Create or edit a subagent and set its parent, prompt, model, independent context and availability.                                                        |
+| Skills                 | Review selected and available workspace skills and configure them for each agent.                                                                         |
+| Middleware             | Step numbers include skills. Add, configure, reorder or remove middleware. Preview and enable tools. Check other references before editing a shared node. |
+| Triggers & connections | Configure triggers, extra instructions and integrations. Check connection status and scan or disconnect where supported.                                  |
+| Personalization        | Edit behavior instructions in `SOUL.md` and your profile in `USER.md` for the current personal binding.                                                   |
+| Usage                  | Review assistant conversations, your tasks, active days and your last 12 weeks of messages. A personal binding also shows days together.                  |
+
+## Choose a model
+
+Open the primary model or an alternative to browse providers by logo and name. Search across providers by model name, model ID, provider or connection name. Separate search terms with spaces. On narrow screens, scroll the provider list horizontally.
+
+Each model shows its connection name, context window and capabilities when available. Check the connection name to distinguish models with the same name. If connection names also match, use the connection ID shown in the list to search for the one you need. Use the arrow keys to move through the results, **Enter** to select and **Esc** to cancel.
+
+Expand **Model parameters** to adjust the current model. Review the parameters after switching models or connections. The order of alternatives determines the order users see when switching models in a conversation.
+
+## Save and publish
+
+1. Switch sections while editing general settings. Choose **Save draft** or press **Ctrl+S** or **⌘S** to save. Unsaved inputs stay in the current page.
+2. Save or cancel an open subagent, middleware or trigger editor before switching sections. Linking, removing, reordering and **Save to draft** write the operation and other pending general settings to the draft together.
+3. Review the draft, choose **Publish** and confirm. The view saves pending settings first and publishes the **entire assistant draft** in place, including changes saved in Studio that have yet to go live. This affects everyone using the assistant.
+
+**Discard** clears unsaved inputs on this page. Previously saved drafts remain intact. If someone is also editing in Studio, coordinate saves before publishing.
+
+## Changes with separate effects
+
+- **Personalization** appears only when your active personal binding matches this assistant. **Save preferences** updates that binding alone. **Reset** restores the last saved text. No publication is required.
+- **Connect via QR** requires integration editing permission. Save other changes first, scan the code and follow the provider’s instructions. A successful connection or confirmed disconnection takes effect immediately. Standard trigger configuration still requires publication.
+- **Usage** is read-only. The heatmap and weekly totals include only your messages. Select a day for its count and select it again to return to the total. Days together displays a dash when there is no matching binding.
+
+## Conflicts and recovery
+
+- If the draft has changed, keep a copy of the edits you want to retain, reload and review the latest draft, then reapply your changes. Confirming a reload discards local inputs.
+- If a request times out or its outcome is unclear, refresh and check the status first. **Resume activation** means publication was committed. Use it to finish activating that version before editing again.
+- Check the footer for unsaved changes before closing. Only hosts that pass a `selectionId` and support the Workbench close protocol can intercept tab closure. Save before leaving other clients.
+
+## Client integration
+
+Use the list of views returned by the server to display the entry. The `platform.assistant-authoring` feature indicates that the assistant supports authoring. Run-only users can have the same feature in their host context. The server checks access on every menu request, including cache hits. Request the list again when the assistant or authorization session changes.
+
+The view is registered in `agent.workbench` as `platform.assistant-settings__settings`. Hosts can set `initialQuery.parameters.section` to an initial section such as `models` or `statistics`. View state remembers only the section. Unsaved forms stay local.
+
+Hosts that support publication notifications can refresh assistant information. In other clients, reopen the assistant to load the new settings. If the client cannot open Studio or create an integration, use the corresponding page in Cloud. Use Studio for full workflow graph editing.
