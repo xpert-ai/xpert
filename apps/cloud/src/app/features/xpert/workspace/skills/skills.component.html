@@ -1,96 +1,66 @@
-<ng-template #skillSearchIcon>
-  <z-icon zType="huge-search" zSize="sm" />
+<xp-workspace-heading
+  [title]="'XP.Skill.InstalledSkills' | translate: { Default: 'Installed skills' }"
+  [description]="skills().length ? ('XP.Skill.WorkspaceSkillsWorkbenchDesc' | translate) : ''"
+>
+  @if (skills().length) {
+    <ng-container *ngTemplateOutlet="actions" />
+    <button
+      type="button"
+      z-button
+      zType="outline"
+      zSize="icon"
+      [attr.aria-label]="copy.more | i18n"
+      z-menu
+      [zMenuTriggerFor]="moreMenu"
+    >
+      <z-icon zType="huge-more" />
+    </button>
+  }
+</xp-workspace-heading>
+<ng-template #actions>
+  <button z-button type="button" (click)="openGithubInstallDialog()">
+    <z-icon zType="huge-add" />{{ copy.addSkill | i18n }}
+  </button>
+  <button type="button" z-button zType="outline" (click)="openUploadDialog()">
+    <z-icon zType="huge-upload" />{{ 'XP.Skill.UploadSkills' | translate: { Default: 'Upload skills' } }}
+  </button>
+  <button z-button zType="outline" type="button" (click)="registerFromRepository()">
+    <z-icon zType="huge-git-repository" />{{
+      'XP.Skill.RegisterFromRepository' | translate: { Default: 'Register from repository' }
+    }}
+  </button>
 </ng-template>
-
-<div class="h-full flex flex-col gap-4 py-4 overflow-hidden">
-  <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-    <div>
-      <div class="text-2xl font-semibold text-text-primary">
-        {{ 'XP.Skill.InstalledSkills' | translate: { Default: 'Installed Skills' } }}
-      </div>
-      <div class="mt-1 text-sm text-text-tertiary">
-        {{
-          'XP.Skill.WorkspaceSkillsWorkbenchDesc'
-            | translate
-              : {
-                  Default:
-                    'Browse workspace skills, install or update them from repositories, inspect file trees, and edit supported files directly here.'
-                }
-        }}
-      </div>
-    </div>
-
-    <div class="flex flex-wrap gap-2">
-      <button type="button" class="btn btn-primary btn-large" (click)="openGithubInstallDialog()">
-        <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
-        <div>{{ 'XP.Skill.AddSkill' | translate: { Default: 'Add Skill' } }}</div>
-      </button>
-      <button type="button" class="btn btn-secondary btn-large" (click)="openUploadDialog()">
-        <z-icon zType="huge-upload" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
-        <div>{{ 'XP.Skill.UploadSkills' | translate: { Default: 'Upload Skills' } }}</div>
-      </button>
-      <button type="button" class="btn btn-secondary btn-large" (click)="registerFromRepository()">
-        <z-icon
-          zType="huge-git-repository"
-          class="inline-flex size-[1em] text-[length:inherit] mr-1"
-          aria-hidden="true"
-        />
-        {{ 'XP.Skill.RegisterFromRepository' | translate: { Default: 'Register from Repository' } }}
-      </button>
-      <button type="button" class="btn btn-secondary btn-large w-10 p-0" [cdkMenuTriggerFor]="moreMenu">
-        <z-icon zType="huge-more" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-      </button>
-    </div>
+@if (!skills().length) {
+  @if (!loading()) {
+    <z-empty
+      role="status"
+      class="min-h-80 flex-none"
+      zIcon="huge-pencil-ruler"
+      [zTitle]="'XP.Skill.NoSkills' | translate"
+      [zDescription]="'XP.Skill.NoSkillsWorkbenchHint' | translate"
+    >
+      <div class="flex flex-wrap justify-center gap-2"><ng-container *ngTemplateOutlet="actions" /></div>
+    </z-empty>
+  }
+} @else {
+  <div class="mb-3 lg:hidden">
+    <z-segmented
+      [zAriaLabel]="'XP.Skill.InstalledSkills' | translate"
+      [zOptions]="[
+        { value: 'skills', label: ('XP.Skill.SkillsPane' | translate) },
+        { value: 'tree', label: ('XP.Skill.TreePane' | translate) },
+        { value: 'file', label: ('XP.Skill.FilePane' | translate) }
+      ]"
+      [ngModel]="mobilePane()"
+      (ngModelChange)="mobilePane.set($event)"
+    />
   </div>
-
-  <div class="lg:hidden flex flex-wrap gap-2">
-    <button
-      type="button"
-      class="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-all"
-      [class]="
-        mobilePane() === 'skills'
-          ? 'bg-components-card-bg text-text-primary shadow-sm'
-          : 'text-text-secondary hover:bg-hover-bg'
-      "
-      (click)="mobilePane.set('skills')"
-    >
-      <z-icon zType="huge-layers" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-      {{ 'XP.Skill.SkillsPane' | translate: { Default: 'Skills' } }}
-    </button>
-    <button
-      type="button"
-      class="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-all"
-      [class]="
-        mobilePane() === 'tree'
-          ? 'bg-components-card-bg text-text-primary shadow-sm'
-          : 'text-text-secondary hover:bg-hover-bg'
-      "
-      (click)="mobilePane.set('tree')"
-    >
-      <z-icon zType="huge-git-branch" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-      {{ 'XP.Skill.TreePane' | translate: { Default: 'Tree' } }}
-    </button>
-    <button
-      type="button"
-      class="inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-all"
-      [class]="
-        mobilePane() === 'file'
-          ? 'bg-components-card-bg text-text-primary shadow-sm'
-          : 'text-text-secondary hover:bg-hover-bg'
-      "
-      (click)="mobilePane.set('file')"
-    >
-      <z-icon zType="huge-file-code" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-      {{ 'XP.Skill.FilePane' | translate: { Default: 'File' } }}
-    </button>
-  </div>
-
-  <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+  <div class="grid min-h-80 flex-1 gap-4 lg:grid-cols-[clamp(18rem,32%,24rem)_minmax(0,1fr)]">
     <section
-      class="relative min-h-[320px] flex-col overflow-hidden rounded-lg bg-card lg:flex"
+      class="relative min-h-[320px] flex-col overflow-hidden rounded-xl border border-border bg-card lg:flex"
       [class.hidden]="mobilePane() !== 'skills'"
     >
-      <div class="flex items-start justify-between gap-3 px-4 pt-4">
+      <div class="flex items-start justify-between gap-3 px-4 pt-4 pb-3">
         <div class="min-w-0">
           <div class="text-sm font-semibold text-foreground">
             {{ 'XP.Skill.SkillLibrary' | translate: { Default: 'Skill Library' } }}
@@ -113,33 +83,12 @@
       </div>
 
       <div class="px-4 pb-4">
-        <div class="relative">
-          <z-input-group [zAddonBefore]="skillSearchIcon">
-            <input
-              z-input
-              class="pr-10"
-              [placeholder]="
-                'XP.Skill.SearchInstalledSkillPlaceholder'
-                  | translate: { Default: 'Search by name, summary, author, provider or tag' }
-              "
-              [ngModel]="search()"
-              (ngModelChange)="search.set($event)"
-            />
-          </z-input-group>
-          @if (search()) {
-            <button
-              z-button
-              zType="ghost"
-              zShape="circle"
-              zSize="sm"
-              type="button"
-              class="absolute right-1 top-1/2 size-8 -translate-y-1/2 text-muted-foreground"
-              (click)="search.set('')"
-            >
-              <z-icon zType="huge-close" zSize="sm" />
-            </button>
-          }
-        </div>
+        <z-search-input
+          class="w-full"
+          [(ngModel)]="search"
+          [placeholder]="'XP.Skill.SearchInstalledSkillPlaceholder' | translate: { Default: 'Search installed skills' }"
+          [clearLabel]="'XP.ACTIONS.Clear' | translate"
+        />
       </div>
 
       <div class="min-h-0 flex-1 overflow-auto px-4 pb-4">
@@ -255,24 +204,9 @@
             }
           </div>
         } @else {
-          <div
-            class="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 px-6 py-8 text-center"
-          >
-            <z-icon zType="huge-search" class="size-8 text-muted-foreground" />
-            <div class="text-base font-semibold text-foreground">
-              {{ 'XP.Skill.NoSkills' | translate: { Default: 'No skills installed yet.' } }}
-            </div>
-            <div class="text-sm text-muted-foreground">
-              {{
-                'XP.Skill.NoSkillsWorkbenchHint'
-                  | translate
-                    : {
-                        Default:
-                          'Upload a skill, or install or update one from a repository, to start browsing its files here.'
-                      }
-              }}
-            </div>
-          </div>
+          <z-empty zIcon="huge-search" [zTitle]="copy.noResults | i18n">
+            <button z-button zType="outline" (click)="search.set('')">{{ copy.clear | i18n }}</button>
+          </z-empty>
         }
       </div>
     </section>
@@ -280,7 +214,7 @@
     <div class="min-h-0 lg:block" [class.hidden]="mobilePane() === 'skills'">
       @if (mobilePane() === 'tree') {
         <div class="mb-2 lg:hidden">
-          <button type="button" class="btn btn-ghost btn-small" (click)="mobilePane.set('skills')">
+          <button type="button" z-button zType="ghost" zSize="sm" (click)="mobilePane.set('skills')">
             <z-icon
               zType="huge-arrow-left"
               class="inline-flex size-[1em] text-[length:inherit] mr-1"
@@ -307,27 +241,23 @@
       />
     </div>
   </div>
-</div>
+}
 
 @if (loading()) {
   <xp-spin class="absolute inset-0 z-50 flex items-center justify-center bg-components-card-bg/20 backdrop-blur-sm" />
 }
 
 <ng-template #moreMenu>
-  <div cdkMenu class="cdk-menu__large">
-    <div cdkMenuItem>
-      <z-icon zType="huge-file-text" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
-      {{ 'XP.Skill.BulkImport' | translate: { Default: 'Bulk Import' } }}
-    </div>
+  <div z-menu-content>
+    <z-menu-label>{{ 'XP.Skill.BulkImport' | translate: { Default: 'Bulk import' } }}</z-menu-label>
     <button
-      cdkMenuItem
+      z-menu-item
       type="button"
-      class="flex items-center w-full px-1 py-1 text-left danger disabled:opacity-50"
-      [disabled]="!hasSelection()"
-      (click)="deleteSelectedSkills()"
+      class="text-destructive"
+      [zDisabled]="!hasSelection()"
+      (menuItemTriggered)="deleteSelectedSkills()"
     >
-      <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
-      {{ 'XP.Skill.DeleteSelected' | translate: { Default: 'Delete Selected' } }}
+      <z-icon zType="huge-trash" />{{ 'XP.Skill.DeleteSelected' | translate: { Default: 'Delete selected' } }}
     </button>
   </div>
 </ng-template>

@@ -39,9 +39,15 @@
     </div>
   }
 } @else {
-  <div class="relative min-h-full bg-background-body px-6 py-5 xl:px-10">
+  @let isWorkspace = homeComponent?.section?.() === 'connectors';
+  <div
+    class="relative min-h-full"
+    [class]="
+      isWorkspace ? 'mx-auto max-w-[1440px] px-4 pt-4 pb-8 sm:px-6 lg:px-8' : 'bg-background-body px-6 py-5 xl:px-10'
+    "
+  >
     <div class="w-full">
-      <div class="mb-3 flex justify-end">
+      <ng-template #refreshButton>
         <button
           z-button
           zType="ghost"
@@ -57,7 +63,14 @@
         >
           <z-icon [zType]="refreshIcon" [class]="loading() ? 'animate-spin' : ''" />
         </button>
-      </div>
+      </ng-template>
+      @if (isWorkspace) {
+        <xp-workspace-heading [title]="sections.connectors.label | i18n">
+          <ng-container *ngTemplateOutlet="refreshButton" />
+        </xp-workspace-heading>
+      } @else {
+        <div class="mb-3 flex justify-end"><ng-container *ngTemplateOutlet="refreshButton" /></div>
+      }
 
       @if (errorMessage(); as error) {
         <div
@@ -75,6 +88,10 @@
               <div class="h-[116px] animate-pulse rounded-lg border border-divider-regular bg-components-card-bg"></div>
             }
           </div>
+        } @else if (isWorkspace && !definitions().length) {
+          @if (!errorMessage()) {
+            <z-empty class="min-h-80" role="status" zIcon="huge-plug" [zTitle]="copy.noConnectors | i18n" />
+          }
         } @else if (definitions().length === 0) {
           <div class="flex min-h-56 flex-col items-center justify-center gap-2 text-center">
             <z-icon [zType]="connectorIcon" class="size-8 text-text-tertiary" />
@@ -88,7 +105,13 @@
             <p class="text-sm font-medium text-text-primary">
               {{ 'XP.Xpert.NoMatchingConnectors' | translate: { Default: 'No matching connectors found.' } }}
             </p>
-            <button z-button zType="ghost" zSize="sm" type="button" (click)="searchQuery.set('')">
+            <button
+              z-button
+              zType="ghost"
+              zSize="sm"
+              type="button"
+              (click)="isWorkspace ? homeComponent.searchControl.reset('') : searchQuery.set('')"
+            >
               {{ 'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' } }}
             </button>
           </div>

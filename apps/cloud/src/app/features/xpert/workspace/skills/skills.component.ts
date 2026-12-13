@@ -1,21 +1,25 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
 import {
-  ZardButtonComponent,
-  XpDialogFrameImports,
-  ZardInputDirective,
   OverlayAnimation1,
-  injectConfirmDelete,
-  XpSpinComponent,
-  myRxResource,
+  XpDialogFrameImports,
   XpI18nPipe,
-  cx,
+  XpSpinComponent,
   ZardBadgeComponent,
+  ZardButtonComponent,
   ZardCardImports,
   ZardCheckboxComponent,
+  ZardEmptyComponent,
   ZardIconComponent,
-  ZardInputGroupComponent
+  ZardMenuImports,
+  ZardSearchInputComponent,
+  ZardSegmentedComponent,
+  cx,
+  injectConfirmDelete,
+  myRxResource
 } from '@xpert-ai/headless-ui'
+import { workspaceText } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
-import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -58,11 +62,14 @@ type MobilePane = 'skills' | 'tree' | 'file'
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardSegmentedComponent,
+    ...ZardMenuImports,
+    ZardEmptyComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,
-    CdkMenuModule,
     XpI18nPipe,
     XpSpinComponent,
     FileWorkbenchComponent,
@@ -74,8 +81,7 @@ type MobilePane = 'skills' | 'tree' | 'file'
     ZardButtonComponent,
     ZardCheckboxComponent,
     ZardIconComponent,
-    ZardInputDirective,
-    ZardInputGroupComponent,
+    ZardSearchInputComponent,
     ...ZardCardImports,
     ...XpDialogFrameImports
   ],
@@ -86,6 +92,7 @@ type MobilePane = 'skills' | 'tree' | 'file'
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceSkillsComponent {
+  readonly copy = workspaceText
   readonly cx = cx
 
   readonly defaultSkillIcon: IconDefinition = {
@@ -111,6 +118,14 @@ export class XpertWorkspaceSkillsComponent {
   readonly fileWorkbench = viewChild(FileWorkbenchComponent)
 
   readonly workspace = this.homeComponent.workspace
+
+  constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'skills', {
+      create: () => this.openUploadDialog(),
+      items: () => this.skills(),
+      open: (item) => this.#pendingAssistantSkillId.set(item.id)
+    })
+  }
   readonly #skillsResource = myRxResource({
     request: () => this.workspace()?.id,
     loader: ({ request: workspaceId }) =>

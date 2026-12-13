@@ -1,3 +1,22 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import {
+  CdkConfirmDeleteComponent,
+  OverlayAnimation1,
+  XpI18nPipe,
+  XpSpinComponent,
+  ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardCheckboxComponent,
+  ZardEmptyComponent,
+  ZardIconComponent,
+  ZardInputDirective,
+  ZardSelectImports,
+  ZardTableImports,
+  attrModel,
+  myRxResource
+} from '@xpert-ai/headless-ui'
+import { workspaceText } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { createMySqlColumnTypes, createPostgresColumnTypes } from './database-column-types'
 import { Clipboard } from '@angular/cdk/clipboard'
 import { Dialog } from '@angular/cdk/dialog'
@@ -10,6 +29,7 @@ import {
   computed,
   effect,
   inject,
+  linkedSignal,
   model,
   OnDestroy,
   OnInit,
@@ -18,18 +38,9 @@ import {
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
 import { XpSelectComponent } from '@cloud/app/@shared/common'
-import {
-  ZardIconComponent,
-  ZardButtonComponent,
-  ZardCheckboxComponent,
-  ZardInputDirective,
-  ZardSelectImports
-} from '@xpert-ai/headless-ui'
-import { OverlayAnimation1 } from '@xpert-ai/headless-ui'
-import { CdkConfirmDeleteComponent, XpSpinComponent } from '@xpert-ai/headless-ui'
-import { attrModel, myRxResource, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { map, shareReplay, Subject, takeUntil } from 'rxjs'
+import { toObservable } from '@angular/core/rxjs-interop'
+import { catchError, map, of, shareReplay, Subject, switchMap, takeUntil } from 'rxjs'
 import {
   getErrorMessage,
   injectToastr,
@@ -51,6 +62,10 @@ import {
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardBadgeComponent,
+    ...ZardTableImports,
+    ZardEmptyComponent,
     ZardIconComponent,
     CommonModule,
     FormsModule,
@@ -73,6 +88,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
+  readonly copy = workspaceText
   eXpertTableStatus = XpertTableStatus
 
   readonly columnDefaultValueNone = COLUMN_DEFAULT_VALUE_NONE
@@ -91,6 +107,14 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   readonly #destroy$ = new Subject<void>()
 
   readonly workspace = this.homeComponent.workspace
+
+  constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'database', {
+      create: () => this.addTable(),
+      items: () => this.tables(),
+      open: (item) => this.editTable(item)
+    })
+  }
   readonly #tablesResource = myRxResource({
     request: () => {
       return {
@@ -109,11 +133,17 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   })
 
   readonly status = model<XpertTableStatus>(null)
-  readonly dataSourceId = model<string>(null)
+  readonly dataSourceId = linkedSignal<boolean, string | null>({
+    source: this.homeComponent.canViewDataSources,
+    computation: () => null
+  })
   readonly tables = computed(() => {
     const status = this.status()
     const dataSourceId = this.dataSourceId()
-    const databases = this.#tablesResource.value()?.items || []
+    const query = this.homeComponent.searchText?.()?.trim().toLowerCase()
+    const databases = (this.#tablesResource.value()?.items ?? []).filter(
+      (item) => !query || [item.name, item.description].some((text) => text?.toLowerCase().includes(query))
+    )
     if (status || dataSourceId) {
       return databases.filter((table) => {
         return (status ? table.status === status : true) && (dataSourceId ? table.database === dataSourceId : true)
@@ -125,6 +155,12 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   readonly loading = computed(() => this.#tablesResource.status() === 'loading' || this.#loading())
 
   readonly search = model<string>('')
+
+  clearFilters() {
+    this.dataSourceId.set(null)
+    this.status.set(null)
+    this.homeComponent.searchControl.reset('')
+  }
 
   // Edit table
   readonly table = model<Partial<IXpertTable> | null>(null)
@@ -217,7 +253,7 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   readonly databasePlaceholder = signal('All Databases')
 
   // Status options (use multi-language object, i18n pipe will handle automatically)
-  readonly statusOptions: TSelectOption[] = [
+  readonly statusOptions: TSelectOption<XpertTableStatus>[] = [
     {
       value: XpertTableStatus.ACTIVE,
       label: {
@@ -265,7 +301,17 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   // MySQL data types
   readonly mysqlTypes: TSelectOption<string>[] = createMySqlColumnTypes()
 
-  readonly databases$ = this.xpertTableAPI.getDatabases().pipe(
+  readonly databases$ = toObservable(this.homeComponent.canViewDataSources).pipe(
+    switchMap((allowed) =>
+      allowed
+        ? this.xpertTableAPI.getDatabases().pipe(
+            catchError((error) => {
+              this.#toastr.danger(getErrorMessage(error))
+              return of([])
+            })
+          )
+        : of([])
+    ),
     map((databases) => {
       return databases.map((db: any) => ({
         value: db.id,
@@ -273,7 +319,7 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
         type: db.type // Store database type (e.g., 'mysql', 'postgres')
       }))
     }),
-    shareReplay(1)
+    shareReplay({ bufferSize: 1, refCount: true })
   )
 
   // Store database type map
@@ -354,6 +400,7 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   }
 
   addTable() {
+    if (!this.homeComponent.canViewDataSources() || !this.homeComponent.canWriteWorkspace()) return
     // Don't open if we're in the process of closing
     if (this.#isClosing()) {
       return

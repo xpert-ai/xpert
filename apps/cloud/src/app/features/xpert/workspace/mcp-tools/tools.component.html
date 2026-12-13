@@ -1,46 +1,45 @@
-<div
-  class="flex items-center px-12 text-lg font-semibold text-text-tertiary uppercase sticky top-0 pb-3 pt-5 bg-background-body z-30"
->
-  <div class="mr-3">{{ 'XP.Xpert.MCPToolset' | translate: { Default: 'MCP Toolset' } }}</div>
-  <div class="grow w-0 h-px bg-divider-regular"></div>
-</div>
-
-<div class="xpert-card-container" xpDynamicGrid colWidth="280" box="content-box">
-  <xp-card-create
-    class="workspace-create-card"
-    [title]="'XP.Xpert.CreateToolset' | translate: { Default: 'Create Toolset' }"
-    [helpTitle]="'XP.Xpert.LearnCreateMCPTool' | translate: { Default: 'Learn more about Xpert MCP toolset' }"
-    helpUrl="/docs/ai/tool/mcp/"
-    (create)="createTool()"
+<xp-workspace-heading [title]="'XP.Xpert.MCPToolset' | translate: { Default: 'MCP toolsets' }">
+  <a
+    z-button
+    zType="ghost"
+    class="text-muted-foreground"
+    [href]="helpWebsite() + '/docs/ai/tool/mcp/'"
+    target="_blank"
+    rel="noopener noreferrer"
   >
-    <div
-      class="mb-1 flex items-center rounded-lg px-6 py-[7px] text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
-    >
-      <z-icon zType="huge-add" class="inline-flex size-[1em] mr-2 shrink-0 text-base" aria-hidden="true" />
-      {{ 'XP.Xpert.CreateMCPTool' | translate: { Default: 'Create MCP Toolset' } }}
-    </div>
-    <button
-      type="button"
-      class="mb-1 flex w-full items-center rounded-lg px-6 py-[7px] text-left text-[13px] font-medium leading-[18px] text-text-secondary hover:bg-hover-bg hover:text-primary-600"
-      (click)="importFromJson($event)"
-    >
-      <z-icon zType="huge-file-code" class="inline-flex size-[1em] mr-2 shrink-0 text-base" aria-hidden="true" />
-      {{ 'XP.MCP.CreateFromJson' | translate: { Default: 'Create from JSON' } }}
+    {{ 'XP.Xpert.LearnCreateMCPTool' | translate: { Default: 'Learn about MCP toolsets' }
+    }}<z-icon zType="huge-arrow-up-right" />
+  </a>
+  @if (homeComponent.canWriteWorkspace()) {
+    <button z-button zType="outline" type="button" (click)="importFromJson($event)">
+      <z-icon zType="huge-file-code" />{{ 'XP.MCP.CreateFromJson' | translate: { Default: 'Create from JSON' } }}
     </button>
-  </xp-card-create>
-
-  @for (toolset of toolsets(); track toolset.id) {
-    <xpert-toolset-card
-      class="col-span-1 min-h-[160px] cursor-pointer bg-[var(--sys-surface-subtle)]"
-      [highlight]="searchText()"
-      [toolset]="toolset"
-      (click)="openToolset(toolset)"
-    />
+    <button z-button type="button" (click)="createTool()">
+      <z-icon zType="huge-add" />{{ 'XP.Xpert.CreateMCPTool' | translate: { Default: 'Create MCP toolset' } }}
+    </button>
   }
-</div>
-
+</xp-workspace-heading>
+@if (toolsets()?.length) {
+  <div class="resource-grid">
+    @for (toolset of toolsets(); track toolset.id) {
+      <button
+        type="button"
+        z-button
+        zType="ghost"
+        class="resource-card border-border bg-card text-card-foreground hover:bg-muted/50 focus-visible:outline-ring block h-auto p-0 text-left font-normal whitespace-normal"
+        (click)="openToolset(toolset)"
+      >
+        <xpert-toolset-card
+          class="min-h-40 h-full shadow-none! hover:shadow-none!"
+          [highlight]="searchText()"
+          [toolset]="toolset"
+        />
+      </button>
+    }
+  </div>
+}
 <mcp-marketplace
-  class="px-12"
+  class="[&>div:first-child]:px-0 [&>div:first-child]:pt-3 [&>div:first-child>div:first-child]:bg-none [&>div:first-child>div:first-child]:text-foreground [&>div:first-child>div:nth-child(2)]:mt-2 [&>div:first-child>div:nth-child(2)]:flex-wrap"
   [workspace]="workspace()"
   [inline]="inline()"
   [searchText]="searchText()"

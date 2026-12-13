@@ -1,15 +1,18 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
 import {
-  ZardButtonComponent,
   XpDialogFrameImports,
-  ZardInputDirective,
   ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardEmptyComponent,
   ZardFormImports,
   ZardIconComponent,
+  ZardInputDirective,
   ZardMenuImports,
   ZardSelectImports,
   ZardTableImports,
   ZardTooltipImports
 } from '@xpert-ai/headless-ui'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Clipboard } from '@angular/cdk/clipboard'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
@@ -55,6 +58,8 @@ type Panel = 'templates' | 'archive' | 'discard' | 'tags' | 'export'
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardEmptyComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -169,6 +174,11 @@ export class XpertWorkspacePromptWorkflowsComponent {
   #legacyTags: string[] = []
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'prompt-workflows', {
+      create: () => void this.edit(),
+      items: () => this.workflows().filter((workflow) => !workflow.archivedAt),
+      open: (item) => void this.edit(item)
+    })
     inject(PageLeaveService).register(() => this.confirmLeave(), inject(DestroyRef))
     effect(() => {
       const workspaceId = this.workspaceId()

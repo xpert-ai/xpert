@@ -1,4 +1,9 @@
-<section xpDialogLayout="wide" class="w-[min(1048px,calc(100vw-32px))] max-h-[84dvh]">
+@let empty = emptyTitle && !environments()?.length;
+<section
+  xpDialogLayout="wide"
+  class="max-h-[84dvh]"
+  [class]="empty ? 'w-[min(520px,calc(100vw-32px))]' : 'w-[min(1048px,calc(100vw-32px))]'"
+>
   <header xpDialogHeader>
     <h2 xpDialogHeading>
       {{ 'XP.Environment.Environments' | translate: { Default: 'Environments' } }} ·
@@ -17,7 +22,14 @@
     </button>
   </header>
   <div xpDialogBody [attr.inert]="loading() ? '' : null" [attr.aria-busy]="loading()">
-    <div class="grid min-h-0 gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
+    @if (empty) {
+      <z-empty class="min-h-48" zIcon="huge-code" [zTitle]="emptyTitle | i18n">
+        <button z-button type="button" [zDisabled]="loading()" (click)="addEnvironment()">
+          <z-icon zType="huge-add" />{{ 'XP.Environment.AddEnvironment' | translate: { Default: 'Add environment' } }}
+        </button>
+      </z-empty>
+    }
+    <div class="grid min-h-0 gap-4 md:grid-cols-[220px_minmax(0,1fr)]" [class.hidden]="empty">
       <aside class="min-w-0 space-y-4 md:border-r md:border-border md:pr-4">
         <div class="space-y-2">
           @for (env of environments(); track env.id) {

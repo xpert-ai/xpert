@@ -1,26 +1,27 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import {
+  CdkConfirmDeleteComponent,
+  DisplayBehaviour,
+  XpCommonModule,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardEmptyComponent,
+  ZardIconComponent,
+  ZardSegmentedComponent,
+  injectConfirm,
+  injectConfirmUnique,
+  myRxResource,
+  uploadYamlFile
+} from '@xpert-ai/headless-ui'
+import { workspaceText, sections } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog } from '@angular/cdk/dialog'
-import { DragDropModule } from '@angular/cdk/drag-drop'
-import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import {
-  ZardIconComponent,
-  CdkConfirmDeleteComponent,
-  DisplayBehaviour,
-  injectConfirmUnique,
-  injectConfirm,
-  ZardButtonComponent,
-  ZardSegmentedComponent,
-  myRxResource,
-  uploadYamlFile,
-  XpCommonModule,
-  XpDynamicGridDirective,
-  XpI18nPipe
-} from '@xpert-ai/headless-ui'
 import { XpertBasicDialogComponent, XpertCardComponent } from 'apps/cloud/src/app/@shared/xpert'
 import { isNil, omitBy } from 'lodash-es'
 import { NGXLogger } from 'ngx-logger'
@@ -46,15 +47,14 @@ import { XpertWorkspaceHomeComponent } from '../home/home.component'
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    XpI18nPipe,
+    ZardEmptyComponent,
     ZardIconComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    DragDropModule,
-    CdkMenuModule,
-    RouterModule,
     TranslateModule,
-    XpDynamicGridDirective,
     XpCommonModule,
     XpertCardComponent,
     ZardButtonComponent,
@@ -62,11 +62,13 @@ import { XpertWorkspaceHomeComponent } from '../home/home.component'
   ],
   selector: 'xpert-workspace-xperts',
   templateUrl: './xperts.component.html',
-  styleUrl: 'xperts.component.scss',
+  styleUrl: '../resource-grid.css',
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceXpertsComponent {
+  readonly copy = workspaceText
+  readonly sections = sections
   DisplayBehaviour = DisplayBehaviour
   eXpertTypeEnum = XpertTypeEnum
 
@@ -146,6 +148,10 @@ export class XpertWorkspaceXpertsComponent {
   readonly loading = computed(() => this.#loading() || this.#xperts.status() === 'loading')
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'xperts', {
+      create: () => this.newBlank(),
+      importFile: () => this.importDSL()
+    })
     this.xpertService
       .onRefresh()
       // The resource already loads initially; ignore the BehaviorSubject's replay.
@@ -206,6 +212,12 @@ export class XpertWorkspaceXpertsComponent {
           this.openXpert(result.xpert)
         }
       })
+  }
+
+  openWithKeyboard(event: Event) {
+    if (event.target === event.currentTarget && event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.click()
+    }
   }
 
   deleteXpert(xpert: IXpert) {

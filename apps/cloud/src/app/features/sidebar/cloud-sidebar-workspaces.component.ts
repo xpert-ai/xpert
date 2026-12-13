@@ -1,4 +1,6 @@
-import { ZardIconComponent } from '@xpert-ai/headless-ui'
+import { workspaceGroups, workspaceText } from '../xpert/workspace/workspace-labels'
+import { injectWorkspaceSettings } from '../xpert/workspace/settings/open-settings'
+import { XpI18nPipe, ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
 import { matchesSidebarSearch } from './search/sidebar-search.types'
 import { Dialog } from '@angular/cdk/dialog'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
@@ -32,6 +34,8 @@ const LOADING_STATE: WorkspaceListState = { items: [], loading: true, error: '' 
   selector: 'xp-cloud-sidebar-workspaces',
   imports: [
     ZardIconComponent,
+    ZardButtonComponent,
+    XpI18nPipe,
     CloudSidebarPanelTriggerDirective,
     CloudSidebarPanelLinksComponent,
     CommonModule,
@@ -109,33 +113,31 @@ export class CloudSidebarWorkspacesComponent {
   readonly currentWorkspace = computed(
     () => this.state().items.find((item) => item.id === this.#selectedWorkspace()?.id) ?? null
   )
-  readonly workspaceLinks = computed<SidebarPanelLink[]>(() => {
+  readonly copy = workspaceText
+  readonly groups = computed(() => {
     const id = this.currentWorkspace()?.id
-    return id
-      ? [
-          ['', 'XP.KEY_WORDS.All', 'All', 'huge-apps'],
-          ['xperts', 'XP.Xpert.DigitalExpert', 'Digital Expert', 'huge-users'],
-          ['builtin', 'XP.Xpert.BuiltinTool', 'Built-in Tool', 'huge-tools'],
-          ['mcp', 'XP.Xpert.MCPAccess', 'MCP access', 'huge-plug'],
-          ['custom', 'XP.Xpert.APITool', 'API Tool', 'huge-code'],
-          ['connectors', 'XP.Xpert.Connectors', 'Connectors', 'huge-link'],
-          ['knowledges', 'XP.Xpert.Knowledgebase', 'Knowledgebase', 'huge-book-open'],
-          ['database', 'XP.KEY_WORDS.Database', 'Database', 'huge-database'],
-          ['skills', 'XP.KEY_WORDS.Skills', 'Skills', 'huge-magic'],
-          ['prompt-workflows', 'XP.PromptWorkflow.ShortTitle', 'Prompt Workflows', 'huge-message-quote'],
-          ['files', 'XP.MENU.Library', 'Resource library', 'huge-folder']
-        ].map(([path, key, label, icon]) => ({
-          icon,
+    if (!id) return []
+    const base = '/xpert/w/' + encodeURIComponent(id)
+    return workspaceGroups.map(({ title, entries }) => ({
+      title,
+      items: entries.map(
+        ({ icon, path, translationKey, label }): SidebarPanelLink => ({
           id: path || 'all',
-          path: '/xpert/w/' + encodeURIComponent(id) + (path ? '/' + path : ''),
-          translationKey: key,
-          label,
+          icon,
+          path: path ? base + '/' + path : base,
+          translationKey,
+          label: label.en_US,
           exact: !path
-        }))
-      : []
+        })
+      )
+    }))
   })
-
-  readonly canWriteWorkspace = computed(() => this.#api.canWrite(this.currentWorkspace()))
+  readonly workspaceLinks = computed(() => this.groups().flatMap((group) => group.items))
+  readonly canManageWorkspace = computed(
+    () => !!this.currentWorkspace() && this.#api.canManage(this.currentWorkspace())
+  )
+  readonly openSettings = injectWorkspaceSettings(this.currentWorkspace)
+  readonly canWriteWorkspace = computed(() => !!this.currentWorkspace() && this.#api.canWrite(this.currentWorkspace()))
 
   async openEnvironments() {
     const workspace = this.currentWorkspace()
@@ -146,7 +148,7 @@ export class CloudSidebarWorkspacesComponent {
       backdropClass: 'backdrop-blur-xs-black',
       panelClass: 'xp-overlay-pane-dialog',
       maxWidth: 'calc(100vw - 32px)',
-      data: { workspaceId: workspace.id }
+      data: { workspaceId: workspace.id, emptyTitle: this.copy.noEnvironment }
     })
   }
 
