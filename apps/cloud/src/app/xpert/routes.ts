@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http'
 import { inject } from '@angular/core'
 import {
   ActivatedRouteSnapshot,
@@ -7,46 +8,29 @@ import {
   RouterStateSnapshot,
   Routes
 } from '@angular/router'
-import { Store } from '@cloud/app/@core/state'
 import { firstValueFrom } from 'rxjs'
 import { XpertAPIService } from '../@core'
 
 export const authGuard: CanActivateFn = async (route: ActivatedRouteSnapshot, state: RouterStateSnapshot) => {
   const xpertService = inject(XpertAPIService)
   const router = inject(Router)
-  const store = inject(Store)
-
-  // if (await authService.isAuthenticated()) {
-  //   return true;  // Allow access if logged in
-  // }
-
   const nameParam = route.paramMap.get('name')
 
   try {
-    const xpert = await firstValueFrom(xpertService.getChatApp(nameParam))
-    if (!xpert) {
-      router.navigate(['/auth/login'], {
-        queryParams: { returnUrl: state.url }
-      })
-      return false
+    const xpert = nameParam ? await firstValueFrom(xpertService.getChatApp(nameParam)) : null
+    route.data = { ...(route.data ?? {}), xpert, chatAppErrorStatus: xpert ? null : 404 }
+  } catch (error) {
+    if (error instanceof HttpErrorResponse && error.status === 401) {
+      return router.createUrlTree(['/auth/login'], { queryParams: { returnUrl: state.url } })
     }
-    // const xpert = result.xpert
-    // // 将 User Token RefreshToken 保存至 localStorage
-    // store.userId = result.user.id
-    // store.token = result.token
-    // store.refreshToken = result.refreshToken
-    // store.user = result.user
-    // store.selectedOrganization = result.xpert.organization
-    route.data = { ...(route.data ?? {}), xpert }
-    return true
-  } catch (err) {
-    // Redirect to login if not authenticated
-    router.navigate(['/auth/login'], {
-      queryParams: { returnUrl: state.url }
-    })
+    route.data = {
+      ...(route.data ?? {}),
+      xpert: null,
+      chatAppErrorStatus: error instanceof HttpErrorResponse ? error.status : 500
+    }
   }
 
-  return false // Prevent access to the route
+  return true
 }
 
 export const redirectLegacyPublicChatkitRoute: RedirectFunction = ({ params, queryParams, fragment }) => {

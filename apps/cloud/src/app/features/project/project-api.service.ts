@@ -150,6 +150,24 @@ export class XpertProjectApiService {
     return this.#http.get<TXpertProjectAccessSummary>(`${API_XPERT_PROJECT}/${id}/access`)
   }
 
+  defaultAssistant(id: string) {
+    return this.#http.get<{ assistantId: string | null }>(`${API_XPERT_PROJECT}/${id}/default-assistant`)
+  }
+
+  setDefaultAssistant(id: string, assistantId: string) {
+    return this.#http.put<{ assistantId: string }>(`${API_XPERT_PROJECT}/${id}/default-assistant`, { assistantId })
+  }
+
+  boundExperts(id: string) {
+    return this.#http.get<IPagination<IXpert>>(`${API_XPERT_PROJECT}/${id}/xperts`)
+  }
+
+  projectExpert(id: string, assistantId: string) {
+    return this.#http.get<{ id: string; assistantId: string; name: string }>(
+      `${API_XPERT_PROJECT}/desktop/${id}/experts/${assistantId}`
+    )
+  }
+
   availableXperts(id: string, options: { skip?: number; take?: number } = {}) {
     return this.#http.get<{ items: IXpert[]; total: number }>(`${API_XPERT_PROJECT}/${id}/available-xperts`, {
       params: {

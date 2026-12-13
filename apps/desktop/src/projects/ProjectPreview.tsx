@@ -3,6 +3,7 @@ import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@xpert-ai/shadcn-ui'
 import { Folder } from '@/icons/hugeicons'
 import { t, useLocale } from '../i18n'
+import { projectTypeTitle } from './project-groups'
 
 export function projectUpdatedLabel(value: string, locale: string, now = Date.now()) {
   const seconds = Math.round((Date.parse(value) - now) / 1000)
@@ -35,10 +36,7 @@ export function ProjectPreview({
   const visible = open && !disabled
   const relative = project.updatedAt ? projectUpdatedLabel(project.updatedAt, locale) : null
   const exact = relative ? new Date(project.updatedAt!).toLocaleString(locale) : ''
-  const type =
-    project.applicationKey && project.projectTypeKey
-      ? project.projectTypeSnapshot?.title || project.projectTypeKey
-      : t('Unclassified')
+  const type = projectTypeTitle(project) || t('Unclassified')
   const alignToRow = (trigger: HTMLElement) => {
     const edge = trigger.closest('[data-project-directory-row]')?.getBoundingClientRect().right
     setSideOffset(

@@ -9,7 +9,6 @@ import {
     TAssistantModelPreferenceInput
 } from '@xpert-ai/contracts'
 import {
-    PublicVisitorChatGuard,
     AllowClientSecretBindings,
     ApiKeyOrClientSecretAuthGuard,
     Public,
@@ -87,7 +86,7 @@ export class AssistantsController {
     }
 
     @Get(':id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async getOne(@Param('id') id: string) {
         const item = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
@@ -104,7 +103,7 @@ export class AssistantsController {
     }
 
     @Get(':id/runtime-capabilities')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     @ApiQuery({ name: 'isDraft', required: false, type: Boolean })
     @ApiQuery({ name: 'projectId', required: false, type: String })
     async getRuntimeCapabilities(
@@ -123,7 +122,7 @@ export class AssistantsController {
     }
 
     @Get(':id/models')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async getModels(@Param('id') id: string) {
         const xpert = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
@@ -133,7 +132,7 @@ export class AssistantsController {
     }
 
     @Put(':id/model-preference')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async setModelPreference(@Param('id') id: string, @Body() input: TAssistantModelPreferenceInput) {
         if (!input || !Object.prototype.hasOwnProperty.call(input, 'model_id')) {
             throw new BadRequestException(

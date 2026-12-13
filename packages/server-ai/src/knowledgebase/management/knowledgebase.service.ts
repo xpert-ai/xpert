@@ -32,7 +32,12 @@ import {
     normalizeKnowledgebaseFAQRecall
 } from '@xpert-ai/contracts'
 
-import { assistantRuntimeCredential, IntegrationService, PaginationParams } from '@xpert-ai/server-core'
+import {
+    assistantRuntimeCredential,
+    isPublicVisitorSession,
+    IntegrationService,
+    PaginationParams
+} from '@xpert-ai/server-core'
 import { InjectQueue } from '@nestjs/bull'
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { Queue } from 'bull'
@@ -413,6 +418,10 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         scope: { tenantId: string; organizationId: string; xpertId?: string },
         purpose: 'retrieval' | 'discovery' = 'retrieval'
     ) {
+        if (isPublicVisitorSession(RequestContext.currentApiPrincipal())) {
+            const items = await this.assistantRetrieval.findPublicBound(ids, scope)
+            return { items, total: items.length }
+        }
         const credential = assistantRuntimeCredential(RequestContext.currentUser())
         if (credential) {
             const items = await this.assistantRetrieval.findBound(credential, ids, scope)
@@ -429,6 +438,10 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         options?: Pick<FindOneOptions<Knowledgebase>, 'select' | 'relations'>,
         scope: TKnowledgebaseModelContext = {}
     ) {
+        if (isPublicVisitorSession(RequestContext.currentApiPrincipal())) {
+            const [library] = await this.assistantRetrieval.findPublicBound([id], scope, options)
+            return library
+        }
         const credential = assistantRuntimeCredential(RequestContext.currentUser())
         if (!credential) return this.findOne(id, options)
         const [library] = await this.assistantRetrieval.findBound(credential, [id], scope, options)

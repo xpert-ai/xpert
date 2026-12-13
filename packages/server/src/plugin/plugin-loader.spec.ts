@@ -5,7 +5,7 @@ import { tmpdir } from 'os'
 jest.mock('./plugin-sdk-versioning', () => ({
 	assertInstalledPluginSdkCompatibility: jest.fn(),
 	ensureHostContractsLink: jest.fn(),
-	ensureHostPluginOrmLinks: jest.fn(),
+	ensureHostPluginRuntimeLinks: jest.fn(),
 	ensureHostPluginSdkLink: jest.fn(),
 	warnPluginSdkCompatibility: jest.fn()
 }))
@@ -166,7 +166,7 @@ describe('plugin loader', () => {
 		expect(plugin.meta.name).toBe('@xpert-ai/plugin-uploaded-demo')
 		expect(pluginSdkVersioning.ensureHostPluginSdkLink).toHaveBeenCalledWith(basedir)
 		expect(pluginSdkVersioning.ensureHostContractsLink).toHaveBeenCalledWith(basedir)
-		expect(pluginSdkVersioning.ensureHostPluginOrmLinks).toHaveBeenCalledWith(
+		expect(pluginSdkVersioning.ensureHostPluginRuntimeLinks).toHaveBeenCalledWith(
 			'@xpert-ai/plugin-uploaded-demo',
 			basedir
 		)

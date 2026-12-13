@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { XpertExtensionViewManifest, XpertViewActionDefinition, XpertViewHostContext } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { viewAccessAllowed, viewPermissionsAllowed } from './view-access.policy'
 import { ViewHostDefinitionContract, ViewHostResolution, ViewHostResolutionOptions } from './host-definition.interface'
 
 @Injectable()
@@ -22,7 +22,7 @@ export class ViewExtensionPermissionService {
 
 	filterVisibleManifests(manifests: XpertExtensionViewManifest[], context?: XpertViewHostContext) {
 		return manifests
-			.filter((manifest) => manifest.visible !== false)
+			.filter((manifest) => manifest.visible !== false && viewAccessAllowed(manifest.access))
 			.filter((manifest) => this.hasPermissions(manifest.permissions, context))
 			.map((manifest) => ({
 				...manifest,
@@ -31,7 +31,11 @@ export class ViewExtensionPermissionService {
 	}
 
 	ensureManifestVisible(manifest: XpertExtensionViewManifest, context?: XpertViewHostContext) {
-		if (manifest.visible === false || !this.hasPermissions(manifest.permissions, context)) {
+		if (
+			manifest.visible === false ||
+			!viewAccessAllowed(manifest.access) ||
+			!this.hasPermissions(manifest.permissions, context)
+		) {
 			throw new ForbiddenException('No permission to access this extension view')
 		}
 	}
@@ -72,13 +76,6 @@ export class ViewExtensionPermissionService {
 	}
 
 	private hasPermissions(permissions?: string[], context?: XpertViewHostContext) {
-		if (!permissions?.length) {
-			return true
-		}
-
-		return (
-			RequestContext.hasPermissions(permissions, false) &&
-			(!context?.permissions || permissions.every((permission) => context.permissions.includes(permission)))
-		)
+		return viewPermissionsAllowed(permissions, context)
 	}
 }

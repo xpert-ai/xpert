@@ -6752,6 +6752,26 @@
       }
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "Project assistant",
+        "Choose": "Choose the main assistant for this project.",
+        "Back": "Back to conversation",
+        "Change": "Change assistant",
+        "CloseAssistant": "Close project assistant",
+        "AskManager": "Ask a project manager to select the main assistant.",
+        "SetAssistant": "Set as project assistant",
+        "ChatUnavailable": "You do not have permission to chat in this project.",
+        "Saving": "Saving…",
+        "Unavailable": "The project assistant is unavailable."
+      },
+      "OverviewPage": {
+        "Title": "Project overview",
+        "Description": "View progress and collaborate with project experts.",
+        "Details": "View details",
+        "Refresh": "Refresh project",
+        "ExpertHint": "Manage project tasks through chat",
+        "StartChat": "Start a project conversation"
+      },
       "TaskExecutionResult": "Execution result",
       "Portfolio": {
         "Cost": "Priced cost",
@@ -7249,6 +7269,8 @@
       "NoToolset": "No toolsets yet",
       "AfterCreatingProject": "After creating the project",
       "DragandDropFiles": "Drag and drop files here to upload",
+      "Library": "Library",
+      "LibraryUnavailable": "Install a project content provider to use the library. Files remain available in the Files tab.",
       "Files": "Files",
       "UploadAFile": "Upload a file",
       "Recent": "Recent",
@@ -7545,6 +7567,9 @@
       "Assistant": "Assistant",
       "WorkspaceCreateAssistantHint": "Describe the expert you want, and the assistant will create a draft and open Studio.",
       "StudioAssistantHint": "Ask about the current draft, primary agent, or editing state.",
+      "ChatAppAccessDenied": "This chat app is disabled or you do not have access.",
+      "ChatAppNotFound": "This chat app was not found or is no longer available.",
+      "ChatAppLoadFailed": "Unable to load this chat app. Please refresh and try again.",
       "AssistantLoading": "Preparing assistant...",
       "FixedKnowledgeFilter": "Fixed filter boundary",
       "FixedKnowledgeFilterHint": "Always enforced by the server. The Agent cannot view, change, or remove it.",

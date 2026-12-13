@@ -169,7 +169,7 @@ export class ViewExtensionRoutes {
 @ApiTags('ViewExtension')
 @ApiBearerAuth()
 @Public()
-@AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT)
+@AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
 @UseGuards(ApiKeyOrClientSecretAuthGuard)
 @UseInterceptors(TransformInterceptor)
 @Permissions(AIPermissionsEnum.CHAT_VIEW)

@@ -1,4 +1,9 @@
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
+
+export function projectTypeTitle(project: ProjectDirectoryItem) {
+  return project.projectTypeSnapshot?.title.trim() || project.projectTypeKey?.trim() || ''
+}
+
 export function projectGroups(items: ProjectDirectoryItem[], search: string) {
   const groups = new Map<string, { key: string; title: string; application: string; items: ProjectDirectoryItem[] }>()
   const query = search.trim().toLocaleLowerCase()
@@ -10,7 +15,7 @@ export function projectGroups(items: ProjectDirectoryItem[], search: string) {
     if (!group) {
       group = {
         key,
-        title: classified ? item.projectTypeSnapshot?.title || item.projectTypeKey! : '',
+        title: classified ? projectTypeTitle(item) : '',
         application: item.projectTypeSnapshot?.applicationTitle || item.applicationKey || '',
         items: []
       }

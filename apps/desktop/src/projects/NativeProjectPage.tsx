@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Button, Tabs, TabsContent, TabsHeader, TabsList, TabsTrigger } from '@xpert-ai/shadcn-ui'
 import {
   Activity,
@@ -22,6 +23,7 @@ import { ProjectAssistantPopover } from './ProjectAssistantPopover'
 import type { Bot } from '../types'
 import { dateLabel, Empty, ResourceState, Status, useProjectResource } from './project-ui'
 import type { ProjectPageData, ProjectScope } from './project-types'
+import { projectTypeTitle } from './project-groups'
 
 const tabs = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -32,21 +34,19 @@ const tabs = [
 ]
 export function NativeProjectPage({
   scope,
-  name,
+  project,
   active,
   error,
   busy,
-  onClose,
   onExpert,
   onConversation,
   renderAssistantChat
 }: {
   scope: ProjectScope
-  name: string
+  project: ProjectDirectoryItem
   active: boolean
   error: string
   busy: boolean
-  onClose: () => void
   onExpert: (id: string) => void
   onConversation: (id: string, executionId?: string) => void
   renderAssistantChat: (bot: Bot) => ReactNode
@@ -69,6 +69,8 @@ export function NativeProjectPage({
   }, [active])
   const resource = useProjectResource(() => invoke('projectPage', scope), `${scope.projectId}:${revision}`, true)
   const data = resource.data
+  const name = data?.project.name || project.name
+  const typeTitle = projectTypeTitle(project) || t('Unclassified')
   const actionsBlocked = busy || Boolean(resource.error)
   const selectTab = (value: string) => {
     setTab(value)
@@ -77,16 +79,18 @@ export function NativeProjectPage({
   return (
     <section aria-label={t('Project page')} className="relative flex min-h-0 flex-1 flex-col bg-background">
       <header className="window-drag flex min-h-16 shrink-0 flex-wrap items-center gap-3 border-b px-5 py-3">
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('Close project')}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+        >
           <Folder className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted-foreground">{t('Project')}</p>
-          <h1 className="truncate text-base font-semibold" title={data?.project.name || name}>
-            {data?.project.name || name}
+          <p className="truncate text-xs text-muted-foreground" title={typeTitle}>
+            {typeTitle}
+          </p>
+          <h1 className="truncate text-base font-semibold" title={name}>
+            {name}
           </h1>
         </div>
         {data && <Status value={data.project.status} />}

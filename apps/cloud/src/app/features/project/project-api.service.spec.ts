@@ -68,6 +68,24 @@ describe('XpertProjectApiService', () => {
     })
   })
 
+  it('uses the shared default and runtime-checked project expert endpoints', () => {
+    const base = '/api/xpert-project'
+    service.defaultAssistant('project').subscribe()
+    httpMock.expectOne({ method: 'GET', url: base + '/project/default-assistant' }).flush({ assistantId: null })
+    service.boundExperts('project').subscribe()
+    httpMock.expectOne({ method: 'GET', url: base + '/project/xperts' }).flush({ items: [], total: 0 })
+    service.setDefaultAssistant('project', 'reviewer').subscribe()
+    const update = httpMock.expectOne({ method: 'PUT', url: base + '/project/default-assistant' })
+    expect(update.request.body).toEqual({ assistantId: 'reviewer' })
+    update.flush({ assistantId: 'reviewer' })
+    service.projectExpert('project', 'reviewer').subscribe()
+    httpMock.expectOne({ method: 'GET', url: base + '/desktop/project/experts/reviewer' }).flush({
+      id: 'reviewer',
+      assistantId: 'reviewer',
+      name: 'Reviewer'
+    })
+  })
+
   it('reads and updates Project instructions through the Content API', () => {
     service.instructions('project-1').subscribe()
     const readRequest = httpMock.expectOne('/api/xpert-project/project-1/content/instructions')

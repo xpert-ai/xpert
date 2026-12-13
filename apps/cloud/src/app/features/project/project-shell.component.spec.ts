@@ -1,9 +1,13 @@
 import { BreakpointObserver } from '@angular/cdk/layout'
-import { Component, ErrorHandler } from '@angular/core'
+import { Component, ErrorHandler, signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router, RouterOutlet } from '@angular/router'
 import { RouterTestingHarness } from '@angular/router/testing'
-import { of } from 'rxjs'
+import { TranslateModule, TranslateService } from '@ngx-translate/core'
+import { firstValueFrom, of } from 'rxjs'
+import { Store } from '@cloud/app/@core/state'
+import { XpertProjectApiService } from './project-api.service'
+import { PROJECT_LIST_LINK } from './project-navigation'
 import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
 import { routes } from './routes'
@@ -11,13 +15,73 @@ import { routes } from './routes'
 @Component({ standalone: true, template: '' })
 class ProjectPageStubComponent {}
 
+it('keeps the localized project type in both the standalone and hosted header', async () => {
+  const listLink = signal<string | null>(null)
+  const base = { id: 'example', name: 'Review queue' }
+  const project = signal<{
+    id: string
+    name: string
+    projectTypeKey?: string
+    projectTypeSnapshot?: { title: { en_US: string; zh_Hans: string } }
+  }>({
+    ...base,
+    projectTypeKey: 'review',
+    projectTypeSnapshot: { title: { en_US: 'Code review', zh_Hans: '代码审查项目' } }
+  })
+  TestBed.configureTestingModule({
+    imports: [TranslateModule.forRoot(), XpertProjectShellComponent],
+    providers: [
+      provideRouter([]),
+      { provide: Store, useValue: { user$: of(null), selectedOrganization$: of(null) } },
+      { provide: PROJECT_LIST_LINK, useValue: listLink },
+      { provide: XpertProjectApiService, useValue: {} },
+      {
+        provide: XpertProjectFacade,
+        useValue: { project, projectLoading: signal(false), projectError: signal(null), projectAccess: signal(null) }
+      }
+    ]
+  })
+  const translate = TestBed.inject(TranslateService)
+  await firstValueFrom(translate.use('zh-Hans'))
+  const fixture = TestBed.createComponent(XpertProjectShellComponent)
+  fixture.detectChanges()
+  const header: HTMLElement = fixture.nativeElement.querySelector('header')
+  const typeTitle = () => header.querySelector('h1')!.previousElementSibling?.textContent?.trim()
+  expect(typeTitle()).toBe('')
+  fixture.componentInstance.id.set(base.id)
+  fixture.detectChanges()
+  expect(typeTitle()).toBe('代码审查项目')
+  expect(header.querySelector('h1')?.textContent?.trim()).toBe(base.name)
+  const firstIcon = () => header.querySelector('z-icon')!
+  expect(firstIcon().getAttribute('zType')).toBe('huge-folder')
+  expect(firstIcon().closest('a, button, [tabindex]')).toBeNull()
+  expect(header.querySelector('[aria-label="XP.XProject.BackToProjects"]')).toBeNull()
+  expect(header.querySelectorAll('nav a')).toHaveLength(6)
+
+  listLink.set('/project')
+  await firstValueFrom(translate.use('en'))
+  fixture.detectChanges()
+  expect(typeTitle()).toBe('Code review')
+  expect(firstIcon().closest('a')?.getAttribute('href')).toBe('/project')
+  expect(header.querySelector('[aria-label="XP.XProject.BackToProjects"]')).not.toBeNull()
+  project.set({ ...base, projectTypeKey: 'review' })
+  fixture.detectChanges()
+  expect(typeTitle()).toBe('review')
+  project.set(base)
+  fixture.detectChanges()
+  expect(typeTitle()).toBe('XP.XProject.Unclassified')
+})
+
 describe('Project shell route activation', () => {
   const loadProject = jest.fn()
   const handleError = jest.fn()
+  const project = signal({ id: 'project-1', xperts: [{ id: 'expert' }] })
+  const projectAccess = signal({ capabilities: { canUse: true } })
 
   beforeEach(() => {
     jest.clearAllMocks()
     TestBed.configureTestingModule({
+      imports: [TranslateModule.forRoot()],
       providers: [
         provideRouter([
           {
@@ -32,7 +96,10 @@ describe('Project shell route activation', () => {
             ]
           }
         ]),
-        { provide: XpertProjectFacade, useValue: { loadProject } },
+        {
+          provide: XpertProjectFacade,
+          useValue: { loadProject, project, projectLoading: signal(false), projectError: signal(null), projectAccess }
+        },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: false }) } },
         { provide: ErrorHandler, useValue: { handleError } }
       ]
@@ -80,6 +147,36 @@ describe('Project shell route activation', () => {
       expect(harness.routeNativeElement?.querySelector('[data-active-tab]')?.textContent).toBe(activeTab)
     }
     expect(handleError).not.toHaveBeenCalled()
+  })
+
+  it('only routes a usable bound expert to a temporary chat, clearing any previous thread', async () => {
+    const harness = await RouterTestingHarness.create()
+    const shell = await harness.navigateByUrl('/project/project-1?threadId=old', XpertProjectShellComponent)
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true)
+    try {
+      projectAccess.set({ capabilities: { canUse: false } })
+      shell.chatWithExpert('expert')
+      projectAccess.set({ capabilities: { canUse: true } })
+      shell.chatWithExpert('other')
+      expect(navigate).not.toHaveBeenCalled()
+      shell.chatWithExpert('expert')
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { chat: 'open', xpert: 'expert', threadId: null }
+        })
+      )
+    } finally {
+      navigate.mockRestore()
+    }
+  })
+
+  it('does not reuse the previous project binding while the next route loads', async () => {
+    const harness = await RouterTestingHarness.create()
+    const shell = await harness.navigateByUrl('/project/project-1', XpertProjectShellComponent)
+    expect(shell.activeProject()?.id).toBe('project-1')
+    await harness.navigateByUrl('/project/project-2')
+    expect(shell.activeProject()).toBeNull()
   })
 
   it('redirects legacy asset links to Files without losing organization or chat context', async () => {

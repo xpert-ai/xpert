@@ -1,8 +1,52 @@
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Folder, GripVertical, Pin } from '@/icons/hugeicons'
+import { SidebarAvatar } from '../avatar/SidebarAvatar'
 import { t } from '../i18n'
 import { useProjectReorder } from './useProjectReorder'
 import { ProjectPreview } from './ProjectPreview'
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+function projectMonogram(name: string) {
+  const parts = graphemes.segment(name.trim())
+  const first = parts.containing(0)?.segment ?? ''
+  return (first + (parts.containing(first.length)?.segment ?? '')).trim().toLocaleUpperCase()
+}
+
+export function ProjectAvatarButton({
+  project,
+  selected,
+  onSelect
+}: {
+  project: ProjectDirectoryItem
+  selected: boolean
+  onSelect: (project: ProjectDirectoryItem) => void
+}) {
+  return (
+    <ProjectPreview project={project} disabled={false}>
+      <button
+        type="button"
+        data-project-select={project.id}
+        aria-label={project.status === 'archived' ? `${project.name} · ${t('Archived')}` : project.name}
+        aria-current={selected ? 'page' : undefined}
+        onClick={() => onSelect(project)}
+        className="flex size-12 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-accent focus-visible:outline-ring aria-[current=page]:bg-primary/10"
+      >
+        <SidebarAvatar mode="compact" unread={false}>
+          <span
+            aria-hidden="true"
+            className={`flex size-full items-center justify-center rounded-lg text-[34cqw] font-semibold transition-colors ${
+              selected ? 'bg-primary text-primary-foreground' : 'bg-info/10 text-foreground'
+            }`}
+          >
+            {projectMonogram(project.name)}
+            <Folder className="absolute -right-0.5 -bottom-0.5 size-4 rounded-md bg-background p-0.5 text-foreground" />
+          </span>
+        </SidebarAvatar>
+      </button>
+    </ProjectPreview>
+  )
+}
 
 export function ProjectDirectoryRow({
   project,

@@ -53,7 +53,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
           [runtimeScope]="runtimeScope()"
           [runtimeUserId]="runtimeUserId()"
           [initialQuery]="query() ?? emptyQuery"
-          [active]="true"
+          [active]="active()"
           [fillAvailableHeight]="fillAvailableHeight()"
         />
       } @else {
@@ -95,7 +95,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
                 [runtimeScope]="runtimeScope()"
                 [runtimeUserId]="runtimeUserId()"
                 [initialQuery]="emptyQuery"
-                [active]="true"
+                [active]="active()"
               />
             } @placeholder {
               <div class="flex min-h-48 items-center justify-center px-4 py-8">
@@ -122,6 +122,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
   `
 })
 export class ExtensionHostOutletComponent {
+  readonly active = input(true)
   readonly mode = input<'slot' | 'single-view'>('slot')
   readonly hostType = input.required<string>()
   readonly hostId = input.required<string>()

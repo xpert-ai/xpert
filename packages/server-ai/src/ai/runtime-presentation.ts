@@ -67,6 +67,15 @@ const lifecycle = z.object({
     updatedAt: date
 })
 const envelope = z.object({ type: z.string(), event: optionalText, data: z.unknown().optional() })
+// The receipt replaces a local optimistic input; it must not expose the message body or internal envelope.
+const inputAcknowledgement = z.object({
+    userMessage: z.object({
+        id: z.string().min(1),
+        clientMessageId: z.string().min(1),
+        createdAt: date,
+        updatedAt: date
+    })
+})
 
 export function usesRuntimePresentation() {
     return (
@@ -150,10 +159,16 @@ export function runtimeStreamPayload(value: unknown): unknown | null {
     const data = lifecycle.safeParse(payload.data)
     if (!data.success) return null
     const { error, ...fields } = data.data
+    const acknowledgement =
+        payload.event === 'on_conversation_start' ? inputAcknowledgement.safeParse(payload.data) : null
     return {
         type: 'event',
         event: payload.event,
-        data: { ...fields, ...(fields.status === 'error' ? { error: runtimePresentationError(error) } : {}) }
+        data: {
+            ...fields,
+            ...(acknowledgement?.success ? acknowledgement.data : {}),
+            ...(fields.status === 'error' ? { error: runtimePresentationError(error) } : {})
+        }
     }
 }
 

@@ -42,6 +42,19 @@ async function mount(t, handler, overrides = {}) {
   global.document = dom.window.document
   global.IS_REACT_ACT_ENVIRONMENT = true
   const calls = []
+  const observers = new Set()
+  class ResizeObserver {
+    constructor(callback) {
+      this.callback = callback
+    }
+    observe() {
+      observers.add(this.callback)
+    }
+    disconnect() {
+      observers.delete(this.callback)
+    }
+  }
+  const resize = () => React.act(async () => observers.forEach((callback) => callback()))
   let prefs = { display: 'grouped', sort: 'updated', order: [], pinned: [] }
   const { ProjectDirectory } = projectRenderer('ProjectDirectory', {
     host: {
@@ -56,7 +69,7 @@ async function mount(t, handler, overrides = {}) {
         throw Error(method)
       }
     },
-    globals: { Error },
+    globals: { Error, ResizeObserver, cancelAnimationFrame() {} },
     i18n: {
       t: (key, values) => (values ? key.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]) : key),
       useLocale: () => 'en'
@@ -98,8 +111,86 @@ async function mount(t, handler, overrides = {}) {
     })
   }
   const rows = () => [...doc.querySelectorAll('[data-project-select]')].map((el) => el.textContent.trim())
-  return { doc, dom, calls, render, button, click, input, rows }
+  return { doc, dom, calls, render, button, click, input, rows, resize }
 }
+for (const compact of [false, true]) {
+  test(`project scroll arrows follow overflow and scroll position (${compact ? 'avatars' : 'list'})`, async (t) => {
+    const app = await mount(t, undefined, { compact })
+    const viewport = app.doc.querySelector('nav[data-sidebar-scroll="projects"]')
+    assert.ok(viewport.classList.contains('[scrollbar-width:none]'))
+    const up = () => app.button('Scroll projects up')
+    const down = () => app.button('Scroll projects down')
+    assert.equal(up(), undefined)
+    assert.equal(down(), undefined)
+    let height = 260
+    Object.defineProperties(viewport, {
+      clientHeight: { value: 100 },
+      scrollHeight: { get: () => height }
+    })
+    const scroll = () => React.act(async () => viewport.dispatchEvent(new app.dom.window.Event('scroll')))
+    await app.resize()
+    assert.equal(up(), undefined)
+    assert.equal(down().getAttribute('aria-controls'), viewport.id)
+    await app.click('Scroll projects down')
+    assert.equal(viewport.scrollTop, 80)
+    await scroll()
+    assert.equal(up().getAttribute('aria-controls'), viewport.id)
+    assert.ok(down())
+    viewport.scrollTop = 160
+    await scroll()
+    assert.equal(down(), undefined)
+    await app.click('Scroll projects up')
+    assert.equal(viewport.scrollTop, 80)
+    viewport.scrollTop = 0
+    height = 100
+    await app.resize()
+    assert.equal(up(), undefined)
+    assert.equal(down(), undefined)
+  })
+}
+test('collapsing reuses the filtered, pinned directory and opens a project from its avatar', async (t) => {
+  const selected = []
+  const app = await mount(t, undefined, { selected: 'b', onSelect: (item) => selected.push(item) })
+  await app.click('Pin project Older')
+  await app.input('[aria-label="Search projects"]', 'er')
+  await app.render({ compact: true })
+  assert.deepEqual(app.rows(), ['OL', 'NE'])
+  assert.equal(app.doc.querySelector('input'), null)
+  assert.equal(app.button('Newer').getAttribute('aria-current'), 'page')
+  await React.act(async () => app.button('Older').focus())
+  assert.match(app.doc.querySelector('[role="tooltip"]').textContent, /Older/)
+  await app.click('Older')
+  assert.deepEqual(selected, [items[0]])
+  await app.render({ selected: 'a' })
+  assert.equal(app.button('Older').getAttribute('aria-current'), 'page')
+  assert.equal(app.button('Newer').hasAttribute('aria-current'), false)
+  await app.render({ compact: false })
+  assert.equal(app.doc.querySelector('input').value, 'er')
+  assert.deepEqual(app.rows(), ['Older', 'Newer'])
+  assert.equal(app.calls.filter(({ method }) => method === 'projectDirectory').length, 1)
+})
+test('compact project avatars respect organization changes, empty results and retry', async (t) => {
+  let fail = true
+  const app = await mount(
+    t,
+    (method, input) => {
+      if (method !== 'projectDirectory') return
+      if (fail) throw new Error('Offline')
+      return input.organizationId === 'org' ? [{ id: 'a', name: '测试代码审核' }] : []
+    },
+    { compact: true }
+  )
+  assert.deepEqual(app.rows(), [])
+  fail = false
+  await app.click('Refresh projects')
+  assert.deepEqual(app.rows(), ['测试'])
+  await app.render({ organizationId: 'other' })
+  assert.deepEqual(app.rows(), [])
+  assert.equal(
+    app.doc.querySelector('[role="status"]').getAttribute('aria-label'),
+    'No accessible projects in this organization.'
+  )
+})
 test('project menu changes grouping and sorting; keyboard moves preserve focus and search disables reorder', async (t) => {
   const app = await mount(t)
   assert.deepEqual(app.rows(), ['Newer', 'Older', 'Motor'])
@@ -288,7 +379,8 @@ test('pointer drag reorders only a valid row and cancellation preserves the save
   const bounds = { top: 100, bottom: 132, height: 32, left: 0, right: 300, width: 300 }
   target.getBoundingClientRect = () => bounds
   app.doc.elementFromPoint = () => target
-  app.doc.querySelector('[data-project-directory-scroll]').getBoundingClientRect = () => ({
+  const viewport = app.doc.querySelector('[data-sidebar-scroll="projects"]')
+  viewport.getBoundingClientRect = () => ({
     ...bounds,
     top: 0,
     bottom: 800,
@@ -301,6 +393,10 @@ test('pointer drag reorders only a valid row and cancellation preserves the save
       start.dispatchEvent(event)
     })
   await pointer('pointerdown', 180)
+  await pointer('pointermove', 790)
+  assert.equal(viewport.scrollTop, 16)
+  await pointer('pointermove', 8)
+  assert.equal(viewport.scrollTop, 0)
   await pointer('pointermove', 105)
   await pointer('pointerup', 105)
   assert.deepEqual(app.rows(), ['Older', 'Newer', 'Motor'])

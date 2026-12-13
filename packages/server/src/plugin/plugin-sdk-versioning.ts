@@ -32,7 +32,9 @@ const HOST_RUNTIME_PACKAGES: Record<string, HostRuntimePackageConfig> = {
 		packageName: HOSTED_CONTRACTS_PACKAGE,
 		workspaceRelativePath: ['packages', 'contracts']
 	},
-	// These must share constructors AND Nest's entity registration storage with the host.
+	// Declared framework peers share constructors and registration state with the host.
+	'@nestjs/common': { packageName: '@nestjs/common' },
+	'@nestjs/core': { packageName: '@nestjs/core' },
 	typeorm: { packageName: 'typeorm' },
 	'@nestjs/typeorm': { packageName: '@nestjs/typeorm' }
 }
@@ -393,6 +395,7 @@ export function assertPluginSdkCompatibility(
 	const peerRange = normalizePeerRange(rawPeerRange, hostVersion)
 	const warnings: PluginSdkCompatibilityWarning[] = []
 	assertPluginOrmCompatibility(manifest, pluginName)
+	assertPluginNestCompatibility(manifest, pluginName)
 
 	if (expectedPackageName && manifest.name && manifest.name !== expectedPackageName) {
 		throw new PluginSdkValidationError(
@@ -587,23 +590,7 @@ function assertPluginOrmCompatibility(manifest: PluginPackageManifest, pluginNam
 		}
 		const rawRange = manifest.peerDependencies?.[packageName]
 		if (!rawRange) continue
-		const hostManifest = readJsonFile<{ version?: string }>(
-			resolveHostRuntimePackageJsonPath(packageName),
-			pluginName
-		)
-		const hostVersion = hostManifest.version
-		const range = hostVersion && normalizePeerRange(rawRange, hostVersion)
-		if (
-			!hostVersion ||
-			!range ||
-			!validRange(range) ||
-			!satisfies(hostVersion, range, { includePrerelease: true })
-		) {
-			throw new PluginSdkValidationError(
-				pluginName,
-				`${packageName} peer range "${rawRange}" is incompatible with host version "${hostVersion ?? 'unknown'}".`
-			)
-		}
+		assertHostPeerVersion(packageName, rawRange, pluginName)
 		declaredPeers.push(packageName)
 	}
 	if (declaredPeers.includes('@nestjs/typeorm') && !declaredPeers.includes('typeorm')) {
@@ -612,9 +599,36 @@ function assertPluginOrmCompatibility(manifest: PluginPackageManifest, pluginNam
 	return declaredPeers
 }
 
-/** Bind declared ORM peers before importing a staged plugin, including nested npm dependencies. */
-export function ensureHostPluginOrmLinks(pluginName: string, basedir?: string) {
-	const declaredPeers = assertPluginOrmCompatibility(readInstalledPluginManifest(pluginName, basedir), pluginName)
+function assertHostPeerVersion(packageName: string, rawRange: string, pluginName: string) {
+	const hostManifest = readJsonFile<{ version?: string }>(resolveHostRuntimePackageJsonPath(packageName), pluginName)
+	const hostVersion = hostManifest.version
+	const range = hostVersion && normalizePeerRange(rawRange, hostVersion)
+	if (!hostVersion || !range || !validRange(range) || !satisfies(hostVersion, range, { includePrerelease: true })) {
+		throw new PluginSdkValidationError(
+			pluginName,
+			`${packageName} peer range "${rawRange}" is incompatible with host version "${hostVersion ?? 'unknown'}".`
+		)
+	}
+}
+
+function assertPluginNestCompatibility(manifest: PluginPackageManifest, pluginName: string) {
+	const declaredPeers: string[] = []
+	for (const packageName of ['@nestjs/common', '@nestjs/core']) {
+		const rawRange = manifest.peerDependencies?.[packageName]
+		if (!rawRange) continue
+		assertHostPeerVersion(packageName, rawRange, pluginName)
+		declaredPeers.push(packageName)
+	}
+	return declaredPeers
+}
+
+/** Bind declared host peers before importing a staged plugin, including its nested dependency directory. */
+export function ensureHostPluginRuntimeLinks(pluginName: string, basedir?: string) {
+	const manifest = readInstalledPluginManifest(pluginName, basedir)
+	const declaredPeers = [
+		...assertPluginOrmCompatibility(manifest, pluginName),
+		...assertPluginNestCompatibility(manifest, pluginName)
+	]
 	if (!basedir) return
 
 	// Staged source/archive dependencies live inside the package; a link only at the

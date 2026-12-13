@@ -45,6 +45,13 @@ describe('KnowledgeWorkbenchViewProvider', () => {
         }
     }
 
+    it('declares public visitor denial without inspecting request identity', () => {
+        const provider = createProvider()
+        expect(provider.supports(context)).toBe(true)
+        const [manifest] = provider.getViewManifests(context, AGENT_WORKBENCH_SLOT)
+        expect(manifest.access).toEqual({ publicVisitor: 'deny' })
+    })
+
     it('declares a unified workbench remote component manifest', () => {
         const provider = createProvider()
         const [manifest] = provider.getViewManifests(context, AGENT_WORKBENCH_SLOT)

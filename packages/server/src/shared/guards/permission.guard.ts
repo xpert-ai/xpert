@@ -4,7 +4,7 @@ import type { IUser } from '@xpert-ai/contracts'
 import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { evaluatePermissions } from './permission-policy'
-import { PublicVisitorChatGuard } from './public-visitor-chat.guard'
+import { getVerifiedPublicVisitor } from './public-visitor-access.policy'
 
 /** Compatibility adapter for existing routes; shares the post-authentication interceptor's policy. */
 @Injectable()
@@ -21,7 +21,7 @@ export class PermissionGuard implements CanActivate {
 		const decision = evaluatePermissions(
 			request?.user ?? RequestContext.currentUser(),
 			permissions,
-			PublicVisitorChatGuard.verifiedVisitor(request)
+			getVerifiedPublicVisitor(request)
 		)
 		if (decision.allowed === false)
 			this.logger.debug({

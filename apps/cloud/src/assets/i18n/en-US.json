@@ -4737,6 +4737,26 @@
       "RequiredTriggerConfig": "Complete the required trigger configuration before continuing."
     },
     "XProject": {
+      "MainAssistant": {
+        "Assistant": "Project assistant",
+        "Choose": "Choose the main assistant for this project.",
+        "Back": "Back to conversation",
+        "Change": "Change assistant",
+        "CloseAssistant": "Close project assistant",
+        "AskManager": "Ask a project manager to select the main assistant.",
+        "SetAssistant": "Set as project assistant",
+        "ChatUnavailable": "You do not have permission to chat in this project.",
+        "Saving": "Saving…",
+        "Unavailable": "The project assistant is unavailable."
+      },
+      "OverviewPage": {
+        "Title": "Project overview",
+        "Description": "View progress and collaborate with project experts.",
+        "Details": "View details",
+        "Refresh": "Refresh project",
+        "ExpertHint": "Manage project tasks through chat",
+        "StartChat": "Start a project conversation"
+      },
       "ListView": {
         "MoreActions": "More project actions",
         "Filters": "Filters",
@@ -4832,6 +4852,7 @@
       "StatusActive": "Active",
       "StatusArchived": "Archived",
       "BackToProjects": "Back to projects",
+      "Unclassified": "Unclassified",
       "ProjectFallback": "Project",
       "ProjectWorkspace": "Project workspace",
       "ProjectChat": "Project chat",
@@ -5245,6 +5266,8 @@
       "NoToolset": "No toolsets yet",
       "AfterCreatingProject": "After creating the project",
       "DragandDropFiles": "Drag and drop files here to upload",
+      "Library": "Library",
+      "LibraryUnavailable": "Install a project content provider to use the library. Files remain available in the Files tab.",
       "Files": "Files",
       "UploadAFile": "Upload a file",
       "Recent": "Recent",

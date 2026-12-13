@@ -115,14 +115,15 @@ export class KnowledgeWorkbenchViewProvider implements IXpertViewExtensionProvid
         return context.hostType === 'agent'
     }
 
-    getViewManifests(_context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
-        if (slot !== AGENT_WORKBENCH_SLOT) {
+    getViewManifests(context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
+        if (slot !== AGENT_WORKBENCH_SLOT || !this.supports(context)) {
             return []
         }
 
         return [
             {
                 key: KNOWLEDGE_WORKBENCH_VIEW_KEY,
+                access: { publicVisitor: 'deny' },
                 title: text('Knowledgebase Workbench', '知识库 Workbench'),
                 description: text(
                     'Browse, preview, upload, select, and cite knowledgebase documents from the assistant workbench.',

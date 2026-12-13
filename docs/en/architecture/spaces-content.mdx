@@ -3,7 +3,7 @@ title: 'Spaces: Content Platform and Plugin Extensions'
 description: 'Contracts and responsibilities for project files, editors, collaborative publication, ChatKit lifecycle, and document sources.'
 ---
 
-Spaces reuses project collaboration and file infrastructure. The platform supplies generic content capabilities, plugins implement the Space view and format-specific models and editors, and ChatKit Workbench owns navigation, save protection, and Assistant review.
+Spaces reuses project collaboration and file infrastructure. The platform supplies generic content capabilities, plugins implement the Space view and format-specific models and editors, and the Project content host and ChatKit each own navigation and save protection in their surface. Assistant review stays in ChatKit.
 
 This page describes current code contracts and operating boundaries. User-facing guides cover [Spaces](/en/guides/spaces), [Markdown collaboration](/en/guides/spaces-markdown), and [document source imports](/en/guides/spaces-document-sources).
 
@@ -15,6 +15,7 @@ This page describes current code contracts and operating boundaries. User-facing
 | Platform content services | Resource authorization, editor registration and resolution, collaboration persistence, file publication, versions, proposals, comments, and references |
 | HTTP SDK                  | Typed `Client.content` requests with shared identity, organization context, and cancellation                                                           |
 | ChatKit Workbench         | Editor instances, internal navigation, unsaved-state coordination, links, Assistant review, and context handoff                                        |
+| Project Library           | Human content access, editor resolution, authorized links, and save-before-leave protection                                                            |
 | Bosi Detail               | Hosts ChatKit and calls generic `prepareLeave()` before leaving a route                                                                                |
 | Spaces plugin             | Space metadata, lists and folders, project content entry points, subpage relationships, and import orchestration                                       |
 | Markdown plugin           | Tiptap/Yjs model, Markdown parsing and serialization, editing UI, location handling, and save handshake                                                |
@@ -24,7 +25,7 @@ Bosi Detail does not register a second set of content commands, maintain documen
 
 ## Project and resource identities
 
-The built-in project type is `applicationKey: 'platform'`, `projectTypeKey: 'space'`. `plugin_spaces_space` is unique by tenant, organization, and project and holds extension metadata. Content records reference it through `spaceId`, but that ID is not a file catalog, volume root, or authorization scope.
+`platform/space` remains a writing-oriented preset. Every project type can own a library; type does not grant or restrict Spaces access. `plugin_spaces_space` is unique by tenant, organization, and project and holds extension metadata. Content records reference it through `spaceId`, but that ID is not a file catalog, volume root, or authorization scope.
 
 File references use `catalog: 'projects'`, `projectId`, and `scopeId: projectId`, mapping to the logical root `/project/<projectId>`. A Space has no separate Volume and does not choose file ownership from the Assistant creator. Pages, binary files, and collected artifacts share the project workspace.
 
@@ -32,15 +33,14 @@ File references use `catalog: 'projects'`, `projectId`, and `scopeId: projectId`
 
 ## Authorization boundaries
 
-Entry points construct tenant, organization, actor, Assistant, and project scope from trusted requests. Browser-provided identities or file-root overrides are not accepted.
+Identity comes from the authenticated host, never iframe-supplied actor fields or file roots.
 
-- Within a project, check membership and the Assistant's project connection without adding Studio container visibility or global Assistant directory visibility as another requirement.
-- Before project selection, capability entry checks access to the published Assistant directory entry.
-- Spaces views, actions, and tools also validate the installed and published `spaces` capability through the platform's Assistant middleware resolver.
-- Subsequent document operations authorize the resource and action. Removing an Assistant capability does not delete project files or transfer their ownership.
-- Collaboration broadcasts reauthorize every recipient. An old connection cannot bypass membership revocation, archive state, or an unavailable resource.
+- Human Project entry uses the route project ID and current user. It checks project and resource permissions without an Assistant feature or fabricated Assistant.
+- Agent entry additionally checks the published Spaces middleware and feature, current project binding, and active membership. A feature flag alone is insufficient. Project delegation does not require unrelated Studio/catalog visibility.
+- Without a project, Assistant capability access uses published Assistant visibility.
+- Resource operations and collaboration recipients recheck current permissions. Removing an Assistant capability does not delete files or change ownership.
 
-Owners and managers can manage, editors can write, and members can read. Archived projects are read-only. Server plugins run as trusted code; Remote View iframe isolation is not a server-plugin security sandbox.
+Owners/managers manage, editors write, and members read. Archived projects are read-only. Server plugins are trusted code; iframe isolation does not sandbox server plugins.
 
 ## Unified editor and resource contracts
 
@@ -58,13 +58,23 @@ File editors submit opaque file content and an `expectedRevision`; the platform 
 
 Common runtime capabilities include `platform.project.access`, `platform.project.files`, `platform.content.resources`, `platform.content.editors`, `platform.content.documents`, `platform.content.references`, `platform.project.knowledge`, `platform.connector.documents`, and `platform.assistant.middleware-access`. Plugins use public contracts rather than retrieving internal services through generic service getters.
 
+## Project content host
+
+`/project/:id/library` discovers Remote Views from the `project.content` slot without hardcoded Spaces packages, business types, or editor keys. Permanent entries and `openMode: on-demand` editors are separate; required client commands must be supported.
+
+Project identity comes from `hostId`; iframe parameters or runtime headers cannot redirect authorization. `POST /xpert-project/:id/content-files/resolve` reuses Project guards and ContentEditors with a server-derived actor. `workbench.content.resolve` returns navigation for the current container; `workbench.navigation.open` only opens discovered views.
+
+The Project host supplies content status/close/link/copyLink, browser opening, and clipboard commands. Save handshakes protect switching and closing; PageLeaveService guards query changes, back navigation, and route departure. `beforeunload` only warns. Returning retains the library frame and disposes closed on-demand editors. Project links carry organization hints and require fresh recipient authorization.
+
+Markdown registers human entries in `project.content` and `project.files.editor`; Agent entries retain their capability checks. Other native editors must register Project slots and satisfy command requirements. Their providers remain authoritative for access and queries; the host never changes projects or converts resources to Markdown as a fallback. Office and Dashboard integration require their own acceptance.
+
 ## Workbench navigation protocol
 
 Opening content separates preparation, resolution, and navigation:
 
 1. A business plugin may call its `document.open` action to prepare an authorized resource. That action does not navigate.
-2. Call `workbench.content.resolve` to resolve the registered editor. The current Workbench supplies Assistant, project, and organization context.
-3. Validate success and pass the returned `navigation` to `workbench.navigation.open` through the same bridge, opening a tab in the current ChatKit Workbench.
+2. Call `workbench.content.resolve` to resolve the registered editor. The current host supplies project and organization context; only Agent hosts supply an Assistant.
+3. Validate success and pass the returned `navigation` to `workbench.navigation.open` through the same bridge, opening the target View in the current container.
 
 ```ts
 // bridgeRequest represents the plugin's correlated-request helper.
@@ -92,7 +102,7 @@ Spaces requires `workbench.content.resolve`; Markdown/Office editors require `wo
 Each Workbench has its own editor lifecycle coordinator, shared by native editors and Remote Views.
 
 1. A plugin reports resource state through `workbench.content.status`. Only events matching the instance, scope, and selected resource are accepted.
-2. Before closing or replacing a dirty resource, ChatKit sends `editorEvent/prepareClose`.
+2. Before closing or replacing a dirty resource, the current host sends `editorEvent/prepareClose`.
 3. The plugin finishes saving and returns `closePrepared` with the original `requestId` and `scopeRevision`.
 4. Leaving requires `ready: true` and clean state. Errors, timeouts, unmounts, or stale responses are not successful saves.
 
@@ -140,15 +150,13 @@ Central plugin dictionaries use the shared Remote View i18n layer for language s
 
 ## Release and deployment
 
-These docs are based on source inspection. Previous local checks linked adjacent SDK builds and do not replace browser acceptance using released dependencies. ChatKit currently declares SDK `0.14.0`, which lacks `Client.content`; shipping only the platform's Angular removal changes cannot deliver the feature.
+Universal project libraries reuse existing content contracts without a new SDK runtime capability or database table. Deploy matching platform, Spaces, and Markdown implementations; a plugin update cannot supply Project routes and slots to an older platform.
 
-Release in this order:
-
-1. Publish contracts/plugin-sdk with content contracts and the HTTP SDK with `Client.content`.
-2. Upgrade ChatKit to the released SDK, then build and publish ChatKit without manual `node_modules` edits.
-3. Upgrade the platform's ChatKit dependency, build matching plugins and Remote View assets, and update and publish Assistant configuration.
-4. Back up the database and project Volumes, then apply migrations appropriate to the installed versions before reopening writes.
-5. Validate Space opening, document switching, collaboration, blocked departure after save failure, restoration, links, revocation, and Feishu import using the released package combination.
+1. Build and deploy the API and Cloud with the Project content host and [host-provided NestJS peers](/en/guides/plugin#host-nestjs-peers). Older loaders that only supply SDK/ORM peers must be upgraded first.
+2. Install Spaces, Markdown, and runtime dependencies, restart as indicated by installation receipts, and load new View assets. Verify dependency closure from an actual installation, without relying on source-workspace dependencies.
+3. Initialize entities through the platform schema lifecycle. Existing Project/Space types, file locations, and resource IDs remain unchanged. Historical standalone Space migration is outside this upgrade.
+4. Enable indexing only when needed and deploy keyword indexes described in the [retrieval pipeline](/en/guides/knowledgebase/retrieval-pipeline). Opening the library does not create a knowledge base or ingest all runtime files.
+5. Validate human and Agent permissions, saving, links, and revocation separately. Released combinations and other editors need their own acceptance.
 
 Relevant migration entry points:
 
@@ -174,23 +182,25 @@ Use these source locations to find implementations and adjacent tests:
 | chatkit-js    | `WorkbenchShell.content.test.tsx`, `editor-lifecycle.test.ts`, `RemoteViewFrame.test.tsx`, `ParentMessenger.test.tsx`    |
 | xpert-plugins | `xpertai/apps/spaces/`, `xpertai/apps/markdown-editor/`, `packages/shadcn-ui/`                                           |
 
-Recorded protocol, component, and historical browser checks apply to the versions tested at that time. The latest ChatKit responsibility changes still require acceptance with released packages. Office also needs compatible platform dependencies and its own validation; Markdown acceptance does not establish Office readiness.
+The 2026-12-12 run used normal plugin installation, an isolated database, and a real browser for Project library and Markdown acceptance. Targeted platform/Pro tests and plugin build, typecheck, and lifecycle checks passed. Full ChatKit model execution, native Dashboard/Office, and released production combinations were not verified in this run.
 
 Production deployments still need validation or further work for cross-node shared storage and lock failures, joint database/Volume backup and recovery, the full IME and dual-window browser interaction matrix, and durable offline editing. Publication projection currently retains the revision author's identity; revoked author access can block projection. A maintenance identity and recovery policy remain necessary, and are not described here as solved.
 
-## Project-files upgrade implementation map
+## Project library implementation map
 
-The original Project-and-files plan's project type, required ownership, shared files, authorization and knowledge binding are implemented. Feature and architecture pages now maintain that behavior, and the old plan has been removed. Current editor and ChatKit responsibilities remain authoritative; the older Space-owned review UI is not restored as the target architecture.
+The project library plan is now maintained as this architecture page and the user guide. Project type, content capability, and Assistant tools are independent; a project retains one content space and one file authority.
 
-| Implemented boundary                                            | Current source entry                                                                                                           |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Built-in `platform / space` project type                        | xpert: `packages/server-ai/src/xpert-project/services/project-type.service.ts`                                                 |
-| Project membership, roles, archive and file access              | xpert: `packages/server-ai/src/xpert-project/services/project-access-runtime.service.ts`, `project-workspace-files.service.ts` |
-| At most one Space per Project; required `projectId`             | xpert-plugins: `xpertai/apps/spaces/src/entities.ts`, `spaces.ts`                                                              |
-| Assistant capability entry separate from resource authorization | xpert-plugins: `xpertai/apps/spaces/src/access.ts`                                                                             |
-| `catalog: projects`, `scopeId: projectId`, revision/hash checks | xpert-plugins: `xpertai/apps/spaces/src/files.ts`, `documents.ts`                                                              |
-| Project knowledge binding with revision/access revalidation     | xpert-plugins: `xpertai/apps/spaces/src/knowledge.ts`, `content-knowledge.ts`                                                  |
+| Implemented boundary                                            | Current source entry                                                                                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Writing preset `platform / space`                               | xpert: `packages/server-ai/src/xpert-project/services/project-type.service.ts`                                                            |
+| Human library and save protection                               | xpert: `apps/cloud/src/app/features/project/project-content.component.ts`                                                                 |
+| Project resolution and slot                                     | xpert: `packages/server-ai/src/xpert-project/project-content-files.controller.ts`, `view-extension/hosts/project-view-host.definition.ts` |
+| Project membership, roles, archive and file access              | xpert: `packages/server-ai/src/xpert-project/services/project-access-runtime.service.ts`, `project-workspace-files.service.ts`            |
+| At most one Space per Project; required `projectId`             | xpert-plugins: `xpertai/apps/spaces/src/entities.ts`, `spaces.ts`                                                                         |
+| Assistant capability entry separate from resource authorization | xpert-plugins: `xpertai/apps/spaces/src/access.ts`                                                                                        |
+| `catalog: projects`, `scopeId: projectId`, revision/hash checks | xpert-plugins: `xpertai/apps/spaces/src/files.ts`, `documents.ts`                                                                         |
+| Project knowledge binding with revision/access revalidation     | xpert-plugins: `xpertai/apps/spaces/src/knowledge.ts`, `content-knowledge.ts`                                                             |
 
 Plugin tests `tests/project-storage.test.ts`, `tests/capability-entry.test.ts` and `tests/content-knowledge.test.ts` provide regression entry points. `scripts/project-live-acceptance.mjs` and `scripts/project-restart-acceptance.mjs` target live acceptance; they are not ordinary unit tests to run without a specified environment and authorized scope.
 
-The historical 2026-10-21 record includes real-service, browser-main-flow, model and restart-persistence checks. Native browser download-to-disk byte verification remained incomplete. Retain that limit: save a file in the target browser and compare it with the same published file's content/hash before closing the check. Historical reports do not establish acceptance of subsequent content-platform/editor changes or released dependency combinations. This documentation change did not rerun those tests.
+Browser acceptance confirmed downloaded Markdown bytes match the project file. The historical download gap is closed for this run; production, multi-node, real-model, and other-format scenarios remain separate acceptance work.

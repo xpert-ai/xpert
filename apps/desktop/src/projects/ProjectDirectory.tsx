@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import { Button, Input } from '@xpert-ai/shadcn-ui'
-import { ChevronDown, ChevronRight, LoaderCircle, Plus, RefreshCw, Search } from '@/icons/hugeicons'
+import { ChevronDown, ChevronRight, Folder, LoaderCircle, Plus, RefreshCw, Search } from '@/icons/hugeicons'
 import { invoke } from '../host'
+import { SidebarScrollArea } from '../SidebarScrollArea'
 import { t } from '../i18n'
 import { projectGroups } from './project-groups'
 import { ProjectDirectorySettings } from './ProjectDirectorySettings'
-import { ProjectDirectoryRow } from './ProjectDirectoryRow'
+import { ProjectAvatarButton, ProjectDirectoryRow } from './ProjectDirectoryRow'
 import { CreateProjectDialog } from './CreateProjectDialog'
 import {
   moveDirectoryProject,
@@ -17,10 +18,12 @@ import { useProjectDirectoryPreferences } from './useProjectDirectoryPreferences
 
 export function ProjectDirectory({
   organizationId,
+  compact = false,
   selected,
   onSelect
 }: {
   organizationId: string | null
+  compact?: boolean
   selected?: string
   onSelect: (project: ProjectDirectoryItem) => void
 }) {
@@ -32,7 +35,7 @@ export function ProjectDirectory({
   const [revision, setRevision] = useState(0)
   const [creating, setCreating] = useState(false)
   const [dragging, setDragging] = useState<string | null>(null)
-  const scrollContainer = useRef<HTMLDivElement>(null)
+  const scrollContainer = useRef<HTMLElement>(null)
   const focusPin = useRef<string | null>(null)
   const preferences = useProjectDirectoryPreferences(organizationId)
   useEffect(() => {
@@ -85,6 +88,64 @@ export function ProjectDirectory({
       ? [{ key: 'pinned', title: t('Pinned projects'), application: '', items: pinned }, ...groups]
       : groups
   }, [ordered, search, preferences.value])
+  useEffect(() => {
+    const container = scrollContainer.current
+    const current = container?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!compact || !container || !current) return
+    const bottom = current.offsetTop + current.offsetHeight
+    if (current.offsetTop < container.scrollTop) container.scrollTop = current.offsetTop
+    else if (bottom > container.scrollTop + container.clientHeight)
+      container.scrollTop = bottom - container.clientHeight
+  }, [compact, groups, selected])
+  const emptyMessage = search ? t('No matching projects.') : t('No accessible projects in this organization.')
+  if (compact) {
+    return (
+      <SidebarScrollArea
+        kind="projects"
+        label={t('Projects')}
+        viewportRef={scrollContainer}
+        className="flex flex-col items-center gap-1 px-1 py-1"
+      >
+        {loading && (
+          <span
+            role="status"
+            aria-label={t('Loading projects…')}
+            className="flex size-12 shrink-0 items-center justify-center"
+          >
+            <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+          </span>
+        )}
+        {error ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-12 shrink-0"
+            aria-label={t('Refresh projects')}
+            title={error}
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            <RefreshCw />
+          </Button>
+        ) : (
+          groups.flatMap((group) =>
+            group.items.map((project) => (
+              <ProjectAvatarButton
+                key={project.id}
+                project={project}
+                selected={selected === project.id}
+                onSelect={onSelect}
+              />
+            ))
+          )
+        )}
+        {!loading && !error && !groups.length && (
+          <span role="status" aria-label={emptyMessage} title={emptyMessage} className="p-3 text-muted-foreground">
+            <Folder className="size-5" />
+          </span>
+        )}
+      </SidebarScrollArea>
+    )
+  }
   const changePreferences = (next: ProjectDirectoryPreferences) => {
     if (next.sort === 'manual' && !next.order.length) next = { ...next, order: ordered.map((item) => item.id) }
     void preferences.save(next)
@@ -169,7 +230,7 @@ export function ProjectDirectory({
           <Plus className="size-4" />
         </Button>
       </div>
-      <div ref={scrollContainer} data-project-directory-scroll className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <SidebarScrollArea kind="projects" label={t('Projects')} viewportRef={scrollContainer} className="px-3 pb-3">
         {preferences.error && (
           <div role="alert" className="px-2 py-1 text-sm text-destructive">
             {preferences.error}
@@ -198,9 +259,7 @@ export function ProjectDirectory({
           </div>
         )}
         {!loading && !error && groups.length === 0 && (
-          <p className="px-2 py-6 text-sm text-muted-foreground">
-            {search ? t('No matching projects.') : t('No accessible projects in this organization.')}
-          </p>
+          <p className="px-2 py-6 text-sm text-muted-foreground">{emptyMessage}</p>
         )}
         {!error &&
           groups.map((group) => (
@@ -248,7 +307,7 @@ export function ProjectDirectory({
                 ))}
             </section>
           ))}
-      </div>
+      </SidebarScrollArea>
       {creating && organizationId && (
         <CreateProjectDialog
           key={organizationId}

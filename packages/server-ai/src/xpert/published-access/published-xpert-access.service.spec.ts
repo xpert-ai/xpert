@@ -206,6 +206,7 @@ describe('PublishedXpertAccessService', () => {
         const repository = {
             findOne: jest.fn().mockResolvedValue({
                 id: 'xpert-public-1',
+                latest: true,
                 tenantId: 'tenant-1',
                 organizationId: null,
                 publishAt: new Date(),

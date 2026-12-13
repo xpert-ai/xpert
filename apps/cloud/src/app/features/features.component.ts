@@ -68,6 +68,7 @@ import {
   shouldAdvanceFeatureEntryOnboardingAfterScopeChange
 } from './features-onboarding'
 import { getFeatureMenus, syncMenuParentStateFromChildren } from './menus'
+import { PROJECT_LIST_LINK } from './project/project-navigation'
 import { CloudMenuItem } from './sidebar/cloud-sidebar-menu.types'
 
 export const FEATURE_SIDEBAR_WIDTH_STORAGE_KEY = 'xpert.cloud-sidebar.width'
@@ -83,6 +84,7 @@ function isWorkspaceRoute(url?: string | null) {
   standalone: false,
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'xp-features',
+  providers: [{ provide: PROJECT_LIST_LINK, useFactory: () => inject(FeaturesComponent).projectListLink }],
   templateUrl: './features.component.html',
   styleUrls: ['./features.component.scss'],
   animations: [routeAnimations],
@@ -152,7 +154,15 @@ export class FeaturesComponent implements OnInit {
   readonly activeRouteUrl = signal(this.#router.url)
   readonly pendingRouteUrl = signal<string | null>(null)
   readonly settingsLayout = computed(() => /^\/settings(?:\/|$)/.test(this.activeRouteUrl().split(/[?#]/)[0]))
-  readonly platformSidebarHidden = computed(() => this.workbenchImmersive() || this.settingsLayout())
+  readonly hostProvidesProjectDirectory = computed(() => {
+    if (window.parent === window) return false
+    const url = new URL(this.activeRouteUrl(), window.location.origin)
+    return url.pathname.startsWith('/project/') && url.searchParams.get('embed') === '1'
+  })
+  readonly projectListLink = computed(() => (this.hostProvidesProjectDirectory() ? null : '/project'))
+  readonly platformSidebarHidden = computed(
+    () => this.workbenchImmersive() || this.settingsLayout() || this.hostProvidesProjectDirectory()
+  )
   readonly disableContentRouteAnimations = computed(
     () => isWorkspaceRoute(this.activeRouteUrl()) || isWorkspaceRoute(this.pendingRouteUrl())
   )

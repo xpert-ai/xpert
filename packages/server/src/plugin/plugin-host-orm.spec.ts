@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { assertPluginSdkCompatibility, ensureHostPluginOrmLinks } from './plugin-sdk-versioning'
+import { assertPluginSdkCompatibility, ensureHostPluginRuntimeLinks } from './plugin-sdk-versioning'
 
 const pluginName = '@test/scoped-inventory'
 const hostRoot = process.cwd()
@@ -43,7 +43,7 @@ describe('host ORM peers for staged plugins', () => {
 				peerDependencies: { typeorm: '^0.3.20', '@nestjs/typeorm': '^999.0.0' }
 			})
 		)
-		expect(() => ensureHostPluginOrmLinks(pluginName, root)).toThrow('incompatible with host version')
+		expect(() => ensureHostPluginRuntimeLinks(pluginName, root)).toThrow('incompatible with host version')
 		expect(existsSync(join(root, 'node_modules', 'typeorm'))).toBe(false)
 	})
 
@@ -61,7 +61,7 @@ describe('host ORM peers for staged plugins', () => {
 
 	it('does not add database dependencies to plugins that do not declare them', () => {
 		writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name: pluginName }))
-		ensureHostPluginOrmLinks(pluginName, root)
+		ensureHostPluginRuntimeLinks(pluginName, root)
 		expect(existsSync(join(root, 'node_modules', 'typeorm'))).toBe(false)
 	})
 
@@ -123,8 +123,8 @@ const result = {sameConstructor: stagedOrm.DataSource === orm.DataSource,
 			entityRegistered: false,
 			error: expect.stringContaining('DataSource')
 		})
-		ensureHostPluginOrmLinks(pluginName, root)
-		ensureHostPluginOrmLinks(pluginName, root)
+		ensureHostPluginRuntimeLinks(pluginName, root)
+		ensureHostPluginRuntimeLinks(pluginName, root)
 		const after = execFileSync(process.execPath, [script], { encoding: 'utf8' })
 		expect(JSON.parse(after)).toEqual({ sameConstructor: true, entityRegistered: true, repositoryUsesHost: true })
 		expect(JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')).peerDependencies).toEqual(peers)

@@ -37,11 +37,10 @@ export function ProjectWorkspace({
       <div className={chat ? 'hidden' : 'flex min-h-0 flex-1 flex-col'} inert={!!chat}>
         <NativeProjectPage
           scope={{ projectId: project.id, organizationId }}
-          name={project.name}
+          project={project}
           active={navigation.active && !chat}
           error={navigation.error}
           busy={navigation.busy}
-          onClose={navigation.leave}
           onExpert={(id) => void navigation.expert(id)}
           onConversation={(id, executionId) => void navigation.expert('', id, executionId)}
           renderAssistantChat={(bot) => (

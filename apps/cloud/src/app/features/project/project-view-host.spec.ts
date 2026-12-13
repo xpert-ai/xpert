@@ -14,6 +14,7 @@ import { XpertProjectFacade } from './project.facade'
 
 @Component({ standalone: true, selector: 'xp-extension-host-outlet', template: '' })
 class Outlet {
+  @Input() active!: boolean
   @Input() hostType!: string
   @Input() hostId!: string
   @Input() runtimeUserId!: string | null
@@ -44,8 +45,8 @@ describe('Project remote View host identity', () => {
           provide: ActivatedRoute,
           useValue: {
             queryParamMap: of(queryParamMap),
-            snapshot: { data: {}, queryParamMap },
-            parent: { paramMap: of(paramMap), snapshot: { paramMap } }
+            snapshot: { paramMap, queryParamMap },
+            paramMap: of(paramMap)
           }
         },
         { provide: Dialog, useValue: {} },

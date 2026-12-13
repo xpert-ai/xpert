@@ -37,7 +37,7 @@ export function useProjectNavigation(binding: string, organizationId: string | n
       setBusy(false)
       setState((state) =>
         state?.binding === binding && state.project.id === project.id
-          ? { ...state, active: true, chat: false }
+          ? { ...state, project, active: true, chat: false }
           : { binding, project, active: true, chat: false }
       )
     },

@@ -1,0 +1,283 @@
+jest.mock('../xpert.service', () => ({ XpertService: class XpertService {} }))
+jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../server/src/shared/decorators/public.decorator'),
+    UserService: class UserService {},
+    SecretTokenService: class SecretTokenService {},
+    REDIS_CLIENT: 'REDIS_CLIENT'
+}))
+
+import { Controller, Get, INestApplication, NotFoundException } from '@nestjs/common'
+import { Reflector } from '@nestjs/core'
+import { Test } from '@nestjs/testing'
+import { AIPermissionsEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { SecretTokenService, UserService } from '@xpert-ai/server-core'
+import type { NextFunction, Request, Response } from 'express'
+import passport from 'passport'
+import { Strategy } from 'passport-strategy'
+import { AuthGuard } from '../../../../server/src/shared/guards/auth.guard'
+import { EndpointPermissionInterceptor } from '../../../../server/src/shared/guards/endpoint-permission.interceptor'
+import { Permissions } from '../../../../server/src/shared/decorators/permissions'
+import { XpertService } from '../xpert.service'
+import { ChatAppController } from './chat-app.controller'
+import { ChatAppSessionRateLimitExceeded, ChatAppSessionRateLimitService } from './chat-app-session-rate-limit.service'
+import { SecretTokenService as CredentialStore } from '../../../../server/src/secret-token/secret-token.service'
+import { createHash } from 'node:crypto'
+import { ServiceUnavailableException } from '@nestjs/common'
+
+@Controller('management')
+@Permissions(AIPermissionsEnum.XPERT_EDIT)
+class ManagementFixture {
+    @Get('draft') read() {
+        return { draft: 'private' }
+    }
+}
+
+describe('public ChatKit bootstrap HTTP boundary', () => {
+    let app: INestApplication
+    let origin: string
+    const published = {
+        id: 'assistant',
+        slug: 'studio',
+        name: 'Studio',
+        organizationId: 'org',
+        tenantId: 'tenant',
+        active: true,
+        publishAt: new Date(),
+        app: { enabled: true, public: true },
+        features: { opener: { enabled: true, message: 'Hello', questions: ['Start'] } },
+        draft: { private: 'draft' },
+        graph: { private: 'graph' },
+        options: { private: 'options' },
+        user: { id: 'owner', password: 'private' },
+        createdBy: { id: 'owner' },
+        projects: [{ id: 'existing-project' }],
+        conversations: [{ id: 'existing-conversation' }]
+    }
+    const xperts = { findBySlug: jest.fn(), findPublicChatAppXpert: jest.fn() }
+    const users = { ensureCommunicationUser: jest.fn() }
+    const tokens = new CredentialStore({} as never)
+    const persist = jest.spyOn(tokens, 'create').mockResolvedValue({} as never)
+    const limits = { assertIpAllowed: jest.fn(), assertAssistantAllowed: jest.fn() }
+
+    beforeAll(async () => {
+        passport.use(
+            'jwt',
+            new (class extends Strategy {
+                authenticate(request: Request) {
+                    if (request.headers.authorization !== 'Bearer account') return this.fail(401)
+                    this.success({
+                        id: 'account',
+                        tenantId: 'tenant',
+                        roleId: 'role',
+                        role: { id: 'role', rolePermissions: [] }
+                    })
+                }
+            })()
+        )
+        passport.use(
+            'basic',
+            new (class extends Strategy {
+                authenticate() {
+                    this.fail(401)
+                }
+            })()
+        )
+        const module = await Test.createTestingModule({
+            controllers: [ChatAppController, ManagementFixture],
+            providers: [
+                { provide: XpertService, useValue: xperts },
+                { provide: UserService, useValue: users },
+                { provide: SecretTokenService, useValue: tokens },
+                { provide: ChatAppSessionRateLimitService, useValue: limits }
+            ]
+        }).compile()
+        app = module.createNestApplication({ logger: false })
+        app.use((request: Request, _response: Response, next: NextFunction) => {
+            request.cookies = Object.fromEntries(
+                (request.headers.cookie ?? '')
+                    .split(';')
+                    .filter(Boolean)
+                    .map((cookie) => {
+                        const [key, ...value] = cookie.trim().split('=')
+                        return [key, value.join('=')]
+                    })
+            )
+            next()
+        })
+        app.useGlobalGuards(new AuthGuard(module.get(Reflector)))
+        app.useGlobalInterceptors(new EndpointPermissionInterceptor(module.get(Reflector)))
+        await app.listen(0, '127.0.0.1')
+        origin = await app.getUrl()
+    })
+    beforeEach(() => {
+        jest.clearAllMocks()
+        limits.assertIpAllowed.mockResolvedValue(undefined)
+        limits.assertAssistantAllowed.mockResolvedValue(undefined)
+        xperts.findBySlug.mockResolvedValue(published)
+        xperts.findPublicChatAppXpert.mockResolvedValue(published)
+        users.ensureCommunicationUser.mockImplementation(async ({ thirdPartyId }: { thirdPartyId: string }) => ({
+            id: thirdPartyId
+        }))
+    })
+    afterAll(async () => {
+        await app?.close()
+        passport.unuse('jwt')
+        passport.unuse('basic')
+    })
+
+    const session = (body: unknown = {}, cookie?: string) =>
+        fetch(`${origin}/studio/chatkit-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}) },
+            body: JSON.stringify(body)
+        })
+
+    it.each([undefined, 'Bearer stale-token', 'Bearer account'])(
+        'loads the public app without authoring grants (%s)',
+        async (authorization) => {
+            const response = await fetch(`${origin}/studio/app`, { headers: authorization ? { authorization } : {} })
+            expect(response.status).toBe(200)
+            expect(await response.json()).toEqual({
+                id: 'assistant',
+                slug: 'studio',
+                name: 'Studio',
+                organizationId: 'org',
+                app: { enabled: true, public: true },
+                features: published.features
+            })
+            expect(users.ensureCommunicationUser).not.toHaveBeenCalled()
+            expect(persist).not.toHaveBeenCalled()
+        }
+    )
+
+    it('requires an account only when the chat app is not public', async () => {
+        xperts.findBySlug.mockResolvedValue({ ...published, app: { enabled: true, public: false } })
+        expect((await fetch(`${origin}/studio/app`)).status).toBe(401)
+        expect((await fetch(`${origin}/studio/app`, { headers: { authorization: 'Bearer account' } })).status).toBe(200)
+    })
+
+    it.each([
+        [null, 404],
+        [{ ...published, active: false }, 404],
+        [{ ...published, app: { enabled: false, public: true } }, 403]
+    ])('rejects unavailable app metadata (%s)', async (value, status) => {
+        xperts.findBySlug.mockResolvedValue(value)
+        expect((await fetch(`${origin}/studio/app`)).status).toBe(status)
+    })
+
+    it('keeps existing projects, conversations, credentials and authoring drafts out of the bootstrap response', async () => {
+        const response = await fetch(
+            `${origin}/studio/app?projectId=existing-project&conversationId=existing-conversation&draft=true`
+        )
+        const body = await response.json()
+        for (const field of [
+            'projects',
+            'conversations',
+            'draft',
+            'graph',
+            'options',
+            'user',
+            'createdBy',
+            'workspace'
+        ]) {
+            expect(body).not.toHaveProperty(field)
+        }
+    })
+
+    it('issues only an Assistant-bound anonymous session even when a client supplies private scope references', async () => {
+        const response = await session({
+            projectId: 'existing-project',
+            conversationId: 'existing-conversation',
+            createdById: 'owner',
+            tenantId: 'other',
+            organizationId: 'other',
+            draft: true,
+            expires_after: 7200
+        })
+        expect(response.status).toBe(201)
+        const body = await response.json()
+        expect(body).toMatchObject({
+            xpertId: 'assistant',
+            assistantId: 'assistant',
+            organizationId: 'org',
+            expires_after: 3600
+        })
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(response.headers.get('set-cookie')).toMatch(/anonymous\.id=.*HttpOnly/)
+        expect(persist).toHaveBeenCalledWith({
+            entityId: 'assistant',
+            type: SecretTokenBindingType.PUBLIC_XPERT,
+            tenantId: 'tenant',
+            organizationId: 'org',
+            createdById: expect.stringMatching(/^public-xpert:assistant:anonymous:/),
+            token: `sha256:${createHash('sha256').update(body.client_secret).digest('hex')}`,
+            validUntil: expect.any(Date)
+        })
+        expect(xperts.findPublicChatAppXpert).toHaveBeenCalledWith('studio')
+        expect(limits.assertAssistantAllowed).toHaveBeenCalledWith('tenant', 'assistant')
+        expect(persist.mock.calls[0][0].token).not.toBe(body.client_secret)
+    })
+
+    it('reuses a visitor cookie but isolates different visitors from the owner and each other', async () => {
+        await session({}, 'anonymous.id=visitor-a')
+        await session({}, 'anonymous.id=visitor-a')
+        await session({}, 'anonymous.id=visitor-b')
+        const actors = persist.mock.calls.map(([token]) => token.createdById)
+        expect(actors[0]).toBe(actors[1])
+        expect(actors[0]).not.toBe(actors[2])
+        expect(actors).not.toContain('owner')
+    })
+
+    it('rechecks public availability before minting or renewing a session', async () => {
+        xperts.findPublicChatAppXpert.mockRejectedValue(new NotFoundException())
+        const response = await session({ currentClientSecret: 'previous-public-session' }, 'anonymous.id=visitor-a')
+        expect(response.status).toBe(404)
+        expect(users.ensureCommunicationUser).not.toHaveBeenCalled()
+        expect(persist).not.toHaveBeenCalled()
+        expect(response.headers.get('set-cookie')).toBeNull()
+    })
+
+    it.each(['ip', 'assistant'])(
+        'returns 429 before creating visitors or tokens when the %s limit is reached',
+        async (scope) => {
+            const limiter = scope === 'ip' ? limits.assertIpAllowed : limits.assertAssistantAllowed
+            limiter.mockRejectedValue(new ChatAppSessionRateLimitExceeded(42))
+            const response = await session()
+            expect(response.status).toBe(429)
+            expect(response.headers.get('retry-after')).toBe('42')
+            expect(response.headers.get('cache-control')).toBe('no-store')
+            expect(response.headers.get('set-cookie')).toBeNull()
+            expect(users.ensureCommunicationUser).not.toHaveBeenCalled()
+            expect(persist).not.toHaveBeenCalled()
+            if (scope === 'ip') expect(xperts.findPublicChatAppXpert).not.toHaveBeenCalled()
+        }
+    )
+
+    it('fails closed without creating visitors or tokens when shared rate enforcement is unavailable', async () => {
+        limits.assertIpAllowed.mockRejectedValue(new ServiceUnavailableException())
+        const response = await session()
+        expect(response.status).toBe(503)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(users.ensureCommunicationUser).not.toHaveBeenCalled()
+        expect(persist).not.toHaveBeenCalled()
+    })
+
+    it('uses the same Assistant bucket for slug and UUID requests and ignores untrusted IP headers', async () => {
+        await session()
+        const ip = limits.assertIpAllowed.mock.calls[0][0]
+        await fetch(`${origin}/11111111-1111-4111-8111-111111111111/chatkit-session`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.200' },
+            body: '{}'
+        })
+        expect(limits.assertIpAllowed).toHaveBeenNthCalledWith(2, ip)
+        expect(limits.assertAssistantAllowed).toHaveBeenNthCalledWith(2, 'tenant', 'assistant')
+    })
+
+    it('preserves authoring permissions on management endpoints', async () => {
+        expect((await fetch(`${origin}/management/draft`)).status).toBe(401)
+        expect(
+            (await fetch(`${origin}/management/draft`, { headers: { authorization: 'Bearer account' } })).status
+        ).toBe(403)
+    })
+})

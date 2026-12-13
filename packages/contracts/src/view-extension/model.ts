@@ -571,6 +571,11 @@ export interface XpertViewHostEventMessage extends XpertRemoteViewHostEventMessa
 }
 
 export interface XpertExtensionViewManifest {
+  /** Additional access restrictions; permissions and resource authorization remain required. */
+  access?: {
+    /** `deny` excludes public-visitor credentials without granting authority to other identities. */
+    publicVisitor?: 'deny'
+  }
   key: string
   title: I18nObject
   description?: I18nObject

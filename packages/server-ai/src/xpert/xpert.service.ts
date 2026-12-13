@@ -683,6 +683,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
         const where = UUID_PATTERN.test(normalized)
             ? {
                   id: normalized,
+                  latest: true,
                   publishAt: Not(IsNull())
               }
             : {

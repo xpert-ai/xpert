@@ -25,7 +25,6 @@ import {
 } from '@nestjs/common'
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'
 import {
-    PublicVisitorChatGuard,
     AllowClientSecretBindings,
     ApiKeyOrClientSecretAuthGuard,
     OperatorValue,
@@ -147,7 +146,7 @@ export class ConversationsController {
     ) {}
 
     @Post()
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async createConversation(@Body() body: ConversationCreateRequest) {
         const publicScope = getPublicXpertSessionConversationScope()
         const xpertId = publicScope?.xpertId ?? this.normalizeString(body.xpertId)
@@ -251,7 +250,7 @@ export class ConversationsController {
 
     @HttpCode(HttpStatus.OK)
     @Post('search')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async searchConversations(@Body() body: ConversationSearchRequest) {
         const where = transformWhere(body.where ?? {})
         where['purpose'] = 'private'
@@ -336,14 +335,14 @@ export class ConversationsController {
     }
 
     @Get(':conversation_id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async getConversation(@Param('conversation_id', UUIDValidationPipe) id: string) {
         const conversation = await this.ensureConversationAccess(id)
         return new ConversationDTO(conversation)
     }
 
     @Patch(':conversation_id')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async updateConversation(
         @Param('conversation_id', UUIDValidationPipe) id: string,
         @Body() body: ConversationUpdateRequest
@@ -398,7 +397,7 @@ export class ConversationsController {
     }
 
     @Get(':conversation_id/threads')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async listConversationThreads(@Param('conversation_id', UUIDValidationPipe) conversationId: string) {
         const conversation = await this.ensurePublicConversationAccess(conversationId)
         if (!this.conversationThreadService) return []
@@ -434,7 +433,7 @@ export class ConversationsController {
     }
 
     @Get(':conversation_id/messages')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async listMessages(
         @Param('conversation_id', UUIDValidationPipe) conversationId: string,
         @Query('limit') limit?: number,
@@ -460,7 +459,7 @@ export class ConversationsController {
 
     @HttpCode(HttpStatus.OK)
     @Post(':conversation_id/messages/search')
-    @UseGuards(PublicVisitorChatGuard)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
     async searchMessages(
         @Param('conversation_id', UUIDValidationPipe) conversationId: string,
         @Body() body: MessageSearchRequest
