@@ -17,7 +17,13 @@ import { API_PREFIX, Store } from '@cloud/app/@core/state'
 import { XpertAPIService, XpertTemplateService, XpertWorkspaceService, getErrorMessage } from '@cloud/app/@core'
 import { TemplateInstallationService } from '@cloud/app/@core/services/template-installation.service'
 import { EmojiAvatarComponent } from '@cloud/app/@shared/avatar'
-import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective, ZardSelectImports } from '@xpert-ai/headless-ui'
+import {
+  XpDialogFrameImports,
+  ZardButtonComponent,
+  ZardIconComponent,
+  ZardInputDirective,
+  ZardSelectImports
+} from '@xpert-ai/headless-ui'
 import { createInstallationClient, type InstallationSnapshot } from '@xpert-ai/template-installation-client'
 import type { ICopilotModel, IXpert, IXpertWorkspace, TAvatar, XpertTemplateSetup } from '@xpert-ai/contracts'
 import { AssistantCapabilitiesComponent } from './assistant-capabilities.component'
@@ -40,6 +46,7 @@ const empty: InstallationSnapshot = {
     EmojiAvatarComponent,
     AssistantCapabilitiesComponent,
     ZardButtonComponent,
+    ZardIconComponent,
     ZardInputDirective,
     ...ZardSelectImports,
     ...XpDialogFrameImports
@@ -62,6 +69,7 @@ export class AssistantCreateComponent {
   readonly translate = inject(TranslateService)
   private readonly organization = toSignal(this.store.selectOrganizationId())
   private readonly user = toSignal(this.store.user$)
+  readonly loadingWorkspaces = signal(false)
   readonly workspaces = signal<IXpertWorkspace[]>([])
   readonly workspaceId = signal('')
   readonly setup = signal<XpertTemplateSetup | null>(null)
@@ -95,6 +103,7 @@ export class AssistantCreateComponent {
       cleanup(() => (active = false))
       this.workspaceId.set('')
       this.workspaces.set([])
+      this.loadingWorkspaces.set(!!organization && !!user?.id)
       if (!organization || !user?.id) return
       void firstValueFrom(this.workspacesService.getAllMy(undefined, { purpose: 'authoring' }))
         .then((result) => {
@@ -106,7 +115,11 @@ export class AssistantCreateComponent {
         .catch((error) => {
           if (active) this.error.set(getErrorMessage(error))
         })
+        .finally(() => {
+          if (active) this.loadingWorkspaces.set(false)
+        })
     })
+    let setupWorkspaceId = ''
     effect((cleanup) => {
       const workspaceId = this.workspaceId(),
         capabilities = this.selected(),
@@ -114,10 +127,12 @@ export class AssistantCreateComponent {
       this.reload()
       let active = true
       cleanup(() => (active = false))
-      this.setup.set(null)
+      // Keep the list mounted during capability checks, but never reuse another workspace's choices.
+      if (workspaceId !== setupWorkspaceId) this.setup.set(null)
+      setupWorkspaceId = workspaceId
       this.error.set('')
+      this.checking.set(!!workspaceId && !!organization)
       if (!workspaceId || !organization) return
-      this.checking.set(true)
       void firstValueFrom(this.templates.getSetup(templateId, capabilities, workspaceId))
         .then((setup) => {
           if (!active) return
