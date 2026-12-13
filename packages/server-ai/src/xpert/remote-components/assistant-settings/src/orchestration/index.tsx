@@ -1,29 +1,27 @@
+import { Tool } from './tool'
+import { StepPanel } from './step-panel'
+import { initialConfig } from './workflow-fields'
+import { type Kind, routeFor, RoutePanel, registry, workflowEdge, workflowNode } from './workflow'
+import {
+    WorkflowPalette,
+    WorkflowEditor,
+    WorkflowBlock,
+    type WorkflowBlockNode
+} from '@xpert-ai/shadcn-ui/workflow-editor'
 import { useHistory, useKeys } from './history'
 import { Panel, SwarmConfirmation } from './panel'
 import { swarm } from './swarm'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-    ReactFlow,
     ReactFlowProvider,
-    Background,
-    MiniMap,
     MarkerType,
     useReactFlow,
     type Edge,
+    type Connection,
     type Viewport
-} from '@xyflow/react'
+} from '@xpert-ai/shadcn-ui/workflow-editor'
 import { AgentAvatar } from '../identity'
-import {
-    Button,
-    Select,
-    SelectTrigger,
-    SelectContent,
-    SelectItem,
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger
-} from '@xpert-ai/shadcn-ui'
+import { Button, Select, SelectTrigger, SelectContent, SelectItem, TooltipProvider } from '@xpert-ai/shadcn-ui'
 import {
     Link as LinkIcon,
     RotateCcw,
@@ -35,8 +33,7 @@ import {
     ZoomOut,
     Focus,
     RefreshCw,
-    X,
-    type RoundedIcon
+    X
 } from '@/icons/hugeicons'
 import { useText } from '../i18n'
 import { identity, type Model, type Section } from '../model'
@@ -46,7 +43,16 @@ import { AgentCard, type AgentNode } from './agent-node'
 import { candidate, legalLink, ConnectionPanel } from './connections'
 import { Inspector, AgentEditor, ConfirmRemoval, type AgentForm, type Resource } from './inspector'
 import { canRemove, duplicateFields, newAgent, insertAgent, changesFor, remove } from './editor'
-import { graph, canvasGeometry, type Graph, type Link, type Agent, type Point } from './model'
+import {
+    graph,
+    canvasGeometry,
+    type Workflow,
+    type Route,
+    type Graph,
+    type Link,
+    type Agent,
+    type Point
+} from './model'
 
 type Props = {
     rem: number
@@ -61,7 +67,9 @@ type Props = {
     openStudio: () => void
     refresh: () => void
 }
-const nodeTypes = { agent: AgentCard }
+type Drop = { from: string; port?: string; position: Point }
+type CanvasNode = AgentNode | WorkflowBlockNode
+const nodeTypes = { agent: AgentCard, workflow: WorkflowBlock }
 export function Orchestration(props: Props) {
     const { t } = useText()
     const state = useData('orchestration', graph)
@@ -83,51 +91,6 @@ export function Orchestration(props: Props) {
                 <Canvas {...props} initial={state.data} />
             </TooltipProvider>
         </ReactFlowProvider>
-    )
-}
-function Tool({
-    label,
-    icon: Icon,
-    onClick,
-    disabled,
-    withText = false,
-    hint = label,
-    side = 'bottom'
-}: {
-    label: string
-    icon: RoundedIcon
-    onClick: () => void
-    disabled?: boolean
-    withText?: boolean
-    hint?: string
-    side?: 'top' | 'bottom'
-}) {
-    const button = (
-        <Button
-            size={withText ? 'default' : 'icon'}
-            variant={withText ? 'default' : 'ghost'}
-            className={
-                withText
-                    ? 'transition-colors max-[22rem]:w-(--xui-button-height) max-[22rem]:px-0 dark:bg-foreground dark:text-background dark:hover:bg-foreground/90'
-                    : 'transition-colors'
-            }
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-        >
-            <Icon />
-            {withText && <span className="max-[22rem]:hidden">{label}</span>}
-        </Button>
-    )
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                {disabled ? <span className="inline-flex shrink-0">{button}</span> : button}
-            </TooltipTrigger>
-            <TooltipContent side={side} sideOffset={8} collisionPadding={8}>
-                {hint}
-            </TooltipContent>
-        </Tooltip>
     )
 }
 function edgeFor(link: Link): Edge {
@@ -165,7 +128,7 @@ function Canvas({
             return () => clearTimeout(timer)
         }
     }, [hint])
-    const flow = useReactFlow<AgentNode>()
+    const flow = useReactFlow<CanvasNode>()
     const geometry = canvasGeometry(rem)
     const { nodeWidth, rowHeight } = geometry
     const { current, commit, layout, arrange, undo, redo } = useHistory(initial, geometry)
@@ -192,9 +155,98 @@ function Canvas({
     const [deleting, confirm] = useState<Agent>()
     const [link, inspect] = useState<Link>()
     const [notice, warn] = useState(false)
-    const reconnect = useRef<Link>()
-    const [sizes, measure] = useState(new Map<string, { width: number; height: number }>())
-    const [drag, move] = useState(new Map<string, Point>())
+    const reconnect = useRef<{ key: string; link?: Link; route?: Route }>()
+    const [route, setRoute] = useState<Route>()
+    const definition = registry(t)
+    const [palette, choose] = useState<Drop | true>()
+    const [adding, add] = useState<{ step: Workflow; drop?: Drop }>()
+    const [stepDirty, mark] = useState(false)
+    function editStep() {
+        mark(true)
+        onEditing('orchestration')
+    }
+    function closeStep() {
+        mark(false)
+        add(undefined)
+        onEditing(undefined)
+        selectLink()
+    }
+    function pick(kind: Kind) {
+        const drop = palette === true ? undefined : palette
+        choose(undefined)
+        if (kind === 'agent') {
+            if (drop) {
+                const source = current.nodes.find((n) => n.key === drop.from)
+                if (source && !drop.port) create(source, drop.position, 'edge')
+                else if (parent)
+                    show({
+                        agent: newAgent(current, parent, 'new_' + ++counter.current, geometry, drop.position),
+                        drop
+                    })
+            } else create()
+            return
+        }
+        const position =
+            drop?.position ??
+            flow.screenToFlowPosition({
+                x: window.innerWidth / 2 - nodeWidth / 2,
+                y: window.innerHeight / 2 - rowHeight / 2
+            })
+        if (!drop) {
+            while (
+                [...current.nodes, ...current.workflows].some(
+                    (n) =>
+                        Math.abs(n.position.x - position.x) < nodeWidth + rem &&
+                        Math.abs(n.position.y - position.y) < rowHeight + rem
+                )
+            )
+                position.x += nodeWidth + geometry.columnGap
+        }
+        selectLink()
+        const key = 'new_' + ++counter.current
+        const step: Workflow = {
+            key,
+            title: definition.get(kind)!.label,
+            kind,
+            group: '',
+            readonly: false,
+            protected: false,
+            position,
+            config: initialConfig(kind, current)
+        }
+        add({ step, drop })
+        editStep()
+    }
+    function applyStep(item: Workflow) {
+        const next = {
+            ...current,
+            workflows: adding
+                ? [...current.workflows, item]
+                : current.workflows.map((w) => (w.key === item.key ? item : w))
+        }
+        const drop = adding?.drop
+        if (drop) {
+            const edge = routeFor(next, 'link_' + ++counter.current, drop.from, item.key, drop.port)
+            if (!edge) {
+                warn(true)
+                return
+            }
+            next.routes = [...current.routes, edge]
+        }
+        commit(next)
+        if (adding) requestAnimationFrame(() => focusAgent(item.position))
+        closeStep()
+    }
+    function deleteStep(item: Workflow) {
+        commit({
+            ...current,
+            workflows: current.workflows.filter((w) => w.key !== item.key),
+            routes: current.routes.filter((c) => c.from !== item.key && c.to !== item.key)
+        })
+        closeStep()
+    }
+
+    const [dragging, setDragging] = useState(false)
     const counter = useRef(0)
     const pending = useMemo(() => changesFor(initial, current), [initial, current])
     useEffect(() => onChange(pending), [pending, onChange])
@@ -202,19 +254,20 @@ function Canvas({
     // Preserve the second pointer event when a right-hand node sits under the inspector.
     const [inspected, inspectNode] = useState<string>()
     useEffect(() => {
-        if (!picked || drag.size) {
+        if (!picked || dragging) {
             inspectNode(undefined)
             return
         }
         const timer = window.setTimeout(() => inspectNode(picked.key), 220)
         return () => window.clearTimeout(timer)
-    }, [picked?.key, drag.size])
+    }, [picked?.key, dragging])
     const parent =
         current.nodes.find((a) => a.primary && !a.readonly && !a.group) ??
         current.nodes.find((a) => !a.readonly && !a.group)
     function selectLink(value?: Link) {
         select([])
         inspect(value)
+        setRoute(undefined)
         warn(false)
     }
     function applyLinks(graph: Graph) {
@@ -226,6 +279,57 @@ function Canvas({
         }
         commit(graph)
         selectLink()
+    }
+    function selectRoute(item: Route) {
+        selectLink()
+        setRoute(item)
+    }
+    function applyRoute(item: Route) {
+        const exists = current.routes.some((e) => e.key === item.key)
+        commit({
+            ...current,
+            routes: exists ? current.routes.map((e) => (e.key === item.key ? item : e)) : [...current.routes, item]
+        })
+        selectLink()
+    }
+    function disconnectRoute() {
+        if (!route || route.readonly) return
+        commit({ ...current, routes: current.routes.filter((c) => c.key !== route.key) })
+        selectLink()
+    }
+    function proposed(c: Connection | Edge, key: string) {
+        const old = reconnect.current
+        if (
+            !old?.link &&
+            c.targetHandle === 'edge-in' &&
+            (c.sourceHandle === 'edge-out' || c.sourceHandle?.startsWith('route-'))
+        ) {
+            const route = routeFor(
+                current,
+                key,
+                c.source,
+                c.target,
+                c.sourceHandle === 'edge-out' ? undefined : c.sourceHandle.slice(6)
+            )
+            if (route) return { route }
+        }
+        if (old?.route) return
+        const link = candidate(
+            {
+                source: c.source,
+                target: c.target,
+                sourceHandle: c.sourceHandle ?? null,
+                targetHandle: c.targetHandle ?? null
+            },
+            key,
+            old?.link
+        )
+        if (link && legalLink(current, link)) return { link }
+    }
+    function connect(c: Connection) {
+        const next = proposed(c, reconnect.current?.key ?? 'link_' + ++counter.current)
+        if (next?.route) applyRoute(next.route)
+        else changeLink(next?.link)
     }
     function changeLink(next?: Link) {
         if (!legalLink(current, next) || !next) {
@@ -258,6 +362,18 @@ function Canvas({
         })
     }
     function saveAgent(agent: Agent, parent?: string) {
+        if (form?.drop) {
+            const graph = { ...current, nodes: [...current.nodes, agent] }
+            const r = routeFor(graph, 'link_' + ++counter.current, form.drop.from, agent.key, form.drop.port)
+            if (!r) {
+                warn(true)
+                return
+            }
+            commit({ ...graph, routes: [...current.routes, r] })
+            closeForm()
+            requestAnimationFrame(() => focusAgent(agent.position))
+            return
+        }
         const next = parent
             ? insertAgent(current, agent, parent, form?.type)
             : { ...current, nodes: current.nodes.map((n) => (n.key === agent.key ? agent : n)) }
@@ -282,7 +398,7 @@ function Canvas({
     }
     const catalog = useCatalog('llm')
     const models = useMemo(() => new Map(catalog.data?.map((m) => [m.id, m])), [catalog.data])
-    const nodes: AgentNode[] = current.nodes.map((item) => {
+    const agents: AgentNode[] = current.nodes.map((item) => {
         const agent =
             item.primary &&
             initial.nodes.find((n) => n.key === item.key)?.copilotModel === item.copilotModel &&
@@ -297,12 +413,23 @@ function Canvas({
             connectable: !agent.readonly,
             selected: selected.includes(agent.key),
             draggable: !agent.readonly,
-            measured: sizes.get(agent.key),
-            position: drag.get(agent.key) ?? layout.get(agent.key) ?? agent.position,
+
+            position: layout.get(agent.key) ?? agent.position,
             style: { width: nodeWidth },
             data: { agent, label: m?.label, icon: m?.display.provider?.iconUrl }
         }
     })
+    const nodes: CanvasNode[] = [
+        ...agents,
+        ...current.workflows.map((item) => ({
+            ...workflowNode(item, current, t, definition),
+            selected: selected.includes(item.key),
+            position: layout.get(item.key) ?? item.position,
+            style: { width: nodeWidth }
+        }))
+    ]
+    const workflow =
+        adding?.step ?? (selected.length === 1 ? current.workflows.find((n) => n.key === selected[0]) : undefined)
     const edges: Edge[] = current.connections.map((c) => ({
         ...edgeFor(c),
         ...(partners.has(c.key)
@@ -321,6 +448,19 @@ function Canvas({
         },
         ariaLabel: t(`flow.${c.type}`) + ' · ' + names.get(c.from) + ' → ' + names.get(c.to)
     }))
+    edges.push(
+        ...current.routes.map(
+            (r): Edge => ({
+                ...workflowEdge(r, t),
+                selected: route?.key === r.key,
+                domAttributes: {
+                    onKeyDownCapture: (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') selectRoute(r)
+                    }
+                }
+            })
+        )
+    )
     const selectedLink = current.connections.find((c) => c.key === link?.key)
     function disconnect() {
         if (selectedLink && !selectedLink.readonly)
@@ -338,21 +478,22 @@ function Canvas({
         requestAnimationFrame(() => flow.fitView({ duration: 250, padding: 0.23, maxZoom: 1.15 }))
     }
     useKeys({
-        blocked: !!form || !!transition || !!deleting,
+        blocked: stepDirty || !!palette || !!form || !!transition || !!deleting,
         picked,
         undo: () => travel(undo),
         redo: () => travel(redo),
         duplicate,
         copied: () => notify('flow.copied'),
         escape: () => {
-            if (link || selected.length) selectLink()
+            if (link || route || selected.length) selectLink()
         },
         remove: () => {
-            if (selectedLink) disconnect()
+            if (route) disconnectRoute()
+            else if (selectedLink) disconnect()
             else if (picked && canRemove(current, picked)) confirm(picked)
         }
     })
-    const pickedNode = picked && nodes.find((n) => n.id === picked.key)
+    const pickedNode = picked && agents.find((n) => n.id === picked.key)
     const start = picked && !picked.readonly ? picked : parent
     return (
         <section
@@ -387,6 +528,12 @@ function Canvas({
                                 <span className="max-w-48 truncate">{n.title}</span>
                             </SelectItem>
                         ))}
+                        {current.workflows.map((n) => (
+                            <SelectItem key={n.key} value={n.key} textValue={n.title}>
+                                {definition.get(n.kind)?.icon}
+                                <span className="max-w-48 truncate">{n.title}</span>
+                            </SelectItem>
+                        ))}
                     </SelectContent>
                 </Select>
             </div>
@@ -402,14 +549,29 @@ function Canvas({
                     <Network className="size-4 text-muted-foreground" />
                     {t('section.orchestration')}
                 </h2>
-                <Tool label={t('flow.new')} withText icon={Plus} disabled={!parent} onClick={() => create()} />
+                <Tool label={t('wf.add')} withText icon={Plus} disabled={!nodes.length} onClick={() => choose(true)} />
                 <div className="flex flex-1 items-center justify-between gap-1">
                     <Tool
                         label={t('flow.connect')}
-                        hint={t(current.nodes.length < 2 ? 'flow.needAgents' : 'flow.connect')}
+                        hint={t(nodes.length < 2 ? 'flow.needAgents' : 'flow.connect')}
                         icon={LinkIcon}
-                        disabled={!start || current.nodes.length < 2}
+                        disabled={!start || nodes.length < 2}
                         onClick={() => {
+                            if (start && current.workflows.length && (workflow || current.nodes.length === 1)) {
+                                const item =
+                                    workflow && !workflow.readonly && workflow.config?.type !== 'end'
+                                        ? workflow
+                                        : undefined
+                                selectRoute({
+                                    key: 'link_' + ++counter.current,
+                                    from: item?.key ?? start.key,
+                                    to: '',
+                                    type: 'edge',
+                                    port: item?.config?.type === 'if-else' ? item.config.cases[0].caseId : undefined,
+                                    readonly: false
+                                })
+                                return
+                            }
                             if (start)
                                 selectLink({
                                     key: 'link_' + ++counter.current,
@@ -460,7 +622,8 @@ function Canvas({
                     </div>
                 )}
                 {nodes.length ? (
-                    <ReactFlow<AgentNode>
+                    <WorkflowEditor<CanvasNode>
+                        rem={rem}
                         nodes={nodes}
                         edges={edges}
                         nodeTypes={nodeTypes}
@@ -478,72 +641,39 @@ function Canvas({
                         onMoveEnd={(e, v) => {
                             if (e) remember(v)
                         }}
-                        zoomOnDoubleClick={false}
-                        selectionKeyCode="Shift"
-                        multiSelectionKeyCode={['Meta', 'Control']}
-                        fitViewOptions={{ padding: 0.22, maxZoom: 1.15 }}
-                        minZoom={0.1}
-                        maxZoom={2}
-                        onEdgeClick={(_, e) => selectLink(current.connections.find((c) => c.key === e.id))}
+                        onEdgeClick={(_, e) => {
+                            const next = current.routes.find((r) => r.key === e.id)
+                            if (next) selectRoute(next)
+                            else selectLink(current.connections.find((c) => c.key === e.id))
+                        }}
                         onNodeClick={(e, n) => {
+                            setRoute(undefined)
                             inspect(undefined)
                             warn(false)
                             if (!e.metaKey && !e.ctrlKey && !e.shiftKey) select([n.id])
                         }}
                         onNodeDoubleClick={(_, n) => {
-                            if (!n.data.agent.readonly) show({ agent: n.data.agent })
+                            if (n.type === 'agent' && !n.data.agent.readonly) show({ agent: n.data.agent })
                         }}
                         onPaneClick={() => selectLink()}
-                        onNodesChange={(changes) => {
-                            const dimensions = changes.filter((c) => c.type === 'dimensions')
-                            if (dimensions.length)
-                                measure((prev) => {
-                                    const next = new Map(prev)
-                                    let changed = false
-                                    for (const c of dimensions) {
-                                        const d = c.dimensions,
-                                            old = prev.get(c.id)
-                                        if (
-                                            d &&
-                                            d.width > 0 &&
-                                            d.height > 0 &&
-                                            (old?.width !== d.width || old?.height !== d.height)
-                                        ) {
-                                            next.set(c.id, d)
-                                            changed = true
-                                        }
-                                    }
-                                    return changed ? next : prev
-                                })
-                            const choices = changes.filter((c) => c.type === 'select')
-                            if (choices.length)
-                                select((old) => {
-                                    const ids = new Set(old)
-                                    for (const c of choices) c.selected ? ids.add(c.id) : ids.delete(c.id)
-                                    return [...ids]
-                                })
-                            const positions = changes.filter((c) => c.type === 'position')
-                            if (positions.length) {
-                                const end = new Map<string, Point>()
-                                move((prev) => {
-                                    const next = new Map(prev)
-                                    for (const c of positions)
-                                        if (c.position && c.dragging) next.set(c.id, c.position)
-                                        else next.delete(c.id)
-                                    return next
-                                })
-                                for (const c of positions) if (c.position && !c.dragging) end.set(c.id, c.position)
-                                if (end.size)
-                                    commit({
-                                        ...current,
-                                        nodes: current.nodes.map((a) =>
-                                            end.has(a.key) && !a.readonly ? { ...a, position: end.get(a.key)! } : a
-                                        )
-                                    })
-                            }
-                        }}
-                        onConnect={(connection) => changeLink(candidate(connection, 'link_' + ++counter.current))}
+                        onNodeDragStart={() => setDragging(true)}
+                        onNodeDragStop={() => setDragging(false)}
+                        onSelectionChange={select}
+                        onPositions={(end) =>
+                            commit({
+                                ...current,
+                                workflows: current.workflows.map((n) =>
+                                    end.has(n.key) && !n.readonly ? { ...n, position: end.get(n.key)! } : n
+                                ),
+                                nodes: current.nodes.map((n) =>
+                                    end.has(n.key) && !n.readonly ? { ...n, position: end.get(n.key)! } : n
+                                )
+                            })
+                        }
+                        isValidConnection={(c) => !!proposed(c, reconnect.current?.key ?? '')}
+                        onConnect={connect}
                         onConnectEnd={(event, state) => {
+                            if (state.toNode && !state.isValid) warn(true)
                             if (
                                 reconnect.current ||
                                 state.isValid ||
@@ -561,42 +691,35 @@ function Canvas({
                                 (n) => n.key === state.fromNode?.id && !n.readonly && !n.group
                             )
                             const pointer = 'changedTouches' in event ? event.changedTouches[0] : event
-                            if (!source || !pointer) return
+                            if (!pointer) return
                             const point = flow.screenToFlowPosition({ x: pointer.clientX, y: pointer.clientY })
-                            create(
-                                source,
-                                { x: point.x - nodeWidth / 2, y: point.y },
-                                state.fromHandle.id === 'edge-out' ? 'edge' : 'agent'
-                            )
+                            const position = { x: point.x - nodeWidth / 2, y: point.y }
+                            const handle = state.fromHandle.id
+                            if (handle === 'agent-out') {
+                                if (source) create(source, position)
+                                return
+                            }
+                            if (handle === 'edge-out' || handle?.startsWith('route-'))
+                                choose({
+                                    from: state.fromNode.id,
+                                    position,
+                                    port: handle === 'edge-out' ? undefined : handle.slice(6)
+                                })
                         }}
                         onReconnectStart={(_, edge) => {
-                            reconnect.current = current.connections.find((c) => c.key === edge.id)
+                            reconnect.current = {
+                                key: edge.id,
+                                link: current.connections.find((c) => c.key === edge.id),
+                                route: current.routes.find((c) => c.key === edge.id)
+                            }
                         }}
                         onReconnect={(_, connection) => {
-                            if (reconnect.current)
-                                changeLink(candidate(connection, reconnect.current.key, reconnect.current))
+                            if (reconnect.current) connect(connection)
                         }}
                         onReconnectEnd={() => {
                             reconnect.current = undefined
                         }}
-                        deleteKeyCode={null}
-                    >
-                        <Background gap={1.25 * rem} size={rem / 12} />
-                        <MiniMap
-                            pannable
-                            zoomable
-                            position="bottom-left"
-                            className="hidden overflow-hidden rounded-xl border shadow-sm md:block"
-                            style={{
-                                width: rem * 8.75,
-                                height: rem * 5.75,
-                                margin: '1rem',
-                                bottom: 'calc(var(--canvas-bar) + 1.25rem)'
-                            }}
-                            nodeColor="var(--muted-foreground)"
-                            maskColor="color-mix(in srgb, var(--muted) 65%, transparent)"
-                        />
-                    </ReactFlow>
+                    />
                 ) : (
                     <div className="grid h-full place-content-center justify-items-center gap-3">
                         <span>{t('primaryAgentRequired')}</span>
@@ -632,6 +755,51 @@ function Canvas({
                     </div>
                 </div>
             </div>
+            {route && !form && (
+                <Panel key={route.key} title={t('wf.link')} nodeWidth={nodeWidth}>
+                    <RoutePanel
+                        initial={route}
+                        graph={current}
+                        apply={applyRoute}
+                        close={() => selectLink()}
+                        disconnect={current.routes.some((c) => c.key === route.key) ? disconnectRoute : undefined}
+                    />
+                </Panel>
+            )}
+            {palette && (
+                <WorkflowPalette
+                    items={definition.list((kind) => {
+                        if (kind === 'agent') return !!parent
+                        if (palette === true) return true
+                        if (kind === 'agent-workflow')
+                            return !palette.port && current.nodes.some((n) => n.key === palette.from)
+                        return true
+                    })}
+                    labels={{ title: t('wf.add'), search: t('wf.search'), empty: t('wf.empty') }}
+                    onClose={() => choose(undefined)}
+                    onPick={pick}
+                />
+            )}
+            {stepDirty && <div className="absolute inset-0 z-10" aria-hidden="true" />}
+            {workflow && !link && !form && (
+                <Panel
+                    key={workflow.key}
+                    title={t('wf.properties')}
+                    anchor={layout.get(workflow.key) ?? workflow.position}
+                    nodeWidth={nodeWidth}
+                >
+                    <StepPanel
+                        node={workflow}
+                        graph={current}
+                        fresh={!!adding}
+                        apply={applyStep}
+                        remove={() => deleteStep(workflow)}
+                        close={closeStep}
+                        openStudio={openStudio}
+                        editing={editStep}
+                    />
+                </Panel>
+            )}
             {(link || (picked && inspected === picked.key)) && !form && !deleting && !transition && (
                 <Panel
                     key={link?.key ?? picked?.key}
@@ -643,6 +811,18 @@ function Canvas({
                         <ConnectionPanel
                             key={link.key}
                             link={link}
+                            createRoute={
+                                current.workflows.length && !selectedLink
+                                    ? () =>
+                                          selectRoute({
+                                              key: link.key,
+                                              type: 'edge',
+                                              from: link.from,
+                                              to: '',
+                                              readonly: false
+                                          })
+                                    : undefined
+                            }
                             graph={current}
                             apply={changeLink}
                             close={() => selectLink()}

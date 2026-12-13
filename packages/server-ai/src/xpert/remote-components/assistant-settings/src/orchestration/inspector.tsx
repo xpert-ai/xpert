@@ -24,7 +24,12 @@ import { basicFields, canRemove } from './editor'
 import { refs, type Agent, type Graph } from './model'
 
 export type Resource = 'middleware' | 'skills' | 'externalExperts'
-export type AgentForm = { agent: Agent; parent?: string; type?: 'agent' | 'edge' }
+export type AgentForm = {
+    drop?: { from: string; port?: string }
+    agent: Agent
+    parent?: string
+    type?: 'agent' | 'edge'
+}
 export function AgentEditor({
     form,
     agents,
@@ -55,7 +60,7 @@ export function AgentEditor({
                 if (!v) close()
             }}
             icon={Bot}
-            title={t(form.parent ? 'flow.new' : 'flow.edit')}
+            title={t(form.parent || form.drop ? 'flow.new' : 'flow.edit')}
             description={t('flow.formHint')}
             discardHint={t('discardSubagentHint')}
             modified={modified}

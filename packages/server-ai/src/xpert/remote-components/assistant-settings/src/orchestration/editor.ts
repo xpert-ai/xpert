@@ -50,6 +50,24 @@ export function changesFor(initial: Graph, current: Graph) {
             if (Object.keys(value).length) operations.push({ type: 'update', key: n.key, value })
         }
     }
+    for (const c of initial.routes)
+        if (!current.routes.some((n) => n.key === c.key)) operations.push({ type: 'disconnectWorkflow', key: c.key })
+    for (const step of current.workflows) {
+        const prev = initial.workflows.find((n) => n.key === step.key)
+        const { key, title, config, position } = step
+        if (!prev) operations.push({ type: 'createWorkflow', key, title, config, position })
+        else if (title !== prev.title || JSON.stringify(config) !== JSON.stringify(prev.config))
+            operations.push({ type: 'updateWorkflow', key, title, config })
+        if (prev && (prev.position.x !== step.position.x || prev.position.y !== step.position.y))
+            operations.push({ type: 'moveWorkflow', key: step.key, position: step.position })
+    }
+    for (const c of current.routes) {
+        const prev = initial.routes.find((n) => n.key === c.key)
+        const { from, to, port } = c
+        if (!prev) operations.push({ type: 'connectWorkflow', from, to, port })
+        else if (prev.from !== from || prev.to !== to || prev.port !== port)
+            operations.push({ type: 'reconnectWorkflow', key: c.key, from, to, port })
+    }
     const originalLinks = new Map(initial.connections.map((c) => [c.key, c]))
     const kept = new Set(current.connections.map((c) => c.key))
     for (const c of initial.connections) if (!kept.has(c.key)) operations.push({ type: 'disconnect', key: c.key })
@@ -74,6 +92,9 @@ export function changesFor(initial: Graph, current: Graph) {
             })
         else if (!!original.required !== !!required) operations.push({ type: 'setRequired', key, required: !!required })
     }
+    for (const n of initial.workflows)
+        if (!current.workflows.some((item) => item.key === n.key))
+            operations.push({ type: 'removeWorkflow', key: n.key })
     for (const n of initial.nodes) if (!after.has(n.key)) operations.push({ type: 'remove', key: n.key })
     if (operations.length) return { kind: 'orchestration', operations }
 }
@@ -83,6 +104,7 @@ export function canRemove(graph: Graph, agent: Agent) {
         !agent.primary &&
         !agent.readonly &&
         !agent.protected &&
+        !graph.routes.some((c) => c.from === agent.key || c.to === agent.key) &&
         !graph.connections.some((c) => c.readonly && (c.from === agent.key || c.to === agent.key))
     )
 }

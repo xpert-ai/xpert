@@ -37,7 +37,11 @@ export async function bindGraph(page) {
     }))
     let draft = saveMiddleware(
         {
-            team: { agent: nodes[0].entity, copilotModel: { model: 'demo', copilotId: 'cp', modelType: 'llm' } },
+            team: {
+                agent: nodes[0].entity,
+                agentConfig: { stateVariables: [{ name: 'summary', type: 'string', default: 'do-not-project' }] },
+                copilotModel: { model: 'demo', copilotId: 'cp', modelType: 'llm' }
+            },
             nodes,
             connections
         },
@@ -94,7 +98,7 @@ async function checkTooltips(page, frame, text) {
     const toolbar = frame.getByRole('toolbar')
     const tooltip = frame.getByRole('tooltip')
     for (const [key, hint = key] of [
-        ['flow.new'],
+        ['wf.add'],
         ['flow.connect'],
         ['flow.undo', 'flow.noUndo'],
         ['flow.redo', 'flow.noRedo'],
@@ -154,7 +158,8 @@ export async function testGraph({ frame, button, en, page }) {
     assert.ok(await button(en['flow.delete']).isDisabled())
     await capture(page, 'properties')
     await button(en.close).click()
-    await button(en['flow.new']).click()
+    await button(en['wf.add']).click()
+    await button(en['wf.agent']).click()
     const dialog = frame.getByRole('dialog')
     await dialog.getByPlaceholder(en.subagentNamePlaceholder).fill('New analyst')
     await button(en['flow.apply']).click()
@@ -333,6 +338,18 @@ async function testGestures({ frame, page, node, button, en }) {
     await drag(output, { x: output.x, y: output.y + 90 })
     await frame.getByRole('dialog').getByPlaceholder(en.subagentNamePlaceholder).waitFor()
     await button(en.cancel).click()
+    const failure = await center(handle('a1', 'route-fail'))
+    await drag(failure, { x: failure.x + 48, y: failure.y + 88 })
+    await button(en['wf.exit']).waitFor()
+    assert.equal(await button(en['wf.entry']).count(), 0)
+    await button(en['wf.exit']).click()
+    await button(en['flow.apply']).click()
+    await frame.locator('.react-flow__node-workflow').waitFor()
+    await frame.locator('.react-flow__edge').nth(4).waitFor({ state: 'attached' })
+    await button(en['flow.undo']).click()
+    await frame.locator('.react-flow__node-workflow').waitFor({ state: 'detached' })
+    await button(en['flow.fit']).click()
+    await page.waitForTimeout(360)
 }
 
 async function assertCanvasControls(frame) {

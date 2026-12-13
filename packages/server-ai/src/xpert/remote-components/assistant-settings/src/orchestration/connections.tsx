@@ -1,6 +1,6 @@
 import { makesCycle } from './swarm'
 import { useState } from 'react'
-import type { Connection } from '@xyflow/react'
+import type { Connection } from '@xpert-ai/shadcn-ui/workflow-editor'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { LinkOff, X, Network } from '@/icons/hugeicons'
 import { AgentAvatar, AgentChoice } from '../identity'
@@ -31,8 +31,15 @@ export function legalLink(graph: Graph, link?: Link) {
     return !makesCycle(graph, link)
 }
 
-type Props = { graph: Graph; link: Link; apply: (value: Link) => void; close: () => void; disconnect?: () => void }
-export function ConnectionPanel({ graph, link, apply, close, disconnect }: Props) {
+type Props = {
+    createRoute?: () => void
+    graph: Graph
+    link: Link
+    apply: (value: Link) => void
+    close: () => void
+    disconnect?: () => void
+}
+export function ConnectionPanel({ graph, link, apply, close, disconnect, createRoute }: Props) {
     const { t } = useText()
     const [value, set] = useState(link)
     const agents = graph.nodes.filter((n) => !n.readonly)
@@ -76,14 +83,17 @@ export function ConnectionPanel({ graph, link, apply, close, disconnect }: Props
                             value={value.type}
                             options={[
                                 ['agent', t('flow.agent')],
-                                ['edge', t('flow.edge')]
+                                ['edge', t('flow.edge')],
+                                ...(createRoute ? [['route', t('wf.route')] as [string, string]] : [])
                             ]}
                             set={(type) =>
-                                set({
-                                    ...value,
-                                    type: type === 'edge' ? 'edge' : 'agent',
-                                    required: type === 'agent' ? true : undefined
-                                })
+                                type === 'route'
+                                    ? createRoute?.()
+                                    : set({
+                                          ...value,
+                                          type: type === 'edge' ? 'edge' : 'agent',
+                                          required: type === 'agent' ? true : undefined
+                                      })
                             }
                         />
                     )}

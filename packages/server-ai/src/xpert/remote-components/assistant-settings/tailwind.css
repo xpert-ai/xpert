@@ -1,5 +1,5 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
-@import '@xyflow/react/dist/style.css';
+@import '@xpert-ai/shadcn-ui/workflow-editor.css';
 @source "./src/**/*.{ts,tsx}";
 html,
 body,
@@ -53,29 +53,4 @@ body,
 [data-canvas-view] :is([data-slot='select-trigger'], [data-slot='input']) {
     height: var(--xui-control-height);
     font-size: var(--xui-font-size-control);
-}
-/* React Flow owns the handle positions and edge hit areas. */
-[data-orchestration] .react-flow {
-    --xy-background-pattern-dots-color-default: var(--border);
-    --xy-attribution-background-color-default: var(--background);
-    --xy-minimap-background-color-default: var(--card);
-    --xy-controls-button-background-color-default: var(--background);
-}
-[data-orchestration] .react-flow__minimap-node {
-    rx: var(--xui-radius-sm);
-    ry: var(--xui-radius-sm);
-}
-[data-orchestration] .react-flow__handle {
-    width: 0.625rem;
-    height: 0.625rem;
-    border: 0.125rem solid var(--muted-foreground);
-    background: var(--card);
-}
-[data-orchestration] .react-flow__handle[data-handleid^='edge'] {
-    border-radius: min(0.1875rem, calc(var(--xui-radius-sm) / 2));
-    border-color: var(--info);
-}
-[data-orchestration] .react-flow__handle.connectingto.valid,
-[data-orchestration] .react-flow__handle:hover {
-    background: var(--info);
 }

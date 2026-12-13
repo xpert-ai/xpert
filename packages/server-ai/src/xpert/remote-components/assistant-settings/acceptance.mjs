@@ -1,4 +1,5 @@
 // Render the built iframe with a deterministic parent. This fixture has no platform credentials or network access.
+import { testWorkflows } from './workflow-acceptance.mjs'
 import { bindGraph, testGraph, testCompactGraph } from './orchestration-acceptance.mjs'
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
@@ -951,9 +952,10 @@ try {
         await editor.waitFor({ state: 'hidden' })
     }
     assert.equal(await page.evaluate(() => window.calls.filter((c) => c.actionKey === 'publish').length), 1)
+    await testWorkflows({ frame, page, zh, button })
     assert.deepEqual(errors, [])
     console.log(
-        'PASS built iframe · 16 sections · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings & Swarm · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
+        'PASS built iframe · 16 sections · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings, Swarm, six workflow node types, branch wiring & mixed draft persistence · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
     )
 } catch (e) {
     if (process.env.SETTINGS_SCREENSHOTS)

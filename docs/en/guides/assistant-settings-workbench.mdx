@@ -31,6 +31,7 @@ The interface follows the host language, with Chinese and English translations. 
 | Capabilities           | Check availability and dependencies, select optional capabilities and set the sandbox provider and recursion limit.                                       |
 | External experts       | Search published experts in the same workspace and link or unlink them from an agent.                                                                     |
 | Subagents              | Create or edit a subagent and set its parent, prompt, model, independent context and availability.                                                        |
+| Orchestration          | Configure agents, delegation, workflows and execution paths on the full canvas.                                                                           |
 | Skills                 | Review selected and available workspace skills and configure them for each agent.                                                                         |
 | Middleware             | Step numbers include skills. Add, configure, reorder or remove middleware. Preview and enable tools. Check other references before editing a shared node. |
 | Triggers & connections | Configure triggers, extra instructions and integrations. Check connection status and scan or disconnect where supported.                                  |
@@ -44,6 +45,41 @@ Open the primary model or an alternative to browse providers by logo and name. S
 Each model shows its connection name, context window and capabilities when available. Check the connection name to distinguish models with the same name. If connection names also match, use the connection ID shown in the list to search for the one you need. Use the arrow keys to move through the results, **Enter** to select and **Esc** to cancel.
 
 Expand **Model parameters** to adjust the current model. Review the parameters after switching models or connections. The order of alternatives determines the order users see when switching models in a conversation.
+
+## Orchestrate agents and workflows
+
+Open **Orchestration** under **Agents & tools**. The canvas fills the settings view. Click the assistant’s avatar or name in the upper left to open the settings menu. Click the header again, press **Esc** or click the canvas to collapse it. Other sections keep their usual layout.
+
+Node properties and connection settings open in floating cards. On wide screens the properties card opens opposite the selected node. On narrow screens it sits above the bottom controls. Opening a menu or card preserves the viewport and zoom. Corner radii and control density follow the host theme.
+
+The canvas shows visible agents, workflow nodes and their connections. Icons and counts summarize linked resources such as skills, middleware, tools and knowledge bases.
+
+1. Choose **Add node** → **Agent** or drag an output port to empty space. Select a node to inspect it or double-click an editable agent to open its editor. The **Subagents** list still supports simple parent changes. For multiple parents or reciprocal delegation, choose **Edit on the canvas**.
+2. Drag from the bottom circle to the target’s top circle to create a solid **Delegation** link. **Always available** lets the parent call the agent directly. Reciprocal delegation connected to the primary agent’s group prompts you to confirm Swarm membership. Removing one direction can leave the other intact.
+3. Drag from the right square to the target’s left square to create a dashed **Execution flow** link. You can also use **Connect nodes** to choose endpoints by avatar and name. Select a link to change an endpoint or remove the link. Both agents must be editable and in the same group. Saving checks for duplicates and recursive delegation, including paths through workflows.
+4. Use **General** for names, prompts, models and context. **Inputs & templates** supports parameters and user or assistant message templates. **Execution** covers confirmation, muted output, end nodes, attachments, retries and fallback models. Existing inputs retain their types and defaults. Use Studio for nested schemas.
+5. Choose **Apply to canvas**, review the result, then choose **Save draft** or press **Ctrl+S** or **⌘S**. Save or discard canvas changes before switching sections. A revision conflict leaves your edits on screen. Record what you want to keep before reloading. Publish the draft to activate the changes.
+
+Hold **Shift** and drag to select and move several nodes together. Use **Ctrl** or **⌘** with **Z** to undo, **Shift+Z** to redo, and **C** and **V** to copy and paste agents within this canvas. Copies include editable settings and omit linked resources and hidden parameter defaults. The canvas protects the primary agent, read-only nodes and agents with protected references from deletion.
+
+Automatic layout affects only the current view. Dragging nodes manually and saving the draft updates their coordinates in Studio. On narrow screens choose **Locate node** to jump to a node, or **Fit to view** to see the whole graph.
+
+### Edit a workflow
+
+Choose **Add node** and search by name, or drag an execution port to empty space to see compatible nodes. Dropping from a delegation port opens the agent dialog. Dragging from the red port defines the agent's failure path. Use **Connect nodes** for keyboard access to connection settings. When the agent connection form opens, choose **Execution path** to connect a workflow step.
+
+| Node            | Configuration                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent workflow  | Connect an agent to this entry to expose the workflow as a callable tool. Define its name, description, scalar parameters and return source. Use the last message, a variable or a template.      |
+| Condition       | Add branches in evaluation order. Combine conditions with **All conditions** or **Any condition**. Connect the **Otherwise** port for unmatched requests. Disconnect a branch before removing it. |
+| Answer          | Insert variables at the cursor in the message template. Turn on **Mute output** to keep the message in the workflow state without streaming it.                                                   |
+| Template        | Map input variables to aliases and insert those aliases in a Handlebars template. Subsequent nodes can reference the output.                                                                      |
+| Assign variable | Overwrite an existing state variable with a constant or a variable. Define writable state variables in Studio.                                                                                    |
+| End             | Stop the current execution path. This node has no outgoing port.                                                                                                                                  |
+
+For example, connect an agent to an **Agent workflow**, then connect the entry to a **Condition**. Send matching requests to an **Answer** and connect **Otherwise** to **End**. Click a step to edit its floating properties card. **Apply to canvas** records the change locally. **Cancel** closes the form without applying it. Save the draft to persist nodes and connections together. Publishing uses the saved revision and requires continued configuration access.
+
+HTTP requests, unsupported configurations and steps inside containers are read-only. Open Studio to change them. The editor preserves their stored configuration and protected links. Remove references to a step before deleting it. Manage skills and middleware in their respective sections.
 
 ## Configure skills and middleware
 
@@ -77,6 +113,14 @@ The provider schema determines the fields. Add and remove list items individuall
 
 Use the list of views returned by the server to display the entry. The `platform.assistant-authoring` feature indicates that the assistant supports authoring. Run-only users can have the same feature in their host context. The server checks access on every menu request, including cache hits. Request the list again when the assistant or authorization session changes.
 
-The view is registered in `agent.workbench` as `platform.assistant-settings__settings`. Hosts can set `initialQuery.parameters.section` to an initial section such as `models` or `statistics`. View state remembers only the section. Unsaved forms stay local.
+The view is registered in `agent.workbench` as `platform.assistant-settings__settings`. Hosts can set `initialQuery.parameters.section` to an initial section such as `models`, `orchestration` or `statistics`. View state can remember the section, canvas position and zoom. Unsaved forms, canvas edits and undo history stay on the current page.
 
 Hosts that support publication notifications can refresh assistant information. In other clients, reopen the assistant to load the new settings. If the client cannot open Studio or create an integration, use the corresponding page in Cloud. Use Studio for full workflow graph editing.
+
+### Reuse Workflow Editor in another view
+
+Import components from `@xpert-ai/shadcn-ui/workflow-editor` and include `@xpert-ai/shadcn-ui/workflow-editor.css` after the shared UI styles. Use the same entry point for `ReactFlowProvider`, hooks and handles so they share one React Flow context. The remote view build must resolve the shadcn source aliases.
+
+Register node definitions with `createWorkflowRegistry`. Pass the filtered list to `WorkflowPalette` and the view's controlled nodes, edges, selection and position callbacks to `WorkflowEditor`. Use `WorkflowBlock` for dynamic ports and `WorkflowPanel` for properties. `WorkflowVariablePicker`, `WorkflowExpression` and `WorkflowCondition` take the view's labels, variables and operators. `useWorkflowHistory` accepts a graph projection for undo, redo and temporary layout.
+
+The consuming view owns data loading, permissions, validation, persistence, localization and publication. See `packages/shadcn-ui/test/workflow-editor.test.mjs` for a standalone consumer with a custom node.

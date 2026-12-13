@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
+import { Handle, Position, type Node, type NodeProps } from '@xpert-ai/shadcn-ui/workflow-editor'
 import { Badge } from '@xpert-ai/shadcn-ui'
 import {
     Lock,
@@ -77,6 +77,15 @@ export const AgentCard = memo(
                 <Handle type="source" id="agent-out" position={Position.Bottom} isConnectable={isConnectable} />
                 <Handle type="target" id="edge-in" position={Position.Left} isConnectable={isConnectable} />
                 <Handle type="source" id="edge-out" position={Position.Right} isConnectable={isConnectable} />
+                <Handle
+                    type="source"
+                    id="route-fail"
+                    position={Position.Right}
+                    style={{ top: '80%' }}
+                    title={t('wf.fail')}
+                    aria-label={t('wf.fail')}
+                    isConnectable={isConnectable}
+                />
             </div>
         )
     },

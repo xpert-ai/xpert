@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { workflowConfig } from '../../../../assistant-settings/orchestration/workflow.schema'
 import { avatar, model } from '../model'
 
 const point = z.object({ x: z.number().finite(), y: z.number().finite() })
@@ -53,7 +54,34 @@ const link = z.object({
     required: z.boolean().nullish(),
     readonly: z.boolean()
 })
-export const graph = z.object({ nodes: z.array(agent), connections: z.array(link), revision: z.string() })
+const workflow = z.object({
+    key: z.string(),
+    title: z.string(),
+    kind: z.string(),
+    config: workflowConfig.optional(),
+    protected: z.boolean().default(false),
+    position: point,
+    group: z.string(),
+    readonly: z.boolean()
+})
+const route = z.object({
+    key: z.string(),
+    from: z.string(),
+    to: z.string(),
+    type: z.enum(['edge', 'workflow']),
+    port: z.string().optional(),
+    readonly: z.boolean()
+})
+export type Workflow = z.output<typeof workflow>
+export type Route = z.output<typeof route>
+export const graph = z.object({
+    nodes: z.array(agent),
+    connections: z.array(link),
+    revision: z.string(),
+    variables: z.array(z.object({ path: z.string(), type: z.string(), writable: z.boolean() })).default([]),
+    workflows: z.array(workflow).default([]),
+    routes: z.array(route).default([])
+})
 export type Agent = z.output<typeof agent>
 export type Link = z.output<typeof link>
 export type Graph = z.output<typeof graph>
