@@ -1,8 +1,10 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { TestBed } from '@angular/core/testing'
+import { By } from '@angular/platform-browser'
 import { provideNoopAnimations } from '@angular/platform-browser/animations'
 import { TranslateModule } from '@ngx-translate/core'
 import { AiModelTypeEnum } from '@xpert-ai/contracts'
+import { ZardSelectComponent } from '@xpert-ai/headless-ui'
 import { of } from 'rxjs'
 import { CopilotProviderService } from '../../../@core'
 import { EnabledModelsDialogComponent } from './models.component'
@@ -70,5 +72,34 @@ describe('Enabled model management', () => {
     const title = element.querySelector('header').textContent
     expect(title).toContain('example')
     expect(title).not.toContain('/')
+  })
+
+  it('can return to all types after choosing one in the select', async () => {
+    const { fixture, component } = await setup()
+    const select = fixture.debugElement.query(By.directive(ZardSelectComponent)).injector.get(ZardSelectComponent)
+    select.selectItem(AiModelTypeEnum.RERANK, 'Rerank')
+    expect(component.filtered()).toHaveLength(1)
+    select.selectItem(component.allModelTypes, 'All types')
+    expect(component.filtered()).toHaveLength(4)
+  })
+
+  it('filters by search and type together and preserves other enabled bindings on save', async () => {
+    const { fixture, component, element, service, close } = await setup()
+    const input = element.querySelector('input[type=search]') as HTMLInputElement
+    input.value = 'SHARED'
+    input.dispatchEvent(new Event('input'))
+    component.modelType.set(AiModelTypeEnum.LLM)
+    fixture.detectChanges()
+    expect(element.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(component.canSelectFiltered()).toBe(false)
+    component.toggleFiltered(false)
+    expect(component.canClearFiltered()).toBe(false)
+    expect(component.canSelectFiltered()).toBe(true)
+    await component.save()
+    expect(service.saveEnabledModels).toHaveBeenCalledWith('provider-1', [
+      { model: 'shared-id', modelType: AiModelTypeEnum.RERANK },
+      { model: 'other', modelType: AiModelTypeEnum.LLM }
+    ])
+    expect(close).toHaveBeenCalledWith(true)
   })
 })

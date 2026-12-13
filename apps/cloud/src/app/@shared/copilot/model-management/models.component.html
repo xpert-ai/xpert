@@ -48,7 +48,7 @@
       <label class="min-w-0">
         <span class="sr-only">{{ 'XP.ModelAccess.ModelType' | translate }}</span>
         <z-select class="w-full" [ngModel]="modelType()" (ngModelChange)="modelType.set($event)">
-          <z-select-item zValue="">{{ 'XP.ModelSettings.AllTypes' | translate }}</z-select-item>
+          <z-select-item [zValue]="allModelTypes">{{ 'XP.ModelSettings.AllTypes' | translate }}</z-select-item>
           @for (type of modelTypes(); track type) {
             <z-select-item [zValue]="type">{{ 'XP.ModelAccess.ModelTypeValue.' + type | translate }}</z-select-item>
           }
@@ -63,10 +63,10 @@
           {{ 'XP.Copilot.Management.ConnectionModelCount' | translate: { count: filtered().length } }}
         </span>
         <div class="flex flex-wrap items-center gap-1">
-          <button z-button zType="ghost" [zDisabled]="loading() || saving()" (click)="toggleFiltered(true)">
+          <button z-button zType="ghost" [zDisabled]="saving() || !canSelectFiltered()" (click)="toggleFiltered(true)">
             {{ 'XP.Copilot.Management.SelectFiltered' | translate }}
           </button>
-          <button z-button zType="ghost" [zDisabled]="loading() || saving()" (click)="toggleFiltered(false)">
+          <button z-button zType="ghost" [zDisabled]="saving() || !canClearFiltered()" (click)="toggleFiltered(false)">
             {{ 'XP.Copilot.Management.ClearFiltered' | translate }}
           </button>
         </div>

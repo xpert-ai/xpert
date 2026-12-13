@@ -1,10 +1,9 @@
-import { ZardIconComponent, ZardTableImports, ZardCheckboxComponent } from '@xpert-ai/headless-ui'
-import { ZardSelectImports } from '@xpert-ai/headless-ui'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import {
+  AiModelTypeEnum,
   EnabledModelSelection,
   ICopilotProvider,
   isConfiguredModelAvailable,
@@ -12,7 +11,16 @@ import {
   modelIdentityKey,
   ProviderModelCatalog
 } from '@xpert-ai/contracts'
-import { XpDialogFrameImports, ZardButtonComponent, ZardInputDirective, XpI18nPipe } from '@xpert-ai/headless-ui'
+import {
+  XpDialogFrameImports,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardCheckboxComponent,
+  ZardIconComponent,
+  ZardInputDirective,
+  ZardSelectImports,
+  ZardTableImports
+} from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotProviderService, getErrorMessage } from '../../../@core'
 
@@ -41,7 +49,8 @@ export class EnabledModelsDialogComponent {
   readonly saving = signal(false)
   readonly error = signal('')
   readonly search = signal('')
-  readonly modelType = signal('')
+  readonly allModelTypes = '__all__'
+  readonly modelType = signal<AiModelTypeEnum | typeof this.allModelTypes>(this.allModelTypes)
   readonly modelTypes = computed(() => [...new Set(this.rows().map((row) => row.modelType))])
   toggleFiltered(enabled: boolean) {
     this.selected.update((current) => {
@@ -77,9 +86,15 @@ export class EnabledModelsDialogComponent {
   readonly filtered = computed(() =>
     this.rows().filter(
       (row) =>
-        (!this.modelType() || row.modelType === this.modelType()) &&
+        (this.modelType() === this.allModelTypes || row.modelType === this.modelType()) &&
         `${row.model} ${row.modelType}`.toLowerCase().includes(this.search().trim().toLowerCase())
     )
+  )
+  readonly canSelectFiltered = computed(() =>
+    this.filtered().some((row) => row.available && !this.selected().has(this.key(row)))
+  )
+  readonly canClearFiltered = computed(() =>
+    this.filtered().some((row) => row.available && this.selected().has(this.key(row)))
   )
   readonly key = modelIdentityKey
   constructor() {
