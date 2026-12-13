@@ -1,3 +1,4 @@
+import { providerActorId } from '../provider-access'
 // Invariants: never physically delete Copilot: usage foreign keys cascade and historical bindings need its identity.
 // Credentials/custom model configuration are purged atomically; the disabled tombstone cannot be restored.
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
@@ -29,9 +30,16 @@ export class ConnectionDeletionService {
     constructor(private readonly dataSource: DataSource) {}
 
     private scope(): ConnectionScope {
-        if (!RequestContext.hasPermission(AIPermissionsEnum.COPILOT_EDIT, false)) throw new ForbiddenException()
         const tenantId = RequestContext.currentTenantId()
-        if (!tenantId || !RequestContext.currentUserId()) throw new ForbiddenException()
+        if (
+            !tenantId ||
+            !RequestContext.currentUserId() ||
+            !(
+                RequestContext.hasPermission(AIPermissionsEnum.COPILOT_EDIT, false) ||
+                RequestContext.hasPermission(AIPermissionsEnum.COPILOT_VIEW, false)
+            )
+        )
+            throw new ForbiddenException()
         return { tenantId, organizationId: RequestContext.getOrganizationId() ?? null }
     }
 
@@ -96,8 +104,16 @@ export class ConnectionDeletionService {
              ${target === 'provider' ? 'JOIN copilot_provider p ON p."copilotId" = c.id AND p."tenantId" = c."tenantId" AND p."organizationId" IS NOT DISTINCT FROM c."organizationId"' : ''}
              WHERE ${target === 'provider' ? 'p' : 'c'}.id = $1 AND c."tenantId" = $2
                AND c."organizationId" IS NOT DISTINCT FROM $3::uuid AND c."deletedAt" IS NULL
+               AND (((c.visibility IS NULL OR c.visibility IN ('organization', 'tenant')) AND $5::boolean) OR
+                    (c.visibility = 'private' AND c."createdById" = $4::uuid))
              ${lock ? 'FOR UPDATE OF c' : ''}`,
-            [id, scope.tenantId, scope.organizationId]
+            [
+                id,
+                scope.tenantId,
+                scope.organizationId,
+                providerActorId(),
+                RequestContext.hasPermission(AIPermissionsEnum.COPILOT_EDIT, false)
+            ]
         )
         const connection = connectionRows.parse(rows)[0]
         if (!connection) throw new NotFoundException(t('server-ai:Error.ConnectionNotFound'))

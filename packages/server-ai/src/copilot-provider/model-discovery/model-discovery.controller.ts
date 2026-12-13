@@ -1,12 +1,13 @@
-import { AIPermissionsEnum, modelImportSchema, ModelImportInput } from '@xpert-ai/contracts'
-import { PermissionGuard, Permissions, UUIDValidationPipe, ZodValidationPipe } from '@xpert-ai/server-core'
-import { BadRequestException, Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common'
+import { ProviderManagement } from '../../copilot/provider-management.guard'
+import { ProviderEditGuard } from '../access/provider-edit.guard'
+import { modelImportSchema, ModelImportInput } from '@xpert-ai/contracts'
+import { UUIDValidationPipe, ZodValidationPipe } from '@xpert-ai/server-core'
+import { BadRequestException, Body, Controller, Get, Param, Post } from '@nestjs/common'
 import { t } from 'i18next'
 import { ModelDiscoveryService } from './model-discovery.service'
 
 @Controller(':providerId/model-discovery')
-@UseGuards(PermissionGuard)
-@Permissions(AIPermissionsEnum.COPILOT_EDIT)
+@ProviderManagement(ProviderEditGuard)
 export class ModelDiscoveryController {
     constructor(private readonly service: ModelDiscoveryService) {}
 

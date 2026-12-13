@@ -1,4 +1,4 @@
-import { ICopilotProvider, ProviderCredentialValidationTarget } from '@xpert-ai/contracts'
+import { ICopilot, ICopilotProvider, ProviderCredentialValidationTarget } from '@xpert-ai/contracts'
 import { ICommand } from '@nestjs/cqrs'
 
 export class CopilotProviderUpsertCommand implements ICommand {
@@ -7,6 +7,7 @@ export class CopilotProviderUpsertCommand implements ICommand {
     constructor(
         public readonly entity: Partial<ICopilotProvider>,
         public readonly validationTarget?: ProviderCredentialValidationTarget,
-        public readonly connectionName?: string
+        public readonly connectionName?: string,
+        public readonly visibility?: ICopilot['visibility']
     ) {}
 }

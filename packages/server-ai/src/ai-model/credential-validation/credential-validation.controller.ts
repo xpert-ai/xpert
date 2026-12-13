@@ -1,12 +1,12 @@
-import { AIPermissionsEnum, providerCredentialCheckSchema, ProviderCredentialCheckInput } from '@xpert-ai/contracts'
-import { PermissionGuard, Permissions, ZodValidationPipe } from '@xpert-ai/server-core'
-import { BadRequestException, Body, Controller, Get, Header, Param, Post, UseGuards } from '@nestjs/common'
+import { ProviderManagement } from '../../copilot/provider-management.guard'
+import { providerCredentialCheckSchema, ProviderCredentialCheckInput } from '@xpert-ai/contracts'
+import { ZodValidationPipe } from '@xpert-ai/server-core'
+import { BadRequestException, Body, Controller, Get, Header, Param, Post } from '@nestjs/common'
 import { t } from 'i18next'
 import { AIProvidersService } from '../ai-model.service'
 
 @Controller('provider/:provider/credential-validation')
-@UseGuards(PermissionGuard)
-@Permissions(AIPermissionsEnum.COPILOT_EDIT)
+@ProviderManagement()
 export class ProviderCredentialValidationController {
     constructor(private readonly providers: AIProvidersService) {}
 

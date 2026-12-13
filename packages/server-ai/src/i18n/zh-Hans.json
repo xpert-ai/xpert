@@ -1514,6 +1514,8 @@
         "ArtifactPresentationInputInvalid": "展示请求无效。",
         "ProviderCredentialSchemaMissing": "当前提供商未配置凭据表单。",
         "ProviderCredentialTargetRequired": "请选择支持的模型类型，并填写模型或接入点 ID 以验证凭据。",
+        "ProviderSharingDenied": "该模型提供商不能用于共享配置。",
+        "ProviderAccessDenied": "你无权访问此模型提供商。",
         "ProviderCredentialCheckInvalid": "凭据验证请求格式无效。",
         "McpOperationIdentityRequired": "此 MCP 调用缺少稳定的操作标识。",
         "McpControlPending": "操作仍在确认中。",

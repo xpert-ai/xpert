@@ -16,7 +16,7 @@ describe('CopilotProviderModelService model access lifecycle', () => {
         }
         const validateCredentials = jest.fn().mockResolvedValue(undefined)
         const service = new CopilotProviderModelService(
-            {} as never,
+            { delete: jest.fn().mockResolvedValue({ affected: 1, raw: [] }) } as never,
             providerService as never,
             {
                 execute: jest.fn().mockResolvedValue({
@@ -149,9 +149,9 @@ describe('CopilotProviderModelService model access lifecycle', () => {
             modelName: 'old-model',
             modelType: AiModelTypeEnum.LLM
         } as never)
-        jest.spyOn(service, 'delete').mockResolvedValue({ affected: 1, raw: [] })
-
-        await service.deleteModel('model-config-1')
+        await expect(service.deleteModel('model-config-1', 'wrong-provider')).rejects.toMatchObject({ status: 403 })
+        expect(modelAccessService.handleConfiguredModelDeleted).not.toHaveBeenCalled()
+        await service.deleteModel('model-config-1', 'provider-1')
 
         expect(modelAccessService.handleConfiguredModelDeleted).toHaveBeenCalledWith({
             tenantId: 'tenant-1',
