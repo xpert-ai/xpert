@@ -5670,6 +5670,11 @@
         "FrequentlyQuestion": "用戶可能常問的問題"
       },
       "Management": {
+        "Visibility": "可見範圍",
+        "OnlyMe": "僅自己可見",
+        "OrganizationShared": "組織共用",
+        "TenantShared": "租戶共用",
+        "Editable": "可編輯",
         "ManageModels": "管理啟用模型",
         "ConnectionModelCount": "{{count}} 個模型",
         "Enabled": "啟用",

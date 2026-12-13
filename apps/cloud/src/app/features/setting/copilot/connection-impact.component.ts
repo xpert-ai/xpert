@@ -2,7 +2,13 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, computed, inject, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { ConnectionImpact, ConnectionImpactReference, ICopilot } from '@xpert-ai/contracts'
+import {
+  CONNECTION_REFERENCE_KINDS,
+  ConnectionDeletionImpact,
+  ConnectionImpact,
+  ConnectionImpactReference,
+  ICopilot
+} from '@xpert-ai/contracts'
 import { ZardIconComponent, XpDialogFrameImports, ZardButtonComponent, ZardInputDirective } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
 import { CopilotServerService, getErrorMessage } from '../../../@core'
@@ -26,6 +32,11 @@ export class ConnectionImpactDialogComponent {
   readonly loading = signal(true)
   readonly error = signal('')
   readonly references = signal<ConnectionImpact | null>(null)
+  readonly privateImpact = signal<ConnectionDeletionImpact | null>(null)
+  readonly referenceKinds = CONNECTION_REFERENCE_KINDS
+  readonly canConfirm = computed(
+    () => !this.loading() && (this.privateImpact()?.references.defaults ?? this.references()?.defaults) === 0
+  )
   readonly search = signal('')
   readonly limit = signal(20)
   readonly addPage = (count: number) => count + 20
@@ -56,14 +67,20 @@ export class ConnectionImpactDialogComponent {
           : 'current'
   }
   confirm() {
-    if (!this.loading() && this.references() && !this.references().defaults) this.dialog.close(true)
+    if (this.canConfirm()) this.dialog.close(true)
   }
   async load() {
     this.loading.set(true)
     this.error.set('')
     this.references.set(null)
+    this.privateImpact.set(null)
     try {
-      this.references.set(await firstValueFrom(this.server.getConnectionReferences(this.data.id)))
+      if (this.data.visibility === 'private') {
+        // Members can inspect counts for their own provider without organization-wide resource details.
+        this.privateImpact.set(await firstValueFrom(this.server.getConnectionDeletionImpact(this.data.id)))
+      } else {
+        this.references.set(await firstValueFrom(this.server.getConnectionReferences(this.data.id)))
+      }
     } catch (error) {
       this.error.set(getErrorMessage(error))
     } finally {

@@ -246,7 +246,7 @@ describe('getFeatureMenus', () => {
     expect(operations?.data?.permissionKeys).toEqual([RolesEnum.SUPER_ADMIN])
   })
 
-  it('promotes model providers to the management menu with the original copilot gate', () => {
+  it('allows viewers in an organization and keeps tenant model management restricted to editors', () => {
     const menus = getFeatureMenus(RequestScopeLevel.ORGANIZATION, null)
     const modelProviders = menus.find((item) => item.link === '/copilot/basic')
 
@@ -259,7 +259,12 @@ describe('getFeatureMenus', () => {
     })
     expect(modelProviders?.data?.translationKey).toBe('AI Copilot')
     expect(modelProviders?.data?.featureKey).toBe(AiFeatureEnum.FEATURE_COPILOT)
-    expect(modelProviders?.data?.permissionKeys).toEqual([AIPermissionsEnum.COPILOT_EDIT])
+    expect(modelProviders?.data?.permissionKeys).toEqual([
+      AIPermissionsEnum.COPILOT_VIEW,
+      AIPermissionsEnum.COPILOT_EDIT
+    ])
+    const tenant = getFeatureMenus(RequestScopeLevel.TENANT, null).find((item) => item.link === '/copilot/basic')
+    expect(tenant?.data?.permissionKeys).toEqual([AIPermissionsEnum.COPILOT_EDIT])
     expect(modelProviders?.data?.activePathPrefixes).toEqual(['/copilot'])
     expect(modelProviders?.data?.onboardingTarget).toBe('model-providers')
   })
