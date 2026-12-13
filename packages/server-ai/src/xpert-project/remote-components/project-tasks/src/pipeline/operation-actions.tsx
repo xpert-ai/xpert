@@ -1,3 +1,4 @@
+import { pipelinePermissions } from '../permissions'
 import { useEffect, useId, useState } from 'react'
 import { Button, Checkbox } from '@xpert-ai/shadcn-ui'
 import type { ProjectPipelineOperationActions } from '@xpert-ai/contracts'
@@ -19,6 +20,7 @@ export function OperationActions({
     reload: () => Promise<void>
 }) {
     const visible = useViewVisible()
+    const canSubmit = pipelinePermissions(graph).can('pipeline.operation')
     const confirmationId = useId()
     const [data, setData] = useState<ProjectPipelineOperationActions | null>(null)
     const [confirmed, setConfirmed] = useState('')
@@ -67,13 +69,13 @@ export function OperationActions({
                                 id={checkboxId}
                                 className="mt-0.5"
                                 checked={confirmed === key}
-                                disabled={busy}
+                                disabled={busy || !canSubmit}
                                 onCheckedChange={(checked) => setConfirmed(checked === true ? key : '')}
                             />
                             {label(item.confirmation)}
                         </label>
                         <Button
-                            disabled={busy || confirmed !== key || graph.dispatchEnabled === false}
+                            disabled={!canSubmit || busy || confirmed !== key || graph.dispatchEnabled === false}
                             onClick={async () => {
                                 if (!data.operationId || busy) return
                                 setBusy(true)

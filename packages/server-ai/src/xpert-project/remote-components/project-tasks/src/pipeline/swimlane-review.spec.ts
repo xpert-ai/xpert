@@ -7,7 +7,11 @@ import { pipelineTexts } from './i18n'
 import type { PipelineGraph } from './bridge'
 import { openTaskExecution } from '../execution-navigation'
 
-jest.mock('../bridge', () => ({ saveTaskViewState: jest.fn(), getTaskViewState: () => ({ pipelineScale: 0.75 }) }))
+jest.mock('../bridge', () => ({
+    canOpenExecution: () => true,
+    saveTaskViewState: jest.fn(),
+    getTaskViewState: () => ({ pipelineScale: 0.75 })
+}))
 jest.mock('../execution-navigation', () => ({
     ...jest.requireActual('../execution-navigation'),
     openTaskExecution: jest.fn()

@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { withProjectViewRead } from './project-view-read-access'
 import { files, timeline } from '../views/project-views'
@@ -34,7 +35,16 @@ describe('XpertProjectWorkspaceFilesService', () => {
             mkdir(path.join(root, 'shared'), { recursive: true }),
             writeFile(path.join(root, 'project.md'), 'Project instructions')
         ])
-        const project = { id: 'project-1', tenantId: 'tenant-1', ownerId: 'owner-1' }
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('editor')
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        const project = {
+            id: 'project-1',
+            status: 'active',
+            organizationId: 'org',
+            tenantId: 'tenant-1',
+            ownerId: 'owner-1'
+        }
         accessService = {
             assertCanRead: jest.fn().mockResolvedValue({ project, role: 'editor' }),
             assertCanEdit: jest.fn().mockResolvedValue({ project, role: 'editor' })
@@ -64,13 +74,42 @@ describe('XpertProjectWorkspaceFilesService', () => {
             contentService as unknown as XpertProjectContentService,
             { resolve: jest.fn().mockReturnValue(volume) },
             { assertUnmanaged } as never,
-            commands as never
+            commands as never,
+            projectAuthorization
         )
     })
 
     afterEach(async () => {
         jest.restoreAllMocks()
         await rm(root, { recursive: true, force: true })
+    })
+
+    it('enforces policy denials before touching governed paths or uploading, even for an editor', async () => {
+        const evaluate = jest.spyOn(projectAuthorization, 'evaluateMany').mockResolvedValue({
+            'file.read': true,
+            'file.download': true,
+            'file.update': false,
+            'file.delete': false,
+            'file.upload': false
+        })
+        await expect(service.describe('project-1')).resolves.toMatchObject({
+            capabilities: { canList: true, canRead: true, canWrite: false, canDelete: false }
+        })
+        await expect(service.save('project-1', 'project.md', 'changed')).rejects.toThrow(ForbiddenException)
+        await expect(service.delete('project-1', 'skills/a')).rejects.toThrow(ForbiddenException)
+        await expect(
+            service.uploadToFolder('project-1', 'shared', {
+                originalname: 'file.txt',
+                buffer: Buffer.from('test'),
+                mimetype: 'text/plain'
+            })
+        ).rejects.toThrow(ForbiddenException)
+        expect(contentService.updateInstructions).not.toHaveBeenCalled()
+        expect(contentService.deleteSkillPath).not.toHaveBeenCalled()
+        expect(commands.execute).not.toHaveBeenCalled()
+        evaluate.mockResolvedValueOnce({ 'file.read': false, 'file.download': false })
+        await expect(service.read('project-1', 'shared/file.txt')).rejects.toThrow(ForbiddenException)
+        expect(contentService.initializeById).not.toHaveBeenCalled()
     })
 
     it('uses the same file service without initializing or editing storage under a scoped grant', async () => {

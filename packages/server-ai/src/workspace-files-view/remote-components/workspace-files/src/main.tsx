@@ -58,7 +58,7 @@ function FilesSession({ descriptor }: { descriptor: FilesDescriptor }) {
                     {openError}
                 </p>
             )}
-            {!descriptor.capabilities.canWrite && (
+            {!client.permissions.can('file.update') && (
                 <p role="status" className="border-b px-4 py-2 text-xs text-muted-foreground">
                     {t('workbench.files.readOnly')}
                 </p>

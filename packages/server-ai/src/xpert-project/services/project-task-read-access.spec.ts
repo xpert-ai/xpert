@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { timeline, files } from '../views/project-views'
@@ -15,10 +16,14 @@ it('uses the current membership for the exact project on each task and pipeline 
             .mockResolvedValueOnce([{ ...member, projectId: 'other' }])
             .mockResolvedValueOnce([])
     }
-    await expect(resolveTaskReadAccess(access, context)).resolves.toEqual(member)
+    await expect(resolveTaskReadAccess(access, context, projectAuthorization)).resolves.toEqual({
+        canEditPlan: true,
+        canExecute: true,
+        canManage: false
+    })
     expect(access.listReadable).toHaveBeenCalledWith({ actor, projectIds: ['current'] })
-    await expect(resolveTaskReadAccess(access, context)).rejects.toThrow(ForbiddenException)
-    await expect(resolveTaskReadAccess(access, context)).rejects.toThrow(ForbiddenException)
+    await expect(resolveTaskReadAccess(access, context, projectAuthorization)).rejects.toThrow(ForbiddenException)
+    await expect(resolveTaskReadAccess(access, context, projectAuthorization)).rejects.toThrow(ForbiddenException)
 })
 
 afterEach(() => jest.restoreAllMocks())
@@ -40,21 +45,36 @@ it('authorizes only the matching timeline actor without refreshing the runner or
     jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(actor.organizationId)
     await expect(
         withProjectViewRead(scope, async () => {
-            await expect(resolveTaskReadAccess(access, { projectId, actor })).resolves.toMatchObject({
-                role: 'visitor',
+            await expect(
+                resolveTaskReadAccess(access, { projectId, actor }, projectAuthorization)
+            ).resolves.toMatchObject({
+                canEditPlan: false,
+                canExecute: false,
                 canManage: false
             })
-            await expect(authorizeTaskRuntimeRead(access, projectId)).resolves.toEqual({ canObserve: false })
+            await expect(authorizeTaskRuntimeRead(access, projectId, actor, projectAuthorization)).resolves.toEqual({
+                canObserve: false
+            })
             await expect(
-                resolveTaskReadAccess(access, { projectId, actor: { ...actor, userId: scope.ownerId } })
+                resolveTaskReadAccess(
+                    access,
+                    { projectId, actor: { ...actor, userId: scope.ownerId } },
+                    projectAuthorization
+                )
             ).rejects.toThrow(ForbiddenException)
-            await expect(authorizeTaskRuntimeRead(access, 'other')).rejects.toThrow(ForbiddenException)
+            await expect(authorizeTaskRuntimeRead(access, 'other', actor, projectAuthorization)).rejects.toThrow(
+                ForbiddenException
+            )
             throw new Error('query stopped')
         })
     ).rejects.toThrow('query stopped')
-    await expect(resolveTaskReadAccess(access, { projectId, actor })).rejects.toThrow(ForbiddenException)
+    await expect(resolveTaskReadAccess(access, { projectId, actor }, projectAuthorization)).rejects.toThrow(
+        ForbiddenException
+    )
     await expect(
-        withProjectViewRead({ ...scope, viewKey: files.viewKey }, () => authorizeTaskRuntimeRead(access, projectId))
+        withProjectViewRead({ ...scope, viewKey: files.viewKey }, () =>
+            authorizeTaskRuntimeRead(access, projectId, actor, projectAuthorization)
+        )
     ).rejects.toThrow(ForbiddenException)
     expect(access.listReadable).not.toHaveBeenCalled()
     expect(access.assertCanRead).not.toHaveBeenCalled()

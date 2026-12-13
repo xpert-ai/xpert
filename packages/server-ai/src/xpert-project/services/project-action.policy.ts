@@ -21,19 +21,8 @@ const rules = {
 
 export type ProjectAction = keyof typeof rules
 export type ProjectSubject =
-    | Pick<ProjectHumanAccess, 'role' | 'archived'>
-    | { role: 'visitor'; viewKey?: string; readActions?: readonly string[] }
-
-// The View read grant is the complete authority for scoped subjects. File operations also require an action grant.
-export function scopedViewSubject({ viewKey, readActions }: { viewKey: string; readActions: readonly string[] }) {
-    return {
-        role: 'visitor' as const,
-        viewKey,
-        ...(viewKey === files.viewKey && { readActions }),
-        archived: false,
-        canManage: false
-    }
-}
+    | (Pick<ProjectHumanAccess, 'role' | 'archived'> & { command?: 'task.update' })
+    | { role: 'visitor'; viewKey?: string }
 
 export function isProjectAction(action: string): action is ProjectAction {
     return Object.prototype.hasOwnProperty.call(rules, action)
@@ -56,15 +45,15 @@ export function canProjectAction(subject: ProjectSubject | null | undefined, act
     if (!subject || !isProjectAction(action)) return false
     const rule = rules[action]
     if (subject.role === 'visitor') {
-        if ('sharedProject' in rule) return !subject.viewKey && !subject.readActions
-        if (rule.level !== 'read' || !('sharedView' in rule) || rule.sharedView !== subject.viewKey) return false
-        const operations = projectViewActions.find((view) => view.viewKey === subject.viewKey)?.operations
-        return !subject.readActions || subject.readActions.some((key) => operations?.get(key) === action)
+        if ('sharedProject' in rule) return !subject.viewKey
+        return rule.level === 'read' && 'sharedView' in rule && rule.sharedView === subject.viewKey
     }
     // Assistant runtime authority is checked separately. Never expose its command privileges to a UI.
     if (subject.role !== 'assistant' && !isProjectMemberRole(subject.role)) return false
     if (rule.level === 'read') return true
-    return subject.archived === false && isProjectEditor(subject.role)
+    if (subject.archived !== false) return false
+    if (subject.role === 'assistant') return subject.command === 'task.update' && action === subject.command
+    return isProjectEditor(subject.role)
 }
 
 // Only explicitly mapped queries may be exposed to a scoped project View.

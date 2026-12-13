@@ -7,7 +7,7 @@ import type { XpertProjectAccess } from '../xpert-project/services/project-acces
 import { projectViewRead } from '../xpert-project/services/project-view-read-access'
 import { toProjectViewAccess } from '../xpert-project/services/project-view-access'
 import { configuration } from '../xpert-project/views/project-views'
-import { ProjectMembership } from './project.policy'
+import { projectMemberActions } from './project-member-actions'
 
 type ConfigurationPermissions = Pick<ProjectConfigurationOverview, 'canEdit' | 'canManage' | 'isOwner'>
 
@@ -56,15 +56,10 @@ export async function configurationMemberPermissions(
     if (!subject || subject.id !== scope.actor.userId || subject.tenantId !== scope.actor.tenantId) {
         throw new ForbiddenException()
     }
-    const allowed = await authorization.evaluateMany({
-        subject,
-        resource: { kind: 'project', projectId: scope.projectId },
-        actions: ['project.configuration.read', 'project.configuration.update'],
-        context: {
-            organizationId: scope.actor.organizationId ?? null,
-            access: new ProjectMembership(subject.id, access)
-        }
-    })
+    const allowed = await projectMemberActions(authorization, scope, access, [
+        'project.configuration.read',
+        'project.configuration.update'
+    ])
     if (!allowed['project.configuration.read']) throw new ForbiddenException()
     const capabilities = toProjectViewAccess(access.role, access.project.status)
     const canEdit = capabilities.canEdit && allowed['project.configuration.update'] === true

@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { EntityManager, In, IsNull, LessThan, Repository } from 'typeorm'
 import { ProjectTaskGraphService } from '../../services/project-task-graph.service'
@@ -39,7 +40,8 @@ function fixture() {
                 ProjectPipelineProjectionProviderRegistry.prototype
             ) as ProjectPipelineProjectionProviderRegistry,
             { listForActor: () => [] }
-        )
+        ),
+        projectAuthorization
     )
     return { service, manager, find, findOne, listReadable }
 }

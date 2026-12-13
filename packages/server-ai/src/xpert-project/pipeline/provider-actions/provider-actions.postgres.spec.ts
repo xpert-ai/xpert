@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 import * as hostProfile from '../configuration/pipeline-host-profile'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
@@ -231,7 +232,13 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
             assertEdit,
             listReadable: async () => [{ projectId: context.projectId, role: 'owner', archived: false }]
         }
-        service = new ProjectPipelineProviderActionsService(store, access as never, registry, { synchronize } as never)
+        service = new ProjectPipelineProviderActionsService(
+            store,
+            access as never,
+            registry,
+            { synchronize } as never,
+            projectAuthorization
+        )
         actions.mockResolvedValue([descriptor])
         executeAction.mockResolvedValue({ status: 'succeeded', receiptKey: 'receipt-1' })
         inspectAction.mockResolvedValue({ status: 'succeeded', receiptKey: 'receipt-1' })
@@ -652,7 +659,8 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
             } as never,
             { synchronize } as never,
             { listForActor: () => [] } as never,
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
         const before = await query.graph(context, instanceId)
         executeAction.mockRejectedValueOnce(new Error('response lost'))
@@ -730,12 +738,14 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
             tasks as never,
             { synchronize } as never,
             { listForActor: () => [] } as never,
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
         const analytics = new ProjectPipelineAnalyticsService(
             db.getRepository(ProjectPipelineInstanceEntity),
             access as never,
-            tasks as never
+            tasks as never,
+            projectAuthorization
         )
         const current = await query.graph(context, instanceId)
         expect(current.nodes[0].projection.state).toMatchObject({ lifecycle: 'active', runtime: 'succeeded' })

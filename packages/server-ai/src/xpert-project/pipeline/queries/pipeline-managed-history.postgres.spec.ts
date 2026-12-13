@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { DiscoveryService, Reflector } from '@nestjs/core'
 import { projectPipelineProjectionSchema } from '@xpert-ai/contracts'
@@ -38,7 +39,8 @@ integration('managed historical graph after real round advancement', () => {
             access,
             new ProjectTaskProviderRegistry(discovery, reflector),
             {} as ProjectTaskProjectionService,
-            new ProjectPipelineProjectionProviderRegistry(discovery, reflector)
+            new ProjectPipelineProjectionProviderRegistry(discovery, reflector),
+            projectAuthorization
         )
         return new ProjectPipelineQueryService(
             fixture.db.getRepository(ProjectPipelineInstanceEntity),
@@ -46,7 +48,8 @@ integration('managed historical graph after real round advancement', () => {
             tasks,
             {} as ProjectPipelineProjectionService,
             fixture.module.get(ProjectPipelineContributionRegistry),
-            fixture.module.get(ProjectPipelineRuntimeAdapterRegistry)
+            fixture.module.get(ProjectPipelineRuntimeAdapterRegistry),
+            projectAuthorization
         )
     }
     const advance = async () => {

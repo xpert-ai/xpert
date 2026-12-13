@@ -3,7 +3,6 @@ import { configuration, files, timeline } from '../views/project-views'
 import {
     canProjectAction,
     isProjectMemberRole,
-    scopedViewSubject,
     fileOperations,
     projectHostAccess,
     visitorReadActions,
@@ -52,14 +51,16 @@ describe('project action policy', () => {
         expect(isProjectMemberRole(role)).toBe(false)
     })
     it('preserves scoped file operation denials without requiring an action for timeline data', () => {
-        const filesOnly = scopedViewSubject({ viewKey: files.viewKey, readActions: ['list'] })
-        expect(allowed(filesOnly)).toEqual(['file.read'])
-        expect(allowed(scopedViewSubject({ viewKey: files.viewKey, readActions: [] }))).toEqual([])
-        expect(allowed(scopedViewSubject({ viewKey: timeline.viewKey, readActions: [] }))).toEqual(['task.read'])
+        expect(visitorReadActions(files.viewKey, { 'file.read': true })).toEqual(['list', 'read'])
+        expect(visitorReadActions(files.viewKey, {})).toEqual([])
+        expect(allowed({ role: 'visitor', viewKey: timeline.viewKey })).toEqual(['task.read'])
     })
 
     it('does not expose runtime command authority as interactive edit rights', () => {
         expect(allowed({ role: 'assistant', archived: false })).toEqual(reads)
+        const command = { role: 'assistant', archived: false, command: 'task.update' } as const
+        expect(allowed(command)).toEqual([...reads, 'task.update'])
+        expect(allowed({ ...command, archived: true })).toEqual(reads)
         expect(() => toProjectViewAccess('assistant', 'active')).toThrow(ForbiddenException)
     })
     it('separates project history from individual View reads and denies configuration actions', () => {

@@ -8,14 +8,14 @@ import { configurationI18n } from '../i18n'
 
 const pageSchema = z.object({ items: z.array(z.object({ id: z.string(), name: z.string() })), total: z.number() })
 
-export function ExpertsEditor({ overview, locale }: EditorProps) {
+export function ExpertsEditor({ overview, permissions, locale }: EditorProps) {
     const t = configurationI18n(locale)
     const pickerId = useId()
     const [expanded, setExpanded] = useState(false)
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
     const [notice, setNotice] = useState('')
-    const showPicker = expanded && overview.canManage
+    const showPicker = expanded && permissions.can('project.configuration.manage')
     const state = useEditor(
         () => (showPicker ? action('experts', { page, search }, pageSchema) : Promise.resolve(null)),
         [showPicker, page, search]
@@ -34,7 +34,7 @@ export function ExpertsEditor({ overview, locale }: EditorProps) {
     return (
         <div className="space-y-4">
             <SectionHeading title={t.t('experts')} count={overview.experts.length}>
-                {overview.canManage && (
+                {permissions.can('project.configuration.manage') && (
                     <CatalogTrigger
                         label={t.t('addExpert')}
                         icon={<Plus aria-hidden="true" />}
@@ -104,7 +104,7 @@ export function ExpertsEditor({ overview, locale }: EditorProps) {
                     {overview.experts.map((expert) => (
                         <li key={expert.id} className="flex items-center justify-between gap-3 py-3">
                             <span className="min-w-0 break-words text-sm font-medium">{expert.name}</span>
-                            {overview.canManage && (
+                            {permissions.can('project.configuration.manage') && (
                                 <Confirm
                                     title={t.t('remove')}
                                     description={t.t('removeExpertWarning', { name: expert.name })}

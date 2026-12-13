@@ -196,14 +196,12 @@ test('one isolated configuration view edits all sections through public actions,
           await button('连接', 'Connect').click()
           const link = panel.getByRole('link', { name: '打开授权页面' })
           await expect(link).toBeVisible()
-          await page
-            .context()
-            .route('https://example.test/oauth-launch', (route) =>
-              route.fulfill({
-                contentType: 'text/html',
-                body: '<!doctype html><title>OAuth launch</title><script>document.cookie="oauth_binding=verified; SameSite=Lax; Secure"</script>Authorize'
-              })
-            )
+          await page.context().route('https://example.test/oauth-launch', (route) =>
+            route.fulfill({
+              contentType: 'text/html',
+              body: '<!doctype html><title>OAuth launch</title><script>document.cookie="oauth_binding=verified; SameSite=Lax; Secure"</script>Authorize'
+            })
+          )
           const popupWait = page.waitForEvent('popup')
           await link.click()
           const popup = await popupWait
@@ -318,12 +316,10 @@ test('one isolated configuration view edits all sections through public actions,
           .poll(() => state.tasks.find((task) => task.name === 'Annual review')?.options)
           .toEqual({ frequency: 'Yearly', date: selected, month, dayOfMonth, time: '00:59' })
         assert.equal(state.tasks.find((task) => task.name === 'Annual review').timeZone, 'America/New_York')
-        const metrics = await frame
-          .getByRole('main')
-          .evaluate((element) => ({
-            overflow: element.scrollWidth > element.clientWidth,
-            background: getComputedStyle(element).backgroundColor
-          }))
+        const metrics = await frame.getByRole('main').evaluate((element) => ({
+          overflow: element.scrollWidth > element.clientWidth,
+          background: getComputedStyle(element).backgroundColor
+        }))
         assert.equal(metrics.overflow, false)
         assert.equal(metrics.background, dark ? 'rgb(9, 9, 11)' : 'rgb(255, 255, 255)')
         await open('type')
@@ -334,23 +330,21 @@ test('one isolated configuration view edits all sections through public actions,
         await expect(panel.getByRole('spinbutton')).toHaveValue('9000')
         await page.evaluate(
           (locale) =>
-            document
-              .querySelector('#remote-view')
-              .contentWindow.postMessage(
-                {
-                  channel: 'xpertai.remote_component',
-                  type: 'init',
-                  instanceId: 'project-configuration-preview',
-                  scopeRevision: 1,
-                  locale,
-                  theme: {
-                    mode: 'dark',
-                    density: 'default',
-                    tokens: { colorBackground: '#09090b', colorForeground: '#fafafa', borderRadius: '0px' }
-                  }
-                },
-                '*'
-              ),
+            document.querySelector('#remote-view').contentWindow.postMessage(
+              {
+                channel: 'xpertai.remote_component',
+                type: 'init',
+                instanceId: 'project-configuration-preview',
+                scopeRevision: 1,
+                locale,
+                theme: {
+                  mode: 'dark',
+                  density: 'default',
+                  tokens: { colorBackground: '#09090b', colorForeground: '#fafafa', borderRadius: '0px' }
+                }
+              },
+              '*'
+            ),
           scenario.locale
         )
         await expect(panel.getByRole('spinbutton')).toHaveValue('9000')
@@ -677,6 +671,68 @@ test('generic configuration follows dynamic dependencies and confirms the origin
     await page.screenshot({ path: resolve(output, 'dynamic-options.png') })
   } finally {
     await page.close()
+    await browser.close()
+    await preview.close()
+  }
+})
+
+test('read-only configuration uses only the granted summaries and never requests editor data', async () => {
+  const state = structuredClone(config.state)
+  const ownerName = state.item.members[0].name
+  const instruction = state.item.instruction
+  Object.assign(state.item, {
+    canEdit: false,
+    canManage: false,
+    isOwner: false,
+    userId: '',
+    instruction: '',
+    members: [
+      { id: '0', name: '', role: 'owner' },
+      { id: '1', name: '', role: 'member' }
+    ]
+  })
+  const calls = []
+  const preview = await startRemoteViewPreview(
+    {
+      ...config,
+      state,
+      isolatedOrigin: true,
+      logStartup: false,
+      logErrors: false,
+      hostContext: { ...config.hostContext, locale: 'en-US' },
+      async handleRequest(message, context) {
+        calls.push(message.type)
+        if (message.type !== 'requestData') throw Error('Unexpected editor request')
+        const { data } = await config.handleRequest(message, context)
+        return { data: { ...data, sections: ['experts', 'members', 'skills', 'automations'] } }
+      }
+    },
+    { port: 0 }
+  )
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage()
+    await page.goto(preview.url)
+    const frame = page.frameLocator('#remote-view')
+    await expect(frame.getByText('Read only', { exact: true })).toBeVisible()
+    await expect(frame.getByRole('tab')).toHaveCount(4)
+    for (const [name, summary] of [
+      ['Experts', state.item.experts[0].name],
+      ['Members', 'Owner'],
+      ['Skills', state.item.skills[0].name],
+      ['Automations', state.tasks[0].name]
+    ]) {
+      await frame.getByRole('tab', { name, exact: true }).click()
+      const panel = frame.getByRole('tabpanel')
+      await expect(panel.getByText(summary, { exact: true })).toBeVisible()
+      await expect(panel).not.toContainText(ownerName)
+      await expect(panel).not.toContainText(instruction)
+      await expect(panel).not.toContainText(state.tasks[0].prompt)
+      await expect(panel.getByRole('textbox')).toHaveCount(0)
+      await expect(panel.getByRole('button', { name: /add|edit|save|remove|create|invite|delete/i })).toHaveCount(0)
+    }
+    assert.deepEqual(calls, ['requestData'])
+  } finally {
     await browser.close()
     await preview.close()
   }

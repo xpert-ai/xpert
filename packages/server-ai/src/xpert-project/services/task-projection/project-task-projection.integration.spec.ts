@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 // Disposable Redis/PostgreSQL only. Real platform queue delivery with a two-connection database pool.
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
@@ -261,7 +262,8 @@ integration('managed project task projection concurrency', () => {
             module.get(ProjectAccessRuntimeService),
             registry,
             service,
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
     })
 

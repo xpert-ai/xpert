@@ -1,3 +1,4 @@
+import { AuthorizationService } from '@xpert-ai/server-core'
 import { resolveTaskReadAccess } from '../../services/project-task-read-access'
 // Current business state and historical execution cohorts share one authorized MVCC snapshot.
 // A saved task timestamp is never substituted for the actual runtime start time.
@@ -42,11 +43,12 @@ export class ProjectPipelineAnalyticsService implements ProjectPipelineAnalytics
         @InjectRepository(ProjectPipelineInstanceEntity)
         private readonly instances: Repository<ProjectPipelineInstanceEntity>,
         private readonly access: ProjectAccessRuntimeService,
-        private readonly tasks: ProjectTaskGraphService
+        private readonly tasks: ProjectTaskGraphService,
+        private readonly authorization: AuthorizationService
     ) {}
 
     async read(context: ProjectPipelineContext, input: ProjectPipelineAnalyticsInput) {
-        await resolveTaskReadAccess(this.access, context)
+        await resolveTaskReadAccess(this.access, context, this.authorization)
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {
             // Establish the MVCC snapshot and use the observation clock before reading any facts.
             const clock: Array<{ snapshotAt: Date }> = await manager.query('SELECT clock_timestamp() AS "snapshotAt"')

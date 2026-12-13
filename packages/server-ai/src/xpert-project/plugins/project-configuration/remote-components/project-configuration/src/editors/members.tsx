@@ -13,7 +13,8 @@ const catalogSchema = z.object({
     invitations: z.array(z.object({ id: z.string(), email: z.string(), role: z.string(), status: z.string() }))
 })
 
-export function MembersEditor({ overview, locale }: EditorProps) {
+export function MembersEditor({ overview, permissions, locale }: EditorProps) {
+    const canManage = permissions.can('project.configuration.manage')
     const t = configurationI18n(locale)
     const id = useId()
     const [panel, setPanel] = useState<'add' | 'invite' | null>(null)
@@ -24,8 +25,8 @@ export function MembersEditor({ overview, locale }: EditorProps) {
     const [email, setEmail] = useState('')
     const [notice, setNotice] = useState('')
     const state = useEditor(
-        () => (overview.canManage ? action('members', { page, search }, catalogSchema) : Promise.resolve(null)),
-        [overview.canManage, page, search]
+        () => (canManage ? action('members', { page, search }, catalogSchema) : Promise.resolve(null)),
+        [canManage, page, search]
     )
     const roles = (['member', 'editor', 'manager'] as const).map((value) => ({ value, label: t.t(value) }))
     const total = state.data?.total
@@ -41,7 +42,7 @@ export function MembersEditor({ overview, locale }: EditorProps) {
     return (
         <div className="space-y-4">
             <SectionHeading title={t.t('members')} count={overview.members.length}>
-                {overview.canManage && (
+                {canManage && (
                     <>
                         {state.data?.canInvite && (
                             <CatalogTrigger
@@ -74,7 +75,7 @@ export function MembersEditor({ overview, locale }: EditorProps) {
                     {notice}
                 </p>
             )}
-            {overview.canManage && panel === 'add' && (
+            {canManage && panel === 'add' && (
                 <CatalogPanel id={id} title={t.t('memberDirectory')}>
                     <div className="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                         <CatalogSearch
@@ -135,7 +136,7 @@ export function MembersEditor({ overview, locale }: EditorProps) {
                     )}
                 </CatalogPanel>
             )}
-            {overview.canManage && panel === 'invite' && state.data?.canInvite && (
+            {canManage && panel === 'invite' && state.data?.canInvite && (
                 <CatalogPanel id={id + '-invite'} title={t.t('inviteMember')}>
                     <form
                         className="flex flex-wrap items-end gap-3"
@@ -178,8 +179,10 @@ export function MembersEditor({ overview, locale }: EditorProps) {
             <ul className="divide-y rounded-lg border px-3 sm:px-4">
                 {overview.members.map((member) => (
                     <li key={member.id} className="flex flex-wrap items-center gap-2 py-3">
-                        <span className="min-w-28 flex-1 break-words text-sm font-medium">{member.name}</span>
-                        {overview.canManage && member.role !== 'owner' ? (
+                        <span className="min-w-28 flex-1 break-words text-sm font-medium">
+                            {member.name || t.t(member.role)}
+                        </span>
+                        {canManage && member.role !== 'owner' ? (
                             <>
                                 <div className="w-28">
                                     <Choice
@@ -199,7 +202,7 @@ export function MembersEditor({ overview, locale }: EditorProps) {
                                     disabled={state.busy}
                                     action={() => void state.run(() => mutate('member-remove', { userId: member.id }))}
                                 />
-                                {overview.isOwner && (
+                                {permissions.can('project.ownership.transfer') && (
                                     <Confirm
                                         title={t.t('transferOwner')}
                                         description={t.t('transferOwnerWarning', { name: member.name })}
@@ -211,13 +214,13 @@ export function MembersEditor({ overview, locale }: EditorProps) {
                                     />
                                 )}
                             </>
-                        ) : (
+                        ) : member.name ? (
                             <Badge variant="secondary">{t.t(member.role)}</Badge>
-                        )}
+                        ) : null}
                     </li>
                 ))}
             </ul>
-            {overview.canManage &&
+            {canManage &&
                 state.data?.invitations.map((invitation) => (
                     <div key={invitation.id} className="flex items-center justify-between gap-2 border-t py-2">
                         <span className="break-all text-sm">{invitation.email}</span>

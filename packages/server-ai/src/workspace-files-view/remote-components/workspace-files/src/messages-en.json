@@ -55,6 +55,7 @@
     "workbench.files.terminalComputerRequired": "This conversation uses Computer. Open the Computer view, take control, and use its desktop terminal.",
     "workbench.files.terminalUnsupported": "This environment does not support an independent terminal.",
     "workbench.files.terminalSandboxDisabled": "The sandbox is disabled for this conversation.",
+    "workbench.files.readOnlyHint": "This workspace is read-only",
     "workbench.files.readOnly": "Read only: editing permission is unavailable for this file.",
     "workbench.files.find": "Find",
     "workbench.files.replace": "Replace",

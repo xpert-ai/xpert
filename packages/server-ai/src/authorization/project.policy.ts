@@ -47,6 +47,8 @@ export class ProjectMembership {
         readonly userId: string,
         readonly access: {
             role: XpertProjectAccess['role']
+            /** Set only by the command handler after the runtime binding has passed assertEdit. */
+            command?: 'task.update'
             project: Pick<XpertProjectAccess['project'], 'id' | 'tenantId' | 'organizationId' | 'status'>
         }
     ) {}
@@ -74,13 +76,13 @@ export class ProjectPolicy implements ResourceAccessPolicy {
                 !isProjectAction(action)
             )
                 return
-            const { role, project } = membership.access
+            const { role, project, command } = membership.access
             if (
                 !project?.status ||
                 project.id !== projectId ||
                 project.tenantId !== subject.tenantId ||
                 (project.organizationId ?? null) !== context.organizationId ||
-                !canProjectAction({ role, archived: project.status === 'archived' }, action)
+                !canProjectAction({ role, archived: project.status === 'archived', command }, action)
             )
                 return
             return { resourceId: projectId, role }

@@ -5,13 +5,12 @@ import { t } from 'i18next'
 import { timeline } from '../views/project-views'
 import { projectViewRead } from './project-view-read-access'
 import type { XpertProjectAccessService } from './project-access.service'
-import { canProjectAction, scopedViewSubject } from './project-action.policy'
+import type { AuthorizationService } from '@xpert-ai/server-core'
+import { projectMemberActions, projectRuntimeActions } from '../../authorization/project-member-actions'
 
-/** A View grant is scoped to this read. It never becomes a runtime project membership. */
-export async function resolveTaskReadAccess(
-    access: Pick<ProjectAccessApi, 'listReadable'>,
-    { projectId, actor }: ProjectTaskContext
-) {
+type Evaluator = Pick<AuthorizationService, 'evaluateMany'>
+
+function timelineRead(projectId: string, actor: ProjectTaskContext['actor']) {
     const grant = projectViewRead(projectId, timeline.viewKey)
     if (
         grant &&
@@ -20,26 +19,45 @@ export async function resolveTaskReadAccess(
             actor.organizationId !== grant.organizationId)
     )
         throw new ForbiddenException()
-    const subject = grant
-        ? scopedViewSubject(grant)
-        : (await access.listReadable({ actor, projectIds: [projectId] })).find((row) => row.projectId === projectId)
-    if (!subject || !canProjectAction(subject, 'task.read'))
-        throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
-    return subject
+    return grant
+}
+
+/** A View grant is scoped to this read. It never becomes a runtime project membership. */
+export async function resolveTaskReadAccess(
+    access: Pick<ProjectAccessApi, 'listReadable'>,
+    { projectId, actor }: ProjectTaskContext,
+    authorization: Evaluator
+) {
+    if (timelineRead(projectId, actor)) return { canEditPlan: false, canExecute: false, canManage: false }
+    const member = (await access.listReadable({ actor, projectIds: [projectId] })).find(
+        (row) => row.projectId === projectId
+    )
+    if (!member) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
+    const allowed = await projectRuntimeActions(authorization, { projectId, actor }, member, [
+        'task.read',
+        'task.update',
+        'pipeline.execute'
+    ])
+    if (!allowed['task.read']) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
+    return {
+        canEditPlan: allowed['task.update'] === true,
+        canExecute: allowed['pipeline.execute'] === true,
+        canManage: member.archived === false && member.canManage === true
+    }
 }
 
 /** Live invocation inspection can update runtime state. A scoped read is limited to persisted data. */
 export async function authorizeTaskRuntimeRead(
     access: Pick<XpertProjectAccessService, 'assertCanRead'>,
-    projectId: string
+    projectId: string,
+    actor: ProjectTaskContext['actor'],
+    authorization: Evaluator
 ) {
-    const grant = projectViewRead(projectId, timeline.viewKey)
-    if (!grant) {
-        await access.assertCanRead(projectId)
-        return { canObserve: true }
-    }
-    if (!canProjectAction(scopedViewSubject(grant), 'task.read')) throw new ForbiddenException()
-    return { canObserve: false }
+    if (timelineRead(projectId, actor)) return { canObserve: false }
+    const member = await access.assertCanRead(projectId)
+    const allowed = await projectMemberActions(authorization, { projectId, actor }, member, ['task.read'])
+    if (!allowed['task.read']) throw new ForbiddenException()
+    return { canObserve: true }
 }
 
 /** Scope the existing task query contract without exposing legacy graph or execution result payloads. */

@@ -12,7 +12,8 @@ import type {
     AuthorizationService
 } from '@xpert-ai/server-core'
 import { configurationHostState } from '../../authorization/project-configuration-access'
-import { authorizedVisitorAccess, ProjectMembership } from '../../authorization/project.policy'
+import { projectMemberActions } from '../../authorization/project-member-actions'
+import { authorizedVisitorAccess } from '../../authorization/project.policy'
 import { ForbiddenException } from '@nestjs/common'
 import { withProjectViewRead } from '../../xpert-project/services/project-view-read-access'
 import type { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
@@ -90,21 +91,20 @@ export async function projectHostPermissions(
         (RequestContext.getOrganizationId() ?? null) !== (context.organizationId ?? null)
     )
         throw new ForbiddenException()
-    const membership = new ProjectMembership(context.userId, {
-        role: access.role,
-        project: {
-            id: projectId,
-            status,
-            tenantId: context.tenantId,
-            organizationId: context.organizationId ?? undefined
-        }
-    })
-    const allowed = await policy.evaluateMany({
-        subject,
-        resource: { kind: 'project', projectId },
-        actions: viewActions,
-        context: { organizationId: context.organizationId ?? null, access: membership }
-    })
+    const allowed = await projectMemberActions(
+        policy,
+        { projectId, actor: context },
+        {
+            role: access.role,
+            project: {
+                id: projectId,
+                status,
+                tenantId: context.tenantId,
+                organizationId: context.organizationId ?? undefined
+            }
+        },
+        viewActions
+    )
     const levels: XpertViewHostAccessLevel[] = ['read']
     if (access.canEdit) levels.push('edit')
     if (access.canManage) levels.push('manage')

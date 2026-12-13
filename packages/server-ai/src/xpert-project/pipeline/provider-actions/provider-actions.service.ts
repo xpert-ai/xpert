@@ -1,4 +1,5 @@
-import { canProjectAction } from '../../services/project-action.policy'
+import { projectRuntimeActions } from '../../../authorization/project-member-actions'
+import { AuthorizationService } from '@xpert-ai/server-core'
 // Invariants: the host authorizes version-bound commands; providers authorize their domain effects.
 // Discovery and diagnostics are read-only. Ambiguous dispatches recover the original receipt.
 import { pipelineDispatchEnabled, assertPipelineDispatchEnabled } from '../runtime/pipeline-dispatch-policy'
@@ -41,12 +42,23 @@ export class ProjectPipelineProviderActionsService implements ProjectPipelinePro
         private readonly store: ProjectPipelineProviderActionStore,
         private readonly access: ProjectAccessRuntimeService,
         private readonly providers: ProjectPipelineProjectionProviderRegistry,
-        private readonly projection: ProjectPipelineProjectionService
+        private readonly projection: ProjectPipelineProjectionService,
+        private readonly authorization: AuthorizationService
     ) {}
 
-    async list(context: ProjectPipelineContext, input: { instanceId: string; nodeInstanceId: string }) {
+    private async permissions(context: ProjectPipelineContext) {
         const [project] = await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })
         if (!project) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
+        const allowed = await projectRuntimeActions(this.authorization, context, project, [
+            'task.read',
+            'pipeline.execute'
+        ])
+        if (!allowed['task.read']) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
+        return allowed
+    }
+
+    async list(context: ProjectPipelineContext, input: { instanceId: string; nodeInstanceId: string }) {
+        const allowed = await this.permissions(context)
         const saved = await this.store.target(context, input)
         const operations = (await this.store.list(context, input)).map(providerActionView)
         let items: z.output<typeof descriptors> = []
@@ -54,7 +66,7 @@ export class ProjectPipelineProviderActionsService implements ProjectPipelinePro
         if (
             dispatchEnabled &&
             pipelineCommandCapability().allowed &&
-            canProjectAction(project, 'pipeline.execute') &&
+            allowed['pipeline.execute'] &&
             saved.round.state === 'active' &&
             saved.provider.node.state.freshness === 'current' &&
             saved.provider.node.state.applicability === 'selected'
@@ -69,8 +81,7 @@ export class ProjectPipelineProviderActionsService implements ProjectPipelinePro
     }
 
     async describe(context: ProjectPipelineContext, input: { instanceId: string; nodeInstanceId: string }) {
-        const [project] = await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })
-        if (!project) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
+        await this.permissions(context)
         const saved = await this.store.target(context, input)
         const provider = this.providers.getForActor(saved.instance.ownerRef, context.actor)
         const result = provider.describeNode ? await boundedProjection(provider.describeNode(saved.provider)) : null

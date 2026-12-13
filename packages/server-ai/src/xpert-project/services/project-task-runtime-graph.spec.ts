@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
 import { XpertAgentExecutionStatusEnum as Status } from '@xpert-ai/contracts'
 import { XpertAgentExecution } from '../../xpert-agent-execution/agent-execution.entity'
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
@@ -38,7 +39,8 @@ describe('task timeline execution timestamps', () => {
             { listReadable: async () => [{ projectId: context.projectId, role: 'editor', archived: false }] } as never,
             { list: () => [] } as never,
             { diagnostics: async () => [] } as never,
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
         const running = await service.graph(context)
         expect(manager.find).toHaveBeenCalledWith(

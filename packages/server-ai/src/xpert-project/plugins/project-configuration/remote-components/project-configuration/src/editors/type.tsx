@@ -31,11 +31,11 @@ function shortRequestTitle(title: string) {
     const characters = Array.from(title.trim().replace(/\s+/g, ' '))
     return characters.length > 64 ? characters.slice(0, 64).join('') + '…' : characters.join('')
 }
-export function TypeEditor({ overview, locale, initialRequest }: EditorProps) {
+export function TypeEditor({ overview, permissions, locale, initialRequest }: EditorProps) {
     const t = configurationI18n(locale)
     const operationId = useId()
     const state = useEditor(() => action('type-form', {}, typeSchema), [])
-    const editable = overview.canManage && state.data?.canEdit
+    const editable = permissions.can('project.configuration.manage') && state.data?.canEdit
     const [values, setValues] = useState<ProjectConfigurationValues>({})
     const [options, setOptions] = useState<z.infer<typeof typeSchema>['options']>({})
     const [requestId, setRequestId] = useState('')

@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 import { noAssistantPrincipal } from '../../../xpert/assistant-principal/testing/no-assistant-principal.fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
@@ -113,6 +114,17 @@ function snapshot(): ProjectPipelineProjection {
 
 integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQL projection (%s)', (layout) => {
     let db: DataSource
+    function taskGraphFor(access: Pick<ProjectAccessRuntimeService, 'listReadable'>) {
+        const registry = { list: () => [], listForActor: () => [] }
+        return new ProjectTaskGraphService(
+            db.getRepository(XpertProjectTask),
+            access as never,
+            registry as never,
+            { diagnostics: async () => [] } as never,
+            registry as never,
+            projectAuthorization
+        )
+    }
     let store: ProjectPipelineProjectionStore
     let context: ProjectPipelineContext
     function readable(role: 'manager' | 'member') {
@@ -376,21 +388,15 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
     it('exposes dispatch and credential restrictions without changing stored revisions or business facts', async () => {
         const first = await store.apply(context, provider, snapshot())
         const access = { listReadable: async () => [readable('manager')] }
-        const registry = { list: () => [], listForActor: () => [] }
-        const taskGraph = new ProjectTaskGraphService(
-            db.getRepository(XpertProjectTask),
-            access as never,
-            registry as never,
-            { diagnostics: async () => [] } as never,
-            registry as never
-        )
+        const taskGraph = taskGraphFor(access as never)
         const query = new ProjectPipelineQueryService(
             db.getRepository(ProjectPipelineInstanceEntity),
             access as never,
             taskGraph,
             {} as never,
             new ProjectPipelineContributionRegistry(new DiscoveryService(new ModulesContainer()), new Reflector()),
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
         const previous = process.env.XPERT_PIPELINE_DISPATCH_ENABLED
         try {
@@ -449,20 +455,14 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         const source = snapshot()
         await store.apply(context, provider, source)
         await store.apply(second, provider, source)
-        const registry = { list: () => [], listForActor: () => [] }
         // The portfolio checks the real membership snapshot. The task graph only needs these two reads.
         const grants = [readable('member'), { ...readable('member'), projectId: second.projectId }]
-        const taskGraph = new ProjectTaskGraphService(
-            db.getRepository(XpertProjectTask),
-            { listReadable: async () => grants } as never,
-            registry as never,
-            { diagnostics: async () => [] } as never,
-            registry as never
-        )
+        const taskGraph = taskGraphFor({ listReadable: async () => grants } as never)
         const analytics = new ProjectPipelineAnalyticsService(
             db.getRepository(ProjectPipelineInstanceEntity),
             access,
-            taskGraph
+            taskGraph,
+            projectAuthorization
         )
         const portfolio = new ProjectPipelinePortfolioService(
             db.getRepository(ProjectPipelineInstanceEntity),
@@ -517,18 +517,12 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         await store.apply(context, provider, input)
         await store.apply(context, provider, other)
         const access = { listReadable: jest.fn(async () => [readable('member')]) }
-        const registry = { list: () => [], listForActor: () => [] }
-        const taskGraph = new ProjectTaskGraphService(
-            db.getRepository(XpertProjectTask),
-            access as never,
-            registry as never,
-            { diagnostics: async () => [] } as never,
-            registry as never
-        )
+        const taskGraph = taskGraphFor(access as never)
         const analytics = new ProjectPipelineAnalyticsService(
             db.getRepository(ProjectPipelineInstanceEntity),
             access as never,
-            taskGraph
+            taskGraph,
+            projectAuthorization
         )
         const read = taskGraph.graphWithinTransaction.bind(taskGraph)
         jest.spyOn(taskGraph, 'graphWithinTransaction').mockImplementationOnce(async (scope, manager) => {
@@ -565,21 +559,15 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         const input = snapshot()
         const first = await store.apply(context, provider, input)
         const access = { listReadable: async () => [readable('member')] }
-        const registry = { list: () => [], listForActor: () => [] }
-        const taskGraph = new ProjectTaskGraphService(
-            db.getRepository(XpertProjectTask),
-            access as never,
-            registry as never,
-            { diagnostics: async () => [] } as never,
-            registry as never
-        )
+        const taskGraph = taskGraphFor(access as never)
         const query = new ProjectPipelineQueryService(
             db.getRepository(ProjectPipelineInstanceEntity),
             access as never,
             taskGraph,
             {} as never,
             new ProjectPipelineContributionRegistry(new DiscoveryService(new ModulesContainer()), new Reflector()),
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
         const read = taskGraph.graphWithinTransaction.bind(taskGraph)
         jest.spyOn(taskGraph, 'graphWithinTransaction').mockImplementationOnce(async (context, manager) => {
@@ -920,21 +908,15 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         newer.nodes[0].state.lifecycle = 'completed'
         await store.apply(context, provider, newer)
         const access = { listReadable: async () => [readable('manager')] }
-        const registry = { list: () => [], listForActor: () => [] }
-        const tasks = new ProjectTaskGraphService(
-            db.getRepository(XpertProjectTask),
-            access as never,
-            registry as never,
-            { diagnostics: async () => [] } as never,
-            registry as never
-        )
+        const tasks = taskGraphFor(access as never)
         const query = new ProjectPipelineQueryService(
             db.getRepository(ProjectPipelineInstanceEntity),
             access as never,
             tasks,
             {} as never,
             new ProjectPipelineContributionRegistry(new DiscoveryService(new ModulesContainer()), new Reflector()),
-            { listForActor: () => [] } as never
+            { listForActor: () => [] } as never,
+            projectAuthorization
         )
         const current = await query.graph(context, first.instanceId)
         const history = await query.graph(context, first.instanceId, { roundId: oldId })

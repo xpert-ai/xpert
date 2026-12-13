@@ -176,7 +176,33 @@ export default {
     instanceId: 'project-tasks-preview',
     hostContext: {
         locale: process.env.TASKS_PREVIEW_LOCALE ?? 'zh-CN',
-        manifest: { key: 'timeline', hostType: process.env.TASKS_PREVIEW_HOST === 'project' ? 'project' : 'agent' },
+        manifest: {
+            key: 'timeline',
+            hostType: process.env.TASKS_PREVIEW_HOST === 'project' ? 'project' : 'agent',
+            actions: [
+                'change',
+                'execution-target',
+                'workspace-target',
+                'pipeline-list',
+                'pipeline-graph',
+                'pipeline-rounds',
+                'pipeline-refresh',
+                'pipeline-catalog',
+                'pipeline-configurations',
+                'pipeline-configure',
+                'pipeline-participant-configure',
+                'pipeline-operation-actions',
+                'pipeline-provider-actions',
+                'pipeline-evidence',
+                'pipeline-decision',
+                'pipeline-cancel'
+            ].map((key) => ({ key })),
+            clientCommands: [
+                'workbench.navigation.open',
+                'assistant.context.set',
+                'project.pipeline.history.update'
+            ].map((key) => ({ key }))
+        },
         theme: {
             mode: dark ? 'dark' : 'light',
             tokens: {

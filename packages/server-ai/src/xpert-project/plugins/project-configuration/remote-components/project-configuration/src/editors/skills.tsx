@@ -12,7 +12,7 @@ const catalogSchema = z.object({
     total: z.number()
 })
 
-export function SkillsEditor({ overview, locale }: EditorProps) {
+export function SkillsEditor({ overview, permissions, locale }: EditorProps) {
     const t = configurationI18n(locale)
     const id = useId()
     const upload = useRef<HTMLInputElement>(null)
@@ -20,7 +20,7 @@ export function SkillsEditor({ overview, locale }: EditorProps) {
     const [page, setPage] = useState(1)
     const [search, setSearch] = useState('')
     const [notice, setNotice] = useState('')
-    const showCatalog = overview.canEdit && expanded
+    const showCatalog = permissions.can('project.configuration.update') && expanded
     const state = useEditor(
         () => (showCatalog ? action('skill-catalog', { page, search }, catalogSchema) : Promise.resolve(null)),
         [showCatalog, page, search]
@@ -29,7 +29,7 @@ export function SkillsEditor({ overview, locale }: EditorProps) {
     return (
         <div className="space-y-4">
             <SectionHeading title={t.t('skills')} count={overview.skills.length}>
-                {overview.canEdit && (
+                {permissions.can('project.configuration.update') && (
                     <>
                         <Button
                             type="button"
@@ -169,7 +169,7 @@ export function SkillsEditor({ overview, locale }: EditorProps) {
                                 <Checkbox
                                     aria-label={t.t('enableSkill', { name: skill.name })}
                                     checked={skill.enabled}
-                                    disabled={!overview.canEdit || state.busy}
+                                    disabled={!permissions.can('project.configuration.update') || state.busy}
                                     onCheckedChange={(enabled) =>
                                         void state.run(() =>
                                             mutate('skill-toggle', { skillId: skill.id, enabled: enabled === true })
@@ -178,7 +178,7 @@ export function SkillsEditor({ overview, locale }: EditorProps) {
                                 />
                                 {t.t(skill.enabled ? 'enabled' : 'disabled')}
                             </label>
-                            {overview.canEdit && (
+                            {permissions.can('project.configuration.update') && (
                                 <Confirm
                                     title={t.t('uninstall')}
                                     description={t.t('uninstallWarning', { name: skill.name })}
