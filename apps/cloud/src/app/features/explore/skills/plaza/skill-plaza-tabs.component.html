@@ -1,4 +1,4 @@
-<nav z-tab-nav-bar class="m-0 border-0" zSize="lg" stretchTabs="false" alignTabs="start" disableRipple>
+<nav z-tab-nav-bar class="m-0" zSize="lg" stretchTabs="false" alignTabs="start" disableRipple>
   <button z-tab-link type="button" [active]="active() === 'featured'" (click)="setActive('featured')">
     {{ 'XP.Explore.OfficialFeatured' | translate: { Default: 'Official Picks' } }}
     @if (featuredCount()) {

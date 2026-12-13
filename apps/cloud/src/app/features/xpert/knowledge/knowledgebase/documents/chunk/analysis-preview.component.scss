@@ -329,7 +329,7 @@
   gap: 4px;
   overflow-x: auto;
   padding: 0 14px;
-  border-bottom: 1px solid var(--color-divider-subtle);
+  --z-tab-divider-color: var(--color-divider-subtle);
 }
 
 .result-tabs button {

@@ -1,7 +1,7 @@
-import { IModelAccessCatalogItem, ModelAccessOwnershipScopeEnum } from '@xpert-ai/contracts'
+import { IModelAccessCatalogItem, ModelAccessChannelEnum, ModelAccessOwnershipScopeEnum } from '@xpert-ai/contracts'
 
-/** Read-only connection metadata from the current account's membership catalog. */
-export interface PlanProviderConnection {
+/** Read-only connection metadata from the current account's model catalog. */
+export interface ReadOnlyProviderConnection {
   id: string
   name: string
   provider: string
@@ -9,14 +9,19 @@ export interface PlanProviderConnection {
   availableCount: number
 }
 
-export function planModelAvailable(item: IModelAccessCatalogItem): boolean {
+export function catalogModelAvailable(item: IModelAccessCatalogItem): boolean {
   return item.allowed && !item.unavailableReason
 }
 
-export function groupPlanConnections(items: IModelAccessCatalogItem[]): PlanProviderConnection[] {
-  const groups = new Map<string, PlanProviderConnection>()
+export function groupReadOnlyConnections(
+  items: IModelAccessCatalogItem[],
+  canEditShared: boolean
+): ReadOnlyProviderConnection[] {
+  const groups = new Map<string, ReadOnlyProviderConnection>()
   for (const item of items) {
-    if (item.ownershipScope !== ModelAccessOwnershipScopeEnum.Tenant || !item.planIncluded) continue
+    if (item.channel !== ModelAccessChannelEnum.Xpert) continue
+    if (item.ownershipScope === ModelAccessOwnershipScopeEnum.Organization && canEditShared) continue
+    if (!item.allowed && !(item.ownershipScope === ModelAccessOwnershipScopeEnum.Tenant && item.planIncluded)) continue
     const key = JSON.stringify([item.provider, item.copilotId])
     let connection = groups.get(key)
     if (!connection) {
@@ -31,12 +36,12 @@ export function groupPlanConnections(items: IModelAccessCatalogItem[]): PlanProv
     }
     if (connection.models.some((model) => model.key === item.key)) continue
     connection.models.push(item)
-    if (planModelAvailable(item)) connection.availableCount++
+    if (catalogModelAvailable(item)) connection.availableCount++
   }
   return [...groups.values()]
 }
 
-export function planConnectionMatches(connection: PlanProviderConnection, query: string): boolean {
+export function connectionMatches(connection: ReadOnlyProviderConnection, query: string): boolean {
   return [
     connection.name,
     connection.provider,

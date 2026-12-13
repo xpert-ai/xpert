@@ -1,3 +1,4 @@
+import { sharedProviderVisibility } from '../../copilot/provider-access'
 import { platformFailure } from './platform-error'
 import { Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
@@ -38,7 +39,7 @@ export class PlatformModelsService {
     ): Promise<PlatformModels> {
         const copilots = await this.database.getRepository(Copilot).find({
             where: [
-                { tenantId, organizationId, enabled: true },
+                { tenantId, organizationId, enabled: true, visibility: sharedProviderVisibility() },
                 { tenantId, organizationId: IsNull(), enabled: true }
             ],
             relations: ['modelProvider']

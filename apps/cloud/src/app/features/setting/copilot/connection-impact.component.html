@@ -15,6 +15,21 @@
   </header>
   <div xpDialogBody class="space-y-4">
     <p class="text-sm text-muted-foreground">{{ 'XP.Copilot.Impact.Description' | translate }}</p>
+    @if (privateImpact(); as impact) {
+      <dl class="divide-y divide-border text-sm">
+        @for (kind of referenceKinds; track kind) {
+          @if (impact.references[kind]) {
+            <div class="flex justify-between gap-4 py-2">
+              <dt>{{ 'XP.Copilot.Deletion.References.' + kind | translate }}</dt>
+              <dd>{{ impact.references[kind] }}</dd>
+            </div>
+          }
+        }
+      </dl>
+      @if (impact.references.defaults) {
+        <p role="alert" class="text-sm text-destructive">{{ 'XP.Copilot.Impact.DefaultBlock' | translate }}</p>
+      }
+    }
     @if (references(); as refs) {
       <p class="break-all text-xs text-muted-foreground">{{ 'XP.Copilot.Impact.Scope' | translate: refs.scope }}</p>
       <dl class="divide-y divide-border text-sm">
@@ -124,12 +139,7 @@
   </div>
   <footer xpDialogFooter>
     <button z-button zType="outline" (click)="dialog.close()">{{ 'XP.ACTIONS.Cancel' | translate }}</button>
-    <button
-      z-button
-      zType="destructive"
-      [zDisabled]="loading() || !references() || !!references()?.defaults"
-      (click)="confirm()"
-    >
+    <button z-button zType="destructive" [zDisabled]="!canConfirm()" (click)="confirm()">
       {{ 'XP.Copilot.Management.DisableConnection' | translate }}
     </button>
   </footer>

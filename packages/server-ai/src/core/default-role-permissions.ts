@@ -52,6 +52,7 @@ export const DEFAULT_ROLE_PERMISSIONS = [
         role: RolesEnum.APP_USER,
         defaultEnabledPermissions: [
             AIPermissionsEnum.APPLICATION_USE,
+            AIPermissionsEnum.COPILOT_VIEW,
             AIPermissionsEnum.CHAT_VIEW,
             ...PROJECT_VIEW_PERMISSIONS,
             ...PROJECT_EDIT_PERMISSIONS,

@@ -49,6 +49,13 @@ export type zPosition = 'top' | 'bottom' | 'left' | 'right'
 export type zAlign = 'center' | 'start' | 'end'
 export type ZardTabHeaderPosition = 'above' | 'below'
 
+const dividerEdge: Record<zPosition, zPosition> = {
+  top: 'bottom',
+  bottom: 'top',
+  left: 'right',
+  right: 'left'
+}
+
 export interface ZardTabChangeEvent {
   index: number
   label: string
@@ -467,7 +474,7 @@ export class ZardTabGroupComponent implements AfterContentInit, AfterViewInit {
   readonly zDeselect = new EventEmitter<ZardTabChangeEvent>()
 
   readonly zTabsPosition = input<ZardTabVariants['zPosition']>('top')
-  readonly zActivePosition = input<ZardTabVariants['zActivePosition']>('bottom')
+  readonly zActivePosition = input<ZardTabVariants['zActivePosition']>()
   readonly zShowArrow = input(true, { transform: booleanAttribute })
   readonly zScrollAmount = input(100)
   readonly zAlignTabs = input<zAlign>('start')
@@ -510,7 +517,7 @@ export class ZardTabGroupComponent implements AfterContentInit, AfterViewInit {
       return 'top'
     }
 
-    return this.zTabsPosition()
+    return this.zTabsPosition() ?? 'top'
   })
 
   readonly effectiveHeaderPosition = computed<ZardTabHeaderPosition>(() =>
@@ -554,7 +561,7 @@ export class ZardTabGroupComponent implements AfterContentInit, AfterViewInit {
   )
   readonly buttonClassesSignal = computed(() => {
     const activeIndex = this.activeTabIndex()
-    const position = this.zActivePosition()
+    const position = this.zActivePosition() ?? dividerEdge[this.effectiveTabsPosition()]
     const stretchTabs = this.stretchTabs()
     const zSize = this.effectiveZSize()
 

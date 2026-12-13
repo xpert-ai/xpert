@@ -80,7 +80,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
             stretchTabs="false"
             disableRipple
             zSize="default"
-            class="border-b border-divider-regular px-5 pt-3"
+            class="px-5 pt-3 [--z-tab-divider-color:var(--color-divider-regular)]"
           >
             @for (tab of tabs; track tab.key) {
               <button z-tab-link type="button" [active]="activeTab() === tab.key" (click)="selectTab(tab.key)">

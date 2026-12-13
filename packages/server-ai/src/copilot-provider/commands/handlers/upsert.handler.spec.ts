@@ -50,9 +50,9 @@ describe('CopilotProviderUpsertHandler', () => {
             })
         })
         const entity = { providerName: 'custom-provider' }
-        await handler.execute(new CopilotProviderUpsertCommand(entity, undefined, 'Private endpoint'))
+        await handler.execute(new CopilotProviderUpsertCommand(entity, undefined, 'Private endpoint', 'private'))
         expect(commandBus.execute).not.toHaveBeenCalled()
-        expect(service.saveNamedConnection).toHaveBeenCalledWith(entity, 'Private endpoint')
+        expect(service.saveNamedConnection).toHaveBeenCalledWith(entity, 'Private endpoint', 'private')
     })
 
     it('requires credentials for named connections with a shared provider schema', async () => {
@@ -86,7 +86,8 @@ describe('CopilotProviderUpsertHandler', () => {
                     ]
                 }
             }),
-            'New connection'
+            'New connection',
+            undefined
         )
     })
 
@@ -114,7 +115,8 @@ describe('CopilotProviderUpsertHandler', () => {
             expect.objectContaining({
                 options: expect.objectContaining({ enabledModels: [] })
             }),
-            'Configured catalog'
+            'Configured catalog',
+            undefined
         )
     })
 
@@ -129,7 +131,7 @@ describe('CopilotProviderUpsertHandler', () => {
         const entity = { id: 'provider-id', providerName: 'provider', credentials, options: { enabledModels: [] } }
         await handler.execute(new CopilotProviderUpsertCommand(entity, undefined, 'Renamed connection'))
         expect(getProviderModels).not.toHaveBeenCalled()
-        expect(service.saveNamedConnection).toHaveBeenCalledWith(entity, 'Renamed connection')
+        expect(service.saveNamedConnection).toHaveBeenCalledWith(entity, 'Renamed connection', undefined)
         expect(entity.options.enabledModels).toEqual([])
     })
 

@@ -19,7 +19,7 @@
         z-tab-nav-bar
         zSize="sm"
         [stretchTabs]="true"
-        class="w-full overflow-hidden rounded-lg border border-divider-regular p-0.5"
+        class="w-full overflow-hidden rounded-lg border border-divider-regular bg-none p-0.5"
         [attr.aria-label]="'XP.Knowledgebase.RetrievalContentScope' | translate"
       >
         @for (scope of contentScopes; track scope) {
@@ -65,7 +65,7 @@
       z-tab-nav-bar
       zSize="sm"
       [stretchTabs]="true"
-      class="mb-0 w-full overflow-hidden rounded-lg border border-divider-regular bg-components-input-bg-normal p-0.5"
+      class="mb-0 w-full overflow-hidden rounded-lg border border-divider-regular bg-none bg-components-input-bg-normal p-0.5"
       [attr.aria-label]="'XP.Knowledgebase.RetrievalMode' | translate"
     >
       @for (modeOption of retrievalModes(); track modeOption) {

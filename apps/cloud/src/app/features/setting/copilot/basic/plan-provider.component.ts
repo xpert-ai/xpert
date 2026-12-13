@@ -9,11 +9,11 @@ import {
   ZardTableImports
 } from '@xpert-ai/headless-ui'
 import { AvailableModelRowComponent } from '../../account/available-model-row.component'
-import { PlanProviderConnection } from './plan-connections'
+import { ReadOnlyProviderConnection } from './plan-connections'
 
 @Component({
   standalone: true,
-  selector: 'xp-plan-provider',
+  selector: 'xp-read-only-provider',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ZardIconComponent,
@@ -57,7 +57,9 @@ import { PlanProviderConnection } from './plan-connections'
             | translate: { total: connection().models.length, available: connection().availableCount }
         }}</span>
       </button>
-      <span class="text-xs text-muted-foreground">{{ 'XP.Copilot.PlanConnections.ReadOnlyHint' | translate }}</span>
+      @if (hasPlanModels()) {
+        <span class="text-xs text-muted-foreground">{{ 'XP.Copilot.PlanConnections.ReadOnlyHint' | translate }}</span>
+      }
     </div>
     @if (expanded()) {
       <div class="overflow-x-auto border-t border-border">
@@ -85,14 +87,15 @@ import { PlanProviderConnection } from './plan-connections'
     }
   `
 })
-export class PlanProviderComponent {
-  readonly connection = input.required<PlanProviderConnection>()
+export class ReadOnlyProviderComponent {
+  readonly connection = input.required<ReadOnlyProviderConnection>()
   readonly schema = input<IAiProviderEntity>()
   readonly search = input('')
   readonly expanded = linkedSignal({
     source: () => ({ id: this.connection().id, search: this.search() }),
     computation: ({ search }) => Boolean(search.trim())
   })
+  readonly hasPlanModels = computed(() => this.connection().models.some((model) => model.planIncluded))
   readonly modelTypes = computed(() => [...new Set(this.connection().models.map((model) => model.modelType))])
   readonly models = computed(() => {
     const query = this.search().trim().toLowerCase()

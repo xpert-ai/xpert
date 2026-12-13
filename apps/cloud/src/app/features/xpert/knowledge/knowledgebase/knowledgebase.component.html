@@ -3,7 +3,7 @@
 }
 
 <div class="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
-  <header class="flex h-16 shrink-0 items-center gap-4 border-b border-border bg-background px-4">
+  <header class="z-tab-divider flex h-16 shrink-0 items-center gap-4 bg-background px-4">
     <div class="flex min-w-[220px] items-center gap-3">
       <emoji-avatar [avatar]="avatar()" small class="size-9 overflow-hidden rounded-lg" />
       <div class="min-w-0">
@@ -22,7 +22,7 @@
       z-tab-nav-bar
       zSize="default"
       alignTabs="center"
-      class="h-full min-w-0 flex-1 self-stretch border-b-0 mb-0"
+      class="mb-0 h-full min-w-0 flex-1 self-stretch bg-background"
       aria-label="Knowledge base"
     >
       @if (!external()) {

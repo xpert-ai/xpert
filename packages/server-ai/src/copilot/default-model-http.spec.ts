@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { DEFAULT_MODEL_DEFINITIONS } from '@xpert-ai/contracts'
 import { ConfigService } from '@xpert-ai/server-config'
+import { ProviderManagementGuard } from './provider-management.guard'
 import { PermissionGuard } from '@xpert-ai/server-core'
 import { CopilotController } from './copilot.controller'
 import { CopilotService } from './copilot.service'
@@ -31,6 +32,8 @@ describe('default model routing and setup boundary', () => {
                 { provide: ConfigService, useValue: { get: () => 'http://localhost' } }
             ]
         })
+            .overrideGuard(ProviderManagementGuard)
+            .useValue({ canActivate: () => allowed })
             .overrideGuard(PermissionGuard)
             .useValue({ canActivate: () => allowed })
             .compile()

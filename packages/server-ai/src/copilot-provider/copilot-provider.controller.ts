@@ -1,7 +1,12 @@
+import { providerListOptions } from './access/connection-query-scope'
+import { providerVisibilityOnCreate } from '../copilot/provider-access'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     AiModelTypeEnum,
     AIPermissionsEnum,
     IAiProviderEntity,
+    IPagination,
+    ICopilot,
     ICopilotProvider,
     ICopilotProviderModel,
     ProviderModelCatalog,
@@ -12,8 +17,6 @@ import {
     CrudController,
     PaginationParams,
     ParseJsonPipe,
-    PermissionGuard,
-    RequestContext,
     Permissions,
     TransformInterceptor,
     UUIDValidationPipe,
@@ -32,7 +35,6 @@ import {
     Delete,
     Query,
     UseInterceptors,
-    UseGuards,
     Inject,
     BadRequestException
 } from '@nestjs/common'
@@ -51,10 +53,15 @@ import { CopilotProviderModelParameterRulesQuery } from './queries/model-paramet
 import { AIProvidersService } from '../ai-model'
 import type { IAIModelProviderStrategy } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
+import { ProviderManagement } from '../copilot/provider-management.guard'
+import { ProviderEditGuard } from './access/provider-edit.guard'
+import { publicConnectionProvider } from './access/public-connection'
+import { pick } from 'lodash'
 
 type ProviderWriteInput = Partial<ICopilotProvider> & {
     validationTarget?: ProviderCredentialValidationTarget
     connectionName?: string
+    visibility?: ICopilot['visibility']
 }
 const validationTargetPipe = new ZodValidationPipe(
     providerCredentialValidationTargetSchema.optional(),
@@ -67,10 +74,49 @@ const validationTargetPipe = new ZodValidationPipe(
 @Controller()
 @Permissions(AIPermissionsEnum.COPILOT_EDIT)
 export class CopilotProviderController extends CrudController<CopilotProvider> {
+    override async findById(id: string): Promise<CopilotProvider> {
+        return publicConnectionProvider(await this.service.findOne(id))
+    }
+
+    @Get()
+    override async findAll(
+        @Query('data', ParseJsonPipe) filter?: PaginationParams<CopilotProvider>,
+        @Query('$where', ParseJsonPipe) where?: PaginationParams<CopilotProvider>['where'],
+        @Query('$relations', ParseJsonPipe) _relations?: PaginationParams<CopilotProvider>['relations'],
+        @Query('$order', ParseJsonPipe) order?: PaginationParams<CopilotProvider>['order'],
+        @Query('$take') take?: number,
+        @Query('$skip') skip?: number
+    ): Promise<IPagination<CopilotProvider>> {
+        const result = await this.service.findAll(
+            providerListOptions({
+                where: where ?? filter?.where,
+                order: order ?? filter?.order,
+                skip: skip ?? filter?.skip,
+                take: take ?? filter?.take
+            })
+        )
+        return { ...result, items: result.items.map(publicConnectionProvider) }
+    }
+
+    @Get('pagination')
+    override async pagination(
+        @Query('data', ParseJsonPipe) filter?: PaginationParams<CopilotProvider>
+    ): Promise<IPagination<CopilotProvider>> {
+        const result = await this.service.paginate(providerListOptions(filter))
+        return { ...result, items: result.items.map(publicConnectionProvider) }
+    }
+
+    @Get('my')
+    override async findMyAll(
+        @Query('data', ParseJsonPipe) params: PaginationParams<CopilotProvider>
+    ): Promise<IPagination<CopilotProvider>> {
+        const result = await this.service.findMyAll(providerListOptions(params))
+        return { ...result, items: result.items.map(publicConnectionProvider) }
+    }
+
     @Delete(':id')
     @HttpCode(HttpStatus.ACCEPTED)
-    @UseGuards(PermissionGuard)
-    @Permissions(AIPermissionsEnum.COPILOT_EDIT)
+    @ProviderManagement(ProviderEditGuard)
     async delete(@Param('id', UUIDValidationPipe) id: string) {
         return this.service.delete(id)
     }
@@ -93,40 +139,61 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
         super(service)
     }
 
-    @UseGuards(PermissionGuard)
-    @Permissions(AIPermissionsEnum.COPILOT_EDIT)
+    @ProviderManagement()
     @Post()
     async create(
         @Body() entity: ProviderWriteInput,
         @Body('validationTarget', validationTargetPipe) validationTarget?: ProviderCredentialValidationTarget
     ) {
-        const { validationTarget: _target, connectionName, ...provider } = entity
-        return await this.commandBus.execute(
-            new CopilotProviderUpsertCommand(provider, validationTarget, connectionName)
+        const { connectionName, providerName, credentials, copilotId } = entity
+        if (
+            entity.id ||
+            entity.copilot ||
+            'createdById' in entity ||
+            (copilotId && 'visibility' in entity) ||
+            'tenantId' in entity ||
+            'organizationId' in entity
         )
+            throw new BadRequestException(t('server-ai:Error.ProviderAccessDenied'))
+        // A pre-existing Copilot is the legacy, editor-only setup flow.
+        if ((copilotId || !connectionName) && !RequestContext.hasPermission(AIPermissionsEnum.COPILOT_EDIT, false))
+            throw new ForbiddenException(t('server-ai:Error.ProviderAccessDenied'))
+        if (!copilotId && !connectionName) throw new BadRequestException(t('server-ai:Error.ModelDefaultInvalid'))
+        const visibility = copilotId ? undefined : providerVisibilityOnCreate(entity.visibility)
+        const saved = await this.commandBus.execute(
+            new CopilotProviderUpsertCommand(
+                { providerName, credentials, copilotId },
+                validationTarget,
+                connectionName,
+                visibility
+            )
+        )
+        return publicConnectionProvider(saved)
     }
 
-    @UseGuards(PermissionGuard)
-    @Permissions(AIPermissionsEnum.COPILOT_EDIT)
+    @ProviderManagement(ProviderEditGuard)
     @Put(':id')
     async update(
         @Param('id', UUIDValidationPipe) id: string,
         @Body() entity: ProviderWriteInput,
         @Body('validationTarget', validationTargetPipe) validationTarget?: ProviderCredentialValidationTarget
     ) {
-        const { validationTarget: _target, connectionName, ...provider } = entity
-        return await this.commandBus.execute(
-            new CopilotProviderUpsertCommand({ ...provider, id }, validationTarget, connectionName)
+        const { providerName, credentials, connectionName } = entity
+        if ('createdById' in entity || 'visibility' in entity || entity.copilot)
+            throw new BadRequestException(t('server-ai:Error.ProviderAccessDenied'))
+        const saved = await this.commandBus.execute(
+            new CopilotProviderUpsertCommand({ id, providerName, credentials }, validationTarget, connectionName)
         )
+        return publicConnectionProvider(saved)
     }
 
+    @ProviderManagement(ProviderEditGuard)
     @Get(':id')
     async findOneById(
-        @Param('id', UUIDValidationPipe) id: string,
-        @Query('data', ParseJsonPipe) params?: PaginationParams<CopilotProvider>
+        @Param('id', UUIDValidationPipe) id: string
     ): Promise<CopilotProviderDto | CopilotProviderPublicDto> {
         const organizationId = RequestContext.getOrganizationId()
-        const one = await this.service.findOneInOrganizationOrTenant(id, params)
+        const one = await this.service.findOne(id, { relations: ['copilot'] })
         if (one) {
             const providers = await this.queryBus.execute<ListModelProvidersQuery, IAiProviderEntity[]>(
                 new ListModelProvidersQuery([one.providerName])
@@ -161,6 +228,7 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
         )
     }
 
+    @ProviderManagement(ProviderEditGuard)
     @Get(':providerId/model')
     async getProviderModels(
         @Param('providerId', UUIDValidationPipe) providerId: string
@@ -184,6 +252,7 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
      * @param entity Custom Model
      * @returns
      */
+    @ProviderManagement(ProviderEditGuard)
     @Post(':providerId/model')
     async createProviderModel(
         @Param('providerId', UUIDValidationPipe) providerId: string,
@@ -191,7 +260,7 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
     ): Promise<CopilotProviderModel> {
         try {
             return await this.modelService.upsertModel({
-                ...entity,
+                ...pick(entity, 'providerName', 'modelName', 'modelProperties', 'modelType'),
                 providerId
             })
         } catch (error) {
@@ -199,20 +268,21 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
         }
     }
 
+    @ProviderManagement(ProviderEditGuard)
     @Get(':providerId/model/:id')
     async findOneModelById(
         @Param('providerId', UUIDValidationPipe) providerId: string,
-        @Param('id', UUIDValidationPipe) id: string,
-        @Query('data', ParseJsonPipe) params?: PaginationParams<CopilotProviderModel>
+        @Param('id', UUIDValidationPipe) id: string
     ): Promise<CopilotProviderModel> {
         await this.service.findOne(providerId)
-        const model = await this.modelService.findOneInOrganizationOrTenant(id, params)
+        const model = await this.modelService.findOne(id)
         if (model.providerId !== providerId) {
-            throw new ForbiddenException(`Provider model not match`)
+            throw new ForbiddenException(t('server-ai:Error.ProviderAccessDenied'))
         }
         return model
     }
 
+    @ProviderManagement(ProviderEditGuard)
     @Put(':providerId/model/:id')
     async updateProviderModel(
         @Param('providerId', UUIDValidationPipe) providerId: string,
@@ -220,17 +290,18 @@ export class CopilotProviderController extends CrudController<CopilotProvider> {
         @Body() entity?: Partial<ICopilotProviderModel>
     ): Promise<CopilotProviderModel | UpdateResult> {
         return this.modelService.upsertModel({
-            ...entity,
+            ...pick(entity, 'providerName', 'modelName', 'modelProperties', 'modelType'),
             id,
             providerId
         })
     }
 
+    @ProviderManagement(ProviderEditGuard)
     @Delete(':providerId/model/:id')
     async deleteProviderModel(
         @Param('providerId', UUIDValidationPipe) providerId: string,
         @Param('id', UUIDValidationPipe) id: string
     ): Promise<DeleteResult> {
-        return this.modelService.deleteModel(id)
+        return this.modelService.deleteModel(id, providerId)
     }
 }

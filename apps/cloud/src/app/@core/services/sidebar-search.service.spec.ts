@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { firstValueFrom, of } from 'rxjs'
 import { ChatConversationService, CopilotServerService, XpertMarketplaceService, XpertTaskService } from '..'
+import { Store } from '../state/store.service'
 import { PluginAPIService } from '../state/plugin.service'
 import { McpPublicationService } from './mcp-publication.service'
 import { McpRuntimeService } from './mcp-runtime.service'
@@ -16,7 +17,8 @@ const tasks = { getMyAll: jest.fn() }
 const projects = { list: jest.fn() }
 const conversations = { getSidebarConversations: jest.fn() }
 const plugins = { getPlugins: jest.fn(), getMarketplace: jest.fn() }
-const models = { getManagementCopilotModels: jest.fn() }
+const models = { getManagementCopilotModels: jest.fn(), getCopilotModels: jest.fn() }
+const store = { hasPermission: jest.fn() }
 const publications = { list: jest.fn() }
 const runtimes = { listAll: jest.fn() }
 const evolution = {
@@ -42,6 +44,7 @@ describe('domain-specific sidebar search', () => {
         { provide: XpertProjectApiService, useValue: projects },
         { provide: ChatConversationService, useValue: conversations },
         { provide: PluginAPIService, useValue: plugins },
+        { provide: Store, useValue: store },
         { provide: CopilotServerService, useValue: models },
         { provide: McpPublicationService, useValue: publications },
         { provide: McpRuntimeService, useValue: runtimes },
@@ -104,7 +107,14 @@ describe('domain-specific sidebar search', () => {
     expect(market.incomplete).toBe(true)
   })
 
+  it('uses the available model catalog for viewers', async () => {
+    models.getCopilotModels.mockReturnValue(of([]))
+    await firstValueFrom(api.search('models', 'acme', 0, {}))
+    expect(models.getCopilotModels).toHaveBeenCalled()
+    expect(models.getManagementCopilotModels).not.toHaveBeenCalled()
+  })
   it('searches configured providers and all model types without duplicating providers', async () => {
+    store.hasPermission.mockReturnValue(true)
     models.getManagementCopilotModels.mockReturnValue(
       of([
         {

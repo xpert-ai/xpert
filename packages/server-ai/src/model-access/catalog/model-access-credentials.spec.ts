@@ -7,6 +7,7 @@ import {
     ModelAccessSourceEnum,
     UserType
 } from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { createModelAccessFixture } from '../testing/model-access.test-fixture'
 
 function createFixture(showOn?: FormShowOnObject[]) {
@@ -41,6 +42,7 @@ function createFixture(showOn?: FormShowOnObject[]) {
         modelType: model.modelType
     }
     const membershipService = {
+        assertCanUse: jest.fn(),
         resolveBillableUserId: jest.fn().mockResolvedValue(input.userId),
         isMembershipPlanEnabled: jest.fn().mockResolvedValue(true),
         hasActiveMembershipPlan: jest.fn().mockResolvedValue(false),
@@ -116,6 +118,43 @@ function createFixture(showOn?: FormShowOnObject[]) {
 
 describe('ModelAccessService model credentials', () => {
     afterEach(() => jest.restoreAllMocks())
+
+    function privateModel() {
+        const f = createFixture()
+        Object.assign(f.copilot, { visibility: 'private', createdById: f.input.userId })
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(f.input.tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(f.input.organizationId)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(f.input.userId)
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        f.automationCommands.execute.mockResolvedValue({ id: f.input.userId })
+        return f
+    }
+
+    it('checks live membership on invocation without substituting the payer for the owner', async () => {
+        const f = privateModel()
+        f.membershipService.resolveBillableUserId.mockResolvedValue('payer')
+        await expect(f.service.assertCanUseModel(f.input)).resolves.toMatchObject({
+            allowed: true,
+            accessSource: ModelAccessSourceEnum.Direct,
+            billableUserId: 'payer'
+        })
+        expect(f.automationCommands.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                input: { tenantId: f.input.tenantId, organizationId: f.input.organizationId, userId: f.input.userId }
+            })
+        )
+        f.automationCommands.execute.mockResolvedValue(null)
+        await expect(f.service.assertCanUseModel(f.input)).rejects.toThrow()
+    })
+
+    it('denies a private model to another actor or organization even if the binding and payer match', async () => {
+        const f = privateModel()
+        jest.mocked(RequestContext.currentUserId).mockReturnValue('other')
+        await expect(f.service.resolveModelAccess(f.input)).resolves.toMatchObject({ allowed: false })
+        jest.mocked(RequestContext.currentUserId).mockReturnValue(f.input.userId)
+        jest.mocked(RequestContext.getOrganizationId).mockReturnValue('other-org')
+        await expect(f.service.resolveModelAccess(f.input)).resolves.toMatchObject({ allowed: false })
+    })
 
     it('uses exact organization automation model authority without a personal plan', async () => {
         const f = createFixture()

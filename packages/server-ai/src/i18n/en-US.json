@@ -1514,6 +1514,8 @@
         "ArtifactPresentationInputInvalid": "Invalid presentation request.",
         "ProviderCredentialSchemaMissing": "This provider has no credential schema.",
         "ProviderCredentialTargetRequired": "Select an available model type and enter a model or Endpoint ID to verify these credentials.",
+        "ProviderSharingDenied": "This provider cannot be used in shared configurations.",
+        "ProviderAccessDenied": "You cannot access this provider.",
         "ProviderCredentialCheckInvalid": "Invalid credential verification request.",
         "McpOperationIdentityRequired": "A stable operation key is required for this MCP call.",
         "McpControlPending": "The operation is still being confirmed.",
