@@ -34,7 +34,7 @@ import { CopilotProviderService, getErrorMessage } from '../../../@core'
   templateUrl: './models.component.html'
 })
 export class EnabledModelsDialogComponent {
-  readonly data = inject<{ provider: ICopilotProvider }>(DIALOG_DATA)
+  readonly provider = inject<{ provider: ICopilotProvider }>(DIALOG_DATA).provider
   readonly dialog = inject(DialogRef<boolean>)
   readonly service = inject(CopilotProviderService)
   readonly loading = signal(true)
@@ -62,14 +62,14 @@ export class EnabledModelsDialogComponent {
       const entry = { model: model.model, modelType: model.model_type }
       rows.set(modelIdentityKey(entry), {
         ...entry,
-        available: !model.deprecated && isConfiguredModelAvailable(this.data.provider, null)
+        available: !model.deprecated && isConfiguredModelAvailable(this.provider, null)
       })
     }
     for (const model of catalog?.custom ?? []) {
       const entry = { model: model.modelName, modelType: model.modelType }
       rows.set(modelIdentityKey(entry), {
         ...entry,
-        available: model.isValid !== false && isConfiguredModelAvailable(this.data.provider, model)
+        available: model.isValid !== false && isConfiguredModelAvailable(this.provider, model)
       })
     }
     return [...rows.values()]
@@ -89,7 +89,7 @@ export class EnabledModelsDialogComponent {
     this.loading.set(true)
     this.error.set('')
     try {
-      const catalog = await firstValueFrom(this.service.getModels(this.data.provider.id))
+      const catalog = await firstValueFrom(this.service.getModels(this.provider.id))
       this.catalog.set(catalog)
       this.selected.set(
         new Set(
@@ -121,7 +121,7 @@ export class EnabledModelsDialogComponent {
     try {
       await firstValueFrom(
         this.service.saveEnabledModels(
-          this.data.provider.id,
+          this.provider.id,
           this.rows()
             .filter((row) => this.selected().has(this.key(row)))
             .map(({ model, modelType }) => ({ model, modelType }))

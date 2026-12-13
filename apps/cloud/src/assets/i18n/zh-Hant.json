@@ -5668,6 +5668,19 @@
         "Starters": "開場白",
         "ToolOptions": "工具選項",
         "FrequentlyQuestion": "用戶可能常問的問題"
+      },
+      "Management": {
+        "ManageModels": "管理啟用模型",
+        "ConnectionModelCount": "{{count}} 個模型",
+        "Enabled": "啟用",
+        "Available": "可用",
+        "Unavailable": "無法使用，請檢查連接、憑證或啟用狀態",
+        "EnabledCount": "已啟用 {{count}} 個模型",
+        "SearchModels": "搜尋模型名稱或類型…",
+        "NoModels": "沒有符合的模型",
+        "EnabledModelsHint": "只有已啟用的模型會出現在選擇器中。停用模型後，已綁定該模型的助手將無法使用它。",
+        "SelectFiltered": "全選目前結果",
+        "ClearFiltered": "取消全選"
       }
     },
     "Membership": {
@@ -5932,6 +5945,9 @@
         "personal_usage": "個人點數使用"
       },
       "NoPointActivity": "暫無點數活動。"
+    },
+    "ModelSettings": {
+      "AllTypes": "所有類型"
     },
     "ModelAccess": {
       "Title": "模型權限",

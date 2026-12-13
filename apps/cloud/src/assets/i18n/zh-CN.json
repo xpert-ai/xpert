@@ -4847,6 +4847,9 @@
       },
       "NoPointActivity": "暂无点数活动。"
     },
+    "ModelSettings": {
+      "AllTypes": "全部类型"
+    },
     "ModelAccess": {
       "Title": "模型权限",
       "Description": "查看直接可用、套餐包含及个人授权的模型。",

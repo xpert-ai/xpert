@@ -2,8 +2,53 @@ import { Component } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 
-import { ZardTabNavBarDirective, ZardTabNavLinkDirective } from './tabs.component'
+import {
+  ZardTabComponent,
+  ZardTabGroupComponent,
+  ZardTabNavBarDirective,
+  ZardTabNavLinkDirective,
+  type zPosition
+} from './tabs.component'
 import { ZardTabNavScrollComponent } from './tab-nav-scroll.component'
+
+@Component({
+  imports: [ZardTabGroupComponent, ZardTabComponent],
+  template: `
+    <z-tab-group [zTabsPosition]="position" [zActivePosition]="activePosition">
+      <z-tab label="First" />
+      <z-tab label="Second" />
+    </z-tab-group>
+  `
+})
+class TabGroupHostComponent {
+  position: zPosition = 'top'
+  activePosition?: zPosition
+}
+
+describe('ZardTabGroupComponent', () => {
+  it('keeps the active edge on the divider when the layout changes, unless explicitly positioned', () => {
+    const fixture = TestBed.createComponent(TabGroupHostComponent)
+    const host = fixture.componentInstance
+    const root: HTMLElement = fixture.nativeElement
+    const checkEdge = (position: zPosition, edge: string, side: string) => {
+      host.position = position
+      fixture.detectChanges()
+      const nav = root.querySelector('[role="tablist"]')
+      const active = root.querySelector('[role="tab"][aria-selected="true"]')
+      expect(nav?.classList).toContain('z-tab-divider')
+      expect(nav?.classList).toContain(`bg-${edge}`)
+      expect(nav?.className).not.toMatch(/\bp[trblxy]?-\d/)
+      expect(active?.classList).toContain(`border-${side}-primary`)
+    }
+
+    checkEdge('top', 'bottom', 'b')
+    checkEdge('left', 'right', 'r')
+    checkEdge('right', 'left', 'l')
+    checkEdge('bottom', 'top', 't')
+    host.activePosition = 'left'
+    checkEdge('left', 'right', 'l')
+  })
+})
 
 @Component({
   imports: [ZardTabNavBarDirective, ZardTabNavLinkDirective, ZardTabNavScrollComponent],
