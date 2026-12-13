@@ -2,7 +2,7 @@ import { LegacyProviderRole, ICopilot, ICopilotModel, ICopilotProvider, TCopilot
 import { TenantOrganizationBaseEntity } from '@xpert-ai/server-core'
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger'
 import { IsBoolean, IsJSON, IsNumber, IsOptional, IsString } from 'class-validator'
-import { Column, DeleteDateColumn, Entity, JoinColumn, OneToOne, RelationId } from 'typeorm'
+import { Check, Column, DeleteDateColumn, Entity, Index, JoinColumn, OneToOne, RelationId } from 'typeorm'
 import { CopilotModel, CopilotProvider } from '../core/entities/internal'
 
 const bigintNumberTransformer = {
@@ -11,7 +11,20 @@ const bigintNumberTransformer = {
 }
 
 @Entity('copilot')
+@Index('IDX_copilot_private_creator', ['tenantId', 'organizationId', 'createdById'], {
+    where: "visibility = 'private'"
+})
+@Check(
+    'CHK_copilot_visibility',
+    `visibility IS NULL
+    OR (visibility = 'private' AND "tenantId" IS NOT NULL AND "organizationId" IS NOT NULL AND "createdById" IS NOT NULL)
+    OR (visibility = 'organization' AND "organizationId" IS NOT NULL)
+    OR (visibility = 'tenant' AND "organizationId" IS NULL)`
+)
 export class Copilot extends TenantOrganizationBaseEntity implements ICopilot {
+    @Column({ type: 'varchar', nullable: true })
+    visibility?: ICopilot['visibility']
+
     @DeleteDateColumn({ type: 'timestamptz', nullable: true })
     deletedAt?: Date | null
 

@@ -5,6 +5,13 @@ import { ICopilotProvider } from './copilot-provider.model'
 
 export interface ICopilot extends IBasePerTenantAndOrganizationEntityModel {
   name?: string
+  /** Provider visibility. Legacy records inherit their organization or tenant scope. */
+  visibility?: /** Only the creator within the current organization. */
+    | 'private'
+    /** Shared within the organization under its existing access rules. */
+    | 'organization'
+    /** Shared under the tenant's existing access rules. */
+    | 'tenant'
   /** @deprecated Connection roles are read only for legacy defaults and setup compatibility. */
   role?: LegacyProviderRole
   enabled?: boolean
