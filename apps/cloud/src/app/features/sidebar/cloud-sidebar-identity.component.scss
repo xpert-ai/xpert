@@ -56,8 +56,7 @@
   line-height: 1;
 }
 
-.cloud-sidebar-identity__copy,
-.cloud-sidebar-identity__menu-copy {
+.cloud-sidebar-identity__copy {
   display: flex;
   min-width: 0;
   flex: 1;
@@ -153,88 +152,4 @@
   opacity: 1;
   pointer-events: auto;
   transform: translate(-50%, -50%) scale(1);
-}
-
-.cloud-sidebar-identity__menu {
-  min-width: 17rem;
-  max-width: 22rem;
-  padding: 0.4rem;
-}
-
-.cloud-sidebar-identity__menu-search {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  border-bottom: 1px solid var(--color-divider-regular);
-  background: var(--color-components-card-bg);
-  padding-bottom: 0.35rem;
-}
-
-.cloud-sidebar-identity__loading,
-.cloud-sidebar-identity__empty {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  padding: 0.55rem 0.65rem;
-}
-
-.cloud-sidebar-identity__section-label {
-  padding: 0.65rem 0.75rem 0.35rem;
-  color: var(--color-text-tertiary);
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1rem;
-}
-
-.cloud-sidebar-identity__menu-item {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.65rem;
-  border-radius: 0.75rem;
-  cursor: pointer;
-  padding: 0.55rem 0.75rem;
-}
-
-.cloud-sidebar-identity__menu-item:hover,
-.cloud-sidebar-identity__menu-item.active {
-  background: var(--color-hover-bg);
-}
-
-.cloud-sidebar-identity__tenant-icon,
-.cloud-sidebar-identity__org-avatar {
-  display: inline-flex;
-  width: 2rem;
-  height: 2rem;
-  flex: 0 0 2rem;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 0.5rem;
-  background: var(--color-components-list-option-active-bg);
-  color: var(--color-primary);
-}
-
-.cloud-sidebar-identity__menu-title,
-.cloud-sidebar-identity__menu-subtitle {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cloud-sidebar-identity__menu-title {
-  color: var(--color-text-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.2rem;
-}
-
-.cloud-sidebar-identity__menu-subtitle {
-  color: var(--color-text-secondary);
-  font-size: 0.75rem;
-  line-height: 1rem;
 }

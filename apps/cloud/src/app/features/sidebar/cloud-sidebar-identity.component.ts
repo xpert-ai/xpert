@@ -1,4 +1,3 @@
-import { ZardIconComponent } from '@xpert-ai/headless-ui'
 import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
 import {
@@ -23,9 +22,16 @@ import {
   type IUserOrganization,
   UsersService
 } from '@cloud/app/@core/state'
-import { nonNullable, OverlayAnimation1 } from '@xpert-ai/headless-ui'
-import { XpHighlightDirective, ZardSearchInputComponent } from '@xpert-ai/headless-ui'
-import { debouncedSignal } from '@xpert-ai/headless-ui'
+import {
+  debouncedSignal,
+  nonNullable,
+  XpHighlightDirective,
+  ZardButtonComponent,
+  ZardIconComponent,
+  ZardMenuContentDirective,
+  ZardMenuItemDirective,
+  ZardSearchInputComponent
+} from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { uniqBy } from 'lodash-es'
 import { firstValueFrom } from 'rxjs'
@@ -39,7 +45,6 @@ import {
   Store
 } from '../../@core'
 import { OrgAvatarComponent } from '../../@shared/organization'
-import { ZardButtonComponent } from '@xpert-ai/headless-ui'
 
 const ORGANIZATION_PAGE_SIZE = 10
 
@@ -55,11 +60,12 @@ const ORGANIZATION_PAGE_SIZE = 10
     TranslateModule,
     CdkMenuModule,
     ZardButtonComponent,
+    ZardMenuContentDirective,
+    ZardMenuItemDirective,
     ZardSearchInputComponent,
     OrgAvatarComponent,
     XpHighlightDirective
   ],
-  animations: [OverlayAnimation1],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class CloudSidebarIdentityComponent {

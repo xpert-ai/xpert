@@ -1,5 +1,7 @@
+import { OverlayContainer } from '@angular/cdk/overlay'
 import { signal } from '@angular/core'
 import { TestBed } from '@angular/core/testing'
+import { TranslateModule } from '@ngx-translate/core'
 import { BehaviorSubject, of } from 'rxjs'
 import { CloudSidebarIdentityComponent } from './cloud-sidebar-identity.component'
 
@@ -25,45 +27,10 @@ jest.mock('@cloud/app/@core/state', () => {
   }
 })
 
-jest.mock('@xpert-ai/headless-ui', () => {
-  const { Component, Directive, Input } = jest.requireActual('@angular/core')
-
-  @Component({
-    standalone: true,
-    selector: 'z-search-input',
-    template: ''
-  })
-  class ZardSearchInputComponent {}
-
-  @Component({ standalone: true, selector: 'z-icon', template: '' })
-  class ZardIconComponent {}
-
-  @Directive({
-    standalone: true,
-    selector: '[xpHighlight]'
-  })
-  class XpHighlightDirective {
-    @Input() xpHighlight?: string
-    @Input() content?: string
-  }
-
-  @Directive({
-    standalone: true,
-    // eslint-disable-next-line @angular-eslint/directive-selector
-    selector: '[z-button]'
-  })
-  class ZardButtonComponent {}
-
-  return {
-    debouncedSignal: (value: unknown) => value,
-    XpHighlightDirective,
-    ZardSearchInputComponent,
-    ZardIconComponent,
-    nonNullable: <T>(value: T | null | undefined): value is T => value != null,
-    OverlayAnimation1: [],
-    ZardButtonComponent
-  }
-})
+jest.mock('@xpert-ai/headless-ui', () => ({
+  ...jest.requireActual('@xpert-ai/headless-ui'),
+  debouncedSignal: (value: unknown) => value
+}))
 
 jest.mock('../../@core', () => {
   class OrganizationsService {}
@@ -104,7 +71,7 @@ jest.mock('../../@shared/organization', () => {
 })
 
 describe('CloudSidebarIdentityComponent', () => {
-  it('keeps existing memberships until the first tenant organization page loads and appends more organizations', async () => {
+  it('loads and pages the scope menu, switches organization and resets search on close', async () => {
     const membershipOrganization = {
       id: 'org-1',
       name: 'Existing Organization',
@@ -163,7 +130,7 @@ describe('CloudSidebarIdentityComponent', () => {
     }
 
     await TestBed.configureTestingModule({
-      imports: [CloudSidebarIdentityComponent],
+      imports: [CloudSidebarIdentityComponent, TranslateModule.forRoot()],
       providers: [
         {
           provide: jest.requireMock('../../@core').Store,
@@ -186,20 +153,25 @@ describe('CloudSidebarIdentityComponent', () => {
           useValue: currentUserHydrationService
         }
       ]
-    })
-      .overrideComponent(CloudSidebarIdentityComponent, {
-        set: {
-          template: ''
-        }
-      })
-      .compileComponents()
+    }).compileComponents()
 
     const fixture = TestBed.createComponent(CloudSidebarIdentityComponent)
 
     expect(fixture.componentInstance.organizations()).toEqual([membershipOrganization])
 
-    await fixture.componentInstance.loadOrganizations()
+    fixture.detectChanges()
+    const element: HTMLElement = fixture.nativeElement
+    const trigger = element.querySelector<HTMLButtonElement>('[data-onboarding-target="scope-switcher"]')
+    if (!trigger) throw new Error('Missing scope switcher')
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement()
+    trigger.click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
 
+    expect(overlay.querySelector('[z-menu-content] z-search-input')).not.toBeNull()
+    expect(overlay.querySelectorAll('[z-menu-item]')).toHaveLength(11)
+    expect(overlay.querySelector('[aria-current="true"]')?.textContent).toContain('XP.Scope.TenantLabel')
     expect(organizationsService.getPage).toHaveBeenNthCalledWith(1, {
       take: 10,
       skip: 0,
@@ -210,7 +182,12 @@ describe('CloudSidebarIdentityComponent', () => {
     expect(fixture.componentInstance.organizations()).toHaveLength(10)
     expect(fixture.componentInstance.hasMoreOrganizations()).toBe(true)
 
-    await fixture.componentInstance.loadMoreOrganizations()
+    const loadMore = overlay.querySelector<HTMLButtonElement>('button[z-button]')
+    if (!loadMore) throw new Error('Missing organization pagination')
+    loadMore.click()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(overlay.querySelectorAll('[z-menu-item]')).toHaveLength(13)
 
     expect(organizationsService.getPage).toHaveBeenNthCalledWith(2, {
       take: 10,
@@ -220,6 +197,17 @@ describe('CloudSidebarIdentityComponent', () => {
     })
     expect(fixture.componentInstance.organizations()).toHaveLength(12)
     expect(fixture.componentInstance.hasMoreOrganizations()).toBe(false)
+
+    fixture.componentInstance.searchTerm.set('Existing')
+    const organizationItem = overlay
+      .querySelector('[title="Existing Organization"]')
+      ?.closest<HTMLButtonElement>('[z-menu-item]')
+    if (!organizationItem) throw new Error('Missing organization item')
+    organizationItem.click()
+    fixture.detectChanges()
+    expect(scopeService.switchToOrganization).toHaveBeenCalledWith(membershipOrganization)
+    expect(overlay.querySelector('[role="menu"]')).toBeNull()
+    expect(fixture.componentInstance.searchTerm()).toBe('')
 
     TestBed.resetTestingModule()
   })

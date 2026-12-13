@@ -2,14 +2,13 @@
   @if (!collapsed()) {
     <div class="cloud-sidebar-identity__expanded">
       <button
-        #menuTrigger="cdkMenuTriggerFor"
         type="button"
         class="cloud-sidebar-identity__card"
         data-onboarding-target="scope-switcher"
         [class.can-open]="canOpenMenu()"
         [cdkMenuTriggerFor]="canOpenMenu() ? menu : null"
         (cdkMenuOpened)="loadOrganizations()"
-        (closed)="resetSearch()"
+        (cdkMenuClosed)="resetSearch()"
       >
         <span class="cloud-sidebar-identity__logo" aria-hidden="true">{{ scopeMark() }}</span>
         <span class="cloud-sidebar-identity__copy">
@@ -48,91 +47,98 @@
 </div>
 
 <ng-template #menu>
-  <div cdkMenu class="cloud-sidebar-identity__menu cdk-menu__large" @overlayAnimation1>
-    <div class="cloud-sidebar-identity__menu-search">
+  <div
+    z-menu-content
+    class="w-80 max-w-[calc(100vw-2rem)] shrink-0 self-start"
+    [attr.aria-label]="'XP.Scope.Switch' | translate: { Default: 'Switch scope' }"
+  >
+    <div class="shrink-0 border-b border-border p-1 pb-2">
       <z-search-input
         zSearchIcon="huge-search"
         zClearIcon="huge-close"
         class="w-full"
         [placeholder]="'XP.KEY_WORDS.Search' | translate: { Default: 'Search' }"
+        [aria-label]="'XP.Scope.OrganizationSection' | translate: { Default: 'Organizations' }"
         [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
         [(ngModel)]="searchTerm"
       />
     </div>
 
-    @if (organizationsLoading()) {
-      <div class="cloud-sidebar-identity__loading" role="status" aria-live="polite">
-        <z-icon class="animate-spin size-5" zType="huge-loader" aria-hidden="true" />
-        <span>{{ 'XP.Organization.Loading' | translate: { Default: 'Loading organizations...' } }}</span>
-      </div>
-    }
-
-    @if (showTenantScopeItem()) {
-      <div class="cloud-sidebar-identity__section-label">
-        {{ 'XP.Scope.TenantSection' | translate: { Default: 'Tenant Console' } }}
-      </div>
-      <div
-        cdkMenuItem
-        class="cloud-sidebar-identity__menu-item"
-        [class.active]="isTenantScope()"
-        (click)="selectTenantScope()"
-      >
-        <span class="cloud-sidebar-identity__tenant-icon">
-          <z-icon class="size-5" zType="huge-building" aria-hidden="true" />
-        </span>
-        <span class="cloud-sidebar-identity__menu-copy">
-          <span class="cloud-sidebar-identity__menu-title">
-            {{ 'XP.Scope.TenantLabel' | translate: { Default: 'Tenant defaults and governance' } }}
-          </span>
-          <span class="cloud-sidebar-identity__menu-subtitle">
-            {{
-              'XP.Scope.TenantHint'
-                | translate: { Default: 'Manage tenant-wide defaults, organizations, and inherited configuration.' }
-            }}
-          </span>
-        </span>
-      </div>
-    }
-
-    @if (hasVisibleOrganizations()) {
-      <div class="cloud-sidebar-identity__section-label">
-        {{ 'XP.Scope.OrganizationSection' | translate: { Default: 'Organizations' } }}
-      </div>
-      @for (org of organizations(); track org.id) {
-        <div
-          cdkMenuItem
-          class="cloud-sidebar-identity__menu-item"
-          [class.active]="isActiveOrganization(org)"
-          (click)="selectOrganization(org)"
-        >
-          <xp-org-avatar [organization]="org" class="cloud-sidebar-identity__org-avatar" />
-          <span
-            class="cloud-sidebar-identity__menu-title"
-            [title]="org.name"
-            [xpHighlight]="searchTerm()"
-            [content]="org.name"
-          >
-            {{ org.name }}
-          </span>
+    <div class="max-h-[min(28rem,60dvh)] overflow-y-auto overscroll-contain py-1">
+      @if (organizationsLoading()) {
+        <div class="flex items-center gap-2 px-3 py-2 text-sm text-text-secondary" role="status" aria-live="polite">
+          <z-icon class="size-5 shrink-0 animate-spin" zType="huge-loader" aria-hidden="true" />
+          <span>{{ 'XP.Organization.Loading' | translate: { Default: 'Loading organizations...' } }}</span>
         </div>
       }
-    } @else if (hasOrganizations() || search()) {
-      <div class="cloud-sidebar-identity__empty">
-        {{ 'XP.Organization.EmptySearch' | translate: { Default: 'No matching organizations.' } }}
-      </div>
-    }
-    @if (hasMoreOrganizations()) {
-      <button
-        z-button
-        zType="ghost"
-        zSize="sm"
-        type="button"
-        class="mt-1 w-full rounded-none"
-        [zLoading]="organizationsLoadingMore()"
-        (click)="loadMoreOrganizations()"
-      >
-        {{ 'XP.KEY_WORDS.LoadMore' | translate: { Default: 'Load more' } }}
-      </button>
-    }
+
+      @if (showTenantScopeItem()) {
+        <div class="px-3 pt-2 pb-1 text-xs font-semibold text-text-tertiary">
+          {{ 'XP.Scope.TenantSection' | translate: { Default: 'Tenant Console' } }}
+        </div>
+        <button
+          z-menu-item
+          type="button"
+          [attr.aria-current]="isTenantScope() ? 'true' : null"
+          (menuItemTriggered)="selectTenantScope()"
+        >
+          <z-icon class="size-5 shrink-0" zType="huge-building" aria-hidden="true" />
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate font-semibold">
+              {{ 'XP.Scope.TenantLabel' | translate: { Default: 'Tenant defaults and governance' } }}
+            </span>
+            <span class="text-xs whitespace-normal text-text-secondary">
+              {{
+                'XP.Scope.TenantHint'
+                  | translate: { Default: 'Manage tenant-wide defaults, organizations, and inherited configuration.' }
+              }}
+            </span>
+          </span>
+          @if (isTenantScope()) {
+            <z-icon zType="huge-check" class="size-4 shrink-0" aria-hidden="true" />
+          }
+        </button>
+      }
+
+      @if (hasVisibleOrganizations()) {
+        <div class="px-3 pt-2 pb-1 text-xs font-semibold text-text-tertiary">
+          {{ 'XP.Scope.OrganizationSection' | translate: { Default: 'Organizations' } }}
+        </div>
+        @for (org of organizations(); track org.id) {
+          <button
+            z-menu-item
+            type="button"
+            [attr.aria-current]="isActiveOrganization(org) ? 'true' : null"
+            (menuItemTriggered)="selectOrganization(org)"
+          >
+            <xp-org-avatar [organization]="org" class="block size-6 shrink-0 overflow-hidden rounded-md" />
+            <span class="min-w-0 flex-1 truncate" [title]="org.name" [xpHighlight]="searchTerm()" [content]="org.name">
+              {{ org.name }}
+            </span>
+            @if (isActiveOrganization(org)) {
+              <z-icon zType="huge-check" class="size-4 shrink-0" aria-hidden="true" />
+            }
+          </button>
+        }
+      } @else if (hasOrganizations() || search()) {
+        <div class="px-3 py-2 text-sm text-text-secondary" role="status">
+          {{ 'XP.Organization.EmptySearch' | translate: { Default: 'No matching organizations.' } }}
+        </div>
+      }
+      @if (hasMoreOrganizations()) {
+        <button
+          z-button
+          zType="ghost"
+          zSize="sm"
+          type="button"
+          class="mt-1 w-full"
+          [zLoading]="organizationsLoadingMore()"
+          [disabled]="organizationsLoadingMore()"
+          (click)="loadMoreOrganizations()"
+        >
+          {{ 'XP.KEY_WORDS.LoadMore' | translate: { Default: 'Load more' } }}
+        </button>
+      }
+    </div>
   </div>
 </ng-template>
