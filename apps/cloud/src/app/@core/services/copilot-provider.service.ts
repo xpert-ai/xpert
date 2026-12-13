@@ -12,7 +12,7 @@ import {
   ProviderCredentialValidationCapabilities,
   ProviderCredentialValidationResult
 } from '@xpert-ai/contracts'
-import { EnabledModelSelection } from '@xpert-ai/contracts'
+import { ICopilot, EnabledModelSelection } from '@xpert-ai/contracts'
 import { API_PREFIX } from '../state'
 
 @Injectable({ providedIn: 'root' })
@@ -59,7 +59,12 @@ export class CopilotProviderService extends OrganizationBaseCrudService<ICopilot
 
   saveCredentials(
     providerId: string | undefined,
-    input: Partial<ProviderCredentialCheckInput> & { providerName: string; copilotId?: string; connectionName?: string }
+    input: Partial<ProviderCredentialCheckInput> & {
+      providerName: string
+      copilotId?: string
+      connectionName?: string
+      visibility?: ICopilot['visibility']
+    }
   ) {
     return providerId
       ? this.httpClient.put<ICopilotProvider>(`${this.apiBaseUrl}/${providerId}`, input)

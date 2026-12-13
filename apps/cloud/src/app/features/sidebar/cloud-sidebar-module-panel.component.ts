@@ -106,9 +106,10 @@ export class CloudSidebarModulePanelComponent {
     const links = modulePanelLinks(this.menu().data.panel, {
       resourceAdmin: [RolesEnum.ADMIN, RolesEnum.SUPER_ADMIN].some((role) => role === this.user()?.role?.name),
       monitoring:
-        !this.hydrated() ||
-        this.scope().level === RequestScopeLevel.TENANT ||
-        this.store.hasFeatureEnabled(AiFeatureEnum.FEATURE_COPILOT_MONITORING),
+        this.store.hasPermission(AIPermissionsEnum.COPILOT_EDIT) &&
+        (!this.hydrated() ||
+          this.scope().level === RequestScopeLevel.TENANT ||
+          this.store.hasFeatureEnabled(AiFeatureEnum.FEATURE_COPILOT_MONITORING)),
       usage: this.store.hasPermission(AIPermissionsEnum.MODEL_USAGE_MONITOR)
     })
     if (this.menu().data.panel !== 'evolution') return links

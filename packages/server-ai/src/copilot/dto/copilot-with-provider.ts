@@ -8,6 +8,8 @@ import { CopilotProviderPublicDto } from '../../copilot-provider/dto'
 export class CopilotWithProviderDto implements Partial<ICopilotWithProvider> {
     id: string
     name?: string
+    visibility?: ICopilotWithProvider['visibility']
+    createdById?: string
     organizationId?: string | null
     role?: LegacyProviderRole
     copilotModel?: ICopilotModel

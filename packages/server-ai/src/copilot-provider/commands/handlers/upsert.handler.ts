@@ -61,7 +61,7 @@ export class CopilotProviderUpsertHandler implements ICommandHandler<CopilotProv
         }
 
         if (command.connectionName !== undefined)
-            return this.service.saveNamedConnection(entity, command.connectionName)
+            return this.service.saveNamedConnection(entity, command.connectionName, command.visibility)
 
         if (entity.id) {
             await this.service.update(entity.id, entity)

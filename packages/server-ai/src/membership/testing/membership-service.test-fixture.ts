@@ -653,6 +653,7 @@ export function createScopeInitializationHarness(
     }> = []
     const advisoryLockTails = new Map<string, Promise<void>>()
     const dataSource = {
+        getRepository: jest.fn(() => ({ countBy: jest.fn().mockResolvedValue(0) })),
         transaction: jest.fn(async (callback) => {
             const releaseLocks: Array<() => void> = []
             const transactionManager = {

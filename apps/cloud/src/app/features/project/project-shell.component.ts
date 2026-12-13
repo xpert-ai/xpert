@@ -48,7 +48,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
       [class.select-none]="chatPanelResizing()"
     >
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header class="@container/project sticky top-0 z-30 shrink-0 border-b border-border bg-background">
+        <header class="@container/project sticky top-0 z-30 shrink-0 bg-background">
           <div
             class="flex min-h-16 min-w-0 items-center gap-2 px-3 py-2 @min-[48rem]/project:gap-4 @min-[48rem]/project:px-5"
           >
@@ -141,7 +141,7 @@ import { toSendUserMessageParams } from '../assistant/assistant-chat-client-comm
             </div>
           </div>
           <nav
-            class="flex w-full gap-1 overflow-x-auto border-t border-border px-3 @min-[48rem]/project:px-5"
+            class="z-tab-divider flex w-full gap-1 overflow-x-auto border-t border-border px-3 @min-[48rem]/project:px-5"
             [attr.aria-label]="'XP.XProject.ProjectNavigation' | translate"
           >
             @for (tab of tabs; track tab.path) {

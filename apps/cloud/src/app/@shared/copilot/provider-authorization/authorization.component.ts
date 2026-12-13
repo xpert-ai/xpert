@@ -3,6 +3,8 @@ import {
   XpDialogFrameImports,
   ZardButtonComponent,
   ZardInputDirective,
+  ZardRadioComponent,
+  ZardRadioGroupComponent,
   XpSpinComponent,
   XpI18nPipe
 } from '@xpert-ai/headless-ui'
@@ -44,6 +46,8 @@ export interface ProviderAuthorizationData {
   provider: IAiProviderEntity
   copilot?: ICopilot
   providerId?: string
+  organizationId?: string
+  canShare?: boolean
 }
 
 export interface ProviderAuthorizationDraft {
@@ -63,6 +67,8 @@ export interface ProviderAuthorizationDraft {
     ...XpDialogFrameImports,
     ZardButtonComponent,
     ZardInputDirective,
+    ZardRadioComponent,
+    ZardRadioGroupComponent,
     FormsModule,
     TranslateModule,
     DragDropModule,
@@ -79,7 +85,9 @@ export class CopilotAiProviderAuthComponent implements OnInit {
   readonly inline = input(false)
   readonly saved = output<ICopilotProvider>()
   readonly data = computed(() => this.configuration() ?? this.#data)
+  readonly shareWithOrganization = signal(false)
   readonly connectionName = signal('')
+  readonly #i18n = new XpI18nPipe()
   readonly #service = inject(CopilotProviderService)
   readonly #toastr = inject(ToastrService)
   readonly #destroyRef = inject(DestroyRef)
@@ -159,7 +167,7 @@ export class CopilotAiProviderAuthComponent implements OnInit {
 
   ngOnInit() {
     this.connectionName.set(
-      this.copilot()?.name || new XpI18nPipe().transform(this.provider()?.label) || this.provider()?.provider || ''
+      this.copilot()?.name || this.#i18n.transform(this.provider()?.label) || this.provider()?.provider || ''
     )
     const draft = this.initialDraft()
     if (draft) {
@@ -246,6 +254,11 @@ export class CopilotAiProviderAuthComponent implements OnInit {
         this.#service.saveCredentials(this.providerId(), {
           ...(this.modelScopedCredentials() ? {} : input),
           copilotId: this.copilot()?.id,
+          ...(!this.providerId() &&
+          !this.copilot()?.id &&
+          (this.inline() || (this.data().canShare && this.shareWithOrganization()))
+            ? { visibility: 'organization' }
+            : {}),
           connectionName: this.connectionName().trim(),
           providerName: this.provider().provider
         })

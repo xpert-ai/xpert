@@ -1,3 +1,4 @@
+import { ProviderManagementGuard } from '../../copilot/provider-management.guard'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import {
@@ -22,6 +23,8 @@ describe('credential validation HTTP boundary', () => {
             controllers: [ProviderCredentialValidationController],
             providers: [{ provide: AIProvidersService, useValue: providers }]
         })
+            .overrideGuard(ProviderManagementGuard)
+            .useValue({ canActivate: () => true })
             .overrideGuard(PermissionGuard)
             .useValue({ canActivate: () => allowed })
             .compile()
@@ -42,7 +45,7 @@ describe('credential validation HTTP boundary', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         })
-    it('requires the edit permission and never forwards a denied request', async () => {
+    it('requires provider management admission and never forwards a denied request', async () => {
         expect(Reflect.getMetadata(PERMISSIONS_METADATA, ProviderCredentialValidationController)).toContain(
             AIPermissionsEnum.COPILOT_EDIT
         )

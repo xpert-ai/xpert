@@ -5596,6 +5596,11 @@
         }
       },
       "Management": {
+        "Visibility": "Visibility",
+        "OnlyMe": "Only me",
+        "OrganizationShared": "Shared by organization",
+        "TenantShared": "Shared by tenant",
+        "Editable": "Editable",
         "DefaultGroup": {
           "roles": "Role defaults",
           "types": "Other model types"
@@ -5640,7 +5645,7 @@
         "Available": "Available",
         "Unavailable": "Unavailable; check the connection, credentials and enabled models",
         "EnabledCount": "{{count}} models enabled",
-        "EnabledModelsHint": "Only enabled models appear in selectors. Model type is independent of default role. Disabling a model makes existing fixed bindings unavailable.",
+        "EnabledModelsHint": "Only enabled models appear in the picker. Disabling a model makes existing bindings to it unavailable.",
         "SearchModels": "Search model name or type…",
         "NoModels": "No matching models",
         "DefaultModelsHint": "Set a model for each role. Fixed assistant bindings stay unchanged.",
@@ -5711,8 +5716,8 @@
         "SavedBindings": "Saved model bindings",
         "AssistantDrafts": "Assistant drafts using this connection",
         "DefaultInUse": "This connection is still used by default models. Update the defaults first.",
-        "SelectFiltered": "Enable filtered models",
-        "ClearFiltered": "Clear filtered models",
+        "SelectFiltered": "Select all shown",
+        "ClearFiltered": "Deselect shown",
         "DraftSourcesHint": "Models referenced by editable drafts, including retired models. Connection ID and reference count are shown.",
         "BulkLimit": "Up to 100 assistants per batch. Narrow the workspace when there are more than 500 assistants.",
         "ModelScopedCredentialsHint": "This provider uses credentials per model. Save the connection, add a model and verify its API key / endpoint, then choose which models to enable.",
@@ -5741,20 +5746,20 @@
       "AddModel": "Add model",
       "ModelType": "Model type",
       "PlanConnections": {
-        "Loading": "Loading plan-provided connections…",
-        "LoadFailed": "Could not load plan-provided connections.",
+        "Loading": "Loading shared models…",
+        "LoadFailed": "Could not load shared models.",
         "Summary": "Your current plan includes {{connections}} connections · {{models}} models",
         "ViewBenefits": "View model benefits",
         "PlanCount": "Plan-provided {{count}}",
         "OrganizationCount": "Organization-configured {{count}}",
         "PlatformGroup": "Plan-provided · Platform-managed",
         "OrganizationGroup": "Organization-configured",
-        "ModelCount": "{{total}} plan models · {{available}} currently available",
+        "ModelCount": "{{total}} models · {{available}} currently available",
         "ReadOnly": "Read only",
         "Connections": "Connections",
         "ViewConnection": "View connections",
         "AddOrganizationConnection": "Add organization connection",
-        "ReadOnlyHint": "The platform maintains these connections. Only models included in your plan are shown.",
+        "ReadOnlyHint": "Only models you can use or that your plan includes are shown.",
         "Source": "Access source"
       }
     },

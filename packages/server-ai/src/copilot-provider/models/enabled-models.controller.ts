@@ -1,19 +1,19 @@
-import { BadRequestException, Body, Controller, Param, Put, UseGuards } from '@nestjs/common'
+import { ProviderManagement } from '../../copilot/provider-management.guard'
+import { ProviderEditGuard } from '../access/provider-edit.guard'
+import { BadRequestException, Body, Controller, Param, Put } from '@nestjs/common'
 import {
-    AIPermissionsEnum,
     EnabledModelSelection,
     enabledModelsSchema,
     isConfiguredModelAvailable,
     modelIdentityKey
 } from '@xpert-ai/contracts'
-import { PermissionGuard, Permissions, UUIDValidationPipe, ZodValidationPipe } from '@xpert-ai/server-core'
+import { UUIDValidationPipe, ZodValidationPipe } from '@xpert-ai/server-core'
 import { t } from 'i18next'
 import { CopilotProviderService } from '../copilot-provider.service'
 import { AIProvidersService } from '../../ai-model'
 
 @Controller()
-@UseGuards(PermissionGuard)
-@Permissions(AIPermissionsEnum.COPILOT_EDIT)
+@ProviderManagement(ProviderEditGuard)
 export class EnabledModelsController {
     constructor(
         private readonly providers: CopilotProviderService,

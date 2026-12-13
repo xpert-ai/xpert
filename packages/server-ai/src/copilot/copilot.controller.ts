@@ -1,6 +1,12 @@
+import { providerListOptions } from '../copilot-provider/access/connection-query-scope'
+import { ProviderManagement } from './provider-management.guard'
+import { providerActorId, assertProviderEdit } from './provider-access'
+import { publicConnection } from '../copilot-provider/access/public-connection'
 import { t } from 'i18next'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { UUIDValidationPipe, ZodValidationPipe } from '@xpert-ai/server-core'
 import {
+    IPagination,
     AiModelTypeEnum,
     AIPermissionsEnum,
     LegacyProviderRole,
@@ -12,7 +18,6 @@ import {
     ICopilot,
     ICopilotModel
 } from '@xpert-ai/contracts'
-import { getErrorMessage } from '@xpert-ai/server-common'
 import { ConfigService } from '@xpert-ai/server-config'
 import {
     CrudController,
@@ -20,10 +25,10 @@ import {
     ParseJsonPipe,
     PermissionGuard,
     Permissions,
-    RequestContext,
     TransformInterceptor
 } from '@xpert-ai/server-core'
 import {
+    ForbiddenException,
     BadRequestException,
     Body,
     Controller,
@@ -32,7 +37,6 @@ import {
     HttpCode,
     HttpStatus,
     Inject,
-    InternalServerErrorException,
     Param,
     Post,
     Put,
@@ -74,17 +78,31 @@ import { CopilotRoleDefaultService } from './role-defaults/role-default.service'
 @Controller()
 @Permissions(AIPermissionsEnum.COPILOT_EDIT)
 export class CopilotController extends CrudController<Copilot> {
+    @Get('pagination')
+    override async pagination(
+        @Query('data', ParseJsonPipe) filter?: PaginationParams<Copilot>
+    ): Promise<IPagination<Copilot>> {
+        const result = await this.service.paginate(providerListOptions(filter))
+        return { ...result, items: result.items.map(publicConnection) }
+    }
+
+    @Get('my')
+    override async findMyAll(
+        @Query('data', ParseJsonPipe) params: PaginationParams<Copilot>
+    ): Promise<IPagination<Copilot>> {
+        const result = await this.service.findMyAll(providerListOptions(params))
+        return { ...result, items: result.items.map(publicConnection) }
+    }
+
     @Get(':id/deletion-impact')
-    @UseGuards(PermissionGuard)
-    @Permissions(AIPermissionsEnum.COPILOT_EDIT)
+    @ProviderManagement()
     async deletionImpact(@Param('id', UUIDValidationPipe) id: string) {
         return this.service.deletionImpact(id)
     }
 
     @Delete(':id')
     @HttpCode(HttpStatus.ACCEPTED)
-    @UseGuards(PermissionGuard)
-    @Permissions(AIPermissionsEnum.COPILOT_EDIT)
+    @ProviderManagement()
     async delete(@Param('id', UUIDValidationPipe) id: string) {
         return this.service.delete(id)
     }
@@ -169,9 +187,15 @@ export class CopilotController extends CrudController<Copilot> {
         status: HttpStatus.OK,
         description: 'Found records'
     })
+    @ProviderManagement()
     @Get()
     async findAllCopilots(@Query('data', ParseJsonPipe) params: PaginationParams<Copilot>) {
-        return await this.service.findAllCopilots(params)
+        if (!RequestContext.hasPermission(AIPermissionsEnum.COPILOT_EDIT, false)) {
+            const createdById = providerActorId()
+            if (!createdById) throw new ForbiddenException()
+            return this.service.findAllCopilots({ where: { visibility: 'private', createdById } })
+        }
+        return this.service.findAllCopilots(providerListOptions(params))
     }
 
     @ApiOperation({ summary: 'find all' })
@@ -284,6 +308,7 @@ export class CopilotController extends CrudController<Copilot> {
      *
      * @returns
      */
+    @ProviderManagement()
     @Get('providers')
     async getModelProviders(@Query('type') type: AiModelTypeEnum) {
         const providers = await this.queryBus.execute<ListModelProvidersQuery, IAiProviderEntity[]>(
@@ -316,11 +341,7 @@ export class CopilotController extends CrudController<Copilot> {
 
     @Post('generate-prompt')
     async generatePrompt(@Body() body: { instruction: string; copilotModel: Partial<ICopilotModel> }) {
-        try {
-            return await this.commandBus.execute(new GeneratePromptCommand(body.instruction, body.copilotModel))
-        } catch (error) {
-            throw new InternalServerErrorException('Error generating prompt:' + getErrorMessage(error))
-        }
+        return this.commandBus.execute(new GeneratePromptCommand(body.instruction, body.copilotModel))
     }
 
     /**
@@ -331,11 +352,17 @@ export class CopilotController extends CrudController<Copilot> {
         return this.queryBus.execute(new ModelParameterRulesQuery(provider, AiModelTypeEnum.LLM, model))
     }
 
-    @UseGuards(PermissionGuard)
-    @Permissions(AIPermissionsEnum.COPILOT_EDIT)
+    @ProviderManagement()
     @Put(':copilotId')
     async updateCopilot(@Param('copilotId') copilotId: string, @Body() entity: Partial<ICopilot>) {
-        return await this.service.update(copilotId, entity)
+        const connection = await this.service.findOne(copilotId)
+        assertProviderEdit(connection)
+        if (connection.visibility === 'private') {
+            if (typeof entity.enabled !== 'boolean' || Object.keys(entity).some((key) => key !== 'enabled'))
+                throw new ForbiddenException()
+            return this.service.update(copilotId, { enabled: entity.enabled })
+        }
+        return this.service.update(copilotId, entity)
     }
 
     @Get(':copilotId')
@@ -445,5 +472,9 @@ export class CopilotController extends CrudController<Copilot> {
         @Query('userId') userId: string
     ) {
         return await this.queryBus.execute(new StatisticsModelsQuery(start, end, { userId }))
+    }
+    @Get(':id')
+    override async findById(@Param('id', UUIDValidationPipe) id: string): Promise<Copilot> {
+        return publicConnection(await this.service.findOne(id))
     }
 }

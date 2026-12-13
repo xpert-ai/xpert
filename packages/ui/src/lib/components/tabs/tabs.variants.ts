@@ -16,13 +16,15 @@ export const tabContainerVariants = cva('z-tab-group flex min-h-0 min-w-0', {
   },
 });
 
+const tabNavBase = 'z-tab-group__nav nav-tab-scroll z-tab-divider flex min-h-0 min-w-0 overflow-auto';
+
 export const tabNavBarVariants = cva(
-  'z-tab-nav-bar z-tab-group__nav nav-tab-scroll flex min-h-0 min-w-0 overflow-auto border-border',
+  ['z-tab-nav-bar', tabNavBase],
   {
     variants: {
       headerPosition: {
-        above: 'flex-row border-b mb-1',
-        below: 'flex-row border-t mt-1',
+        above: 'flex-row bg-bottom mb-1',
+        below: 'flex-row bg-top mt-1',
       },
       zAlignTabs: {
         start: 'justify-start',
@@ -44,14 +46,14 @@ export const tabNavBarVariants = cva(
 );
 
 export const tabNavVariants = cva(
-  'z-tab-group__nav nav-tab-scroll flex min-h-0 min-w-0 overflow-auto border-border',
+  tabNavBase,
   {
     variants: {
       zPosition: {
-        top: 'mb-4 flex-row border-b pb-1',
-        bottom: 'mt-4 flex-row border-t pt-1',
-        left: 'mr-4 flex-col border-r pr-2',
-        right: 'ml-4 flex-col border-l pl-2',
+        top: 'mb-4 flex-row bg-bottom',
+        bottom: 'mt-4 flex-row bg-top',
+        left: 'mr-4 flex-col bg-right bg-size-[1px_100%]',
+        right: 'ml-4 flex-col bg-left bg-size-[1px_100%]',
       },
       zAlignTabs: {
         start: 'justify-start',

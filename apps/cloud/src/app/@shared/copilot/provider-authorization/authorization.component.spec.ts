@@ -17,7 +17,8 @@ describe('credential verification before save', () => {
     capabilities: ProviderCredentialValidationCapabilities = { method: 'discovery' },
     providerId?: string,
     modelScoped = false,
-    inline = false
+    inline = false,
+    canShare?: boolean
   ) {
     const service = {
       credentialValidationCapabilities: jest.fn().mockReturnValue(of(capabilities)),
@@ -36,7 +37,9 @@ describe('credential verification before save', () => {
           provide: DIALOG_DATA,
           useValue: {
             providerId,
-            copilot: { id: 'copilot', name: 'Test connection' },
+            organizationId: 'org',
+            canShare,
+            copilot: canShare === undefined ? { id: 'copilot', name: 'Test connection' } : undefined,
             provider: {
               provider: 'test-provider',
               label: { en_US: 'Test' },
@@ -58,6 +61,16 @@ describe('credential verification before save', () => {
     return { fixture, component, service, close }
   }
   afterEach(() => TestBed.resetTestingModule())
+
+  it.each([false, true])('defaults to private and limits the sharing control to editors (%s)', async (editor) => {
+    const { fixture, component, service } = await setup({ method: 'provider' }, undefined, true, false, editor)
+    expect(fixture.nativeElement.textContent).toContain('Management.OnlyMe')
+    expect(fixture.nativeElement.querySelectorAll('z-radio')).toHaveLength(editor ? 2 : 0)
+    expect(component.shareWithOrganization()).toBe(false)
+    component.shareWithOrganization.set(true)
+    await component.apply()
+    expect(service.saveCredentials.mock.calls[0][1].visibility).toBe(editor ? 'organization' : undefined)
+  })
 
   it('renders and saves an empty named connection when credentials belong to models', async () => {
     const { component, fixture, service, close } = await setup({ method: 'provider' }, undefined, true)

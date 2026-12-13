@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core'
 import { TranslateService } from '@ngx-translate/core'
 import {
   AiModelTypeEnum,
+  AIPermissionsEnum,
   IXpertTask,
   resolveI18nText,
   type ReleaseDeployment,
@@ -13,6 +14,7 @@ import { ChatConversationService } from './chat-conversation.service'
 import { CopilotServerService } from './copilot-server.service'
 import { XpertMarketplaceService } from './xpert-marketplace.service'
 import { XpertTaskService } from './xpert-task.service'
+import { Store } from '../state/store.service'
 import { PluginAPIService } from '../state/plugin.service'
 import { API_PREFIX } from '../state/constants'
 import { McpPublicationService } from './mcp-publication.service'
@@ -45,6 +47,7 @@ export class SidebarSearchService {
   private readonly tasks = inject(XpertTaskService)
   private readonly projects = inject(XpertProjectApiService)
   private readonly plugins = inject(PluginAPIService)
+  private readonly store = inject(Store)
   private readonly models = inject(CopilotServerService)
   private readonly publications = inject(McpPublicationService)
   private readonly runtimes = inject(McpRuntimeService)
@@ -201,9 +204,12 @@ export class SidebarSearchService {
               )
             )
           )
-      case 'models':
+      case 'models': {
+        const canEdit = this.store.hasPermission(AIPermissionsEnum.COPILOT_EDIT)
         return forkJoin(
-          Object.values(AiModelTypeEnum).map((type) => this.models.getManagementCopilotModels(type).pipe(take(1)))
+          Object.values(AiModelTypeEnum).map((type) =>
+            (canEdit ? this.models.getManagementCopilotModels(type) : this.models.getCopilotModels(type)).pipe(take(1))
+          )
         ).pipe(
           map((catalogs) => {
             const items = new Map<string, SidebarSearchResult>()
@@ -238,6 +244,7 @@ export class SidebarSearchService {
             return searchPage([...items.values()], offset)
           })
         )
+      }
       case 'publications':
         return this.publications.list().pipe(
           map((items) =>

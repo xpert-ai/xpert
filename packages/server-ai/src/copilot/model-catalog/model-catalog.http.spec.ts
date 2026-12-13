@@ -1,9 +1,11 @@
 import {
     CanActivate,
     ExecutionContext,
+    ForbiddenException,
     INestApplication,
     Injectable,
     Module,
+    NotFoundException,
     Type,
     UnauthorizedException
 } from '@nestjs/common'
@@ -17,7 +19,7 @@ import { ConfigService } from '@xpert-ai/server-config'
 import { I18nService } from 'nestjs-i18n'
 import { EndpointPermissionInterceptor } from '../../../../server/src/shared/guards/endpoint-permission.interceptor'
 import { ResolveUserOrganizationAccessCommand } from '../../../../server/src/user-organization/commands/resolve-user-organization-access.command'
-import { AIProvidersService } from '../../ai-model'
+import { AIProvidersService, ListModelProvidersQuery } from '../../ai-model'
 import { GetCopilotProviderModelQuery } from '../../copilot-provider/queries/get-model.query'
 import { CopilotProviderController } from '../../copilot-provider/copilot-provider.controller'
 import { CopilotProviderService } from '../../copilot-provider/copilot-provider.service'
@@ -40,15 +42,17 @@ class Identity implements CanActivate {
     canActivate(context: ExecutionContext) {
         const request = context.switchToHttp().getRequest<{ headers: Record<string, string>; user?: IUser }>()
         const token = request.headers.authorization
-        if (!['ordinary', 'provider-manager', 'membership-manager', 'inactive'].includes(token)) {
+        if (!['ordinary', 'provider-viewer', 'provider-manager', 'membership-manager', 'inactive'].includes(token)) {
             throw new UnauthorizedException()
         }
         const permission =
-            token === 'provider-manager'
-                ? AIPermissionsEnum.COPILOT_EDIT
-                : token === 'membership-manager'
-                  ? AIPermissionsEnum.MEMBERSHIP_EDIT
-                  : null
+            token === 'provider-viewer'
+                ? AIPermissionsEnum.COPILOT_VIEW
+                : token === 'provider-manager'
+                  ? AIPermissionsEnum.COPILOT_EDIT
+                  : token === 'membership-manager'
+                    ? AIPermissionsEnum.MEMBERSHIP_EDIT
+                    : null
         request.user = {
             id: 'user',
             tenantId: 'tenant',
@@ -91,6 +95,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
     const rules = [{ name: 'temperature', default: 0.2 }]
     const getParameterRules = jest.fn(() => rules)
     const providerService = {
+        findOne: jest.fn(),
         findOneInOrganizationOrTenant: jest.fn().mockResolvedValue({
             id: providerId,
             providerName: 'fixture',
@@ -99,6 +104,7 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
     }
     const providerModels = { findOneOrFailByWhereOptions: jest.fn().mockResolvedValue({ success: false }) }
     const service = {
+        findAllCopilots: jest.fn().mockResolvedValue({ items: [] }),
         findAllEnabledCopilotsWithoutMembership: jest.fn(),
         findOne: jest.fn().mockResolvedValue({ id }),
         findOneByIdString: jest.fn().mockResolvedValue({ id }),
@@ -216,6 +222,8 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
             return command.input.organizationId === 'org' ? { id: 'user' } : null
         })
         queries.execute.mockImplementation(async (query: unknown) => {
+            if (query instanceof ListModelProvidersQuery) return []
+
             if (query instanceof FindCopilotModelsQuery) return handler.execute(query)
             if (query instanceof GetCopilotProviderModelQuery) return []
             if (query instanceof CopilotProviderModelParameterRulesQuery) return parameterHandler.execute(query)
@@ -509,5 +517,65 @@ describe('Copilot model catalog HTTP authorization boundaries', () => {
         expect((await fetch(`${origin}/${id}`, { method: 'DELETE', headers: providerHeaders })).status).toBe(202)
         expect(service.delete).toHaveBeenCalledWith(id)
         expect(canUseCatalogModels).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        [403, new ForbiddenException()],
+        [404, new NotFoundException()]
+    ] as const)('preserves HTTP %i when prompt generation cannot access the selected model', async (status, error) => {
+        commands.execute.mockRejectedValueOnce(error)
+        const response = await fetch(`${origin}/generate-prompt`, {
+            method: 'POST',
+            headers: { ...headers, authorization: 'provider-manager', 'content-type': 'application/json' },
+            body: JSON.stringify({ instruction: 'test', copilotModel: { copilotId: id, model: 'private' } })
+        })
+        expect(response.status).toBe(status)
+        expect(commands.execute).toHaveBeenCalledWith(
+            expect.objectContaining({ copilotModel: { copilotId: id, model: 'private' } })
+        )
+    })
+
+    it('lists providers for a manager when the request has no data parameter', async () => {
+        const response = await fetch(origin, { headers: { ...headers, authorization: 'provider-manager' } })
+        expect(response.status).toBe(200)
+        expect(service.findAllCopilots).toHaveBeenCalledWith({})
+    })
+
+    it('restricts non-editor management listings to the signed-in user, ignoring caller filters', async () => {
+        const viewerHeaders = { ...headers, authorization: 'provider-viewer' }
+        expect(
+            (
+                await fetch(
+                    origin + '?data=' + encodeURIComponent(JSON.stringify({ where: { createdById: 'other' } })),
+                    { headers: viewerHeaders }
+                )
+            ).status
+        ).toBe(200)
+        expect(service.findAllCopilots).toHaveBeenCalledWith({ where: { visibility: 'private', createdById: 'user' } })
+    })
+
+    it.each([
+        ['provider-viewer', 'user', 200],
+        ['provider-viewer', null, 403],
+        ['provider-viewer', 'other', 403],
+        ['provider-manager', 'other', 403],
+        ['provider-manager', 'user', 200]
+    ])('guards credentials for %s on a provider owned by %s', async (authorization, createdById, status) => {
+        const record = {
+            id: providerId,
+            providerName: 'fixture',
+            credentials: { api_key: 'secret-fixture' },
+            copilot: {
+                tenantId: 'tenant',
+                organizationId: 'org',
+                createdById,
+                visibility: createdById ? 'private' : 'organization'
+            }
+        }
+        providerService.findOne.mockResolvedValueOnce(record)
+        if (status === 200) providerService.findOne.mockResolvedValueOnce(record)
+        const response = await fetch(providerOrigin + '/' + providerId, { headers: { ...headers, authorization } })
+        expect(response.status).toBe(status)
+        if (status !== 200) expect(await response.text()).not.toContain('secret-fixture')
     })
 })

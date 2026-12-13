@@ -5,6 +5,11 @@ const permissionsFor = (role: RolesEnum) =>
     DEFAULT_ROLE_PERMISSIONS.find((item) => item.role === role)?.defaultEnabledPermissions ?? []
 
 describe('AI default role permissions', () => {
+    it('lets new APP_USER roles configure their own providers without shared management rights', () => {
+        expect(permissionsFor(RolesEnum.APP_USER)).toContain(AIPermissionsEnum.COPILOT_VIEW)
+        expect(permissionsFor(RolesEnum.APP_USER)).not.toContain(AIPermissionsEnum.COPILOT_EDIT)
+    })
+
     it('grants TRIAL only the selected AI permissions by default', () => {
         expect([...permissionsFor(RolesEnum.TRIAL)].sort()).toEqual(
             [

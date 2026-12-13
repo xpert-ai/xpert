@@ -1,3 +1,4 @@
+import { sharedProviderVisibility } from '../provider-access'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { QueryBus } from '@nestjs/cqrs'
@@ -51,14 +52,24 @@ export class CopilotRoleDefaultService {
         if (own?.mode === 'fixed') {
             const binding = modelBindingSchema.parse(own.binding)
             const connection = await this.connections.findOne({
-                where: { id: binding.copilotId, tenantId, organizationId: organizationId ?? IsNull() }
+                where: {
+                    id: binding.copilotId,
+                    tenantId,
+                    visibility: sharedProviderVisibility(),
+                    organizationId: organizationId ?? IsNull()
+                }
             })
             return connection ? { ...connection, copilotModel: binding } : null
         }
         const legacyRole = defaultModelDefinition(role).legacyRole
         return legacyRole
             ? this.connections.findOne({
-                  where: { tenantId, organizationId: organizationId ?? IsNull(), role: legacyRole },
+                  where: {
+                      tenantId,
+                      visibility: sharedProviderVisibility(),
+                      organizationId: organizationId ?? IsNull(),
+                      role: legacyRole
+                  },
                   order: { createdAt: 'ASC', id: 'ASC' }
               })
             : null
@@ -107,7 +118,13 @@ export class CopilotRoleDefaultService {
         const legacyRole = defaultModelDefinition(role).legacyRole
         if (!legacyRole) return null
         const connection = await this.connections.findOne({
-            where: { tenantId, organizationId: organizationId ?? IsNull(), role: legacyRole, enabled: true },
+            where: {
+                tenantId,
+                visibility: sharedProviderVisibility(),
+                organizationId: organizationId ?? IsNull(),
+                role: legacyRole,
+                enabled: true
+            },
             order: { createdAt: 'ASC', id: 'ASC' }
         })
         const model = connection?.copilotModel
@@ -184,6 +201,7 @@ export class CopilotRoleDefaultService {
                 throw new BadRequestException(t('server-ai:Error.ModelDefaultInvalid'))
             const connection = (await this.catalog(expected)).find((entry) => entry.id === input.binding.copilotId)
             if (
+                connection?.visibility === 'private' ||
                 !connection?.providerWithModels.models.some(
                     (model) => model.model === input.binding.model && model.model_type === expected
                 )

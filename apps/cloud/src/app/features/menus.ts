@@ -397,7 +397,10 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
         translationKey: 'AI Copilot',
         panel: 'models',
         featureKey: AiFeatureEnum.FEATURE_COPILOT,
-        permissionKeys: [AIPermissionsEnum.COPILOT_EDIT],
+        permissionKeys:
+          scopeLevel === RequestScopeLevel.ORGANIZATION
+            ? [AIPermissionsEnum.COPILOT_VIEW, AIPermissionsEnum.COPILOT_EDIT]
+            : [AIPermissionsEnum.COPILOT_EDIT],
         activePathPrefixes: ['/copilot'],
         onboardingTarget: 'model-providers'
       }

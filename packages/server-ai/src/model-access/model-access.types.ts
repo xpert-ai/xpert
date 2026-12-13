@@ -1,6 +1,7 @@
 import {
     AiModelTypeEnum,
     I18nObject,
+    ICopilot,
     IModelAccessEvent,
     IModelAccessModelSnapshot,
     IUser,
@@ -26,7 +27,7 @@ export type ModelAccessLifecycleBatchResult = {
     nextGrantAfterId: string | null
 }
 
-export type ModelTarget = {
+export type ModelTarget = Pick<ICopilot, 'visibility' | 'createdById'> & {
     tenantId: string
     organizationId: string | null
     ownershipScope: ModelAccessOwnershipScopeEnum

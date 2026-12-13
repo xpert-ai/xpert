@@ -11,11 +11,12 @@ export function getCopilotModel(copilot: ICopilot) {
 }
 
 export function usesOrganizationCredentials(
-    copilot: Pick<ICopilot, 'modelProvider'>,
+    copilot: Pick<ICopilot, 'modelProvider' | 'visibility'>,
     organizationId?: string | null,
     model?: Pick<ICopilotProviderModel, 'providerId' | 'modelType' | 'modelProperties' | 'isValid'> | null,
     modelCredentialSchema?: ModelCredentialSchema | null
 ): boolean {
+    if (copilot.visibility === 'private') return false
     const provider = copilot.modelProvider
     if (!organizationId || provider?.organizationId !== organizationId || provider.isValid === false) {
         return false
