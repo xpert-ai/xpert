@@ -1,3 +1,4 @@
+import { PermissionsEnum } from '@xpert-ai/contracts'
 jest.mock('@xterm/xterm', () => ({ Terminal: class {} }))
 jest.mock('mermaid', () => ({ __esModule: true, default: { initialize: jest.fn(), render: jest.fn() } }))
 jest.mock('@milkdown/crepe', () => ({
@@ -36,6 +37,7 @@ import {
   XpertWorkspaceService
 } from '../../../../@core'
 import { XpertWorkspaceHomeComponent } from './home.component'
+import { categories, library, overview } from '../workspace-labels'
 import { CloudSidebarPanelLinksComponent } from '../../../sidebar/cloud-sidebar-panel-links.component'
 
 const selectedWorkspace = signal<{ id: string } | null>({ id: 'workspace-1' })
@@ -92,6 +94,7 @@ const sections = [
   'custom',
   'connectors',
   'knowledges',
+  'files',
   'database',
   'skills',
   'prompt-workflows'
@@ -106,6 +109,7 @@ describe('XpertWorkspaceHomeComponent', () => {
   })
 
   async function setup(realTags = false) {
+    const dataAccess = new BehaviorSubject<{ permission: PermissionsEnum; enabled: boolean }[]>([])
     const scope = new BehaviorSubject({ tenantId: 'tenant', organizationId: 'org-one' })
     const setWorkspace = jest.fn()
     const success = jest.fn()
@@ -151,6 +155,7 @@ describe('XpertWorkspaceHomeComponent', () => {
           provide: Store,
           useValue: {
             user$: of({ id: 'user-1' }),
+            userRolePermissions$: dataAccess,
             selectActiveScope: () => scope,
             selectOrganizationId: () => of('org-one'),
             setWorkspace
@@ -222,8 +227,39 @@ describe('XpertWorkspaceHomeComponent', () => {
     }
     await TestBed.compileComponents()
 
-    return { setWorkspace, success, workspaceService, scope }
+    return { setWorkspace, success, workspaceService, scope, dataAccess }
   }
+
+  it('opens a newly created workspace once the refreshed authoring list includes it', async () => {
+    const { workspaceService } = await setup()
+    const first = { id: 'workspace-1', name: 'Workspace 1', ownerId: 'user-1' }
+    const created = { ...first, id: 'workspace-2', name: 'Workspace 2' }
+    const list = new BehaviorSubject({ items: [first] })
+    workspaceService.getAllMy.mockReturnValue(list)
+    const harness = await RouterTestingHarness.create()
+    const component = await harness.navigateByUrl(workspaceUrl, XpertWorkspaceHomeComponent)
+    Object.defineProperty(component, 'confirmUnique', { value: () => of(created) })
+    const navigate = jest.spyOn(component, 'selectWorkspace')
+    component.newWorkspace()
+    expect(workspaceService.refresh).toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+    list.next({ items: [first, created] })
+    await settle(harness)
+    expect(navigate).toHaveBeenCalledWith(created)
+    expect(component.workspace()?.id).toBe(created.id)
+  })
+
+  it('keeps database source permissions separate from workspace authoring and follows role changes', async () => {
+    const { dataAccess } = await setup()
+    const harness = await RouterTestingHarness.create()
+    const component = await harness.navigateByUrl(workspaceUrl, XpertWorkspaceHomeComponent)
+    expect(component.canWriteWorkspace()).toBe(true)
+    expect(component.canViewDataSources()).toBe(false)
+    dataAccess.next([{ permission: PermissionsEnum.DATA_SOURCE_VIEW, enabled: true }])
+    expect(component.canViewDataSources()).toBe(true)
+    dataAccess.next([{ permission: PermissionsEnum.DATA_SOURCE_VIEW, enabled: false }])
+    expect(component.canViewDataSources()).toBe(false)
+  })
 
   it('renders the first knowledgebase dialog after tag denial and recovers through the retry button', async () => {
     const { scope } = await setup(true)
@@ -270,10 +306,12 @@ describe('XpertWorkspaceHomeComponent', () => {
   }
 
   function expectActiveSection(harness: RouterTestingHarness, section: string) {
-    const links = harness.routeNativeElement?.querySelectorAll<HTMLAnchorElement>('a.xpert-list-option.active')
-    expect(links).toHaveLength(1)
-    expect(links?.[0].getAttribute('href')).toBe(section ? `${workspaceUrl}/${section}` : workspaceUrl)
-    expect(links?.[0].getAttribute('aria-current')).toBe('page')
+    const root = harness.routeNativeElement!
+    expect(root.querySelector('aside nav')).toBeNull()
+    const current = root.querySelectorAll('header [aria-current="page"]')
+    expect(current).toHaveLength(1)
+    const entry = [library, ...categories].find((item) => item.path === section) ?? overview
+    expect(current[0].textContent.trim()).toBe(entry.label.en_US)
   }
 
   it.each(sections)('highlights only the current section on direct entry to "%s"', async (section) => {
@@ -286,6 +324,9 @@ describe('XpertWorkspaceHomeComponent', () => {
     await settle(harness)
 
     expectActiveSection(harness, section)
+    if (section === 'files' || section === 'skills') {
+      expect(harness.routeNativeElement!.querySelector('header z-search-input')).toBeNull()
+    }
     expect(component.isAll()).toBe(section === '')
     expect(component.isXperts()).toBe(section === '' || section === 'xperts')
     if (section === 'xperts') {
@@ -308,7 +349,7 @@ describe('XpertWorkspaceHomeComponent', () => {
     }
   })
 
-  it('updates the highlight and filters when clicking between sections', async () => {
+  it('updates the breadcrumb and filters when navigating between sections', async () => {
     await setup()
     const harness = await RouterTestingHarness.create()
     const component = await harness.navigateByUrl(`${workspaceUrl}/xperts`, XpertWorkspaceHomeComponent)
@@ -316,9 +357,7 @@ describe('XpertWorkspaceHomeComponent', () => {
 
     for (const section of ['database', 'skills', 'prompt-workflows', 'builtin', '']) {
       const url = section ? `${workspaceUrl}/${section}` : workspaceUrl
-      const link = harness.routeNativeElement?.querySelector<HTMLAnchorElement>(`a[href="${url}"]`)
-      expect(link).toBeTruthy()
-      link?.click()
+      await harness.navigateByUrl(url)
       await settle(harness)
       expect(TestBed.inject(Router).url).toBe(url)
       expectActiveSection(harness, section)
@@ -358,7 +397,7 @@ describe('XpertWorkspaceHomeComponent', () => {
     expect(component.isAll()).toBe(false)
   })
 
-  it('keeps the original workspace tabs and panel links synchronized in both directions', async () => {
+  it('keeps the single sidebar and breadcrumb synchronized on navigation and return to overview', async () => {
     await setup()
     const harness = await RouterTestingHarness.create()
     await harness.navigateByUrl(`${workspaceUrl}/xperts`, XpertWorkspaceHomeComponent)
@@ -380,13 +419,11 @@ describe('XpertWorkspaceHomeComponent', () => {
     expect(panel.nativeElement.querySelector('[aria-current="page"]').getAttribute('href')).toBe(
       `${workspaceUrl}/skills`
     )
-    harness.routeNativeElement!.querySelector<HTMLAnchorElement>(`a[href="${workspaceUrl}/builtin"]`)!.click()
+    harness.routeNativeElement!.querySelector<HTMLAnchorElement>(`header a[href="${workspaceUrl}"]`)!.click()
     await settle(harness)
     panel.detectChanges()
-    expectActiveSection(harness, 'builtin')
-    expect(panel.nativeElement.querySelector('[aria-current="page"]').getAttribute('href')).toBe(
-      `${workspaceUrl}/builtin`
-    )
+    expectActiveSection(harness, '')
+    expect(panel.nativeElement.querySelector('[aria-current="page"]').getAttribute('href')).toBe(workspaceUrl)
     panel.destroy()
   })
 

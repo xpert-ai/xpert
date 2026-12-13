@@ -1,7 +1,4 @@
 import { Dialog } from '@angular/cdk/dialog'
-import { DragDropModule } from '@angular/cdk/drag-drop'
-import { CdkMenuModule } from '@angular/cdk/menu'
-import { OverlayModule } from '@angular/cdk/overlay'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -9,6 +6,7 @@ import {
   computed,
   effect,
   ElementRef,
+  HostListener,
   inject,
   model,
   signal,
@@ -16,15 +14,18 @@ import {
 } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute, IsActiveMatchOptions, NavigationEnd, Router, RouterModule } from '@angular/router'
-import { XpertEnvironmentManageComponent } from '@cloud/app/@shared/environment'
+import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router'
 import { injectWorkspace, Store } from '@cloud/app/@core/state'
 import {
   ZardIconComponent,
+  ZardButtonComponent,
+  XpI18nPipe,
   injectConfirmUnique,
   XpCommonModule,
   ZardSearchInputComponent,
-  DisplayBehaviour,
+  ZardMenuImports,
+  ZardBadgeComponent,
+  ZardDividerComponent,
   debouncedSignal,
   ZardTooltipImports
 } from '@xpert-ai/headless-ui'
@@ -32,8 +33,8 @@ import {
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { TagFilterComponent } from 'apps/cloud/src/app/@shared/tag'
 import { concat } from 'lodash-es'
-import { NGXLogger } from 'ngx-logger'
 import { injectParams } from 'ngxtension/inject-params'
+import { PermissionsEnum } from '@xpert-ai/contracts'
 import { BehaviorSubject, firstValueFrom } from 'rxjs'
 import { debounceTime, filter, map, startWith, tap } from 'rxjs/operators'
 import {
@@ -52,26 +53,29 @@ import {
   XpertTypeEnum,
   XpertWorkspaceService
 } from '../../../../@core'
-import { AppService } from '../../../../app.service'
-import { XpertWorkspaceSettingsComponent } from '../settings/settings.component'
+import { injectWorkspaceSettings } from '../settings/open-settings'
 import { XpertWorkspaceWelcomeComponent } from '../welcome/welcome.component'
 
 import { CustomConnectorsDialogComponent } from '../connectors/custom-connectors-dialog.component'
 import { TagCatalogStatusComponent } from '../../../../@shared/tag/catalog-status/tag-catalog-status.component'
+
+import { categories, library, overview, workspaceText } from '../workspace-labels'
 
 export type XpertFilterEnum = XpertToolsetCategoryEnum | XpertTypeEnum
 
 @Component({
   standalone: true,
   imports: [
+    ...ZardMenuImports,
+    ZardBadgeComponent,
+    ZardDividerComponent,
     ZardIconComponent,
+    ZardButtonComponent,
+    XpI18nPipe,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    DragDropModule,
-    CdkMenuModule,
-    OverlayModule,
     TranslateModule,
     ...ZardTooltipImports,
 
@@ -83,26 +87,15 @@ export type XpertFilterEnum = XpertToolsetCategoryEnum | XpertTypeEnum
   ],
   selector: 'xp-xpert-home',
   templateUrl: './home.component.html',
-  styleUrl: 'home.component.scss',
+  host: { class: 'relative flex min-h-0 min-w-0 w-full flex-col overflow-auto bg-background-body' },
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceHomeComponent {
-  DisplayBehaviour = DisplayBehaviour
-  readonly homeRouteMatchOptions: IsActiveMatchOptions = {
-    paths: 'exact',
-    queryParams: 'ignored',
-    matrixParams: 'ignored',
-    fragment: 'ignored'
-  }
-
   readonly store = inject(Store)
-  readonly appService = inject(AppService)
   readonly router = inject(Router)
   readonly route = inject(ActivatedRoute)
-  readonly logger = inject(NGXLogger)
   readonly #dialog = inject(Dialog)
-  // readonly #dialog = inject(ZardDialogService)
   readonly #toastr = inject(ToastrService)
   readonly #translate = inject(TranslateService)
   readonly workspaceService = inject(XpertWorkspaceService)
@@ -116,10 +109,25 @@ export class XpertWorkspaceHomeComponent {
   readonly paramId = injectParams('id')
   readonly selectedWorkspace = injectWorkspace()
 
+  readonly copy = workspaceText
+  readonly activeSection = computed(() =>
+    this.section() === 'files' ? library : (categories.find((entry) => entry.path === this.section()) ?? overview)
+  )
+  readonly search = viewChild('search', { read: ElementRef<HTMLElement> })
+
+  @HostListener('document:keydown', ['$event'])
+  onShortcut(event: KeyboardEvent) {
+    if (event.defaultPrevented || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
+    const input = this.search()?.nativeElement.querySelector('input')
+    if (input && !this.#dialog.openDialogs?.length) {
+      event.preventDefault()
+      input.focus()
+      input.select()
+    }
+  }
+
   readonly contentContainer = viewChild('contentContainer', { read: ElementRef })
 
-  readonly isMobile = this.appService.isMobile
-  readonly lang = this.appService.lang
   readonly currentUrl = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -129,7 +137,7 @@ export class XpertWorkspaceHomeComponent {
     { initialValue: this.router.url }
   )
   readonly isStandaloneWorkspaceRoute = computed(() =>
-    /\/(?:bosi-connectors|bosi-skills|files|bosi-knowledges|settings)(?:\/|$)/.test(this.currentUrl())
+    /\/(?:bosi-connectors|bosi-skills|bosi-knowledges|settings)(?:\/|$)/.test(this.currentUrl())
   )
   readonly isMarketplaceWorkspaceRoute = computed(() =>
     /\/xpert\/w\/[^/]+\/bosi-(?:connectors|skills)(?:\/|$)/.test(this.currentUrl())
@@ -137,19 +145,35 @@ export class XpertWorkspaceHomeComponent {
 
   readonly loading = signal(true)
   readonly loadingDefaultWorkspace = signal(true)
+  #createdWorkspaceId: string | null = null
   readonly workspaces = toSignal(
     this.workspaceService.getAllMy({ order: { updatedAt: OrderTypeEnum.DESC } }, { purpose: 'authoring' }).pipe(
       map(({ items }) => items),
-      tap(() => this.loading.set(false))
+      tap((items) => {
+        this.loading.set(false)
+        // Route only after the refreshed authoring list includes the newly created workspace.
+        if (this.#createdWorkspaceId) {
+          const created = items.find((item) => item.id === this.#createdWorkspaceId)
+          this.#createdWorkspaceId = null
+          if (created) this.selectWorkspace(created)
+        }
+      })
     ),
     { initialValue: null }
   )
-  readonly workspace = computed(() => this.workspaces()?.find((_) => _.id === this.selectedWorkspace()?.id), {
-    equal: (a, b) => a?.id === b?.id
+  readonly workspace = computed(() => {
+    const id = this.paramId() || this.selectedWorkspace()?.id
+    return this.workspaces()?.find((workspace) => workspace.id === id)
   })
   readonly isTenantSharedWorkspace = computed(() => this.workspaceService.isTenantShared(this.workspace()))
-  readonly canWriteWorkspace = computed(() => this.workspaceService.canWrite(this.workspace()))
-  readonly canManageWorkspace = computed(() => this.workspaceService.canManage(this.workspace()))
+  readonly canWriteWorkspace = computed(() => !!this.workspace() && this.workspaceService.canWrite(this.workspace()))
+  readonly canViewDataSources = toSignal(
+    this.store.userRolePermissions$.pipe(
+      map((permissions) => !!permissions?.some((p) => p.permission === PermissionsEnum.DATA_SOURCE_VIEW && p.enabled))
+    ),
+    { initialValue: false }
+  )
+  readonly canManageWorkspace = computed(() => !!this.workspace() && this.workspaceService.canManage(this.workspace()))
   readonly defaultWorkspace = signal<IXpertWorkspace | null>(null)
   readonly defaultWorkspaceId = computed(() => this.defaultWorkspace()?.id ?? null)
   readonly settingDefaultWorkspaceId = signal<string | null>(null)
@@ -162,6 +186,11 @@ export class XpertWorkspaceHomeComponent {
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       startWith(null),
+      tap((event) => {
+        if (!event) return
+        this.tags.set([])
+        this.searchControl.reset('')
+      }),
       map(() => this.route.snapshot.firstChild?.routeConfig?.path ?? '')
     ),
     { requireSync: true }
@@ -237,6 +266,9 @@ export class XpertWorkspaceHomeComponent {
   readonly inDevelopmentOpen = signal(false)
 
   constructor() {
+    effect(() => {
+      if (this.section() === 'connectors') this.connectorSearchQuery.set(this.searchText() ?? '')
+    })
     effect(
       () => {
         const workspaces = this.workspaces()
@@ -250,7 +282,7 @@ export class XpertWorkspaceHomeComponent {
     )
 
     effect(() => {
-      if (this.tags()?.[0]) {
+      if (!this.isAll() && this.tags()?.[0]) {
         this.searchControl.setValue(this.tags()[0].name)
       }
     })
@@ -296,8 +328,8 @@ export class XpertWorkspaceHomeComponent {
   }
 
   selectWorkspace(ws: IXpertWorkspace) {
-    this.router.navigate(['/xpert/w/', ws.id])
-    this.store.setWorkspace(ws)
+    this.searchWorkspace.set('')
+    void this.router.navigate(['/xpert/w/', ws.id])
   }
 
   newWorkspace() {
@@ -312,9 +344,8 @@ export class XpertWorkspaceHomeComponent {
     ).subscribe({
       next: (workspace) => {
         this.loading.set(false)
+        this.#createdWorkspaceId = workspace.id
         this.workspaceService.refresh()
-        this.selectWorkspace(workspace)
-        // this.selectedWorkspaces.set([workspace.id])
         this.#toastr.success(`XP.Messages.CreatedSuccessfully`, { Default: 'Created Successfully!' })
       },
       error: (error) => {
@@ -382,48 +413,7 @@ export class XpertWorkspaceHomeComponent {
     }
   }
 
-  openSettings() {
-    if (!this.canManageWorkspace()) {
-      return
-    }
-
-    this.#dialog
-      .open(XpertWorkspaceSettingsComponent, {
-        backdropClass: 'backdrop-blur-xs-black',
-        panelClass: 'xp-overlay-pane-dialog',
-        maxWidth: 'calc(100vw - 32px)',
-        data: {
-          id: this.selectedWorkspace()?.id
-        }
-      })
-      .closed.subscribe((event) => {
-        if (event === 'deleted' || event === 'archived') {
-          this.workspaceService.refresh()
-          this.router.navigate(['/xpert/w'])
-        }
-      })
-  }
-
-  openEnvs() {
-    if (!this.canWriteWorkspace()) {
-      return
-    }
-
-    this.#dialog
-      .open(XpertEnvironmentManageComponent, {
-        backdropClass: 'backdrop-blur-xs-black',
-        panelClass: 'xp-overlay-pane-dialog',
-        maxWidth: 'calc(100vw - 32px)',
-        data: {
-          workspaceId: this.selectedWorkspace()?.id
-        }
-      })
-      .closed.subscribe({
-        next: () => {
-          //
-        }
-      })
-  }
+  readonly openSettings = injectWorkspaceSettings(this.workspace)
 
   openCustomConnectors() {
     const workspaceId = this.workspace()?.id
