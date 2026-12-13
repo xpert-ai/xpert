@@ -5,7 +5,9 @@ import {
     type ResourceAccessPolicy,
     type ActionKey,
     ResourcePolicy,
+    ViewHostTarget,
     ViewOperations,
+    isEnterpriseSession,
     isPublicVisitorSession
 } from '@xpert-ai/server-core'
 import { AssistantRuntimeAccess } from './assistant-session'
@@ -34,9 +36,10 @@ const workbenchActions = new Set<ActionKey>([
 @ResourcePolicy('assistant')
 export class AssistantPolicy implements ResourceAccessPolicy {
     resolve({ subject, resource, action, context }: AuthorizationInput) {
+        const visitor = isPublicVisitorSession(subject)
+        const enterprise = isEnterpriseSession(subject)
         if (
-            !isPublicVisitorSession(subject) ||
-            subject.type !== UserType.COMMUNICATION ||
+            (!visitor && !enterprise) ||
             !subject.clientSecretId ||
             (subject.clientSecretExpiresAt && !(new Date(subject.clientSecretExpiresAt).getTime() > Date.now())) ||
             (subject.requestedOrganizationId ?? null) !== context.organizationId ||
@@ -45,6 +48,20 @@ export class AssistantPolicy implements ResourceAccessPolicy {
             !resource.xpertId?.trim()
         )
             return
+        if (enterprise) {
+            const target = context.access
+            if (
+                context.http ||
+                action !== ViewOperations.ReadHost ||
+                !context.organizationId ||
+                !(target instanceof ViewHostTarget) ||
+                target.hostType !== 'agent' ||
+                target.hostId !== resource.xpertId
+            )
+                return
+            return { resourceId: resource.xpertId, role: 'enterprise' }
+        }
+        if (subject.type !== UserType.COMMUNICATION) return
         if (!context.http) {
             const access = context.access
             if (

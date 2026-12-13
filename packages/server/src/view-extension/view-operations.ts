@@ -1,5 +1,7 @@
 /** Protocol actions. Resource policies opt in to each operation independently. */
 export const ViewOperations = {
+	/** Internal host binding check. Never grants access to a View endpoint. */
+	ReadHost: 'view.host.read',
 	ListSlot: 'view.slot.list',
 	ReadData: 'view.data.read',
 	ReadManifest: 'view.manifest.read',
@@ -9,3 +11,10 @@ export const ViewOperations = {
 	ExecuteAction: 'view.action.execute',
 	ExecuteFileAction: 'view.fileAction.execute'
 } as const
+
+export class ViewHostTarget {
+	constructor(
+		readonly hostType: string,
+		readonly hostId: string
+	) {}
+}

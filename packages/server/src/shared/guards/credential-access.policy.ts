@@ -38,6 +38,27 @@ export function requiresResourceAuthorization(user?: IUser | null): boolean {
 	return hasPublicBinding(user)
 }
 
+/** A bound host is an additional constraint on the actor's own permissions. */
+export function requiresHostScopeAuthorization(user?: IUser | null): boolean {
+	return (
+		!!user &&
+		'clientSecretBindingType' in user &&
+		user.clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT
+	)
+}
+
+export function isEnterpriseSession(user?: IUser | null): user is IApiPrincipal & {
+	principalType: 'client_secret'
+	clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT
+} {
+	return (
+		!!user &&
+		'principalType' in user &&
+		user.principalType === 'client_secret' &&
+		requiresHostScopeAuthorization(user)
+	)
+}
+
 /** Only called after Passport and explicit route admission have verified the stored binding. */
 export function resolveResourcePrincipal(request: { user?: IUser }): IApiPrincipal | undefined {
 	const identity = request.user

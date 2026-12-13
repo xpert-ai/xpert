@@ -1,3 +1,4 @@
+import { hostPermissions } from './view-host-permissions'
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { Cache } from 'cache-manager'
@@ -136,7 +137,9 @@ export class ViewExtensionCacheService implements OnModuleInit {
 	}
 
 	private getDataCacheKey(context: XpertResolvedViewHostContext, viewKey: string, query: XpertViewQuery) {
-		const queryHash = createHash('sha1').update(this.normalizeQuery(query)).digest('hex')
+		const queryHash = createHash('sha1')
+			.update(JSON.stringify([hostPermissions(context)?.cacheKey, this.normalizeQuery(query)]))
+			.digest('hex')
 		return `view-extension:${this.getHostScopeKey(context)}:view:${viewKey}:${queryHash}`
 	}
 
@@ -188,7 +191,7 @@ export class ViewExtensionCacheService implements OnModuleInit {
 			hostId: context.hostId,
 			providers: [...providerKeys].sort(),
 			permissions: [...(context.permissions ?? [])].sort(),
-			projectAccess: context.runtimeScope?.projectAccess,
+			hostAccess: hostPermissions(context)?.cacheKey,
 			capabilities: {
 				features: [...(context.capabilities?.features ?? [])].sort()
 			},

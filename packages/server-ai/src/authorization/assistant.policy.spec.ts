@@ -2,7 +2,14 @@ import { ForbiddenException } from '@nestjs/common'
 import { Test, type TestingModule } from '@nestjs/testing'
 import { AIPermissionsEnum, type IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { AuthorizationModule, AuthorizationService, PolicySource, type PolicyScope } from '@xpert-ai/server-core'
+import {
+    AuthorizationModule,
+    AuthorizationService,
+    PolicySource,
+    type PolicyScope,
+    ViewOperations,
+    ViewHostTarget
+} from '@xpert-ai/server-core'
 import { AssistantOperations, AssistantRuntimeOperations as Runtime } from './assistant-operations'
 import { AssistantPolicy } from './assistant.policy'
 import {
@@ -60,6 +67,30 @@ describe('Assistant dependency authorization', () => {
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockImplementation(() => subject)
     })
     afterEach(() => jest.restoreAllMocks())
+
+    it('keeps the enterprise host check internal and separate from visitor grants', () => {
+        const policy = new AssistantPolicy()
+        const access = new ViewHostTarget('agent', 'assistant')
+        const context = { organizationId: org, access }
+        const action = ViewOperations.ReadHost
+        expect(policy.resolve({ subject, resource, action, context })).toBeUndefined()
+        subject.clientSecretBindingType = SecretTokenBindingType.ENTERPRISE_XPERT
+        subject.type = UserType.USER
+        const input = { subject, resource, action, context }
+        expect(policy.resolve(input)).toEqual({ resourceId: 'assistant', role: 'enterprise' })
+        expect(policy.resolve({ ...input, resource: { ...resource } })).toBeUndefined()
+        expect(policy.resolve({ ...input, context: { ...context, access: { ...access } } })).toBeUndefined()
+        const http = {
+            method: 'GET',
+            endpointPermission: AIPermissionsEnum.CHAT_VIEW,
+            params: { hostType: 'agent', hostId: 'assistant' },
+            queryKeys: [],
+            headerNames: []
+        }
+        for (const operation of [action, ViewOperations.ListSlot, AssistantOperations.Chat]) {
+            expect(policy.resolve({ ...input, action: operation, context: { ...context, http } })).toBeUndefined()
+        }
+    })
 
     it('keeps internal actions off HTTP routes and rejects untrusted, absent or mismatched facts', async () => {
         const context = { organizationId: org }

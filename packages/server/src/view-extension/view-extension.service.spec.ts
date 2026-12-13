@@ -1,11 +1,10 @@
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '../core/context'
+import { RequestContext as SdkRequestContext } from '@xpert-ai/plugin-sdk'
 import {
 	AGENT_PROFILE_TABS_SLOT,
 	AGENT_WORKBENCH_SLOT,
 	LEGACY_AGENT_WORKBENCH_SLOTS,
-	ApiKeyBindingType,
-	type IApiPrincipal,
 	type XpertViewActionRequest,
 	type XpertResolvedViewHostContext,
 	SecretTokenBindingType
@@ -430,6 +429,10 @@ describe('ViewExtensionService file actions', () => {
 		})
 		const features = ['files']
 		hostDefinition.resolve.mockImplementation(async () => ({
+			permissions: async () => ({
+				levels: ['read'],
+				activatesResource: (item: typeof editor) => item.activation?.projectResource === true
+			}),
 			workspaceId: 'workspace-1',
 			hostSnapshot: { id: 'assistant-1' },
 			context: { capabilities: { features }, runtimeScope: { projectId: 'project-1' } }
@@ -593,25 +596,22 @@ describe('ViewExtensionService file actions', () => {
 		)
 	})
 
-	it('restricts enterprise Xpert sessions to the bound agent view host', async () => {
-		jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
-			id: 'employee-1',
+	it('denies even the bound enterprise host without an authorization service', async () => {
+		jest.spyOn(SdkRequestContext, 'currentApiPrincipal').mockReturnValue({
+			id: 'user-1',
+			tenantId: 'tenant-1',
+			clientSecretId: 'secret-1',
 			principalType: 'client_secret',
 			clientSecretBindingType: SecretTokenBindingType.ENTERPRISE_XPERT,
 			resourceScope: { kind: 'assistant', xpertId: 'assistant-1' },
-			apiKey: {
-				id: 'secret-1',
-				token: 'cs-x-test',
-				type: ApiKeyBindingType.ASSISTANT,
-				entityId: 'assistant-1'
-			}
-		} as IApiPrincipal)
-		const { service } = createService()
-
-		await expect(service.listSlotViews('agent', 'assistant-2', 'main')).rejects.toBeInstanceOf(ForbiddenException)
-		await expect(service.listSlotViews('integration', 'assistant-1', 'main')).rejects.toBeInstanceOf(
-			ForbiddenException
-		)
+			requestedOrganizationId: 'org-1'
+		})
+		jest.spyOn(SdkRequestContext, 'currentUserId').mockReturnValue('user-1')
+		jest.spyOn(SdkRequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+		jest.spyOn(SdkRequestContext, 'getOrganizationId').mockReturnValue('org-1')
+		const { service, hostDefinition } = createService()
+		await expect(service.listSlotViews('agent', 'assistant-1', 'main')).rejects.toThrow(ForbiddenException)
+		expect(hostDefinition.resolve).not.toHaveBeenCalled()
 	})
 
 	it('routes file actions to the resolved provider and invalidates refreshed views', async () => {

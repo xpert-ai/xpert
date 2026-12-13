@@ -1,3 +1,4 @@
+import { projectHostPermissions } from './project-view-access'
 import { agentViewFeatures } from './agent-view-features'
 import { toProjectViewAccess } from '../../xpert-project/services/project-view-access'
 import { t } from 'i18next'
@@ -21,13 +22,16 @@ import {
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import {
+    AuthorizationService,
+    type ViewAuthorization,
+    type ViewHostAccess,
     ViewExtensionFileActionFile,
     ViewHostDefinition,
     ViewHostDefinitionContract,
     ViewHostResolution,
     ViewHostResolutionOptions
 } from '@xpert-ai/server-core'
-import { authorizeViewHost, currentViewActorAccess, assistantViewPermissions } from '@xpert-ai/server-core'
+import { authorizeAgentViewHost, currentViewActorAccess, assistantViewPermissions } from './agent-view-access'
 import { normalizeUploadedFileName } from '@xpert-ai/server-common'
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
@@ -78,7 +82,9 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         private readonly volumeClient: VolumeClient,
         private readonly profileIdentity: XpertProfileIdentityService,
         @Inject(ApplicationRuntimeService)
-        private readonly applicationRuntime: Pick<ApplicationRuntimeService, 'resolveInstallation'>
+        private readonly applicationRuntime: Pick<ApplicationRuntimeService, 'resolveInstallation'>,
+        @Inject(AuthorizationService)
+        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
     ) {}
 
     async resolve(hostId: string, options?: ViewHostResolutionOptions) {
@@ -95,8 +101,16 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         return { xpert, resolution }
     }
 
+    resolveViewAccess(context: XpertViewHostContext, authorization?: ViewAuthorization): ViewHostAccess {
+        if (!authorization) return { mode: 'standard' }
+        if (authorization.permission !== AIPermissionsEnum.CHAT_VIEW || authorization.resourceId !== context.hostId)
+            return { mode: 'denied' }
+        const { allowedSlots } = authorizeAgentViewHost(context.hostType, context.hostId)
+        return { mode: 'standard', allowedSlots }
+    }
+
     private async loadRuntimeAssistant(hostId: string, options?: ViewHostResolutionOptions) {
-        const actorAccess = authorizeViewHost('agent', hostId, options)
+        const actorAccess = authorizeAgentViewHost('agent', hostId, options)
         const relations = ['agent', 'organization', 'workspace']
         const xpert = actorAccess.publishedOnly
             ? await this.publishedXpertAccessService.getAccessiblePublishedXpert(hostId, { relations })
@@ -129,6 +143,7 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         const permissions = assistantViewPermissions(canAuthor)
         const agentContext = await this.resolveAgentContext(runtimeXpert)
         return {
+            permissions: (context: XpertResolvedViewHostContext) => projectHostPermissions(context, this.authorization),
             workspaceId: runtimeXpert.workspaceId ?? null,
             hostSnapshot: {
                 id: runtimeXpert.id,

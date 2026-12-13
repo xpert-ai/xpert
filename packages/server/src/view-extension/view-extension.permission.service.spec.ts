@@ -1,3 +1,4 @@
+import { bindHostPermissions } from './view-host-permissions'
 import type { XpertExtensionViewManifest, XpertViewActionDefinition, XpertViewHostContext } from '@xpert-ai/contracts'
 import { ForbiddenException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -9,9 +10,10 @@ describe('ViewExtensionPermissionService Project access', () => {
 	it('enforces host-narrowed permissions on both discovery and direct invocation', () => {
 		const service = new ViewExtensionPermissionService()
 		const context: XpertViewHostContext = {
-			...projectContext({ canRead: true, canEdit: true, canManage: true }),
+			...hostContext(),
 			permissions: []
 		}
+		bindHostPermissions(context, { levels: ['read'] })
 		const action = { ...actions[0], permissions: ['XPERT_EDIT'] }
 		const manifest: XpertExtensionViewManifest = {
 			key: 'settings',
@@ -37,7 +39,7 @@ describe('ViewExtensionPermissionService Project access', () => {
 
 	it('keeps read actions and hides edit/manage actions for a read-only Project member', () => {
 		const service = new ViewExtensionPermissionService()
-		const context = projectContext({ canRead: true, canEdit: false, canManage: false })
+		const context = bindHostPermissions(hostContext(), { levels: ['read'] })
 
 		expect(service.filterVisibleActions(actions, context).map(({ key }) => key)).toEqual(['read'])
 		expect(() => service.ensureActionVisible(actions[1], context)).toThrow(ForbiddenException)
@@ -45,7 +47,7 @@ describe('ViewExtensionPermissionService Project access', () => {
 
 	it('allows editors to mutate documents but not manage sharing or permanent deletion', () => {
 		const service = new ViewExtensionPermissionService()
-		const context = projectContext({ canRead: true, canEdit: true, canManage: false })
+		const context = bindHostPermissions(hostContext(), { levels: ['read', 'edit'] })
 
 		expect(service.filterVisibleActions(actions, context).map(({ key }) => key)).toEqual(['read', 'edit'])
 	})
@@ -57,19 +59,20 @@ const actions: XpertViewActionDefinition[] = [
 	{ key: 'manage', label: { en_US: 'Manage' }, actionType: 'invoke', requiredHostAccess: 'manage' }
 ]
 
-function projectContext(access: { canRead: boolean; canEdit: boolean; canManage: boolean }): XpertViewHostContext {
-	return {
-		tenantId: 'tenant-1',
-		organizationId: 'org-1',
-		userId: 'user-1',
-		hostType: 'project',
-		hostId: 'project-1',
-		runtimeScope: {
-			projectId: 'project-1',
-			conversationId: null,
-			dataScopeKey: 'project:project-1',
-			projectAccess: { role: 'member', canUse: true, ...access },
-			workspaceFiles: { catalog: 'projects', scopeId: 'project-1', projectId: 'project-1' }
-		}
-	}
+function hostContext(): XpertViewHostContext {
+	return { tenantId: 'tenant-1', organizationId: 'org-1', userId: 'user-1', hostType: 'agent', hostId: 'host-1' }
 }
+
+it('requires an explicit host grant and enforces the same action decision on discovery and invocation', () => {
+	const service = new ViewExtensionPermissionService()
+	const context = hostContext()
+	expect(service.filterVisibleActions(actions, context)).toEqual([])
+	bindHostPermissions(context, {
+		levels: ['read', 'edit'],
+		allows: (key, action) => key === 'a' && action !== 'edit'
+	})
+	expect(service.filterVisibleActions(actions, context, 'a')).toEqual([actions[0]])
+	expect(() => service.ensureActionVisible(actions[1], context, 'a')).toThrow(ForbiddenException)
+	expect(() => service.ensureActionVisible(actions[0], context, 'b')).toThrow(ForbiddenException)
+	expect(() => service.ensureActionVisible(actions[0], context, 'a')).not.toThrow()
+})

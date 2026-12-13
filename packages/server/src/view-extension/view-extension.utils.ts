@@ -1,3 +1,4 @@
+import { hostPermissions } from './view-host-permissions'
 import { normalizeViewAccess } from './view-access.schema'
 import {
 	AGENT_WORKBENCH_SLOT,
@@ -130,12 +131,11 @@ export function normalizeManifest(
 		hostEvents: normalizeHostEvents(manifest.hostEvents)
 	}
 
-	// Project access lets ChatKit mount the editor for a resource without advertising it as an Assistant tool.
+	// Hosts may activate a resource editor without advertising an Assistant tool.
 	if (
 		context.hostType === 'agent' &&
 		slot === AGENT_WORKBENCH_SLOT &&
-		context.runtimeScope?.projectId &&
-		manifest.activation?.projectResource &&
+		hostPermissions(context)?.activatesResource?.(manifest) &&
 		!matchesFeatureActivation(manifest, context)
 	) {
 		normalized.workbench = {
@@ -185,10 +185,8 @@ export function isManifestActiveForContext(
 	context: XpertResolvedViewHostContext,
 	purpose: 'discover' | 'open' = 'discover'
 ): boolean {
-	const activation = manifest.activation
-	// Project editors must be discoverable so ChatKit can mount them locally on demand.
-	// This grants no tool capability or resource access: provider actions still authorize the actor.
-	if (activation?.projectResource && (context.hostType === 'project' || context.runtimeScope?.projectId)) return true
+	// Discoverability never grants tool or resource permissions.
+	if (hostPermissions(context)?.activatesResource?.(manifest)) return true
 	return matchesFeatureActivation(manifest, context)
 }
 

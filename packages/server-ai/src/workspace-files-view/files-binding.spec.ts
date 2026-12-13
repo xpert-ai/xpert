@@ -2,10 +2,10 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ForbiddenException } from '@nestjs/common'
-import { VolumeHandle, type VolumeCatalog } from '../shared/volume'
+import { VolumeHandle } from '../shared/volume'
 import { bindVolumeFiles } from './files-binding'
 import { downloadFiles } from './files-download'
-import { directoryPath, pathInput, saveInput } from './model'
+import { directoryPath, pathInput, saveInput, type FilesDescriptor } from './model'
 
 describe('Shared Files View volume binding', () => {
     let root: string
@@ -16,7 +16,7 @@ describe('Shared Files View volume binding', () => {
         await rm(root, { force: true, recursive: true })
     })
 
-    function binding(catalog: VolumeCatalog, authorize = async () => true) {
+    function binding(catalog: FilesDescriptor['catalog'], authorize = async () => true) {
         const volume = new VolumeHandle({ tenantId: 'test-tenant', catalog }, root, root, 'http://unused.invalid')
         return bindVolumeFiles(
             { catalog, key: 'bound-volume' },
@@ -28,7 +28,7 @@ describe('Shared Files View volume binding', () => {
         )
     }
 
-    it.each<VolumeCatalog>([
+    it.each<FilesDescriptor['catalog']>([
         'projects',
         'users',
         'knowledges',

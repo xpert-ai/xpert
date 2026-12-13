@@ -1,3 +1,4 @@
+import { bindHostPermissions } from './view-host-permissions'
 import { CACHE_MANAGER } from '@nestjs/cache-manager'
 import { Test } from '@nestjs/testing'
 import type { XpertResolvedViewHostContext, XpertViewProjectAccess } from '@xpert-ai/contracts'
@@ -66,8 +67,35 @@ it('recomputes project slot manifests when the current user loses project manage
 	const manager = scope({ role: 'manager', canManage: true, canEdit: true, canRead: true, canUse: true })
 	const editor = scope({ role: 'editor', canManage: false, canEdit: true, canRead: true, canUse: true })
 	const load = jest.fn(async () => [])
+	bindHostPermissions(manager, { levels: ['read', 'edit', 'manage'], cacheKey: 'manager' })
+	bindHostPermissions(editor, { levels: ['read', 'edit'], cacheKey: 'editor' })
 	await cache.getOrSetSlotViews(manager, 'agent.workbench', 60_000, load)
 	await cache.getOrSetSlotViews(editor, 'agent.workbench', 60_000, load)
 	await cache.getOrSetSlotViews(editor, 'agent.workbench', 60_000, load)
+	expect(load).toHaveBeenCalledTimes(2)
+})
+
+it('does not reuse data after a policy change even when the actor and host access level stay the same', async () => {
+	const cache = await createCache()
+	const host: XpertResolvedViewHostContext = {
+		tenantId: 'tenant',
+		organizationId: 'org',
+		userId: 'reviewer',
+		hostType: 'agent',
+		hostId: 'assistant',
+		slots: []
+	}
+	const load = jest.fn(async () => ({ item: 'limited' })).mockResolvedValueOnce({ item: 'full' })
+	const read = (cacheKey: string) =>
+		cache.getOrSetViewData(
+			bindHostPermissions({ ...host }, { levels: ['read'], cacheKey }),
+			'files',
+			{},
+			60_000,
+			load
+		)
+	expect(await read('download-enabled')).toEqual({ item: 'full' })
+	expect(await read('download-disabled')).toEqual({ item: 'limited' })
+	expect(await read('download-disabled')).toEqual({ item: 'limited' })
 	expect(load).toHaveBeenCalledTimes(2)
 })

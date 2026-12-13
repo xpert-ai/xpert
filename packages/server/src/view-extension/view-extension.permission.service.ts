@@ -1,7 +1,14 @@
+import { hostPermissions } from './view-host-permissions'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { XpertExtensionViewManifest, XpertViewActionDefinition, XpertViewHostContext } from '@xpert-ai/contracts'
-import { viewAccessAllowed, viewPermissionsAllowed } from './view-access.policy'
-import { ViewHostDefinitionContract, ViewHostResolution, ViewHostResolutionOptions } from './host-definition.interface'
+import { currentViewAuthorization, viewAccessAllowed, viewPermissionsAllowed } from './view-access.policy'
+import {
+	RestrictedViewAccess,
+	ViewHostDefinitionContract,
+	ViewHostResolution,
+	ViewHostResolutionOptions
+} from './host-definition.interface'
+import { ViewOperations } from './view-operations'
 
 @Injectable()
 export class ViewExtensionPermissionService {
@@ -20,19 +27,57 @@ export class ViewExtensionPermissionService {
 		})
 	}
 
-	filterVisibleManifests(manifests: XpertExtensionViewManifest[], context?: XpertViewHostContext) {
+	filterVisibleManifests(
+		manifests: XpertExtensionViewManifest[],
+		context?: XpertViewHostContext,
+		restriction?: RestrictedViewAccess
+	): XpertExtensionViewManifest[] {
 		return manifests
 			.filter((manifest) => manifest.visible !== false && viewAccessAllowed(manifest.access))
-			.filter((manifest) => this.hasPermissions(manifest.permissions, context))
-			.map((manifest) => ({
-				...manifest,
-				actions: this.filterVisibleActions(manifest.actions, context)
-			}))
+			.filter(
+				(manifest) =>
+					this.hasPermissions(manifest.permissions, context) &&
+					hostPermissions(context)?.allows?.(manifest.key) !== false
+			)
+			.flatMap((manifest): XpertExtensionViewManifest[] => {
+				if (!restriction)
+					return [
+						{ ...manifest, actions: this.filterVisibleActions(manifest.actions, context, manifest.key) }
+					]
+				const { key, title, hostType, slot, source, view, dataSource } = manifest
+				const binding = restriction.views.find((item) => item.slot === slot && item.viewKey === key)
+				if (!binding) return []
+				// Do not publish member commands or reuse a member data cache.
+				const reads = manifest.actions?.filter(
+					(action) =>
+						binding.readActions.includes(action.key) &&
+						action.actionType === 'invoke' &&
+						action.requiredHostAccess === 'read' &&
+						(action.transport ?? 'json') === 'json'
+				)
+				return [
+					{
+						key,
+						title,
+						hostType,
+						slot,
+						source: { provider: source.provider },
+						view: view.type === 'remote_component' ? { ...view, actions: [] } : view,
+						dataSource: {
+							mode: 'platform',
+							querySchema: dataSource.querySchema,
+							cache: { enabled: false }
+						},
+						actions: this.filterVisibleActions(reads, context, key)
+					}
+				]
+			})
 	}
 
 	ensureManifestVisible(manifest: XpertExtensionViewManifest, context?: XpertViewHostContext) {
 		if (
 			manifest.visible === false ||
+			hostPermissions(context)?.allows?.(manifest.key) === false ||
 			!viewAccessAllowed(manifest.access) ||
 			!this.hasPermissions(manifest.permissions, context)
 		) {
@@ -40,18 +85,28 @@ export class ViewExtensionPermissionService {
 		}
 	}
 
-	filterVisibleActions(actions?: XpertViewActionDefinition[], context?: XpertViewHostContext) {
+	filterVisibleActions(actions?: XpertViewActionDefinition[], context?: XpertViewHostContext, viewKey?: string) {
 		return (
 			actions?.filter(
 				(action) =>
 					this.hasPermissions(action.permissions, context) &&
-					(!context || this.hasRequiredHostAccess(action, context))
+					this.hasRequiredHostAccess(action, context, viewKey)
 			) ?? []
 		)
 	}
 
-	ensureActionVisible(action: XpertViewActionDefinition | undefined, context?: XpertViewHostContext) {
-		if (!action) {
+	ensureActionVisible(
+		action: XpertViewActionDefinition | undefined,
+		context?: XpertViewHostContext,
+		viewKey?: string
+	) {
+		const decision = currentViewAuthorization()
+		if (
+			!action ||
+			(decision &&
+				decision.action !== ViewOperations.ExecuteAction &&
+				decision.action !== ViewOperations.ExecuteFileAction)
+		) {
 			throw new ForbiddenException('No permission to access this extension action')
 		}
 
@@ -59,20 +114,15 @@ export class ViewExtensionPermissionService {
 			throw new ForbiddenException('No permission to access this extension action')
 		}
 
-		if (context && !this.hasRequiredHostAccess(action, context)) {
-			throw new ForbiddenException('The current Project role does not allow this extension action')
+		if (!this.hasRequiredHostAccess(action, context, viewKey)) {
+			throw new ForbiddenException('The current host does not allow this extension action')
 		}
 	}
 
-	private hasRequiredHostAccess(action: XpertViewActionDefinition, context: XpertViewHostContext) {
-		const required = action.requiredHostAccess
-		if (!required || !context.runtimeScope?.projectId) return true
-
-		const access = context.runtimeScope.projectAccess
-		if (!access) return false
-		if (required === 'read') return access.canRead
-		if (required === 'edit') return access.canEdit
-		return access.canManage
+	private hasRequiredHostAccess(action: XpertViewActionDefinition, context?: XpertViewHostContext, viewKey?: string) {
+		const access = hostPermissions(context)
+		if (action.requiredHostAccess && !access?.levels.includes(action.requiredHostAccess)) return false
+		return !access?.allows || (!!viewKey && access.allows(viewKey, action.key))
 	}
 
 	private hasPermissions(permissions?: string[], context?: XpertViewHostContext) {

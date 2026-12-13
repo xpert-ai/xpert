@@ -11,7 +11,7 @@ export * from './api-key-or-client-secret.guard'
 export * from './organization-permission.guard'
 export * from './core-auth.guard'
 export * from './plugin-scope.guard'
-export { isPublicVisitorSession, hasPublicResourceScope } from './credential-access.policy'
+export { isPublicVisitorSession, hasPublicResourceScope, isEnterpriseSession } from './credential-access.policy'
 export { ResourceEndpointPermission } from './request-authorization.service'
 export {
 	getEndpointAuthorization,
