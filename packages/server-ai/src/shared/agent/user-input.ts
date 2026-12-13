@@ -4,8 +4,10 @@ import { SystemMessage } from '@langchain/core/messages'
 import { t } from 'i18next'
 import {
     isRequestUserInputForm,
+    isRequestUserInputQuestions,
     REQUEST_USER_INPUT_TOOL_NAME,
     USER_INPUT_FORM_SCHEMA,
+    USER_INPUT_QUESTIONS_SCHEMA,
     validateUserInputValues,
     type RequestUserInputResult
 } from '@xpert-ai/chatkit-types'
@@ -17,14 +19,14 @@ import type {
     ClientToolMiddlewareConfig
 } from '../../xpert-middleware/client-tool.middleware'
 import { isPlanModeEnabledFromState, PLAN_MODE_REQUEST_USER_INPUT_SCHEMA } from './plan-mode'
-import { isPlanModeUserInput, resolvePlanModeUserInputMessage } from './user-input-plan'
+import { isPlanModeUserInput, resolveQuestionUserInputMessage } from './user-input-plan'
 
 export const REQUEST_USER_INPUT_MIDDLEWARE_NAME = 'RequestUserInputMiddleware'
 export const REQUEST_USER_INPUT_SCHEMA = {
     type: 'object',
     properties: { ...USER_INPUT_FORM_SCHEMA.properties, ...PLAN_MODE_REQUEST_USER_INPUT_SCHEMA.properties },
     additionalProperties: false,
-    oneOf: [USER_INPUT_FORM_SCHEMA, PLAN_MODE_REQUEST_USER_INPUT_SCHEMA]
+    oneOf: [USER_INPUT_FORM_SCHEMA, USER_INPUT_QUESTIONS_SCHEMA, PLAN_MODE_REQUEST_USER_INPUT_SCHEMA]
 }
 
 function invalidInput() {
@@ -37,7 +39,8 @@ function invalidInput() {
 
 export const resolveUserInputMessage: ClientToolMessageResolver = (message, call, executeClientTool) => {
     const form = call.args
-    if (isPlanModeUserInput(form)) return resolvePlanModeUserInputMessage(message, call, executeClientTool)
+    if (isRequestUserInputQuestions(form) || isPlanModeUserInput(form))
+        return resolveQuestionUserInputMessage(message, call, executeClientTool)
     if (!isRequestUserInputForm(form) || form.mode !== 'blocking') throw invalidInput()
     let content: unknown = message.content
     if (typeof content === 'string') {
@@ -84,7 +87,7 @@ export async function createUserInputMiddleware(
             {
                 name: REQUEST_USER_INPUT_TOOL_NAME,
                 description:
-                    'Ask the user for information and wait for a response. In ordinary runs, use the schemaVersion 1 blocking fields form for clarification only. In Plan Mode, use questions for plan clarification or the final implement_plan confirmation. These two argument formats are mutually exclusive.',
+                    'Ask the user for information and wait for a response. In ordinary runs, use schemaVersion 1, mode blocking, purpose clarification with either questions or fields. Each question has a Markdown question body, a short header, a stable id, and 2 or 3 options (label and description); the user can always write a free-text answer. Use fields for structured typed input. In Plan Mode, use unversioned questions for plan clarification or the final implement_plan confirmation. Argument formats are mutually exclusive.',
                 schema: JSON.stringify(REQUEST_USER_INPUT_SCHEMA)
             }
         ],
@@ -110,7 +113,7 @@ export async function createUserInputMiddleware(
                 if (isPlanModeEnabledFromState(request.state)) {
                     if (!isPlanModeUserInput(args)) throw invalidInput()
                 } else {
-                    if (!isRequestUserInputForm(args)) throw invalidInput()
+                    if (!isRequestUserInputForm(args) && !isRequestUserInputQuestions(args)) throw invalidInput()
                     if (args.mode !== 'blocking')
                         throw new Error(
                             t('server-ai:UserInput.UnsupportedMode', {
@@ -125,7 +128,7 @@ export async function createUserInputMiddleware(
             if (!request.tools.some((tool) => tool.name === REQUEST_USER_INPUT_TOOL_NAME)) return handler(request)
             const content = request.systemMessage?.content ?? ''
             const prompt =
-                'When essential information is missing, use request_user_input with schemaVersion 1, mode blocking and purpose clarification. First inspect available context. Ask only relevant missing fields and batch related questions. Do not collect secrets. A cancelled result means the user did not answer: explain the limitation or proceed only with safe, explicit assumptions; do not immediately repeat the same form. A submitted form supplies information only, never action approval. Ordinary conversations may clarify again when new information warrants it.'
+                'When essential information is missing, use request_user_input with schemaVersion 1, mode blocking and purpose clarification. First inspect available context. For a choice or short clarification, use questions: 1 to 3 entries with id, header, a Markdown question body, and 2 or 3 options containing label and description. The user can always write a custom answer; do not add an Other option. Prefer one focused question with two useful options. For typed structured data, use title and fields instead. Never combine questions and fields. Ask only relevant missing information and batch related questions. Do not collect secrets. A cancelled result means the user did not answer: explain the limitation or proceed only with safe, explicit assumptions; do not immediately repeat the same request. A submitted answer supplies information only, never action approval. Ordinary conversations may clarify again when new information warrants it.'
             return handler({
                 ...request,
                 systemMessage: new SystemMessage({
