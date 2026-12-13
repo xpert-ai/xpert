@@ -368,6 +368,43 @@ describe('Assistant settings Workbench', () => {
         await expect(settings.action(ctx, 'save', input)).rejects.toThrow(ForbiddenException)
         expect(xperts.saveSettingsDraft).toHaveBeenCalledTimes(1)
     })
+    it('publishes the saved mixed revision and denies workflow operations after revocation', async () => {
+        const { settings, xperts, row, commands, revision } = await setup()
+        const input = {
+            revision,
+            changes: {},
+            graph: {
+                kind: 'orchestration',
+                operations: [
+                    {
+                        type: 'createWorkflow',
+                        key: 'new_1',
+                        position: { x: 300, y: 0 },
+                        title: 'Response',
+                        config: { type: 'answer', promptTemplate: '{{human.input}}' }
+                    },
+                    { type: 'connectWorkflow', from: 'main', to: 'new_1' }
+                ]
+            }
+        }
+        await settings.action(ctx, 'save', input)
+        row.draft = xperts.saveSettingsDraft.mock.calls[0][1]
+        const current = draftRevision(row)
+        expect(current).not.toBe(revision)
+        expect(await settings.data(ctx, { parameters: { resource: 'orchestration' } })).toMatchObject({
+            revision: current,
+            workflows: [{ title: 'Response', readonly: false }],
+            routes: [{ from: 'main', type: 'edge' }]
+        })
+        await expect(settings.action(ctx, 'publish', { revision })).rejects.toMatchObject({ status: 409 })
+        await settings.action(ctx, 'publish', { revision: current })
+        expect(commands.execute.mock.calls[0][0]).toMatchObject({ expectedRevision: current })
+        xperts.assertCanAuthorById.mockRejectedValue(new ForbiddenException())
+        await expect(settings.action(ctx, 'save', { ...input, revision: current })).rejects.toThrow(ForbiddenException)
+        await expect(settings.action(ctx, 'publish', { revision: current })).rejects.toThrow(ForbiddenException)
+        expect(commands.execute).toHaveBeenCalledTimes(1)
+        expect(xperts.saveSettingsDraft).toHaveBeenCalledTimes(1)
+    })
     it('reauthorizes data, actions and uploads after revocation', async () => {
         const { settings, xperts } = await setup()
         xperts.assertCanAuthorById.mockRejectedValue(new Error('revoked'))

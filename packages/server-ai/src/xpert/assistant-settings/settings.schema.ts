@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { portId, workflowConfig } from './orchestration/workflow.schema'
 import { XpertParameterTypeEnum, AiModelTypeEnum, XpertWorkbenchInitialLayoutEnum } from '@xpert-ai/contracts'
 import { assistantAppearanceInputSchema } from '../assistant-appearance/assistant-appearance.schema'
 
@@ -133,7 +134,18 @@ export type AdvancedPatch = z.output<typeof advanced>
 const agentFields = z
     .object({ title, description: text, prompt: text, disableMessageHistory: enabled, copilotModel: llm.nullable() })
     .strict()
+const stepFields = { title, config: workflowConfig }
+const routeFields = { from: key, to: key, port: portId.optional() }
 const operation = z.discriminatedUnion('type', [
+    z
+        .object({ type: z.literal('createWorkflow'), key: z.string().regex(/^new_[0-9]+$/), position, ...stepFields })
+        .strict(),
+    z.object({ type: z.literal('updateWorkflow'), key, ...stepFields }).strict(),
+    z.object({ type: z.literal('removeWorkflow'), key }).strict(),
+    z.object({ type: z.literal('connectWorkflow'), ...routeFields }).strict(),
+    z.object({ type: z.literal('reconnectWorkflow'), key, ...routeFields }).strict(),
+    z.object({ type: z.literal('disconnectWorkflow'), key }).strict(),
+    z.object({ type: z.literal('moveWorkflow'), key, position }).strict(),
     z
         .object({
             type: z.literal('create'),

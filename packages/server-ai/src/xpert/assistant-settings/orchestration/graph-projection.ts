@@ -1,3 +1,4 @@
+import { projectWorkflows } from './workflow-projection'
 import {
     agentUniqueName,
     getEnabledTools,
@@ -106,5 +107,5 @@ export function projectOrchestration(draft: TXpertTeamDraft, revision: string) {
             protected: refs.size > 0 || !!config?.mute?.some((path) => path.length > 1 && path.includes(key))
         }
     })
-    return { revision, nodes, connections }
+    return { revision, nodes, connections, ...projectWorkflows(draft, agents) }
 }

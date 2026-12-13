@@ -1,4 +1,4 @@
-import { SKILLS_MIDDLEWARE_NAME, type TXpertTeamDraft } from '@xpert-ai/contracts'
+import { WorkflowNodeTypeEnum as Kind, SKILLS_MIDDLEWARE_NAME, type TXpertTeamDraft } from '@xpert-ai/contracts'
 import { saveMiddleware } from '../settings-middleware.utils'
 import { projectOrchestration } from './graph-projection'
 
@@ -33,4 +33,33 @@ it('exposes only exact visible agent endpoints and safe summaries, without contr
         ['b/c', true]
     ])
     expect(JSON.stringify(result)).not.toContain('private-value')
+})
+
+it('preserves paths through unsupported steps without disclosing their payloads or hidden agents', () => {
+    const entity = { type: Kind.HTTP, id: 'fetch', key: 'fetch', title: 'Fetch', authorization: { token: 'secret' } }
+    const draft: TXpertTeamDraft = {
+        team: { agent: { key: 'a' } },
+        nodes: [
+            { type: 'workflow', key: 'fetch', entity, position: { x: 3, y: 8 } },
+            ...['a', 'b', 'secret-agent'].map((key) => ({
+                type: 'agent' as const,
+                key,
+                position: { x: 0, y: 0 },
+                entity: { key, options: { hidden: key === 'secret-agent' } }
+            }))
+        ],
+        connections: [
+            { type: 'edge', key: 'a/fetch', from: 'a', to: 'fetch' },
+            { type: 'edge', key: 'branch', from: 'fetch/fail', to: 'b' },
+            { type: 'edge', key: 'hidden', from: 'fetch', to: 'secret-agent' }
+        ]
+    }
+    const result = projectOrchestration(draft, 'r1')
+    expect(result.workflows).toMatchObject([{ kind: 'http', readonly: true, position: { x: 3, y: 8 } }])
+    expect(result.routes).toMatchObject([
+        { from: 'a', to: 'fetch', readonly: true },
+        { from: 'fetch', to: 'b', port: 'fail', readonly: true }
+    ])
+    expect(result.connections).toEqual([])
+    expect(JSON.stringify(result)).not.toContain('secret')
 })

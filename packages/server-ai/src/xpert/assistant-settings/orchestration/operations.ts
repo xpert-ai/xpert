@@ -1,3 +1,5 @@
+import { newWorkflowKey, editWorkflow, validateSteps } from './workflow-mutations'
+import { editRoute, editableWorkflow } from './workflow-operations'
 import { applyAdvanced } from './advanced'
 import { editLink, validateTopology } from './connection-operations'
 import { letterStartSUID, type TXpertTeamDraft } from '@xpert-ai/contracts'
@@ -10,14 +12,18 @@ export function applyOrchestration(source: TXpertTeamDraft, operations: Operatio
     const draft = structuredClone(source)
     const created = new Map<string, string>()
     const resolve = (key: string) => created.get(key) ?? key
+    for (const op of operations) {
+        if (op.type !== 'create' && op.type !== 'createWorkflow') continue
+        if (created.has(op.key) || draft.nodes.some((n) => n.key === op.key)) rejectGraph()
+        created.set(op.key, op.type === 'create' ? letterStartSUID('Agent_') : newWorkflowKey(op.config.type))
+    }
+    const touched = new Set<string>()
     const removed = new Set<string>()
     const changed = new Set<string>()
     for (const op of operations) {
         switch (op.type) {
             case 'create': {
-                if (created.has(op.key) || draft.nodes.some((n) => n.key === op.key)) rejectGraph()
-                const key = letterStartSUID('Agent_')
-                created.set(op.key, key)
+                const key = resolve(op.key)
                 draft.nodes.push(
                     patchAgent(
                         {
@@ -30,6 +36,21 @@ export function applyOrchestration(source: TXpertTeamDraft, operations: Operatio
                     )
                 )
                 applyAdvanced(draft, editableAgent(draft, key), op.value)
+                break
+            }
+            case 'createWorkflow':
+            case 'updateWorkflow':
+            case 'removeWorkflow':
+                editWorkflow(draft, op, created, touched)
+                break
+            case 'connectWorkflow':
+            case 'reconnectWorkflow':
+            case 'disconnectWorkflow':
+                editRoute(draft, op, resolve, source)
+                break
+            case 'moveWorkflow': {
+                const node = editableWorkflow(draft, resolve(op.key))
+                node.position = { ...node.position, ...op.position }
                 break
             }
             case 'move': {
@@ -68,5 +89,6 @@ export function applyOrchestration(source: TXpertTeamDraft, operations: Operatio
         draft.nodes.some((n) => n.type === 'agent' && n.entity.leaderKey && removed.has(n.entity.leaderKey))
     )
         rejectGraph()
+    if (touched.size || removed.size) validateSteps(source, draft, touched)
     return draft
 }

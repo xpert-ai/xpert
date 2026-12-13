@@ -1,3 +1,4 @@
+import { RunnableLambda } from '@langchain/core/runnables'
 import { Annotation, END } from '@langchain/langgraph'
 import {
     channelName,
@@ -24,6 +25,14 @@ import { createCodeNode, WorkflowCodeValidator } from '../code/index'
 import { AgentStateAnnotation, nextWorkflowNodes, TStateChannel, TWorkflowGraphNode } from '../../../shared'
 import { createAnswerNode } from '../answer/node'
 
+export function createEndNode() {
+    return {
+        workflowNode: { graph: RunnableLambda.from(async () => ({})), ends: [] },
+        navigator: async () => END,
+        nextNodes: []
+    }
+}
+
 @CommandHandler(CreateWorkflowNodeCommand)
 export class CreateWorkflowNodeHandler implements ICommandHandler<CreateWorkflowNodeCommand> {
     readonly #logger = new Logger(CreateWorkflowNodeHandler.name)
@@ -41,6 +50,7 @@ export class CreateWorkflowNodeHandler implements ICommandHandler<CreateWorkflow
 
     public async execute(command: CreateWorkflowNodeCommand) {
         const { xpertId, graph, node, options } = command
+        if (node.entity.type === WorkflowNodeTypeEnum.END) return createEndNode()
         const { xpert } = options
 
         let workflow = {} as any
