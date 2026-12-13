@@ -39,6 +39,7 @@ import {
   XpertWorkspaceService
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
+import { blankAssistantDialogConfig } from '../../xpert/blank/blank-wizard.util'
 import { BlankXpertWizardResult, XpertNewBlankComponent } from '../../xpert/index'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 
@@ -91,7 +92,6 @@ export class XpertWorkspaceXpertsComponent {
 
   readonly workspace = this.homeComponent.workspace
   readonly canWriteWorkspace = this.homeComponent.canWriteWorkspace
-  readonly type = this.homeComponent.type
   readonly tags = this.homeComponent.tags
   readonly builtinTags = this.homeComponent.toolTags
   readonly searchText = this.homeComponent.searchText
@@ -200,18 +200,7 @@ export class XpertWorkspaceXpertsComponent {
     }
 
     this.dialog
-      .open<BlankXpertWizardResult>(XpertNewBlankComponent, {
-        backdropClass: 'backdrop-blur-xs-black',
-        panelClass: 'xp-overlay-pane-dialog',
-        width: '1360px',
-        maxWidth: 'calc(100vw - 32px)',
-        disableClose: true,
-        data: {
-          workspace: this.workspace(),
-          type: this.type(),
-          completionMode: 'create'
-        }
-      })
+      .open<BlankXpertWizardResult>(XpertNewBlankComponent, blankAssistantDialogConfig(this.workspace()))
       .closed.subscribe((result) => {
         if (result?.xpert?.id) {
           this.openXpert(result.xpert)
