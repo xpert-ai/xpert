@@ -43,6 +43,7 @@ import { getErrorMessage, injectPromptWorkflowAPI, injectToastr, injectXpertAPI 
 import { TagSelectComponent } from '../../../../@shared/tag/tag-select/tag-select.component'
 import { TagDirectoryComponent } from '../../../../@shared/tag/directory/tag-directory.component'
 import { XpertAssistantFacade, type PromptWorkflowRefreshEvent } from '../../assistant-shell/assistant.facade'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { PromptExpertSelectComponent, PromptWorkflowExpert } from './expert-association-select.component'
 import { PromptCapabilitySelectComponent } from './capability-select.component'
@@ -169,6 +170,11 @@ export class XpertWorkspacePromptWorkflowsComponent {
   #legacyTags: string[] = []
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'prompt-workflows', {
+      create: () => void this.edit(),
+      items: () => this.workflows().filter((workflow) => !workflow.archivedAt),
+      open: (item) => void this.edit(item)
+    })
     inject(PageLeaveService).register(() => this.confirmLeave(), inject(DestroyRef))
     effect(() => {
       const workspaceId = this.workspaceId()

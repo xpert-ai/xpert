@@ -41,6 +41,7 @@ import {
   XpertAPIService,
   XpertTableStatus
 } from '../../../../@core'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import {
   COLUMN_DEFAULT_VALUE_NONE,
@@ -91,6 +92,14 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   readonly #destroy$ = new Subject<void>()
 
   readonly workspace = this.homeComponent.workspace
+
+  constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'database', {
+      create: () => this.addTable(),
+      items: () => this.tables(),
+      open: (item) => this.editTable(item)
+    })
+  }
   readonly #tablesResource = myRxResource({
     request: () => {
       return {
@@ -354,6 +363,7 @@ export class XpertWorkspaceDatabaseComponent implements OnInit, OnDestroy {
   }
 
   addTable() {
+    if (!this.homeComponent.canViewDataSources() || !this.homeComponent.canWriteWorkspace()) return
     // Don't open if we're in the process of closing
     if (this.#isClosing()) {
       return

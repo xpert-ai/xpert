@@ -22,6 +22,7 @@ import {
 } from '../../../../@core'
 import { EmojiAvatarComponent } from '../../../../@shared/avatar'
 import { UserProfileInlineComponent } from '../../../../@shared/user'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertNewKnowledgeComponent } from '../../knowledge'
 import { getKnowledgebaseDefaultRoute } from '../../knowledge/knowledgebase/knowledgebase-route'
@@ -64,6 +65,10 @@ export class XpertWorkspaceKnowledgesComponent {
   readonly organizationId$ = this.#store.selectOrganizationId()
 
   readonly workspace = this.homeComponent.workspace
+
+  constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'knowledges', { create: () => this.newKnowledgebase() })
+  }
   readonly canWriteWorkspace = this.homeComponent.canWriteWorkspace
   readonly workspaceId = computed(() => this.workspace()?.id)
   readonly searchText = this.homeComponent.searchText

@@ -28,6 +28,7 @@ import {
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
 import { XpertToolConfigureBuiltinComponent } from '../../tools'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 
 @Component({
@@ -148,6 +149,10 @@ export class XpertWorkspaceBuiltinToolsComponent {
   })
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'builtin', {
+      items: () => this.builtinToolsets(),
+      open: (item) => this.navigateTo(item)
+    })
     //
   }
 

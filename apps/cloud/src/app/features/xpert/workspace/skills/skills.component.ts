@@ -50,6 +50,7 @@ import { firstValueFrom, forkJoin } from 'rxjs'
 import { getErrorMessage, injectSkillPackageAPI, injectToastr } from '../../../../@core'
 import type { IconDefinition, ISkillPackage, ISkillRepository, ISkillRepositoryIndex } from '../../../../@core'
 import { XpertAssistantFacade } from '../../assistant-shell/assistant.facade'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertSkillUploadDialogComponent } from './skill-upload-dialog.component'
 
@@ -111,6 +112,14 @@ export class XpertWorkspaceSkillsComponent {
   readonly fileWorkbench = viewChild(FileWorkbenchComponent)
 
   readonly workspace = this.homeComponent.workspace
+
+  constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'skills', {
+      create: () => this.openUploadDialog(),
+      items: () => this.skills(),
+      open: (item) => this.#pendingAssistantSkillId.set(item.id)
+    })
+  }
   readonly #skillsResource = myRxResource({
     request: () => this.workspace()?.id,
     loader: ({ request: workspaceId }) =>

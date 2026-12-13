@@ -33,6 +33,7 @@ import {
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
 import { XpertStudioCreateToolComponent } from '../../tools/create/create.component'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 
 @Component({
@@ -118,6 +119,7 @@ export class XpertWorkspaceApiToolsComponent {
   readonly apiToolsets = computed(() => this.toolsets()?.filter((_) => _.category === XpertToolsetCategoryEnum.API))
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'custom', { create: () => this.createTool() })
     //
   }
 

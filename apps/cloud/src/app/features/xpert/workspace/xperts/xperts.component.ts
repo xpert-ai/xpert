@@ -41,6 +41,7 @@ import {
 import { AppService } from '../../../../app.service'
 import { blankAssistantDialogConfig } from '../../xpert/blank/blank-wizard.util'
 import { BlankXpertWizardResult, XpertNewBlankComponent } from '../../xpert/index'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 
 @Component({
@@ -146,6 +147,10 @@ export class XpertWorkspaceXpertsComponent {
   readonly loading = computed(() => this.#loading() || this.#xperts.status() === 'loading')
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'xperts', {
+      create: () => this.newBlank(),
+      importFile: () => this.importDSL()
+    })
     this.xpertService
       .onRefresh()
       // The resource already loads initially; ignore the BehaviorSubject's replay.

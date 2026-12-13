@@ -1,20 +1,461 @@
-<xpert-workspace-xperts #xperts />
+@if (workspace(); as ws) {
+  <div class="@container min-w-0 flex-1 overflow-y-auto overscroll-contain">
+    <div class="mx-auto max-w-[1440px] px-4 pt-4 pb-6 sm:px-6 lg:px-8">
+      <header class="flex flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h1 class="max-w-full truncate text-xl font-semibold tracking-tight @lg:text-2xl" [title]="ws.name">
+            {{ ws.name }}
+          </h1>
+          <z-badge zType="outline" class="text-muted-foreground">
+            <z-icon [zType]="home.isTenantSharedWorkspace() ? 'huge-building' : 'huge-users'" />
+            {{ scope() | i18n }}
+          </z-badge>
+        </div>
+        <div class="hidden -space-x-2 @lg:flex">
+          @for (member of members().slice(0, 3); track member.id) {
+            <xp-user-avatar
+              class="size-8 whitespace-nowrap rounded-full bg-muted text-xs ring-2 ring-background"
+              [user]="member"
+              [zTooltip]="member | user"
+            />
+          }
+          @if (members().length > 3) {
+            <span
+              class="inline-flex size-8 items-center justify-center rounded-full bg-muted text-xs ring-2 ring-background"
+              >+{{ members().length - 3 }}</span
+            >
+          }
+        </div>
+        @if (home.canManageWorkspace()) {
+          <button
+            z-button
+            zType="outline"
+            zSize="icon"
+            [attr.aria-label]="copy.members | i18n"
+            [zTooltip]="copy.members | i18n"
+            (click)="home.openSettings('members')"
+          >
+            <z-icon zType="huge-user-add" class="size-5" />
+          </button>
+        }
+        @if (home.canWriteWorkspace()) {
+          <button z-button z-menu [zMenuTriggerFor]="newMenu">
+            <z-icon zType="huge-add" />{{ 'XP.ACTIONS.New' | translate: { Default: 'New' }
+            }}<z-icon zType="huge-chevron-down" />
+          </button>
+        }
+      </header>
+      <nav [attr.aria-label]="copy.shortcuts | i18n" class="mt-3 mb-6 flex flex-wrap gap-1">
+        @for (item of shortcuts; track item.path) {
+          <a z-button zType="secondary" [routerLink]="[item.path]">
+            <z-icon class="hidden @md:inline-flex" [zType]="item.icon" />{{ item.label | i18n }}
+          </a>
+        }
+        <button z-button zType="ghost" z-menu [zMenuTriggerFor]="shortcutMenu">
+          {{ copy.moreLinks | i18n }}<z-icon zType="huge-chevron-down" />
+        </button>
+        <ng-template #shortcutMenu>
+          <div z-menu-content>
+            @for (item of moreLinks; track item.path) {
+              <a z-menu-item [routerLink]="[item.path]"><z-icon [zType]="item.icon" />{{ item.label | i18n }}</a>
+            }
+          </div>
+        </ng-template>
+      </nav>
+      @if (catalog().failed) {
+        <div role="alert" class="mb-5 flex items-center justify-between gap-2 rounded-lg bg-muted p-3 text-sm">
+          {{ copy.partial | i18n }}
+          <button z-button zType="outline" zSize="sm" (click)="home.refresh()">
+            {{ 'XP.ACTIONS.Retry' | translate: { Default: 'Retry' } }}
+          </button>
+        </div>
+      }
+      @if (cards().length && home.canWriteWorkspace()) {
+        <section class="mb-6">
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="text-lg font-semibold">{{ copy.resume | i18n }}</h2>
+            @if (recent().length > 3) {
+              <div class="flex gap-2">
+                <button
+                  z-button
+                  zType="outline"
+                  zSize="icon-sm"
+                  [zDisabled]="!offset()"
+                  [attr.aria-label]="copy.previous | i18n"
+                  (click)="offset.set(offset() - 1)"
+                >
+                  <z-icon zType="huge-chevron-left" />
+                </button>
+                <button
+                  z-button
+                  zType="outline"
+                  zSize="icon-sm"
+                  [zDisabled]="offset() + 3 >= recent().length"
+                  [attr.aria-label]="copy.next | i18n"
+                  (click)="offset.set(offset() + 1)"
+                >
+                  <z-icon zType="huge-chevron-right" />
+                </button>
+              </div>
+            }
+          </div>
+          <div class="flex snap-x gap-3 overflow-x-auto @2xl:grid @2xl:grid-cols-3">
+            @for (item of cards(); track keyOf(item); let i = $index) {
+              <z-card
+                class="group relative isolate w-[76%] max-w-64 shrink-0 snap-start overflow-hidden border-0 p-0 shadow-none @2xl:w-full @2xl:max-w-none"
+              >
+                <img
+                  alt=""
+                  class="absolute inset-0 -z-10 size-full object-cover object-right transition-transform duration-300 motion-safe:group-hover:scale-105"
+                  [src]="'/assets/images/workspace/' + covers[(offset() + i) % 3] + '.webp'"
+                />
+                <button
+                  z-button
+                  zType="ghost"
+                  class="h-36 w-full flex-col items-start justify-start gap-1 whitespace-normal p-4 text-left text-foreground hover:bg-transparent focus-visible:ring-inset dark:text-background dark:hover:bg-transparent @3xl:h-40"
+                  (click)="open(item)"
+                  [title]="item.name"
+                >
+                  <span class="flex items-center gap-1.5 text-sm font-normal">
+                    <z-icon [zType]="sections[item.section].icon" />{{ sections[item.section].label | i18n }}
+                  </span>
+                  <span class="line-clamp-2 max-w-[65%] break-words text-base font-semibold leading-snug">{{
+                    item.name
+                  }}</span>
+                  <span class="mt-auto max-w-[75%] truncate text-xs font-normal opacity-80">{{
+                    item.updatedAt | relative
+                  }}</span>
+                </button>
+              </z-card>
+            }
+          </div>
+        </section>
+      }
+      <section>
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <h2 class="mr-auto text-lg font-semibold">{{ copy.resources | i18n }}</h2>
+          <z-select
+            class="w-32"
+            [ngModel]="section() ?? 'all'"
+            (ngModelChange)="section.set($event === 'all' ? null : $event)"
+          >
+            <z-select-item zValue="all">{{ copy.all | i18n }}</z-select-item>
+            @for (option of categories; track option.path) {
+              <z-select-item [zValue]="option.path">{{ option.label | i18n }}</z-select-item>
+            }
+          </z-select>
+          <button
+            z-button
+            [zType]="mine() || tags().length ? 'secondary' : 'outline'"
+            z-menu
+            [zMenuTriggerFor]="filters"
+          >
+            <z-icon zType="huge-filter" />{{ 'XP.KEY_WORDS.Filter' | translate: { Default: 'Filter' } }}
+            @if (mine() || tags().length) {
+              <span>{{ tags().length + (mine() ? 1 : 0) }}</span>
+            }
+          </button>
+        </div>
+        @if (catalog().loading) {
+          <div role="status" class="flex justify-center p-12 text-muted-foreground">
+            <z-loader />
+          </div>
+        } @else if (filtered().length) {
+          <table z-table zSize="compact" class="w-full table-fixed text-left">
+            <thead z-table-header class="text-muted-foreground">
+              <tr z-table-row>
+                <th z-table-head class="font-medium">{{ 'XP.KEY_WORDS.Name' | translate: { Default: 'Name' } }}</th>
+                <th z-table-head class="hidden w-[16%] @md:table-cell">
+                  {{ 'XP.KEY_WORDS.Type' | translate: { Default: 'Type' } }}
+                </th>
+                <th z-table-head class="hidden w-[24%] @2xl:table-cell">{{ copy.creator | i18n }}</th>
+                <th z-table-head class="w-28 @md:w-[22%]" [attr.aria-sort]="descending() ? 'descending' : 'ascending'">
+                  <button
+                    z-table-sort-header
+                    [zDirection]="descending() ? 'desc' : 'asc'"
+                    zDisableClear
+                    (zSortChange)="descending.set($event === 'desc')"
+                  >
+                    {{ copy.updated | i18n }}
+                  </button>
+                </th>
+                <th z-table-head class="w-10">
+                  <span class="sr-only">{{ copy.more | i18n }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody z-table-body>
+              @for (row of filtered(); track keyOf(row)) {
+                <tr
+                  z-table-row
+                  class="group cursor-pointer"
+                  [attr.data-state]="selected() === row ? 'selected' : null"
+                  (click)="select(row)"
+                >
+                  <td z-table-cell class="rounded-l-md">
+                    <button
+                      z-button
+                      zType="ghost"
+                      class="h-auto w-full justify-start gap-2 p-0 text-left hover:bg-transparent"
+                      [attr.aria-pressed]="row === selected()"
+                      [title]="row.name"
+                    >
+                      <ng-container *ngTemplateOutlet="avatar; context: { $implicit: row }" />
+                      <span class="truncate">{{ row.name }}</span>
+                    </button>
+                  </td>
+                  <td z-table-cell class="hidden truncate pr-2 @md:table-cell">
+                    {{ sections[row.section].label | i18n }}
+                  </td>
+                  <td z-table-cell class="hidden pr-3 @2xl:table-cell">
+                    <ng-container *ngTemplateOutlet="creator; context: { $implicit: row }" />
+                  </td>
+                  <td
+                    z-table-cell
+                    class="truncate text-xs text-muted-foreground @lg:text-sm"
+                    [title]="(row.updatedAt | date: 'medium') || ''"
+                  >
+                    {{ (row.updatedAt | relative) || '—' }}
+                  </td>
+                  <td z-table-cell class="rounded-r-md pr-1 text-right">
+                    <button
+                      z-button
+                      zType="ghost"
+                      zSize="icon"
+                      class="@lg:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 aria-expanded:opacity-100"
+                      [class.opacity-100!]="row === selected()"
+                      [attr.aria-label]="(copy.more | i18n) + ' ' + row.name"
+                      (click)="$event.stopPropagation()"
+                      z-menu
+                      [zMenuTriggerFor]="actions"
+                      [zMenuTriggerData]="{ row: row }"
+                    >
+                      <z-icon zType="huge-more" />
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <z-empty zIcon="huge-layers" [zDescription]="(rows().length ? copy.noResults : copy.empty) | i18n">
+            @if (rows().length) {
+              <button z-button zType="outline" (click)="clear()">{{ copy.clear | i18n }}</button>
+            }
+          </z-empty>
+        }
+      </section>
+    </div>
+  </div>
+  @if (selected(); as row) {
+    @if (!wide()) {
+      <button
+        z-button
+        zType="ghost"
+        class="absolute inset-0 z-10 size-full rounded-none bg-foreground/20 hover:bg-foreground/20"
+        [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
+        (click)="selection.set(null)"
+      ></button>
+    }
+    <aside
+      class="flex min-h-0 flex-col bg-background"
+      [class]="
+        wide()
+          ? 'mt-3 mr-4 mb-4 w-[31%] min-w-96 max-w-md rounded-xl bg-muted/40'
+          : 'absolute inset-y-0 right-0 z-20 w-full max-w-md shadow-lg'
+      "
+      [attr.aria-label]="copy.details | i18n"
+    >
+      <header class="flex shrink-0 items-center gap-1 px-5 pt-3 pb-2">
+        <h2 class="mr-auto text-lg font-semibold">{{ copy.details | i18n }}</h2>
+        <button
+          z-button
+          zType="ghost"
+          zSize="icon"
+          [attr.aria-label]="copy.more | i18n"
+          z-menu
+          [zMenuTriggerFor]="actions"
+          [zMenuTriggerData]="{ row: row }"
+        >
+          <z-icon zType="huge-more" class="size-5" />
+        </button>
+        <button
+          z-button
+          zType="ghost"
+          zSize="icon"
+          [attr.aria-label]="'XP.ACTIONS.Close' | translate: { Default: 'Close' }"
+          (click)="selection.set(null)"
+        >
+          <z-icon zType="huge-close" class="size-5" />
+        </button>
+      </header>
+      @for (item of [row]; track keyOf(item)) {
+        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
+          <div class="my-3 flex items-center gap-3">
+            <ng-container *ngTemplateOutlet="avatar; context: { $implicit: item, big: true }" />
+            <div class="min-w-0">
+              <h3 class="break-words text-lg leading-tight font-semibold">{{ item.name }}</h3>
+              <div class="mt-1.5 flex items-center gap-2 text-sm text-muted-foreground">
+                @if (item.section === 'xperts') {
+                  <span
+                    class="size-2 rounded-full"
+                    [class]="item.published ? 'bg-text-success' : 'bg-muted-foreground'"
+                  ></span>
+                  {{ (item.published ? copy.published : copy.draft) | i18n }}
+                } @else {
+                  {{ sections[item.section].label | i18n }}
+                }
+              </div>
+            </div>
+          </div>
+          @if (item.description) {
+            <p class="mt-3 whitespace-pre-line break-words text-sm leading-relaxed">{{ item.description }}</p>
+          }
+          <button z-button class="mt-3 w-full" (click)="open(item)">
+            {{ (item.section === 'xperts' ? copy.studio : copy.open) | i18n }}<z-icon zType="huge-arrow-up-right" />
+          </button>
+          <dl
+            class="my-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 border-y border-border py-4 text-sm"
+          >
+            <dt class="text-muted-foreground">{{ copy.creator | i18n }}</dt>
+            <dd class="min-w-0 justify-self-end">
+              <ng-container *ngTemplateOutlet="creator; context: { $implicit: item }" />
+            </dd>
+            <dt class="text-muted-foreground">{{ copy.updated | i18n }}</dt>
+            <dd class="text-right">{{ (item.updatedAt | relative) || '—' }}</dd>
+            @if (item.tags?.length) {
+              <dt class="text-muted-foreground">{{ 'XP.KEY_WORDS.Tags' | translate: { Default: 'Tags' } }}</dt>
+              <dd class="flex flex-wrap justify-end gap-1">
+                @for (tag of item.tags; track $index) {
+                  <z-badge zType="secondary"
+                    ><span class="truncate">{{ tag }}</span></z-badge
+                  >
+                }
+              </dd>
+            }
+            @if (assistant()?.model) {
+              <dt class="text-muted-foreground">{{ copy.model | i18n }}</dt>
+              <dd class="break-words text-right">{{ assistant().model }}</dd>
+            }
+          </dl>
+          @if (item.section === 'xperts') {
+            @if (!assistant()) {
+              <z-loader class="mx-auto" />
+            } @else if (assistant().failed) {
+              <div role="alert" class="flex items-center justify-between text-sm">
+                {{ copy.failed | i18n
+                }}<button z-button zType="outline" (click)="home.refresh()">
+                  {{ 'XP.ACTIONS.Retry' | translate: { Default: 'Retry' } }}
+                </button>
+              </div>
+            } @else {
+              <xp-resource-relations [row]="item" [links]="assistant().links" (choose)="select($event)" />
+            }
+          }
+        </div>
+      }
+    </aside>
+  }
+}
 
-<div
-  class="flex items-center px-12 text-lg font-semibold text-text-tertiary uppercase sticky top-0 pb-3 pt-5 bg-background-body z-30"
->
-  <div class="mr-3">{{ 'XP.Xpert.Knowledgebases' | translate: { Default: 'Knowledgebases' } }}</div>
-  <div class="grow w-0 h-px bg-divider-regular"></div>
-</div>
-<xp-xpert-workspace-knowledges class="" (deleted)="xperts.onKnowledgeDeleted($event)" />
-
-<xpert-workspace-mcp-tools inline />
-<div
-  class="w-full flex justify-center cursor-pointer text-text-secondary hover:text-text-primary hover:underline"
-  [routerLink]="['/xpert/w/', workspaceId(), 'mcp']"
->
-  {{ 'XP.MCP.MoreMCPTools' | translate: { Default: 'More MCP Tools' } }}...
-</div>
-
-<xpert-workspace-api-tools />
-<xpert-workspace-builtin-tools />
+<ng-template #avatar let-item let-big="big">
+  @if (item.avatar) {
+    <emoji-avatar
+      [small]="!big"
+      [xlarge]="!!big"
+      [avatar]="item.avatar"
+      [alt]="item.name"
+      class="shrink-0 overflow-hidden rounded-lg"
+      [class.size-16!]="big"
+    />
+  } @else {
+    <span
+      class="flex shrink-0 items-center justify-center rounded-lg"
+      [ngClass]="{ 'size-16': big, 'size-7': !big }"
+      [class]="
+        {
+          xperts: 'bg-info/10 text-info',
+          knowledges: 'bg-text-warning/10 text-text-warning',
+          skills: 'bg-text-success/10 text-text-success',
+          'prompt-workflows': 'bg-chart-3/10 text-chart-3'
+        }[item.section] || 'bg-info/10 text-info'
+      "
+      ><z-icon [zType]="sections[item.section].icon" [class]="big ? 'size-8' : 'size-4'"
+    /></span>
+  }
+</ng-template>
+<ng-template #creator let-row>
+  @if (row.creator) {
+    <span class="flex min-w-0 items-center gap-2" [title]="row.creator | user"
+      ><xp-user-avatar class="size-6 whitespace-nowrap rounded-full bg-muted text-xs" [user]="row.creator" /><span
+        class="truncate"
+        >{{ row.creator | user }}</span
+      ></span
+    >
+  } @else {
+    —
+  }
+</ng-template>
+<ng-template #newMenu>
+  <div z-menu-content class="max-h-[75dvh] min-w-52 overflow-y-auto">
+    @for (option of newItems(); track option.path) {
+      <button z-menu-item (menuItemTriggered)="create(option.path)">
+        <z-icon [zType]="option.icon" />{{ option.label | i18n }}
+      </button>
+    }
+    <z-divider class="my-1" />
+    <button z-menu-item (menuItemTriggered)="create('xperts', 'import')">
+      <z-icon zType="huge-import" />{{ 'XP.Xpert.ImportDSL' | translate: { Default: 'Import DSL file' } }}
+    </button>
+    <a z-menu-item [routerLink]="['/xpert/knowledges/create-from-pipeline']" [queryParams]="{ workspaceId: id() }"
+      ><z-icon zType="huge-route" />{{ 'XP.Knowledgebase.CreateFromKnowledgePipeline' | translate }}</a
+    >
+    <a z-menu-item [routerLink]="['/xpert/knowledges/connect']" [queryParams]="{ workspaceId: id() }"
+      ><z-icon zType="huge-plug" />{{ 'XP.Knowledgebase.ConnectExternalKnowledgebase' | translate }}</a
+    >
+  </div>
+</ng-template>
+<ng-template #actions let-row="row">
+  <div z-menu-content>
+    <button z-menu-item (menuItemTriggered)="select(row)">
+      <z-icon zType="huge-panel-left" />{{ copy.details | i18n }}
+    </button>
+    <button z-menu-item (menuItemTriggered)="open(row)">
+      <z-icon zType="huge-arrow-up-right" />{{ (row.section === 'xperts' ? copy.studio : copy.open) | i18n }}
+    </button>
+    <button z-menu-item (menuItemTriggered)="manage(row.section)">
+      <z-icon zType="huge-layers" />{{ copy.manage | i18n }}
+    </button>
+  </div>
+</ng-template>
+<ng-template #filters>
+  <div z-menu-content class="max-h-[50dvh] min-w-44 overflow-y-auto">
+    <button z-menu-item role="menuitemcheckbox" [attr.aria-checked]="mine()" (menuItemTriggered)="mine.set(!mine())">
+      {{ copy.mine | i18n }}
+      @if (mine()) {
+        <z-icon class="ml-auto" zType="huge-check" />
+      }
+    </button>
+    @if (availableTags().length) {
+      <z-divider class="my-1" />
+    }
+    @for (tag of availableTags(); track tag) {
+      <button
+        z-menu-item
+        role="menuitemcheckbox"
+        [attr.aria-checked]="tags().includes(tag)"
+        (menuItemTriggered)="toggleTag(tag)"
+      >
+        {{ tag }}
+        @if (tags().includes(tag)) {
+          <z-icon class="ml-auto" zType="huge-check" />
+        }
+      </button>
+    }
+    @if (tags().length || mine()) {
+      <button z-menu-item (menuItemTriggered)="clear()">
+        {{ copy.clear | i18n }}
+      </button>
+    }
+  </div>
+</ng-template>

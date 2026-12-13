@@ -27,10 +27,6 @@ jest.mock('apps/cloud/src/app/@shared/xpert', () => ({
   XpertBasicDialogComponent: class {},
   XpertCardComponent: class {}
 }))
-jest.mock('../api-tools/tools.component', () => ({ XpertWorkspaceApiToolsComponent: class {} }))
-jest.mock('../builtin-tools/tools.component', () => ({ XpertWorkspaceBuiltinToolsComponent: class {} }))
-jest.mock('../knowledges/knowledges.component', () => ({ XpertWorkspaceKnowledgesComponent: class {} }))
-jest.mock('../mcp-tools/tools.component', () => ({ XpertWorkspaceMCPToolsComponent: class {} }))
 jest.mock('@xpert-ai/headless-ui', () => ({
   ZardIconComponent: jest.requireActual('../../../../../../../../packages/ui/src/lib/components/icon/icon.component')
     .ZardIconComponent,
@@ -53,7 +49,6 @@ jest.mock('@xpert-ai/headless-ui', () => ({
 
 import { ToastrService, XpertAPIService, XpertWorkspaceService } from '../../../../@core'
 import { AppService } from '../../../../app.service'
-import { XpertWorkspaceAllComponent } from '../all/all.component'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertWorkspaceXpertsComponent } from './xperts.component'
 import { ZardButtonComponent, ZardSegmentedComponent } from '@xpert-ai/headless-ui'
@@ -79,7 +74,7 @@ function assistant(id: string, overrides: Partial<IXpert> = {}): IXpert {
 }
 
 describe('Workspace assistant refresh', () => {
-  async function setup(view: 'all' | 'xperts' = 'xperts') {
+  async function setup() {
     // Match the service's replayed initial value, not just subsequent refresh events.
     const refresh = new BehaviorSubject<void>(undefined)
     const workspace = signal({ id: 'workspace-1' })
@@ -105,11 +100,8 @@ describe('Workspace assistant refresh', () => {
         schemas: [NO_ERRORS_SCHEMA]
       }
     })
-    TestBed.overrideComponent(XpertWorkspaceAllComponent, {
-      set: { imports: [RouterModule, TranslateModule, XpertWorkspaceXpertsComponent], schemas: [NO_ERRORS_SCHEMA] }
-    })
     await TestBed.configureTestingModule({
-      imports: [XpertWorkspaceAllComponent, XpertWorkspaceXpertsComponent, TranslateModule.forRoot()],
+      imports: [XpertWorkspaceXpertsComponent, TranslateModule.forRoot()],
       providers: [
         provideRouter([]),
         { provide: AppService, useValue: { isMobile: signal(false), lang: signal('en') } },
@@ -126,7 +118,7 @@ describe('Workspace assistant refresh', () => {
           useValue: {
             workspace,
             canWriteWorkspace,
-            type: signal(view === 'all' ? null : XpertTypeEnum.Agent),
+            type: signal(XpertTypeEnum.Agent),
             tags,
             toolTags: signal([]),
             searchText
@@ -134,10 +126,7 @@ describe('Workspace assistant refresh', () => {
         }
       ]
     }).compileComponents()
-    const fixture =
-      view === 'all'
-        ? TestBed.createComponent(XpertWorkspaceAllComponent)
-        : TestBed.createComponent(XpertWorkspaceXpertsComponent)
+    const fixture = TestBed.createComponent(XpertWorkspaceXpertsComponent)
     async function settle() {
       fixture.detectChanges()
       await fixture.whenStable()
@@ -148,10 +137,7 @@ describe('Workspace assistant refresh', () => {
         .queryAll(By.directive(AssistantCardStub))
         .map((element) => element.nativeElement.textContent.trim())
     await settle()
-    const component: XpertWorkspaceXpertsComponent =
-      view === 'all'
-        ? fixture.debugElement.query(By.directive(XpertWorkspaceXpertsComponent)).componentInstance
-        : (fixture.componentInstance as XpertWorkspaceXpertsComponent)
+    const component = fixture.componentInstance
     return {
       fixture,
       component,
@@ -168,24 +154,21 @@ describe('Workspace assistant refresh', () => {
     }
   }
 
-  it.each(['all', 'xperts'] as const)(
-    'refreshes the rendered %s view without closing a dialog or navigating',
-    async (view) => {
-      const { refresh, getAllByWorkspace, settle, cards } = await setup(view)
-      expect(getAllByWorkspace).toHaveBeenCalledTimes(1)
-      expect(cards()).toEqual(['existing'])
-      getAllByWorkspace.mockReturnValue(of({ items: [assistant('installed'), assistant('existing')] }))
-      refresh.next()
-      await settle()
-      expect(getAllByWorkspace).toHaveBeenCalledTimes(2)
-      expect(cards()).toEqual(['installed', 'existing'])
+  it('refreshes the rendered assistants view without closing a dialog or navigating', async () => {
+    const { refresh, getAllByWorkspace, settle, cards } = await setup()
+    expect(getAllByWorkspace).toHaveBeenCalledTimes(1)
+    expect(cards()).toEqual(['existing'])
+    getAllByWorkspace.mockReturnValue(of({ items: [assistant('installed'), assistant('existing')] }))
+    refresh.next()
+    await settle()
+    expect(getAllByWorkspace).toHaveBeenCalledTimes(2)
+    expect(cards()).toEqual(['installed', 'existing'])
 
-      refresh.next()
-      await settle()
-      expect(getAllByWorkspace).toHaveBeenCalledTimes(3)
-      expect(cards()).toEqual(['installed', 'existing'])
-    }
-  )
+    refresh.next()
+    await settle()
+    expect(getAllByWorkspace).toHaveBeenCalledTimes(3)
+    expect(cards()).toEqual(['installed', 'existing'])
+  })
 
   it('preserves the workspace, search and tags while applying them to refreshed results', async () => {
     const { refresh, workspace, tags, searchText, getAllByWorkspace, settle, cards } = await setup()

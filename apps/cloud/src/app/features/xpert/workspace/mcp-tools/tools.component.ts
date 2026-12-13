@@ -35,6 +35,7 @@ import {
   XpertTypeEnum
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
 import { MCPImportJsonComponent, MCPMarketplaceComponent, XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
@@ -131,6 +132,11 @@ export class XpertWorkspaceMCPToolsComponent {
   })
 
   constructor() {
+    onWorkspaceLaunch(this.homeComponent, 'mcp', {
+      create: () => this.createTool(),
+      items: () => this.toolsets(),
+      open: (item) => this.openToolset(item)
+    })
     //
   }
 
