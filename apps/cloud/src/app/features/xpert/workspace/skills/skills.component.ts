@@ -1,21 +1,25 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
 import {
-  ZardButtonComponent,
-  XpDialogFrameImports,
-  ZardInputDirective,
   OverlayAnimation1,
-  injectConfirmDelete,
-  XpSpinComponent,
-  myRxResource,
+  XpDialogFrameImports,
   XpI18nPipe,
-  cx,
+  XpSpinComponent,
   ZardBadgeComponent,
+  ZardButtonComponent,
   ZardCardImports,
   ZardCheckboxComponent,
+  ZardEmptyComponent,
   ZardIconComponent,
-  ZardInputGroupComponent
+  ZardMenuImports,
+  ZardSearchInputComponent,
+  ZardSegmentedComponent,
+  cx,
+  injectConfirmDelete,
+  myRxResource
 } from '@xpert-ai/headless-ui'
+import { workspaceText } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
-import { CdkMenuModule } from '@angular/cdk/menu'
 import { CommonModule } from '@angular/common'
 import {
   ChangeDetectionStrategy,
@@ -50,7 +54,6 @@ import { firstValueFrom, forkJoin } from 'rxjs'
 import { getErrorMessage, injectSkillPackageAPI, injectToastr } from '../../../../@core'
 import type { IconDefinition, ISkillPackage, ISkillRepository, ISkillRepositoryIndex } from '../../../../@core'
 import { XpertAssistantFacade } from '../../assistant-shell/assistant.facade'
-import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertSkillUploadDialogComponent } from './skill-upload-dialog.component'
 
@@ -59,11 +62,14 @@ type MobilePane = 'skills' | 'tree' | 'file'
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardSegmentedComponent,
+    ...ZardMenuImports,
+    ZardEmptyComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
     TranslateModule,
-    CdkMenuModule,
     XpI18nPipe,
     XpSpinComponent,
     FileWorkbenchComponent,
@@ -75,8 +81,7 @@ type MobilePane = 'skills' | 'tree' | 'file'
     ZardButtonComponent,
     ZardCheckboxComponent,
     ZardIconComponent,
-    ZardInputDirective,
-    ZardInputGroupComponent,
+    ZardSearchInputComponent,
     ...ZardCardImports,
     ...XpDialogFrameImports
   ],
@@ -87,6 +92,7 @@ type MobilePane = 'skills' | 'tree' | 'file'
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceSkillsComponent {
+  readonly copy = workspaceText
   readonly cx = cx
 
   readonly defaultSkillIcon: IconDefinition = {

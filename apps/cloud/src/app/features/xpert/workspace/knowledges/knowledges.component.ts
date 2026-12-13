@@ -1,9 +1,21 @@
-import { CdkMenuModule } from '@angular/cdk/menu'
+import { NgTemplateOutlet } from '@angular/common'
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import {
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardCardComponent,
+  ZardEmptyComponent,
+  ZardIconComponent,
+  ZardMenuImports,
+  injectConfirmDelete,
+  injectConfirmUnique,
+  nonBlank
+} from '@xpert-ai/headless-ui'
+import { workspaceText, sections } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Component, computed, inject, output } from '@angular/core'
 import { toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { ZardIconComponent, XpDynamicGridDirective, nonBlank } from '@xpert-ai/headless-ui'
-import { injectConfirmDelete, injectConfirmUnique } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import { Dialog } from '@angular/cdk/dialog'
 import { BehaviorSubject, filter, firstValueFrom, map, switchMap } from 'rxjs'
@@ -22,7 +34,6 @@ import {
 } from '../../../../@core'
 import { EmojiAvatarComponent } from '../../../../@shared/avatar'
 import { UserProfileInlineComponent } from '../../../../@shared/user'
-import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertNewKnowledgeComponent } from '../../knowledge'
 import { getKnowledgebaseDefaultRoute } from '../../knowledge/knowledgebase/knowledgebase-route'
@@ -31,19 +42,26 @@ import { getKnowledgebaseDefaultRoute } from '../../knowledge/knowledgebase/know
   standalone: true,
   selector: 'xp-xpert-workspace-knowledges',
   templateUrl: './knowledges.component.html',
-  styleUrls: ['./knowledges.component.scss'],
+  styleUrl: '../resource-grid.css',
   imports: [
+    NgTemplateOutlet,
+    WorkspaceHeadingComponent,
+    XpI18nPipe,
+    ZardCardComponent,
+    ...ZardMenuImports,
+    ZardEmptyComponent,
+    ZardButtonComponent,
     ZardIconComponent,
     RouterModule,
     TranslateModule,
-    CdkMenuModule,
-    XpDynamicGridDirective,
     EmojiAvatarComponent,
     UserProfileInlineComponent
   ],
   animations: [routeAnimations]
 })
 export class XpertWorkspaceKnowledgesComponent {
+  readonly copy = workspaceText
+  readonly sections = sections
   KnowledgebasePermission = KnowledgebasePermission
 
   readonly knowledgebaseService = inject(KnowledgebaseService)
@@ -92,7 +110,7 @@ export class XpertWorkspaceKnowledgesComponent {
   )
   readonly knowledgebases = computed(() => {
     const items = this.#knowledgebases()
-    const searchText = this.searchText()
+    const searchText = this.searchText()?.trim().toLowerCase()
     return searchText
       ? items?.filter(
           (item) => item.name.toLowerCase().includes(searchText) || item.description?.toLowerCase().includes(searchText)

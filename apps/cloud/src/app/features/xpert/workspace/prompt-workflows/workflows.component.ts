@@ -1,15 +1,18 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
 import {
-  ZardButtonComponent,
   XpDialogFrameImports,
-  ZardInputDirective,
   ZardBadgeComponent,
+  ZardButtonComponent,
+  ZardEmptyComponent,
   ZardFormImports,
   ZardIconComponent,
+  ZardInputDirective,
   ZardMenuImports,
   ZardSelectImports,
   ZardTableImports,
   ZardTooltipImports
 } from '@xpert-ai/headless-ui'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Clipboard } from '@angular/cdk/clipboard'
 import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
@@ -43,7 +46,6 @@ import { getErrorMessage, injectPromptWorkflowAPI, injectToastr, injectXpertAPI 
 import { TagSelectComponent } from '../../../../@shared/tag/tag-select/tag-select.component'
 import { TagDirectoryComponent } from '../../../../@shared/tag/directory/tag-directory.component'
 import { XpertAssistantFacade, type PromptWorkflowRefreshEvent } from '../../assistant-shell/assistant.facade'
-import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { PromptExpertSelectComponent, PromptWorkflowExpert } from './expert-association-select.component'
 import { PromptCapabilitySelectComponent } from './capability-select.component'
@@ -56,6 +58,8 @@ type Panel = 'templates' | 'archive' | 'discard' | 'tags' | 'export'
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardEmptyComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

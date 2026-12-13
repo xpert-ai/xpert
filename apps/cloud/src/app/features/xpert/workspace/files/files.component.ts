@@ -1,4 +1,5 @@
-import { ZardIconComponent } from '@xpert-ai/headless-ui'
+import { library } from '../workspace-labels'
+import { ZardEmptyComponent, XpI18nPipe } from '@xpert-ai/headless-ui'
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop'
 import { TranslateModule } from '@ngx-translate/core'
@@ -18,12 +19,13 @@ import {
 @Component({
   standalone: true,
   selector: 'xp-xpert-workspace-files',
-  imports: [ZardIconComponent, TranslateModule, FileWorkbenchComponent],
+  imports: [ZardEmptyComponent, XpI18nPipe, TranslateModule, FileWorkbenchComponent],
   templateUrl: './files.component.html',
   styleUrl: './files.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceFilesComponent {
+  readonly library = library
   readonly #assistantBindingService = inject(AssistantBindingService)
   readonly #xpertService = inject(XpertAPIService)
 

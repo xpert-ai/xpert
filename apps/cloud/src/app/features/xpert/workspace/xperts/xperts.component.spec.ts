@@ -40,9 +40,11 @@ jest.mock('@xpert-ai/headless-ui', () => ({
   ZardSegmentedComponent: jest.requireActual(
     '../../../../../../../../packages/ui/src/lib/components/segmented/segmented.component'
   ).ZardSegmentedComponent,
-  XpI18nPipe: class {},
+  ZardEmptyComponent: jest.requireActual('../../../../../../../../packages/ui/src/lib/components/empty/empty.component')
+    .ZardEmptyComponent,
+  XpI18nPipe: jest.requireActual('../../../../../../../../packages/ui/src/lib/ui/compat/core/pipes/i18n.pipe')
+    .XpI18nPipe,
   XpCommonModule: class {},
-  XpDynamicGridDirective: class {},
   DisplayBehaviour: {},
   routeAnimations: []
 }))
@@ -51,7 +53,8 @@ import { ToastrService, XpertAPIService, XpertWorkspaceService } from '../../../
 import { AppService } from '../../../../app.service'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { XpertWorkspaceXpertsComponent } from './xperts.component'
-import { ZardButtonComponent, ZardSegmentedComponent } from '@xpert-ai/headless-ui'
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import { XpI18nPipe, ZardEmptyComponent, ZardButtonComponent, ZardSegmentedComponent } from '@xpert-ai/headless-ui'
 
 @Component({ standalone: true, selector: 'xpert-card', template: '{{ xpert.title }}' })
 class AssistantCardStub {
@@ -94,6 +97,9 @@ describe('Workspace assistant refresh', () => {
           RouterModule,
           TranslateModule,
           AssistantCardStub,
+          WorkspaceHeadingComponent,
+          XpI18nPipe,
+          ZardEmptyComponent,
           ZardButtonComponent,
           ZardSegmentedComponent
         ],

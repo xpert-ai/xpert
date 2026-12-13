@@ -293,7 +293,7 @@ async function setup(
   fixture.detectChanges()
 
   const workbench = fixture.debugElement.query(By.directive(FileWorkbenchComponent))
-    .componentInstance as FileWorkbenchComponent
+    ?.componentInstance as FileWorkbenchComponent
 
   return {
     fixture,
@@ -308,6 +308,22 @@ describe('XpertWorkspaceSkillsComponent', () => {
   afterEach(() => {
     TestBed.resetTestingModule()
     jest.restoreAllMocks()
+  })
+
+  it('offers installation actions without empty tree and editor panes before the first skill', async () => {
+    const { fixture, workbench } = await setup([])
+    expect(workbench).toBeUndefined()
+    expect(fixture.nativeElement.querySelectorAll('z-empty button[z-button]')).toHaveLength(3)
+  })
+
+  it('keeps the workbench when a search hides all installed skills', async () => {
+    const { fixture, component, workbench } = await setup()
+    component.search.set('no matching skill')
+    fixture.detectChanges()
+    expect(fixture.debugElement.query(By.directive(FileWorkbenchComponent)).componentInstance).toBe(workbench)
+    fixture.nativeElement.querySelector('z-empty button').click()
+    fixture.detectChanges()
+    expect(component.filteredSkills()).toHaveLength(2)
   })
 
   it('loads installed skills and wires the active skill into the shared workbench', async () => {

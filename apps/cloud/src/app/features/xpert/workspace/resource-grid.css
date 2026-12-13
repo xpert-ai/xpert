@@ -1,0 +1,18 @@
+@reference "../../../../styles/tailwind-reference.css";
+
+:host {
+  @apply relative mx-auto block w-full min-w-0 max-w-[1440px] px-4 pt-4 pb-8 sm:px-6 lg:px-8;
+}
+
+.resource-grid {
+  @apply grid items-stretch gap-4;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-width, 20rem)), 1fr));
+}
+
+.assistant-grid {
+  --card-width: 23rem;
+}
+
+.resource-card {
+  @apply relative min-w-0 cursor-pointer rounded-xl border shadow-none transition-colors focus-visible:outline-2;
+}
