@@ -1,3 +1,4 @@
+import { aiAuthorization } from '../authorization/ai-authorization'
 import { ForbiddenException, type ExecutionContext, type INestApplication } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { Reflector } from '@nestjs/core'
@@ -195,11 +196,15 @@ describe('public Workbench HTTP authorization', () => {
             }
         }
         const module = await Test.createTestingModule({
+            imports: [aiAuthorization],
             controllers: [ViewExtensionController],
-            providers: [{ provide: ViewExtensionService, useValue: service }]
+            providers: [
+                { provide: ViewExtensionService, useValue: service },
+                { provide: QueryBus, useValue: { execute: jest.fn() } }
+            ]
         })
             .overrideGuard(ApiKeyOrClientSecretAuthGuard)
-            .useValue(new FixtureAuthGuard(new Reflector(), { execute: jest.fn() } as unknown as QueryBus))
+            .useClass(FixtureAuthGuard)
             .compile()
         app = module.createNestApplication({ logger: false })
         const plugin = new PluginContextMiddleware(),

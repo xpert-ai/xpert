@@ -1,10 +1,9 @@
 import { CanActivate, ExecutionContext, Injectable, Logger } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import type { IUser } from '@xpert-ai/contracts'
-import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { endpointPermissions } from './request-authorization.service'
 import { evaluatePermissions } from './permission-policy'
-import { getVerifiedPublicVisitor } from './public-visitor-access.policy'
 
 /** Compatibility adapter for existing routes; shares the post-authentication interceptor's policy. */
 @Injectable()
@@ -13,16 +12,9 @@ export class PermissionGuard implements CanActivate {
 	constructor(private readonly reflector: Reflector) {}
 
 	canActivate(context: ExecutionContext): boolean {
-		const permissions = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_METADATA, [
-			context.getHandler(),
-			context.getClass()
-		])
 		const request = context.switchToHttp().getRequest<{ user?: IUser } | undefined>()
-		const decision = evaluatePermissions(
-			request?.user ?? RequestContext.currentUser(),
-			permissions,
-			getVerifiedPublicVisitor(request)
-		)
+		const user = request?.user ?? RequestContext.currentUser()
+		const decision = evaluatePermissions(user, endpointPermissions(this.reflector, context, user), context)
 		if (decision.allowed === false)
 			this.logger.debug({
 				event: 'authorization_denied',

@@ -6,7 +6,8 @@ jest.mock('@xpert-ai/server-core', () => {
     return {
         assistantRuntimeCredential: () => null,
         ...jest.requireActual('../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'),
-        ...jest.requireActual('../../../server/src/shared/guards/public-visitor-access.policy'),
+        ...jest.requireActual('../../../server/src/authorization/model'),
+        ...jest.requireActual('../../../server/src/shared/guards/credential-access.policy'),
         ApiKeyOrClientSecretAuthGuard: class {},
         Public: () => () => undefined,
         Permissions: () => () => undefined,
@@ -138,7 +139,7 @@ import { ConversationsController } from './conversation.controller'
 it('admits a public visitor when ChatKit searches the messages in their conversation', () => {
     expect(
         Reflect.getMetadata(ALLOWED_CLIENT_SECRET_BINDINGS_METADATA, ConversationsController.prototype.searchMessages)
-    ).toContain(SecretTokenBindingType.PUBLIC_XPERT)
+    ).toContain(SecretTokenBindingType.PUBLIC)
 })
 
 describe('ConversationsController searchConversations', () => {

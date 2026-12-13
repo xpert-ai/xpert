@@ -1,3 +1,4 @@
+import { AssistantOperations } from '../authorization/assistant-operations'
 import { usesRuntimePresentation } from './runtime-presentation'
 import { Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
@@ -10,6 +11,7 @@ import {
 } from '@xpert-ai/contracts'
 import {
     AllowClientSecretBindings,
+    ResourceAction,
     ApiKeyOrClientSecretAuthGuard,
     Public,
     TransformInterceptor
@@ -86,7 +88,8 @@ export class AssistantsController {
     }
 
     @Get(':id')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     async getOne(@Param('id') id: string) {
         const item = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
@@ -103,7 +106,8 @@ export class AssistantsController {
     }
 
     @Get(':id/runtime-capabilities')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @ApiQuery({ name: 'isDraft', required: false, type: Boolean })
     @ApiQuery({ name: 'projectId', required: false, type: String })
     async getRuntimeCapabilities(
@@ -122,7 +126,8 @@ export class AssistantsController {
     }
 
     @Get(':id/models')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     async getModels(@Param('id') id: string) {
         const xpert = await this.publishedXpertAccessService.getAccessiblePublishedXpert(id, {
             relations: ASSISTANT_RELATIONS
@@ -132,7 +137,8 @@ export class AssistantsController {
     }
 
     @Put(':id/model-preference')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.SetModelPreference)
     async setModelPreference(@Param('id') id: string, @Body() input: TAssistantModelPreferenceInput) {
         if (!input || !Object.prototype.hasOwnProperty.call(input, 'model_id')) {
             throw new BadRequestException(

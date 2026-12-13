@@ -1,3 +1,4 @@
+import { AssistantOperations } from '../authorization/assistant-operations'
 import { threadMetadataPatchSchema, ThreadMetadataPatch } from '../chat-conversation/thread-title.schema'
 import { MessageWidgets } from '../chat-message/widgets/message-widgets'
 import { Permissions } from '@xpert-ai/server-core'
@@ -24,6 +25,7 @@ import {
 } from '@xpert-ai/contracts'
 import {
     AllowClientSecretBindings,
+    ResourceAction,
     ApiKeyOrClientSecretAuthGuard,
     CurrentUser,
     Public,
@@ -145,7 +147,8 @@ export class ThreadsController {
     // Threads: A thread contains the accumulated outputs of a group of runs.
 
     @Post()
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.CreateConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async createThread(@Body() body: components['schemas']['ThreadCreate'], @CurrentUser() user: IUser) {
         return await this.commandBus.execute(new ThreadCreateCommand(body))
@@ -153,7 +156,8 @@ export class ThreadsController {
 
     @HttpCode(HttpStatus.OK)
     @Post('search')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async searchThreads(@Body() req: components['schemas']['ThreadSearchRequest']) {
         return this.queryBus.execute(new SearchThreadsQuery(req))
@@ -161,7 +165,8 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThread(@Param('thread_id') thread_id: string) {
         return await this.queryBus.execute(new FindThreadQuery(thread_id))
@@ -171,7 +176,8 @@ export class ThreadsController {
     @Header('Connection', 'keep-alive')
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/stream')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async streamThreadActivity(@Req() req: Request, @Res() res: Response, @Param('thread_id') threadId: string) {
         await this.ensureThreadAccess(threadId)
@@ -187,7 +193,8 @@ export class ThreadsController {
     }
 
     @Patch(':thread_id')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.ManageOwnConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async patchThread(
         @Param('thread_id') threadId: string,
@@ -219,7 +226,8 @@ export class ThreadsController {
 
     @HttpCode(HttpStatus.ACCEPTED)
     @Delete(':thread_id')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.ManageOwnConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async deleteThread(@Param('thread_id') thread_id: string) {
         const conversation = await this.ensureThreadAccess(thread_id, 'manage')
@@ -273,7 +281,8 @@ export class ThreadsController {
     }
 
     @Post(':thread_id/copy')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.CreateConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async copyThread(
         @Param('thread_id') thread_id: string,
@@ -347,7 +356,8 @@ export class ThreadsController {
     @Header('content-type', 'text/event-stream')
     @Header('Connection', 'keep-alive')
     @Post(':thread_id/runs/stream')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Chat)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async runStream(
         @Req() req: Request,
@@ -454,7 +464,8 @@ export class ThreadsController {
     @Header('Connection', 'keep-alive')
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id/stream')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     @Sse()
     async joinRunStream(
@@ -499,7 +510,8 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id/status')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadRunStatus(@Param('thread_id') threadId: string, @Param('run_id') runId: string) {
         await this.ensureThreadAccess(threadId)
@@ -528,7 +540,8 @@ export class ThreadsController {
 
     @UseInterceptors(ThreadReadDiagnosticsInterceptor)
     @Get(':thread_id/runs/:run_id')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadRun(@Param('thread_id') thread_id: string, @Param('run_id') run_id: string) {
         await this.ensureThreadAccess(thread_id)
@@ -613,7 +626,8 @@ export class ThreadsController {
 
     // Others
     @Get(':thread_id/context-usage')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async getThreadContextUsage(@Param('thread_id') threadId: string, @Query('agentKey') agentKey?: string) {
         await this.ensureThreadAccess(threadId)

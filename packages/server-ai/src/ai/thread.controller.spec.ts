@@ -17,7 +17,8 @@ jest.mock('@xpert-ai/server-core', () => ({
     ...jest.requireActual('../../../server/src/api-key/assistant-runtime-compatibility'),
     Permissions: () => () => undefined,
     ...jest.requireActual('../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'),
-    ...jest.requireActual('../../../server/src/shared/guards/public-visitor-access.policy'),
+    ...jest.requireActual('../../../server/src/authorization/model'),
+    ...jest.requireActual('../../../server/src/shared/guards/credential-access.policy'),
     ApiKeyOrClientSecretAuthGuard: class {},
     CurrentUser: () => () => undefined,
     Public: () => () => undefined,
@@ -112,7 +113,7 @@ describe('ThreadsController', () => {
         const { getThread, getThreadContextUsage, getThreadRun, joinRunStream, runStream } = ThreadsController.prototype
         for (const route of [getThread, getThreadContextUsage, getThreadRun, joinRunStream, runStream]) {
             expect(Reflect.getMetadata(ALLOWED_CLIENT_SECRET_BINDINGS_METADATA, route)).toContain(
-                SecretTokenBindingType.PUBLIC_XPERT
+                SecretTokenBindingType.PUBLIC
             )
         }
     })

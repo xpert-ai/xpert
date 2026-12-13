@@ -10,3 +10,4 @@ export { getViewRequestMetricRoute, getViewDataRequestMetricRoute } from './view
 export { ViewExtensionRoutes } from './view-extension.controller'
 
 export { authorizeViewHost, currentViewActorAccess, assistantViewPermissions } from './view-access.policy'
+export * from './view-operations'

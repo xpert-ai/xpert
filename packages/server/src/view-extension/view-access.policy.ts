@@ -10,7 +10,7 @@ import {
 	type XpertViewHostContext
 } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { isPublicVisitorSession } from '../shared/guards/public-visitor-access.policy'
+import { isPublicVisitorSession } from '../shared/guards/credential-access.policy'
 import type { ViewHostResolutionOptions } from './host-definition.interface'
 
 type ViewActorAccess = {

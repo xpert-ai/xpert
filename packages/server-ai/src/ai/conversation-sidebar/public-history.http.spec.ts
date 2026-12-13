@@ -1,3 +1,4 @@
+import { aiAuthorization } from '../../authorization/ai-authorization'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { type INestApplication } from '@nestjs/common'
@@ -12,7 +13,12 @@ import { SecretTokenBindingType, UserType, XpertTypeEnum, type IApiPrincipal } f
 import { AuthGuard } from '../../../../server/src/shared/guards/auth.guard'
 import { EndpointPermissionInterceptor } from '../../../../server/src/shared/guards/endpoint-permission.interceptor'
 import { RequestContextMiddleware as LegacyContextMiddleware } from '../../../../server/src/core/context/request-context.middleware'
-import { ChatConversationService, ChatConversationGoalService } from '../../chat-conversation'
+import {
+    ChatConversationService,
+    ChatConversationGoalService,
+    ChatConversationThreadService,
+    AssertChatConversationAccessQuery
+} from '../../chat-conversation'
 import type { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ChatConversationSidebarService } from '../../chat-conversation/conversation-sidebar.service'
 import { ChatTaskSummaryService } from '../../chat-conversation/task-summary.service'
@@ -191,6 +197,14 @@ integration('public ChatKit history HTTP authorization / PostgreSQL', () => {
                 if (query instanceof SearchThreadsQuery) return search.execute(query)
                 if (query instanceof FindChatConversationQuery)
                     return list({ ...query.options, where: query.conditions })
+                if (query instanceof AssertChatConversationAccessQuery) {
+                    return database.getRepository(conversations).findOneByOrFail({
+                        ...query.where,
+                        createdById: RequestContext.currentUserId(),
+                        tenantId: RequestContext.currentTenantId(),
+                        organizationId: RequestContext.getOrganizationId()
+                    })
+                }
                 throw new Error('Unexpected query')
             }
         }
@@ -198,9 +212,21 @@ integration('public ChatKit history HTTP authorization / PostgreSQL', () => {
         for (const name of ['jwt', 'basic', 'oidc', 'api-key', 'client-secret'])
             for (const authenticator of authenticators) authenticator.use(name, new CredentialFixture(name))
         const module = await Test.createTestingModule({
+            imports: [aiAuthorization],
             controllers: [ConversationSidebarController, ConversationsController, ThreadsController],
             providers: [
                 { provide: QueryBus, useValue: queries },
+                {
+                    provide: ChatConversationThreadService,
+                    useValue: {
+                        // The visitor owns the primary thread. Only a side chat may be renamed or deleted.
+                        requireByThreadId: async (threadId: string) => ({
+                            threadId,
+                            conversationId,
+                            createdById: RequestContext.currentUserId()
+                        })
+                    }
+                },
                 { provide: CommandBus, useValue: { execute: jest.fn() } },
                 { provide: PublishedXpertAccessService, useValue: published },
                 { provide: ChatConversationSidebarService, useValue: sidebar },

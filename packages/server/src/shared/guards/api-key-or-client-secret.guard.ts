@@ -1,14 +1,18 @@
 import { QueryBus } from '@nestjs/cqrs'
 import { AssertUserXpertGrantQuery } from '../../secret-token/assert-user-xpert-grant.query'
-import { ExecutionContext, ForbiddenException, HttpException, Injectable } from '@nestjs/common'
+import { ExecutionContext, ForbiddenException, HttpException, Injectable, Optional } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { AuthGuard as PassportAuthGaurd } from '@nestjs/passport'
 import { IApiPrincipal, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { isObservable, lastValueFrom, Observable } from 'rxjs'
-import { ALLOWED_CLIENT_SECRET_BINDINGS_METADATA } from '../decorators/allowed-client-secret-bindings.decorator'
+import {
+	ALLOWED_CLIENT_SECRET_BINDINGS_METADATA,
+	clientSecretBindingAllowed
+} from '../decorators/allowed-client-secret-bindings.decorator'
 import { CoreAuthGuard } from './core-auth.guard'
 import { clientSecretDiagnostics } from '../../secret-token/client-secret-diagnostics'
-import { authorizePublicVisitorRequest } from './public-visitor-access.policy'
+import { AuthorizationService } from '../../authorization/index'
+import { authorizeResourceRequest } from './request-authorization.service'
 
 const CLIENT_SECRET_PREFIX = 'cs-x-'
 
@@ -16,7 +20,8 @@ const CLIENT_SECRET_PREFIX = 'cs-x-'
 export class ApiKeyOrClientSecretAuthGuard extends PassportAuthGaurd('api-key') {
 	constructor(
 		private readonly _reflector: Reflector,
-		private readonly queries: QueryBus
+		private readonly queries: QueryBus,
+		@Optional() private readonly authorization?: AuthorizationService
 	) {
 		super()
 	}
@@ -37,7 +42,7 @@ export class ApiKeyOrClientSecretAuthGuard extends PassportAuthGaurd('api-key') 
 					diagnostics.credentialId ??= principal?.clientSecretId
 					diagnostics.stage = 'route_binding'
 					this.assertClientSecretBindingAllowed(context)
-					authorizePublicVisitorRequest(context, this._reflector)
+					await authorizeResourceRequest(context, this._reflector, this.authorization)
 					if (request.user?.clientSecretBindingType === SecretTokenBindingType.USER_XPERT) {
 						diagnostics.stage = 'grant'
 						await this.queries.execute(new AssertUserXpertGrantQuery())
@@ -62,19 +67,11 @@ export class ApiKeyOrClientSecretAuthGuard extends PassportAuthGaurd('api-key') 
 
 	private assertClientSecretBindingAllowed(context: ExecutionContext) {
 		const principal = context.switchToHttp().getRequest().user as IApiPrincipal | undefined
-		if (
-			principal?.clientSecretBindingType !== SecretTokenBindingType.ENTERPRISE_XPERT &&
-			principal?.clientSecretBindingType !== SecretTokenBindingType.USER_CONVERSATION &&
-			principal?.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT
-		) {
-			return
-		}
-
 		const allowedBindings = this._reflector.getAllAndOverride<SecretTokenBindingType[]>(
 			ALLOWED_CLIENT_SECRET_BINDINGS_METADATA,
 			[context.getHandler(), context.getClass()]
 		)
-		if (!allowedBindings?.includes(principal.clientSecretBindingType)) {
+		if (!clientSecretBindingAllowed(principal?.clientSecretBindingType, allowedBindings)) {
 			throw new ForbiddenException()
 		}
 	}
