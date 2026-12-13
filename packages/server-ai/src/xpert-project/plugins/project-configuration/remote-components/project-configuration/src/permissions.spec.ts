@@ -12,8 +12,20 @@ it('restricts incomplete, summary-only and inconsistent configuration grants', (
         expect(permissions.can('project.delete')).toBe(false)
         expect(permissions.can('project.ownership.transfer')).toBe(false)
     }
-    const manager = configurationPermissions({ ...owner, isOwner: false }, false)
-    expect(manager.can('project.configuration.manage')).toBe(true)
-    expect(manager.can('project.delete')).toBe(false)
-    expect(configurationPermissions(owner, false).can('project.delete')).toBe(true)
 })
+
+it.each([
+    { canManage: false, isOwner: false, ownerActions: false },
+    { canManage: false, isOwner: true, ownerActions: false },
+    { canManage: true, isOwner: false, ownerActions: false },
+    { canManage: true, isOwner: true, ownerActions: true }
+])(
+    'honors separate edit, management and owner grants (manage=$canManage, owner=$isOwner)',
+    ({ canManage, isOwner, ownerActions }) => {
+        const permissions = configurationPermissions({ canEdit: true, canManage, isOwner }, false)
+        expect(permissions.can('project.configuration.update')).toBe(true)
+        expect(permissions.can('project.configuration.manage')).toBe(canManage)
+        expect(permissions.can('project.ownership.transfer')).toBe(ownerActions)
+        expect(permissions.can('project.delete')).toBe(ownerActions)
+    }
+)
