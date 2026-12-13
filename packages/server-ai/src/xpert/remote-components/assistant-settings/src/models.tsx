@@ -47,7 +47,7 @@ type CatalogEntry = {
     display: z.output<typeof display>
 }
 
-function useCatalog(type: string) {
+export function useCatalog(type: string) {
     const { local, t } = useText()
     const source = useData('models', catalogs, { modelType: type })
     const items = source.data?.map<CatalogEntry>((m) => ({

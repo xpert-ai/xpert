@@ -5,7 +5,7 @@ export const navigation = [
     { label: 'navBasics', sections: ['general', 'models', 'conversation', 'workbench', 'files', 'speech', 'memory'] },
     {
         label: 'navAgent',
-        sections: ['capabilities', 'externalExperts', 'subagents', 'skills', 'middleware', 'assistant']
+        sections: ['capabilities', 'externalExperts', 'subagents', 'orchestration', 'skills', 'middleware', 'assistant']
     },
     { label: 'navAccount', sections: ['personalization', 'statistics'] }
 ] as const

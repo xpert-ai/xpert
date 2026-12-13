@@ -1,4 +1,5 @@
 // Render the built iframe with a deterministic parent. This fixture has no platform credentials or network access.
+import { bindGraph, testGraph, testCompactGraph } from './orchestration-acceptance.mjs'
 import { chromium } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -51,6 +52,7 @@ await page.route('https://example.test/demo-icon.svg', (r) =>
     })
 )
 try {
+    await bindGraph(page)
     await page.setContent(
         '<style>* {margin:0;border:0} iframe {width:100%;height:100vh}</style><iframe sandbox="allow-scripts"></iframe>'
     )
@@ -266,7 +268,7 @@ try {
         const send = (msg) => frame.contentWindow.postMessage({ ...base, ...msg }, '*')
         window.calls = []
         window.send = send
-        window.addEventListener('message', ({ data: m }) => {
+        window.addEventListener('message', async ({ data: m }) => {
             if (m.channel !== base.channel) return
             window.calls.push(m)
             if (m.type === 'ready')
@@ -281,6 +283,8 @@ try {
             }
             if (m.type === 'requestData') {
                 const { resource, modelType } = m.query.parameters
+                if (resource === 'orchestration')
+                    return window.readCanvas(resources.settings.revision).then((item) => reply({ item }))
                 if (resource === 'models' && modelType !== 'llm')
                     return reply({
                         item: modelType === 'tts' ? [{ modelType, model: 'Speak', copilotId: 'speaker' }] : []
@@ -306,6 +310,7 @@ try {
                 })
             if (key === 'save') {
                 if (window.conflict) return reply({ success: false, failure: { code: 'conflict' } })
+                if (input.graph?.kind === 'orchestration') await window.writeCanvas(input.graph)
                 if (input.graph?.kind === 'subagent') {
                     const { key, value } = input.graph
                     if (key)
@@ -398,6 +403,7 @@ try {
             'Zap',
             'Users',
             'Hierarchy',
+            'Network',
             'Lightbulb',
             'Puzzle',
             'Bot',
@@ -405,6 +411,7 @@ try {
             'ChartHistogram'
         ].map((name) => ['hugeicons', name, '1.5'])
     )
+    await testGraph({ frame, button, en, page })
     await search.fill(zh['section.memory'])
     assert.equal(await frame.locator('nav').getByRole('button').count(), 1)
     await button(en['section.memory']).waitFor()
@@ -861,6 +868,7 @@ try {
         })
     )
     await frame.getByRole('heading', { name: '外观', level: 2 }).waitFor()
+    await testCompactGraph({ frame, button, zh, page })
     assert.equal(await frame.locator('body').evaluate((el) => el.scrollWidth <= el.clientWidth), true)
     await frame.getByRole('combobox', { name: '栏目' }).click()
     await frame.getByRole('option', { name: '文件上传' }).click()
@@ -945,9 +953,11 @@ try {
     assert.equal(await page.evaluate(() => window.calls.filter((c) => c.actionKey === 'publish').length), 1)
     assert.deepEqual(errors, [])
     console.log(
-        'PASS built iframe · 15 sections · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
+        'PASS built iframe · 16 sections · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings & Swarm · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'
     )
 } catch (e) {
+    if (process.env.SETTINGS_SCREENSHOTS)
+        await page.screenshot({ path: process.env.SETTINGS_SCREENSHOTS + '/failure.png' })
     console.error(e)
     if (!page.isClosed())
         console.error(

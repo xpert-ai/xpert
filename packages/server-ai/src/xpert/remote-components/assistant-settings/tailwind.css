@@ -1,4 +1,5 @@
 @import '@xpert-ai/shadcn-ui/styles.css';
+@import '@xyflow/react/dist/style.css';
 @source "./src/**/*.{ts,tsx}";
 html,
 body,
@@ -24,4 +25,57 @@ body,
     --xui-color-popover-foreground: initial;
     --xui-color-border: initial;
     --xui-color-input: initial;
+}
+
+/* The host sets the rem scale through --xui-density-root-font-size. shadcn maps
+   --xui-radius-* to the rounded utilities shared by the canvas and settings. */
+[data-canvas-view] {
+    --canvas-bar: calc(max(var(--xui-button-height), var(--xui-control-height)) + 1rem);
+    --canvas-bar-inset: calc((var(--canvas-bar) - var(--xui-button-height)) / 2);
+    --canvas-offset: calc(var(--canvas-bar) + 2rem);
+}
+[data-canvas-view]
+    :is([role='toolbar'], [role='region'], footer, [data-canvas-zoom])
+    :is([data-slot='button'], [data-slot='tooltip-trigger']) {
+    height: var(--xui-button-height);
+    font-size: var(--xui-font-size-button);
+}
+[data-canvas-view] :is([role='toolbar'], [role='region'], [data-canvas-zoom]) [data-size='icon'] {
+    width: var(--xui-button-height);
+}
+[data-canvas-view] [role='region'] [data-slot='button'][data-size='icon-sm'] {
+    width: var(--xui-button-height-sm);
+    height: var(--xui-button-height-sm);
+}
+[data-canvas-view] [role='region'] [data-slot='button'][data-size='sm'] {
+    height: var(--xui-button-height-sm);
+}
+[data-canvas-view] :is([data-slot='select-trigger'], [data-slot='input']) {
+    height: var(--xui-control-height);
+    font-size: var(--xui-font-size-control);
+}
+/* React Flow owns the handle positions and edge hit areas. */
+[data-orchestration] .react-flow {
+    --xy-background-pattern-dots-color-default: var(--border);
+    --xy-attribution-background-color-default: var(--background);
+    --xy-minimap-background-color-default: var(--card);
+    --xy-controls-button-background-color-default: var(--background);
+}
+[data-orchestration] .react-flow__minimap-node {
+    rx: var(--xui-radius-sm);
+    ry: var(--xui-radius-sm);
+}
+[data-orchestration] .react-flow__handle {
+    width: 0.625rem;
+    height: 0.625rem;
+    border: 0.125rem solid var(--muted-foreground);
+    background: var(--card);
+}
+[data-orchestration] .react-flow__handle[data-handleid^='edge'] {
+    border-radius: min(0.1875rem, calc(var(--xui-radius-sm) / 2));
+    border-color: var(--info);
+}
+[data-orchestration] .react-flow__handle.connectingto.valid,
+[data-orchestration] .react-flow__handle:hover {
+    background: var(--info);
 }

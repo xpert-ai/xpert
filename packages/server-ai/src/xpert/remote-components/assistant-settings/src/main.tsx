@@ -26,6 +26,7 @@ import {
 } from '@xpert-ai/shadcn-ui'
 import {
     CircleCheck,
+    ChevronDown,
     CircleDashed,
     CloudUpload,
     X,
@@ -38,6 +39,7 @@ import {
     Mic,
     Puzzle,
     Users,
+    Network,
     Hierarchy,
     Lightbulb,
     Bot,
@@ -66,6 +68,7 @@ import { Locale, matchesSection, useText } from './i18n'
 import { AssistantIdentity, Basic } from './basic'
 import { Statistics } from './statistics'
 import { Capabilities, Personal } from './additional'
+import { Orchestration } from './orchestration'
 import { Graph } from './graph'
 import { Triggers } from './triggers'
 import { useCloseGuard } from './close'
@@ -81,6 +84,7 @@ const icons = {
     capabilities: Zap,
     externalExperts: Users,
     subagents: Hierarchy,
+    orchestration: Network,
     skills: Lightbulb,
     middleware: Puzzle,
     assistant: Bot,
@@ -88,13 +92,25 @@ const icons = {
     statistics: ChartHistogram
 }
 const graphPages = ['externalExperts', 'subagents', 'skills', 'middleware']
+const viewportState = z.object({ x: z.number().finite(), y: z.number().finite(), zoom: z.number().min(0.1).max(2) })
 const viewState = z.object({ section: z.string() })
 const notification = z.object({ success: z.literal(true) })
-type Context = { scope: number; initial?: Section; resource?: string; locale: string }
-function Settings({ initial, resource }: Context) {
+type Context = {
+    rem: number
+    viewport?: z.output<typeof viewportState>
+    scope: number
+    initial?: Section
+    resource?: string
+    locale: string
+}
+function Settings({ initial, resource, viewport, rem }: Context) {
+    const view = useRef(viewport)
+    const [menuOpen, setMenuOpen] = useState(false)
+    const menuToggle = useRef<HTMLButtonElement>(null)
     const { t } = useText()
     const [base, setBase] = useState<Snapshot>()
     const [section, select] = useState<Section>(initial ?? 'general')
+    const isCanvas = section === 'orchestration'
     const [callingAgent, setCallingAgent] = useState('')
     const [query, search] = useState('')
     const [changes, edit] = useState<Changes>({})
@@ -106,23 +122,33 @@ function Settings({ initial, resource }: Context) {
     const [epoch, reset] = useState(0)
     const lock = useRef(false)
     const alive = useRef(true)
-    const hasChanges = Object.keys(changes).length > 0
+    const [canvas, setCanvas] = useState<object>()
+    const hasChanges = Object.keys(changes).length > 0 || !!canvas
     const dirty = hasChanges || !!editing
     useCloseGuard(dirty || busy, resource)
     const title = (key: Section) => t(`section.${key}`)
-    function navigate(key: Section) {
-        if (editing && editing !== key) {
-            fail(t('finishEditing'))
+    function navigate(key: Section, agent = '') {
+        setMenuOpen(false)
+        if ((editing && editing !== key) || (canvas && key !== 'orchestration')) {
+            fail(t(canvas ? 'flow.finish' : 'finishEditing'))
+            return
+        }
+        // Resolve earlier invalid fields before entering a canvas with its own undo history.
+        const invalid = key === 'orchestration' && validate(changes)
+        if (invalid) {
+            fail(title(invalid) + ' · ' + t('invalidSection'))
+            select(invalid)
             return
         }
         if (key === 'personalization' && !base?.bound) key = 'general'
         fail('')
         announce('')
-        if (section !== key) setCallingAgent('')
+        if (section !== key) setCallingAgent(agent)
         select(key)
-        saveViewState({ section: key })
+        saveViewState({ section: key, ...view.current })
     }
     function discard() {
+        setCanvas(undefined)
         edit({})
         mark(undefined)
         reset((n) => n + 1)
@@ -150,7 +176,7 @@ function Settings({ initial, resource }: Context) {
                 code === 'conflict'
                     ? t('draftConflict')
                     : code === 'invalid'
-                      ? t('invalidSettings')
+                      ? t(section === 'orchestration' ? 'flow.rejected' : 'invalidSettings')
                       : code === 'check-publication'
                         ? t('checkPublication')
                         : t('unknownOutcome')
@@ -198,7 +224,7 @@ function Settings({ initial, resource }: Context) {
             patch('general', { ...(changes.general ?? base.values.general), avatar: { url } })
         })
     }
-    async function save(graph?: object) {
+    async function save(graph: object | undefined = canvas) {
         if (!base) return
         const invalid = validate(changes)
         if (invalid) {
@@ -297,40 +323,98 @@ function Settings({ initial, resource }: Context) {
     const titleText = dialog === 'publish' ? t('confirmPublishTitle') : t('confirmDiscardTitle')
     const HeadingIcon = icons[section]
     const canPublish = !!(base.hasDraft || hasChanges || base.pending)
+    const toggleLabel = t(menuOpen ? 'flow.collapseMenu' : 'flow.expandMenu')
     return (
-        <main className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] bg-background text-sm text-foreground md:grid-cols-[15rem_minmax(0,1fr)]">
-            <aside className="min-h-0 min-w-0 px-4 pt-3 md:col-start-1 md:row-start-1 md:row-end-4 md:py-4 md:pr-0">
+        <main
+            data-canvas-view={isCanvas || undefined}
+            className={
+                'h-full min-h-0 bg-background text-sm text-foreground ' +
+                (isCanvas
+                    ? 'relative isolate overflow-hidden'
+                    : 'grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[15rem_minmax(0,1fr)]')
+            }
+            onKeyDown={(event) => {
+                if (isCanvas && menuOpen && event.key === 'Escape') {
+                    event.preventDefault()
+                    setMenuOpen(false)
+                    menuToggle.current?.focus()
+                }
+            }}
+        >
+            <aside
+                className={
+                    isCanvas
+                        ? 'absolute top-3 left-3 z-30 flex max-h-[calc(100%-6rem)] flex-col sm:top-4 sm:left-4 ' +
+                          (menuOpen ? 'w-60 max-w-[calc(100%-1.5rem)]' : 'w-[min(15rem,55%)]')
+                        : 'min-h-0 min-w-0 px-4 pt-3 md:col-start-1 md:row-start-1 md:row-end-4 md:py-4 md:pr-0'
+                }
+            >
                 <Card
                     size="sm"
-                    className="max-h-full min-w-0 gap-0 rounded-2xl bg-card py-2 shadow-sm md:pt-3 md:pb-2.5"
+                    className={
+                        isCanvas
+                            ? 'min-h-0 gap-0 rounded-2xl py-1 shadow-md'
+                            : 'max-h-full min-w-0 gap-0 rounded-2xl bg-card py-2 shadow-sm md:pt-3 md:pb-2.5'
+                    }
                 >
-                    <CardHeader className="flex min-w-0 shrink-0 items-center gap-3 px-3 md:px-4">
-                        <h1 className="flex min-w-0 flex-1 items-center gap-2.5 text-sm">
-                            <span className="sr-only">{t('assistantSettings')}</span>
-                            <AssistantIdentity general={values.general} name={base.name} />
-                        </h1>
-                        <Select
-                            value={section}
-                            disabled={busy}
-                            onValueChange={(key) => navigate(sectionOf(key) ?? 'general')}
-                        >
-                            <SelectTrigger className="max-w-[54%] md:hidden" aria-label={t('section')}>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent position="popper" align="end">
-                                {options.map((k) => {
-                                    const Icon = icons[k]
-                                    return (
-                                        <SelectItem key={k} value={k} textValue={title(k)}>
-                                            <Icon />
-                                            {title(k)}
-                                        </SelectItem>
-                                    )
-                                })}
-                            </SelectContent>
-                        </Select>
-                    </CardHeader>
-                    <CardContent className="hidden min-h-0 flex-col px-0 md:flex">
+                    {isCanvas ? (
+                        <CardHeader className="block shrink-0 px-1">
+                            <h1>
+                                <Button
+                                    ref={menuToggle}
+                                    variant="ghost"
+                                    className="h-[calc(var(--canvas-bar)-0.5rem)] w-full justify-start gap-2.5 rounded-xl px-2 aria-expanded:bg-transparent"
+                                    aria-expanded={menuOpen}
+                                    aria-controls="assistant-settings-menu"
+                                    aria-label={toggleLabel}
+                                    title={toggleLabel}
+                                    onClick={() => setMenuOpen(!menuOpen)}
+                                >
+                                    <AssistantIdentity general={values.general} name={base.name} />
+                                    <ChevronDown
+                                        className={
+                                            'ml-auto size-4 text-muted-foreground transition-transform ' +
+                                            (menuOpen ? 'rotate-180' : '')
+                                        }
+                                    />
+                                </Button>
+                            </h1>
+                        </CardHeader>
+                    ) : (
+                        <CardHeader className="flex min-w-0 shrink-0 items-center gap-3 px-3 md:px-4">
+                            <h1 className="flex min-w-0 flex-1 items-center gap-2.5 text-sm">
+                                <span className="sr-only">{t('assistantSettings')}</span>
+                                <AssistantIdentity general={values.general} name={base.name} />
+                            </h1>
+                            <Select
+                                value={section}
+                                disabled={busy}
+                                onValueChange={(key) => navigate(sectionOf(key) ?? 'general')}
+                            >
+                                <SelectTrigger className="max-w-[54%] md:hidden" aria-label={t('section')}>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent position="popper" align="end">
+                                    {options.map((k) => {
+                                        const Icon = icons[k]
+                                        return (
+                                            <SelectItem key={k} value={k} textValue={title(k)}>
+                                                <Icon />
+                                                {title(k)}
+                                            </SelectItem>
+                                        )
+                                    })}
+                                </SelectContent>
+                            </Select>
+                        </CardHeader>
+                    )}
+                    <CardContent
+                        id="assistant-settings-menu"
+                        className={
+                            'min-h-0 flex-col px-0 ' +
+                            (isCanvas ? (menuOpen ? 'flex pb-1' : 'hidden') : 'hidden md:flex')
+                        }
+                    >
                         <div className="relative mx-3 mt-3 mb-3 shrink-0">
                             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
@@ -371,6 +455,7 @@ function Settings({ initial, resource }: Context) {
                                             const Icon = icons[key],
                                                 active = section === key
                                             const modified =
+                                                (key === 'orchestration' && !!canvas) ||
                                                 editing === key ||
                                                 Object.hasOwn(changes, key) ||
                                                 (key === 'capabilities' && changes.runtime)
@@ -410,101 +495,165 @@ function Settings({ initial, resource }: Context) {
                     </CardContent>
                 </Card>
             </aside>
-            <div
-                className="min-w-0 overflow-y-auto overscroll-contain md:col-start-2 md:row-span-2 md:row-start-1"
-                key={section + '-' + epoch}
-            >
-                <div className="mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 py-5 sm:px-7 sm:py-7 lg:px-10 lg:py-9">
-                    <div className="flex min-w-0 items-start gap-3 border-b pb-5 sm:gap-4">
-                        <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-info/10 text-info sm:grid">
-                            <HeadingIcon className="size-6" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                            <h2 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl">
-                                {title(section)}
-                            </h2>
-                            <p className="mt-1.5 leading-relaxed text-muted-foreground">{t(`hint.${section}`)}</p>
-                        </div>
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            disabled={busy}
-                            aria-label={t('reload')}
-                            title={t('reload')}
-                            onClick={() => (dirty ? confirm('reload') : run(refresh))}
-                        >
-                            <RefreshCw className={busy ? 'animate-spin' : ''} />
-                        </Button>
-                    </div>
-                    {base.pending && <p role="alert">{t('activationPending')}</p>}
-                    <div
-                        data-settings-body=""
-                        className="@container grid min-w-0 grid-cols-1 gap-6 wrap-anywhere aria-busy:opacity-70"
-                        aria-busy={busy}
-                        ref={(element) => {
-                            if (element) element.inert = busy || base.pending
+            {isCanvas ? (
+                <div
+                    key={epoch}
+                    className="absolute inset-0"
+                    onPointerDownCapture={() => setMenuOpen(false)}
+                    ref={(element) => {
+                        if (element) element.inert = busy || base.pending
+                    }}
+                >
+                    <Orchestration
+                        rem={rem}
+                        focusKey={callingAgent}
+                        revision={base.revision}
+                        onChange={setCanvas}
+                        viewport={view.current}
+                        remember={(v) => {
+                            view.current = v
+                            saveViewState({ section, ...v })
                         }}
-                    >
-                        <Basic section={section} data={base} values={values} patch={patch} upload={upload} />
-                        {(section === 'capabilities' || section === 'speech') && (
-                            <Capabilities
-                                revision={base.revision}
-                                voiceOnly={section === 'speech'}
-                                patch={patch}
-                                limit={values.runtime.recursionLimit}
-                                selection={changes.capabilities}
-                                set={(capabilities) => edit({ ...changes, capabilities })}
-                            />
-                        )}
-                        {section === 'statistics' && <Statistics />}
-                        {section === 'personalization' && <Personal dirty={shared.dirty} run={run} />}
-                        {graphPages.includes(section) && (
-                            <Graph
-                                section={section}
-                                assistantAvatar={values.general.avatar}
-                                owner={callingAgent}
-                                setOwner={setCallingAgent}
-                                busy={busy}
-                                error={error}
-                                {...shared}
-                            />
-                        )}
-                        {section === 'assistant' && (
-                            <Triggers {...shared} canConnect={base.canConnect} refresh={refresh} blocked={hasChanges} />
-                        )}
+                        onEditing={mark}
+                        primaryModel={values.models.primary}
+                        openResource={navigate}
+                        openStudio={() => open('studio')}
+                        refresh={() => (dirty ? confirm('reload') : run(refresh))}
+                    />
+                </div>
+            ) : (
+                <div
+                    className="min-w-0 overflow-y-auto overscroll-contain md:col-start-2 md:row-span-2 md:row-start-1"
+                    key={section + '-' + epoch}
+                >
+                    <div className="mx-auto grid max-w-4xl grid-cols-1 gap-6 px-4 py-5 sm:px-7 sm:py-7 lg:px-10 lg:py-9">
+                        <div className="flex min-w-0 items-start gap-3 border-b pb-5 sm:gap-4">
+                            <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-info/10 text-info sm:grid">
+                                <HeadingIcon className="size-6" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                                <h2 className="text-xl leading-tight font-semibold tracking-tight sm:text-2xl">
+                                    {title(section)}
+                                </h2>
+                                <p className="mt-1.5 leading-relaxed text-muted-foreground">{t(`hint.${section}`)}</p>
+                            </div>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                disabled={busy}
+                                aria-label={t('reload')}
+                                title={t('reload')}
+                                onClick={() => (dirty ? confirm('reload') : run(refresh))}
+                            >
+                                <RefreshCw className={busy ? 'animate-spin' : ''} />
+                            </Button>
+                        </div>
+                        {base.pending && <p role="alert">{t('activationPending')}</p>}
+                        <div
+                            data-settings-body=""
+                            className="@container grid min-w-0 grid-cols-1 gap-6 wrap-anywhere aria-busy:opacity-70"
+                            aria-busy={busy}
+                            ref={(element) => {
+                                if (element) element.inert = busy || base.pending
+                            }}
+                        >
+                            <Basic section={section} data={base} values={values} patch={patch} upload={upload} />
+                            {(section === 'capabilities' || section === 'speech') && (
+                                <Capabilities
+                                    revision={base.revision}
+                                    voiceOnly={section === 'speech'}
+                                    patch={patch}
+                                    limit={values.runtime.recursionLimit}
+                                    selection={changes.capabilities}
+                                    set={(capabilities) => edit({ ...changes, capabilities })}
+                                />
+                            )}
+                            {section === 'statistics' && <Statistics />}
+                            {section === 'personalization' && <Personal dirty={shared.dirty} run={run} />}
+                            {graphPages.includes(section) && (
+                                <Graph
+                                    openCanvas={(key) => navigate('orchestration', key)}
+                                    section={section}
+                                    assistantAvatar={values.general.avatar}
+                                    owner={callingAgent}
+                                    setOwner={setCallingAgent}
+                                    busy={busy}
+                                    error={error}
+                                    {...shared}
+                                />
+                            )}
+                            {section === 'assistant' && (
+                                <Triggers
+                                    {...shared}
+                                    canConnect={base.canConnect}
+                                    refresh={refresh}
+                                    blocked={hasChanges}
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
-            </div>
-            <footer className="grid min-w-0 gap-2 border-t bg-background px-4 py-3 sm:px-7 md:col-start-2 md:row-start-3 lg:px-10">
+            )}
+            <footer
+                className={
+                    isCanvas
+                        ? 'absolute right-3 bottom-5 z-20 grid min-h-(--canvas-bar) max-w-[calc(100%-1.5rem)] items-center rounded-2xl bg-card p-1.5 shadow-md ring-1 ring-foreground/10 sm:right-4'
+                        : 'grid min-w-0 gap-2 border-t bg-background px-4 py-3 sm:px-7 md:col-start-2 md:row-start-3 lg:px-10'
+                }
+            >
                 {error && !(editing && graphPages.includes(editing)) && (
-                    <p role="alert" className="text-sm text-destructive">
+                    <p
+                        role="alert"
+                        className={
+                            isCanvas
+                                ? 'absolute right-0 bottom-full mb-2 w-max max-w-[min(26rem,calc(100vw-2rem))] rounded-xl border border-destructive/20 bg-card px-3 py-2 text-sm text-destructive shadow-md'
+                                : 'text-sm text-destructive'
+                        }
+                    >
                         {error}
                     </p>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                    className={
+                        isCanvas ? 'flex flex-wrap items-center justify-end gap-1' : 'flex flex-wrap items-center gap-2'
+                    }
+                >
                     <span
                         role="status"
-                        className="mr-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
+                        className={
+                            'mr-auto flex min-w-0 items-center gap-2 text-xs text-muted-foreground ' +
+                            (isCanvas ? (dirty ? 'px-2 max-sm:sr-only' : 'px-2') : '')
+                        }
                     >
                         {busy || dirty || base.hasDraft || base.pending ? (
                             <CircleDashed className="size-4 shrink-0 text-warning" />
                         ) : (
                             <CircleCheck className="size-4 shrink-0 text-success" />
                         )}
-                        {busy
-                            ? t('working')
-                            : dirty
-                              ? t('unsaved')
-                              : message || (base.hasDraft ? t('unpublishedDraft') : t('published'))}
+                        <span className={isCanvas ? 'max-md:sr-only md:max-w-44 md:truncate lg:max-w-72' : undefined}>
+                            {busy
+                                ? t('working')
+                                : dirty
+                                  ? t('unsaved')
+                                  : message || (base.hasDraft ? t('unpublishedDraft') : t('published'))}
+                        </span>
                     </span>
                     {dirty && (
-                        <Button variant="ghost" disabled={busy} onClick={() => confirm('discard')}>
-                            {t('discard')}
+                        <Button
+                            variant="ghost"
+                            className={isCanvas ? 'max-sm:w-(--xui-button-height) max-sm:px-0' : undefined}
+                            disabled={busy}
+                            title={isCanvas ? t('discard') : undefined}
+                            onClick={() => confirm('discard')}
+                        >
+                            {isCanvas && <X className="sm:hidden" />}
+                            <span className={isCanvas ? 'max-sm:sr-only' : undefined}>{t('discard')}</span>
                         </Button>
                     )}
                     {hasChanges && !editing && (
                         <Button
                             variant="outline"
+                            title={isCanvas ? t('saveDraft') : undefined}
                             disabled={busy}
                             onClick={() =>
                                 run(async () => {
@@ -512,13 +661,20 @@ function Settings({ initial, resource }: Context) {
                                 })
                             }
                         >
-                            <Save />
-                            {t('saveDraft')}
+                            <Save className={isCanvas ? 'min-[22rem]:max-sm:hidden' : undefined} />
+                            <span className={isCanvas ? 'max-[22rem]:sr-only' : undefined}>{t('saveDraft')}</span>
                         </Button>
                     )}
-                    <Button disabled={busy || !!editing || !canPublish} onClick={() => confirm('publish')}>
+                    <Button
+                        disabled={busy || !!editing || !canPublish}
+                        className={isCanvas && dirty ? 'max-sm:w-(--xui-button-height) max-sm:px-0' : undefined}
+                        title={isCanvas ? (base.pending ? t('resumeActivation') : t('publish')) : undefined}
+                        onClick={() => confirm('publish')}
+                    >
                         <CloudUpload />
-                        {base.pending ? t('resumeActivation') : t('publish')}
+                        <span className={isCanvas && dirty ? 'max-sm:sr-only' : undefined}>
+                            {base.pending ? t('resumeActivation') : t('publish')}
+                        </span>
                     </Button>
                 </div>
             </footer>
@@ -556,6 +712,9 @@ function App() {
                     if (changed) counter.current++
                     set((old) => ({
                         scope: counter.current,
+                        // React Flow and Dagre take numeric pixels. Resolve the host's density after CSS units and calc().
+                        rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+                        viewport: viewportState.safeParse(state).data,
                         locale,
                         initial:
                             sectionOf(initialQuery?.parameters?.section) ??

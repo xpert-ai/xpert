@@ -92,7 +92,7 @@ function ModelBadges({ details }: { details?: Display }) {
     )
 }
 
-function ProviderIcon({ src }: { src?: string | null }) {
+export function ProviderIcon({ src }: { src?: string | null }) {
     return (
         <Avatar className="size-4.5 rounded-none after:hidden" aria-hidden>
             {src && (

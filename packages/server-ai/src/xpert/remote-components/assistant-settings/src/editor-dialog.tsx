@@ -23,7 +23,8 @@ import { ArrowLeft, LoaderCircle, Save, X, type RoundedIcon } from '@/icons/huge
 import { useText } from './i18n'
 
 type Props = {
-    trigger: ReactElement
+    trigger?: ReactElement
+    saveLabel?: string
     open: boolean
     onOpenChange: (open: boolean) => void
     icon: RoundedIcon
@@ -41,6 +42,7 @@ type Props = {
 
 export function EditorDialog({
     trigger,
+    saveLabel,
     open,
     onOpenChange,
     icon: Icon,
@@ -71,7 +73,7 @@ export function EditorDialog({
     }
     return (
         <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : request('close'))}>
-            <DialogTrigger asChild>{trigger}</DialogTrigger>
+            {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
             {open && (
                 <DialogContent
                     showCloseButton={false}
@@ -119,7 +121,7 @@ export function EditorDialog({
                         {onSave && (
                             <Button data-save-editor disabled={busy || !!pending || !canSave} onClick={onSave}>
                                 {busy ? <LoaderCircle className="animate-spin" /> : <Save />}
-                                {t('saveToDraft')}
+                                {saveLabel ?? t('saveToDraft')}
                             </Button>
                         )}
                     </DialogFooter>

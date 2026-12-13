@@ -39,6 +39,9 @@ const agent = z.object({
     prompt: z.string(),
     parentKey: z.string().nullish(),
     primary: z.boolean(),
+    readonly: z.boolean().optional(),
+    relationLocked: z.boolean().optional(),
+    group: z.string().optional(),
     avatar: avatar.nullish().catch(undefined),
     required: z.boolean(),
     disableMessageHistory: z.boolean(),
@@ -66,6 +69,7 @@ export type GraphProps = {
 }
 
 export function Graph({
+    openCanvas,
     section,
     assistantAvatar,
     owner,
@@ -74,6 +78,7 @@ export function Graph({
     error,
     ...props
 }: GraphProps & {
+    openCanvas: (key?: string) => void
     assistantAvatar: Values['general']['avatar']
     section: string
     owner: string
@@ -222,7 +227,16 @@ export function Graph({
                                                 </span>
                                             )}
                                         </div>
-                                        {editor(a)}
+                                        {a.readonly ? (
+                                            <span className="text-xs text-muted-foreground">{t('flow.readonly')}</span>
+                                        ) : a.relationLocked ? (
+                                            <Button size="sm" variant="outline" onClick={() => openCanvas(a.key)}>
+                                                <Network />
+                                                {t('flow.editOnCanvas')}
+                                            </Button>
+                                        ) : (
+                                            editor(a)
+                                        )}
                                     </div>
                                 )
                             })}
@@ -230,7 +244,13 @@ export function Graph({
                 </Group>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
                     <span>{t('canvasHint')}</span>
-                    {studio()}
+                    <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" onClick={() => openCanvas()}>
+                            <Network />
+                            {t('section.orchestration')}
+                        </Button>
+                        {studio()}
+                    </div>
                 </div>
             </>
         )
