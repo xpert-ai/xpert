@@ -5,12 +5,13 @@ import {
     normalizeMiddlewareNodes,
     type IconDefinition,
     type TAvatar,
-    type TCopilotModel,
     type TXpertTeamDraft
 } from '@xpert-ai/contracts'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
 import type { Xpert } from '../xpert.entity'
+import { publicModel } from './public-model'
+export { publicModel } from './public-model'
 import { isFileMemoryEnabled } from './settings-middleware.utils'
 
 export function editableDraft(xpert: Xpert): TXpertTeamDraft {
@@ -42,18 +43,6 @@ export function publicAgentAvatar(avatar?: TAvatar) {
     if (!avatar) return undefined
     const { url, background, emoji } = avatar
     return { url, background, emoji: emoji && { id: emoji.id, unified: emoji.unified } }
-}
-
-export function publicModel(value?: TCopilotModel) {
-    if (!value) return null
-    const { copilotId, referencedId, modelType, model, options } = value
-    return {
-        copilotId: copilotId ?? undefined,
-        referencedId: referencedId ?? undefined,
-        modelType: modelType ?? undefined,
-        model: model ?? undefined,
-        options: options ?? undefined
-    }
 }
 
 export function projectSettings(draft: TXpertTeamDraft) {

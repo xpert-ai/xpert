@@ -118,9 +118,15 @@ describe('delegation settings graph edits', () => {
             copilotModel: null,
             copilotModelId: null
         })
-        expect(result.connections).toContainEqual(draft.connections[1])
-        expect(result.connections.at(-1)).toMatchObject({ from: 'leader', to: 'child', required: true })
+        expect(result.connections).toEqual([{ ...draft.connections[0], required: true }, draft.connections[1]])
         expect(draft.nodes[1]).toMatchObject({ entity: { title: 'Old' } })
+    })
+    it('leaves complex incoming delegations for the canvas and retains connection order for list edits', () => {
+        const draft = fixture()
+        draft.connections.push({ type: 'agent', key: 'leader/grandchild', from: 'leader', to: 'grandchild' })
+        expect(() => updateSubAgent(draft, 'grandchild', value)).toThrow()
+        const updated = updateSubAgent(draft, 'child', { ...value, required: false })
+        expect(updated.connections).toEqual(draft.connections)
     })
     it('creates and reparents a sub-agent without duplicate incoming edges', () => {
         const created = updateSubAgent(fixture(), 'new', value)

@@ -1,3 +1,6 @@
+import { patchAgent, rejectGraph, simpleDelegation } from './orchestration/agent-operations'
+import { isEqual } from 'lodash'
+import { publicModel } from './public-model'
 import { BadRequestException } from '@nestjs/common'
 import { t } from 'i18next'
 import type { IXpert, NodeOf, TCopilotModel, TXpertTeamDraft } from '@xpert-ai/contracts'
@@ -83,50 +86,54 @@ export interface SubAgentSettings {
 }
 
 export function updateSubAgent(draft: TXpertTeamDraft, key: string, value: SubAgentSettings): TXpertTeamDraft {
-    const parent = eligibleParents(draft, key).find((node) => node.key === value.parentKey)
-    const existing = draft.nodes.find((node) => node.key === key)
-    if (!value.title.trim() || !parent || key === draft.team.agent?.key || (existing && existing.type !== 'agent')) {
-        throw new BadRequestException(t('server-ai:AssistantSettingsInvalid'))
-    }
-    const node: NodeOf<'agent'> = {
-        ...(existing?.type === 'agent'
+    const existing = draft.nodes.find((n) => n.key === key)
+    if (
+        key === draft.team.agent?.key ||
+        (existing && (existing.type !== 'agent' || existing.readonly || existing.entity.options?.hidden))
+    )
+        rejectGraph()
+    const incoming = draft.connections.find((c) => c.type === 'agent' && c.to === key)
+    const parent = eligibleParents(draft, key).find((n) => n.key === value.parentKey)
+    if (
+        !parent ||
+        parent.readonly ||
+        (existing && (!simpleDelegation(draft, key) || (existing.parentId || '') !== (parent.parentId || '')))
+    )
+        rejectGraph()
+    if (draft.connections.some((c) => c !== incoming && c.from === parent.key && c.to === key)) rejectGraph()
+    const source: NodeOf<'agent'> =
+        existing?.type === 'agent'
             ? existing
             : {
                   type: 'agent',
                   key,
+                  parentId: parent.parentId,
+                  entity: { key, name: key },
                   position: {
                       x: parent.position.x + 320,
                       y: parent.position.y + 220 + delegationAgents(draft).length * 120
                   }
-              }),
-        entity: {
-            ...(existing?.type === 'agent' ? existing.entity : { key, name: key }),
-            title: value.title.trim(),
-            description: value.description,
-            prompt: value.prompt,
-            leaderKey: parent.key,
-            copilotModel: value.copilotModel ?? null,
-            copilotModelId: null,
-            options: {
-                ...(existing?.type === 'agent' ? existing.entity.options : {}),
-                disableMessageHistory: value.disableMessageHistory
-            }
-        }
+              }
+    const sameModel = isEqual(publicModel(source.entity.copilotModel), publicModel(value.copilotModel))
+    const node = patchAgent(source, { ...value, copilotModel: existing && sameModel ? undefined : value.copilotModel })
+    node.entity.leaderKey = parent.key
+    const same = incoming?.from === parent.key
+    const next: TXpertTeamDraft['connections'][number] = {
+        ...incoming,
+        type: 'agent',
+        key: same ? incoming.key : parent.key + '/' + key,
+        from: parent.key,
+        to: key,
+        required: value.required
     }
-    const incoming = draft.connections.find((edge) => edge.type === 'agent' && edge.to === key)
     return {
         ...draft,
-        nodes: existing ? draft.nodes.map((item) => (item.key === key ? node : item)) : [...draft.nodes, node],
-        connections: [
-            ...draft.connections.filter((edge) => !(edge.type === 'agent' && edge.to === key)),
-            {
-                ...incoming,
-                type: 'agent',
-                key: `${parent.key}/${key}`,
-                from: parent.key,
-                to: key,
-                required: value.required
-            }
-        ]
+        nodes: existing ? draft.nodes.map((n) => (n === existing ? node : n)) : [...draft.nodes, node],
+        connections:
+            same && !!incoming.required === value.required
+                ? draft.connections
+                : incoming
+                  ? draft.connections.map((c) => (c === incoming ? next : c))
+                  : [...draft.connections, next]
     }
 }

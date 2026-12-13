@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AiModelTypeEnum, XpertWorkbenchInitialLayoutEnum } from '@xpert-ai/contracts'
+import { XpertParameterTypeEnum, AiModelTypeEnum, XpertWorkbenchInitialLayoutEnum } from '@xpert-ai/contracts'
 import { assistantAppearanceInputSchema } from '../assistant-appearance/assistant-appearance.schema'
 
 const key = z.string().trim().min(1).max(256)
@@ -99,7 +99,68 @@ export const sections = z
         capabilities
     })
     .strict()
+const coordinate = z.number().finite().min(-1000000).max(1000000)
+const position = z.object({ x: coordinate, y: coordinate }).strict()
+const original = z.number().int().nonnegative().optional()
+const template = z.object({ original, role: z.enum(['human', 'ai']), text }).strict()
+const parameter = z
+    .object({
+        original,
+        name: safeKey,
+        type: z.nativeEnum(XpertParameterTypeEnum),
+        description: text.nullable(),
+        optional: enabled,
+        options: z.array(z.string().max(256)).max(256).optional()
+    })
+    .strict()
+const advanced = z
+    .object({
+        sensitive: enabled,
+        end: enabled,
+        mute: enabled,
+        retry: z.object({ enabled, stopAfterAttempt: z.number().int().min(1).max(10) }).strict(),
+        fallback: z
+            .object({ enabled, copilotModel: llm.nullable() })
+            .strict()
+            .refine((v) => !v.enabled || !!v.copilotModel),
+        attachment: z.object({ enabled, resolution: z.enum(['high', 'low']), variable: key }).strict(),
+        parameters: z.array(parameter).max(256),
+        promptTemplates: z.array(template).max(128)
+    })
+    .strict()
+    .partial()
+export type AdvancedPatch = z.output<typeof advanced>
+const agentFields = z
+    .object({ title, description: text, prompt: text, disableMessageHistory: enabled, copilotModel: llm.nullable() })
+    .strict()
+const operation = z.discriminatedUnion('type', [
+    z
+        .object({
+            type: z.literal('create'),
+            key: z.string().regex(/^new_[0-9]+$/),
+            position,
+            value: agentFields.extend(advanced.shape)
+        })
+        .strict(),
+    z.object({ type: z.literal('move'), key, position }).strict(),
+    z.object({ type: z.literal('update'), key, value: agentFields.extend(advanced.shape).partial() }).strict(),
+    z.object({ type: z.literal('remove'), key }).strict(),
+    z.object({ type: z.literal('disconnect'), key }).strict(),
+    z.object({ type: z.literal('reconnect'), key, from: key, to: key, required: enabled.optional() }).strict(),
+    z.object({ type: z.literal('setRequired'), key, required: enabled }).strict(),
+    z
+        .object({
+            type: z.literal('connect'),
+            from: key,
+            to: key,
+            connectionType: z.enum(['agent', 'edge']),
+            required: enabled.optional()
+        })
+        .strict()
+])
+export type Operation = z.output<typeof operation>
 export const graphChange = z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('orchestration'), operations: z.array(operation).min(1).max(1000) }).strict(),
     z.object({ kind: z.literal('attach'), expertId: key, parentKey: key }).strict(),
     z.object({ kind: z.literal('detach'), key }).strict(),
     z

@@ -1,3 +1,4 @@
+import { applyOrchestration } from './orchestration/operations'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import {
@@ -29,6 +30,7 @@ import {
 } from './settings-delegation.utils'
 import { assignedMiddlewares, removeMiddleware, saveMiddleware, withMiddlewareOrder } from './settings-middleware.utils'
 import { type GraphChange, fields } from './settings.schema'
+import { simpleDelegation } from './orchestration/agent-operations'
 import { publicAgentAvatar, publicIcon, publicModel } from './projection'
 
 export function invalid(): never {
@@ -162,7 +164,7 @@ export class SettingsGraphService {
 
     async data(draft: TXpertTeamDraft, section: string) {
         const providers = this.providers()
-        const agents = delegationAgents(draft).map(({ key, entity }) => {
+        const agents = delegationAgents(draft).map(({ key, entity, readonly, parentId }) => {
             const primary = key === draft.team.agent?.key
             const parent = draft.connections.find((c) => c.type === 'agent' && c.to === key)
             const toolsets = new Set(
@@ -178,6 +180,9 @@ export class SettingsGraphService {
             return {
                 key,
                 toolNames,
+                readonly: !!readonly,
+                group: parentId || '',
+                relationLocked: !simpleDelegation(draft, key),
                 title: entity.title || entity.name || key,
                 description: entity.description ?? '',
                 prompt: entity.prompt ?? '',
@@ -267,6 +272,8 @@ export class SettingsGraphService {
 
     async apply(draft: TXpertTeamDraft, change: GraphChange): Promise<TXpertTeamDraft> {
         switch (change.kind) {
+            case 'orchestration':
+                return applyOrchestration(draft, change.operations)
             case 'attach': {
                 const expert = await this.xperts.getTeam(change.expertId, {
                     relations: ['agent', 'copilotModel'],

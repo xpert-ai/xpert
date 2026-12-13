@@ -1,6 +1,7 @@
 // Only named projections leave the server. Every action resolves its host and actor again.
 // Personal binding changes and QR sessions are independent of the shared publication lifecycle.
 import { ConnectorService } from '../../connector/connector.service'
+import { projectOrchestration } from './orchestration/graph-projection'
 import { SkillRepositoryService } from '../../skill-repository/skill-repository.service'
 import { randomUUID } from 'node:crypto'
 import { ForbiddenException, Injectable } from '@nestjs/common'
@@ -128,6 +129,8 @@ export class AssistantSettingsService {
         const params = query.parameters ?? {}
         const draft = editableDraft(row)
         switch (params.resource) {
+            case 'orchestration':
+                return projectOrchestration(draft, draftRevision(row))
             case 'models':
                 return this.models(z.nativeEnum(AiModelTypeEnum).parse(params.modelType))
             case 'rules': {

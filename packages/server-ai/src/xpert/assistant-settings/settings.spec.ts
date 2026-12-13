@@ -33,6 +33,11 @@ import { AssistantSettingsAccessPolicy } from './settings-access.policy'
 import { SETTINGS_PROVIDER } from './settings.constants'
 import { XpertPublishCommand } from '../commands/index'
 
+// Only the injection token is used here. The fixture supplies the middleware catalog.
+jest.mock('../../xpert-agent/xpert-agent.service', () => ({
+    XpertAgentService: class XpertAgentService {}
+}))
+
 const ctx: XpertResolvedViewHostContext = {
     hostType: 'agent',
     hostId: 'assistant',
@@ -335,6 +340,33 @@ describe('Assistant settings Workbench', () => {
         await expect(settings.data(ctx, {})).rejects.toThrow(ForbiddenException)
         await expect(settings.action(ctx, 'save', {})).rejects.toThrow(ForbiddenException)
         expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('authorizes orchestration reads and batches against the bound draft and checks the revision again on save', async () => {
+        const { settings, revision, xperts, row } = await setup()
+        const query = { parameters: { resource: 'orchestration' } }
+        expect(await settings.data(ctx, query)).toMatchObject({ revision, nodes: [{ key: 'main', primary: true }] })
+        const input = {
+            revision,
+            changes: {},
+            graph: {
+                kind: 'orchestration',
+                operations: [{ type: 'update', key: 'main', value: { prompt: 'changed' } }]
+            }
+        }
+        await settings.action(ctx, 'save', input)
+        expect(xperts.saveSettingsDraft).toHaveBeenCalledWith(
+            row,
+            expect.objectContaining({
+                nodes: [expect.objectContaining({ entity: expect.objectContaining({ prompt: 'changed' }) })]
+            }),
+            revision
+        )
+        row.draft.team.title = 'Changed elsewhere'
+        await expect(settings.action(ctx, 'save', input)).rejects.toMatchObject({ status: 409 })
+        xperts.assertCanAuthorById.mockRejectedValue(new ForbiddenException())
+        await expect(settings.data(ctx, query)).rejects.toThrow(ForbiddenException)
+        await expect(settings.action(ctx, 'save', input)).rejects.toThrow(ForbiddenException)
+        expect(xperts.saveSettingsDraft).toHaveBeenCalledTimes(1)
     })
     it('reauthorizes data, actions and uploads after revocation', async () => {
         const { settings, xperts } = await setup()
