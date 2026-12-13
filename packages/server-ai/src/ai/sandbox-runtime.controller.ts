@@ -1,6 +1,4 @@
 import { usesRuntimePresentation } from './runtime-presentation'
-import { Permissions } from '@xpert-ai/server-core'
-import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import {
     Body,
     Controller,
@@ -22,16 +20,15 @@ import { SandboxManagedServiceService } from '../sandbox/sandbox-managed-service
 import { SandboxManagedServiceError } from '../sandbox/sandbox-managed-service.error'
 import { SandboxPreviewSessionService } from '../sandbox/sandbox-preview-session.service'
 import { SuperAdminOrganizationScopeService } from '../shared/super-admin-organization-scope.service'
-import { AssistantThreadScopeGuard } from './assistant-thread-scope.guard'
+import { RequireSandboxAction, SandboxRuntimeGuard } from './sandbox-runtime.guard'
 
 /** ChatKit uses the AI API; platform sandbox routes keep their existing login guards. */
 @ApiTags('AI/Sandbox')
 @ApiBearerAuth()
 @Public()
-@UseGuards(ApiKeyOrClientSecretAuthGuard, AssistantThreadScopeGuard)
+@UseGuards(ApiKeyOrClientSecretAuthGuard, SandboxRuntimeGuard)
 @UseInterceptors(TransformInterceptor)
 @Controller('sandbox/threads/:threadId/services')
-@Permissions(AIPermissionsEnum.XPERT_EDIT)
 export class SandboxRuntimeController {
     constructor(
         private readonly services: SandboxManagedServiceService,
@@ -40,13 +37,13 @@ export class SandboxRuntimeController {
     ) {}
 
     @Get()
-    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @RequireSandboxAction('sandbox.service.read')
     async list(@Param('threadId') threadId: string, @Query('organizationId') organizationId?: string) {
         return (await this.run(organizationId, () => this.services.listByThreadId(threadId))).map(publicService)
     }
 
     @Get(':serviceId')
-    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @RequireSandboxAction('sandbox.service.read')
     async get(
         @Param('threadId') threadId: string,
         @Param('serviceId') serviceId: string,
@@ -56,6 +53,7 @@ export class SandboxRuntimeController {
     }
 
     @Post('start')
+    @RequireSandboxAction('sandbox.service.start')
     start(
         @Param('threadId') threadId: string,
         @Body() input: TSandboxManagedServiceStartInput,
@@ -65,6 +63,7 @@ export class SandboxRuntimeController {
     }
 
     @Get(':serviceId/logs')
+    @RequireSandboxAction('sandbox.service.logs.read')
     logs(
         @Param('threadId') threadId: string,
         @Param('serviceId') serviceId: string,
@@ -77,6 +76,7 @@ export class SandboxRuntimeController {
     }
 
     @Post(':serviceId/stop')
+    @RequireSandboxAction('sandbox.service.stop')
     stop(
         @Param('threadId') threadId: string,
         @Param('serviceId') serviceId: string,
@@ -86,6 +86,7 @@ export class SandboxRuntimeController {
     }
 
     @Post(':serviceId/restart')
+    @RequireSandboxAction('sandbox.service.restart')
     restart(
         @Param('threadId') threadId: string,
         @Param('serviceId') serviceId: string,
@@ -95,7 +96,7 @@ export class SandboxRuntimeController {
     }
 
     @Post(':serviceId/preview-session')
-    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @RequireSandboxAction('sandbox.service.read')
     async previewSession(
         @Param('threadId') threadId: string,
         @Param('serviceId') serviceId: string,

@@ -56,7 +56,8 @@ function createController(
             getModels: jest.fn(),
             setPreference: jest.fn()
         } as unknown as ConstructorParameters<typeof AssistantsController>[2],
-        { execute: jest.fn() } as never
+        { execute: jest.fn() } as never,
+        { evaluateMany: jest.fn().mockResolvedValue({}) }
     )
 }
 
@@ -75,7 +76,9 @@ describe('AssistantsController', () => {
             findAccessiblePublishedXperts: jest.fn().mockResolvedValue([assistant])
         }
         const queryBus = { execute: jest.fn().mockResolvedValue(1000000) }
-        const controller = new AssistantsController(access as never, {} as never, {} as never, queryBus as never)
+        const controller = new AssistantsController(access as never, {} as never, {} as never, queryBus as never, {
+            evaluateMany: jest.fn()
+        })
         expect(await controller.getOne('assistant')).toMatchObject({
             metadata: { context_size: 1000000 },
             config: { configurable: { context_size: 1000000 } }
@@ -113,7 +116,8 @@ describe('AssistantsController', () => {
             access as never,
             commands as never,
             {} as never,
-            { execute: jest.fn() } as never
+            { execute: jest.fn() } as never,
+            { evaluateMany: jest.fn().mockResolvedValue({}) }
         )
         await expect(controller.getRuntimeCapabilities('assistant', true)).rejects.toMatchObject({ status: 403 })
         expect(commands.execute).not.toHaveBeenCalled()
@@ -131,11 +135,13 @@ describe('AssistantsController', () => {
             access as never,
             commands as never,
             {} as never,
-            { execute: jest.fn() } as never
+            { execute: jest.fn() } as never,
+            { evaluateMany: jest.fn().mockResolvedValue({}) }
         )
         await expect(controller.getRuntimeCapabilities('assistant', true)).rejects.toMatchObject({ status: 403 })
         expect(commands.execute).not.toHaveBeenCalled()
         await expect(controller.getRuntimeCapabilities('assistant', false)).resolves.toEqual({
+            allowedActions: [],
             skills: [],
             plugins: []
         })
@@ -157,7 +163,8 @@ describe('AssistantsController', () => {
             { getModels: jest.fn(), setPreference: jest.fn() } as unknown as ConstructorParameters<
                 typeof AssistantsController
             >[2],
-            { execute: jest.fn() } as never
+            { execute: jest.fn() } as never,
+            { evaluateMany: jest.fn().mockResolvedValue({}) }
         )
 
         await controller.getRuntimeCapabilities('assistant-1', undefined, 'project-1')
@@ -467,6 +474,7 @@ describe('AssistantsController', () => {
         )
 
         await expect(controller.getRuntimeCapabilities('assistant-1')).resolves.toEqual({
+            allowedActions: [],
             skills: [
                 {
                     id: 'runtime-skill/v1/xpert/assistant-1/skill-default',

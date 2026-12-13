@@ -23,6 +23,11 @@ export class AssistantThreadScopeGuard implements CanActivate {
     ) {}
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
+        await this.assertScope(context)
+        return true
+    }
+
+    async assertScope(context: ExecutionContext) {
         const request = context.switchToHttp().getRequest<{
             user?: IUser | IApiPrincipal
             params?: { threadId?: string; thread_id?: string }
@@ -48,7 +53,7 @@ export class AssistantThreadScopeGuard implements CanActivate {
             // Shared timelines and execution state are exposed through membership-authorized group APIs only.
             if (conversation?.purpose && conversation.purpose !== 'private') throw new ForbiddenException()
         }
-        if (!('principalType' in principal)) return true
+        if (!('principalType' in principal)) return conversation
 
         const denied = () =>
             new ForbiddenException(
@@ -85,6 +90,6 @@ export class AssistantThreadScopeGuard implements CanActivate {
 
         if (requiresConversationOwner(principal) && conversation.createdById !== principal.id) throw denied()
 
-        return true
+        return conversation
     }
 }

@@ -1,6 +1,7 @@
 import { AssistantOperations } from '../authorization/assistant-operations'
 import { usesRuntimePresentation } from './runtime-presentation'
-import { Permissions } from '@xpert-ai/server-core'
+import { allowedRuntimeActions } from '../authorization/sandbox-service.policy'
+import { AuthorizationService, Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { Assistant } from '@langchain/langgraph-sdk'
 import {
@@ -22,6 +23,7 @@ import {
     Body,
     Controller,
     Get,
+    Inject,
     Logger,
     Param,
     Post,
@@ -62,7 +64,8 @@ export class AssistantsController {
         private readonly publishedXpertAccessService: PublishedXpertAccessService,
         private readonly commandBus: CommandBus,
         private readonly assistantModelSelectionService: AssistantModelSelectionService,
-        private readonly queryBus: QueryBus
+        private readonly queryBus: QueryBus,
+        @Inject(AuthorizationService) private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
     ) {}
 
     @Post('search')
@@ -122,7 +125,8 @@ export class AssistantsController {
             throw new ForbiddenException(t('server-ai:Error.ApplicationAuthoringDenied'))
         }
         const xpert = resolveRuntimeXpert(sourceXpert, parseQueryBoolean(isDraft))
-        return this.commandBus.execute(new GetRuntimeCapabilitiesCommand(xpert, id, projectId))
+        const capabilities = await this.commandBus.execute(new GetRuntimeCapabilitiesCommand(xpert, id, projectId))
+        return { ...capabilities, allowedActions: await allowedRuntimeActions(this.authorization, id) }
     }
 
     @Get(':id/models')
