@@ -4,7 +4,7 @@ import { AIPermissionsEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { z } from 'zod/v3'
 import { projectTaskPlanSchema } from './project-task-plan.schema'
-import { ProjectPermission, XpertProjectGuard } from './guards'
+import { ProjectPermission, RequireProjectAction, XpertProjectGuard } from './guards'
 import { ProjectTaskGraphService } from './services/project-task-graph.service'
 import { CommandBus } from '@nestjs/cqrs'
 import { ResolveProjectTaskExecutionCommand } from './commands/index'
@@ -30,12 +30,14 @@ export class ProjectTaskGraphController {
     }
 
     @Get(':id/task-graph')
+    @RequireProjectAction('task.read')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_VIEW)
     graph(@Param('id') id: string) {
         return this.tasks.graph(this.context(id))
     }
 
     @Put(':id/task-graph')
+    @RequireProjectAction('task.update')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     change(@Param('id') id: string, @Body() input: z.infer<typeof projectTaskPlanSchema>) {
         const result = projectTaskPlanSchema.safeParse(input)

@@ -16,7 +16,7 @@ describe('VolumeSubtreeClient', () => {
         }
     })
 
-    function clientFor(root: string) {
+    function clientFor(root: string, canReadPath?: (path: string) => boolean) {
         return new VolumeSubtreeClient(
             new VolumeHandle(
                 { tenantId: 'tenant-1', catalog: 'xperts', xpertId: 'assistant-1' },
@@ -24,9 +24,25 @@ describe('VolumeSubtreeClient', () => {
                 root,
                 'http://localhost/volume'
             ),
-            { allowRootWorkspace: true }
+            { allowRootWorkspace: true, canReadPath }
         )
     }
+
+    it('filters denied subtrees and files during traversal and directory downloads', async () => {
+        tempRoot = await mkdtemp(join(tmpdir(), 'volume-read-filter-'))
+        await mkdir(join(tempRoot, 'data/private'), { recursive: true })
+        await writeFile(join(tempRoot, 'data/private/key.txt'), 'private')
+        await writeFile(join(tempRoot, 'data/config.md'), 'private')
+        await writeFile(join(tempRoot, 'data/open.md'), 'open')
+        const client = clientFor(tempRoot, (path) => path !== 'data/private' && path !== 'data/config.md')
+        const files = await client.list('', { path: 'data', deepth: 5 })
+        expect(files.map((file) => file.filePath)).toEqual(['open.md'])
+        const target = await client.getDownloadTarget('', 'data')
+        if (target.type !== 'directory') throw new Error('Expected directory')
+        const names = []
+        for await (const entry of target.entries) names.push(entry.archivePath)
+        expect(names).toEqual(['open.md'])
+    })
 
     it.each(['readBuffer', 'deleteFile'] as const)(
         'preserves ENOENT for %s without changing HTTP errors',

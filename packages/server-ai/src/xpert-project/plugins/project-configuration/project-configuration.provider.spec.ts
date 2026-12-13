@@ -97,6 +97,27 @@ it('mounts the same on-demand View in Project and project-scoped Assistant hosts
     ).toHaveLength(1)
     await module.close()
 })
+it('uses the authorized sections independently of membership and the host layout', async () => {
+    const { module, provider, api } = await fixture()
+    const project: XpertResolvedViewHostContext = {
+        ...context,
+        hostType: 'project',
+        hostId: 'project',
+        runtimeScope: undefined
+    }
+    expect((await provider.getViewData(project)).sections).toBeUndefined()
+    const hostState = { projectConfigurationSections: ['skills'] }
+    for (const host of [project, { ...project, runtimeScope: context.runtimeScope }]) {
+        const data = await provider.getViewData({ ...host, hostState })
+        expect(data.sections).toEqual(['skills'])
+    }
+    await expect(
+        provider.getViewData({ ...project, hostState: { projectConfigurationSections: ['unknown'] } })
+    ).rejects.toThrow()
+    expect(api.getOverview).toHaveBeenCalledWith({ actor: expectedScope.actor, projectId: 'project' })
+    expect(api.get).not.toHaveBeenCalled()
+    await module.close()
+})
 it('assembles without host services, repositories or CQRS and resolves an independently-created capability key', async () => {
     const { module, provider, api } = await fixture()
     expect(await provider.getViewData(context)).toEqual({ item: { projectId: 'project' } })

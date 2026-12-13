@@ -1,3 +1,5 @@
+import { resolveTaskReadAccess } from './project-task-read-access'
+import { canProjectAction } from './project-action.policy'
 import { taskViewTaskColumns, taskViewExecutionColumns } from '../views/task-data/task-view.columns'
 import { latestTaskExecutor } from '../runtime/project-task-executor'
 import { readProjectTaskDelegations } from './project-task-delegations'
@@ -6,13 +8,7 @@ import { observeProjectTaskInvocations } from '../runtime/project-task-invocatio
 // Task graph reads never acquire projection locks or invoke plugin callbacks.
 // Runtime success does not override a provider's business acceptance status.
 import { createHash } from 'node:crypto'
-import {
-    BadRequestException,
-    ConflictException,
-    ForbiddenException,
-    Injectable,
-    NotFoundException
-} from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { t } from 'i18next'
 import { EntityManager, In, IsNull, LessThan, Repository } from 'typeorm'
@@ -61,17 +57,11 @@ export class ProjectTaskGraphService {
         }
     }
 
-    private async assertRead(context: ProjectTaskContext) {
-        const readable = await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })
-        if (!readable.length) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
-        return readable[0]
-    }
-
     async graph(context: ProjectTaskContext): Promise<ProjectTaskGraph> {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context)
         return {
             ...(await this.readGraph(context, await this.projection.diagnostics(context))),
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: canProjectAction(access, 'task.update')
         }
     }
 
@@ -86,15 +76,15 @@ export class ProjectTaskGraphService {
         taskIds?: string[],
         compact = false
     ) {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context)
         return {
             ...(await this.readGraph(context, [], manager, { taskIds, compact })),
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: canProjectAction(access, 'task.update')
         }
     }
 
     async viewContext(context: ProjectTaskContext) {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context)
         const project = await this.tasks.manager.findOne(XpertProject, {
             where: {
                 id: context.projectId,
@@ -107,22 +97,22 @@ export class ProjectTaskGraphService {
         return {
             projectId: context.projectId,
             projectTitle: project?.name,
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: canProjectAction(access, 'task.update')
         }
     }
 
     async viewIndex(context: ProjectTaskContext) {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context)
         return {
             ...(await this.readGraph(context, await this.projection.diagnostics(context), this.tasks.manager, {
                 compact: true
             })),
-            canEditPlan: !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+            canEditPlan: canProjectAction(access, 'task.update')
         }
     }
 
     async viewExecutions(context: ProjectTaskContext, input: { taskIds: string[]; after?: string; limit: number }) {
-        await this.assertRead(context)
+        await resolveTaskReadAccess(this.access, context)
         const before = input.after
             ? await this.tasks.manager.findOne(XpertProjectTaskExecution, {
                   where: { ...this.where(context), id: input.after, taskId: In(input.taskIds) },

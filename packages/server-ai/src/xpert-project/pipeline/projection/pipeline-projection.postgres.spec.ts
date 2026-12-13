@@ -115,6 +115,9 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
     let db: DataSource
     let store: ProjectPipelineProjectionStore
     let context: ProjectPipelineContext
+    function readable(role: 'manager' | 'member') {
+        return { projectId: context.projectId, role, archived: false, canManage: role === 'manager' }
+    }
     const schema = `pipeline_${randomUUID().replace(/-/g, '')}`
     const migration = readFileSync(join(__dirname, '../migrations/20261018-project-pipeline.sql'), 'utf8')
     beforeAll(async () => {
@@ -372,7 +375,7 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
 
     it('exposes dispatch and credential restrictions without changing stored revisions or business facts', async () => {
         const first = await store.apply(context, provider, snapshot())
-        const access = { listReadable: async () => [{ role: 'manager', archived: false, canManage: true }] }
+        const access = { listReadable: async () => [readable('manager')] }
         const registry = { list: () => [], listForActor: () => [] }
         const taskGraph = new ProjectTaskGraphService(
             db.getRepository(XpertProjectTask),
@@ -447,10 +450,11 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         await store.apply(context, provider, source)
         await store.apply(second, provider, source)
         const registry = { list: () => [], listForActor: () => [] }
-        // Task graph authorization is exercised separately; the portfolio uses the real snapshot ACL above.
+        // The portfolio checks the real membership snapshot. The task graph only needs these two reads.
+        const grants = [readable('member'), { ...readable('member'), projectId: second.projectId }]
         const taskGraph = new ProjectTaskGraphService(
             db.getRepository(XpertProjectTask),
-            { listReadable: async () => [{ role: 'viewer', archived: false }] } as never,
+            { listReadable: async () => grants } as never,
             registry as never,
             { diagnostics: async () => [] } as never,
             registry as never
@@ -512,7 +516,7 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         other.round.subjectVersionSet[0].objectKey = 'case-b'
         await store.apply(context, provider, input)
         await store.apply(context, provider, other)
-        const access = { listReadable: jest.fn(async () => [{ role: 'viewer', archived: false }]) }
+        const access = { listReadable: jest.fn(async () => [readable('member')]) }
         const registry = { list: () => [], listForActor: () => [] }
         const taskGraph = new ProjectTaskGraphService(
             db.getRepository(XpertProjectTask),
@@ -560,7 +564,7 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
     it('reads tasks and pipeline nodes from the same database snapshot during a concurrent projection', async () => {
         const input = snapshot()
         const first = await store.apply(context, provider, input)
-        const access = { listReadable: async () => [{ role: 'viewer', archived: false }] }
+        const access = { listReadable: async () => [readable('member')] }
         const registry = { list: () => [], listForActor: () => [] }
         const taskGraph = new ProjectTaskGraphService(
             db.getRepository(XpertProjectTask),
@@ -915,7 +919,7 @@ integration.each(['empty', 'orm-precreated'])('Project Pipeline atomic PostgreSQ
         newer.tasks[0].title = 'New input accepted'
         newer.nodes[0].state.lifecycle = 'completed'
         await store.apply(context, provider, newer)
-        const access = { listReadable: async () => [{ role: 'manager', archived: false, canManage: true }] }
+        const access = { listReadable: async () => [readable('manager')] }
         const registry = { list: () => [], listForActor: () => [] }
         const tasks = new ProjectTaskGraphService(
             db.getRepository(XpertProjectTask),

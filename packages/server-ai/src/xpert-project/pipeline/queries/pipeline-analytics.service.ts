@@ -1,9 +1,9 @@
+import { resolveTaskReadAccess } from '../../services/project-task-read-access'
 // Current business state and historical execution cohorts share one authorized MVCC snapshot.
 // A saved task timestamp is never substituted for the actual runtime start time.
-import { ForbiddenException, Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { EntityManager, Repository } from 'typeorm'
-import { t } from 'i18next'
 import {
     projectPipelineAnalytics,
     pipelineAnalyticsFacts,
@@ -46,8 +46,7 @@ export class ProjectPipelineAnalyticsService implements ProjectPipelineAnalytics
     ) {}
 
     async read(context: ProjectPipelineContext, input: ProjectPipelineAnalyticsInput) {
-        if (!(await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })).length)
-            throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
+        await resolveTaskReadAccess(this.access, context)
         return this.instances.manager.transaction('REPEATABLE READ', async (manager) => {
             // Establish the MVCC snapshot and use the observation clock before reading any facts.
             const clock: Array<{ snapshotAt: Date }> = await manager.query('SELECT clock_timestamp() AS "snapshotAt"')

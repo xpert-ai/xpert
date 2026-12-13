@@ -112,7 +112,7 @@ function fixture() {
     const service = Object.create(ProjectTaskGraphService.prototype) as ProjectTaskGraphService
     Object.assign(service, {
         tasks: { manager },
-        access: { listReadable: async () => [{ role: 'editor', archived: false }] },
+        access: { listReadable: async () => [{ projectId: context.projectId, role: 'editor', archived: false }] },
         providers: { list: () => [] },
         pipelineProviders: { listForActor: () => [] },
         projection: { diagnostics: async () => [] }

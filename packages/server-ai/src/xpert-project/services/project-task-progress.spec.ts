@@ -51,7 +51,9 @@ async function fixture() {
             { provide: getRepositoryToken(XpertProjectTask), useValue: { manager, find: async () => rows } },
             {
                 provide: ProjectAccessRuntimeService,
-                useValue: { listReadable: async () => [{ role: 'editor', archived: false }] }
+                useValue: {
+                    listReadable: async () => [{ projectId: context.projectId, role: 'editor', archived: false }]
+                }
             },
             {
                 provide: ProjectTaskProviderRegistry,

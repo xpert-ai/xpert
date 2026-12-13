@@ -32,14 +32,14 @@ describe('task timeline execution timestamps', () => {
             }),
             findOne: jest.fn(async () => ({ id: 'project', name: 'Project' }))
         }
+        const context = { projectId: 'project', actor: { tenantId: 'tenant', organizationId: 'org', userId: 'user' } }
         const service = new ProjectTaskGraphService(
             { manager, find: async () => [{ id: 'task', status: 'in_progress', revision: 1 }] } as never,
-            { listReadable: async () => [{ role: 'editor', archived: false }] } as never,
+            { listReadable: async () => [{ projectId: context.projectId, role: 'editor', archived: false }] } as never,
             { list: () => [] } as never,
             { diagnostics: async () => [] } as never,
             { listForActor: () => [] } as never
         )
-        const context = { projectId: 'project', actor: { tenantId: 'tenant', organizationId: 'org', userId: 'user' } }
         const running = await service.graph(context)
         expect(manager.find).toHaveBeenCalledWith(
             XpertAgentExecution,

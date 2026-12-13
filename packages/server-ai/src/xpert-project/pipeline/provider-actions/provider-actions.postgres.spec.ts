@@ -227,7 +227,10 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
             scopeKey: getTenantGlobalScopeKey(context.actor.tenantId)
         })
         store = new ProjectPipelineProviderActionStore(rows())
-        const access = { assertEdit, listReadable: async () => [{ role: 'owner', archived: false }] }
+        const access = {
+            assertEdit,
+            listReadable: async () => [{ projectId: context.projectId, role: 'owner', archived: false }]
+        }
         service = new ProjectPipelineProviderActionsService(store, access as never, registry, { synchronize } as never)
         actions.mockResolvedValue([descriptor])
         executeAction.mockResolvedValue({ status: 'succeeded', receiptKey: 'receipt-1' })
@@ -633,7 +636,11 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
     it('projects unknown operations as scoped, read-only attention and changes the graph cursor after recovery', async () => {
         const query = new ProjectPipelineQueryService(
             db.getRepository(ProjectPipelineInstanceEntity),
-            { listReadable: async () => [{ role: 'owner', archived: false, canManage: true }] } as never,
+            {
+                listReadable: async () => [
+                    { projectId: context.projectId, role: 'owner', archived: false, canManage: true }
+                ]
+            } as never,
             {
                 graphWithinTransaction: async () => ({
                     projectId: context.projectId,
@@ -706,7 +713,16 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
             runtimeStartedAt: '2026-10-18T00:00:00Z',
             runtimeCompletedAt: '2026-10-18T00:01:00Z'
         }))
-        const access = { listReadable: async () => [{ role: 'owner', archived: false, canManage: true }] }
+        const otherProjectId = randomUUID()
+        const access = {
+            listReadable: async () =>
+                [context.projectId, otherProjectId].map((projectId) => ({
+                    projectId,
+                    role: 'owner',
+                    archived: false,
+                    canManage: true
+                }))
+        }
         const tasks = { graphWithinTransaction: async () => structuredClone(live) }
         const query = new ProjectPipelineQueryService(
             db.getRepository(ProjectPipelineInstanceEntity),
@@ -749,7 +765,7 @@ suite.each(['empty', 'orm-precreated'])('Provider action PostgreSQL outbox (%s)'
         expect(report.coverage.recordedAttempts).toBe(1)
         expect(report.executions.attempts).toMatchObject({ total: 1, succeeded: 1, running: 0 })
         for (const scope of [
-            { ...context, projectId: randomUUID() },
+            { ...context, projectId: otherProjectId },
             { ...context, actor: { ...context.actor, tenantId: randomUUID() } },
             { ...context, actor: { ...context.actor, organizationId: randomUUID() } }
         ]) {

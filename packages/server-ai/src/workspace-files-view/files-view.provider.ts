@@ -1,3 +1,4 @@
+import { fileOperations, projectHostAccess } from '../xpert-project/services/project-action.policy'
 import { builtinIcon } from '../shared/icons/builtin-icons'
 import { t } from 'i18next'
 import { BadRequestException, Inject } from '@nestjs/common'
@@ -52,6 +53,9 @@ export class WorkspaceFilesViewProvider implements IXpertViewExtensionProvider {
             slot !== (agent ? AGENT_WORKBENCH_SLOT : context.hostType === 'user' ? 'user.files' : FILES_VIEW_SLOT)
         )
             return []
+        const project = context.hostType === 'project' || (agent && !!context.runtimeScope?.projectId)
+        const required = (key: string) =>
+            project ? { requiredHostAccess: projectHostAccess(fileOperations, key) } : {}
         return [
             {
                 key: 'files',
@@ -84,10 +88,17 @@ export class WorkspaceFilesViewProvider implements IXpertViewExtensionProvider {
                 actions: [
                     ...['list', 'read', 'download', 'save', 'delete'].map((key) => ({
                         key,
+                        ...required(key),
                         label: label('Files', '文件'),
                         actionType: 'invoke' as const
                     })),
-                    { key: 'upload', label: label('Upload', '上传'), actionType: 'invoke', transport: 'file' }
+                    {
+                        key: 'upload',
+                        ...required('upload'),
+                        label: label('Upload', '上传'),
+                        actionType: 'invoke',
+                        transport: 'file'
+                    }
                 ]
             }
         ]

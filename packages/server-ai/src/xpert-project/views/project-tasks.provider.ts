@@ -1,8 +1,11 @@
+import { timeline, TASKS_VIEW_PROVIDER } from './project-views'
+import { resolveTaskViewQuery, useCompactPipelineGraph } from '../services/project-task-read-access'
+import { projectHostAccess, taskOperations } from '../services/project-action.policy'
 import { builtinIcon } from '../../shared/icons/builtin-icons'
 import { ProjectPipelineOperationActionsService } from '../pipeline/operation-actions/operation-actions.service'
 import { projectPipelineParticipantUpdateSchema, projectPipelineOperationActionSchema } from '@xpert-ai/contracts'
 import { executionSummaryDto, taskIndexDto } from './task-data/task-view.dto'
-import { projectTaskDecisionToolInputSchema, projectTaskViewQuerySchema } from '@xpert-ai/contracts'
+import { projectTaskDecisionToolInputSchema } from '@xpert-ai/contracts'
 import { readTaskView } from './task-data/task-view.reader'
 import { projectTaskPlanSchema } from '../project-task-plan.schema'
 import { compactTaskAvatars } from './project-task-avatars'
@@ -45,7 +48,7 @@ import { ConfigureProjectPipelineParticipantCommand, ResolveProjectTaskExecution
 
 const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 /** Built-in project management View provider; other task Views share the same runtime API. */
-@ViewExtensionProvider('platform.project-tasks')
+@ViewExtensionProvider(TASKS_VIEW_PROVIDER)
 export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
     constructor(
         private readonly tasks: ProjectTaskGraphService,
@@ -66,7 +69,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
     }
     getViewManifests(context: XpertResolvedViewHostContext, slot: string): XpertExtensionViewManifest[] {
         const agent = context.hostType === 'agent'
-        if (slot !== (agent ? AGENT_WORKBENCH_SLOT : 'task.management')) return []
+        if (slot !== (agent ? AGENT_WORKBENCH_SLOT : timeline.slot)) return []
         if (agent && !context.runtimeScope?.projectId) return []
         return [
             {
@@ -87,7 +90,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 slot,
                 order: 0,
                 refreshable: true,
-                source: { provider: 'platform.project-tasks' },
+                source: { provider: TASKS_VIEW_PROVIDER },
                 view: {
                     type: 'remote_component',
                     runtime: 'react',
@@ -146,16 +149,23 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                         'pipeline-retry',
                         'pipeline-catalog',
                         'pipeline-operation-actions',
-                        'pipeline-operation-action',
                         'pipeline-provider-actions',
                         'pipeline-provider-node-details',
                         'pipeline-provider-action'
                     ].map((key) => ({
                         key,
+                        requiredHostAccess: projectHostAccess(taskOperations, key),
                         label: text('Task result', '任务结果'),
                         actionType: 'invoke' as const,
                         placement: 'toolbar' as const
                     })),
+                    {
+                        key: 'pipeline-operation-action',
+                        requiredHostAccess: 'manage',
+                        label: text('Task result', '任务结果'),
+                        actionType: 'invoke',
+                        placement: 'toolbar'
+                    },
                     {
                         key: 'execution-target',
                         label: text('Open execution', '打开执行'),
@@ -164,6 +174,7 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                     },
                     {
                         key: 'change',
+                        requiredHostAccess: projectHostAccess(taskOperations, 'change'),
                         label: text('Update task plan', '更新任务计划'),
                         actionType: 'invoke',
                         placement: 'toolbar'
@@ -181,11 +192,10 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
         }
     }
     async getViewData(context: XpertResolvedViewHostContext, _viewKey?: string, query?: XpertViewQuery) {
-        if (query?.parameters?.contractVersion !== undefined) {
-            const input = projectTaskViewQuerySchema.parse(query.parameters)
-            return readTaskView(this.tasks, this.runtime, this.context(context), input)
-        }
-        const graph = await this.tasks.graph(this.context(context))
+        const taskContext = this.context(context)
+        const input = resolveTaskViewQuery(taskContext.projectId, query?.parameters)
+        if (input) return readTaskView(this.tasks, this.runtime, taskContext, input)
+        const graph = await this.tasks.graph(taskContext)
         if (query?.parameters?.compactAvatars !== true) return { item: graph }
         const versions = z
             .array(z.string().regex(/^[a-f0-9]{64}$/))
@@ -357,23 +367,24 @@ export class ProjectTasksViewProvider implements IXpertViewExtensionProvider {
                 })
                 .strict()
                 .parse(request.input)
-            const graph = await this.pipelines.graph(this.context(context), input.instanceId, {
+            const taskContext = this.context(context)
+            const compact = useCompactPipelineGraph(taskContext.projectId, input.contractVersion)
+            const graph = await this.pipelines.graph(taskContext, input.instanceId, {
                 roundId: input.roundId,
-                ...(input.contractVersion === 2 ? { compact: true } : {})
+                ...(compact ? { compact: true } : {})
             })
             return {
                 success: true,
-                data:
-                    input.contractVersion === 2
-                        ? {
-                              ...graph,
-                              tasks: {
-                                  ...graph.tasks,
-                                  tasks: taskIndexDto(graph.tasks),
-                                  executions: graph.tasks.executions.map(executionSummaryDto)
-                              }
+                data: compact
+                    ? {
+                          ...graph,
+                          tasks: {
+                              ...graph.tasks,
+                              tasks: taskIndexDto(graph.tasks),
+                              executions: graph.tasks.executions.map(executionSummaryDto)
                           }
-                        : graph
+                      }
+                    : graph
             }
         }
         if (actionKey === 'pipeline-refresh') {

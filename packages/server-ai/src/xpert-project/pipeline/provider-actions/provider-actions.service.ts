@@ -1,3 +1,4 @@
+import { canProjectAction } from '../../services/project-action.policy'
 // Invariants: the host authorizes version-bound commands; providers authorize their domain effects.
 // Discovery and diagnostics are read-only. Ambiguous dispatches recover the original receipt.
 import { pipelineDispatchEnabled, assertPipelineDispatchEnabled } from '../runtime/pipeline-dispatch-policy'
@@ -53,8 +54,7 @@ export class ProjectPipelineProviderActionsService implements ProjectPipelinePro
         if (
             dispatchEnabled &&
             pipelineCommandCapability().allowed &&
-            !project.archived &&
-            ['owner', 'manager', 'editor'].includes(project.role) &&
+            canProjectAction(project, 'pipeline.execute') &&
             saved.round.state === 'active' &&
             saved.provider.node.state.freshness === 'current' &&
             saved.provider.node.state.applicability === 'selected'

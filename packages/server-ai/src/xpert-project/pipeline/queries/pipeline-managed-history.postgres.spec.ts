@@ -22,9 +22,12 @@ const integration = process.env.XPERT_PIPELINE_TEST_DATABASE_URL ? describe : de
 
 integration('managed historical graph after real round advancement', () => {
     const fixture = managedPipelineFixture()
+    const otherProjectId = randomUUID()
     beforeEach(() => {
         const readable = { role: 'manager', archived: false, canManage: true }
-        fixture.access.listReadable.mockResolvedValue([readable])
+        fixture.access.listReadable.mockResolvedValue(
+            [fixture.context.projectId, otherProjectId].map((projectId) => ({ ...readable, projectId }))
+        )
     })
     const query = () => {
         const discovery = fixture.module.get(DiscoveryService),
@@ -114,7 +117,7 @@ integration('managed historical graph after real round advancement', () => {
             status: 404
         })
         for (const context of [
-            { ...fixture.context, projectId: randomUUID() },
+            { ...fixture.context, projectId: otherProjectId },
             { ...fixture.context, actor: { ...fixture.context.actor, tenantId: randomUUID() } },
             { ...fixture.context, actor: { ...fixture.context.actor, organizationId: randomUUID() } }
         ])
