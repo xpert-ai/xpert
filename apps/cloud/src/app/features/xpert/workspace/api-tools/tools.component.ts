@@ -1,21 +1,21 @@
+import { NgTemplateOutlet } from '@angular/common'
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import {
+  DisplayBehaviour,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardEmptyComponent,
+  ZardIconComponent,
+  injectConfirmUnique
+} from '@xpert-ai/headless-ui'
+import { workspaceText } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog } from '@angular/cdk/dialog'
-import { DragDropModule } from '@angular/cdk/drag-drop'
-import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
-import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import {
-  ZardIconComponent,
-  XpDynamicGridDirective,
-  injectConfirmUnique,
-  XpCommonModule,
-  XpI18nPipe,
-  DisplayBehaviour
-} from '@xpert-ai/headless-ui'
+import { ActivatedRoute, Router } from '@angular/router'
 
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { CardCreateComponent } from 'apps/cloud/src/app/@shared/card'
 import { ToolsetCardComponent } from 'apps/cloud/src/app/@shared/xpert'
 import { isNil, omitBy } from 'lodash-es'
 import { NGXLogger } from 'ngx-logger'
@@ -23,6 +23,7 @@ import { derivedAsync } from 'ngxtension/derived-async'
 import { BehaviorSubject, EMPTY } from 'rxjs'
 import { map, switchMap } from 'rxjs/operators'
 import {
+  injectHelpWebsite,
   IXpertToolset,
   OrderTypeEnum,
   routeAnimations,
@@ -33,31 +34,28 @@ import {
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
 import { XpertStudioCreateToolComponent } from '../../tools/create/create.component'
-import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 
 @Component({
   standalone: true,
   imports: [
+    NgTemplateOutlet,
+    WorkspaceHeadingComponent,
+    XpI18nPipe,
+    ZardEmptyComponent,
+    ZardButtonComponent,
     ZardIconComponent,
-    FormsModule,
-    ReactiveFormsModule,
-    RouterModule,
-    DragDropModule,
-    CdkMenuModule,
     TranslateModule,
-    XpDynamicGridDirective,
-    XpCommonModule,
-    CardCreateComponent,
     ToolsetCardComponent
   ],
   selector: 'xpert-workspace-api-tools',
   templateUrl: './tools.component.html',
-  styleUrl: 'tools.component.scss',
+  styleUrl: '../resource-grid.css',
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceApiToolsComponent {
+  readonly copy = workspaceText
   DisplayBehaviour = DisplayBehaviour
   eXpertTypeEnum = XpertTypeEnum
 
@@ -76,6 +74,7 @@ export class XpertWorkspaceApiToolsComponent {
   readonly isMobile = this.appService.isMobile
   readonly lang = this.appService.lang
 
+  readonly helpWebsite = injectHelpWebsite()
   readonly workspace = this.homeComponent.workspace
   readonly type = this.homeComponent.type
   readonly tags = this.homeComponent.tags

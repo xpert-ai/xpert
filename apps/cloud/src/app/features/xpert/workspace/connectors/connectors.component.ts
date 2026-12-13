@@ -1,15 +1,18 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
 import {
-  ZardButtonComponent,
-  XpDialogFrameImports,
   XpDialogActionGroupDirective,
-  ZardInputDirective,
+  XpDialogFrameImports,
   XpI18nPipe,
   XpSpinComponent,
+  ZardButtonComponent,
+  ZardEmptyComponent,
   ZardFormImports,
   ZardIconComponent,
+  ZardInputDirective,
   ZardSelectImports,
   ZardTooltipImports
 } from '@xpert-ai/headless-ui'
+import { workspaceText, sections } from '../workspace-labels'
 import { Clipboard } from '@angular/cdk/clipboard'
 import { NgTemplateOutlet } from '@angular/common'
 import { Dialog, DialogModule, DialogRef } from '@angular/cdk/dialog'
@@ -46,6 +49,8 @@ type ConnectorStatusLabel = {
   selector: 'xpert-connectors',
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardEmptyComponent,
     ConnectorIntegrationFormComponent,
     NgTemplateOutlet,
     DialogModule,
@@ -67,6 +72,8 @@ type ConnectorStatusLabel = {
   templateUrl: './workspace-connectors.component.html'
 })
 export class XpertConnectorsComponent {
+  readonly copy = workspaceText
+  readonly sections = sections
   readonly #connectorService = inject(XpertConnectorService)
   readonly #workspaceService = inject(XpertWorkspaceService)
   readonly #clipboard = inject(Clipboard)

@@ -1,14 +1,17 @@
+import {
+  DisplayBehaviour,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardEmptyComponent,
+  injectConfirmUnique
+} from '@xpert-ai/headless-ui'
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import { workspaceText } from '../workspace-labels'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog } from '@angular/cdk/dialog'
-import { DragDropModule } from '@angular/cdk/drag-drop'
-import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
-import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import { ZardIconComponent, XpDynamicGridDirective } from '@xpert-ai/headless-ui'
-import { injectConfirmUnique, XpCommonModule } from '@xpert-ai/headless-ui'
-import { XpI18nPipe } from '@xpert-ai/headless-ui'
-import { DisplayBehaviour } from '@xpert-ai/headless-ui'
+import { ActivatedRoute, Router } from '@angular/router'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ToolProviderCardComponent, ToolsetCardComponent } from 'apps/cloud/src/app/@shared/xpert'
 import { isNil, omitBy } from 'lodash-es'
@@ -28,32 +31,27 @@ import {
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
 import { XpertToolConfigureBuiltinComponent } from '../../tools'
-import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 
 @Component({
   standalone: true,
   imports: [
-    ZardIconComponent,
-    FormsModule,
-    ReactiveFormsModule,
-    RouterModule,
-    DragDropModule,
-    CdkMenuModule,
-    RouterModule,
+    ZardButtonComponent,
+    WorkspaceHeadingComponent,
+    XpI18nPipe,
+    ZardEmptyComponent,
     TranslateModule,
-    XpDynamicGridDirective,
-    XpCommonModule,
     ToolsetCardComponent,
     ToolProviderCardComponent
   ],
   selector: 'xpert-workspace-builtin-tools',
   templateUrl: './tools.component.html',
-  styleUrl: 'tools.component.scss',
+  styleUrl: '../resource-grid.css',
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class XpertWorkspaceBuiltinToolsComponent {
+  readonly copy = workspaceText
   DisplayBehaviour = DisplayBehaviour
   eXpertTypeEnum = XpertTypeEnum
 

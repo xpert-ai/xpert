@@ -1,21 +1,18 @@
+import { WorkspaceHeadingComponent } from '../workspace-heading.component'
+import {
+  DisplayBehaviour,
+  XpI18nPipe,
+  ZardButtonComponent,
+  ZardIconComponent,
+  injectConfirmUnique
+} from '@xpert-ai/headless-ui'
+import { onWorkspaceLaunch } from '../workspace-launch'
 import { Dialog } from '@angular/cdk/dialog'
-import { DragDropModule } from '@angular/cdk/drag-drop'
-import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { booleanAttribute, ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
-import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute, Router, RouterModule } from '@angular/router'
-import {
-  ZardIconComponent,
-  XpDynamicGridDirective,
-  injectConfirmUnique,
-  XpCommonModule,
-  XpI18nPipe,
-  DisplayBehaviour
-} from '@xpert-ai/headless-ui'
+import { ActivatedRoute, Router } from '@angular/router'
 
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { CardCreateComponent } from 'apps/cloud/src/app/@shared/card'
 import { ToolsetCardComponent } from 'apps/cloud/src/app/@shared/xpert'
 import { isNil, omitBy } from 'lodash-es'
 import { NGXLogger } from 'ngx-logger'
@@ -24,6 +21,7 @@ import { BehaviorSubject, EMPTY } from 'rxjs'
 import { map, switchMap } from 'rxjs/operators'
 import {
   IXpertMCPTemplate,
+  injectHelpWebsite,
   IXpertToolset,
   OrderTypeEnum,
   routeAnimations,
@@ -35,7 +33,6 @@ import {
   XpertTypeEnum
 } from '../../../../@core'
 import { AppService } from '../../../../app.service'
-import { onWorkspaceLaunch } from '../workspace-launch'
 import { XpertWorkspaceHomeComponent } from '../home/home.component'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
 import { MCPImportJsonComponent, MCPMarketplaceComponent, XpertMCPManageComponent } from '@cloud/app/@shared/mcp'
@@ -43,23 +40,16 @@ import { MCPImportJsonComponent, MCPMarketplaceComponent, XpertMCPManageComponen
 @Component({
   standalone: true,
   imports: [
+    WorkspaceHeadingComponent,
+    ZardButtonComponent,
     ZardIconComponent,
-    FormsModule,
-    ReactiveFormsModule,
-    RouterModule,
-    DragDropModule,
-    CdkMenuModule,
-    RouterModule,
     TranslateModule,
-    XpDynamicGridDirective,
-    XpCommonModule,
-    CardCreateComponent,
     ToolsetCardComponent,
     MCPMarketplaceComponent
   ],
   selector: 'xpert-workspace-mcp-tools',
   templateUrl: './tools.component.html',
-  styleUrl: 'tools.component.scss',
+  styleUrl: '../resource-grid.css',
   animations: [routeAnimations],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -90,6 +80,7 @@ export class XpertWorkspaceMCPToolsComponent {
   readonly isMobile = this.appService.isMobile
   readonly lang = this.appService.lang
 
+  readonly helpWebsite = injectHelpWebsite()
   readonly workspace = this.homeComponent.workspace
   readonly workspaceId = computed(() => this.workspace()?.id)
   readonly type = this.homeComponent.type
