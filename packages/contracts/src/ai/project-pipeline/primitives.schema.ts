@@ -5,17 +5,13 @@ import { z } from 'zod/v3'
  * or declare the supported locale variants. Machine keys and references stay
  * separate from this presentation text.
  */
+export const projectPipelineLocaleMapSchema = (maxLength: number) => {
+  const text = z.string().min(1).max(maxLength)
+  return z.object({ en_US: text, zh_Hans: text.optional(), zh_Hant: text.optional() }).strict()
+}
+
 export const projectPipelineI18nTextSchema = (maxLength: number) =>
-  z.union([
-    z.string().min(1).max(maxLength),
-    z
-      .object({
-        en_US: z.string().min(1).max(maxLength),
-        zh_Hans: z.string().min(1).max(maxLength).optional(),
-        zh_Hant: z.string().min(1).max(maxLength).optional()
-      })
-      .strict()
-  ])
+  z.union([z.string().min(1).max(maxLength), projectPipelineLocaleMapSchema(maxLength)])
 
 /** Machine keys are independent of labels. Reserve mutation keys; record readers must still check own fields. */
 export const projectPipelineKeySchema = z

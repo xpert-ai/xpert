@@ -1,6 +1,34 @@
 import { approvalStageMap } from './approval-steps'
-import type { PipelineGraph } from './bridge'
+import { localizePipelineGraph, type PipelineGraph } from './bridge'
 import { approvalGraphFixture as fixture } from './__fixtures__/approval-graph'
+
+jest.mock('../bridge', () => ({ request: jest.fn() }))
+
+it('resolves graph and approval labels per viewer without mutating the declaration', () => {
+    const graph: Parameters<typeof localizePipelineGraph>[0] = fixture()
+    const definition = graph.definition
+    if (definition.executionAuthority !== 'platform') throw Error('Expected a platform definition')
+    const gate = definition.nodes.find((node) => node.kind === 'human_gate')!
+    const label = { en_US: 'Review', zh_Hans: '审查', zh_Hant: '審查' }
+    definition.title = definition.lanes[0].label = definition.stages[0].label = gate.label = label
+    gate.outcomeLabels = { fast: { en_US: 'Accept', zh_Hans: '通过', zh_Hant: '通過' } }
+    for (const [locale, name, outcome] of [
+        ['zh-Hant', '審查', '通過'],
+        ['zh-Hans', '审查', '通过'],
+        ['en-US', 'Review', 'Accept']
+    ]) {
+        const view = localizePipelineGraph(graph, locale).definition
+        expect(view.title).toBe(name)
+        expect(view.lanes[0].label).toBe(name)
+        expect(view.stages[0].label).toBe(name)
+        if (view.executionAuthority !== 'platform') throw Error('Expected a platform definition')
+        expect(view.nodes.find((node) => node.key === gate.key)).toMatchObject({
+            label: name,
+            outcomeLabels: { fast: outcome }
+        })
+    }
+    expect(gate.label).toBe(label)
+})
 
 it('folds declared services into their named approvals and keeps undeclared shared terminals visible', () => {
     const original = fixture(),

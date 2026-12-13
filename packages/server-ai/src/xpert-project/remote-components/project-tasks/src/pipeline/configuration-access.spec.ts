@@ -7,7 +7,7 @@ import { projectPipelineCatalogSchema, type ProjectPipelineCatalog } from '@xper
 import { PipelineConfiguration } from './configuration'
 import { ProviderTemplateDialog } from './provider-template'
 import { request } from '../bridge'
-import { summarySchema } from './bridge'
+import { localizePipelineGraph, summarySchema } from './bridge'
 
 jest.mock('../bridge', () => ({ request: jest.fn() }))
 jest.mock('./runtime-configuration', () => ({ RuntimeConfiguration: () => null }))
@@ -89,7 +89,7 @@ beforeEach(() => {
     if (previous === undefined) delete process.env.TASKS_PREVIEW_SCENARIO
     else process.env.TASKS_PREVIEW_SCENARIO = previous
     failSave = failNavigation = false
-    jest.mocked(request).mockImplementation(async (method, args: { actionKey?: string }) => {
+    jest.mocked(request).mockImplementation(async (method, args: { actionKey?: string } = {}) => {
         if (method === 'invokeClientCommand') return { success: !failNavigation }
         if (args.actionKey === 'pipeline-catalog' || args.actionKey === 'pipeline-template-versions')
             return { success: true, data: catalog }
@@ -109,11 +109,11 @@ afterEach(async () => {
     await act(async () => root.unmount())
     errors.mockRestore()
 })
-const mount = async () =>
+const mount = async (locale = 'zh-Hans') =>
     act(async () =>
         root.render(
             React.createElement(PipelineConfiguration, {
-                locale: 'zh-Hans',
+                locale,
                 projectId,
                 initialOpen: true,
                 onConfigured
@@ -135,6 +135,35 @@ async function fill() {
     await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
     expect(button('保存配置').disabled).toBe(false)
 }
+
+it('renders the localized template, form and Assistant slot without changing the selected template', async () => {
+    const item = catalog.items[0]
+    const form = item.form!
+    item.configuration.template.title = { en_US: 'Review', zh_Hans: '项目审查', zh_Hant: '專案審查' }
+    form.description = { en_US: 'Settings', zh_Hans: '流程设置', zh_Hant: '流程設定' }
+    form.assistantSlots[0].label = { en_US: 'Analyst', zh_Hans: '分析助手', zh_Hant: '分析助理' }
+    form.assistantSlots[0].description = { en_US: 'Read files', zh_Hans: '读取文件', zh_Hant: '讀取檔案' }
+    const key = JSON.stringify([item.contributionKey, item.configuration.binding.templateRef])
+    await mount('zh-Hant')
+    await select(container.querySelector('select')!, key)
+    await select(container.querySelectorAll('select')[1], catalog.assistants[0].id)
+    expect(container.querySelector('button[aria-label="關閉"]')).not.toBeNull()
+    for (const phrase of ['專案審查', '流程設定', '分析助理', '讀取檔案', '儲存設定']) {
+        expect(container.textContent).toContain(phrase)
+    }
+    await mount('zh-Hans')
+    expect(container.querySelector('select')?.value).toBe(key)
+    expect(container.querySelector('button[aria-label="关闭"]')).not.toBeNull()
+    for (const phrase of ['项目审查', '流程设置', '分析助手', '读取文件', '保存配置']) {
+        expect(container.textContent).toContain(phrase)
+    }
+    await mount('en')
+    expect(container.querySelector('button[aria-label="Close"]')).not.toBeNull()
+    expect(container.querySelector('select')?.value).toBe(key)
+    expect(container.querySelectorAll('select')[1].value).toBe(catalog.assistants[0].id)
+    expect(button('Save configuration').disabled).toBe(false)
+    expect(onConfigured).not.toHaveBeenCalled()
+})
 
 it('discovers historical file versions and saves their exact reference without a start action', async () => {
     const reference = {
@@ -163,7 +192,11 @@ it('discovers historical file versions and saves their exact reference without a
         actionKey: 'pipeline-configure',
         input: expect.objectContaining({ reference, templateRef: item.configuration.binding.templateRef })
     })
-    expect(jest.mocked(request).mock.calls.some(([, input]) => input?.actionKey === 'pipeline-start')).toBe(false)
+    expect(
+        jest
+            .mocked(request)
+            .mock.calls.some(([, input]) => input && 'actionKey' in input && input.actionKey === 'pipeline-start')
+    ).toBe(false)
 })
 
 it('explains a scoped session before input and navigates only to the current Project management target', async () => {
@@ -226,10 +259,15 @@ async function mountProvider() {
     const previous = process.env.TASKS_PREVIEW_SCENARIO
     process.env.TASKS_PREVIEW_SCENARIO = 'pipeline'
     catalog = projectPipelineCatalogSchema.parse(createPipelineConfigurationPreview())
-    const graph = {
-        definition: { ...catalog.items[0].configuration.template },
-        instance: summarySchema.parse(createPipelinePreview().instance)
-    }
+    const preview = createPipelinePreview()
+    const graph = localizePipelineGraph(
+        {
+            ...preview,
+            definition: catalog.items[0].configuration.template,
+            instance: summarySchema.parse(preview.instance)
+        },
+        'zh-Hans'
+    )
     if (previous === undefined) delete process.env.TASKS_PREVIEW_SCENARIO
     else process.env.TASKS_PREVIEW_SCENARIO = previous
     graph.definition.title = '汽车工程流程（已绑定）'

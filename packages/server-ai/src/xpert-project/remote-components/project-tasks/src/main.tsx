@@ -189,8 +189,8 @@ function App() {
         setUpdatedAt(new Date().toISOString())
     }
     const rows = useMemo(
-        () => buildRows(graph?.tasks ?? [], filters, grouping, collapsed, sort),
-        [graph, filters, grouping, collapsed, sort]
+        () => buildRows(graph?.tasks ?? [], filters, grouping, collapsed, sort, locale),
+        [graph, filters, grouping, collapsed, sort, locale]
     )
     const matches = useMemo(() => filteredTasks(graph?.tasks ?? [], filters, sort), [graph, filters, sort])
     const forecast = useMemo(() => {
@@ -258,7 +258,7 @@ function App() {
                     setCollapsed(new Set(graph?.tasks.map((task) => task.id)))
                     return
                 }
-                const expanded = buildRows(graph?.tasks ?? [], filters, grouping, new Set(), sort)
+                const expanded = buildRows(graph?.tasks ?? [], filters, grouping, new Set(), sort, locale)
                 setCollapsed(new Set(expanded.map((row) => (row.type === 'group' ? row.id : row.task.id))))
             }}
             expandAll={() => setCollapsed(new Set())}

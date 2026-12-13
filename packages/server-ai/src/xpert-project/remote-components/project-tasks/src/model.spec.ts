@@ -88,6 +88,21 @@ describe('generic project task views', () => {
             expect.objectContaining({ task: entries[1], contextOnly: false })
         ])
     })
+    it('localizes stage group headings without changing group identity', () => {
+        const entry = task('review', {
+            pipelineInstanceId: 'order-a',
+            pipelineInstanceTitle: 'Order',
+            pipelineStages: [{ key: 'review', label: { en_US: 'Review', zh_Hans: '审查', zh_Hant: '審查' }, order: 0 }]
+        })
+        const group = (locale: string) =>
+            buildRows([entry], initialFilters, 'pipelineStage', new Set(), 'source', locale).find(
+                (row) => row.type === 'group' && row.section === 'stage'
+            )
+        const english = group('en-US')
+        expect(english).toMatchObject({ value: 'Review' })
+        expect(group('zh-Hant')).toEqual({ ...english, value: '審查' })
+        expect(group('zh-Hans')).toEqual({ ...english, value: '审查' })
+    })
     it('orders stages inside each instance and folds only that approval’s receipts', () => {
         const intake = { key: 'intake', label: 'Intake', order: 0 }
         const supply = { key: 'supply', label: 'Supply', order: 2 }

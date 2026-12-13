@@ -66,7 +66,7 @@ stages:
     files: [review.md]
 ```
 
-User-visible declaration text accepts either a legacy string or a locale map with required `en_US` and optional `zh_Hans`/`zh_Hant`. Use the map for the native template title, lane/stage/node labels, human-gate outcome labels and stage instructions when a package carries localized Markdown files:
+SOP titles and descriptions, template titles, lane, stage and node labels, approval outcome labels and work stage instruction paths accept strings or locale maps. Each map requires `en_US` and may include `zh_Hans` and `zh_Hant`. This example points to a different Markdown file for each language.
 
 ```yaml
 title:
@@ -80,7 +80,9 @@ stages:
     files: [produce.md]
 ```
 
-The parser includes every declared locale file in the immutable content digest. Runtime selects the current user language and falls back to `en_US`; machine keys, references, node kinds, ports and outcome codes remain language-neutral.
+The parser includes every declared language file in the immutable content digest. The runtime prefers the requested language. Missing Traditional Chinese falls back to Simplified Chinese, then English. Other unmatched languages fall back to English. Keep machine keys, references, node kinds, ports and outcome codes unchanged.
+
+The configuration form requires locale maps for its description, Assistant and Runtime slot labels and descriptions, parameter labels and descriptions, and option labels. Each map requires `en_US` and may include `zh_Hans` and `zh_Hant`. Each translation must contain 1 to 200 characters. The package description in `plugin.json` remains a single string.
 
 `pipeline` and `form` use the native Pipeline declaration and configuration form, as JSON or YAML. The native template key must be `agent-plugin:<package-name>:<component-key>`. Its version and project types must match the component declaration. Forms expose editable Assistant/Runtime slots, parameters and budgets; the host supplies immutable resource identity.
 
