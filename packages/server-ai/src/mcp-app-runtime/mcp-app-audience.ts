@@ -9,7 +9,8 @@ import type { McpAppExecutionContext } from './mcp-app-execution-context'
 
 export async function assertMcpAppAssistantAudience(context: McpAppExecutionContext | undefined, queries: QueryBus) {
     const scope = RequestContext.currentApiPrincipal()?.resourceScope
-    if (scope?.kind === 'conversation') throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
+    if (scope?.kind === 'project' || scope?.kind === 'conversation')
+        throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
     if (scope?.kind !== 'assistant') return
     if (context?.xpertId === scope.xpertId) return
     const denied = () => new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))

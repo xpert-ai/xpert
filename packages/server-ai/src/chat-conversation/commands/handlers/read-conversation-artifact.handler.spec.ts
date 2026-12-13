@@ -1,3 +1,6 @@
+jest.mock('@xpert-ai/server-core', () =>
+    jest.requireActual('../../../../../server/src/shared/guards/credential-access.policy')
+)
 jest.mock('@xpert-ai/plugin-sdk', () => ({ RequestContext: { currentApiPrincipal: jest.fn() } }))
 jest.mock('../../../artifacts/artifacts.service', () => ({ ArtifactsService: class {} }))
 jest.mock('../../conversation.service', () => ({ ChatConversationService: class {} }))

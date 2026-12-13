@@ -26,6 +26,7 @@ import {
 import {
     AllowClientSecretBindings,
     ResourceAction,
+    AuthorizationService,
     ApiKeyOrClientSecretAuthGuard,
     CurrentUser,
     Public,
@@ -87,8 +88,7 @@ import { CopilotUserUsageQuery } from '../copilot-user/queries'
 import { formatInUTC0 } from '../shared/utils'
 import { ChatConversationThreadService } from '../chat-conversation'
 import { assertPublicXpertSessionConversationAccess } from './public-xpert-principal'
-import { assertPublicSideChatCopy, assertPublicSideChatMutation } from './public-side-chat.policy'
-import { isPublicVisitorSession } from '@xpert-ai/server-core'
+import { assertSideChatCopy, assertSideChatMutation } from './side-chat-access'
 import { ThreadRunControlService } from '../chat-conversation/thread-run-control.service'
 import { CancelExternalAssistantCommand } from '../chat-conversation/commands/cancel-external-assistant.command'
 import { toAgentRunSummary } from './agent-run-summary'
@@ -132,7 +132,8 @@ export class ThreadsController {
         @Optional() private readonly conversationThreadService?: ChatConversationThreadService,
         @Optional() private readonly threadRunControl?: ThreadRunControlService,
         @Optional() private readonly activity?: ThreadActivityService,
-        @Optional() private readonly widgets?: MessageWidgets
+        @Optional() private readonly widgets?: MessageWidgets,
+        @Optional() private readonly authorization?: AuthorizationService
     ) {}
 
     private presentRunStream(stream: Parameters<typeof runtimeStream>[0], threadId: string) {
@@ -184,7 +185,7 @@ export class ThreadsController {
         if (!this.activity) throw new UnimplementedException()
         startSseHeartbeat(res)
         const events = threadActivityStream(async () => {
-            const conversation = await this.ensureThreadAccess(threadId)
+            const { conversation } = await this.ensureThreadAccess(threadId)
             const activity = await this.activity.snapshot(conversation, threadId)
             const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(threadId))
             return { ...activity, controlView }
@@ -212,10 +213,9 @@ export class ThreadsController {
         )
         body: ThreadMetadataPatch
     ) {
-        const conversation = await this.ensureThreadAccess(threadId, 'manage')
+        const access = await this.ensureThreadAccess(threadId, 'manage')
         if (!this.conversationThreadService) throw new UnimplementedException()
-        if (isPublicVisitorSession(RequestContext.currentApiPrincipal()))
-            assertPublicSideChatMutation(conversation, await this.conversationThreadService.requireByThreadId(threadId))
+        await assertSideChatMutation(this.authorization, access, threadId, this.conversationThreadService)
         const thread =
             'archived' in body.metadata
                 ? await this.conversationThreadService.archiveSideChat(threadId, body.metadata.archived)
@@ -230,14 +230,8 @@ export class ThreadsController {
     @ResourceAction(AssistantOperations.ManageOwnConversation)
     @Permissions(AIPermissionsEnum.CHAT_VIEW)
     async deleteThread(@Param('thread_id') thread_id: string) {
-        const conversation = await this.ensureThreadAccess(thread_id, 'manage')
-        if (isPublicVisitorSession(RequestContext.currentApiPrincipal())) {
-            if (!this.conversationThreadService) throw new UnimplementedException()
-            assertPublicSideChatMutation(
-                conversation,
-                await this.conversationThreadService.requireByThreadId(thread_id)
-            )
-        }
+        const access = await this.ensureThreadAccess(thread_id, 'manage')
+        await assertSideChatMutation(this.authorization, access, thread_id, this.conversationThreadService)
         return await this.commandBus.execute(new ThreadDeleteCommand(thread_id))
     }
 
@@ -294,8 +288,8 @@ export class ThreadsController {
         )
         body: CopyConversationThreadInput = {}
     ) {
-        const conversation = await this.ensureThreadAccess(thread_id, 'contribute')
-        assertPublicSideChatCopy(conversation, body)
+        const access = await this.ensureThreadAccess(thread_id, 'contribute')
+        await assertSideChatCopy(this.authorization, access, body)
         if (!this.conversationThreadService) throw new UnimplementedException()
         const thread = await this.conversationThreadService.copyThread(thread_id, body)
         const { ThreadDTO } = await import('./dto/thread.dto')
@@ -648,8 +642,8 @@ export class ThreadsController {
 
     private async ensureThreadAccess(threadId: string, operation: ChatConversationAccessOperation = 'read') {
         const conversation = await this.queryBus.execute(new AssertChatConversationAccessQuery({ threadId }, operation))
-        await assertPublicXpertSessionConversationAccess(conversation, this.queryBus)
-        return conversation
+        const assistantId = await assertPublicXpertSessionConversationAccess(conversation, this.queryBus)
+        return { conversation, assistantId }
     }
 
     private async ensureThreadRunAccess(

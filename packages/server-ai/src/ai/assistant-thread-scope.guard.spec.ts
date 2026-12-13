@@ -77,21 +77,22 @@ describe('AssistantThreadScopeGuard', () => {
         await expect(guard.canActivate(context())).rejects.toThrow(ForbiddenException)
     })
 
-    it.each([SecretTokenBindingType.PUBLIC_XPERT, SecretTokenBindingType.ENTERPRISE_XPERT])(
-        'requires conversation ownership for restricted sessions (%s)',
-        async (bindingType) => {
-            // Enterprise route opt-in is enforced by the preceding authentication guard.
-            principal.clientSecretBindingType = bindingType
-            await expect(guard.canActivate(context())).resolves.toBe(true)
-            threads.findOne.mockResolvedValue({
-                conversation: {
-                    xpertId: 'assistant',
-                    tenantId: 'tenant',
-                    organizationId: null,
-                    createdById: 'another-user'
-                }
-            })
-            await expect(guard.canActivate(context())).rejects.toThrow(ForbiddenException)
-        }
-    )
+    it.each([
+        SecretTokenBindingType.PUBLIC,
+        SecretTokenBindingType.PUBLIC_XPERT,
+        SecretTokenBindingType.ENTERPRISE_XPERT
+    ])('requires conversation ownership for restricted sessions (%s)', async (bindingType) => {
+        // Enterprise route opt-in is enforced by the preceding authentication guard.
+        principal.clientSecretBindingType = bindingType
+        await expect(guard.canActivate(context())).resolves.toBe(true)
+        threads.findOne.mockResolvedValue({
+            conversation: {
+                xpertId: 'assistant',
+                tenantId: 'tenant',
+                organizationId: null,
+                createdById: 'another-user'
+            }
+        })
+        await expect(guard.canActivate(context())).rejects.toThrow(ForbiddenException)
+    })
 })

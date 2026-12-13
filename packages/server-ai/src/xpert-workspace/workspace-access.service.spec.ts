@@ -1,3 +1,6 @@
+import { Test, type TestingModule } from '@nestjs/testing'
+import { AuthorizationService } from '@xpert-ai/server-core'
+import { aiAuthorization } from '../authorization/ai-authorization'
 import { AIPermissionsEnum, UserType } from '@xpert-ai/contracts'
 import { ApiKeyBindingType, IApiPrincipal, IUser, RolesEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
@@ -7,6 +10,11 @@ import { XpertWorkspace } from './workspace.entity'
 
 describe('XpertWorkspaceAccessService', () => {
     let service: XpertWorkspaceAccessService
+    let app: TestingModule
+    beforeAll(async () => {
+        app = await Test.createTestingModule({ imports: [aiAuthorization] }).compile()
+    })
+    afterAll(async () => app.close())
     let workspaceRepository: Pick<Repository<XpertWorkspace>, 'createQueryBuilder' | 'manager'>
     let workspaceQueryBuilder: {
         leftJoinAndSelect: jest.Mock
@@ -59,7 +67,10 @@ describe('XpertWorkspaceAccessService', () => {
                 createQueryBuilder: jest.fn(() => xpertQueryBuilder)
             }
         } as unknown as Pick<Repository<XpertWorkspace>, 'createQueryBuilder' | 'manager'>
-        service = new XpertWorkspaceAccessService(workspaceRepository as Repository<XpertWorkspace>)
+        service = new XpertWorkspaceAccessService(
+            workspaceRepository as Repository<XpertWorkspace>,
+            app.get(AuthorizationService)
+        )
 
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
             id: 'user-1',
@@ -505,47 +516,96 @@ describe('XpertWorkspaceAccessService', () => {
         })
     })
 
-    it('allows public xpert client secrets to read and run their bound workspace', async () => {
-        const principal = {
+    function asVisitor(binding: SecretTokenBindingType = SecretTokenBindingType.PUBLIC) {
+        const principal: IApiPrincipal = {
             id: 'anonymous-user-1',
             tenantId: 'tenant-1',
-            role: { name: RolesEnum.VIEWER },
+            type: UserType.COMMUNICATION,
+            requestedOrganizationId: 'org-1',
+            clientSecretId: 'session',
             resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-            apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
-            },
             principalType: 'client_secret',
-            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT
-        } as IApiPrincipal
-        ;(RequestContext.currentUser as jest.Mock).mockReturnValue(principal)
-        ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue(principal)
-        xpertQueryBuilder.getRawOne.mockResolvedValue({
-            workspaceId: 'workspace-1'
-        })
+            clientSecretBindingType: binding
+        }
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(principal.tenantId)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(principal.id)
+        return principal
+    }
 
+    it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
+        'allows only read and run on the live bound workspace (%s)',
+        async (binding) => {
+            asVisitor(binding)
+            xpertQueryBuilder.getRawOne.mockResolvedValue({
+                workspaceId: 'workspace-1'
+            })
+
+            const workspace = Object.assign(new XpertWorkspace(), {
+                id: 'workspace-1',
+                tenantId: 'tenant-1',
+                organizationId: 'org-1',
+                ownerId: 'owner-1',
+                settings: { access: { visibility: 'private' } },
+                members: []
+            })
+
+            await expect(service.getCapabilities(workspace)).resolves.toEqual({
+                canRead: true,
+                canRun: true,
+                canWrite: false,
+                canManage: false
+            })
+            expect(xpertQueryBuilder.andWhere).toHaveBeenCalledWith('publication.id = :assistantId', {
+                assistantId: 'xpert-1'
+            })
+            expect(xpertQueryBuilder.andWhere).toHaveBeenCalledWith(
+                'publication."organizationId" IS NOT DISTINCT FROM :organizationId',
+                { organizationId: 'org-1' }
+            )
+            expect(xpertQueryBuilder.andWhere).toHaveBeenCalledWith(
+                `COALESCE(publication.app::jsonb ->> 'public', 'false') = 'true'`
+            )
+            expect((await service.buildAccess(workspace)).workspace).not.toHaveProperty('members')
+            jest.spyOn(RequestContext, 'hasPermission').mockImplementation((p) => p === AIPermissionsEnum.CHAT_VIEW)
+            await expect(service.getCapabilities(workspace)).resolves.toEqual({
+                canRead: false,
+                canRun: true,
+                canWrite: false,
+                canManage: false
+            })
+        }
+    )
+
+    it('never uses membership or organization sharing after revocation, including for lists', async () => {
+        const principal = asVisitor()
         const workspace = Object.assign(new XpertWorkspace(), {
             id: 'workspace-1',
-            tenantId: 'tenant-1',
+            tenantId: principal.tenantId,
             organizationId: 'org-1',
-            ownerId: 'owner-1',
-            settings: { access: { visibility: 'private' } },
-            members: []
+            ownerId: principal.id,
+            members: [principal],
+            settings: { access: { visibility: 'organization-shared' } }
         })
-
-        await expect(service.getCapabilities(workspace)).resolves.toEqual({
-            canRead: true,
-            canRun: true,
-            canWrite: false,
-            canManage: false
+        xpertQueryBuilder.getRawOne.mockResolvedValue({ workspaceId: workspace.id })
+        workspaceQueryBuilder.getMany.mockResolvedValue([workspace])
+        expect(await service.findAccessibleWorkspaces()).toHaveLength(1)
+        expect(workspaceQueryBuilder.andWhere).toHaveBeenCalledWith('workspace.id = :runtimeWorkspaceId', {
+            runtimeWorkspaceId: workspace.id
         })
-        expect(xpertQueryBuilder.andWhere).toHaveBeenCalledWith('xpert."publishAt" IS NOT NULL')
-        expect(xpertQueryBuilder.andWhere).toHaveBeenCalledWith(
-            `COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`
-        )
-        expect(xpertQueryBuilder.andWhere).toHaveBeenCalledWith(
-            `COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`
-        )
+        expect(await service.findAccessibleWorkspaces(undefined, { purpose: 'authoring' })).toEqual([])
+        const none = { canRead: false, canRun: false, canWrite: false, canManage: false }
+        expect(await service.getCapabilities({ ...workspace, status: 'archived' })).toEqual(none)
+        expect(await service.getCapabilities({ ...workspace, organizationId: 'other' })).toEqual(none)
+        expect(await service.getCapabilities({ ...workspace, tenantId: 'other' })).toEqual(none)
+        xpertQueryBuilder.getRawOne.mockResolvedValue(null)
+        expect(await service.getCapabilities(workspace)).toEqual(none)
+        expect(await service.findAccessibleWorkspaces()).toEqual([])
+        expect(workspaceQueryBuilder.andWhere).toHaveBeenCalledWith('1 = 0')
+        principal.resourceScope = { kind: 'project', projectId: 'project-1' }
+        await expect(service.getCapabilities(workspace)).rejects.toThrow()
+        await expect(service.findAccessibleWorkspaces()).rejects.toThrow()
     })
 
     it('allows enterprise xpert client secrets to read and run only their bound enterprise H5 workspace', async () => {
@@ -640,20 +700,7 @@ describe('XpertWorkspaceAccessService', () => {
     })
 
     it('does not grant public xpert client secrets access to other workspaces', async () => {
-        const principal = {
-            id: 'anonymous-user-1',
-            tenantId: 'tenant-1',
-            role: { name: RolesEnum.VIEWER },
-            resourceScope: { kind: 'assistant', xpertId: 'xpert-1' },
-            apiKey: {
-                type: ApiKeyBindingType.ASSISTANT,
-                entityId: 'xpert-1'
-            },
-            principalType: 'client_secret',
-            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT
-        } as IApiPrincipal
-        ;(RequestContext.currentUser as jest.Mock).mockReturnValue(principal)
-        ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue(principal)
+        asVisitor()
         xpertQueryBuilder.getRawOne.mockResolvedValue({
             workspaceId: 'workspace-2'
         })

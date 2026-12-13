@@ -53,5 +53,10 @@ export function resolveResourcePrincipal(request: { user?: IUser }): IApiPrincip
 	)
 		throw new ForbiddenException()
 
+	if (identity.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT) {
+		const subject: PublicVisitor = { ...identity, clientSecretBindingType: SecretTokenBindingType.PUBLIC }
+		request.user = subject
+		return subject
+	}
 	return identity
 }

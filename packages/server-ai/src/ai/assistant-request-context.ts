@@ -1,3 +1,4 @@
+import { canAdoptAssistantPrincipal } from '../authorization/assistant-session'
 import {
     IApiKey,
     IApiPrincipal,
@@ -163,18 +164,7 @@ function applyAssistantPrincipalToCurrentRequest(
         return
     }
 
-    if (
-        currentUser?.principalType === 'client_secret' &&
-        currentUser.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT
-    ) {
-        return
-    }
-
-    // An explicit x-principal-user-id represents the business user and must not
-    // be overwritten by the assistant technical principal.
-    if (currentUser?.requestedUserId) {
-        return
-    }
+    if (!canAdoptAssistantPrincipal(currentUser)) return
 
     request.user = {
         ...principalUser,

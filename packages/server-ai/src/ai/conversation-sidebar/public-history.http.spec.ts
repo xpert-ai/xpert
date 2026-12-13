@@ -264,7 +264,7 @@ integration('public ChatKit history HTTP authorization / PostgreSQL', () => {
                 isActive: true,
                 principalType: 'client_secret',
                 clientSecretId: `session-${id}`,
-                clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT,
+                clientSecretBindingType: SecretTokenBindingType.PUBLIC,
                 requestedOrganizationId: 'org',
                 resourceScope: { kind: 'assistant', xpertId: assistantId }
             })

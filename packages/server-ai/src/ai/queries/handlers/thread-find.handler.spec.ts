@@ -16,7 +16,10 @@ jest.mock('../../../core/entities/internal', () => ({
     ChatConversation: class {},
     ChatConversationThread: class {}
 }))
-jest.mock('@xpert-ai/server-core', () => ({ UserPublicDTO: class {} }))
+jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../../../server/src/shared/guards/credential-access.policy'),
+    UserPublicDTO: class {}
+}))
 jest.mock('@xpert-ai/plugin-sdk', () => ({
     RequestContext: { currentApiPrincipal: () => null, currentUserId: () => null }
 }))

@@ -1,7 +1,8 @@
+import { applyPublicChatAppFilter, applyEnterpriseChatAppFilter } from './chat-app-access'
 import { loadPublishedXpertCatalog } from './published-xpert-catalog'
 import { executePublishedXpertQuery } from './published-xpert-query'
 import { assistantPrincipalPredicate, isSameXpertFamily } from '../shared/index'
-import { businessAreaAccessSql } from '@xpert-ai/server-core'
+import { businessAreaAccessSql, isPublicVisitorSession } from '@xpert-ai/server-core'
 import { publishedAgentDelegation } from '../published-agent/with-published-agent'
 import { activeSharingMemberSql, validSharingGroupSql } from '../sharing/sharing-policy'
 import {
@@ -97,10 +98,7 @@ export class PublishedXpertAccessService {
 
     private currentPublicXpertId() {
         const apiPrincipal = this.currentApiPrincipal() as IApiPrincipal | null
-        if (
-            apiPrincipal?.principalType !== 'client_secret' ||
-            apiPrincipal.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT
-        ) {
+        if (!isPublicVisitorSession(apiPrincipal)) {
             return null
         }
 
@@ -277,7 +275,7 @@ export class PublishedXpertAccessService {
             })
 
         this.applyBoundGroupAudience(qb, true)
-        this.applyPublicChatAppFilter(qb)
+        applyPublicChatAppFilter(qb)
         this.applyPublishedFilters(qb, options?.where)
         this.applySearchFilter(qb, options?.search)
 
@@ -294,12 +292,6 @@ export class PublishedXpertAccessService {
         }
 
         return qb
-    }
-
-    private applyPublicChatAppFilter(qb: SelectQueryBuilder<Xpert>) {
-        return qb
-            .andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-            .andWhere(`COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`)
     }
 
     private assertPublicChatAppXpert(xpert: Xpert) {
@@ -330,7 +322,7 @@ export class PublishedXpertAccessService {
             .andWhere('xpert.id = :enterpriseXpertId', { enterpriseXpertId: enterpriseScope.xpertId })
 
         this.applyBoundGroupAudience(qb)
-        this.applyEnterpriseChatAppFilter(qb, enterpriseScope)
+        applyEnterpriseChatAppFilter(qb, enterpriseScope)
         this.applyPublishedFilters(qb, options?.where)
         this.applySearchFilter(qb, options?.search)
 
@@ -347,25 +339,6 @@ export class PublishedXpertAccessService {
         }
 
         return qb
-    }
-
-    private applyEnterpriseChatAppFilter(
-        qb: SelectQueryBuilder<Xpert>,
-        scope: NonNullable<ReturnType<PublishedXpertAccessService['currentEnterpriseXpertScope']>>
-    ) {
-        return qb
-            .andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-            .andWhere(
-                `COALESCE(jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :enterpriseH5Platform, 'enabled'), 'false') = 'true'`,
-                { enterpriseH5Platform: scope.platform }
-            )
-            .andWhere(
-                `jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :enterpriseH5Platform, 'integrationId') = :enterpriseH5IntegrationId`,
-                {
-                    enterpriseH5Platform: scope.platform,
-                    enterpriseH5IntegrationId: scope.integrationId
-                }
-            )
     }
 
     private assertEnterpriseChatAppXpert(xpert: Xpert) {

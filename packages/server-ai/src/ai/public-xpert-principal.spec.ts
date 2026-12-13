@@ -1,4 +1,5 @@
 jest.mock('@xpert-ai/server-core', () => ({
+    ...jest.requireActual('../../../server/src/shared/guards/credential-access.policy'),
     AssertUserXpertGrantQuery: jest.requireActual('../../../server/src/secret-token/assert-user-xpert-grant.query')
         .AssertUserXpertGrantQuery
 }))
@@ -176,7 +177,7 @@ describe('restricted xpert conversation scope', () => {
                 },
                 queryBus
             )
-        ).resolves.toBeUndefined()
+        ).resolves.toBe('xpert-current')
 
         expect(queryBus.execute).toHaveBeenCalledWith(
             expect.objectContaining({

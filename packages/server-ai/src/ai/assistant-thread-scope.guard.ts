@@ -1,4 +1,5 @@
-import { IApiPrincipal, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { requiresConversationOwner } from '../authorization/assistant-session'
+import { IApiPrincipal, IUser } from '@xpert-ai/contracts'
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
@@ -82,13 +83,7 @@ export class AssistantThreadScopeGuard implements CanActivate {
         )
             throw denied()
 
-        if (
-            principal.principalType === 'client_secret' &&
-            (principal.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT ||
-                principal.clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT) &&
-            conversation.createdById !== principal.id
-        )
-            throw denied()
+        if (requiresConversationOwner(principal) && conversation.createdById !== principal.id) throw denied()
 
         return true
     }

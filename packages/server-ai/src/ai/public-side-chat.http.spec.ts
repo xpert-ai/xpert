@@ -262,7 +262,11 @@ describe('public side-chat HTTP authorization', () => {
             const body = await response.text()
             expect(body).toContain('Hello from the assistant')
             expect(body).toContain('event: complete')
-            expect(run).toHaveBeenCalledWith(expect.objectContaining({ threadId: 'own', runCreate: prompt }), actor)
+            expect(run).toHaveBeenCalledWith(expect.objectContaining({ threadId: 'own', runCreate: prompt }), {
+                ...actor,
+                clientSecretBindingType: SecretTokenBindingType.PUBLIC
+            })
+            expect(actor.clientSecretBindingType).toBe(binding)
         }
     )
     it('rejects a project visitor before starting a chat run', async () => {
@@ -274,20 +278,24 @@ describe('public side-chat HTTP authorization', () => {
         expect((await request('own/runs/stream', 'POST', prompt, 'cs-x-project')).status).toBe(403)
         expect(run).not.toHaveBeenCalled()
     })
-    it('creates a side chat in the current visitor conversation and permits its lifecycle', async () => {
-        const response = await request('own/copy', 'POST', forkInput)
-        expect(response.status).toBe(201)
-        expect(rows.get('new-side-chat')).toMatchObject({
-            conversationId: rows.get('own').conversationId,
-            createdById: 'visitor-a'
-        })
-        expect((await request('new-side-chat', 'PATCH', { metadata: { title: 'Side chat' } })).status).toBe(200)
-        for (const archived of [true, false])
-            expect((await request('new-side-chat', 'PATCH', { metadata: { archived } })).status).toBe(200)
-        expect((await request('new-side-chat', 'DELETE')).status).toBe(202)
-        expect(rows.has('new-side-chat')).toBe(false)
-        expect(rows.has('own')).toBe(true)
-    })
+    it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
+        'creates and manages only the current visitor side chat (%s)',
+        async (binding) => {
+            identities.get('cs-x-visitor-a').clientSecretBindingType = binding
+            const response = await request('own/copy', 'POST', forkInput)
+            expect(response.status).toBe(201)
+            expect(rows.get('new-side-chat')).toMatchObject({
+                conversationId: rows.get('own').conversationId,
+                createdById: 'visitor-a'
+            })
+            expect((await request('new-side-chat', 'PATCH', { metadata: { title: 'Side chat' } })).status).toBe(200)
+            for (const archived of [true, false])
+                expect((await request('new-side-chat', 'PATCH', { metadata: { archived } })).status).toBe(200)
+            expect((await request('new-side-chat', 'DELETE')).status).toBe(202)
+            expect(rows.has('new-side-chat')).toBe(false)
+            expect(rows.has('own')).toBe(true)
+        }
+    )
     it.each([
         'other-visitor',
         'administrator',
@@ -328,6 +336,16 @@ describe('public side-chat HTTP authorization', () => {
         expect(rename).not.toHaveBeenCalled()
         expect(remove).not.toHaveBeenCalled()
     })
+    it.each([{ tenantId: 'other' }, { organizationId: 'other' }, { conversationId: 'other' }, { threadId: 'other' }])(
+        'rejects mismatched persisted thread scope %j',
+        async (change) => {
+            Object.assign(rows.get('own-side'), change)
+            expect((await request('own-side', 'PATCH', { metadata: { title: 'No' } })).status).toBe(403)
+            expect((await request('own-side', 'DELETE')).status).toBe(403)
+            expect(rename).not.toHaveBeenCalled()
+            expect(remove).not.toHaveBeenCalled()
+        }
+    )
     it('rejects foreign-owned and non-side branches even within the visitor conversation', async () => {
         const thread = rows.get('own-side')
         thread.createdById = 'visitor-b'

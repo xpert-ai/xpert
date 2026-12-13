@@ -1,3 +1,4 @@
+import { requiresConversationOwner } from '../authorization/assistant-session'
 import { AssertUserXpertGrantQuery } from '@xpert-ai/server-core'
 import { ForbiddenException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
@@ -11,15 +12,9 @@ export function getPublicXpertSessionAssistantId() {
         typeof RequestContext.currentApiPrincipal === 'function'
             ? (RequestContext.currentApiPrincipal() as IApiPrincipal | null)
             : null
-    if (
-        principal?.principalType !== 'client_secret' ||
-        (principal.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT &&
-            principal.clientSecretBindingType !== SecretTokenBindingType.ENTERPRISE_XPERT)
-    ) {
-        return null
-    }
+    if (!requiresConversationOwner(principal)) return null
 
-    if (principal.resourceScope?.kind !== 'assistant' || !principal.resourceScope.xpertId.trim()) {
+    if (principal?.resourceScope?.kind !== 'assistant' || !principal.resourceScope.xpertId.trim()) {
         throw new ForbiddenException(t('server-ai:Error.RestrictedAssistantBindingRequired'))
     }
 
@@ -83,4 +78,6 @@ export async function assertPublicXpertSessionConversationAccess(
             throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
         }
     }
+    // Keep the verified audience when the conversation references an earlier published version.
+    return conversation.xpertId ? scope.xpertId : undefined
 }

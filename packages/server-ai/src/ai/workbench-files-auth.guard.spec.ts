@@ -1,5 +1,5 @@
 import { ExecutionContext, ForbiddenException, NotFoundException } from '@nestjs/common'
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { Reflector } from '@nestjs/core'
 import { ApiKeyBindingType, IApiPrincipal, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { Repository } from 'typeorm'
@@ -30,7 +30,10 @@ describe('Workbench files route authorization', () => {
         return {
             getHandler: () => () => undefined,
             getClass: () => TestGuard,
-            switchToHttp: () => ({ getRequest: () => request })
+            switchToHttp: () => ({
+                getRequest: () => request,
+                getResponse: () => ({ headersSent: false, setHeader: jest.fn() })
+            })
         } as unknown as ExecutionContext
     }
     function setup(conversation: Partial<ChatConversation> | null) {
@@ -38,7 +41,8 @@ describe('Workbench files route authorization', () => {
         const guard = new TestGuard(
             new Reflector(),
             { findOneBy } as unknown as Repository<ChatConversation>,
-            { execute: jest.fn() } as unknown as CommandBus
+            { execute: jest.fn() } as unknown as CommandBus,
+            { execute: jest.fn() } as unknown as QueryBus
         )
         return { guard, findOneBy }
     }
@@ -56,13 +60,16 @@ describe('Workbench files route authorization', () => {
         const { guard } = setup({ xpertId: 'other', tenantId: 'tenant', organizationId: 'org' })
         await expect(guard.canActivate(context())).rejects.toBeInstanceOf(ForbiddenException)
     })
-    it('does not query conversation data for a public client secret', async () => {
-        const { guard, findOneBy } = setup(null)
-        await expect(
-            guard.canActivate(context({ ...principal, clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT }))
-        ).rejects.toBeInstanceOf(ForbiddenException)
-        expect(findOneBy).not.toHaveBeenCalled()
-    })
+    it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
+        'does not query conversation data for %s',
+        async (clientSecretBindingType) => {
+            const { guard, findOneBy } = setup(null)
+            await expect(guard.canActivate(context({ ...principal, clientSecretBindingType }))).rejects.toBeInstanceOf(
+                ForbiddenException
+            )
+            expect(findOneBy).not.toHaveBeenCalled()
+        }
+    )
     it('returns not found for a missing conversation', async () => {
         const { guard } = setup(null)
         await expect(guard.canActivate(context())).rejects.toBeInstanceOf(NotFoundException)

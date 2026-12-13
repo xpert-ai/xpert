@@ -1,5 +1,7 @@
 jest.mock('@xpert-ai/server-core', () => ({
     ...jest.requireActual('../../../../server/src/api-key/assistant-runtime-compatibility'),
+    ...jest.requireActual('../../../../server/src/business-area/access/business-area-access.sql'),
+    ...jest.requireActual('../../../../server/src/shared/guards/credential-access.policy'),
     UserOrganization: class UserOrganization {}
 }))
 jest.mock('../xpert.entity', () => ({ Xpert: class Xpert {} }))
@@ -78,7 +80,17 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
             extra: { options: `-c search_path=${schema},public` },
             entities: [
                 new EntitySchema({ name: 'Member', target: Member, columns: { id: { type: 'uuid', primary: true } } }),
-                new EntitySchema({ name: 'Group', target: Group, columns: { id: { type: 'uuid', primary: true } } }),
+                new EntitySchema({
+                    name: 'Group',
+                    target: Group,
+                    tableName: 'user_group',
+                    columns: {
+                        id: { type: 'uuid', primary: true },
+                        tenantId: { type: 'uuid' },
+                        organizationId: { type: 'uuid' },
+                        managedBy: { type: 'varchar', nullable: true }
+                    }
+                }),
                 new EntitySchema<XpertWorkspace>({
                     name: 'XpertWorkspace',
                     target: XpertWorkspace,
@@ -118,6 +130,9 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
                         organizationId: { type: 'uuid', nullable: true },
                         workspaceId: { type: 'uuid' },
                         userId: { type: 'uuid', nullable: true },
+                        active: { type: 'boolean', default: true },
+                        businessAreaId: { type: 'uuid', nullable: true },
+                        options: { type: 'jsonb', nullable: true },
                         name: { type: 'varchar' },
                         slug: { type: 'varchar', nullable: true },
                         publishAt: { type: 'timestamptz', nullable: true }
@@ -133,7 +148,15 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
                             target: 'Knowledgebase',
                             joinTable: { name: 'xpert_to_knowledgebase' }
                         },
-                        userGroups: { type: 'many-to-many', target: 'Group', joinTable: true }
+                        userGroups: {
+                            type: 'many-to-many',
+                            target: 'Group',
+                            joinTable: {
+                                name: 'xpert_to_user_group',
+                                joinColumn: { name: 'xpertId' },
+                                inverseJoinColumn: { name: 'userGroupId' }
+                            }
+                        }
                     }
                 })
             ]
@@ -141,7 +164,11 @@ integration('Assistant technical credential lists and point reads / PostgreSQL',
         await database.initialize()
         await database.query(`CREATE SCHEMA "${schema}"`)
         await database.synchronize()
-        await database.query(`CREATE TABLE "user" (id uuid, "tenantId" uuid, "roleId" uuid, "isActive" boolean);
+        await database.query(`CREATE TABLE "user" (id uuid, "tenantId" uuid, "roleId" uuid, "isActive" boolean, "deletedAt" timestamptz);
+            CREATE TABLE user_organization ("userId" uuid, "tenantId" uuid, "organizationId" uuid, "isActive" boolean);
+            CREATE TABLE user_group_to_user ("userGroupId" uuid, "userId" uuid);
+            CREATE TABLE business_area_access_grant ("tenantId" uuid, "organizationId" uuid, "businessAreaId" uuid,
+                "subjectType" varchar, "userId" uuid, "userGroupId" uuid, role varchar);
             CREATE TABLE role_permission ("tenantId" uuid, "roleId" uuid, permission varchar, enabled boolean);
             CREATE TABLE plugin_application_installation (id uuid, "tenantId" uuid, "organizationId" uuid,
                 "workspaceId" varchar, "pluginName" varchar, "appName" varchar, "resourceRefs" jsonb);

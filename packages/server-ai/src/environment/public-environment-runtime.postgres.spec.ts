@@ -1,9 +1,13 @@
+import { Test, type TestingModule } from '@nestjs/testing'
+import { AuthorizationService } from '@xpert-ai/server-core'
+import { aiAuthorization } from '../authorization/ai-authorization'
 import { randomUUID } from 'node:crypto'
 import { ForbiddenException } from '@nestjs/common'
 import { IApiPrincipal, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { DataSource, EntitySchema } from 'typeorm'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
+import { XpertWorkspace } from '../xpert-workspace/workspace.entity'
 import { Environment } from './environment.entity'
 import { EnvironmentService } from './environment.service'
 
@@ -31,8 +35,20 @@ const environmentSchema = new EntitySchema<Environment>({
     }
 })
 
+const workspaceSchema = new EntitySchema<XpertWorkspace>({
+    name: 'PublicWorkspaceFixture',
+    tableName: 'xpert_workspace',
+    columns: {
+        id: { type: 'uuid', primary: true },
+        tenantId: { type: 'uuid' },
+        organizationId: { type: 'uuid', nullable: true },
+        status: { type: 'text', nullable: true }
+    }
+})
+
 // Real SQL verifies the exact dependency binding; no fixture grants workspace access.
 integration('public Assistant bound environment on PostgreSQL', () => {
+    let app: TestingModule
     let database: DataSource
     let service: EnvironmentService
     let principal: IApiPrincipal
@@ -46,7 +62,7 @@ integration('public Assistant bound environment on PostgreSQL', () => {
         database = new DataSource({
             type: 'postgres',
             url,
-            entities: [environmentSchema],
+            entities: [environmentSchema, workspaceSchema],
             extra: { options: `-c search_path=${schema},public` }
         })
         await database.initialize()
@@ -63,9 +79,11 @@ integration('public Assistant bound environment on PostgreSQL', () => {
         await database.query(`CREATE TABLE xpert_workspace (
             id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, status text
         )`)
+        app = await Test.createTestingModule({ imports: [aiAuthorization] }).compile()
         service = new EnvironmentService(
             database.getRepository(environmentSchema),
-            workspaceAccess as unknown as XpertWorkspaceAccessService
+            workspaceAccess as unknown as XpertWorkspaceAccessService,
+            app.get(AuthorizationService)
         )
     })
 
@@ -83,6 +101,8 @@ integration('public Assistant bound environment on PostgreSQL', () => {
         }
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockImplementation(() => principal)
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(tenantId)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(principal.id)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockImplementation(() => principal.requestedOrganizationId)
         await database.query('TRUNCATE environment, xpert, xpert_workspace')
         await database.query('INSERT INTO xpert_workspace (id, "tenantId", "organizationId") VALUES ($1,$2,$3)', [
             workspaceId,
@@ -105,6 +125,7 @@ integration('public Assistant bound environment on PostgreSQL', () => {
 
     afterEach(() => jest.restoreAllMocks())
     afterAll(async () => {
+        await app?.close()
         if (database?.isInitialized) {
             try {
                 await database.query(`DROP SCHEMA "${schema}" CASCADE`)
@@ -112,6 +133,53 @@ integration('public Assistant bound environment on PostgreSQL', () => {
                 await database.destroy()
             }
         }
+    })
+
+    it('checks workspace and environment against the same live publication on every call', async () => {
+        principal.clientSecretBindingType = SecretTokenBindingType.PUBLIC
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
+        const access = new XpertWorkspaceAccessService(
+            database.getRepository(workspaceSchema),
+            app.get(AuthorizationService)
+        )
+        const workspace = Object.assign(new XpertWorkspace(), {
+            id: workspaceId,
+            tenantId,
+            organizationId,
+            ownerId: principal.id
+        })
+        const denied = { canRead: false, canRun: false, canWrite: false, canManage: false }
+        expect(await access.getCapabilities(workspace)).toEqual({ ...denied, canRead: true, canRun: true })
+        for (const update of [
+            'latest=false',
+            'active=false',
+            '"publishAt"=NULL',
+            '"deletedAt"=now()',
+            '"workspaceId"=gen_random_uuid()',
+            '"organizationId"=gen_random_uuid()',
+            '"tenantId"=gen_random_uuid()',
+            "app='{}'::jsonb"
+        ]) {
+            await database.query(`UPDATE xpert SET ${update}`)
+            expect(await access.getCapabilities(workspace)).toEqual(denied)
+            await expect(service.findOneForRuntime(environmentId)).rejects.toThrow(ForbiddenException)
+            await database.query(
+                `UPDATE xpert SET latest=true,active=true,"publishAt"=now(),"deletedAt"=NULL,"workspaceId"=$1,"organizationId"=$2,"tenantId"=$3,app='{"enabled":true,"public":true}'`,
+                [workspaceId, organizationId, tenantId]
+            )
+        }
+        expect(await access.getCapabilities(workspace)).toEqual({ ...denied, canRead: true, canRun: true })
+    })
+
+    it('uses the same authorization for PUBLIC and rejects revoked or mismatched scopes', async () => {
+        principal.clientSecretBindingType = SecretTokenBindingType.PUBLIC
+        await expect(service.findOneForRuntime(environmentId)).resolves.toMatchObject({ id: environmentId })
+        await database.query("UPDATE xpert SET app = jsonb_build_object('enabled',true,'public',false)")
+        await expect(service.findOneForRuntime(environmentId)).rejects.toThrow(ForbiddenException)
+        principal.resourceScope = { kind: 'project', projectId: randomUUID() }
+        await expect(service.findOneForRuntime(environmentId)).rejects.toThrow(ForbiddenException)
+        expect(workspaceAccess.assertCan).not.toHaveBeenCalled()
     })
 
     it('loads only the published dependency without granting browsing or editing', async () => {

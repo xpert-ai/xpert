@@ -1,3 +1,4 @@
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
@@ -17,12 +18,7 @@ import {
     MANAGED_QUEUE_SERVICE_TOKEN,
     type ManagedQueueService
 } from '@xpert-ai/plugin-sdk'
-import {
-    SecretTokenBindingType,
-    XpertToolsetCategoryEnum,
-    type IXpertToolset,
-    type XpertWorkspaceDataScope
-} from '@xpert-ai/contracts'
+import { XpertToolsetCategoryEnum, type IXpertToolset, type XpertWorkspaceDataScope } from '@xpert-ai/contracts'
 import { createBuiltinToolset, XpertToolsetService } from '../xpert-toolset'
 import { PublishedXpertAccessService } from '../xpert'
 import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtime/index'
@@ -187,8 +183,7 @@ export class VideoGenerationService implements VideoGenerationPermissionService 
             RequestContext.currentUser()
         )
         const linkedIds = new Set((xpert.toolsets ?? []).map((item) => item.id).filter(Boolean))
-        const publicSession =
-            RequestContext.currentApiPrincipal()?.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT
+        const publicSession = isPublicVisitorSession(RequestContext.currentApiPrincipal())
 
         return (result.items ?? []).flatMap((toolset) => {
             if (

@@ -1,5 +1,6 @@
 import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { hasPublicResourceScope } from '@xpert-ai/server-core'
 
 /** The authenticated account or public visitor owns preferences for its authorized Assistant. */
 export function isAssistantUserSession(): boolean {
@@ -8,14 +9,10 @@ export function isAssistantUserSession(): boolean {
     const principal = RequestContext.currentApiPrincipal()
     if (!principal) return RequestContext.currentUser()?.type === UserType.USER
     if (principal.principalType !== 'client_secret') return false
-    switch (principal.clientSecretBindingType) {
-        case SecretTokenBindingType.USER_XPERT:
-        case SecretTokenBindingType.ENTERPRISE_XPERT:
-            return principal.requestedUserId === userId
-        case SecretTokenBindingType.PUBLIC_XPERT:
-            // The public session issuer creates a visitor identity scoped to this Assistant and visitor cookie.
-            return true
-        default:
-            return false
-    }
+    if (hasPublicResourceScope(principal, 'assistant')) return true
+    return (
+        (principal.clientSecretBindingType === SecretTokenBindingType.USER_XPERT ||
+            principal.clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT) &&
+        principal.requestedUserId === userId
+    )
 }
