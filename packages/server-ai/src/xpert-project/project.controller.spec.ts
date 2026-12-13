@@ -6,7 +6,7 @@ import { XpertProjectWorkspaceFilesService } from './services/project-workspace-
 import { XpertProjectInvitationService } from './services/project-invitation.service'
 import { XpertProjectTypeService } from './services/project-type.service'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import { CommandBus } from '@nestjs/cqrs'
 import { VolumeClient } from '../shared/volume'
 import { XPERT_PROJECT_PERMISSION } from './guards'
 import { XpertProjectController } from './project.controller'
@@ -216,7 +216,6 @@ function createController(
         service as XpertProjectService,
         {} as XpertProjectTypeService,
         {} as CommandBus,
-        {} as QueryBus,
         planService as XpertProjectPlanService,
         activityService as XpertProjectActivityService,
         {} as XpertProjectAssetService,

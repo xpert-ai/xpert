@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ProjectPipelineCatalogService } from './pipeline/configuration/pipeline-catalog.service'
 import { ScheduleTaskStatus } from '@xpert-ai/contracts'
 import { RequestContext, ProjectTypeProviderRegistry } from '@xpert-ai/plugin-sdk'
@@ -6,7 +7,7 @@ import { XpertProjectTypeService } from './services/project-type.service'
 import { IUser, IXpert } from '@xpert-ai/contracts'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { EventEmitter2 } from '@nestjs/event-emitter'
-import { Brackets, EntityManager, Repository, WhereExpressionBuilder } from 'typeorm'
+import { Brackets, EntityManager, Repository, WhereExpressionBuilder, DataSource, EntitySchema } from 'typeorm'
 import { ConnectorService } from '../connector/connector.service'
 import { PublishedXpertAccessService } from '../xpert/published-access/index'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
@@ -23,6 +24,100 @@ describe('XpertProjectService collaboration access', () => {
     beforeEach(() => {
         jest.restoreAllMocks()
         jest.clearAllMocks()
+    })
+
+    it('cannot restore a revoked share when an editor saves a stale description', async () => {
+        const identity = { id: 'p', tenantId: 't', organizationId: 'o', ownerId: 'owner', status: 'active' }
+        const project = Object.assign(new XpertProject(), identity, { isPublic: true })
+        const stale = Object.assign(new XpertProject(), project)
+        const update = jest.fn(async (_where, patch) => {
+            Object.assign(project, patch)
+            return { affected: 1 }
+        })
+        const assertCanChangeVisibility = jest.fn().mockResolvedValue(identity)
+        const service = createService({ update } as never, { assertCanChangeVisibility } as never)
+        const find = jest.spyOn(service, 'findOne').mockResolvedValue(project)
+        await expect(service.update('p', { isPublic: false })).resolves.toMatchObject({ isPublic: false })
+        expect(update).toHaveBeenCalledWith(expect.objectContaining(identity), { isPublic: false })
+        find.mockResolvedValueOnce(stale)
+        await expect(service.update('p', { description: 'edited' })).resolves.toMatchObject({
+            isPublic: false,
+            description: 'edited'
+        })
+        expect(update.mock.calls[1][1]).toEqual({ description: 'edited' })
+        expect(assertCanChangeVisibility.mock.calls).toEqual([['p', false]])
+    })
+
+    it('rejects unauthorized changes and fails closed if ownership changes before the atomic update', async () => {
+        const project = Object.assign(new XpertProject(), { id: 'p', isPublic: false })
+        const update = jest.fn().mockResolvedValue({ affected: 0 })
+        const assertCanChangeVisibility = jest
+            .fn()
+            .mockRejectedValueOnce(new Error('owner required'))
+            .mockResolvedValue({ id: 'p', ownerId: 'previous' })
+        const service = createService({ update } as never, { assertCanChangeVisibility } as never)
+        jest.spyOn(service, 'findOne').mockResolvedValue(project)
+        await expect(service.update('p', { isPublic: true })).rejects.toThrow('owner required')
+        expect(update).not.toHaveBeenCalled()
+        await expect(service.update('p', { isPublic: true, description: 'edit' })).rejects.toThrow('Forbidden')
+        expect(update).toHaveBeenCalledWith(expect.objectContaining({ ownerId: 'previous' }), {
+            isPublic: true,
+            description: 'edit'
+        })
+        expect(project.isPublic).toBe(false)
+    })
+
+    const url = process.env.XPERT_EXECUTION_TEST_DATABASE_URL
+    const integration = url ? it : it.skip
+    integration('persists visibility and ordinary edits independently under PostgreSQL', async () => {
+        if (!new URL(url).pathname.startsWith('/xpert_execution_test_')) throw Error('Dedicated test database required')
+        const schema = 'project_visibility_' + randomUUID().replace(/-/g, '')
+        const entity = new EntitySchema<XpertProject>({
+            name: 'VisibilityProject',
+            columns: {
+                id: { type: String, primary: true },
+                ownerId: { type: String },
+                tenantId: { type: String },
+                organizationId: { type: String },
+                status: { type: String },
+                isPublic: { type: Boolean, default: false },
+                description: { type: String }
+            }
+        })
+        const db = await new DataSource({ type: 'postgres', url, schema, entities: [entity] }).initialize()
+        try {
+            await db.query(`CREATE SCHEMA ${schema}`)
+            await db.synchronize()
+            const repository = db.getRepository<XpertProject>('VisibilityProject')
+            const identity = {
+                id: 'p',
+                tenantId: 't',
+                organizationId: 'o',
+                ownerId: 'owner',
+                status: 'active'
+            } as const
+            await repository.insert({ ...identity, description: 'first' })
+            const service = createService(repository, {
+                assertCanChangeVisibility: jest.fn().mockResolvedValue(identity)
+            } as never)
+            const find = jest
+                .spyOn(service, 'findOne')
+                .mockImplementation(() => repository.findOneByOrFail({ id: 'p' }))
+            const stale = await service.update('p', { isPublic: true })
+            expect(stale.isPublic).toBe(true)
+            await service.update('p', { isPublic: false })
+            find.mockResolvedValueOnce(stale)
+            await service.update('p', { description: 'edited' })
+            expect(await repository.findOneByOrFail({ id: 'p' })).toMatchObject({
+                description: 'edited',
+                isPublic: false
+            })
+            await repository.update({ id: 'p' }, { ownerId: 'changed' })
+            await expect(service.update('p', { isPublic: true })).rejects.toThrow('Forbidden')
+        } finally {
+            await db.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`)
+            await db.destroy()
+        }
     })
 
     it('requires both Project/Xpert binding access and published Xpert run access', async () => {
@@ -119,7 +214,7 @@ describe('XpertProjectService collaboration access', () => {
         await expect(service.addXpert(project.id, legacy.id)).resolves.toBe(project)
 
         expect(project.xperts).toEqual([current])
-        expect(repository.save).toHaveBeenCalledWith(project)
+        expect(repository.save).toHaveBeenCalledWith({ id: project.id, xperts: project.xperts })
     })
 
     it('rechecks manager authority and catalog visibility before binding an expert through an Assistant view', async () => {
@@ -318,7 +413,8 @@ function createService(
         connectorService,
         xpertBindingService,
         projectTypeTestService(),
-        { configureApplicationDefaults: jest.fn() } as unknown as ProjectPipelineCatalogService
+        { configureApplicationDefaults: jest.fn() } as unknown as ProjectPipelineCatalogService,
+        {} as never
     )
 }
 

@@ -1,5 +1,6 @@
+import { canResolveProjectMembership } from '../../authorization/project.policy'
 import { AssistantPrincipalAccessService } from '../../xpert/assistant-principal/assistant-principal-access.service'
-import { TXpertProjectAccessRole } from '@xpert-ai/contracts'
+import { TXpertProjectAccessRole, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -31,13 +32,35 @@ export class XpertProjectAccessService {
         private readonly principals: Pick<AssistantPrincipalAccessService, 'isPrincipal' | 'find'>
     ) {}
 
+    /** A visitor never acquires a membership. Resolve the current owner only for project storage access. */
+    async findPublicProject(id: string, scope?: { tenantId: string; organizationId: string }) {
+        if (!id || (scope && (!scope.tenantId || !scope.organizationId))) return null
+        const project = await this.projectRepository.findOne({
+            select: ['id', 'tenantId', 'organizationId', 'ownerId'],
+            where: {
+                id,
+                isPublic: true,
+                status: 'active',
+                ...(scope && { tenantId: scope.tenantId, organizationId: scope.organizationId })
+            },
+            loadEagerRelations: false
+        })
+        if (!project?.tenantId || !project.organizationId || !project.ownerId) return null
+        return {
+            projectId: project.id,
+            tenantId: project.tenantId,
+            organizationId: project.organizationId,
+            ownerId: project.ownerId
+        }
+    }
+
     async assertCanRead(projectId: string): Promise<XpertProjectAccess> {
         return this.resolveAccess(projectId)
     }
 
     /** Fresh catalog authorization in bounded batches; no identity or membership cache survives this call. */
     async readableProjects(projectIds: readonly string[]): Promise<XpertProjectAccess[]> {
-        if (!projectIds.length) return []
+        if (!canResolveProjectMembership() || !projectIds.length) return []
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
         const userId = RequestContext.currentUserId()
@@ -115,6 +138,30 @@ export class XpertProjectAccessService {
             )
         }
         return access
+    }
+
+    async assertCanChangeVisibility(projectId: string, isPublic: boolean) {
+        const actor = RequestContext.currentUser()
+        if (RequestContext.currentApiPrincipal() || actor?.type !== UserType.USER || !actor.id)
+            throw new ForbiddenException()
+        const { project } = await this.assertIsOwner(projectId)
+        if (
+            !actor.tenantId ||
+            project.ownerId !== actor.id ||
+            !project.organizationId ||
+            project.organizationId !== RequestContext.getOrganizationId() ||
+            project.tenantId !== actor.tenantId ||
+            (isPublic && project.status !== 'active')
+        )
+            throw new ForbiddenException()
+        // Include the verified ownership and scope in the same statement that changes visibility.
+        return {
+            id: projectId,
+            tenantId: actor.tenantId,
+            organizationId: project.organizationId,
+            ownerId: actor.id,
+            status: project.status
+        }
     }
 
     async assertIsOwner(projectId: string): Promise<XpertProjectAccess> {
@@ -204,7 +251,7 @@ export class XpertProjectAccessService {
         projectIds: string[],
         assistantId: string
     ): Promise<Set<string>> {
-        if (!projectIds.length) return new Set()
+        if (!canResolveProjectMembership() || !projectIds.length) return new Set()
         const assistant = await this.xpertBindingService.resolveCurrentById(assistantId, actor)
         if (!assistant) return new Set()
         const projects = await this.projectRepository.find({
@@ -228,6 +275,8 @@ export class XpertProjectAccessService {
         relations: string[] = [],
         actorScope?: XpertProjectActorScope
     ): Promise<XpertProjectAccess> {
+        // Public View grants cannot stand in for member access, including via an explicit actor override.
+        if (!canResolveProjectMembership()) throw new ForbiddenException(t('server-ai:Error.ProjectNotAvailable'))
         const tenantId = actorScope ? actorScope.tenantId : RequestContext.currentTenantId()
         const organizationId = actorScope ? actorScope.organizationId : RequestContext.getOrganizationId()
         const userId = actorScope ? actorScope.userId : RequestContext.currentUserId()

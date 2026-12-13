@@ -6,11 +6,12 @@ import { createHash } from 'node:crypto'
 import type { RedisClientType } from 'redis'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
+import { publicSessionPolicies, type PublicSessionKind } from './public-session.policy'
 
 const WINDOW_MS = 60_000
 const COUNTER_TIMEOUT_MS = 2_000
 const IP_LIMIT = 20
-const ASSISTANT_LIMIT = 120
+const RESOURCE_LIMIT = 120
 const counterSchema = z.tuple([z.number().int().positive(), z.number().int().nonnegative()])
 const CONSUME = `
 local count = redis.call('INCR', KEYS[1])
@@ -22,7 +23,7 @@ end
 return {count, ttl}
 `
 
-export class ChatAppSessionRateLimitExceeded extends HttpException {
+export class PublicSessionRateLimitExceeded extends HttpException {
     constructor(readonly retryAfterSeconds: number) {
         super(
             {
@@ -36,18 +37,18 @@ export class ChatAppSessionRateLimitExceeded extends HttpException {
 }
 
 @Injectable()
-export class ChatAppSessionRateLimitService {
+export class PublicSessionRateLimitService {
     constructor(@Inject(REDIS_CLIENT) private readonly redis: Pick<RedisClientType, 'eval'>) {}
 
-    async assertIpAllowed(ip: string) {
+    async assertIpAllowed(ip: string, audience: PublicSessionKind) {
         // Express resolves trusted proxies; never trust a raw forwarding header here.
         const normalized = ip.startsWith('::ffff:') ? ip.slice(7) : ip
         const hash = createHash('sha256').update(normalized).digest('hex')
-        await this.consume(`ip:${hash}`, IP_LIMIT)
+        await this.consume(`${publicSessionPolicies[audience].ipBucket}:${hash}`, IP_LIMIT)
     }
 
-    async assertAssistantAllowed(tenantId: string, assistantId: string) {
-        await this.consume(`assistant:${tenantId}:${assistantId}`, ASSISTANT_LIMIT)
+    async assertResourceAllowed(kind: PublicSessionKind, tenantId: string, resourceId: string) {
+        await this.consume(`${kind}:${tenantId}:${resourceId}`, RESOURCE_LIMIT)
     }
 
     private async consume(scope: string, limit: number) {
@@ -74,6 +75,6 @@ export class ChatAppSessionRateLimitService {
             clearTimeout(timeout)
         }
         const [count, ttl] = result
-        if (count > limit) throw new ChatAppSessionRateLimitExceeded(Math.max(1, Math.ceil(ttl / 1000)))
+        if (count > limit) throw new PublicSessionRateLimitExceeded(Math.max(1, Math.ceil(ttl / 1000)))
     }
 }

@@ -101,8 +101,13 @@ export async function ensureProject(
         project.status = input.status
         // Never save a loaded relation snapshot: a concurrent explicit removal
         // must not be restored by business metadata synchronization.
-        const { xperts, ...metadata } = project
-        project = { ...(await store.repository.save(metadata)), xperts }
+        const metadata = {
+            id: project.id,
+            name: project.name,
+            status: project.status,
+            ...(bootstrap ? { settings: project.settings } : {})
+        }
+        project = { ...project, ...(await store.repository.save(metadata)) }
     }
 
     // A prior attempt may have persisted the row before content initialization failed.

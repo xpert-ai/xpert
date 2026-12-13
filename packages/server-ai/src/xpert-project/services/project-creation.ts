@@ -9,6 +9,9 @@ import type { DeepPartial, Repository } from 'typeorm'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectXpertBindingService } from './project-xpert-binding.service'
 
+// Type the insert by its identity columns to avoid expanding TypeORM's recursive relations.
+type ProjectIdentity = Pick<XpertProject, 'id' | 'tenantId' | 'organizationId' | 'ownerId' | 'createdById'>
+
 interface ProjectCreationStore {
     repository: Repository<XpertProject>
     bindings: XpertProjectXpertBindingService
@@ -26,9 +29,20 @@ export async function createProjectWithAssistants(
         organizationId: RequestContext.getOrganizationId()
     })
     const settings = entity.settings as IXpertProject['settings'] | undefined
+    // The owner can opt in to sharing only after creation, including copies and imports.
+    const fields = omit(entity, [
+        'isPublic',
+        'workspace',
+        'workspaceId',
+        'xperts',
+        'members',
+        'memberships',
+        'toolsets',
+        'knowledges'
+    ])
     if (entity.id) {
         const project = store.repository.create({
-            ...omit(entity, ['workspace', 'workspaceId', 'xperts', 'members', 'memberships', 'toolsets', 'knowledges']),
+            ...fields,
             tenantId: RequestContext.currentTenantId(),
             organizationId: RequestContext.getOrganizationId(),
             ownerId: RequestContext.currentUserId(),
@@ -36,7 +50,7 @@ export async function createProjectWithAssistants(
         })
         try {
             await store.repository.manager.transaction(async (manager) => {
-                await manager.getRepository(XpertProject).insert(project)
+                await manager.getRepository<ProjectIdentity>(XpertProject).insert(project)
                 if (members.length) {
                     await manager
                         .createQueryBuilder()
@@ -56,7 +70,7 @@ export async function createProjectWithAssistants(
         return project
     }
     const project = await store.create({
-        ...omit(entity, ['workspace', 'workspaceId', 'xperts', 'members', 'memberships', 'toolsets', 'knowledges']),
+        ...fields,
         ...(settings
             ? {
                   settings: {

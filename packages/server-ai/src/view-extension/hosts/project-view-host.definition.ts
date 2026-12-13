@@ -1,5 +1,6 @@
 import { files, timeline } from '../../xpert-project/views/project-views'
-import { projectHostPermissions } from './project-view-access'
+import { projectHostPermissions, resolveProjectViewAccess } from './project-view-access'
+import type { ViewAuthorization } from '@xpert-ai/server-core'
 import { toProjectViewAccess } from '../../xpert-project/services/project-view-access'
 import {
     AIPermissionsEnum,
@@ -55,6 +56,15 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
         @Inject(AuthorizationService)
         private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
     ) {}
+
+    resolveViewAccess(context: XpertViewHostContext, authorization?: ViewAuthorization) {
+        return resolveProjectViewAccess(
+            context,
+            authorization,
+            (id, scope) => this.projectAccessService.findPublicProject(id, scope),
+            this.authorization
+        )
+    }
 
     async resolve(hostId: string) {
         const access = await this.projectAccessService.assertCanRead(hostId)

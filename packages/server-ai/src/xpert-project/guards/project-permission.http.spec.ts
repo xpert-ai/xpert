@@ -9,7 +9,12 @@ import { RequestContextMiddleware as LegacyContextMiddleware } from '../../../..
 import { EndpointPermissionInterceptor } from '../../../../server/src/shared/guards/endpoint-permission.interceptor'
 import { XpertProjectAccessService } from '../services/project-access.service'
 import { noAssistantPrincipal } from '../../xpert/assistant-principal/testing/no-assistant-principal.fixture'
-import { ProjectPermission } from './project-permission.decorator'
+import { aiAuthorization } from '../../authorization/ai-authorization'
+import { XpertProjectController } from '../project.controller'
+import { XpertProjectService } from '../project.service'
+import { XpertProjectAuthGuard } from './project-auth.guard'
+import { XpertProjectFeatureGuard } from './project-feature.guard'
+import { ProjectPermission, RequireProjectAction } from './project-permission.decorator'
 import { XpertProjectPermissionGuard } from './project-permission.guard'
 import { XpertProjectGuard } from './project.guard'
 
@@ -40,6 +45,19 @@ class ProjectEndpoints {
 @Controller('project-tools')
 @UseGuards(XpertProjectGuard)
 class ProjectToolEndpoints {
+    @Get(':id/conversations')
+    @RequireProjectAction('conversation.read')
+    conversations() {
+        return { ok: true }
+    }
+
+    @Post(':id/tasks')
+    @HttpCode(200)
+    @RequireProjectAction('task.update')
+    update() {
+        return { ok: true }
+    }
+
     @Post(':id/manage')
     @HttpCode(200)
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_MANAGE)
@@ -105,9 +123,25 @@ describe('Project ACL through HTTP guards and the global permission interceptor'
             noAssistantPrincipal
         )
         const module = await Test.createTestingModule({
-            controllers: [ProjectEndpoints, ProjectToolEndpoints],
-            providers: [{ provide: XpertProjectAccessService, useValue: access }]
-        }).compile()
+            imports: [aiAuthorization],
+            controllers: [ProjectEndpoints, ProjectToolEndpoints, XpertProjectController],
+            providers: [
+                { provide: XpertProjectAccessService, useValue: access },
+                {
+                    provide: XpertProjectService,
+                    useValue: {
+                        conversations: async () => ({ items: [], total: 0 }),
+                        transcript: async () => ({ messages: [] })
+                    }
+                }
+            ]
+        })
+            .overrideGuard(XpertProjectAuthGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(XpertProjectFeatureGuard)
+            .useValue({ canActivate: () => true })
+            .useMocker(() => ({}))
+            .compile()
         app = module.createNestApplication({ logger: false })
         app.use((request: Request, _response: Response, next: NextFunction) => {
             request.user = actor
@@ -145,6 +179,40 @@ describe('Project ACL through HTTP guards and the global permission interceptor'
         expect((await manage()).status).toBe(403)
         expect((await manage('project-tools')).status).toBe(403)
     })
+    it.each(['owner', 'member'])('keeps the real conversation endpoints on the project ACL for %s', async (id) => {
+        const list = url + '/project/conversations'
+        const history = list + '/00000000-0000-4000-8000-000000000001/messages'
+        if (id === 'member') memberships.set(id, 'member')
+        for (const path of [list, history]) {
+            selectActor(id)
+            expect((await fetch(path)).status).toBe(200)
+            selectActor(id, [AIPermissionsEnum.XPERT_PROJECT_VIEW])
+            expect((await fetch(path)).status).toBe(200)
+            selectActor('outsider', [AIPermissionsEnum.XPERT_PROJECT_VIEW])
+            expect((await fetch(path)).status).toBe(403)
+        }
+    })
+
+    it('re-evaluates each action after a role change, archive or revocation', async () => {
+        const conversations = () => fetch(`${url}/project-tools/project/conversations`)
+        const update = () => fetch(`${url}/project-tools/project/tasks`, { method: 'POST' })
+        selectActor('actor')
+        memberships.set('actor', 'editor')
+        expect((await update()).status).toBe(200)
+        try {
+            project.status = 'archived'
+            expect((await update()).status).toBe(403)
+            expect((await conversations()).status).toBe(200)
+        } finally {
+            project.status = 'active'
+        }
+        memberships.set('actor', 'member')
+        expect((await update()).status).toBe(403)
+        expect((await conversations()).status).toBe(200)
+        memberships.clear()
+        expect((await conversations()).status).toBe(403)
+    })
+
     it('denies outsiders and observes membership revocation on the next request', async () => {
         selectActor('temporary-manager')
         expect((await fetch(`${url}/projects/project`)).status).toBe(403)

@@ -1,3 +1,4 @@
+import { PublicSessionModule } from '../authorization/public-session/public-session.module'
 import { ConnectorModule } from '../connector/connector.module'
 import { SkillRepositoryModule } from '../skill-repository/skill-repository.module'
 import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
@@ -5,7 +6,6 @@ import { AssistantSettingsViewProvider } from './assistant-settings/settings.pro
 import { AssistantSettingsService } from './assistant-settings/settings.service'
 import { SettingsGraphService } from './assistant-settings/graph.service'
 import { ChatAppController } from './chat-app/chat-app.controller'
-import { ChatAppSessionRateLimitService } from './chat-app/chat-app-session-rate-limit.service'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
 import { AssistantWorkbenchEntryHandler } from './workbench-navigation/queries/assistant-workbench-entry.query'
 import { StudioMemoryHostDefinition } from '../view-extension/hosts/studio-memory-host.definition'
@@ -41,10 +41,9 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
 import {
     BusinessArea,
+    RedisModule,
     StorageFileModule,
     IntegrationModule,
-    RedisModule,
-    SecretTokenModule,
     TenantModule,
     UserGroupModule,
     UserModule
@@ -126,7 +125,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         SkillRepositoryModule,
         IntegrationModule,
         TenantModule,
-        SecretTokenModule,
+        PublicSessionModule,
         CqrsModule,
         RedisModule,
         forwardRef(() => KnowledgebaseModule),
@@ -172,7 +171,6 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertAccessController
     ],
     providers: [
-        ChatAppSessionRateLimitService,
         AssistantWorkbenchEntryHandler,
         ModelReplacementService,
         AuthorizeAssistantMcpHandler,

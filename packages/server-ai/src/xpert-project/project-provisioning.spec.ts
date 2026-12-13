@@ -337,6 +337,7 @@ describe('XpertProjectService direct and managed provisioning', () => {
         const source = Object.assign(new XpertProject(), {
             id: 'source',
             name: 'Source',
+            isPublic: true,
             xperts: [root],
             attachments: [],
             tenantId: 'tenant-1',
@@ -347,6 +348,8 @@ describe('XpertProjectService direct and managed provisioning', () => {
             getRepository: () => ({ find: async () => [], findOneBy: async () => null })
         })
         const result = await harness.service.duplicate(source.id)
+        expect(source.isPublic).toBe(true)
+        expect(result.isPublic).not.toBe(true)
         expect(result.xperts.map((member) => member.id)).toEqual([root.id, child.id])
         expect(source.xperts).toEqual([root])
     })
@@ -617,7 +620,8 @@ function buildHarness(input: { requester: IXpert; roles?: IXpert[] }) {
         {} as ConnectorService,
         bindingService as unknown as XpertProjectXpertBindingService,
         types,
-        pipelines as unknown as ProjectPipelineCatalogService
+        pipelines as unknown as ProjectPipelineCatalogService,
+        {} as never
     )
     return {
         service,

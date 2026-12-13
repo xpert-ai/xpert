@@ -1,3 +1,7 @@
+import { projectConversationList, projectTranscript } from './services/project-conversations'
+import { authorizedVisitorAccess } from '../authorization/project.policy'
+import { projectUpdatePatch } from './services/project-update'
+import { projectOverviewSummary } from './services/project-overview'
 import { ProjectPipelineCatalogService } from './pipeline/configuration/pipeline-catalog.service'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { GENERAL_PROJECT_TYPE, type XpertProjectListFilter } from '@xpert-ai/contracts'
@@ -25,6 +29,7 @@ import {
 } from '@xpert-ai/contracts'
 import type { ProjectEnsureInput, ProjectEnsureResult } from '@xpert-ai/plugin-sdk'
 import {
+    AuthorizationService,
     EventNameIntegrationAuthorized,
     IntegrationAuthorizedEvent,
     PaginationParams,
@@ -85,7 +90,8 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         private readonly connectorService: ConnectorService,
         private readonly xpertBindingService: XpertProjectXpertBindingService,
         private readonly projectTypes: XpertProjectTypeService,
-        private readonly pipelines: ProjectPipelineCatalogService
+        private readonly pipelines: ProjectPipelineCatalogService,
+        private readonly authorization: AuthorizationService
     ) {
         super(repository)
     }
@@ -182,6 +188,22 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         return project
     }
 
+    async getOverviewSummary(id: string, tenantId: string, organizationId: string) {
+        const { views, allowedActions } = await authorizedVisitorAccess(this.authorization, id)
+        return {
+            ...(await projectOverviewSummary(this.repository, id, tenantId, organizationId, views)),
+            allowedActions
+        }
+    }
+
+    conversations(projectId: string) {
+        return projectConversationList(this.repository.manager, this.queryBus, projectId)
+    }
+
+    transcript(projectId: string, conversationId: string) {
+        return projectTranscript(this.repository.manager, projectId, conversationId)
+    }
+
     async assertProjectAccess(projectId: string): Promise<XpertProject> {
         return (await this.accessService.assertCanRead(projectId)).project
     }
@@ -196,39 +218,24 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
 
     public async update(id: string, input: ProjectUpdateInputDTO): Promise<XpertProject> {
         const project = await this.findOne(id)
+        const where =
+            input.isPublic === undefined
+                ? { id, tenantId: project.tenantId, organizationId: project.organizationId ?? IsNull() }
+                : await this.accessService.assertCanChangeVisibility(id, input.isPublic)
         if (input.name !== undefined) await this.projectTypes.assertPlatformLifecycle(project)
-        const nextMode = input.settings?.managementMode
-        if (project.settings?.managementMode === 'advanced' && nextMode === 'simple') {
-            throw new BadRequestException(
-                t('server-ai:Error.ProjectAdvancedModeDowngradeUnsupported', {
-                    defaultValue: 'Advanced Projects cannot be downgraded to simple mode.'
-                })
-            )
-        }
-
-        if (input.name !== undefined) {
-            project.name = input.name
-            if (project.settings?.conversationBootstrap) project.settings.conversationBootstrap.nameResolved = true
-        }
-        if (input.avatar !== undefined) project.avatar = input.avatar
-        if (input.description !== undefined) project.description = input.description
-        if (input.settings) {
-            project.settings = {
-                ...(project.settings ?? { instruction: '' }),
-                ...(input.settings.mode !== undefined ? { mode: input.settings.mode } : {}),
-                ...(input.settings.managementMode !== undefined
-                    ? { managementMode: input.settings.managementMode }
-                    : {})
-            }
-        }
-        return await this.repository.save(project)
+        const patch = projectUpdatePatch(project, input)
+        if (!Object.keys(patch).length) return project
+        const result = await this.repository.update(where, patch)
+        if (result.affected !== 1) throw new ForbiddenException()
+        return this.findOne(id)
     }
 
     async archive(id: string): Promise<XpertProject> {
         const project = await this.findOne(id)
         await this.projectTypes.assertPlatformLifecycle(project)
         project.status = 'archived'
-        return this.repository.save(project)
+        await this.repository.update({ id, tenantId: project.tenantId }, { status: project.status })
+        return this.findOne(id)
     }
 
     async deleteProject(id: string) {
@@ -251,12 +258,6 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         })
     }
 
-    /**
-     * Query all projects I have permission to view.
-     *
-     * @param options
-     * @returns
-     */
     findAllMy(options: Partial<PaginationParams<XpertProject>> = {}, filter: XpertProjectListFilter = {}) {
         return findMyProjects(this.repository, options, filter)
     }
@@ -345,7 +346,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         }
 
         withXperts.xperts.push(xpert)
-        await this.repository.save(withXperts)
+        await this.repository.save({ id, xperts: withXperts.xperts })
 
         return withXperts
     }
@@ -391,7 +392,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
                 delete project.settings.defaultAssistantId
             }
         }
-        await this.repository.save(project)
+        await this.repository.save({ id, xperts: project.xperts, settings: project.settings })
         const taskXpertIds = [xpertId, ...removedXpertIds]
         if (currentXpert) taskXpertIds.push(currentXpert.id)
         await this.repository.manager.getRepository(XpertTask).update(
@@ -460,7 +461,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         }
 
         project.toolsets.splice(index, 1)
-        await this.repository.save(project)
+        await this.repository.save({ id, toolsets: project.toolsets })
 
         return project
     }
@@ -503,7 +504,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         }
 
         project.knowledges.splice(index, 1)
-        await this.repository.save(project)
+        await this.repository.save({ id, knowledges: project.knowledges })
 
         return project
     }
@@ -624,13 +625,13 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         )
 
         project.attachments = [...project.attachments, ...newAttachments]
-        await this.repository.save(project)
+        await this.repository.save({ id, attachments: project.attachments })
     }
 
     async removeAttachments(id: string, files: string[]) {
         const project = await this.findOne(id, { relations: ['attachments'] })
         project.attachments = project.attachments.filter((attachment) => !files.includes(attachment.id))
-        await this.repository.save(project)
+        await this.repository.save({ id, attachments: project.attachments })
     }
 
     async delAttachment(id: string, fileId: string) {
@@ -638,7 +639,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         const index = project.attachments.findIndex((_) => _.id === fileId)
         if (index > -1) {
             project.attachments.splice(index, 1)
-            await this.repository.save(project)
+            await this.repository.save({ id, attachments: project.attachments })
             await this.commandBus.execute(new StorageFileDeleteCommand(fileId))
         }
     }
@@ -939,7 +940,7 @@ export class XpertProjectService extends TenantOrganizationAwareCrudService<Xper
         const project = await this.findOne(id, { relations: ['vcs'] })
         if (project) {
             project.vcs = { ...(project.vcs ?? {}), ...entity }
-            await this.repository.save(project)
+            await this.repository.save({ id, vcs: project.vcs })
         }
 
         return project?.vcs

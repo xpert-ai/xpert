@@ -1,0 +1,675 @@
+// Real Passport strategy, route guard, permission interceptor and View service.
+// The project lookup and provider are fixtures. Both Views use the same authenticated project.
+import { PublicSessionService } from '../authorization/public-session/public-session.service'
+import { PublicSessionRateLimitService } from '../authorization/public-session/public-session-rate-limit.service'
+import { ProjectSessionController } from '../xpert-project/project-session.controller'
+import { XpertProjectAccessService } from '../xpert-project/services/project-access.service'
+import { ChatAppController } from '../xpert/chat-app/chat-app.controller'
+import { XpertService } from '../xpert/xpert.service'
+import { createHash } from 'node:crypto'
+import { getRepositoryToken } from '@nestjs/typeorm'
+import { configuration } from '../xpert-project/views/project-views'
+import { PROJECT_CONFIGURATION_ACTIONS, PROJECT_CONFIGURATION_PROVIDER } from '@xpert-ai/contracts'
+import { projectViewRead } from '../xpert-project/services/project-view-read-access'
+import { XpertProjectController } from '../xpert-project/project.controller'
+import { XpertProjectService } from '../xpert-project/project.service'
+import { resolveProjectViewAccess } from '../view-extension/hosts/project-view-access'
+import { ProjectPolicy, projectReadScope, authorizedVisitorAccess } from '../authorization/project.policy'
+import { AssistantPolicy } from '../authorization/assistant.policy'
+import { projectOverviewAction, viewActions } from '../xpert-project/services/project-action.policy'
+import { AssistantOperations } from '../authorization/assistant-operations'
+import { Controller, Get, INestApplication, Post, UseGuards } from '@nestjs/common'
+import { Reflector } from '@nestjs/core'
+import { CqrsModule, QueryHandler } from '@nestjs/cqrs'
+import { ResolvePublicProjectQuery } from '../xpert-project/queries/index'
+import {
+    AuthorizationModule,
+    AuthorizationService,
+    type PolicyScope,
+    Feature,
+    UserService,
+    ViewOperations,
+    type ViewHostDefinitionContract
+} from '@xpert-ai/server-core'
+import { DataSource } from 'typeorm'
+import { ResolveClientSecretPrincipalHandler } from './queries/handlers/resolve-client-secret-principal.handler'
+import { Test } from '@nestjs/testing'
+import { AIPermissionsEnum, SecretTokenBindingType, UserType, XpertExtensionViewManifest } from '@xpert-ai/contracts'
+import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
+import passport from 'passport'
+import { RequestContextMiddleware as LegacyContext } from '../../../server/src/core/context/request-context.middleware'
+import { SecretTokenService } from '../../../server/src/secret-token/secret-token.service'
+import { ApiKeyService } from '../../../server/src/api-key/api-key.service'
+import { SecretTokenStrategy } from '../../../server/src/secret-token/secret-token.strategy'
+import { AllowClientSecretBindings } from '../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'
+import { Permissions } from '../../../server/src/shared/decorators/permissions'
+import { ApiKeyOrClientSecretAuthGuard } from '../../../server/src/shared/guards/api-key-or-client-secret.guard'
+import { EndpointPermissionInterceptor } from '../../../server/src/shared/guards/endpoint-permission.interceptor'
+import { ResourceAction } from '../../../server/src/authorization/model'
+import { ViewExtensionController } from '../../../server/src/view-extension/view-extension.controller'
+import { ViewExtensionPermissionService } from '../../../server/src/view-extension/view-extension.permission.service'
+import { ViewExtensionService } from '../../../server/src/view-extension/view-extension.service'
+
+const invoked = jest.fn()
+@Controller('policy')
+@UseGuards(ApiKeyOrClientSecretAuthGuard)
+@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+@Permissions(AIPermissionsEnum.XPERT_PROJECT_VIEW)
+class PolicyController {
+    @Get(':hostType/:hostId/views/:viewKey/missing')
+    missing() {
+        invoked()
+    }
+
+    @Post(':hostType/:hostId/views/:viewKey/write')
+    @ResourceAction(ViewOperations.ReadManifest)
+    write() {
+        invoked()
+    }
+
+    @Get(':hostType/:hostId/views/:viewKey/execute')
+    @ResourceAction(ViewOperations.ExecuteAction)
+    execute() {
+        invoked()
+    }
+
+    @Get(':hostType/:hostId/views/:viewKey/manage')
+    @Permissions(AIPermissionsEnum.XPERT_PROJECT_EDIT)
+    @ResourceAction(ViewOperations.ReadData)
+    manage() {
+        invoked()
+    }
+
+    @Post('chat')
+    @Permissions(AIPermissionsEnum.CHAT_VIEW)
+    @ResourceAction(AssistantOperations.Chat)
+    chat() {
+        return RequestContext.currentApiPrincipal()?.resourceScope
+    }
+}
+
+describe('PUBLIC resource and operation boundary', () => {
+    let app: INestApplication, origin: string
+    const denied = new Set<string>()
+    // Keep the protocol actions allowed, and narrow individual domain actions independently.
+    class TestPolicies {
+        async load(scope: PolicyScope) {
+            const actions = [
+                ...Object.values(ViewOperations),
+                projectOverviewAction,
+                'conversation.read',
+                AssistantOperations.Chat,
+                ...viewActions
+            ]
+            return {
+                ...scope,
+                rules: [
+                    ...actions.map((action) => ({ action, effect: 'allow' })),
+                    ...Array.from(denied, (action) => ({ action, effect: 'deny' }))
+                ]
+            }
+        }
+    }
+    const viewKey = 'platform.project-tasks__timeline'
+    const project = '/project/alpha'
+    const view = project + '/views/' + viewKey
+    const grant = {
+        tenantId: 'tenant',
+        organizationId: 'org',
+        projectId: 'alpha'
+    }
+    const conversations = jest.fn((id: string) => projectReadScope(id, 'conversation.read'))
+    const transcript = jest.fn((id: string) => projectReadScope(id, 'conversation.read'))
+    const getOverviewSummary = jest.fn().mockResolvedValue({ project: { id: 'alpha' } })
+    const execute = jest.fn()
+    const privateRead = jest.fn()
+    const readData = jest.fn()
+    const provider = {
+        supports: jest.fn(() => true),
+        getViewManifests: jest.fn(),
+        getViewData: readData,
+        executeViewAction: jest.fn(),
+        getRemoteComponentEntry: jest.fn(async () => ({ html: '<main>Timeline</main>' }))
+    }
+    const findPublicProject = jest.fn()
+    const row = { ...grant, ownerId: 'owner' }
+    const source = jest.fn()
+    const fileView = { slot: 'project.files', viewKey: 'platform.workspace-files__files' }
+    const fileUrl = project + '/views/' + fileView.viewKey
+    const manifest: XpertExtensionViewManifest = {
+        key: 'timeline',
+        hostType: 'project',
+        title: { en_US: 'Tasks' },
+        slot: 'task.management',
+        source: { provider: 'platform.project-tasks' },
+        permissions: [AIPermissionsEnum.XPERT_PROJECT_VIEW],
+        dataSource: { mode: 'platform' },
+        view: {
+            type: 'remote_component',
+            runtime: 'react',
+            protocolVersion: 1,
+            component: { isolation: 'iframe', entry: 'timeline' },
+            dataSource: { mode: 'platform' },
+            actions: [{ key: 'write', label: { en_US: 'Save' }, actionType: 'invoke' }]
+        },
+        actions: [{ key: 'write', label: { en_US: 'Save' }, actionType: 'invoke' }],
+        clientCommands: [{ key: 'workbench.navigation.open', label: { en_US: 'Open' } }]
+    }
+    const store = new SecretTokenService({} as never)
+    const persist = jest.spyOn(store, 'create').mockResolvedValue({} as never)
+    const tokens = { findBySecret: jest.fn(), createHashed: store.createHashed.bind(store) }
+    const users = { findOneByIdWithinTenant: jest.fn(), ensureCommunicationUser: jest.fn() }
+    const findPublicChatAppXpert = jest.fn()
+    const publication = {
+        select: jest.fn().mockReturnThis(),
+        from: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getRawOne: jest.fn()
+    }
+    const request = (path: string, method = 'GET', headers: Record<string, string> = {}) =>
+        fetch(origin + path, { method, headers: { authorization: 'Bearer cs-x-project', ...headers } })
+
+    beforeAll(async () => {
+        @QueryHandler(ResolvePublicProjectQuery)
+        class TestGrantHandler {
+            execute(query: ResolvePublicProjectQuery) {
+                return execute(query)
+            }
+        }
+        const host: ViewHostDefinitionContract = {
+            hostType: 'project',
+            slots: [
+                { key: 'task.management', mode: 'sections' },
+                { key: configuration.slot, mode: 'sections' },
+                { key: fileView.slot, mode: 'sections' }
+            ],
+            resolve: privateRead,
+            canRead: privateRead,
+            resolveViewAccess: (context, authorization) =>
+                resolveProjectViewAccess(context, authorization, findPublicProject, module.get(AuthorizationService))
+        }
+        const service = new ViewExtensionService(
+            {
+                get: () => provider,
+                getSource: source,
+                listEntries: () => [
+                    { providerKey: 'platform.project-tasks', provider },
+                    { providerKey: 'platform.workspace-files', provider },
+                    { providerKey: PROJECT_CONFIGURATION_PROVIDER, provider },
+                    { providerKey: 'private', provider: { supports: privateRead } }
+                ]
+            } as never,
+            { get: () => host } as never,
+            new ViewExtensionPermissionService(),
+            { getOrSetViewData: privateRead, getOrSetSlotViews: privateRead } as never
+        )
+        const module = await Test.createTestingModule({
+            imports: [
+                AuthorizationModule.forRoot([ProjectPolicy, AssistantPolicy], { source: TestPolicies }),
+                CqrsModule.forRoot()
+            ],
+            controllers: [
+                ViewExtensionController,
+                PolicyController,
+                XpertProjectController,
+                ProjectSessionController,
+                ChatAppController
+            ],
+            providers: [
+                PublicSessionService,
+                {
+                    provide: PublicSessionRateLimitService,
+                    useValue: { assertIpAllowed: jest.fn(), assertResourceAllowed: jest.fn() }
+                },
+                { provide: XpertProjectAccessService, useValue: { findPublicProject } },
+                { provide: XpertService, useValue: { findPublicChatAppXpert } },
+                {
+                    provide: XpertProjectService,
+                    useValue: {
+                        getOverviewSummary,
+                        conversations,
+                        transcript,
+                        findAllMy: privateRead,
+                        assertProjectAccess: privateRead,
+                        update: privateRead
+                    }
+                },
+                { provide: getRepositoryToken(Feature), useValue: { findOne: async () => null } },
+                { provide: ViewExtensionService, useValue: service },
+                SecretTokenStrategy,
+                ResolveClientSecretPrincipalHandler,
+                TestGrantHandler,
+                { provide: SecretTokenService, useValue: tokens },
+                { provide: ApiKeyService, useValue: {} },
+                { provide: UserService, useValue: users },
+                { provide: DataSource, useValue: { createQueryBuilder: () => publication } }
+            ]
+        })
+            .useMocker(() => ({}))
+            .compile()
+        app = module.createNestApplication({ logger: false })
+        const sdk = new RequestContextMiddleware(),
+            legacy = new LegacyContext()
+        app.use(sdk.use.bind(sdk))
+        app.use(legacy.use.bind(legacy))
+        app.useGlobalInterceptors(new EndpointPermissionInterceptor(module.get(Reflector)))
+        await app.listen(0, '127.0.0.1')
+        origin = await app.getUrl()
+    })
+    afterAll(async () => {
+        await app?.close()
+        passport.unuse('client-secret')
+    })
+    beforeEach(() => {
+        jest.clearAllMocks()
+        denied.clear()
+        tokens.findBySecret.mockResolvedValue({
+            id: 'secret',
+            type: SecretTokenBindingType.PUBLIC,
+            entityId: 'alpha',
+            createdById: 'visitor',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            validUntil: new Date(Date.now() + 60000)
+        })
+        users.findOneByIdWithinTenant.mockResolvedValue({
+            id: 'visitor',
+            tenantId: 'tenant',
+            type: UserType.COMMUNICATION
+        })
+        execute.mockResolvedValue(grant)
+        findPublicProject.mockResolvedValue(row)
+        source.mockReturnValue({ kind: 'builtin' })
+        provider.executeViewAction.mockResolvedValue({ success: true, data: ['visible'] })
+        provider.getViewManifests.mockReturnValue([manifest, { ...manifest, key: 'private' }])
+        readData.mockResolvedValue({ items: [{ title: 'Public task' }] })
+    })
+    afterEach(() => {
+        expect(privateRead).not.toHaveBeenCalled()
+        expect(invoked).not.toHaveBeenCalled()
+    })
+
+    it('redeems both issued secrets only for their original resource kind, even with identical IDs', async () => {
+        const id = '00000000-0000-4000-8000-000000000009'
+        const scope = { tenantId: 'tenant', organizationId: 'org' }
+        findPublicProject.mockResolvedValue({ ...scope, projectId: id, ownerId: 'owner' })
+        findPublicChatAppXpert.mockResolvedValue({ ...scope, id })
+        execute.mockResolvedValue({ ...scope, projectId: id })
+        publication.getRawOne.mockResolvedValue({ id })
+        const visitor = { tenantId: 'tenant', type: UserType.COMMUNICATION }
+        users.ensureCommunicationUser.mockImplementation(async ({ thirdPartyId }) => ({ ...visitor, id: thirdPartyId }))
+        users.findOneByIdWithinTenant.mockImplementation(async (id) => ({ ...visitor, id }))
+        const issue = async (path: string) => {
+            const result = await fetch(origin + '/' + id + '/' + path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}'
+            })
+            expect(result.status).toBe(201)
+            const { client_secret } = await result.json()
+            return { authorization: 'Bearer ' + client_secret }
+        }
+        const projectHeaders = await issue('session')
+        const assistantHeaders = await issue('chatkit-session')
+        expect(persist).toHaveBeenCalledTimes(2)
+        tokens.findBySecret.mockImplementation(async (secret: string) => {
+            const digest = 'sha256:' + createHash('sha256').update(secret).digest('hex')
+            const record = persist.mock.calls.find(([token]) => token.token === digest)?.[0]
+            return record && { ...record, id: 'credential-' + record.type }
+        })
+        const overview = '/overview?projectId=' + id
+        expect((await request(overview, 'GET', projectHeaders)).status).toBe(200)
+        expect(getOverviewSummary).toHaveBeenCalledWith(id, scope.tenantId, scope.organizationId)
+        expect((await request('/policy/chat', 'POST', projectHeaders)).status).toBe(403)
+        expect(await (await request('/policy/chat', 'POST', assistantHeaders)).json()).toEqual({
+            kind: 'assistant',
+            xpertId: id
+        })
+        expect((await request(overview, 'GET', assistantHeaders)).status).toBe(403)
+        execute.mockResolvedValue(null)
+        expect((await request(overview, 'GET', projectHeaders)).status).toBe(401)
+        expect((await request('/policy/chat', 'POST', assistantHeaders)).status).toBe(201)
+        publication.getRawOne.mockResolvedValue(null)
+        expect((await request('/policy/chat', 'POST', assistantHeaders)).status).toBe(401)
+    })
+
+    it('uses the member overview route with a scoped summary and rechecks visibility on every request', async () => {
+        const response = await request('/overview?projectId=alpha')
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(await response.json()).toEqual({ project: { id: 'alpha' } })
+        expect(getOverviewSummary).toHaveBeenCalledWith('alpha', 'tenant', 'org')
+        execute.mockResolvedValueOnce(null)
+        expect((await request('/overview?projectId=alpha')).status).toBe(401)
+        expect(getOverviewSummary).toHaveBeenCalledTimes(1)
+    })
+
+    it('never falls back to the catalog, another project, member detail or write handlers', async () => {
+        for (const path of [
+            '/overview',
+            '/overview?projectId=beta',
+            '/overview?projectId=alpha&projectId=beta',
+            '/overview?projectId=alpha&relations=members',
+            '/my',
+            '/alpha',
+            '/alpha/export'
+        ]) {
+            expect((await request(path)).status).toBe(403)
+        }
+        expect((await request('/alpha', 'PUT')).status).toBe(403)
+        expect((await request('/alpha/archive', 'POST')).status).toBe(403)
+        expect(getOverviewSummary).not.toHaveBeenCalled()
+    })
+
+    it('binds project list and history reads to the same project grant, including direct URLs and revocation', async () => {
+        const chat = 'cebf6717-64bd-48e0-8a13-75e89abc0001'
+        const list = '/alpha/conversations'
+        const detail = list + '/' + chat + '/messages'
+        for (const route of [list, detail]) {
+            const response = await request(route)
+            expect(response.status).toBe(200)
+            expect(response.headers.get('cache-control')).toBe('no-store')
+            expect(await response.json()).toEqual({ projectId: 'alpha', tenantId: 'tenant', organizationId: 'org' })
+            expect((await request(route + '?relations=executions')).status).toBe(403)
+            expect((await request(route.replace('alpha', 'other'))).status).toBe(403)
+        }
+        expect((await request(list + '/invalid/messages')).status).toBe(400)
+        expect(conversations).toHaveBeenCalledTimes(1)
+        expect(transcript).toHaveBeenCalledWith('alpha', chat)
+        execute.mockResolvedValueOnce(null)
+        expect((await request(detail)).status).toBe(401)
+        denied.add('conversation.read')
+        expect((await request(detail)).status).toBe(403)
+        expect((await request(list)).status).toBe(403)
+        expect(transcript).toHaveBeenCalledTimes(1)
+    })
+    it('propagates independent domain denials to both the original configuration View and project summary', async () => {
+        const summary = async () => {
+            getOverviewSummary.mockImplementationOnce(() =>
+                authorizedVisitorAccess(app.get(AuthorizationService), 'alpha')
+            )
+            return (await request('/overview?projectId=alpha')).json()
+        }
+        const granted = await summary()
+        expect(granted.allowedActions).toEqual(['conversation.read'])
+        expect(granted.views).toContainEqual({ ...configuration, readActions: [] })
+        const url = project + '/views/' + configuration.viewKey
+        provider.getViewManifests.mockReturnValue([
+            {
+                ...manifest,
+                slot: configuration.slot,
+                key: 'configuration',
+                source: { provider: PROJECT_CONFIGURATION_PROVIDER },
+                actions: [...PROJECT_CONFIGURATION_ACTIONS, 'instructions'].map(read)
+            }
+        ])
+        const [view] = await (await request(project + '/slots/' + configuration.slot + '/views')).json()
+        expect(view.actions ?? []).toEqual([])
+        expect((await request(url + '/data')).status).toBe(200)
+        expect(readData.mock.calls[0][0].hostState).toEqual({
+            projectConfigurationSections: ['experts', 'members', 'skills', 'automations']
+        })
+        for (const action of [...PROJECT_CONFIGURATION_ACTIONS, 'instructions', 'skill-upload/file']) {
+            expect((await request(url + '/actions/' + action, 'POST')).status).toBe(403)
+        }
+        expect(provider.executeViewAction).not.toHaveBeenCalled()
+        denied.add('conversation.read')
+        denied.add('project.configuration.read')
+        const restricted = await summary()
+        expect(restricted.allowedActions).toEqual([])
+        expect(restricted.views.map((item: { slot: string }) => item.slot)).not.toContain(configuration.slot)
+        expect((await request(url + '/data')).status).toBe(403)
+        expect(readData).toHaveBeenCalledTimes(1)
+    })
+
+    it('clears domain access after successful and failed reads', async () => {
+        for (const failed of [false, true]) {
+            let principal: ReturnType<typeof RequestContext.currentApiPrincipal>
+            readData.mockImplementationOnce(async () => {
+                principal = RequestContext.currentApiPrincipal()
+                expect(projectViewRead('alpha', viewKey)).toMatchObject({ userId: 'visitor', ownerId: 'owner' })
+                expect(() => projectViewRead('alpha', fileView.viewKey)).toThrow()
+                if (failed) throw new Error('test provider failure')
+                return { items: [] }
+            })
+            const response = await request(view + '/data')
+            expect(response.status).toBe(failed ? 500 : 200)
+            expect(principal?.id).toBe('visitor')
+            const actor = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+            const user = jest.spyOn(RequestContext, 'currentUser').mockReturnValue(principal)
+            try {
+                expect(() => projectViewRead('alpha', viewKey)).toThrow()
+            } finally {
+                user.mockRestore()
+                actor.mockRestore()
+            }
+        }
+    })
+
+    it('reads only the live projection and entry, strips commands and ignores caller identity headers', async () => {
+        const list = await request(project + '/slots/task.management/views')
+        expect(list.status).toBe(200)
+        expect(list.headers.get('cache-control')).toBe('no-store')
+        const views = await list.json()
+        expect(views).toHaveLength(1)
+        expect(views[0]).toMatchObject({ key: viewKey, actions: [], view: { actions: [] } })
+        expect(views[0]).not.toHaveProperty('clientCommands')
+        expect(await (await request(view + '/manifest')).json()).toEqual(views[0])
+        expect((await request(view + '/manifest', 'HEAD')).status).toBe(200)
+        const response = await request(view + '/data', 'GET', {
+            'tenant-id': 'other',
+            'organization-id': 'other',
+            'x-principal-user-id': 'owner',
+            'x-scope-level': 'tenant'
+        })
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(await response.json()).toEqual({ items: [{ title: 'Public task' }] })
+        expect(readData.mock.calls[0][0].hostState).toBeUndefined()
+        expect(execute).toHaveBeenCalledWith(new ResolvePublicProjectQuery('alpha', 'tenant', 'org'))
+        expect(findPublicProject).toHaveBeenLastCalledWith('alpha', { tenantId: 'tenant', organizationId: 'org' })
+        expect(readData).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                tenantId: 'tenant',
+                organizationId: 'org',
+                hostId: 'alpha',
+                userId: 'visitor',
+                permissions: [AIPermissionsEnum.XPERT_PROJECT_VIEW]
+            }),
+            'timeline',
+            expect.any(Object)
+        )
+        expect(readData.mock.calls.at(-1)[0]).not.toHaveProperty('ownerId')
+        expect(await (await request(view + '/remote-component/entry')).text()).toContain('Timeline')
+    })
+    it.each([
+        ['GET', '/project/beta/views/platform.project-tasks__timeline/data'],
+        ['GET', '/agent/alpha/views/platform.project-tasks__timeline/manifest'],
+        ['GET', project + '/slots/private/views'],
+        ['GET', project + '/views/fixture__private/manifest'],
+        ['GET', project + '/views/fixture__private/data'],
+        ['GET', project + '/views/fixture__private/remote-component/entry'],
+        ['GET', view + '/local-draft-binding?resourceId=draft'],
+        ['GET', view + '/parameters/key/options'],
+        ['GET', view + '/data?isDraft=true'],
+        ['GET', view + '/manifest?parameters=%7B%7D'],
+        ['GET', '/policy' + view + '/execute'],
+        ['GET', '/policy' + view + '/manage'],
+        ['POST', view + '/actions/write'],
+        ['POST', view + '/actions/list'],
+        ['POST', view + '/actions/pipeline-cancel'],
+        ['POST', view + '/actions/unknown'],
+        ['POST', view + '/actions/pipeline-list?isDraft=true'],
+        ['POST', view + '/actions/pipeline-list/file'],
+        ['POST', fileUrl + '/actions/save'],
+        ['POST', '/project/beta/views/' + viewKey + '/actions/pipeline-list'],
+        ['POST', view + '/actions/write/file'],
+        ['POST', '/policy/chat'],
+        ['GET', '/policy' + view + '/missing'],
+        ['POST', '/policy' + view + '/write']
+    ])('rejects %s %s before dispatch', async (method, path) => {
+        expect((await request(path, method)).status).toBe(403)
+        expect(findPublicProject).not.toHaveBeenCalled()
+        expect(readData).not.toHaveBeenCalled()
+    })
+    const read = (key: string) => ({ key, label: { en_US: key }, actionType: 'invoke', requiredHostAccess: 'read' })
+    it('intersects the host grant with declared JSON reads on the original Action endpoint', async () => {
+        provider.getViewManifests.mockReturnValue([
+            {
+                ...manifest,
+                actions: [
+                    ...manifest.actions,
+                    read('pipeline-list'),
+                    read('unregistered'),
+                    { ...read('pipeline-rounds'), requiredHostAccess: 'manage' },
+                    { ...read('pipeline-analytics'), requiredHostAccess: undefined },
+                    { ...read('pipeline-graph'), transport: 'file' }
+                ]
+            }
+        ])
+        const [published] = await (await request(project + '/slots/task.management/views')).json()
+        expect(published.actions.map(({ key }) => key)).toEqual(['pipeline-list'])
+        const response = await fetch(origin + view + '/actions/pipeline-list', {
+            method: 'POST',
+            headers: { authorization: 'Bearer cs-x-project', 'content-type': 'application/json' },
+            body: JSON.stringify({ input: { limit: 10 } })
+        })
+        expect(response.status).toBe(201)
+        expect(response.headers.get('cache-control')).toBe('no-store')
+        expect(await response.json()).toMatchObject({ success: true, data: ['visible'] })
+        expect(provider.executeViewAction).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: 'visitor' }),
+            'timeline',
+            'pipeline-list',
+            expect.objectContaining({ input: { limit: 10 } })
+        )
+        for (const key of ['pipeline-rounds', 'pipeline-graph', 'pipeline-analytics', 'unregistered']) {
+            expect((await request(view + '/actions/' + key, 'POST')).status).toBe(403)
+        }
+        findPublicProject.mockResolvedValueOnce({ ...row, projectId: 'different' })
+        expect((await request(view + '/actions/pipeline-list', 'POST')).status).toBe(403)
+        expect(provider.executeViewAction).toHaveBeenCalledTimes(1)
+        expect(readData).not.toHaveBeenCalled()
+    })
+    it('uses a file.download denial in the overview, discovery and direct invocation even when execute is allowed', async () => {
+        denied.add('file.download')
+        getOverviewSummary.mockImplementationOnce(() => authorizedVisitorAccess(app.get(AuthorizationService), 'alpha'))
+        const summary = await (await request('/overview?projectId=alpha')).json()
+        expect(summary.views).toContainEqual({ ...fileView, readActions: ['list', 'read'] })
+        provider.getViewManifests.mockReturnValue([
+            {
+                ...manifest,
+                slot: fileView.slot,
+                key: 'files',
+                source: { provider: 'platform.workspace-files' },
+                actions: ['list', 'read', 'download', 'save'].map(read)
+            }
+        ])
+        const [published] = await (await request(project + '/slots/' + fileView.slot + '/views')).json()
+        expect(published.actions.map((action: { key: string }) => action.key)).toEqual(['list', 'read'])
+        provider.executeViewAction.mockImplementationOnce(async () => {
+            expect(projectViewRead('alpha', fileView.viewKey)?.readActions).toEqual(['list', 'read'])
+            return { success: true }
+        })
+        expect((await request(fileUrl + '/actions/read', 'POST')).status).toBe(201)
+        expect((await request(fileUrl + '/actions/download', 'POST')).status).toBe(403)
+        expect((await request(fileUrl + '/actions/save', 'POST')).status).toBe(403)
+        denied.add('file.read')
+        expect((await request(fileUrl + '/data')).status).toBe(403)
+        expect((await request(fileUrl + '/actions/read', 'POST')).status).toBe(403)
+        expect(provider.executeViewAction).toHaveBeenCalledTimes(1)
+    })
+
+    it('only runs the published file reads and never translates GET parameters into actions', async () => {
+        const keys = ['list', 'read', 'download']
+        provider.getViewManifests.mockReturnValue([
+            {
+                ...manifest,
+                slot: fileView.slot,
+                key: 'files',
+                source: { provider: 'platform.workspace-files' },
+                actions: keys.map(read)
+            }
+        ])
+        for (const key of keys) expect((await request(fileUrl + '/actions/' + key, 'POST')).status).toBe(201)
+        for (const key of ['upload', 'save', 'delete', 'pipeline-list', 'upload/file'])
+            expect((await request(fileUrl + '/actions/' + key, 'POST')).status).toBe(403)
+        const url = fileUrl + '/data?parameters=' + encodeURIComponent(JSON.stringify({ readAction: 'list' }))
+        expect((await request(url)).status).toBe(400)
+        expect(provider.executeViewAction).toHaveBeenCalledTimes(3)
+        expect(readData).not.toHaveBeenCalled()
+    })
+    it('rejects non-invocation declarations even for a mapped read key', async () => {
+        provider.getViewManifests.mockReturnValue([
+            { ...manifest, actions: [{ ...read('pipeline-list'), actionType: 'navigate' }] }
+        ])
+        expect((await request(view + '/actions/pipeline-list', 'POST')).status).toBe(403)
+        expect(provider.executeViewAction).not.toHaveBeenCalled()
+    })
+    it('does not dispatch to plugins shadowing an approved built-in key', async () => {
+        source.mockReturnValue({ kind: 'plugin' })
+        expect(await (await request(project + '/slots/task.management/views')).json()).toEqual([])
+        expect((await request(view + '/data')).status).toBe(403)
+        expect((await request(view + '/actions/pipeline-list', 'POST')).status).toBe(403)
+        expect(provider.supports).not.toHaveBeenCalled()
+    })
+    it.each(['x-xpert-view-project-id', 'x-xpert-view-conversation-id'])('rejects %s', async (key) => {
+        expect((await request(view + '/data', 'GET', { [key]: 'private' })).status).toBe(403)
+    })
+    it('honors resource denial, manifest restrictions and revocation on subsequent requests', async () => {
+        expect((await request(view + '/data')).status).toBe(200)
+        findPublicProject.mockResolvedValueOnce(null)
+        expect((await request(view + '/data')).status).toBe(403)
+        provider.getViewManifests.mockReturnValue([{ ...manifest, access: { publicVisitor: 'deny' } }])
+        expect(await (await request(project + '/slots/task.management/views')).json()).toEqual([])
+        for (const route of ['/data', '/manifest', '/remote-component/entry'])
+            expect((await request(view + route)).status).toBe(403)
+        provider.getViewManifests.mockReturnValue([
+            { ...manifest, permissions: [AIPermissionsEnum.XPERT_PROJECT_EDIT] }
+        ])
+        expect((await request(view + '/data')).status).toBe(403)
+        execute.mockResolvedValue(null)
+        expect((await request(view + '/data')).status).toBe(401)
+        expect(readData).toHaveBeenCalledTimes(1)
+    })
+    it.each([
+        { projectId: 'other' },
+        { tenantId: 'other' },
+        { organizationId: 'other' },
+        { views: [] },
+        { projectId: '' },
+        { target: { kind: 'unknown' } }
+    ])('rejects invalid grant %j', async (change) => {
+        execute.mockResolvedValue({ ...grant, ...change })
+        expect((await request(view + '/data')).status).toBe(401)
+        expect(findPublicProject).not.toHaveBeenCalled()
+    })
+    it('fails closed when the grant resolver is unavailable', async () => {
+        execute.mockRejectedValueOnce(new Error('Private storage detail'))
+        const response = await request(view + '/data')
+        expect(response.status).toBe(401)
+        expect(await response.text()).not.toContain('Private storage detail')
+        expect(findPublicProject).not.toHaveBeenCalled()
+    })
+    it('separates assistant chat from project reads and checks publication on every authentication', async () => {
+        const target = { kind: 'assistant', xpertId: 'alpha' }
+        execute.mockResolvedValue({ ...grant, target })
+        publication.getRawOne.mockResolvedValue({ id: 'alpha' })
+        expect((await request('/policy/chat', 'POST')).status).toBe(401)
+        expect(publication.getRawOne).not.toHaveBeenCalled()
+        tokens.findBySecret.mockResolvedValue({
+            id: 'assistant-secret',
+            type: SecretTokenBindingType.PUBLIC_XPERT,
+            entityId: 'alpha',
+            createdById: 'visitor',
+            tenantId: 'tenant',
+            organizationId: 'org',
+            validUntil: new Date(Date.now() + 60000)
+        })
+        expect(await (await request('/policy/chat', 'POST')).json()).toEqual(target)
+        expect((await request(view + '/data')).status).toBe(403)
+        publication.getRawOne.mockResolvedValue(null)
+        expect((await request('/policy/chat', 'POST')).status).toBe(401)
+    })
+})

@@ -275,7 +275,7 @@ export class XpertProjectMembershipService {
                 compatible.members ??= []
                 if (!compatible.members.some((member) => member.id === actor.id)) {
                     compatible.members.push(user)
-                    await projectRepository.save(compatible)
+                    await projectRepository.save({ id: compatible.id, members: compatible.members })
                 }
             }
             return saved
@@ -422,7 +422,7 @@ export class XpertProjectMembershipService {
         compatible.members ??= []
         if (!compatible.members.some((member) => member.id === user.id)) {
             compatible.members.push(user)
-            await projectRepository.save(compatible)
+            await projectRepository.save({ id: compatible.id, members: compatible.members })
         }
     }
 
@@ -430,7 +430,7 @@ export class XpertProjectMembershipService {
         const compatible = await this.projectRepository.findOne({ where: { id: project.id }, relations: ['members'] })
         if (!compatible?.members) return
         compatible.members = compatible.members.filter((member) => member.id !== userId)
-        await this.projectRepository.save(compatible)
+        await this.projectRepository.save({ id: compatible.id, members: compatible.members })
     }
 }
 

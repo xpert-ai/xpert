@@ -5,9 +5,69 @@ import {
 } from '../../xpert-project/services/project-action.policy'
 import { AIPermissionsEnum, type XpertViewHostContext, type XpertViewHostAccessLevel } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import type { ViewHostPermissions, AuthorizationService } from '@xpert-ai/server-core'
-import { ProjectMembership } from '../../authorization/project.policy'
+import type {
+    ViewAuthorization,
+    ViewHostAccess,
+    ViewHostPermissions,
+    AuthorizationService
+} from '@xpert-ai/server-core'
+import { configurationHostState } from '../../authorization/project-configuration-access'
+import { authorizedVisitorAccess, ProjectMembership } from '../../authorization/project.policy'
 import { ForbiddenException } from '@nestjs/common'
+import { withProjectViewRead } from '../../xpert-project/services/project-view-read-access'
+import type { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
+
+export async function resolveProjectViewAccess(
+    context: XpertViewHostContext,
+    authorization: ViewAuthorization | undefined,
+    findPublicProject: XpertProjectAccessService['findPublicProject'],
+    policy: Pick<AuthorizationService, 'evaluateMany'>
+): Promise<ViewHostAccess> {
+    if (!authorization) return { mode: 'standard' }
+    const principal = RequestContext.currentApiPrincipal()
+    if (
+        context.hostType !== 'project' ||
+        !context.organizationId ||
+        authorization.permission !== AIPermissionsEnum.XPERT_PROJECT_VIEW ||
+        authorization.resourceId !== context.hostId ||
+        principal?.resourceScope?.kind !== 'project' ||
+        principal.resourceScope.projectId !== context.hostId ||
+        authorization.role !== 'visitor'
+    )
+        return { mode: 'denied' }
+
+    const { views } = await authorizedVisitorAccess(policy, context.hostId)
+    const { hostId: projectId, tenantId, organizationId, userId } = context
+    return {
+        mode: 'restricted',
+        hostState: configurationHostState(views),
+        views,
+        async withRead(viewKey, invoke) {
+            const view = views.find((view) => view.viewKey === viewKey)
+            if (!view) throw new ForbiddenException()
+            const row = await findPublicProject(projectId, { tenantId, organizationId })
+            if (
+                !row?.ownerId ||
+                row.projectId !== projectId ||
+                row.organizationId !== organizationId ||
+                row.tenantId !== tenantId
+            )
+                throw new ForbiddenException()
+            return withProjectViewRead(
+                {
+                    projectId,
+                    tenantId,
+                    organizationId,
+                    userId,
+                    viewKey,
+                    ownerId: row.ownerId,
+                    readActions: view.readActions
+                },
+                invoke
+            )
+        }
+    }
+}
 
 // Only resolved member contexts reach this hook. Both a Project and an Assistant may host the same View.
 export async function projectHostPermissions(
