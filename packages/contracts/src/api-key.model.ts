@@ -74,8 +74,26 @@ export type ApiPrincipalResourceScope =
   | { kind: 'assistant'; xpertId: string }
   /** One workspace; membership and operation policy determine which resources are accessible. */
   | { kind: 'workspace'; workspaceId: string }
+  /** One Project audience. Access requires current authorization for the Project and the requested resource. */
+  | { kind: 'project'; projectId: string }
   /** One shared conversation; never grants direct access to members' Assistant runtime threads. */
   | { kind: 'conversation'; conversationId: string }
+
+/** Returns the bound resource ID. Its meaning is scoped to the resource kind. */
+export function getPrincipalResourceId(scope: ApiPrincipalResourceScope): string {
+  switch (scope.kind) {
+    case 'assistant':
+      return scope.xpertId
+    case 'workspace':
+      return scope.workspaceId
+    case 'project':
+      return scope.projectId
+    case 'conversation':
+      return scope.conversationId
+  }
+  scope satisfies never
+  throw new TypeError('Unsupported principal resource scope')
+}
 
 export interface IApiPrincipal extends IUser {
   principalType: ApiPrincipalType

@@ -28,7 +28,7 @@ import type { ApiKeyService } from '../../../server/src/api-key/api-key.service'
 import { ApiKeyStrategy } from '../../../server/src/api-key/api-key.strategy'
 import { buildApiKeyPrincipal } from '../../../server/src/api-key/api-key-principal'
 import { UseApiKeyQuery } from '../../../server/src/api-key/queries'
-import type { UserService } from '../../../server/src/user'
+import { clientSecretQueries } from './client-secret.test-fixture'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { SuperAdminOrganizationScopeService } from '../shared/super-admin-organization-scope.service'
@@ -98,7 +98,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
             findBySecret: jest.fn(async (token: string) => tokens.get(token)),
             createHashed
         }
-        const users = { findOneByIdWithinTenant: jest.fn(async () => actor) }
+        const users = { findOneByIdWithinTenant: jest.fn().mockResolvedValue(actor) }
         const apiKeyService = {
             findOneOrFailByIdString: jest.fn(async () => ({ record: apiKeys.get('sk-x-valid') })),
             recordUse: jest.fn(),
@@ -156,8 +156,9 @@ describe('AI sandbox runtime HTTP authentication', () => {
                     new SecretTokenStrategy(
                         secretTokens as unknown as SecretTokenService,
                         apiKeyService as unknown as ApiKeyService,
-                        users as unknown as UserService,
-                        { createQueryBuilder: () => publicPublication } as unknown as DataSource
+                        clientSecretQueries(users, {
+                            createQueryBuilder: () => publicPublication
+                        } as unknown as DataSource)
                     )
             }
         ]

@@ -1,17 +1,17 @@
 import 'reflect-metadata'
 import { ForbiddenException, INestApplication, UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
+import { QueryBus } from '@nestjs/cqrs'
 import { Reflector } from '@nestjs/core'
 import { PassportStrategy } from '@nestjs/passport'
 import { Strategy, ExtractJwt } from 'passport-jwt'
-import type { DataSource } from 'typeorm'
 import { ISecretToken, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
 import { AuthGuard } from '../../../server/src/shared/guards/auth.guard'
 import { SecretTokenStrategy } from '../../../server/src/secret-token/secret-token.strategy'
 import type { SecretTokenService } from '../../../server/src/secret-token/secret-token.service'
 import type { ApiKeyService } from '../../../server/src/api-key/api-key.service'
-import type { UserService } from '../../../server/src/user'
+import { clientSecretQueries } from './client-secret.test-fixture'
 import { ConnectorController } from '../connector/connector.controller'
 import { ConnectorService } from '../connector/connector.service'
 import { ConnectorRuntimeController } from './connector-runtime.controller'
@@ -51,14 +51,15 @@ describe('Connector runtime HTTP authentication', () => {
 
     beforeAll(async () => {
         const secretTokens = {
-            findOneByOptions: jest.fn(async (options: { where: { token: string } }) => tokens.get(options.where.token))
+            findBySecret: jest.fn(async (token: string) => tokens.get(token))
         }
         const users = {
-            findOneByIdWithinTenant: jest.fn(async () => ({ id: 'user-1', tenantId: 'tenant-1' }))
+            findOneByIdWithinTenant: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1' })
         }
         const module = await Test.createTestingModule({
             controllers: [ConnectorRuntimeController, ConnectorController],
             providers: [
+                { provide: QueryBus, useValue: { execute: jest.fn() } },
                 { provide: ConnectorService, useValue: connectors },
                 { provide: XpertWorkspaceAccessService, useValue: {} },
                 TestJwtStrategy,
@@ -69,8 +70,7 @@ describe('Connector runtime HTTP authentication', () => {
                         new SecretTokenStrategy(
                             secretTokens as unknown as SecretTokenService,
                             {} as ApiKeyService,
-                            users as unknown as UserService,
-                            {} as DataSource
+                            clientSecretQueries(users)
                         )
                 }
             ]
