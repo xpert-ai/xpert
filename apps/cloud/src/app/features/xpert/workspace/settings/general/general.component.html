@@ -1,12 +1,13 @@
-<h3 class="mb-3 font-medium">{{ 'XP.Xpert.General' | translate: { Default: 'General' } }}</h3>
+<h3 class="mb-3 text-lg font-semibold">{{ 'XP.Xpert.General' | translate: { Default: 'General' } }}</h3>
 
 <div class="relative flex flex-col gap-6">
   <div class="pt-2">
     <div class="pb-2">
-      <label class="py-2 font-medium leading-[20px] text-text-primary">{{
+      <label for="workspace-name" class="mb-2 block text-sm font-medium">{{
         'XP.Xpert.Name' | translate: { Default: 'Name' }
       }}</label>
       <input
+        id="workspace-name"
         z-input
         class="w-full"
         [placeholder]="'XP.Xpert.EnterWorkspaceName' | translate: { Default: 'Enter workspace name' }"
@@ -15,13 +16,13 @@
       />
     </div>
 
-    <div class="mt-5 border-t border-border pt-4">
+    <div class="mt-4 rounded-xl bg-muted/40 p-4">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div class="font-semibold text-text-primary">
+          <div class="font-medium text-foreground">
             {{ 'XP.Xpert.WorkspaceAccess' | translate: { Default: 'Workspace access' } }}
           </div>
-          <div class="mt-1 text-sm text-text-tertiary">
+          <div class="mt-1 text-sm text-muted-foreground">
             {{
               'XP.Xpert.WorkspaceAccessScopeDesc'
                 | translate
@@ -32,13 +33,7 @@
           </div>
         </div>
 
-        <div
-          [class]="
-            shared()
-              ? 'shrink-0 rounded-full border border-divider-regular bg-components-input-bg-normal px-2.5 py-1 text-xs font-medium text-text-primary'
-              : 'shrink-0 rounded-full border border-divider-regular px-2.5 py-1 text-xs font-medium text-text-tertiary'
-          "
-        >
+        <z-badge zType="outline" class="bg-background">
           @if (shared()) {
             @if (isTenantWorkspace()) {
               {{ 'XP.Xpert.TenantShared' | translate: { Default: 'Tenant shared' } }}
@@ -48,10 +43,15 @@
           } @else {
             {{ 'XP.Xpert.PrivateWorkspace' | translate: { Default: 'Private' } }}
           }
-        </div>
+        </z-badge>
       </div>
 
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-4">
+      <div
+        class="mt-4 flex items-center justify-between gap-4"
+        role="group"
+        aria-labelledby="workspace-sharing-label"
+        aria-describedby="workspace-sharing-description"
+      >
         <div class="min-w-0">
           <div id="workspace-sharing-label" class="font-medium text-text-primary">
             @if (isTenantWorkspace()) {
@@ -60,7 +60,7 @@
               {{ 'XP.Xpert.OrganizationSharedWorkspace' | translate: { Default: 'Organization shared workspace' } }}
             }
           </div>
-          <div id="workspace-sharing-description" class="mt-1 text-sm text-text-tertiary">
+          <div id="workspace-sharing-description" class="mt-1 text-sm text-muted-foreground">
             @if (isTenantWorkspace()) {
               {{
                 'XP.Xpert.TenantSharedWorkspaceDesc'
@@ -83,36 +83,22 @@
           </div>
         </div>
 
-        <label
-          [class]="
-            canEditVisibility()
-              ? 'inline-flex items-center cursor-pointer'
-              : 'inline-flex items-center cursor-not-allowed opacity-60'
-          "
-        >
-          <input
-            type="checkbox"
-            role="switch"
-            aria-labelledby="workspace-sharing-label"
-            aria-describedby="workspace-sharing-description"
-            class="sr-only peer"
-            [disabled]="loading() || !canEditVisibility()"
-            [(ngModel)]="shared"
-          />
-          <div
-            class="relative w-9 h-5 bg-components-list-option-active-bg peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-components-input-border-active rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-components-card-bg after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-components-card-bg after:border-divider-deep after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-components-toggle-bg peer-disabled:opacity-60"
-          ></div>
-        </label>
+        <z-switch class="shrink-0" [disabled]="loading() || !canEditVisibility()" [(ngModel)]="shared">
+          <span class="sr-only">{{
+            (isTenantWorkspace() ? 'XP.Xpert.TenantSharedWorkspace' : 'XP.Xpert.OrganizationSharedWorkspace')
+              | translate
+          }}</span>
+        </z-switch>
       </div>
     </div>
 
-    <div xpDialogActionGroup="inline" class="mt-4">
+    <div xpDialogActionGroup="inline" class="mt-4 justify-end">
       <button
         type="button"
         z-button
         zType="default"
         [zLoading]="loading()"
-        [disabled]="loading() || !canManageWorkspace()"
+        [zDisabled]="loading() || !canManageWorkspace()"
         (click)="update()"
       >
         {{ 'XP.ACTIONS.Update' | translate: { Default: 'Update' } }}
@@ -121,17 +107,17 @@
   </div>
 
   <div>
-    <div class="font-medium text-destructive pb-2">
+    <div class="mb-2 font-medium text-destructive">
       {{ 'XP.KEY_WORDS.DangerZone' | translate: { Default: 'Danger zone' } }}
     </div>
 
-    <div class="flex flex-col divide-y divide-border">
-      <div class="flex flex-wrap justify-between items-center gap-3 py-4">
+    <div class="flex flex-col divide-y divide-border rounded-xl border border-border px-4">
+      <div class="flex flex-wrap justify-between items-center gap-3 py-3">
         <div class="min-w-0 flex-1">
           <div class="font-semibold">
             {{ 'XP.Xpert.ArchiveWorkspace' | translate: { Default: 'Archive this workspace' } }}
           </div>
-          <div>
+          <div class="mt-1 text-sm text-muted-foreground">
             {{
               'XP.Xpert.ArchiveWorkspaceDesc'
                 | translate
@@ -147,12 +133,12 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap justify-between items-center gap-3 py-4">
+      <div class="flex flex-wrap justify-between items-center gap-3 py-3">
         <div class="min-w-0 flex-1">
           <div class="font-semibold">
             {{ 'XP.Xpert.DeleteWorkspace' | translate: { Default: 'Delete this workspace' } }}
           </div>
-          <div>
+          <div class="mt-1 text-sm text-muted-foreground">
             {{
               'XP.Xpert.DeleteWorkspaceDesc'
                 | translate: { Default: 'Once deleted, it will be gone forever. Please be certain' }
