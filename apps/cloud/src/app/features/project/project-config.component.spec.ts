@@ -9,6 +9,7 @@ import { XpertProjectFacade } from './project.facade'
 import { XpertProjectConfigComponent } from './project-config.component'
 @Component({ standalone: true, selector: 'xp-extension-host-outlet', template: '' })
 class ViewOutlet {
+  isolatedOrigin = input(false)
   active = input(true)
   hostType = input('')
   hostId = input('')
@@ -19,7 +20,7 @@ class ViewOutlet {
   mode = input('')
 }
 it('uses the same portable view and follows project and user changes', () => {
-  const project = signal<IXpertProject | null>({ id: 'first', name: 'First' })
+  const project = signal<IXpertProject | null>({ id: 'first', name: 'First', ownerId: 'owner', status: 'active' })
   const user$ = new BehaviorSubject({ id: 'user-a' })
   TestBed.configureTestingModule({
     imports: [XpertProjectConfigComponent],
@@ -39,11 +40,15 @@ it('uses the same portable view and follows project and user changes', () => {
   expect(outlet.viewKey()).toBe(PROJECT_CONFIGURATION_VIEW)
   expect(outlet.hostId()).toBe('first')
   expect(outlet.runtimeUserId()).toBe('user-a')
-  project.set({ id: 'second', name: 'Second' })
+  project.set({ id: 'second', name: 'Second', ownerId: 'owner', status: 'active' })
   user$.next({ id: 'user-b' })
   fixture.detectChanges()
   expect(outlet.hostId()).toBe('second')
   expect(outlet.runtimeUserId()).toBe('user-b')
+  fixture.componentRef.setInput('readOnly', true)
+  fixture.detectChanges()
+  expect(outlet.runtimeUserId()).toBeNull()
+  expect(outlet.isolatedOrigin()).toBe(true)
   project.set(null)
   fixture.detectChanges()
   expect(fixture.debugElement.query(By.directive(ViewOutlet))).toBeNull()

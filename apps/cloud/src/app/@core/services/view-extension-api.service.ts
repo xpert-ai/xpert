@@ -12,7 +12,7 @@ import {
   XpertViewLocalDraftBinding,
   XpertViewRuntimeScopeInput
 } from '@xpert-ai/contracts'
-import { injectApiBaseUrl } from '../providers'
+import { injectApiBaseUrl } from '../providers/url'
 import { ViewExtensionRouteService } from './view-extension-route.service'
 import { viewFileContentRoute } from './view-file-content-route'
 

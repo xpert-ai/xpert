@@ -8,6 +8,7 @@ import { firstValueFrom, of } from 'rxjs'
 import { Store } from '@cloud/app/@core/state'
 import { XpertProjectApiService } from './project-api.service'
 import { PROJECT_LIST_LINK } from './project-navigation'
+import { PublicProjectSessionService } from '@cloud/app/@core/services/public-project-session.service'
 import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
 import { routes } from './routes'
@@ -37,7 +38,13 @@ it('keeps the localized project type in both the standalone and hosted header', 
       { provide: XpertProjectApiService, useValue: {} },
       {
         provide: XpertProjectFacade,
-        useValue: { project, projectLoading: signal(false), projectError: signal(null), projectAccess: signal(null) }
+        useValue: {
+          project,
+          releaseProject: jest.fn(),
+          projectLoading: signal(false),
+          projectError: signal(null),
+          projectAccess: signal({ capabilities: { canRead: true } })
+        }
       }
     ]
   })
@@ -72,6 +79,58 @@ it('keeps the localized project type in both the standalone and hosted header', 
   expect(typeTitle()).toBe('XP.XProject.Unclassified')
 })
 
+it('uses scoped project links without loading member resources or exposing project chat', () => {
+  const loadProject = jest.fn()
+  TestBed.configureTestingModule({
+    imports: [TranslateModule.forRoot(), XpertProjectShellComponent],
+    providers: [
+      provideRouter([]),
+      {
+        provide: PublicProjectSessionService,
+        useValue: {
+          unavailable: signal(false),
+          allowedActions: signal([]),
+          views: signal([{ slot: 'task.management' }, { slot: 'project.files' }])
+        }
+      },
+      { provide: Store, useValue: { user$: of(null), selectedOrganization$: of(null) } },
+      { provide: XpertProjectApiService, useValue: {} },
+      {
+        provide: XpertProjectFacade,
+        useValue: {
+          loadProject,
+          project: signal({ id: 'example', name: 'Review' }),
+          releaseProject: jest.fn(),
+          projectLoading: signal(false),
+          projectError: signal(null),
+          projectAccess: signal(null)
+        }
+      }
+    ]
+  })
+  const fixture = TestBed.createComponent(XpertProjectShellComponent)
+  fixture.detectChanges()
+  fixture.componentInstance.id.set('example')
+  fixture.detectChanges()
+  const header: HTMLElement = fixture.nativeElement.querySelector('header')
+  expect(header.querySelector('h1')?.textContent?.trim()).toBe('Review')
+  const assistant = header.querySelector('xp-project-assistant-popover')
+  expect(assistant?.querySelector('button')?.disabled).toBe(true)
+  expect(assistant?.getAttribute('title')).toBe('ProjectShare.ReadOnlyHint')
+  expect(
+    header.querySelector('[aria-controls="project-details-panel"],[aria-label="XP.XProject.ProjectDetails"]')
+  ).not.toBeNull()
+  expect(header.querySelectorAll('nav a')).toHaveLength(5)
+  expect(header.querySelectorAll('nav [aria-disabled="true"]:not([href])')).toHaveLength(2)
+  expect(Array.from(header.querySelectorAll('a[href]'), (link) => link.getAttribute('href'))).toEqual([
+    '/project/example',
+    '/project/example/timeline',
+    '/project/example/files'
+  ])
+  fixture.componentInstance.retryProject()
+  expect(loadProject).toHaveBeenCalledWith('example')
+})
+
 describe('Project shell route activation', () => {
   const loadProject = jest.fn()
   const handleError = jest.fn()
@@ -98,7 +157,14 @@ describe('Project shell route activation', () => {
         ]),
         {
           provide: XpertProjectFacade,
-          useValue: { loadProject, project, projectLoading: signal(false), projectError: signal(null), projectAccess }
+          useValue: {
+            loadProject,
+            project,
+            releaseProject: jest.fn(),
+            projectLoading: signal(false),
+            projectError: signal(null),
+            projectAccess
+          }
         },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: false }) } },
         { provide: ErrorHandler, useValue: { handleError } }

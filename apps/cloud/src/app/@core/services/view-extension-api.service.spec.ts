@@ -1,6 +1,3 @@
-// Keep the HTTP tests on the real URL provider without loading unrelated auth/service barrels.
-jest.mock('../providers', () => jest.requireActual('../providers/url'))
-
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing'
 import { TestBed } from '@angular/core/testing'
 import { ViewExtensionApiService } from './view-extension-api.service'

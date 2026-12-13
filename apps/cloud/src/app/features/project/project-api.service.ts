@@ -8,6 +8,7 @@ import type {
 import { HttpClient, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import type {
+  ConversationShareSnapshot,
   IChatConversation,
   IXpertProject,
   IXpertProjectCreateInput,
@@ -373,6 +374,12 @@ export class XpertProjectApiService {
 
   conversations(id: string) {
     return this.#http.get<{ items: IChatConversation[]; total: number }>(`${API_XPERT_PROJECT}/${id}/conversations`)
+  }
+
+  transcript(id: string, conversationId: string) {
+    return this.#http.get<ConversationShareSnapshot>(
+      `${API_XPERT_PROJECT}/${id}/conversations/${conversationId}/messages`
+    )
   }
 
   createPlan(id: string, input: Partial<IXpertProjectPlan>) {

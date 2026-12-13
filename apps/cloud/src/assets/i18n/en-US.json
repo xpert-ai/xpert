@@ -8133,6 +8133,14 @@
     "Saved": "Saved.",
     "SaveFailed": "Could not save. Check your details and try again."
   },
+  "ProjectShare": {
+    "EmptyHistory": "No messages to show.",
+    "HistoryUnavailable": "Unable to load this conversation. Try reopening it.",
+    "ReadOnlyHint": "This project is read-only",
+    "ReadOnly": "Read only",
+    "Unavailable": "This project is unavailable. Check whether public access is enabled.",
+    "Retry": "Retry"
+  },
   "ConversationShare": {
     "CopyLink": "Copy link",
     "Copied": "Link copied",

@@ -53,6 +53,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
           [runtimeScope]="runtimeScope()"
           [runtimeUserId]="runtimeUserId()"
           [initialQuery]="query() ?? emptyQuery"
+          [isolatedOrigin]="isolatedOrigin()"
           [active]="active()"
           [fillAvailableHeight]="fillAvailableHeight()"
         />
@@ -122,6 +123,7 @@ import { ErrorStateComponent } from '../common/error-state/error-state.component
   `
 })
 export class ExtensionHostOutletComponent {
+  readonly isolatedOrigin = input(false)
   readonly active = input(true)
   readonly mode = input<'slot' | 'single-view'>('slot')
   readonly hostType = input.required<string>()

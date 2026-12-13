@@ -50,7 +50,7 @@ describe('XpertProjectConnectorsDialogComponent', () => {
     expect(component.availableDefinitions()).toEqual([])
   })
 
-  it('creates a manager-owned binding in the selected Project scope', async () => {
+  it('keeps a manager-created Project connection shared even if a legacy mode is requested', async () => {
     const { component, connectorService } = await createComponent({
       canManage: true,
       definitions: [sharedDefinition],
@@ -64,11 +64,11 @@ describe('XpertProjectConnectorsDialogComponent', () => {
     expect(connectorService.createBinding).toHaveBeenCalledWith({
       scope: { type: 'project', projectId: 'project-1' },
       provider: sharedDefinition.provider,
-      authorizationMode: 'personal'
+      authorizationMode: 'shared'
     })
   })
 
-  it('only offers an authorization mode choice for providers that support multiple modes', async () => {
+  it('does not offer personal authorization even for providers advertising both modes', async () => {
     const { component } = await createComponent({
       canManage: true,
       definitions: [legacyDefinition, sharedDefinition],
@@ -79,10 +79,11 @@ describe('XpertProjectConnectorsDialogComponent', () => {
     expect(component.canSelectAuthorizationMode()).toBe(false)
 
     component.selectProvider(sharedDefinition.provider)
-    expect(component.canSelectAuthorizationMode()).toBe(true)
+    expect(component.canSelectAuthorizationMode()).toBe(false)
+    expect(component.selectedDefinitionModes()).toEqual(['shared'])
   })
 
-  it('keeps binding administration manager-only while allowing a member to consent personally', async () => {
+  it('prevents non-managers from creating, removing or connecting even a legacy personal binding', async () => {
     const { component, connectorService } = await createComponent({
       canManage: false,
       definitions: [sharedDefinition],
@@ -96,11 +97,10 @@ describe('XpertProjectConnectorsDialogComponent', () => {
     expect(connectorService.createBinding).not.toHaveBeenCalled()
     expect(connectorService.deleteBinding).not.toHaveBeenCalled()
     expect(component.canConnect(sharedBinding)).toBe(false)
-    expect(component.canConnect(personalBinding)).toBe(true)
-
-    await component.consent(personalBinding)
-
-    expect(connectorService.consentToBinding).toHaveBeenCalledWith(personalBinding.id)
+    expect(component.canConnect(personalBinding)).toBe(false)
+    await component.connect(sharedBinding, sharedDefinition)
+    await component.connect(personalBinding, sharedDefinition)
+    expect(connectorService.connectBinding).not.toHaveBeenCalled()
   })
 })
 
@@ -114,7 +114,6 @@ async function createComponent(input: {
     listBindings: jest.fn(() => of(input.bindings)),
     createBinding: jest.fn(() => of(sharedBinding)),
     deleteBinding: jest.fn(() => of(undefined)),
-    consentToBinding: jest.fn(() => of(personalBinding)),
     connectBinding: jest.fn(),
     bindingAuthorizationStatus: jest.fn()
   }

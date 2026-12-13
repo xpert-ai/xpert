@@ -14507,6 +14507,14 @@
     "Saved": "已保存。",
     "SaveFailed": "保存失败，请检查填写内容后重试。"
   },
+  "ProjectShare": {
+    "EmptyHistory": "暂无可查看的消息。",
+    "HistoryUnavailable": "暂时无法查看对话，请重新打开。",
+    "ReadOnlyHint": "当前为只读模式",
+    "ReadOnly": "只读",
+    "Unavailable": "暂时无法访问此项目，请确认项目已开启公开访问。",
+    "Retry": "重试"
+  },
   "ConversationShare": {
     "CopyLink": "复制链接",
     "Copied": "链接已复制",

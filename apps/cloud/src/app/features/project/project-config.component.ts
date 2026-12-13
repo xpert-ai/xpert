@@ -16,7 +16,8 @@ import { XpertProjectFacade } from './project.facade'
       hostType="project"
       [hostId]="projectId"
       [active]="active()"
-      [runtimeUserId]="userId()"
+      [runtimeUserId]="readOnly() ? null : userId()"
+      [isolatedOrigin]="readOnly()"
       slot="project.configuration"
       [viewKey]="viewKey"
       [fillAvailableHeight]="true"
@@ -25,6 +26,7 @@ import { XpertProjectFacade } from './project.facade'
   }`
 })
 export class XpertProjectConfigComponent {
+  readonly readOnly = input(false)
   readonly active = input(true)
   readonly facade = inject(XpertProjectFacade)
   readonly viewKey = PROJECT_CONFIGURATION_VIEW

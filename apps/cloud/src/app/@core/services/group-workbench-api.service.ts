@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http'
 import { inject, Injectable } from '@angular/core'
 import { API_PREFIX } from '@cloud/app/@core/state'
-import { injectApiBaseUrl } from '../providers'
+import { injectApiBaseUrl } from '../providers/url'
 
 export interface GroupWorkbenchContext {
   assistantId: string
