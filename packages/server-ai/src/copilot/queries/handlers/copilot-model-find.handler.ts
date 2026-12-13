@@ -49,7 +49,16 @@ export class FindCopilotModelsHandler implements IQueryHandler<FindCopilotModels
     public async execute(command: FindCopilotModelsQuery): Promise<CopilotWithProviderDto[]> {
         const tenantId = RequestContext.currentTenantId()
         const organizationId = RequestContext.getOrganizationId()
-        const managementCopilots = await this.service.findAllEnabledCopilotsWithoutMembership(tenantId, organizationId)
+        const visible = await this.service.findAllEnabledCopilotsWithoutMembership(tenantId, organizationId)
+        const managementCopilots =
+            command.catalogMode === CopilotModelCatalogMode.Available
+                ? visible.filter(
+                      (item) =>
+                          item.visibility !== 'private' ||
+                          !command.accessUserId ||
+                          item.createdById === command.accessUserId
+                  )
+                : visible.filter((item) => item.visibility !== 'private')
         const membershipCatalog = command.catalogMode === CopilotModelCatalogMode.MembershipManagement
         // A Copilot role selects a default use, not the provider's complete capability set.
         const copilots = membershipCatalog

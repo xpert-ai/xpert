@@ -1,3 +1,5 @@
+import { Copilot } from '../../copilot/copilot.entity'
+import { t } from 'i18next'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm'
 import {
@@ -9,7 +11,7 @@ import {
     UserType
 } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { DataSource, IsNull, Repository } from 'typeorm'
+import { DataSource, In, IsNull, Repository } from 'typeorm'
 import { MembershipInitializationService } from '../initialization/membership-initialization.service'
 import { MembershipPlan } from '../membership-plan.entity'
 import { MembershipPolicyService } from '../members/membership-policy.service'
@@ -48,6 +50,19 @@ export class MembershipPlansService {
         private readonly dataSource: DataSource
     ) {}
 
+    private async assertSharedModels(input: Partial<MembershipPlan>) {
+        const ids = [
+            ...new Set(
+                (normalizeAllowedModels(input.allowedModels) ?? []).map((model) => model.copilotId).filter(Boolean)
+            )
+        ]
+        if (!ids.length) return
+        const restricted = await this.dataSource
+            .getRepository(Copilot)
+            .countBy({ id: In(ids), tenantId: RequestContext.currentTenantId(), visibility: 'private' })
+        if (restricted) throw new BadRequestException(t('server-ai:Error.ProviderSharingDenied'))
+    }
+
     async findPlans(): Promise<MembershipPlan[]> {
         const scope = requireCurrentScope()
         await this.policy.assertMembershipPlanFeatureEnabled(scope)
@@ -65,6 +80,7 @@ export class MembershipPlansService {
         const scope = requireCurrentScope()
         await this.policy.assertMembershipPlanFeatureEnabled(scope)
         const { tenantId, organizationId } = scope
+        await this.assertSharedModels(input)
         const name = normalizePlanName(input.name, DEFAULT_PLAN_NAME)
         const code = normalizePlanCode(input.code, slugify(name) || 'plan')
         const status = input.status ?? MembershipPlanStatusEnum.Active
@@ -108,6 +124,7 @@ export class MembershipPlansService {
     async updatePlan(id: string, input: Partial<MembershipPlan>): Promise<MembershipPlan> {
         const scope = requireCurrentScope()
         await this.policy.assertMembershipPlanFeatureEnabled(scope)
+        await this.assertSharedModels(input)
         const { tenantId, organizationId } = scope
         const result = await this.dataSource.transaction(async (manager) => {
             const repository = manager.getRepository(MembershipPlan)

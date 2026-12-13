@@ -1,3 +1,4 @@
+import { sharedProviderVisibility } from '../../copilot/provider-access'
 import { QueryBus } from '@nestjs/cqrs'
 import { AiModelTypeEnum, AiProviderRole, AppPlatformEnvironment, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import { IsNull } from 'typeorm'
@@ -61,7 +62,12 @@ describe('managed platform model and tool bindings', () => {
         expect(f.models.find).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: [
-                    { tenantId: 'tenant', organizationId: 'org', enabled: true },
+                    {
+                        tenantId: 'tenant',
+                        organizationId: 'org',
+                        enabled: true,
+                        visibility: sharedProviderVisibility()
+                    },
                     { tenantId: 'tenant', organizationId: IsNull(), enabled: true }
                 ]
             })
@@ -94,7 +100,7 @@ describe('managed platform model and tool bindings', () => {
         })
         expect(f.models.find).toHaveBeenCalledWith({
             where: [
-                { tenantId: 'tenant', organizationId: 'org', enabled: true },
+                { tenantId: 'tenant', organizationId: 'org', enabled: true, visibility: sharedProviderVisibility() },
                 { tenantId: 'tenant', organizationId: IsNull(), enabled: true }
             ],
             relations: ['modelProvider']
