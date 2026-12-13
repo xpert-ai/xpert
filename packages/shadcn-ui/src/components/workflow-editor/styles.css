@@ -1,0 +1,30 @@
+@import '@xyflow/react/dist/style.css';
+@source './**/*.{ts,tsx}';
+/* React Flow owns the handle positions and edge hit areas. */
+[data-workflow-editor] .react-flow {
+  --xy-background-pattern-dots-color-default: var(--border);
+  --xy-attribution-background-color-default: var(--background);
+  --xy-minimap-background-color-default: var(--card);
+  --xy-controls-button-background-color-default: var(--background);
+}
+[data-workflow-editor] .react-flow__minimap-node {
+  rx: var(--xui-radius-sm);
+  ry: var(--xui-radius-sm);
+}
+[data-workflow-editor] .react-flow__handle {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid var(--muted-foreground);
+  background: var(--card);
+}
+[data-workflow-editor] .react-flow__handle[data-handleid^='edge'] {
+  border-radius: min(0.1875rem, calc(var(--xui-radius-sm) / 2));
+  border-color: var(--info);
+}
+[data-workflow-editor] .react-flow__handle[data-handleid='route-fail'] {
+  border-color: var(--destructive);
+}
+[data-workflow-editor] .react-flow__handle.connectingto.valid,
+[data-workflow-editor] .react-flow__handle:hover {
+  background: var(--info);
+}
