@@ -84,6 +84,24 @@ describe('MCP import preview', () => {
     ).toEqual({ type: 'oauth', binding: 'user', scopes: ['read'] })
     expect(() => read({ url, auth: { type: 'connector', bindingId: 'foreign' } })).toThrow('InvalidAuth')
   })
+  it.each(['api_key', 'API-Key', 'access%5Ftoken', 'auth', 'clientSecret', 'password'])(
+    'rejects credential parameter %s without including its value in the preview',
+    (param) => {
+      const rows = parseMcpImport(JSON.stringify({ servers: { demo: { url: url + '?page=1&' + param + '=example' } } }))
+      expect(rows).toEqual([{ name: 'demo', error: 'InvalidAuth' }])
+    }
+  )
+  it('flags and omits all OAuth headers while keeping the binding, scopes and non-secret query string', () => {
+    const auth = { type: 'oauth', binding: 'user', scopes: ['read'] }
+    const server = {
+      url: url + '?region=cn',
+      auth,
+      headers: { Accept: 'application/json', Authorization: 'Bearer {{env.TOKEN}}' }
+    }
+    const [row] = parseMcpImport(JSON.stringify({ servers: { demo: server } }))
+    expect(row.ignored).toEqual(['headers.Accept', 'headers.Authorization'])
+    expect(JSON.parse(row.toolset.schema).mcpServers['']).toEqual({ type: 'http', url: server.url, auth })
+  })
   it('clears embedded credentials, flags ignored fields and retains variable references', () => {
     const rows = parseMcpImport(
       JSON.stringify({

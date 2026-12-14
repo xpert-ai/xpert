@@ -1,4 +1,5 @@
 import { IXpertToolset, MCPServerType, TMCPServer, XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
+import { hasMcpUrlCredentials, mcpSetupServer } from '../mcp-server-config'
 
 type JsonObject = {
   [key: string]: unknown
@@ -25,8 +26,9 @@ export function parseMcpImport(source: string): ImportRow[] {
   return Object.entries(servers).map(([name, raw]) => {
     try {
       if (!name.trim() || !isJsonObject(raw)) throw new Error('InvalidServer')
-      const server = normalizeMCPServer(raw)
-      const ignored = Object.keys(raw).filter((key) => key !== 'transport' && !Object.hasOwn(server, key))
+      const config = normalizeMCPServer(raw)
+      const ignored = Object.keys(raw).filter((key) => key !== 'transport' && !Object.hasOwn(config, key))
+      const server = mcpSetupServer(config, ignored)
       if (isJsonObject(raw.auth)) {
         for (const key of Object.keys(raw.auth)) {
           if (!Object.hasOwn(server.auth, key)) ignored.push(`auth.${key}`)
@@ -137,11 +139,7 @@ function normalizeMCPServer(value: JsonObject): TMCPServer {
   }
   const url = readString(value.url)
   if (url) {
-    if (
-      /^https?:\/\/[^/?#]*@/i.test(url.trim()) ||
-      /[?&](?:api[_-]?key|token|access_token|secret|password|auth)=/i.test(url)
-    )
-      throw new Error('InvalidAuth')
+    if (hasMcpUrlCredentials(url)) throw new Error('InvalidAuth')
     server.url = url
   }
   const headers = readStringMap(value.headers)
