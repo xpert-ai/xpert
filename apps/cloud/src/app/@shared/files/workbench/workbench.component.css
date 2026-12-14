@@ -40,6 +40,36 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
+:host(.xp-file-workbench--editor) {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 1023px) {
+  :host(.xp-file-workbench--editor) .xp-file-workbench__navigation.hidden,
+  :host(.xp-file-workbench--editor) xp-file-document.hidden {
+    display: none;
+  }
+
+  :host(.xp-file-workbench--editor) .xp-file-workbench__navigation:not(.hidden) {
+    display: flex;
+  }
+}
+
+@media (min-width: 1024px) {
+  :host(.xp-file-workbench--editor:not(.xp-file-workbench--tree-hidden)) {
+    grid-template-columns: clamp(15rem, 24%, 21rem) minmax(0, 1fr);
+  }
+
+  :host(.xp-file-workbench--editor) .xp-file-workbench__navigation {
+    border-inline-end: 1px solid var(--border);
+  }
+}
+
 @media (max-width: 639px) {
   :host {
     gap: 0;

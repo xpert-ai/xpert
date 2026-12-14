@@ -4,6 +4,7 @@ import { Dialog, DialogRef } from '@angular/cdk/dialog'
 import { DestroyRef, TemplateRef, WritableSignal, computed, inject, signal } from '@angular/core'
 import { TranslateService } from '@ngx-translate/core'
 import type { TChatFileElementReference, TFile } from '@xpert-ai/contracts'
+import { firstValueFrom } from 'rxjs'
 import { getErrorMessage, injectToastr } from '../../../@core'
 import { FileEditorSelection } from '../editor/editor.component'
 import { FilePanelMode, FileViewerComponent } from '../viewer/viewer.component'
@@ -214,11 +215,19 @@ export class FileDocumentState {
     return !!filePath && this.#editableExtensionSet().has(fileExtension(filePath))
   }
 
-  async guardDirtyBefore(action: () => Promise<void> | void) {
+  // File actions resume via their callback. A route guard needs the final dialog decision instead.
+  async guardDirtyBefore(action?: () => Promise<void> | void) {
     if (this.saving()) return false
+    if (this.isMarkdownFile() && this.panelMode() === 'edit') await this.fileViewer()?.finishEditing()
+    if (this.#destroyed || this.saving() || this.#dirtyDialogRef) return false
     if (!this.dirty()) {
-      await action()
+      await action?.()
       return true
+    }
+
+    if (!action) {
+      const dialog = this.openDirtyDialog()
+      return !!dialog && (await firstValueFrom(dialog.closed, { defaultValue: false })) === true
     }
 
     this.#pendingNavigationAction = async () => {
@@ -331,7 +340,7 @@ export class FileDocumentState {
   }
 
   private async saveSharedFile(document: SharedFileDocument) {
-    await this.fileViewer()?.finishEditing()
+    if (!this.isMarkdownFile()) await this.fileViewer()?.finishEditing()
     if (!document.beginSave()) return false
     try {
       await document.flush(true)
@@ -396,6 +405,11 @@ export class FileDocumentState {
 
   async saveActiveFile(savedDocument?: File) {
     if (this.saving()) return false
+    // The first Markdown edit can still be pending when the user saves.
+    if (this.isMarkdownFile() && this.panelMode() === 'edit') {
+      await this.fileViewer()?.finishEditing()
+      if (this.saving()) return false
+    }
     const fileSaver = this.fileSaver()
     const binaryFileSaver = this.binaryFileSaver()
     const filePath = this.activeFilePath()
@@ -530,6 +544,7 @@ export class FileDocumentState {
       panelClass: 'xp-overlay-pane-dialog',
       maxWidth: 'calc(100vw - 32px)'
     })
+    return this.#dirtyDialogRef
   }
 
   async resolveDirtyDialog(action: DirtyDialogAction) {
@@ -548,7 +563,7 @@ export class FileDocumentState {
       this.discardActiveFileChanges()
     }
 
-    this.closeDirtyDialog()
+    this.closeDirtyDialog(true)
     const pendingAction = this.#pendingNavigationAction
     this.#pendingNavigationAction = null
     if (pendingAction) {
@@ -710,8 +725,8 @@ export class FileDocumentState {
     })
   }
 
-  private closeDirtyDialog() {
-    this.#dirtyDialogRef?.close()
+  private closeDirtyDialog(allowLeave = false) {
+    this.#dirtyDialogRef?.close(allowLeave)
     this.#dirtyDialogRef = null
   }
 

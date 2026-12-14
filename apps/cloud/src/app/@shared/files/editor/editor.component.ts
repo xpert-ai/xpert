@@ -27,6 +27,7 @@ export class FileEditorComponent {
   // Inputs
   readonly fileName = input<string>()
   readonly content = model<string>()
+  readonly comfortable = input(false)
   readonly referenceable = input(false)
   readonly editable = input<boolean, boolean | string>(false, {
     transform: booleanAttribute
@@ -55,6 +56,9 @@ export class FileEditorComponent {
   readonly editorOptions = computed(() => {
     return {
       ...this.defaultOptions,
+      ...(this.comfortable()
+        ? { fontSize: 14, lineHeight: 23, padding: { top: 14, bottom: 14 }, renderLineHighlight: 'none' }
+        : {}),
       theme: this.editorTheme(),
       lineNumbers: this.lineNumbers() ? 'on' : 'off',
       wordWrap: this.wordWrap(),

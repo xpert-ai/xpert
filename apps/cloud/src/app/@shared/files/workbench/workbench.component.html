@@ -50,12 +50,14 @@
 
   <xp-file-tree
     class="min-h-0 flex-1"
-    [surface]="layout() === 'library' ? 'plain' : 'card'"
+    [surface]="layout() === 'editor' ? 'editor' : layout() === 'library' ? 'plain' : 'card'"
     [title]="treeTitle() || ('XP.Files.FileTree' | translate: { Default: 'File Tree' })"
     [zSize]="treeSize()"
     [hasContext]="!!rootId()"
     [subtitle]="
-      rootLabel() || ('XP.Files.SelectItemForTree' | translate: { Default: 'Select an item to inspect its files' })
+      layout() === 'editor'
+        ? null
+        : rootLabel() || ('XP.Files.SelectItemForTree' | translate: { Default: 'Select an item to inspect its files' })
     "
     [items]="visibleFileTree()"
     [activePath]="treeActivePath()"
@@ -64,7 +66,7 @@
     [canUpload]="canUploadFiles()"
     [uploadDisabled]="uploading()"
     [uploading]="uploading()"
-    [uploadTargetHint]="uploadTargetHint()"
+    [uploadTargetHint]="layout() === 'editor' && !uploadTargetPath() ? null : uploadTargetHint()"
     [canDownload]="canDownloadFiles()"
     [canDownloadDirectory]="canDownloadDirectories()"
     [canDelete]="canDeleteFiles()"
@@ -100,11 +102,12 @@
 />
 
 <xp-file-document
-  class="lg:block min-h-[320px]"
+  class="min-w-0 lg:block"
+  [class]="layout() === 'editor' ? 'min-h-0' : 'min-h-[320px]'"
   [class.hidden]="mobilePane() !== 'file'"
   [document]="document"
   [active]="active()"
-  [surface]="layout() === 'library' ? 'plain' : 'card'"
+  [surface]="layout() === 'editor' ? 'editor' : layout() === 'library' ? 'plain' : 'card'"
   [sideMenuToggleVisible]="true"
   [sideMenuVisible]="fileTreeVisible()"
   [backVisible]="true"
