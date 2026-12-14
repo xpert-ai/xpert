@@ -444,7 +444,11 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 toolsetVarirables.push(...(_variables ?? []))
                 stateVariables.push(...(_variables ?? []))
                 // Filter available tools by agent
-                const availableTools = agent.options?.availableTools?.[toolset.getName()] ?? []
+                const node = graph?.nodes?.find((n) => n.type === 'toolset' && n.key === toolset.getId())
+                const boundName =
+                    node?.type === 'toolset' && toolset.providerName === 'mcp' ? node.entity.name : toolset.getName()
+                const selection = agent.options?.availableTools
+                const availableTools = selection?.[boundName] ?? selection?.[toolset.getName()] ?? []
                 const filteredItems = filterDisabledTools(
                     items.filter((tool) => (availableTools.length ? availableTools.includes(tool.name) : true)),
                     'toolset',

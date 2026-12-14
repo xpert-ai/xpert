@@ -8,7 +8,6 @@ import {
     ChecklistItem,
     convertToUrlPath,
     DEFAULT_XPERT_WORKSPACE_DATA_SCOPE,
-    getEnabledTools,
     IPagination,
     ITagXpertUsage,
     IUser,
@@ -48,7 +47,8 @@ import { FreeNodeValidator } from './validators'
 import { Xpert } from './xpert.entity'
 import { invalidSetup } from '../mcp-consumer/mcp-setup.schema'
 import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
-import { bindWorkspaceToolset } from '../xpert-template/capabilities/capability-toolsets'
+import { authorableAssistants } from '../mcp-consumer/review/visible-assistants'
+import { bindingState, editMcpBinding } from './mcp-binding'
 import { assertValidTagAssociations } from '../shared/tag-associations'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -566,35 +566,56 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
                 active: true,
                 draft: true,
                 graph: true,
+                businessAreaId: true,
+                options: true,
                 agent: { key: true, toolsetIds: true }
             },
             relations: ['agent'],
             loadRelationIds: { relations: ['toolsets'], disableMixedMap: true }
         })
-        return items
+        return (await authorableAssistants(items, this.commandBus))
             .filter((item) => item.active !== false)
-            .map(({ id, name, title, draft, graph, agent, toolsets }) => {
+            .map(({ id, name, title, draft, graph, agent, toolsets, options }) => {
                 // Match the editable main agent, including removals in an unpublished draft.
                 const main = draft?.team?.agent?.key ?? agent?.key
                 const nodes = draft?.nodes ?? graph?.nodes
                 const connections = draft?.connections ?? graph?.connections
-                const linked =
-                    nodes && connections
-                        ? nodes.some(
-                              (node) =>
-                                  node.type === 'toolset' && node.key === toolsetId && node.entity.id === toolsetId
-                          ) &&
-                          connections.some(
-                              (edge) => edge.type === 'toolset' && edge.from === main && edge.to === toolsetId
-                          )
-                        : (agent?.toolsetIds?.includes(toolsetId) ??
-                          toolsets?.some((toolset) => toolset.id === toolsetId) ??
-                          false)
-                return { id, name, title, linked }
+                if (nodes && connections) {
+                    const { linked, locked, enabled } = bindingState(
+                        { nodes, connections },
+                        main,
+                        toolsetId,
+                        draft?.team ?? { options }
+                    )
+                    return {
+                        id,
+                        name,
+                        title,
+                        linked,
+                        ...(locked ? { locked } : {}),
+                        ...(linked && enabled ? { enabled } : {})
+                    }
+                }
+                return {
+                    id,
+                    name,
+                    title,
+                    linked:
+                        agent?.toolsetIds?.includes(toolsetId) ??
+                        toolsets?.some((toolset) => toolset.id === toolsetId) ??
+                        false
+                }
             })
     }
 
-    async bindMcpToolset(id: string, workspaceId: string, toolsetId: string, enabled: string[]) {
+    async bindMcpToolset(
+        id: string,
+        workspaceId: string,
+        toolsetId: string,
+        enabled: string[] | null,
+        preview = false
+    ) {
+        await this.assertWorkspaceAuthoringAccess(workspaceId)
         const assistant = await this.findOne(id, { relations: ['agent', 'agent.copilotModel', 'copilotModel'] })
         const tenantId = RuntimeRequestContext.currentTenantId()
         const organizationId = RuntimeRequestContext.getOrganizationId()
@@ -613,10 +634,6 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             relations: ['tools']
         })
         if (!toolset) throw invalidSetup()
-        const tools = getEnabledTools(toolset) ?? []
-        if (!tools.length || tools.length !== enabled.length || tools.some((t) => !enabled.includes(t.name)))
-            throw invalidSetup()
-
         const { draft: saved, graph } = assistant
         const nodes = saved?.nodes ?? graph?.nodes
         const connections = saved?.connections ?? graph?.connections
@@ -650,7 +667,31 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             connections,
             savedAt: new Date()
         })
-        if (!bindWorkspaceToolset(draft, pick(toolset, ['id', 'name', 'type', 'category']))) return
+        const changed = editMcpBinding(draft, toolset, enabled)
+        if (preview) {
+            const agentKey = draft.team.agent.key
+            const { node, edge } = bindingState(draft, agentKey, toolsetId, draft.team)
+            const originalNode = nodes.find((n) => n.type === 'toolset' && n.key === toolsetId)
+            // A preview is a single reference, never the contents of another draft or service credentials.
+            return {
+                agentKey,
+                key:
+                    (node?.type === 'toolset' && node.entity.name) ||
+                    (originalNode?.type === 'toolset' && originalNode.entity.name) ||
+                    toolset.name,
+                node:
+                    node?.type === 'toolset'
+                        ? {
+                              key: node.key,
+                              type: node.type,
+                              position: node.position,
+                              entity: pick(node.entity, ['id', 'name', 'type', 'category'])
+                          }
+                        : undefined,
+                edge: edge ? pick(edge, ['key', 'type', 'from', 'to', 'required']) : undefined
+            }
+        }
+        if (!changed) return
         // TypeORM replaces one JSON column. Keep QueryDeepPartialEntity from expanding the recursive draft graph.
         const draftColumn: object = await this.prepareDraftUpdate(assistant, draft)
 
