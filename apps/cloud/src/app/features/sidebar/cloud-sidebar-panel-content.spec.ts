@@ -1,8 +1,10 @@
+import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout'
 import { OverlayContainer } from '@angular/cdk/overlay'
 import { Component } from '@angular/core'
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing'
 import { provideRouter, Router, RouterModule } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
+import { BehaviorSubject, map } from 'rxjs'
 import { CloudSidebarHoverPanelDirective } from './cloud-sidebar-hover-panel.directive'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 
@@ -10,12 +12,7 @@ import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger
   standalone: true,
   imports: [CloudSidebarHoverPanelDirective, CloudSidebarPanelTriggerDirective, RouterModule],
   template: `
-    <nav
-      [xpSidebarHoverPanel]="true"
-      [xpSidebarPanelMobile]="mobile"
-      [xpSidebarPanelScope]="scope"
-      (pinnedPanelWidthChange)="width = $event"
-    >
+    <nav [xpSidebarHoverPanel]="true" [xpSidebarPanelScope]="scope" (pinnedPanelWidthChange)="width = $event">
       @if (allowed) {
         <button data-sidebar-panel-title="Bosi" [xpSidebarPanelTrigger]="bosi" xpSidebarPanelKey="bosi">Bosi</button>
         <button
@@ -58,7 +55,6 @@ import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger
   `
 })
 class Host {
-  mobile = false
   scope = 'organization-a'
   allowed = true
   width = 0
@@ -74,6 +70,7 @@ describe('shared sidebar panel content', () => {
   let overlay: HTMLElement
   let resizeSidebar: () => void
   let disconnectObserver: jest.Mock
+  let phone: BehaviorSubject<boolean>
   const originalResizeObserver = globalThis.ResizeObserver
   const region = () => overlay.querySelector<HTMLElement>('[role="region"]')!
   const trigger = (title: string) =>
@@ -101,6 +98,7 @@ describe('shared sidebar panel content', () => {
     expect(region().textContent).toContain('Assistant views')
   }))
   beforeEach(() => {
+    phone = new BehaviorSubject(false)
     disconnectObserver = jest.fn()
     globalThis.ResizeObserver = class implements ResizeObserver {
       constructor(callback: ResizeObserverCallback) {
@@ -112,7 +110,18 @@ describe('shared sidebar panel content', () => {
     }
     TestBed.configureTestingModule({
       imports: [Host, TranslateModule.forRoot()],
-      providers: [provideRouter([{ path: '**', component: Page }])]
+      providers: [
+        provideRouter([{ path: '**', component: Page }]),
+        {
+          provide: BreakpointObserver,
+          useValue: {
+            observe: (query: string) => {
+              expect(query).toBe(Breakpoints.XSmall)
+              return phone.pipe(map((matches) => ({ matches, breakpoints: { [query]: matches } })))
+            }
+          }
+        }
+      ]
     })
     fixture = TestBed.createComponent(Host)
     fixture.detectChanges()
@@ -122,6 +131,7 @@ describe('shared sidebar panel content', () => {
   afterEach(() => {
     fixture.destroy()
     globalThis.ResizeObserver = originalResizeObserver
+    jest.restoreAllMocks()
   })
 
   it('keeps the pinned panel beside the sidebar when its width changes without a window resize', () => {
@@ -251,8 +261,38 @@ describe('shared sidebar panel content', () => {
     expect(fixture.componentInstance.width).toBe(0)
   })
 
+  it('keeps a usable side panel at 600px and releases pinned space when switching to phone width', () => {
+    const nav: HTMLElement = fixture.nativeElement.querySelector('nav')
+    jest.spyOn(nav, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 256, 800))
+    const width = jest.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(600)
+    click('Bosi')
+    const pane = region().closest<HTMLElement>('.cdk-overlay-pane')!
+    expect(pane.style.marginLeft).toBe('260px')
+    expect(pane.style.width).toBe('236px')
+    region().querySelector<HTMLButtonElement>('[data-sidebar-panel-pin]')!.click()
+    fixture.detectChanges()
+    expect(fixture.componentInstance.width).toBe(240)
+
+    width.mockReturnValue(599)
+    phone.next(true)
+    fixture.detectChanges()
+    expect(fixture.componentInstance.width).toBe(0)
+    expect(region().getAttribute('aria-hidden')).toBe('true')
+    click('Bosi')
+    expect(pane.style.marginLeft).toBe('8px')
+    expect(pane.style.width).toBe('583px')
+    expect(region().querySelector('[data-sidebar-panel-pin]')).toBeNull()
+
+    width.mockReturnValue(768)
+    phone.next(false)
+    fixture.detectChanges()
+    click('Bosi')
+    expect(pane.style.marginLeft).toBe('260px')
+    expect(region().querySelector('[data-sidebar-panel-pin]')).not.toBeNull()
+  })
+
   it('uses click-only, viewport-sized mobile panels without pinning or resizing', fakeAsync(() => {
-    fixture.componentInstance.mobile = true
+    phone.next(true)
     fixture.detectChanges()
     hover('Bosi')
     tick(200)
