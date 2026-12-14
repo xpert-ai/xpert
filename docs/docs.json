@@ -33,6 +33,7 @@
                 "pages": [
                   "en/architecture/ai-agent-architecture",
                   "en/architecture/runtime-control",
+                  "en/architecture/resource-authorization",
                   "en/architecture/assistant-template-lifecycle",
                   "en/architecture/file-lifecycle-data-flow",
                   "en/architecture/file-access-preview-architecture",
@@ -217,6 +218,7 @@
                 "pages": [
                   "zh-Hans/architecture/ai-agent-architecture",
                   "zh-Hans/architecture/runtime-control",
+                  "zh-Hans/architecture/resource-authorization",
                   "zh-Hans/architecture/assistant-template-lifecycle",
                   "zh-Hans/architecture/file-lifecycle-data-flow",
                   "zh-Hans/architecture/file-access-preview-architecture",
