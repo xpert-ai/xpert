@@ -8,6 +8,8 @@ import {
 } from '@xpert-ai/contracts'
 import { isEqual, pick } from 'lodash'
 import { invalidSetup } from '../mcp-consumer/mcp-setup.schema'
+import type { Snapshot } from '../mcp-consumer/upgrade/compare'
+import { isToolInstalled } from '../mcp-consumer/upgrade/policy'
 import { bindWorkspaceToolset } from '../xpert-template/capabilities/capability-toolsets'
 
 export function bindingState(graph: TXpertGraph, key: string, id: string, team?: TXpertTeamDraft['team']) {
@@ -35,14 +37,22 @@ function bindingTools(agent: IXpertAgent, item: IXpertToolset, primary?: IXpertA
 }
 
 /** Only the main agent's edge belongs to this editor. Never replace another agent's toolset node. */
-export function editMcpBinding(draft: TXpertTeamDraft, item: IXpertToolset, selected: string[] | null) {
+export function editMcpBinding(
+    draft: TXpertTeamDraft,
+    item: IXpertToolset,
+    selected: string[] | null,
+    snapshot: Snapshot | undefined
+) {
     const state = bindingState(draft, draft.team.agent?.key, item.id, draft.team)
     const agent = state.agent
     if (agent?.type !== 'agent' || state.locked || item.category !== XpertToolsetCategoryEnum.MCP) throw invalidSetup()
-    const enabled = new Set(getEnabledTools(item)?.map((t) => t.name))
+    const enabled = getEnabledTools(item)?.map((tool) => tool.name) ?? []
+    const selectable = new Set(enabled.filter((name) => isToolInstalled(item, snapshot, name)))
     if (
         selected &&
-        (!selected.length || selected.length !== new Set(selected).size || selected.some((name) => !enabled.has(name)))
+        (!selected.length ||
+            selected.length !== new Set(selected).size ||
+            selected.some((name) => !selectable.has(name)))
     )
         throw invalidSetup()
 
@@ -57,7 +67,10 @@ export function editMcpBinding(draft: TXpertTeamDraft, item: IXpertToolset, sele
     let changed = false
     if (selected) {
         changed = bindWorkspaceToolset(draft, pick(item, ['id', 'name', 'type', 'category']))
-        availableTools[key] = selected
+        // The picker edits only current tools. Recover offline selections from the saved draft, never the request.
+        const previous = state.enabled ?? enabled.filter((name) => snapshot?.tools[name]?.explicit === false)
+        const retained = state.linked ? previous.filter((name) => !selectable.has(name)) : []
+        availableTools[key] = [...new Set([...selected, ...retained])]
     } else {
         if (!state.linked) return false
         const mainEdges = new Set(state.edges)

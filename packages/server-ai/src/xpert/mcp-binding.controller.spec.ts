@@ -1,5 +1,6 @@
 import { TXpertTeamDraft, XpertToolsetCategoryEnum, XpertTypeEnum } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { targetFingerprint } from '../mcp-consumer/upgrade/fingerprint'
 import { McpBindingController } from './mcp-binding.controller'
 import { XpertService } from './xpert.service'
 
@@ -256,6 +257,64 @@ describe('MCP assistant draft binding', () => {
         expect(JSON.stringify(preview)).not.toContain('private')
         expect(update).not.toHaveBeenCalled()
     })
+    function withOfflineTools() {
+        const context = setup()
+        const schema = JSON.stringify({ mcpServers: { docs: { url: 'https://example.test' } } })
+        context.findOne.mockResolvedValue({
+            ...scope,
+            id: 'mcp',
+            name: 'Demo',
+            category: XpertToolsetCategoryEnum.MCP,
+            schema,
+            tools: ['read', 'more', 'offline', 'added', 'disabled'].map((name) => ({
+                name,
+                disabled: name === 'disabled'
+            })),
+            mcpToolSnapshot: {
+                target: targetFingerprint({ schema }),
+                tools: {
+                    read: { hash: 'r', explicit: false },
+                    more: { hash: 'm', explicit: true },
+                    offline: { hash: null, explicit: false },
+                    added: { hash: null, explicit: true },
+                    disabled: { hash: 'd', explicit: false }
+                }
+            }
+        })
+        return context
+    }
+
+    it('retains only previously bound inactive tools during edits and clears them on unlink', async () => {
+        const { controller, assistant, update } = withOfflineTools()
+        await controller.bind('assistant', input)
+        const draft = assistant.draft
+        expect(draft.team.agent.options.availableTools.Demo).toEqual(['read'])
+        draft.team.agent.options.availableTools.Demo = ['read', 'offline', 'disabled']
+        for (const name of ['offline', 'added', 'disabled', 'unknown']) {
+            await expect(controller.bind('assistant', { ...input, enabled: ['more', name] })).rejects.toThrow()
+        }
+        const preview = await controller.compose('assistant', { ...input, enabled: ['more'] })
+        expect(preview).toMatchObject({ enabled: ['more', 'offline', 'disabled'] })
+        expect(update).toHaveBeenCalledTimes(1)
+        await controller.bind('assistant', { ...input, enabled: ['more'] })
+        const availableTools = { Demo: ['more', 'offline', 'disabled'] }
+        expect(assistant.draft.team.agent.options.availableTools).toEqual(availableTools)
+        expect(assistant.draft.nodes[0].entity).toMatchObject({ options: { availableTools } })
+        await controller.unlink('assistant', 'ws', 'mcp')
+        expect(assistant.draft.team.agent.options.availableTools).toEqual({})
+    })
+
+    it('retains legacy offline tools without granting newly installed tools implicitly', async () => {
+        const { controller, assistant } = withOfflineTools()
+        await controller.bind('assistant', input)
+        const draft = assistant.draft
+        delete draft.team.agent.options.availableTools.Demo
+        const main = draft.nodes[0]
+        if (main.type === 'agent') delete main.entity.options.availableTools.Demo
+        await controller.bind('assistant', input)
+        expect(assistant.draft.team.agent.options.availableTools).toEqual({ Demo: ['read', 'offline'] })
+    })
+
     it('keeps selections independent and removes only the main edge', async () => {
         const a = setup()
         const b = setup()

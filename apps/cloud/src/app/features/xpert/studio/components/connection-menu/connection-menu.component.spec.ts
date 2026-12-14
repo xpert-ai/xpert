@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
-import { of } from 'rxjs'
+import { of, throwError } from 'rxjs'
 import { XpertStudioApiService } from '../../domain'
 import { XpertStudioConnectionMenuComponent } from './connection-menu.component'
 
@@ -16,8 +16,12 @@ jest.mock('@xpert-ai/headless-ui', () => ({}))
 jest.mock('@foblex/flow', () => ({}))
 
 describe('Studio MCP tool selection', () => {
-  async function setup(selected = ['read']) {
+  async function setup(
+    selected = ['read'],
+    version = of({ unavailable: ['offline'], explicit: ['write', 'new_offline'] })
+  ) {
     const studio = {
+      toolsetService: { mcpToolVersion: jest.fn().mockReturnValue(version) },
       viewModel: signal({
         nodes: [
           { key: 'main', type: 'agent', entity: { key: 'main', options: { availableTools: { Docs: selected } } } },
@@ -28,7 +32,9 @@ describe('Studio MCP tool selection', () => {
         toolset$: of({
           category: XpertToolsetCategoryEnum.MCP,
           name: 'renamed',
-          tools: [{ name: 'read' }, { name: 'write' }]
+          id: 'docs',
+          workspaceId: 'ws',
+          tools: [{ name: 'read' }, { name: 'write' }, { name: 'offline' }, { name: 'disabled', disabled: true }]
         })
       }),
       updateXpertAgent: jest.fn()
@@ -50,8 +56,8 @@ describe('Studio MCP tool selection', () => {
     await fixture.whenStable()
     fixture.detectChanges()
     const list: HTMLElement = fixture.nativeElement.querySelector('[role=listbox]')
-    const options = list.querySelectorAll('li')
-    expect(options).toHaveLength(2)
+    const options = list?.querySelectorAll('li')
+    if (list) expect(options).toHaveLength(2)
     return { fixture, studio, list, options }
   }
 
@@ -65,6 +71,32 @@ describe('Studio MCP tool selection', () => {
     expect(studio.updateXpertAgent).toHaveBeenCalledWith('main', {
       options: { availableTools: { Docs: ['read', 'write'] } }
     })
+  })
+
+  it('keeps inactive selections when changing available tools', async () => {
+    const { studio, options } = await setup(['read', 'offline', 'disabled'])
+    options[1].click()
+    expect(studio.updateXpertAgent).toHaveBeenCalledWith('main', {
+      options: { availableTools: { Docs: ['read', 'write', 'offline', 'disabled'] } }
+    })
+  })
+
+  it('excludes new tools from legacy defaults until explicitly selected', async () => {
+    const { studio, options } = await setup([])
+    expect(Array.from(options, (option) => option.getAttribute('aria-selected'))).toEqual(['true', 'false'])
+    options[1].click()
+    expect(studio.updateXpertAgent).toHaveBeenCalledWith('main', {
+      options: { availableTools: { Docs: ['read', 'write', 'offline'] } }
+    })
+  })
+
+  it('does not offer tools if the stored policy cannot be read', async () => {
+    const { list, fixture } = await setup(
+      [],
+      throwError(() => new Error('denied'))
+    )
+    expect(list).toBeNull()
+    expect(fixture.nativeElement.querySelector('[role=alert]')).toBeTruthy()
   })
 
   it('restores the checked tools when a keyboard shortcut would clear the entire selection', async () => {

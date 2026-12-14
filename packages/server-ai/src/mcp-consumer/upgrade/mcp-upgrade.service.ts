@@ -33,8 +33,12 @@ export class McpUpgradeService {
         private readonly commands: CommandBus
     ) {}
 
-    private async context(workspaceId: string, toolsetId: string) {
-        const { workspace } = await this.access.assertCanManage(workspaceId)
+    private async context(workspaceId: string, toolsetId: string, action: 'state' | 'manage' = 'manage') {
+        // Authors need the stored selection policy. Only managers can contact the remote service here.
+        const { workspace } =
+            action === 'state'
+                ? await this.access.assertCanWrite(workspaceId)
+                : await this.access.assertCanManage(workspaceId)
         const { tenantId, organizationId } = workspace
         if (!tenantId || !organizationId || organizationId !== RequestContext.getOrganizationId()) throw invalidSetup()
         const scope = { tenantId, organizationId, workspaceId }
@@ -57,7 +61,7 @@ export class McpUpgradeService {
     }
 
     async state(workspaceId: string, toolsetId: string) {
-        const { item } = await this.context(workspaceId, toolsetId)
+        const { item } = await this.context(workspaceId, toolsetId, 'state')
         return this.status(item, await readToolSnapshot(this.repository.manager, item))
     }
 

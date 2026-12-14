@@ -1,3 +1,6 @@
+import { McpUpgradeComponent } from './upgrade.component'
+import { mcpToolVersion } from '../mcp-tool-version'
+import { McpToolPickerComponent } from '../mcp-tool-picker.component'
 import { Dialog } from '@angular/cdk/dialog'
 import {
   ChangeDetectionStrategy,
@@ -27,7 +30,14 @@ import { McpIdentity, McpServiceRow, signInLabel } from './mcp-service'
 @Component({
   selector: 'xp-mcp-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslateModule, ZardButtonComponent, ZardIconComponent, ...ZardSelectImports],
+  imports: [
+    McpUpgradeComponent,
+    McpToolPickerComponent,
+    TranslateModule,
+    ZardButtonComponent,
+    ZardIconComponent,
+    ...ZardSelectImports
+  ],
   templateUrl: './inspector.component.html'
 })
 export class McpInspectorComponent {
@@ -63,6 +73,57 @@ export class McpInspectorComponent {
     this.item()
     return ''
   })
+  readonly editing = linkedSignal(() => {
+    this.item()
+    return ''
+  })
+  readonly version = mcpToolVersion(this.#api, () => (this.canWrite() && !this.identityOnly() ? this.item() : null))
+  readonly toolVersion = this.version.state
+  readonly available = computed(() => {
+    if (!this.version.ready()) return []
+    const unavailable = new Set(this.toolVersion()?.unavailable)
+    return this.row().tools.filter((tool) => !unavailable.has(tool.name))
+  })
+  readonly initialSelection = computed(() => {
+    const id = this.target()
+    const current = this.assistants()?.find((a) => a.id === id)
+    const tools = this.available().map((t) => t.name)
+    const explicit = new Set(this.toolVersion()?.explicit)
+    if (this.bound().includes(id)) return tools.filter((name) => this.recent().get(id)?.includes(name))
+    if (!current?.linked) return tools.length === 1 && !explicit.has(tools[0]) ? tools : []
+    return tools.filter((name) => (current.enabled ? current.enabled.includes(name) : !explicit.has(name)))
+  })
+  readonly selection = linkedSignal({
+    source: () => ({
+      item: this.item(),
+      target: this.target(),
+      initial: this.initialSelection(),
+      available: this.available()
+    }),
+    computation: (next, previous): string[] => {
+      // A check or watch notification can replace the version while the picker is open.
+      if (
+        previous &&
+        previous.source.item === next.item &&
+        previous.source.target === next.target &&
+        previous.value !== previous.source.initial
+      ) {
+        const names = new Set(next.available.map((tool) => tool.name))
+        return previous.value.filter((name) => names.has(name))
+      }
+      return next.initial
+    }
+  })
+  readonly canSave = computed(() => {
+    const selected = this.selection()
+    if (!this.version.ready() || !this.target() || !selected.length || this.busy()) return false
+    const initial = this.initialSelection()
+    return !this.editing() || selected.length !== initial.length || selected.some((name) => !initial.includes(name))
+  })
+  readonly recent = linkedSignal(() => {
+    this.item()
+    return new Map<string, string[]>()
+  })
   readonly bound = linkedSignal<string[]>(() => {
     this.item()
     return []
@@ -72,9 +133,9 @@ export class McpInspectorComponent {
     return null
   })
   readonly workspaceId = computed(() => this.item().workspaceId)
-  readonly #hasTools = computed(() => this.row().tools.length > 0)
+
   readonly #targets = derivedAsync(() => {
-    if (!this.canWrite() || !this.#hasTools()) return of(undefined)
+    if (this.identityOnly() || !this.canWrite()) return of(undefined)
     const item = this.item()
     return this.#assistants.listMcpBindingTargets(item.workspaceId, item.id).pipe(
       map((items) => ({ item, items })),
@@ -86,8 +147,12 @@ export class McpInspectorComponent {
     return this.canWrite() && result?.item === this.item() ? result.items : undefined
   })
   readonly linked = computed(() => this.assistants()?.filter((x) => x.linked || this.bound().includes(x.id)) ?? [])
+  readonly editingName = computed(() => {
+    const item = this.linked().find((a) => a.id === this.editing())
+    return item?.title || item?.name
+  })
   readonly candidates = computed(
-    () => this.assistants()?.filter((x) => !x.linked && !this.bound().includes(x.id)) ?? []
+    () => this.assistants()?.filter((x) => !x.linked && !x.locked && !this.bound().includes(x.id)) ?? []
   )
   readonly known = computed(() => {
     const server = this.row().servers[0]?.server
@@ -100,6 +165,7 @@ export class McpInspectorComponent {
   readonly trialAllowed = computed(
     () =>
       this.canWrite() &&
+      this.version.ready() &&
       this.canRun() &&
       this.row().servers.length === 1 &&
       this.row().servers[0].server.type === 'http'
@@ -152,6 +218,7 @@ export class McpInspectorComponent {
         )
         if (!active()) return
         if (result.status === 'connected') {
+          this.login.set({ id, link: '', host: '' })
           this.refresh.emit()
           return
         }
@@ -193,23 +260,40 @@ export class McpInspectorComponent {
   selectTarget(value: unknown) {
     if (typeof value === 'string') this.target.set(value)
   }
-  async bind() {
+  editBinding(id: string) {
+    if (this.busy() || !this.version.ready() || !this.linked().some((a) => a.id === id && !a.locked)) return
+    this.target.set(id)
+    this.editing.set(id)
+    this.binding.set(true)
+  }
+  async bind(remove = false) {
     const item = this.item()
     const target = this.target()
-    if (!target || !this.canWrite() || this.busy() || !this.candidates().some((x) => x.id === target)) return
+    const editing = this.editing() === target
+    const candidates = editing ? this.linked() : this.candidates()
+    const selected = this.selection()
+    if (!target || !this.canWrite() || this.busy() || !candidates.some((x) => x.id === target && !x.locked)) return
+    if (
+      remove
+        ? !editing
+        : !this.canSave() || selected.some((name) => !this.available().some((tool) => tool.name === name))
+    )
+      return
     this.busy.set(true)
     this.error.set('')
     try {
       await firstValueFrom(
-        this.#assistants.bindMcp(
-          target,
-          item.workspaceId,
-          item.id,
-          this.row().tools.map((t) => t.name)
-        )
+        remove
+          ? this.#assistants.unbindMcp(target, item.workspaceId, item.id)
+          : this.#assistants.bindMcp(target, item.workspaceId, item.id, selected)
       )
       if (this.item() === item) {
-        this.bound.update((ids) => [...ids, target])
+        if (editing) this.refresh.emit()
+        else {
+          this.recent.update((entries) => new Map(entries).set(target, selected))
+          this.bound.update((ids) => [...ids, target])
+        }
+        this.editing.set('')
         this.binding.set(false)
         this.target.set('')
       }

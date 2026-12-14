@@ -128,7 +128,8 @@ export class AssistantMcpComponent {
           ...primary.entity.options?.availableTools
         }
         if (remove) delete availableTools[result.key]
-        else availableTools[result.key] = enabled
+        else if (result.enabled?.length) availableTools[result.key] = result.enabled
+        else throw new Error()
         const options = { ...draft.team.agent.options, availableTools }
         const team = { ...draft.team, agent: { ...draft.team.agent, options } }
         const matches = (e: TXpertTeamDraft['connections'][number]) =>

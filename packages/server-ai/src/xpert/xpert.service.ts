@@ -47,7 +47,7 @@ import { FreeNodeValidator } from './validators'
 import { Xpert } from './xpert.entity'
 import { invalidSetup } from '../mcp-consumer/mcp-setup.schema'
 import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
-import { isToolInstalled, readToolSnapshot } from '../mcp-consumer/upgrade/policy'
+import { readToolSnapshot } from '../mcp-consumer/upgrade/policy'
 import { authorableAssistants } from '../mcp-consumer/visible-assistants'
 import { bindingState, editMcpBinding } from './mcp-binding'
 import { assertValidTagAssociations } from '../shared/tag-associations'
@@ -635,10 +635,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             relations: ['tools']
         })
         if (!toolset) throw invalidSetup()
-        if (enabled) {
-            const snapshot = await readToolSnapshot(this.repository.manager, toolset)
-            if (enabled.some((name) => !isToolInstalled(toolset, snapshot, name))) throw invalidSetup()
-        }
+        const snapshot = enabled ? await readToolSnapshot(this.repository.manager, toolset) : undefined
         const { draft: saved, graph } = assistant
         const nodes = saved?.nodes ?? graph?.nodes
         const connections = saved?.connections ?? graph?.connections
@@ -672,14 +669,15 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             connections,
             savedAt: new Date()
         })
-        const changed = editMcpBinding(draft, toolset, enabled)
+        const changed = editMcpBinding(draft, toolset, enabled, snapshot)
         if (preview) {
             const agentKey = draft.team.agent.key
-            const { node, edge } = bindingState(draft, agentKey, toolsetId, draft.team)
+            const { node, edge, enabled: selection } = bindingState(draft, agentKey, toolsetId, draft.team)
             const originalNode = nodes.find((n) => n.type === 'toolset' && n.key === toolsetId)
             // A preview is a single reference, never the contents of another draft or service credentials.
             return {
                 agentKey,
+                enabled: enabled ? selection : null,
                 key:
                     (node?.type === 'toolset' && node.entity.name) ||
                     (originalNode?.type === 'toolset' && originalNode.entity.name) ||

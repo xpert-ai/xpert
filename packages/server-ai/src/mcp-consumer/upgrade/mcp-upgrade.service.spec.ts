@@ -21,7 +21,10 @@ describe('MCP discovery and storage boundaries', () => {
             category: XpertToolsetCategoryEnum.MCP,
             tools: []
         }
-        const access = { assertCanManage: jest.fn().mockResolvedValue({ workspace }) }
+        const access = {
+            assertCanWrite: jest.fn().mockResolvedValue({ workspace }),
+            assertCanManage: jest.fn().mockResolvedValue({ workspace })
+        }
         const tx = {
             findOne: jest.fn().mockResolvedValue(item),
             query: jest.fn().mockResolvedValue([[], 1]),
@@ -76,6 +79,28 @@ describe('MCP discovery and storage boundaries', () => {
             item
         }
     }
+    it('lets authors read the stored selection policy without manager operations or credentials', async () => {
+        const { service, access, manager, capabilities, repository, item } = setup()
+        access.assertCanManage.mockRejectedValue(new Error('manager only'))
+        repository.findOne.mockResolvedValue({ ...item, tools: [{ name: 'offline' }] })
+        manager.findOne.mockResolvedValue({
+            mcpToolSnapshot: {
+                target: 'private',
+                tools: { offline: { hash: null, explicit: false }, added: { hash: 'private', explicit: true } }
+            }
+        })
+        await expect(service.state('ws', 'svc')).resolves.toEqual({ explicit: ['added'], unavailable: ['offline'] })
+        expect(access.assertCanWrite).toHaveBeenCalledWith('ws')
+        await expect(service.check('ws', 'svc')).rejects.toThrow('manager only')
+        await expect(service.watch('ws', 'svc', new AbortController().signal)).rejects.toThrow('manager only')
+        await expect(service.upgrade('ws', 'svc')).rejects.toThrow('manager only')
+        access.assertCanWrite.mockRejectedValue(new Error('author only'))
+        await expect(service.state('ws', 'svc')).rejects.toThrow('author only')
+        expect(repository.findOne).toHaveBeenCalledTimes(1)
+        expect(capabilities.withConsumer).not.toHaveBeenCalled()
+        expect(manager.transaction).not.toHaveBeenCalled()
+    })
+
     it('refuses a denied manager or changed workspace permissions and makes no writes', async () => {
         const { service, access, manager, capabilities } = setup()
         access.assertCanManage.mockRejectedValueOnce(new Error('denied'))

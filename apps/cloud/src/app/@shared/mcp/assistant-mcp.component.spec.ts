@@ -44,6 +44,7 @@ describe('Assistant and Bosi MCP settings', () => {
         of({
           agentKey: 'main',
           key: 'Docs',
+          enabled: ['read'],
           node: { type: 'toolset', key: 'docs', entity: { id: 'docs', name: 'Docs' } },
           edge: { type: 'toolset', from: 'main', to: 'docs' }
         })
@@ -79,6 +80,29 @@ describe('Assistant and Bosi MCP settings', () => {
     expect(draft().nodes[0].position).toEqual({ x: 2, y: 1 })
     expect(draft().connections).toHaveLength(1)
   })
+  it('uses the server selection including existing offline bindings when composing the draft', async () => {
+    const { component, draft, api } = await setup()
+    const node = {
+      type: 'toolset' as const,
+      key: 'docs',
+      entity: { id: 'docs', name: 'Docs' },
+      position: { x: 0, y: 0 }
+    }
+    const edge = { type: 'toolset' as const, key: 'main/docs', from: 'main', to: 'docs' }
+    draft.update((current) => ({
+      ...current,
+      team: { ...current.team, agent: { key: 'main', options: { availableTools: { Docs: ['read', 'offline'] } } } },
+      nodes: [...current.nodes, node],
+      connections: [edge]
+    }))
+    expect(component.selection()).toEqual(['read'])
+    api.composeMcp.mockReturnValueOnce(of({ agentKey: 'main', key: 'Docs', enabled: ['more', 'offline'], node, edge }))
+    component.selection.set(['more'])
+    await component.apply()
+    expect(api.composeMcp).toHaveBeenCalledWith('assistant', 'ws', 'docs', ['more'])
+    expect(draft().team.agent.options.availableTools.Docs).toEqual(['more', 'offline'])
+  })
+
   it('preserves pending choices across unrelated draft updates but reflects a new binding', async () => {
     const { component, draft } = await setup()
     component.selection.set(['more'])
