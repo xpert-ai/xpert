@@ -30,6 +30,7 @@ import { pipelineTexts } from './i18n'
 import {
     listPipelines,
     readPipeline,
+    localizePipelineGraph,
     readPipelineRounds,
     type PipelineRoundSummary,
     refreshPipeline,
@@ -89,7 +90,7 @@ export function PipelineView({
     const [focusNode, setFocusNode] = useState<string | null>(
         initialFocus.pipelineReturn === 'canvas' ? (initialFocus.pipelineNodeId ?? null) : null
     )
-    const stageMap = useMemo(() => graph && approvalStageMap(graph), [graph])
+    const stageMap = useMemo(() => graph && approvalStageMap(graph, locale), [graph, locale])
     // Older views can point to a service lane without an explicit expansion preference.
     const showApprovalSteps =
         expandApprovalSteps ??
@@ -139,7 +140,9 @@ export function PipelineView({
                 }
                 if (instanceId) {
                     const [data, history] = await Promise.all([
-                        readPipeline(instanceId, roundId || undefined),
+                        readPipeline(instanceId, roundId || undefined).then((value) =>
+                            localizePipelineGraph(value, locale)
+                        ),
                         readPipelineRounds(instanceId)
                     ])
                     if (revision !== generation.current) return
@@ -173,7 +176,7 @@ export function PipelineView({
                 if (revision === generation.current) setBusy(false)
             }
         },
-        [instanceId, roundId]
+        [instanceId, roundId, locale]
     )
     useEffect(() => {
         if (!visible) return

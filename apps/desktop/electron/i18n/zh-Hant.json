@@ -1638,6 +1638,7 @@
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "歸檔後，所有使用者均無法發起新執行，並停用觸發器；設定和歷史記錄保留。請在 Web 工作空間的「已歸檔」列表恢復。",
   "Application": "應用程式",
   "Project application": "專案應用程式",
+  "Pipeline template": "流水線範本",
   "Project type": "專案類型",
   "Channel unavailable. Check the installed plugin and integration permissions.": "渠道不可用，請檢查已安裝外掛程式和整合權限。",
   "Approval notifications": "審批通知",

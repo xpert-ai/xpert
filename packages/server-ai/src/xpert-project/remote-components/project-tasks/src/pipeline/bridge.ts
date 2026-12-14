@@ -18,7 +18,8 @@ import {
     projectPipelineProviderActionViewSchema,
     type ProjectPipelineProviderActionCommand,
     type ProjectPipelineDecision,
-    type ProjectPipelineEvidenceRef
+    type ProjectPipelineEvidenceRef,
+    resolveI18nText
 } from '@xpert-ai/contracts'
 import { graphSchema, request } from '../bridge'
 
@@ -97,9 +98,32 @@ export const pipelineGraphSchema = z.object({
         .nullable()
         .default(null)
 })
-export type PipelineGraph = z.output<typeof pipelineGraphSchema>
+type PipelineGraphResponse = z.output<typeof pipelineGraphSchema>
+export type PipelineGraph = ReturnType<typeof localizePipelineGraph>
 export type PipelineNode = PipelineGraph['nodes'][number]
 export type PipelineSummary = z.output<typeof summarySchema>
+/** Convert declaration copy to the current viewer language at the Remote View boundary. */
+export function localizePipelineGraph(graph: PipelineGraphResponse, locale: string) {
+    const text = (value: unknown, fallback: string) => resolveI18nText(value, locale) ?? fallback
+    const definition = graph.definition
+    const labels = {
+        title: text(definition.title, definition.key),
+        lanes: definition.lanes.map((lane) => ({ ...lane, label: text(lane.label, lane.key) })),
+        stages: definition.stages.map((stage) => ({ ...stage, label: text(stage.label, stage.key) }))
+    }
+    if (definition.executionAuthority === 'provider') {
+        return { ...graph, definition: { ...definition, ...labels } }
+    }
+    const nodes = definition.nodes.map((node) => {
+        const label = node.label && text(node.label, node.key)
+        if (node.kind !== 'human_gate') return { ...node, label }
+        const outcomeLabels =
+            node.outcomeLabels &&
+            Object.fromEntries(Object.entries(node.outcomeLabels).map(([key, value]) => [key, text(value, key)]))
+        return { ...node, label, outcomeLabels }
+    })
+    return { ...graph, definition: { ...definition, ...labels, nodes } }
+}
 export async function readPipelineAnalytics(input: ProjectPipelineAnalyticsInput) {
     return z
         .object({ success: z.literal(true), data: projectPipelineAnalyticsSchema })

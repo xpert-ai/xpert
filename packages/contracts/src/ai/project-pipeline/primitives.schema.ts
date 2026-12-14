@@ -1,5 +1,18 @@
 import { z } from 'zod/v3'
 
+/**
+ * User-visible Pipeline copy may remain a string for backwards compatibility,
+ * or declare the supported locale variants. Machine keys and references stay
+ * separate from this presentation text.
+ */
+export const projectPipelineLocaleMapSchema = (maxLength: number) => {
+  const text = z.string().min(1).max(maxLength)
+  return z.object({ en_US: text, zh_Hans: text.optional(), zh_Hant: text.optional() }).strict()
+}
+
+export const projectPipelineI18nTextSchema = (maxLength: number) =>
+  z.union([z.string().min(1).max(maxLength), projectPipelineLocaleMapSchema(maxLength)])
+
 /** Machine keys are independent of labels. Reserve mutation keys; record readers must still check own fields. */
 export const projectPipelineKeySchema = z
   .string()
@@ -47,7 +60,7 @@ export const projectPipelineLaneSchema = z
   .object({
     key: projectPipelineKeySchema,
     roleKey: projectPipelineKeySchema,
-    label: z.string().min(1).max(240),
+    label: projectPipelineI18nTextSchema(240),
     order: z.number().int().nonnegative()
   })
   .strict()
@@ -75,7 +88,7 @@ export const projectPipelineIconSchema = z.enum([
 export const projectPipelineStageSchema = z
   .object({
     key: projectPipelineKeySchema,
-    label: z.string().min(1).max(240),
+    label: projectPipelineI18nTextSchema(240),
     icon: projectPipelineIconSchema.optional(),
     order: z.number().int().nonnegative()
   })

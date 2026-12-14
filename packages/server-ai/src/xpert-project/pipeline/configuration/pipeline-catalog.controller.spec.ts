@@ -11,6 +11,7 @@ import { ForbiddenException, type INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { z } from 'zod/v3'
+import i18next from 'i18next'
 import { RequestContext, ProjectPipelineContributionRegistry } from '@xpert-ai/plugin-sdk'
 import {
     projectPipelineConfigurationSchema,
@@ -28,12 +29,21 @@ import { ProjectPipelineBindingsService } from './pipeline-bindings.service'
 import { ProjectPipelineRuntimeBridgeService } from '../runtime/pipeline-runtime-bridge.service'
 import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../../agent-plugin/projects/queries/index'
 import { RetainAgentProjectAppCommand } from '../../../agent-plugin/projects/commands/index'
+import {
+    ListAgentPipelineTemplatesQuery,
+    type InstalledPipelineTemplate
+} from '../../../agent-plugin/pipeline-templates/queries/index'
+import { writePipelineTemplateFixture } from '../../../agent-plugin/pipeline-templates/template-fixture'
+import { parseAgentPlugin } from '../../../agent-plugin/packages/agent-plugin-parser'
 import { parseProjectApp } from '../../../agent-plugin/projects/project-app-parser'
 import { writeProjectAppFixture } from '../../../agent-plugin/projects/project-app-fixture'
 
 describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     let app: INestApplication, base: string
     let installed: InstalledProjectApp
+    let template: InstalledPipelineTemplate
+    const listApps = jest.fn(),
+        listTemplates = jest.fn()
     const queries = { execute: jest.fn() },
         commands = { execute: jest.fn() }
     const guards = { assertCanRead: jest.fn(), assertCanManage: jest.fn() }
@@ -90,6 +100,12 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
             body: JSON.stringify(body)
         })
     beforeAll(async () => {
+        await i18next.init({
+            lng: 'en',
+            resources: {
+                en: { 'server-ai': JSON.parse(readFileSync(resolve(__dirname, '../../../i18n/en.json'), 'utf8')) }
+            }
+        })
         const root = await mkdtemp(resolve(tmpdir(), 'pipeline-catalog-'))
         try {
             await writeProjectAppFixture(root)
@@ -97,6 +113,20 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
                 packageName: 'example',
                 reference: { bindingId: randomUUID(), version: '1', digest: 'a'.repeat(64), key: 'production' },
                 app: await parseProjectApp(root, 'app/project.json')
+            }
+            await writePipelineTemplateFixture(root)
+            const pkg = await parseAgentPlugin(root)
+            template = {
+                packageName: pkg.name,
+                template: pkg.pipelineTemplates[0],
+                reference: {
+                    kind: 'pipeline_template',
+                    bindingId: randomUUID(),
+                    version: 'one',
+                    digest: 'b'.repeat(64),
+                    key: 'delivery',
+                    contentDigest: pkg.pipelineTemplates[0].contentDigest
+                }
             }
         } finally {
             await rm(root, { recursive: true, force: true })
@@ -127,7 +157,11 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     })
     beforeEach(() => {
         jest.resetAllMocks()
-        queries.execute.mockResolvedValue([])
+        queries.execute.mockImplementation((query: object) =>
+            query instanceof ListAgentPipelineTemplatesQuery ? listTemplates(query) : listApps(query)
+        )
+        listTemplates.mockResolvedValue([])
+        listApps.mockResolvedValue([])
         saved.list.mockResolvedValue({ items: [], next: null })
         types.installationFor.mockResolvedValue({
             id: 'installation',
@@ -161,7 +195,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     const initialize = () =>
         app.get(ProjectPipelineCatalogService).configureApplicationDefaults(newProject(), [{ id: assistantId }])
     const selectApp = () => {
-        queries.execute.mockResolvedValue([installed])
+        listApps.mockResolvedValue([installed])
         access.assertManage.mockResolvedValue({
             ...installed.app.configuration.template.projectTypes[0],
             canManage: true
@@ -208,9 +242,9 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
     })
     it('leaves ambiguous pipelines, unmatched templates and missing parameters for explicit configuration', async () => {
         selectApp()
-        queries.execute.mockResolvedValue([installed, installed])
+        listApps.mockResolvedValue([installed, installed])
         await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
-        queries.execute.mockResolvedValue([
+        listApps.mockResolvedValue([
             {
                 ...installed,
                 app: {
@@ -220,7 +254,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
             }
         ])
         await expect(initialize()).resolves.toEqual({ status: 'configuration_required' })
-        queries.execute.mockResolvedValue([
+        listApps.mockResolvedValue([
             {
                 ...installed,
                 app: {
@@ -274,6 +308,84 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         expect(contributions.listForActor).toHaveBeenCalledWith(actor)
         expect(assistants.candidate).toHaveBeenCalledWith({ projectId: 'project', actor }, assistantId)
     })
+
+    it('discovers multiple file SOPs on an existing project and selects an exact historical source', async () => {
+        const second = structuredClone(template)
+        second.reference = { ...second.reference, bindingId: randomUUID(), key: 'audit' }
+        second.template.configuration.template.key = 'agent-plugin:example:audit'
+        second.template.configuration.binding.templateRef = 'agent-plugin:example:audit@1.0.0'
+        second.template.form.templateRef = second.template.configuration.binding.templateRef
+        const project = {
+            ...template.template.configuration.template.projectTypes[0],
+            canManage: true,
+            assistantIds: [assistantId]
+        }
+        access.listReadable.mockResolvedValue([project])
+        access.assertManage.mockResolvedValue(project)
+        listTemplates.mockResolvedValue([template, second])
+        const response = await (await fetch(`${base}?protocol=3`)).json()
+        expect(response.items.map((item: { contributionKey: string }) => item.contributionKey)).toEqual([
+            `agent-pipeline:${template.reference.bindingId}:delivery`,
+            `agent-pipeline:${second.reference.bindingId}:audit`
+        ])
+        const service = app.get(ProjectPipelineCatalogService)
+        await service.configure(
+            { projectId: 'project', actor },
+            {
+                requestId: randomUUID(),
+                contributionKey: response.items[0].contributionKey,
+                templateRef: template.template.form.templateRef,
+                assistants: { assistant: assistantId },
+                parameters: {}
+            },
+            false,
+            template.reference
+        )
+        await expect(
+            service.configure(
+                { projectId: 'project', actor },
+                {
+                    requestId: randomUUID(),
+                    contributionKey: contribution.key,
+                    templateRef: configuration.binding.templateRef,
+                    assistants: {},
+                    parameters: {}
+                },
+                false,
+                template.reference
+            )
+        ).rejects.toThrow()
+        expect(launch.configure).toHaveBeenCalledTimes(1)
+        expect(queries.execute).toHaveBeenCalledWith(new ListAgentPipelineTemplatesQuery(template.reference))
+        expect(launch.configure).toHaveBeenCalledWith(
+            { projectId: 'project', actor },
+            expect.objectContaining({
+                configuration: expect.objectContaining({
+                    binding: expect.objectContaining({ parameters: { pipelineTemplate: template.reference } })
+                })
+            })
+        )
+    })
+    it('reports declared template refs and form fields before writing, allowing a corrected retry', async () => {
+        const body = input()
+        const invalidRef = await post({ ...body, templateRef: 'example@content-hash' })
+        expect(invalidRef.status).toBe(400)
+        expect(await invalidRef.json()).toMatchObject({
+            code: 'PIPELINE_TEMPLATE_REF_MISMATCH',
+            outcome: 'not_applied',
+            issues: [{ path: ['templateRef'], ref: configuration.binding.templateRef }]
+        })
+        const invalidFields = await post({ ...body, assistants: {} })
+        expect(invalidFields.status).toBe(400)
+        expect(await invalidFields.json()).toMatchObject({
+            code: 'PIPELINE_CONFIGURATION_FIELDS_MISMATCH',
+            outcome: 'not_applied',
+            issues: [{ path: ['assistants'], message: expect.any(String) }]
+        })
+        expect(launch.configure).not.toHaveBeenCalled()
+        expect((await post(body)).status).toBe(200)
+        expect(launch.configure).toHaveBeenCalledTimes(1)
+    })
     it('does not expose configuration or candidates to readers and omits revoked candidates', async () => {
         access.listReadable.mockResolvedValueOnce([{ canManage: false }])
         expect(await (await fetch(base)).json()).toEqual({ canManage: false, items: [], assistants: [] })
@@ -283,7 +395,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         expect(await (await fetch(base)).json()).toMatchObject({ assistants: [] })
     })
     const selectInstalledApp = () => {
-        queries.execute.mockResolvedValue([installed])
+        listApps.mockResolvedValue([installed])
         const project = {
             ...installed.app.configuration.template.projectTypes[0],
             canManage: true,
@@ -337,7 +449,7 @@ describe('Pipeline catalog HTTP and scoped configuration boundary', () => {
         commands.execute.mockRejectedValueOnce(new ForbiddenException())
         expect((await post(body)).status).toBe(403)
         expect(launch.configure).not.toHaveBeenCalled()
-        queries.execute.mockResolvedValue([])
+        listApps.mockResolvedValue([])
         commands.execute.mockClear()
         expect((await post(body)).status).toBe(400)
         expect(commands.execute).not.toHaveBeenCalled()

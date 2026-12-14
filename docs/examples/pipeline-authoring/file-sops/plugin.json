@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "example-file-sops",
+  "version": "1.0.0",
+  "description": "Two file-based SOPs for existing general projects",
+  "extensions": {
+    "xpertai": {
+      "version": 4,
+      "pipelineTemplates": [
+        {
+          "key": "delivery",
+          "path": "delivery/sop.yaml"
+        },
+        {
+          "key": "parallel-drafts",
+          "path": "parallel-drafts/sop.yaml"
+        }
+      ]
+    }
+  }
+}

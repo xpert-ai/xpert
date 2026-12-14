@@ -4,8 +4,8 @@ import { HttpException } from '@nestjs/common'
 import { TaskControlRejected } from '@xpert-ai/server-core'
 import { t } from 'i18next'
 import { z } from 'zod/v3'
-import { projectPipelineJsonSchema } from '@xpert-ai/contracts'
-import type { IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
+import { projectPipelineJsonSchema, resolveI18nText } from '@xpert-ai/contracts'
+import { RequestContext, type IAgentMiddlewareContext } from '@xpert-ai/plugin-sdk'
 import { AgentInvocationAuthorizationError, AgentInvocationError } from '../../../../agent-invocation/invocation-errors'
 import { ExecutionCancelledError } from '../../../../execution-control/execution-cancelled.error'
 import type { ProjectPipelineBindingsService } from '../../../pipeline/configuration/pipeline-bindings.service'
@@ -40,11 +40,18 @@ export function createStartPipelineTool(
                         code: 'PIPELINE_BINDING_REQUIRED',
                         bindings: page.items.map((binding) => ({
                             bindingId: binding.id,
-                            title: binding.configuration.template.title
+                            title:
+                                resolveI18nText(
+                                    binding.configuration.template.title,
+                                    RequestContext.getLanguageCode()
+                                ) ?? binding.configuration.template.key
                         })),
                         hasMore: Boolean(page.next)
                     }
                 const binding = bindingId ? await bindings.get(scope, bindingId, { protocol: 3 }) : page.items[0]
+                const templateTitle =
+                    resolveI18nText(binding.configuration.template.title, RequestContext.getLanguageCode()) ??
+                    binding.configuration.template.key
                 bindingId = binding.id
                 const key = input.requestId ?? pipelineDigest({ bindingId, context: input.context })
                 startAttempted = true
@@ -52,7 +59,7 @@ export function createStartPipelineTool(
                     bindingId,
                     context: input.context,
                     triggerKey: key,
-                    title: input.title ?? binding.configuration.template.title
+                    title: input.title ?? templateTitle
                 })
             } catch (error) {
                 if (

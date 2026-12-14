@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { projectPipelineCatalogSchema, projectPipelineConfigurationPageSchema } from '@xpert-ai/contracts'
+import {
+    projectPipelineCatalogSchema,
+    projectPipelineConfigurationPageSchema,
+    resolveI18nText
+} from '@xpert-ai/contracts'
 import { request } from '../bridge'
 import { pipelineTexts } from './i18n'
 
@@ -30,8 +34,10 @@ export function PipelineEmpty({ locale, revision = 0 }: { locale: string; revisi
             setTemplates(
                 page.items.map(({ id, configuration: { template } }) => ({
                     id,
-                    title: template.title,
-                    stages: [...template.stages].sort((a, b) => a.order - b.order).map((stage) => stage.label)
+                    title: resolveI18nText(template.title, locale) ?? template.key,
+                    stages: [...template.stages]
+                        .sort((a, b) => a.order - b.order)
+                        .map((stage) => resolveI18nText(stage.label, locale) ?? stage.key)
                 }))
             )
             setState(page.items.length ? 'unstarted' : 'unconfigured')

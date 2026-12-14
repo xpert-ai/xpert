@@ -52,3 +52,13 @@ export const agentDeliveryRecoverySchema = z
   })
   .strict()
 export type AgentDeliveryRecovery = z.output<typeof agentDeliveryRecoverySchema>
+
+/** Declared output support, independent of authorization and execution review. */
+export interface AgentOutputDeliveryCapabilities {
+  /** Individual immutable files. */
+  modes: Array<'files' | 'archive'>
+  /** A bounded text report independent of exported files. */
+  report: boolean
+  /** Original output can be recollected without executing the task again. */
+  recovery: boolean
+}

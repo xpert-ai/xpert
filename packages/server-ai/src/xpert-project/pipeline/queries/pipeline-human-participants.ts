@@ -3,7 +3,13 @@
 import { t } from 'i18next'
 import { In, IsNull, type EntityManager } from 'typeorm'
 import { User } from '@xpert-ai/server-core'
-import { UserType, type ProjectPipelineNodeDefinition, type ProjectPipelineParticipant } from '@xpert-ai/contracts'
+import {
+    resolveI18nText,
+    UserType,
+    type ProjectPipelineNodeDefinition,
+    type ProjectPipelineParticipant
+} from '@xpert-ai/contracts'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type {
     ProjectPipelineContext,
     ProjectPipelinePolicyEvaluator,
@@ -25,7 +31,7 @@ export async function pipelineHumanParticipant(
     const participant: ProjectPipelineParticipant = {
         key: node.key,
         roleKey,
-        label: node.label,
+        label: resolveI18nText(node.label, RequestContext.getLanguageCode()) ?? node.key,
         nodeKeys: [node.key],
         kind: 'human',
         source: 'unrecorded',
