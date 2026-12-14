@@ -27,11 +27,13 @@ export function parseMcpImport(source: string): ImportRow[] {
     try {
       if (!name.trim() || !isJsonObject(raw)) throw new Error('InvalidServer')
       const config = normalizeMCPServer(raw)
-      const ignored = Object.keys(raw).filter((key) => key !== 'transport' && !Object.hasOwn(config, key))
+      const ignored = Object.keys(raw).filter(
+        (key) => key !== 'transport' && !Object.prototype.hasOwnProperty.call(config, key)
+      )
       const server = mcpSetupServer(config, ignored)
       if (isJsonObject(raw.auth)) {
         for (const key of Object.keys(raw.auth)) {
-          if (!Object.hasOwn(server.auth, key)) ignored.push(`auth.${key}`)
+          if (!Object.prototype.hasOwnProperty.call(server.auth, key)) ignored.push(`auth.${key}`)
         }
       }
       sanitizeImportedCredentials(server, ignored)

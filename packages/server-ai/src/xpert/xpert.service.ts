@@ -626,7 +626,8 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             savedAt: new Date()
         })
         if (!bindWorkspaceToolset(draft, pick(toolset, ['id', 'name', 'type', 'category']))) return
-        const next = await this.prepareDraftUpdate(assistant, draft)
+        // TypeORM replaces one JSON column. Keep QueryDeepPartialEntity from expanding the recursive draft graph.
+        const draftColumn: object = await this.prepareDraftUpdate(assistant, draft)
 
         // Keep validation outside the row lock, then reject a stale graph before writing only the draft.
         await this.repository.manager.transaction(async (manager) => {
@@ -647,7 +648,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
                 !isEqual(current.graph, graph)
             )
                 throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
-            await repository.update(where, { draft: next })
+            await repository.update(where, { draft: draftColumn })
         })
     }
 

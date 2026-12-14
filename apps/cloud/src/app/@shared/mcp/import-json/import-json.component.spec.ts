@@ -84,6 +84,21 @@ describe('MCP import preview', () => {
     ).toEqual({ type: 'oauth', binding: 'user', scopes: ['read'] })
     expect(() => read({ url, auth: { type: 'connector', bindingId: 'foreign' } })).toThrow('InvalidAuth')
   })
+  it('flags inherited property names as ignored on both the server and its authorization', () => {
+    const [row] = parseMcpImport(
+      JSON.stringify({
+        servers: {
+          demo: { url, constructor: 'ignored', auth: { type: 'oauth', binding: 'user', toString: 'ignored' } }
+        }
+      })
+    )
+    expect(row.ignored).toEqual(['constructor', 'auth.toString'])
+    expect(JSON.parse(row.toolset.schema).mcpServers['']).toEqual({
+      type: 'http',
+      url,
+      auth: { type: 'oauth', binding: 'user' }
+    })
+  })
   it.each(['api_key', 'API-Key', 'access%5Ftoken', 'auth', 'clientSecret', 'password'])(
     'rejects credential parameter %s without including its value in the preview',
     (param) => {
