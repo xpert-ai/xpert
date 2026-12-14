@@ -180,8 +180,6 @@ export class TemplateSubagentRuntimeService {
                             })
                         )
                     await this.cancellations.attach(invocationId, parentExecutionId, 'attached')
-                    const abort = executionAbortScope(invocationId, this.cancellations, [options.signal, config.signal])
-                    await this.cancellations.check(invocationId)
                     const execution: IXpertAgentExecution = {
                         id: invocationId,
                         xpert: owner,
@@ -198,7 +196,10 @@ export class TemplateSubagentRuntimeService {
                             assistantName: template.title
                         }
                     }
+                    const abort = executionAbortScope(invocationId, this.cancellations, [options.signal, config.signal])
                     try {
+                        await this.cancellations.check(invocationId)
+                        abort.controller.signal.throwIfAborted()
                         let sandbox: TSandboxConfigurable | null = null
                         if (draft.team.features?.sandbox?.enabled)
                             sandbox = await this.commands.execute(
@@ -303,6 +304,7 @@ export class TemplateSubagentRuntimeService {
                                             ? await graph.invoke(null, childConfig)
                                             : checkpoint.values
                                         : await graph.invoke(childState, childConfig)
+                                    abort.controller.signal.throwIfAborted()
                                     const last = [...(output.messages ?? [])].reverse().find(isAIMessage)
                                     const text = last ? stringifyMessageContent(last.content) : ''
                                     return { output: text, state: text }
@@ -311,28 +313,34 @@ export class TemplateSubagentRuntimeService {
                                     commandBus: this.commands,
                                     queryBus: this.queries,
                                     execution,
+                                    signal: abort.controller.signal,
                                     subscriber: options.subscriber
                                 }
                             )
                         )
                         return { status: 'succeeded' as const, result: { text: result } }
                     } catch (error) {
-                        if (abort.controller.signal.aborted || error instanceof ExecutionCancelledError)
-                            return { status: 'cancelled' as const }
+                        if (abort.controller.signal.aborted && !isGraphInterrupt(error))
+                            throw new ExecutionCancelledError(invocationId, getErrorMessage(error))
                         throw error
                     } finally {
-                        await closeGraphRuntimeCleanups(abort.controller)
-                        abort.dispose()
+                        try {
+                            await closeGraphRuntimeCleanups(abort.controller)
+                        } finally {
+                            abort.dispose()
+                        }
                     }
                 } catch (error) {
                     if (isGraphInterrupt(error)) throw error
+                    if (error instanceof ExecutionCancelledError && error.executionId === invocationId) throw error
                     if (config.signal?.aborted || options.signal?.aborted || error instanceof ExecutionCancelledError)
-                        return { status: 'cancelled' as const }
+                        throw new ExecutionCancelledError(invocationId, getErrorMessage(error))
                     return { status: 'failed' as const, error: getErrorMessage(error) }
                 }
             }
         })
         const api = this.runtime.scoped({
+            controlAdapter: 'native-graph',
             scope: {
                 tenantId: context.caller.tenantId,
                 organizationId: context.caller.organizationId,

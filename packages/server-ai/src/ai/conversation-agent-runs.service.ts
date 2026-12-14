@@ -48,7 +48,11 @@ export class ConversationAgentRunsService {
             withDeleted: true
         })
         const omitted = new Set(items.map((row) => row.id))
-        for (const { message, runs } of copies) message.agentRuns = readAgentRunSnapshot(runs, omitted)
+        for (const { message, runs } of copies) {
+            // Restrict the already projected DTO. Restoring rows from the stored copy would undo redaction.
+            const visible = new Set(readAgentRunSnapshot(runs, omitted).map((run) => run.id))
+            message.agentRuns = message.agentRuns.filter((run) => visible.has(run.id))
+        }
     }
 
     async forMessages(

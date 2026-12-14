@@ -1,9 +1,11 @@
 import { AssistantOperations } from '../authorization/assistant-operations'
+import { WorkerProgressQuery } from '../xpert-agent/dynamic-subagents/queries/index'
+import { runtimeSubAgentIdentity } from '../shared/stream/agent-run-identity'
 import { threadMetadataPatchSchema, ThreadMetadataPatch } from '../chat-conversation/thread-title.schema'
 import { MessageWidgets } from '../chat-message/widgets/message-widgets'
 import { Permissions } from '@xpert-ai/server-core'
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { runtimeStream, usesRuntimePresentation } from './runtime-presentation'
+import { runtimePresentationError, runtimeStream, usesRuntimePresentation } from './runtime-presentation'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ReadThreadControlViewQuery } from '../chat-conversation/control-view/read-thread-control-view.query'
 import { publicRunControl } from '../chat-conversation/control-view/public-run-control'
@@ -523,7 +525,10 @@ export class ThreadsController {
                     id: execution.id,
                     status: execution.status,
                     elapsedTime: execution.elapsedTime,
-                    error: execution.error,
+                    error:
+                        execution.error && usesRuntimePresentation()
+                            ? runtimePresentationError(execution.error)
+                            : execution.error,
                     businessOutcome: execution.businessOutcome ?? undefined,
                     updatedAt: execution.updatedAt.toISOString(),
                     endedAt: execution.completedAt?.toISOString()
@@ -544,7 +549,23 @@ export class ThreadsController {
             throw new ForbiddenException()
         }
         const { controlView } = await this.queryBus.execute(new ReadThreadControlViewQuery(thread_id))
-        return { ...transformRun(execution), controlView }
+        const run = transformRun(execution)
+        const worker = runtimeSubAgentIdentity(execution.metadata)?.worker
+        if (worker?.returnMode === 'async') {
+            const progress = await this.queryBus.execute(
+                new WorkerProgressQuery(run_id, thread_id, usesRuntimePresentation())
+            )
+            if (progress)
+                return {
+                    ...run,
+                    controlView,
+                    metadata: {
+                        ...run.metadata,
+                        agentRun: { ...toAgentRunSummary(execution), worker: { ...worker, ...progress } }
+                    }
+                }
+        }
+        return { ...run, controlView }
     }
 
     @Post(':thread_id/runs/:run_id/cancel')

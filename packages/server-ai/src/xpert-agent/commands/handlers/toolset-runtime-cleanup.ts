@@ -95,14 +95,13 @@ export async function closeGraphRuntimeCleanups(rootController: AbortController)
 
 export function createToolsetRuntimeCleanup(options: ToolsetRuntimeCleanupOptions): ToolsetRuntimeCleanup {
     const { abortSignal, logger, rootController, toolsets } = options
-    let toolsetsClosed = false
-
-    const closeToolsets = async () => {
-        if (toolsetsClosed) {
-            return
-        }
-        toolsetsClosed = true
-        await Promise.all(toolsets.map((toolset) => toolset.close().catch((err) => logger.debug(err))))
+    // Abort can start closing before graph.invoke unwinds. Both paths must await the same drain.
+    let closing: Promise<void> | undefined
+    const closeToolsets = () => {
+        closing ??= Promise.all(toolsets.map((toolset) => toolset.close().catch((err) => logger.debug(err)))).then(
+            () => undefined
+        )
+        return closing
     }
 
     abortSignal.addEventListener(

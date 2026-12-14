@@ -1,3 +1,4 @@
+import { workerDeliveryCases } from '../../../xpert-agent/dynamic-subagents/testing/worker-delivery.cases'
 import { runtimeAttentionCases } from './attention.cases'
 import { ExecutionControlStore } from '../../../execution-control/execution-control.store'
 import { ChatExecutionAdmissionService } from '../../../chat-conversation/chat-execution-admission.service'
@@ -150,6 +151,17 @@ export function reliableReturnIntegrationCases(fixture: () => Fixture) {
         })
         afterEach(() => jest.restoreAllMocks())
 
+        workerDeliveryCases(() => ({
+            database,
+            store,
+            scope,
+            conversation,
+            access,
+            run,
+            inbox,
+            continuation,
+            envelope
+        }))
         queueRecoveryCases(() => ({ database, service, scope, caller, input, start }))
 
         async function observe(id: string, status: AgentInvocation['status']) {

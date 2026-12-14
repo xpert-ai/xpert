@@ -21,9 +21,9 @@ const names = ['shell', 'list', 'read_skill_file', 'read_skill_file', 'read_skil
 const calls = names.map((name, index) => ({ name, id: `call-${index}`, args: { index } }))
 const channelName = 'agent_test_channel'
 const State = Annotation.Root({
-    [channelName]: Annotation<{ messages: BaseMessage[] }>({
-        default: () => ({ messages: [] }),
-        reducer: (before, after) => ({ messages: messagesStateReducer(before.messages, after.messages) })
+    [channelName]: Annotation<{ agent?: { key: string }; messages: BaseMessage[] }>({
+        default: () => ({ agent: { key: 'agent_test' }, messages: [] }),
+        reducer: (before, after) => ({ ...before, messages: messagesStateReducer(before.messages, after.messages) })
     })
 })
 const inputSchema = z.object({ toolCall: z.object({ id: z.string(), args: z.object({ index: z.number() }) }) })

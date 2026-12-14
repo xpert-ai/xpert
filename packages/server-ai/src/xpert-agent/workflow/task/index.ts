@@ -26,6 +26,7 @@ import { z } from 'zod'
 import { AgentStateAnnotation, TAgentSubgraphParams, TGraphTool } from '../../../shared'
 import { wrapAgentExecution } from '../../../shared/agent/execution'
 import { XpertAgentSubgraphCommand } from '../../commands/subgraph.command'
+import { resolveAgentToolInput } from '../../commands/handlers/agent-tool-input'
 
 /**
  * Create task tools for agent
@@ -121,6 +122,13 @@ ${taskEntity.descriptionSuffix ?? ''}`
             const configurable = config.configurable as TAgentRunnableConfigurable
             const { xpertId, thread_id, checkpoint_ns, checkpoint_id, executionId, signal } = configurable
             const toolCall = state.toolCall
+            // Send carries only the call and its dispatch snapshot ID. Resolve the original sys
+            // channel for this task without forwarding the parent's message channels.
+            const input = resolveAgentToolInput(state, config)
+            const sys =
+                input && typeof input === 'object' && STATE_VARIABLE_SYS in input
+                    ? input[STATE_VARIABLE_SYS]
+                    : undefined
             const _ = toolCall.args
             const toolCallId = toolCall.id
 
@@ -153,7 +161,8 @@ ${taskEntity.descriptionSuffix ?? ''}`
                 checkpointNs: checkpoint_ns,
                 checkpointId: checkpoint_id,
                 agentKey,
-                title: agentNode.title
+                title: agentNode.title,
+                metadata: { invocationKind: 'sub_agent', sourceToolCallId: toolCallId }
             }
 
             signal?.addEventListener('abort', () => {
@@ -217,7 +226,7 @@ ${taskEntity.descriptionSuffix ?? ''}`
                             [STATE_VARIABLE_HUMAN]: {
                                 input: _.description
                             },
-                            [STATE_VARIABLE_SYS]: state[STATE_VARIABLE_SYS]
+                            [STATE_VARIABLE_SYS]: sys
                         },
                         {
                             ...config,

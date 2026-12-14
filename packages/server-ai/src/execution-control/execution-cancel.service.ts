@@ -49,12 +49,14 @@ export class ExecutionCancelService implements OnModuleInit, OnModuleDestroy {
         this.#controllers.set(executionId, controller)
     }
 
-    unregister(executionId: string, controller?: AbortController) {
+    unregister(executionId: string, controller?: AbortController, releaseTask = true) {
         if (!executionId) {
             return
         }
         if (!controller || this.#controllers.get(executionId) === controller) {
             this.#controllers.delete(executionId)
+            // A leased worker may resume at an approval checkpoint. Its owner completes the task after durable settlement.
+            if (!releaseTask) return
             void this.controls.tasks
                 .execution(executionId)
                 .then(async (task) => {
