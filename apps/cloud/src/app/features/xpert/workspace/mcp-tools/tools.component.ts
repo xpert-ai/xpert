@@ -90,6 +90,7 @@ export class XpertWorkspaceMCPToolsComponent {
 
   readonly refresh$ = new BehaviorSubject<void>(null)
 
+  readonly canWrite = this.homeComponent.canWriteWorkspace
   readonly #toolsets = derivedAsync(() => {
     const where = {
       category: XpertToolsetCategoryEnum.MCP
@@ -174,34 +175,18 @@ export class XpertWorkspaceMCPToolsComponent {
   }
 
   importFromJson(event: Event) {
+    if (!this.canWrite()) return
     event.stopPropagation()
     this.#dialog
-      .open<
-        Partial<IXpertToolset>
-      >(MCPImportJsonComponent, { backdropClass: 'backdrop-blur-xs-black', panelClass: 'xp-overlay-pane-dialog', maxWidth: 'calc(100vw - 32px)', disableClose: true })
-      .closed.subscribe({
-        next: (toolset) => {
-          if (toolset) {
-            this.#dialog
-              .open(XpertMCPManageComponent, {
-                backdropClass: 'backdrop-blur-xs-black',
-                panelClass: 'xp-overlay-pane-dialog',
-                maxWidth: 'calc(100vw - 32px)',
-                disableClose: true,
-                data: {
-                  workspaceId: this.workspaceId(),
-                  toolset
-                }
-              })
-              .closed.subscribe({
-                next: (saved) => {
-                  if (saved) {
-                    this.refresh()
-                  }
-                }
-              })
-          }
-        }
+      .open<boolean>(MCPImportJsonComponent, {
+        backdropClass: 'backdrop-blur-xs-black',
+        panelClass: 'xp-overlay-pane-dialog',
+        maxWidth: 'calc(100vw - 32px)',
+        disableClose: true,
+        data: { workspaceId: this.workspaceId(), names: this.#toolsets()?.map((item) => item.name) ?? [] }
+      })
+      .closed.subscribe((saved) => {
+        if (saved) this.refresh()
       })
   }
 

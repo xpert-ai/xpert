@@ -9178,7 +9178,21 @@
       "MoreMCPTools": "更多 MCP 工具",
       "CreateFromJson": "從 JSON 創建",
       "PasteMCPJson": "貼上 MCP JSON 配置以創建工具集。",
-      "UrlOnlySSECompatibility": "未聲明類型的 URL 配置會按 SSE 導入，以兼容舊配置。"
+      "ImportHint": "按服務逐項配置，預覽不會連接服務或執行命令。",
+      "InvalidJsonMap": "請粘貼包含 mcpServers 或 servers 的 JSON 配置。",
+      "InvalidTransport": "傳輸方式不支持或相互衝突",
+      "InvalidAuth": "請核對認證配置，連接器需要在當前空間授權。",
+      "InvalidServer": "服務配置無效",
+      "SameName": "已有同名服務，請更換名稱。",
+      "IgnoredFields": "未導入字段",
+      "AutoTransport": "優先使用 Streamable HTTP，兼容舊版 SSE。",
+      "Imported": "已保存",
+      "NotSaved": "未保存，可重試",
+      "EditJson": "修改配置",
+      "PreviewJson": "預覽配置",
+      "ConfigureSelected": "配置所選服務",
+      "RunHost": "請求從 Xpert 服務器發出。STDIO 和代碼在服務端運行環境執行。",
+      "Legacy": "兼容模式"
     },
     "title": {
       "short": "Xpert AI"

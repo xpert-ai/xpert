@@ -90,13 +90,13 @@ export class MCPServerFormComponent {
   readonly toolsetId = computed(() => this.toolset()?.id)
   readonly type = attrModel(this.value$, 'type')
   readonly types = linkedModel({
-    initialValue: [MCPServerType.SSE],
-    compute: () => (this.type() ? [this.type()] : [MCPServerType.SSE]),
+    initialValue: [MCPServerType.HTTP],
+    compute: () => (this.type() ? [this.type()] : [MCPServerType.HTTP]),
     update: (types) => {
-      this.type.set(types?.[0] ?? MCPServerType.SSE)
+      this.type.set(types?.[0] ?? MCPServerType.HTTP)
     }
   })
-  // readonly types = model<MCPServerType[]>([MCPServerType.SSE])
+  // readonly types = model<MCPServerType[]>([MCPServerType.HTTP])
   readonly views = model<('script' | 'code' | 'tools')[]>(['tools'])
   readonly fileIndex = model<number[]>([])
   readonly isCode = computed(() => this.types()[0] === MCPServerType.CODE)

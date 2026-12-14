@@ -4113,7 +4113,21 @@
     "MCP": {
       "CreateFromJson": "Create from JSON",
       "PasteMCPJson": "Paste an MCP JSON config to create a toolset.",
-      "UrlOnlySSECompatibility": "URL-only configs are imported as SSE for legacy compatibility."
+      "ImportHint": "Configure each service separately. Previewing does not connect or run commands.",
+      "InvalidJsonMap": "Paste JSON containing mcpServers or servers.",
+      "InvalidTransport": "Unsupported or conflicting transports",
+      "InvalidAuth": "Check authentication. Authorize connectors in this workspace.",
+      "InvalidServer": "Invalid service configuration",
+      "SameName": "This name is taken. Choose another.",
+      "IgnoredFields": "Skipped fields",
+      "AutoTransport": "Streamable HTTP with legacy SSE compatibility.",
+      "Imported": "Saved",
+      "NotSaved": "Not saved. Retry available.",
+      "EditJson": "Edit JSON",
+      "PreviewJson": "Preview",
+      "ConfigureSelected": "Configure selected",
+      "RunHost": "Xpert sends requests from the server. STDIO and code run on the server host.",
+      "Legacy": "Legacy mode"
     },
     "Files": {
       "PluginEditorUnavailable": "Unable to open the file editor. Check plugin availability and Project access.",

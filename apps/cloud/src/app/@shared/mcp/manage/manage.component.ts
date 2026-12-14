@@ -198,12 +198,12 @@ export class XpertMCPManageComponent {
     () => {
       if (!this.toolset()?.schema) {
         return {
-          type: MCPServerType.SSE
+          type: MCPServerType.HTTP
         }
       }
       const schema = JSON.parse(this.toolset().schema) as TMCPSchema
 
-      return schema.mcpServers?.['']
+      return (schema.servers ?? schema.mcpServers)?.['']
     },
     { equal: isEqual }
   )
@@ -305,10 +305,13 @@ export class XpertMCPManageComponent {
   }
 
   updateMcpServer(event: TMCPServer) {
+    this.capabilityServers.set([])
     this.toolset.update((toolset) => {
+      const schema: TMCPSchema = toolset?.schema ? JSON.parse(toolset.schema) : {}
+      const key = schema.servers ? 'servers' : 'mcpServers'
       return {
         ...toolset,
-        schema: JSON.stringify({ mcpServers: { '': event } })
+        schema: JSON.stringify({ ...schema, [key]: { ...schema[key], '': event } })
       }
     })
     this.toolsDirty.set(true)
