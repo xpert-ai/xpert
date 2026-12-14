@@ -4,6 +4,7 @@ import { McpBindingController } from './mcp-binding.controller'
 import { XpertService } from './xpert.service'
 
 jest.mock('./guards/xpert.guard', () => ({ XpertGuard: class XpertGuard {} }))
+jest.mock('../xpert-workspace/guards/workspace-authoring.guard', () => ({ WorkspaceAuthoringGuard: class {} }))
 jest.mock('../xpert-workspace', () => ({ XpertWorkspaceBaseService: class {} }))
 
 describe('MCP assistant draft binding', () => {
@@ -63,13 +64,70 @@ describe('MCP assistant draft binding', () => {
             transaction: jest.fn(async (write) => write({ getRepository: () => repository }))
         }
         const validate = jest.fn().mockResolvedValue([])
+        const assertWorkspaceAuthoringAccess = jest.fn().mockResolvedValue({})
+        const findAll = jest.fn().mockImplementation(async () => ({ items: [assistant] }))
         const service = Object.assign(Object.create(XpertService.prototype), {
+            assertWorkspaceAuthoringAccess,
+            findAll,
             findOne: jest.fn(async () => structuredClone(assistant)),
             repository: { manager },
             validate
         })
-        return { controller: new McpBindingController(service), assistant, findOne, update, lock, validate }
+        return {
+            controller: new McpBindingController(service),
+            assistant,
+            findOne,
+            update,
+            lock,
+            validate,
+            findAll,
+            assertWorkspaceAuthoringAccess
+        }
     }
+
+    it('reads the saved draft on refresh without exposing graph, draft or credentials', async () => {
+        const { controller, findAll, assertWorkspaceAuthoringAccess } = setup(null)
+        const targets = () => controller.targets(scope.workspaceId, input.toolsetId)
+        expect(await targets()).toMatchObject([{ linked: false }])
+        expect(assertWorkspaceAuthoringAccess).toHaveBeenCalledWith(scope.workspaceId)
+        expect(findAll).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { workspaceId: scope.workspaceId, type: XpertTypeEnum.Agent, latest: true }
+            })
+        )
+        await controller.bind('assistant', input)
+        expect(await targets()).toEqual([{ id: 'assistant', title: 'Published title', linked: true }])
+    })
+
+    it('respects draft removals, main agent scope and incomplete bindings', async () => {
+        const { controller, assistant, findAll } = setup()
+        const childEdge = { ...existing, from: 'child' }
+        findAll.mockResolvedValueOnce({
+            items: [
+                { ...assistant, id: 'published', draft: null },
+                { ...assistant, id: 'removed', draft: { ...original, connections: [] } },
+                { ...assistant, id: 'child', draft: { ...original, connections: [childEdge] } },
+                { ...assistant, id: 'incomplete', draft: { ...original, nodes: [original.nodes[0]] } },
+                { ...assistant, id: 'legacy', draft: null, graph: null, toolsets: [{ id: 'other' }] },
+                { ...assistant, id: 'inactive', active: false }
+            ]
+        })
+        const targets = await controller.targets(scope.workspaceId, 'other')
+        expect(targets.map(({ id, linked }) => [id, linked])).toEqual([
+            ['published', true],
+            ['removed', false],
+            ['child', false],
+            ['incomplete', false],
+            ['legacy', true]
+        ])
+    })
+
+    it('does not query assistants without workspace authoring access', async () => {
+        const { controller, assertWorkspaceAuthoringAccess, findAll } = setup()
+        assertWorkspaceAuthoringAccess.mockRejectedValueOnce(new Error('denied'))
+        await expect(controller.targets(scope.workspaceId, input.toolsetId)).rejects.toThrow('denied')
+        expect(findAll).not.toHaveBeenCalled()
+    })
 
     it('appends only a reference, preserving pending edits and avoiding duplicate writes', async () => {
         const { controller, assistant, findOne, update, lock } = setup()

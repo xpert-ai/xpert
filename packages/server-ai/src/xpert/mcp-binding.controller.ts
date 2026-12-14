@@ -1,8 +1,9 @@
 import { AIPermissionsEnum } from '@xpert-ai/contracts'
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common'
 import { Permissions, ZodValidationPipe } from '@xpert-ai/server-core'
 import { z } from 'zod/v3'
 import { invalidSetup } from '../mcp-consumer/mcp-setup.schema'
+import { WorkspaceAuthoringGuard } from '../xpert-workspace/guards/workspace-authoring.guard'
 import { XpertGuard } from './guards/xpert.guard'
 import { XpertService } from './xpert.service'
 
@@ -14,6 +15,13 @@ const binding = z
 @Permissions(AIPermissionsEnum.XPERT_EDIT)
 export class McpBindingController {
     constructor(private readonly assistants: XpertService) {}
+
+    @Get('by-workspace/:workspaceId/mcp-bindings/:toolsetId')
+    @UseGuards(WorkspaceAuthoringGuard)
+    @Header('Cache-Control', 'no-store')
+    targets(@Param('workspaceId') workspaceId: string, @Param('toolsetId', ParseUUIDPipe) toolsetId: string) {
+        return this.assistants.listMcpBindingTargets(workspaceId, toolsetId)
+    }
 
     @Post(':id/draft/mcp')
     @UseGuards(XpertGuard)

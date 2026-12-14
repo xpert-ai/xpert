@@ -530,6 +530,45 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
         return xpert.draft
     }
 
+    async listMcpBindingTargets(workspaceId: string, toolsetId: string) {
+        await this.assertWorkspaceAuthoringAccess(workspaceId)
+        const { items } = await this.findAll({
+            where: { workspaceId, type: XpertTypeEnum.Agent, latest: true },
+            select: {
+                id: true,
+                name: true,
+                title: true,
+                active: true,
+                draft: true,
+                graph: true,
+                agent: { key: true, toolsetIds: true }
+            },
+            relations: ['agent'],
+            loadRelationIds: { relations: ['toolsets'], disableMixedMap: true }
+        })
+        return items
+            .filter((item) => item.active !== false)
+            .map(({ id, name, title, draft, graph, agent, toolsets }) => {
+                // Match the editable main agent, including removals in an unpublished draft.
+                const main = draft?.team?.agent?.key ?? agent?.key
+                const nodes = draft?.nodes ?? graph?.nodes
+                const connections = draft?.connections ?? graph?.connections
+                const linked =
+                    nodes && connections
+                        ? nodes.some(
+                              (node) =>
+                                  node.type === 'toolset' && node.key === toolsetId && node.entity.id === toolsetId
+                          ) &&
+                          connections.some(
+                              (edge) => edge.type === 'toolset' && edge.from === main && edge.to === toolsetId
+                          )
+                        : (agent?.toolsetIds?.includes(toolsetId) ??
+                          toolsets?.some((toolset) => toolset.id === toolsetId) ??
+                          false)
+                return { id, name, title, linked }
+            })
+    }
+
     async bindMcpToolset(id: string, workspaceId: string, toolsetId: string, enabled: string[]) {
         const assistant = await this.findOne(id, { relations: ['agent', 'agent.copilotModel', 'copilotModel'] })
         const tenantId = RuntimeRequestContext.currentTenantId()

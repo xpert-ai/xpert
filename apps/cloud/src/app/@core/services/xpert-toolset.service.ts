@@ -137,6 +137,11 @@ export class XpertToolsetService extends XpertWorkspaceBaseCrudService<IXpertToo
     )
   }
 
+  listMcpServices(workspaceId: string) {
+    return this.httpClient.get<IXpertToolset[]>(
+      this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/services`
+    )
+  }
   previewMcp(workspaceId: string, input: McpPreviewInput) {
     return this.httpClient.post<McpPreview>(
       this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/preview`,

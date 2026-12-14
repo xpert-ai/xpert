@@ -190,6 +190,20 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
     return this.httpClient.post(this.apiBaseUrl + `/${id}/latest`, {})
   }
 
+  listMcpBindingTargets(workspaceId: string, toolsetId: string) {
+    return this.httpClient.get<Array<Pick<IXpert, 'id' | 'name' | 'title'> & { linked: boolean }>>(
+      this.apiBaseUrl + `/by-workspace/${encodeURIComponent(workspaceId)}/mcp-bindings/${encodeURIComponent(toolsetId)}`
+    )
+  }
+
+  bindMcp(id: string, workspaceId: string, toolsetId: string, enabled: string[]) {
+    return this.httpClient.post<{ id: string }>(this.apiBaseUrl + `/${id}/draft/mcp`, {
+      workspaceId,
+      toolsetId,
+      enabled
+    })
+  }
+
   saveDraft(id: string, draft: TXpertTeamDraft) {
     return this.httpClient.post<TXpertTeamDraft>(this.apiBaseUrl + `/${id}/draft`, draft)
   }
