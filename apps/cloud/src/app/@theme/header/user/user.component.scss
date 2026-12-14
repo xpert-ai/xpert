@@ -64,7 +64,7 @@
 
     > :is(z-icon, i):first-child {
       @apply mr-0 inline-flex size-[24px] shrink-0 items-center justify-center p-[2px] text-[20px] leading-none;
-      color: var(--muted-foreground);
+      color: var(--menu-icon-color, var(--muted-foreground));
     }
   }
 }

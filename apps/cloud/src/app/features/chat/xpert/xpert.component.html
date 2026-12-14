@@ -37,11 +37,7 @@
 
 <ng-template #menu>
   <div cdkMenu class="cdk-menu__large max-w-sm text-text-primary overflow-visible">
-    <button
-      class="flex justify-start items-center p-2 rounded-lg shadow-sm hover:shadow-md !bg-components-card-bg hover:!bg-background-default-subtle sticky top-0 z-10"
-      cdkMenuItem
-      (click)="newConv()"
-    >
+    <button class="sticky top-0 z-10 justify-start bg-popover" cdkMenuItem (click)="newConv()">
       <z-icon zType="huge-new-message" class="mr-1" style="width: 20px; height: 20px" aria-hidden="true" />
       {{ 'XP.Xpert.NewChat' | translate: { Default: 'New Chat' } }}
     </button>

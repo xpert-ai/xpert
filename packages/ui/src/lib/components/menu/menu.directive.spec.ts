@@ -22,7 +22,7 @@ import { ZardMenuDirective } from './menu.directive'
 
     <ng-template #menu let-label="label">
       <div z-menu-content>
-        <button type="button" z-menu-item data-testid="label-item">
+        <button type="button" z-menu-item [zType]="variant" [zDisabled]="disabled" data-testid="label-item">
           {{ label }}
         </button>
         <button type="button" z-menu-item z-menu [zMenuTriggerFor]="submenu" data-testid="submenu-trigger">More</button>
@@ -38,6 +38,8 @@ import { ZardMenuDirective } from './menu.directive'
 })
 class HostComponent {
   itemLabel = 'Dynamic Item'
+  variant: 'default' | 'destructive' = 'default'
+  disabled = false
 }
 
 describe('ZardMenuDirective', () => {
@@ -67,6 +69,31 @@ describe('ZardMenuDirective', () => {
     await fixture.whenStable()
 
     expect(overlayContainer.getContainerElement().textContent).toContain('Dynamic Item')
+  })
+
+  it('exposes the current action, highlight and disabled states to overlay styles', async () => {
+    const { fixture, overlayContainer, triggerButton } = await createHost()
+    fixture.componentInstance.variant = 'destructive'
+    triggerButton.click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    const item = overlayContainer.getContainerElement().querySelector<HTMLButtonElement>('[data-testid="label-item"]')!
+    expect(item.dataset.variant).toBe('destructive')
+    item.focus()
+    fixture.detectChanges()
+    expect(item.hasAttribute('data-highlighted')).toBe(true)
+
+    item.blur()
+    fixture.componentInstance.variant = 'default'
+    fixture.componentInstance.disabled = true
+    fixture.detectChanges()
+    await fixture.whenStable()
+    item.focus()
+    fixture.detectChanges()
+    expect(item.dataset.variant).toBe('default')
+    expect(item.hasAttribute('data-disabled')).toBe(true)
+    expect(item.hasAttribute('data-highlighted')).toBe(false)
   })
 
   it('uses updated trigger data when reopening a cached menu', async () => {

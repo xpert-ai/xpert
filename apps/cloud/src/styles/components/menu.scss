@@ -15,69 +15,6 @@ xp-cloud-sidebar-hover-panel {
   }
 }
 
-.cdk-menu-trigger[aria-expanded='true'],
-[z-menu][data-state='open'] {
-  @apply bg-components-list-option-active-bg text-text-secondary;
-}
-
-.cdk-menu,
-[z-menu-content] {
-  .cdk-menu-item,
-  [z-menu-item],
-  .xp-cdk-menu-item {
-    @apply relative flex min-h-9 w-full cursor-default select-none items-center rounded-lg px-3 py-2 text-left text-sm
-      outline-none transition-colors hover:bg-hover-bg hover:text-text-primary
-      focus:bg-components-list-option-active-bg focus:text-text-primary data-disabled:pointer-events-none data-disabled:opacity-50;
-
-    .z-icon {
-      @apply shrink-0;
-    }
-
-    &[aria-expanded='true'] {
-      @apply bg-components-list-option-active-bg text-text-primary;
-    }
-
-    &.active,
-    &[aria-checked='true'] {
-      @apply bg-components-list-option-active-bg text-text-primary font-medium;
-
-      > i,
-      > svg,
-      > .z-icon {
-        color: var(--color-text-accent);
-      }
-    }
-
-    &.danger,
-    &.xp-cdk-menu__danger {
-      @apply text-destructive;
-
-      &:hover,
-      &:focus {
-        @apply bg-destructive/10 text-destructive;
-      }
-    }
-
-    &.disabled,
-    &:disabled,
-    &[disabled],
-    &[aria-disabled='true'],
-    &[data-disabled='true'],
-    &.xp-cdk-menu-item__disabled {
-      @apply pointer-events-none opacity-50;
-    }
-  }
-}
-
-.xp-cdk-menu {
-  .xp-cdk-menu-item {
-    @apply w-full overflow-hidden;
-  }
-  .xp-cdk-menu-item.danger:hover {
-    @apply bg-destructive/10 text-destructive;
-  }
-}
-
 .ping-badge {
   span {
     background-color: var(--color-components-accent-indicator-bg);
