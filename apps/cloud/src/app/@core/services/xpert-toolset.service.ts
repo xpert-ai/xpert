@@ -25,6 +25,8 @@ import { injectFetchEventSource } from './fetch-event-source'
 import { injectApiBaseUrl } from '../providers'
 import { API_PREFIX } from '../state'
 
+export type McpServiceSummary = IXpertToolset & { explicitTools?: string[] }
+
 export type McpPreviewInput = { name: string; server: TMCPServer; draftId?: string }
 export type McpPreview = { server: IMcpConsumerServerCapabilities; tools: IXpertTool[] }
 
@@ -144,7 +146,7 @@ export class XpertToolsetService extends XpertWorkspaceBaseCrudService<IXpertToo
   }
 
   listMcpServices(workspaceId: string) {
-    return this.httpClient.get<IXpertToolset[]>(
+    return this.httpClient.get<McpServiceSummary[]>(
       this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/services`
     )
   }

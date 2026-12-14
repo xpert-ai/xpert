@@ -1,5 +1,6 @@
+import { XpertToolsetCategoryEnum } from '@xpert-ai/contracts'
 import { ZardIconComponent } from '@xpert-ai/headless-ui'
-import { CdkListboxModule } from '@angular/cdk/listbox'
+import { CdkListboxModule, type ListboxValueChangeEvent } from '@angular/cdk/listbox'
 import { CdkMenuModule } from '@angular/cdk/menu'
 
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core'
@@ -68,7 +69,10 @@ export class XpertStudioConnectionMenuComponent {
       : of(null)
   })
 
-  readonly toolsetName = computed(() => this.toolsetDetail()?.name)
+  readonly isMcp = computed(() => this.toolsetDetail()?.category === XpertToolsetCategoryEnum.MCP)
+  readonly toolsetName = computed(
+    () => (this.isMcp() && this.toolsetNode()?.entity?.name) || this.toolsetDetail()?.name
+  )
 
   readonly tools = computed(() => getEnabledTools(this.toolsetDetail()))
 
@@ -87,8 +91,12 @@ export class XpertStudioConnectionMenuComponent {
     this.#allTools()?.every((_) => this.availableTools().some((name) => name === _))
   )
 
-  updateAvailableTools(tools: string[]) {
-    if (this.connection().readonly) return
+  updateAvailableTools({ value: tools, listbox }: ListboxValueChangeEvent<string>) {
+    // A keyboard range action can clear multiple tools at once. Empty means all in legacy drafts.
+    if (this.connection().readonly || (this.isMcp() && !tools.length)) {
+      listbox.value = this.availableTools()
+      return
+    }
 
     const options = this.agent().options ?? {}
     this.studioService.updateXpertAgent(this.agentKey(), {
@@ -96,7 +104,8 @@ export class XpertStudioConnectionMenuComponent {
         ...options,
         availableTools: {
           ...(options.availableTools ?? {}),
-          [this.toolsetName()]: this.#allTools().every((_) => tools.some((name) => name === _)) ? [] : tools
+          [this.toolsetName()]:
+            !this.isMcp() && this.#allTools().every((_) => tools.some((name) => name === _)) ? [] : [...tools]
         }
       }
     })

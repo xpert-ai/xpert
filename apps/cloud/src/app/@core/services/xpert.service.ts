@@ -206,6 +206,15 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
     })
   }
 
+  composeMcp(id: string, workspaceId: string, toolsetId: string, enabled: string[] | null) {
+    return this.httpClient.post<{
+      agentKey: string
+      key: string
+      node?: TXpertTeamDraft['nodes'][number]
+      edge?: TXpertTeamDraft['connections'][number]
+    }>(this.apiBaseUrl + `/${id}/draft/mcp/preview`, { workspaceId, toolsetId, enabled })
+  }
+
   saveDraft(id: string, draft: TXpertTeamDraft) {
     return this.httpClient.post<TXpertTeamDraft>(this.apiBaseUrl + `/${id}/draft`, draft)
   }

@@ -7,11 +7,18 @@
       <span class="mx-1 text-sm font-semibold">{{ 'XP.Xpert.Partial' | translate: { Default: 'Partial' } }}</span>
     }
   </div>
-  <ul cdkListbox cdkListboxMultiple [ngModel]="availableTools()" (ngModelChange)="updateAvailableTools($event)">
+  <ul
+    cdkListbox
+    cdkListboxMultiple
+    [cdkListboxDisabled]="connection().readonly"
+    [cdkListboxValue]="availableTools()"
+    (cdkListboxValueChange)="updateAvailableTools($event)"
+  >
     @for (tool of tools(); track tool.name) {
       <li
         [cdkOption]="tool.name"
-        class="tool-option relative flex items-center cursor-pointer rounded-lg pl-6 pr-2 py-1 hover:bg-hover-bg"
+        [cdkOptionDisabled]="isMcp() && availableTools().length === 1 && availableTools()[0] === tool.name"
+        class="tool-option relative flex items-center cursor-pointer aria-disabled:cursor-not-allowed rounded-lg pl-6 pr-2 py-1 hover:bg-hover-bg"
       >
         {{ tool.name }}
       </li>
