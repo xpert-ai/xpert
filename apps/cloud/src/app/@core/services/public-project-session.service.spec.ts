@@ -198,6 +198,39 @@ describe('public project request scope', () => {
       }
     }
   })
+  it('scopes a plugin library to manifest discovery, data, entry and named read actions', async () => {
+    const viewKey = 'spaces.views__spaces.workspace'
+    const root = host + '/views/' + viewKey
+    const open = firstValueFrom(service.open(projectId))
+    http.expectOne(sessionUrl).flush({ client_secret: 'cs-x-' + 'a'.repeat(64) })
+    http.expectOne(overviewUrl).flush({
+      project: { id: projectId },
+      tasks: {},
+      automations: {},
+      views: [{ slot: 'project.content', viewKey, readActions: ['folder.list', 'page.read'] }]
+    })
+    await open
+    const api = TestBed.inject(ViewExtensionApiService)
+    api.getSlotViews('project', projectId, 'project.content').subscribe()
+    http.expectOne(host + '/slots/project.content/views').flush([])
+    client.get(root + '/remote-component/entry').subscribe()
+    http.expectOne(root + '/remote-component/entry').flush({})
+    api.getViewData('project', projectId, viewKey, { parameters: { search: 'report' } }).subscribe()
+    const data = http.expectOne((req) => req.url === root + '/data')
+    expect(data.request.params.keys()).toEqual(['parameters'])
+    expect(data.request.headers.keys()).toEqual(['Authorization'])
+    data.flush({ items: [] })
+    for (const key of ['page.read', 'folder.list']) {
+      api.executeAction('project', projectId, viewKey, key, { input: {} }).subscribe()
+      const req = http.expectOne(root + '/actions/' + key)
+      expect(req.request.headers.keys()).toEqual(['Authorization'])
+      req.flush({ success: true })
+    }
+    for (const key of ['document.open', 'library.sync', 'item.create', 'item.edit', 'file.upload/file'])
+      await expect(firstValueFrom(client.post(root + '/actions/' + key, {}))).rejects.toThrow()
+    await expect(firstValueFrom(client.get(host + '/views/markdown.views__markdown.editor/data'))).rejects.toThrow()
+  })
+
   it('uses the original View service and POST body for scoped read actions', async () => {
     await issue()
     const views = TestBed.inject(ViewExtensionApiService)
