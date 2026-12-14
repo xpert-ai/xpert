@@ -149,7 +149,7 @@ export class WorkerRunner {
                     workspacePath: workingDirectory
                 }),
                 run.revision,
-                task.context
+                task
             )
             const operation = wrapAgentExecution(
                 async () => {

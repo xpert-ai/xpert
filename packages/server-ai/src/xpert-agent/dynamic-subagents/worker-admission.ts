@@ -14,6 +14,7 @@ import { admitWorker, BACKGROUND_PROVIDER } from './background-strategy'
 import { SPAWN } from './worker-host'
 import { seedSchema, type Seed, type Task } from './worker-context'
 import type { WorkerHost } from './worker-host'
+import { toolNames } from './worker-tools'
 
 type Preferences = Pick<
     WorkerHost['options'],
@@ -32,6 +33,7 @@ export function openJob(id: string, value: unknown): Job {
     // Only encrypted bytes authored by this adapter. Authenticate the ciphertext before parsing any options.
     const job: Job = JSON.parse(decryptSecret(value, environment.secretsEncryptionKey))
     if (job.id !== id || job.task.returnMode !== 'async' || !job.callId) throw invocationError('InvalidRequest')
+    if (job.task.toolNames !== undefined) job.task.toolNames = toolNames.parse(job.task.toolNames)
     return { ...job, seed: seedSchema.parse(job.seed) }
 }
 
