@@ -6,6 +6,13 @@ const os = require('node:os')
 const { createRequire } = require('node:module')
 const { packages, prepareManifestWorkspace, prepareRuntime, runtimeManifest } = require('./dependencies.cjs')
 
+test('the API image can bundle Assistant settings with the workspace QR code dependency', () => {
+  const workspace = require('../../package.json')
+  const build = require('./package.json')
+  assert.ok(workspace.dependencies.qrcode)
+  assert.equal(build.dependencies.qrcode, workspace.dependencies.qrcode)
+})
+
 test('relocated API libraries can resolve SDK subpath exports in local and Docker builds', (t) => {
   for (const manifestFile of ['../../package.json', './package.json']) {
     const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, manifestFile)))
