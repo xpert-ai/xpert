@@ -4145,6 +4145,7 @@
       "ConsumerCapabilitiesHint": "Check the resources, resource templates, prompts, apps and task-aware tools this service provides.",
       "DiscoverCapabilities": "Discover",
       "UseWizard": "Return to setup to sign in before saving.",
+      "MyAuthorizations": "My MCP authorizations",
       "ImportHint": "Configure each service separately. Previewing does not connect or run commands.",
       "InvalidJsonMap": "Paste JSON containing mcpServers or servers.",
       "InvalidTransport": "Unsupported or conflicting transports",

@@ -2269,6 +2269,7 @@
       "ConsumerCapabilitiesHint": "查看服务提供的资源、资源模板、提示词、应用和支持任务的工具。",
       "DiscoverCapabilities": "检测能力",
       "UseWizard": "返回接入向导，在保存前完成授权。",
+      "MyAuthorizations": "我的 MCP 授权",
       "ImportHint": "按服务逐项配置，预览不会连接服务或执行命令。",
       "InvalidJsonMap": "请粘贴包含 mcpServers 或 servers 的 JSON 配置。",
       "InvalidTransport": "传输方式不支持或相互冲突",

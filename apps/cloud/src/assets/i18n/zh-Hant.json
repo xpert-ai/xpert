@@ -9182,6 +9182,7 @@
       "ConsumerCapabilitiesHint": "查看服務提供的資源、資源範本、提示詞、應用和支援任務的工具。",
       "DiscoverCapabilities": "偵測能力",
       "UseWizard": "返回接入精靈，在儲存前完成授權。",
+      "MyAuthorizations": "我的 MCP 授權",
       "ImportHint": "按服務逐項配置，預覽不會連接服務或執行命令。",
       "InvalidJsonMap": "請粘貼包含 mcpServers 或 servers 的 JSON 配置。",
       "InvalidTransport": "傳輸方式不支持或相互衝突",

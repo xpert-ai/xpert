@@ -41,6 +41,7 @@ export class McpInspectorComponent {
   readonly edit = output<void>()
   readonly closePanel = output<void>()
   readonly refresh = output<void>()
+  readonly retryStatus = output<string>()
   readonly #api = inject(XpertToolsetService)
   readonly #oauth = inject(McpConsumerOAuthClientService)
   readonly #assistants = inject(XpertAPIService)

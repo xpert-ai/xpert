@@ -21,6 +21,9 @@
   }
 }
 <div class="divide-y divide-border text-sm">
+  @if (identityOnly() && !row().servers.length) {
+    <p role="alert" class="py-3 text-destructive">{{ 'XP.MCP.InvalidServer' | translate }}</p>
+  }
   @for (entry of row().servers; track entry.key) {
     <section class="space-y-2 py-4">
       <div class="flex items-center justify-between gap-3">
@@ -42,7 +45,9 @@
         @if (entry.status) {
           <p role="status" class="text-sm font-medium">{{ 'XP.MCP.' + signInLabel(entry.status) | translate }}</p>
         }
-        @if (canAuthorize(entry)) {
+        @if (identityOnly() && !entry.status) {
+          <p role="status" class="text-muted-foreground">{{ 'XP.COMMON.Loading' | translate }}</p>
+        } @else if (canAuthorize(entry)) {
           @if (confirmDisconnect().key === entry.key) {
             <p class="text-text-warning">
               {{
@@ -56,6 +61,11 @@
               {{ 'XP.MCP.DisconnectOAuth' | translate }}
             </button>
           } @else if (!login().link) {
+            @if (identityOnly() && entry.status === 'error') {
+              <button z-button zType="outline" [zDisabled]="busy()" (click)="retryStatus.emit(entry.key)">
+                {{ 'XP.MCP.RefreshOAuthStatus' | translate }}
+              </button>
+            }
             @if (entry.status !== 'connected') {
               <button z-button [zDisabled]="busy()" (click)="authorize(entry)">
                 {{ 'XP.MCP.AuthorizeOAuth' | translate }}
