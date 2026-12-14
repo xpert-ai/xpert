@@ -112,8 +112,17 @@ it('discovers a human Project library without an Assistant and resolves resource
   ).toMatchObject({ success: false, code: 'stale_context' })
 })
 
+it('shows the entry switcher only when there is another library to open', async () => {
+  const f = await fixture()
+  expect(f.component.showEntryNavigation()).toBe(false)
+  f.api.getSlotViews.mockReturnValue(of([library, editor, { ...library, key: 'other' }]))
+  await f.component.reload()
+  expect(f.component.showEntryNavigation()).toBe(true)
+})
+
 it('blocks close and navigation until a dirty editor confirms persistence', async () => {
   const f = await fixture({ view: 'editor', viewSelection: resourceId })
+  expect(f.component.showEntryNavigation()).toBe(true)
   expect(await f.registry.execute('workbench.content.status', { resourceId, dirty: true }, f.context)).toEqual({
     success: true
   })
@@ -172,6 +181,7 @@ it('keeps the library but disables member scope and editor commands without inte
   expect(f.component.manifest()?.key).toBe('library')
   expect(f.component.readOnly()).toBe(true)
   expect(f.component.views()).toEqual([library])
+  expect(f.component.showEntryNavigation()).toBe(false)
   expect(f.component.visibleFrames().map((frame) => frame.manifest.key)).toEqual(['library'])
   expect(f.component.scope()).toBeNull()
   expect(await f.registry.execute('workbench.content.resolve', { resourceId }, f.context)).toMatchObject({

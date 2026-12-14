@@ -32,7 +32,7 @@ import {
   providers: [ViewClientCommandRegistry],
   host: { class: 'flex h-full min-h-0 min-w-0 flex-col' },
   template: `
-    @if (entries().length) {
+    @if (showEntryNavigation()) {
       <nav
         class="flex shrink-0 items-center gap-2 border-b px-3 py-2"
         [attr.aria-label]="'XP.XProject.Library' | translate"
@@ -115,6 +115,7 @@ export class XpertProjectContentComponent {
   })
   readonly entries = computed(() => this.views().filter((view) => view.workbench?.openMode !== 'on-demand'))
   readonly manifest = signal<XpertExtensionViewManifest | null>(null)
+  readonly showEntryNavigation = computed(() => this.entries().some((entry) => entry.key !== this.manifest()?.key))
   readonly query = signal<XpertViewQuery>({})
   readonly error = signal<string | null>(null)
   readonly loading = signal(true)
