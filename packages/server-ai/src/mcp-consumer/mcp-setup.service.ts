@@ -100,6 +100,11 @@ export class McpSetupService {
             if (!draftId || Object.keys(server.headers ?? {}).length) throw invalidSetup()
             if (server.auth.binding === 'organization') await this.access.assertCanManage(workspaceId)
         } else if (draftId) throw invalidSetup()
+        if (server.auth?.type === 'connector') {
+            if (server.headers || server.url !== server.auth.resource || RequestContext.currentApiPrincipal())
+                throw invalidSetup()
+            await this.access.assertCanManage(workspaceId)
+        }
         const url = normalizeTrustedUrl(server.url, 'MCP')
         await assertPublicResolution(url, 'MCP')
         const toolset: Partial<IXpertToolset> = {
@@ -116,11 +121,18 @@ export class McpSetupService {
         const userId = RequestContext.currentUserId()
         if (!userId) throw invalidSetup()
         return RunnableLambda.from(async () => {
-            const { client, destroy } = await createMCPClient(toolset, schema, env ?? {}, undefined, {
-                userId,
-                tenantId: workspace.tenantId,
-                organizationId: workspace.organizationId
-            })
+            const { client, destroy } = await createMCPClient(
+                toolset,
+                schema,
+                env ?? {},
+                undefined,
+                {
+                    userId,
+                    tenantId: workspace.tenantId,
+                    organizationId: workspace.organizationId
+                },
+                { workspacePreview: true }
+            )
             try {
                 const connection = new LangChainMcpConnection(client)
                 const consumer = new McpConsumer(connection)

@@ -2,7 +2,8 @@ import { normalizeMcpConsumerToolVisibility } from './upgrade/visibility'
 export { normalizeMcpConsumerToolVisibility } from './upgrade/visibility'
 import { mcpToolTaskSupport } from './tools/mcp-tool-task-support'
 import type { IMcpConsumerServerCapabilities, McpJsonSchema, McpToolAnnotations } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { workspaceMcpCatalog } from './auth/mcp-consumer-auth.registry'
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { ToolRuntimeService } from '../tool-runtime'
 import { MCPToolset } from '../xpert-toolset/provider/mcp/mcp-toolset'
@@ -33,6 +34,7 @@ export class McpConsumerCapabilitiesService {
                 ? { type: 'user', id: userId, userId }
                 : { type: 'service_account', id: 'mcp-consumer-discovery' },
             toolsetIds: [toolsetId],
+            [workspaceMcpCatalog]: true,
             env: { workspaceId }
         })
         const runtime = runtimes[0]

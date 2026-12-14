@@ -37,6 +37,7 @@ import { _BaseToolset, TBuiltinToolsetParams } from '../shared'
 import { XpertAgentExecutionRecordUsageCommand } from '../xpert-agent-execution/commands/record-usage.command'
 import { createExecutionModelUsageRecorder, TExecutionIdResolver } from '../xpert-agent-execution/types'
 import { ToolNotFoundError, ToolProviderNotFoundError } from '../xpert-toolset/errors'
+import { workspaceMcpCatalog } from '../mcp-consumer/auth/mcp-consumer-auth.registry'
 import { readToolSnapshot } from '../mcp-consumer/upgrade/policy'
 import { createBuiltinToolset, MCPToolset, ODataToolset } from '../xpert-toolset/provider'
 import { OpenAPIToolset } from '../xpert-toolset/provider/openapi/openapi-toolset'
@@ -68,6 +69,7 @@ export interface ToolRuntimeEnvironment {
 }
 
 export interface LoadToolsetsRequest extends ToolRuntimeEnvironment {
+    [workspaceMcpCatalog]?: true
     source?: ToolExecutionContext['source']
     tenantId?: string
     organizationId?: string | null
@@ -222,6 +224,10 @@ export class ToolRuntimeService {
                 )
                 const context: TBuiltinToolsetParams = {
                     ...baseContext,
+                    ...(toolset.category === XpertToolsetCategoryEnum.MCP &&
+                        request[workspaceMcpCatalog] && {
+                            [workspaceMcpCatalog]: true
+                        }),
                     env: {
                         ...(request.env ?? {}),
                         ...(effectiveWorkspaceId ? { workspaceId: effectiveWorkspaceId } : {})

@@ -13,6 +13,7 @@ import {
 import type { FetchLike } from '@modelcontextprotocol/sdk-oauth/shared/transport.js'
 import type {
     ConnectorMultiAuthStrategy,
+    ConnectorStrategyRuntime,
     ConnectorMultiAuthDefinition,
     ConnectorConnectInput,
     ConnectorAuthorizationCodeInput,
@@ -59,6 +60,13 @@ export function mcpConnectorProvider(config: McpOAuthConnectorConfig) {
 
 export const mcpOAuthFetch: FetchLike = (url, init = {}) =>
     guardedOAuthFetch(url, 'MCP OAuth', { ...init, signal: init.signal ?? AbortSignal.timeout(20000) })
+
+/** Generic OAuth Connectors own one endpoint. Only native providers declare replacement resources. */
+export function mcpConnectorResources(strategy: ConnectorStrategyRuntime) {
+    return strategy instanceof McpOAuthConnectorStrategy
+        ? [strategy.config.serverUrl]
+        : (strategy.definition.mcpOAuthResources ?? [])
+}
 
 export class McpOAuthConnectorStrategy implements ConnectorMultiAuthStrategy {
     readonly definition: ConnectorMultiAuthDefinition
