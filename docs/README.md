@@ -47,6 +47,11 @@ Local `mint dev` preview may not provide Git or deployment dates. In that case, 
 
 本地 `mint dev` 预览可能不提供 Git 或部署日期，此时即使开启配置也不会显示日期。可以用带 `lastUpdatedDate` 的临时页面验证渲染，验证后删除临时页面；自动日期仍需在部署站点确认。
 
+## Dynamic sub-agents and ChatKit Workbench
+
+See [English](./en/guides/dynamic-subagents.mdx) and [中文](./zh-Hans/guides/dynamic-subagents.mdx)
+for delegation, conversation history, tool limits, background results and run details.
+
 ## Tool-call timeline
 
 Maintain activity grouping, call titles, bounded previews, full-detail access, authorization,

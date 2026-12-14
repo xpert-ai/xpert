@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { isPublicPluginRead } from './view-access.schema'
 import { hostPermissions } from './view-host-permissions'
 import { ForbiddenException, Injectable } from '@nestjs/common'
 import { XpertExtensionViewManifest, XpertViewActionDefinition, XpertViewHostContext } from '@xpert-ai/contracts'
@@ -46,11 +48,22 @@ export class ViewExtensionPermissionService {
 					]
 				const { key, title, hostType, slot, source, view, dataSource } = manifest
 				const binding = restriction.views.find((item) => item.slot === slot && item.viewKey === key)
-				if (!binding) return []
+				if (!binding || (binding.plugin && manifest.access?.publicVisitor !== 'allow')) return []
+				if (
+					binding.plugin &&
+					manifest.actions &&
+					new Set(manifest.actions.map((action) => action.key)).size !== manifest.actions.length
+				)
+					return []
 				// Do not publish member commands or reuse a member data cache.
 				const reads = manifest.actions?.filter(
 					(action) =>
 						binding.readActions.includes(action.key) &&
+						// Re-read declarations can remove an action, never change the authorized document selector.
+						(!binding.plugin ||
+							(isPublicPluginRead(action) &&
+								binding.plugin.actions.has(action.key) &&
+								isDeepStrictEqual(binding.plugin.actions.get(action.key), action.access?.resource))) &&
 						action.actionType === 'invoke' &&
 						action.requiredHostAccess === 'read' &&
 						(action.transport ?? 'json') === 'json'
@@ -68,7 +81,7 @@ export class ViewExtensionPermissionService {
 							querySchema: dataSource.querySchema,
 							cache: { enabled: false }
 						},
-						actions: this.filterVisibleActions(reads, context, key)
+						actions: this.filterVisibleActions(reads, context, key).map(({ access, ...action }) => action)
 					}
 				]
 			})
@@ -89,6 +102,7 @@ export class ViewExtensionPermissionService {
 		return (
 			actions?.filter(
 				(action) =>
+					viewAccessAllowed(action.access) &&
 					this.hasPermissions(action.permissions, context) &&
 					this.hasRequiredHostAccess(action, context, viewKey)
 			) ?? []
@@ -110,7 +124,7 @@ export class ViewExtensionPermissionService {
 			throw new ForbiddenException('No permission to access this extension action')
 		}
 
-		if (!this.hasPermissions(action.permissions, context)) {
+		if (!viewAccessAllowed(action.access) || !this.hasPermissions(action.permissions, context)) {
 			throw new ForbiddenException('No permission to access this extension action')
 		}
 

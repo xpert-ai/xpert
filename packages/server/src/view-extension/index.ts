@@ -11,3 +11,4 @@ export { ViewExtensionRoutes } from './view-extension.controller'
 
 export { currentViewVisitor } from './view-access.policy'
 export * from './view-operations'
+export { PublicPluginViews, type PublicPluginView } from './public-plugin-views'

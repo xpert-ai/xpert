@@ -20,18 +20,19 @@ description: '从平台授权策略到项目 View 和 ChatKit，了解原子权�
 
 新建、复制和导入的项目默认 `isPublic` 为 `false`。只有当前组织中的项目所有者可以修改此字段。公开访问要求项目处于 `active` 状态，且租户、组织和所有者有效。
 
-**分享前请检查文件和对话正文。** 知道项目 ID 的人都能读取授权范围内的内容，包括已有和以后新增的普通项目对话。脱敏规则只能处理可识别的敏感信息，自由文本和可下载文件中仍可能包含隐私数据。
+**分享前请检查资料库中已发布的页面、文件和对话正文。** 知道项目 ID 的人都能读取授权范围内的内容，包括已有和以后新增的普通项目对话。脱敏规则只能处理可识别的敏感信息，自由文本和可下载文件中仍可能包含隐私数据。
 
 1. 以项目所有者身份请求 `PUT /api/xpert-project/:id`，提交 `{"isPublic": true}`。
 2. 未登录时直接打开 `/project/:id`。在 iframe 或已登录的浏览器中，使用 `/project/:id?access=public` 强制以访客身份访问。时间线地址为 `/project/:id/timeline?access=public`。获取凭证失败时，页面不会切换到成员身份。
 3. 页面将有效期十分钟的项目凭证保存在内存中，从 `GET /api/xpert-project/overview?projectId=…` 读取 `allowedActions` 和 `views`。每个 View 的 `readActions` 列出可用查询。成员和访客都使用原项目组件查看实时数据。
 
-| 区域       | 访客可查看                               | 限制                                                                              |
-| ---------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
-| 概览与任务 | 项目摘要、任务时间线、已登记的流水线查询 | 不能修改任务或执行流水线                                                          |
-| 文件       | 列出、读取和下载获准的文件               | 不能上传或修改。文件列表和压缩包也会排除根目录的 `project.md` 和 `skills/` 目录。 |
-| 对话       | 项目对话当前分支上可见的消息正文         | 不能发送消息或管理会话。附件、工具调用、推理和执行详情保持私有。                  |
-| 配置       | 项目专家、成员角色、技能和自动化摘要     | 不提供成员身份、项目指令、凭据和自动化提示词，不能修改配置                        |
+| 区域       | 访客可查看                                             | 限制                                                                              |
+| ---------- | ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 概览与任务 | 项目摘要、任务时间线、已登记的流水线查询               | 不能修改任务或执行流水线                                                          |
+| 资料库     | 已登记的系统级 Spaces 提供的目录和已发布 Markdown 正文 | 禁止编辑、协作、查阅历史、草稿和回收站。附件沿用文件权限。                        |
+| 文件       | 列出、读取和下载获准的文件                             | 不能上传或修改。文件列表和压缩包也会排除根目录的 `project.md` 和 `skills/` 目录。 |
+| 对话       | 项目对话当前分支上可见的消息正文                       | 不能发送消息或管理会话。附件、工具调用、推理和执行详情保持私有。                  |
+| 配置       | 项目专家、成员角色、技能和自动化摘要                   | 不提供成员身份、项目指令、凭据和自动化提示词，不能修改配置                        |
 
 该凭证无法访问其他项目或草稿。将 `isPublic` 设为 `false` 后，下次访客请求就会被拒绝。再次开启时仍使用原地址，未过期的凭证可以恢复访问。关闭分享无法收回已下载的内容。
 
@@ -87,6 +88,54 @@ const allowed = await authorization.evaluateMany({
 公开项目使用受限读取模式。宿主再次校验项目公开状态、归属、范围和 View，跳过成员缓存，将 Provider 的访问范围限制在本次调用内。校验失败即拒绝请求。上传、文件会话和草稿绑定仍不可用。
 
 `POST /api/view-hosts/project/:id/views/:viewKey/actions/:actionKey` 可以执行 `pipeline-list` 或 `download` 等只读查询。前提是策略允许该查询、宿主将它列入 `readActions`，且当前清单将它声明为 `requiredHostAccess: 'read'` 的 JSON `invoke` 动作。下载还须同时满足 `file.read` 和 `file.download`。GET 数据接口的参数不能触发动作。
+
+### 插件 View 如何接入授权
+
+系统插件可以通过 Manifest 在现有的 `project.content` 插槽声明公开读取能力，无需修改平台代码或配置插件包名单。项目策略与资源校验决定实际可用的操作。
+
+受限项目宿主只提供 `XPERT_PROJECT_VIEW`。如果 View 或操作还要求其他权限，即使声明了 `publicVisitor: 'allow'`，访客也无法访问。请保留成员原有的权限要求。访客只能查看部分数据时，可以单独声明一个返回范围更小的只读查询。
+
+**检查安装来源。** 先升级宿主，再部署声明 `allow` 的插件。旧宿主可能拒绝这类清单。平台以加载器记录的系统级安装来源为准，组织级插件不能自行开放公开访问，插件也不能冒用其他包的身份。
+
+安装或升级系统插件前要审核 Manifest 和处理逻辑。新增声明可能影响使用该插件的**所有已公开项目和未来公开的项目**。发现、数据查询和只读操作都应避免写入，包括首次访问时的自动初始化。平台无法仅凭声明判断处理函数是否有副作用。
+
+**分别声明 View 和查询操作。** View 的公开声明涵盖发现、清单、远程入口和数据查询。每个公开操作都要独立声明，只有明确标注 `requiredHostAccess: 'read'` 的 JSON `invoke` 操作才有资格开放。未声明的成员读取操作、文件会话、上传、草稿和编辑仍然禁止。
+
+```ts
+import type { XpertViewActionDefinition } from '@xpert-ai/contracts'
+
+// Fields from the provider's project.content manifest
+const access = { publicVisitor: 'allow' } as const
+const actions = [
+  {
+    key: 'folder.list',
+    label: { en_US: 'List folders' },
+    actionType: 'invoke',
+    requiredHostAccess: 'read',
+    access
+  },
+  {
+    key: 'page.read',
+    label: { en_US: 'Preview published page' },
+    actionType: 'invoke',
+    requiredHostAccess: 'read',
+    access: {
+      publicVisitor: 'allow',
+      resource: {
+        kind: 'publishedDocument',
+        idField: 'itemId',
+        sourceProvider: 'spaces',
+        modelKey: 'markdown.tiptap'
+      }
+    }
+  }
+] satisfies XpertViewActionDefinition[]
+// Return both access and actions on the project View.
+```
+
+**执行策略与资源校验。** 平台根据安装包名、规范化 View 标识和可选的 Action 名生成独立权限。例如策略源可以拒绝 `project.plugin:@xpert-ai/plugin-spaces:spaces.views__spaces.workspace:page.read.read`，同时保留目录列表。前端使用过滤后的清单，直接请求同样要通过当前项目范围、激活条件和已有权限检查。移除声明并加载新版插件后，后续请求会被拒绝。
+
+`publishedDocument` 仅允许读取指定文档当前已提交的正文。操作输入必须包含 `idField` 指定的字段，且值为非空字符串。插件仍要检查项目、目录层级和内容可见性，文档服务还要校验租户、组织、项目、资源 ID、系统安装包、来源、模型和版本哈希。该授权仅在本次操作生效，不能读取其他文档、历史版本、协作状态或草稿。新增资源类型或宿主插槽仍需平台实现相应的执行和校验逻辑。
 
 ## ChatKit 沙箱权限
 
@@ -192,5 +241,6 @@ function testRules(scope: PolicyScope, limitedUserId: string): PolicySet {
 
 - 以新访客身份向公开 Assistant 提问，确认收到回复。包括重新打开会话在内，网络面板中 `GET /api/ai/sandbox/threads/:threadId/services` 的请求数应为零。
 - 以成员身份在有权访问的测试会话中，分别验证列出和停止服务。只有读取权限的成员不能停止服务。
-- 在已登录的浏览器中使用 `?access=public`，逐项检查上述四个区域。确认直接请求修改任务、访问其他项目或读取草稿时，服务端也会拒绝。
+- 在已登录的浏览器中使用 `?access=public`，逐项检查上表中的区域。确认直接请求修改任务、访问其他项目或读取草稿时，服务端也会拒绝。
+- 安装 Spaces 后，以成员身份保存一篇测试页面。直接打开 `/project/:id/library?access=public`，确认能查看已发布的正文，且不会打开编辑器。验证访客可以调用 `folder.list` 和 `page.read`，无法调用 `item.edit` 或建立协作会话。
 - 关闭项目公开访问，用原访客会话再次读取，确认请求被拒绝。检查公开 Assistant 仍可正常问答。

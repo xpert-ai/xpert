@@ -25,6 +25,7 @@ import { threadGraphRevision } from '../../chat-conversation/thread-graph-revisi
 import { captureSeed, resolveTask, settingsSchema, type Task } from './worker-context'
 import { SPAWN, WORKER_PROVIDER, workerHost, type WorkerHost } from './worker-host'
 import { WorkerRunner } from './worker-runner'
+import { configuredToolNames, resolveToolNames, toolMode, toolRequest } from './worker-tools'
 
 const schema = z
     .object({
@@ -37,7 +38,8 @@ const schema = z
         returnMode: z
             .enum(['sync', 'async'])
             .optional()
-            .describe('sync returns the final result. async sends the result to this conversation on completion.')
+            .describe('sync returns the final result. async sends the result to this conversation on completion.'),
+        tools: toolRequest.optional()
     })
     .strict()
 
@@ -49,8 +51,8 @@ export class DynamicSubagentsMiddleware implements IAgentMiddlewareStrategy {
         icon: { type: 'svg', value: builtinIcon('agent') },
         label: { en_US: 'Dynamic sub-agents', zh_Hans: '动态子智能体' },
         description: {
-            en_US: 'Delegate independent tasks to workers of this Assistant.',
-            zh_Hans: '允许主智能体动态创建独立的子任务，分别选择消息继承和结果返回方式。'
+            en_US: 'Delegate tasks with independent history, result delivery and tool limits.',
+            zh_Hans: '动态创建子任务，分别设置消息继承、结果返回方式和工具范围。'
         },
         configSchema: {
             type: 'object',
@@ -94,6 +96,26 @@ export class DynamicSubagentsMiddleware implements IAgentMiddlewareStrategy {
                     type: 'boolean',
                     title: { en_US: 'Lock return mode', zh_Hans: '固定返回模式' },
                     default: false
+                },
+                toolMode: {
+                    type: 'string',
+                    title: { en_US: 'Worker tool policy', zh_Hans: '子智能体工具策略' },
+                    enum: toolMode.options,
+                    default: 'inherit',
+                    description: {
+                        en_US: 'inherit keeps existing tools, allowlist limits tools by name, none disables all tools. A task can only narrow this policy.',
+                        zh_Hans:
+                            'inherit 沿用现有工具，allowlist 仅允许指定工具，none 禁用全部工具。单次委派只能缩小范围。'
+                    }
+                },
+                allowedTools: {
+                    type: 'string',
+                    title: { en_US: 'Allowed tool names', zh_Hans: '允许的工具名称' },
+                    description: {
+                        en_US: 'For allowlist, enter exact tool names separated by commas. Leave blank to disable all tools.',
+                        zh_Hans:
+                            '仅在 allowlist 下生效。填写工具的实际调用名称，用逗号分隔，区分大小写。留空则禁用全部工具。'
+                    }
                 }
             }
         }
@@ -111,12 +133,19 @@ export class DynamicSubagentsMiddleware implements IAgentMiddlewareStrategy {
         const settings = settingsSchema.parse(options ?? {})
         const host = workerHost(context)
         if (!host) return { name: WORKER_PROVIDER }
+        const ceiling = configuredToolNames(settings.toolMode, settings.allowedTools)
         for (const key of settings.isolatedFollowers?.split(',') ?? []) {
             const local = host.locals.get(key.trim())
             if (!local) continue
             local.route.run = (input, config) =>
                 this.invoke(
-                    { input, title: local.agent.title || local.agent.name, context: 'task', returnMode: 'sync' },
+                    {
+                        input,
+                        title: local.agent.title || local.agent.name,
+                        context: 'task',
+                        returnMode: 'sync',
+                        toolNames: ceiling ? [...ceiling].sort() : undefined
+                    },
                     host,
                     context,
                     config,
@@ -126,11 +155,19 @@ export class DynamicSubagentsMiddleware implements IAgentMiddlewareStrategy {
         return {
             name: WORKER_PROVIDER,
             tools: [
-                tool((input, config) => this.invoke(resolveTask(settings, input), host, context, config), {
-                    name: SPAWN,
-                    schema,
-                    description: `Delegate one task to an isolated worker. Returns only its final answer or an asynchronous receipt. Default context ${settings.context}${settings.lockContext ? ' (fixed)' : ''}, returnMode ${settings.returnMode}${settings.lockReturnMode ? ' (fixed)' : ''}.`
-                })
+                tool(
+                    (input, config) => {
+                        const task = resolveTask(settings, input)
+                        // Middleware tools finish registering after this factory returns.
+                        task.toolNames = resolveToolNames(ceiling, input.tools, context.tools)
+                        return this.invoke(task, host, context, config)
+                    },
+                    {
+                        name: SPAWN,
+                        schema,
+                        description: `Delegate one task to an isolated worker. Returns only its final answer or an asynchronous receipt. Default context ${settings.context}${settings.lockContext ? ' (fixed)' : ''}, returnMode ${settings.returnMode}${settings.lockReturnMode ? ' (fixed)' : ''}. Worker tool policy: ${settings.toolMode}. Omit tools to keep that policy.`
+                    }
+                )
             ]
         }
     }
@@ -171,7 +208,10 @@ export class DynamicSubagentsMiddleware implements IAgentMiddlewareStrategy {
             callerXpertId: ctx.xpertId
         }
         const seed = captureSeed(runtimeState, caller, callId, task.context)
-        const digest = createHash('sha256').update(JSON.stringify(seed)).digest('hex')
+        // Keep legacy receipts valid and distinguish retries with different tool restrictions.
+        const digest = createHash('sha256')
+            .update(JSON.stringify(task.toolNames === undefined ? seed : [seed, task.toolNames]))
+            .digest('hex')
         const authorize = async () => {
             const current = await this.queries.execute<GetXpertWorkflowQuery, TXpertWorkflowQueryOutput>(
                 new GetXpertWorkflowQuery(ctx.xpertId, agent.key, options.isDraft)

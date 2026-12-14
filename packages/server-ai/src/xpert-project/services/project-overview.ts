@@ -4,7 +4,7 @@ import type { XpertProject } from '../entities/project.entity'
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectActivity } from '../entities/project-activity.entity'
 import { XpertProjectAutomation } from '../entities/project-automation.entity'
-import type { visitorProjectViews } from './project-action.policy'
+import type { authorizedVisitorAccess } from '../../authorization/project.policy'
 
 // Never load private relations and then try to redact a member overview.
 export async function projectOverviewSummary(
@@ -12,7 +12,7 @@ export async function projectOverviewSummary(
     projectId: string,
     tenantId: string,
     organizationId: string,
-    views: ReturnType<typeof visitorProjectViews>
+    views: Awaited<ReturnType<typeof authorizedVisitorAccess>>['views']
 ) {
     const where = { id: projectId, tenantId, organizationId, isPublic: true, status: 'active' } as const
     const project = await repository

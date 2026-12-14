@@ -23,6 +23,7 @@ import {
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
 import {
     AuthorizationService,
+    PublicPluginViews,
     type ViewAuthorization,
     type ViewHostAccess,
     ViewExtensionFileActionFile,
@@ -33,7 +34,7 @@ import {
 } from '@xpert-ai/server-core'
 import { authorizeAgentViewHost, currentViewActorAccess, assistantViewPermissions } from './agent-view-access'
 import { normalizeUploadedFileName } from '@xpert-ai/server-common'
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
+import { ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
@@ -84,7 +85,8 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         @Inject(ApplicationRuntimeService)
         private readonly applicationRuntime: Pick<ApplicationRuntimeService, 'resolveInstallation'>,
         @Inject(AuthorizationService)
-        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
+        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>,
+        @Optional() private readonly pluginViews?: PublicPluginViews
     ) {}
 
     async resolve(hostId: string, options?: ViewHostResolutionOptions) {
@@ -143,7 +145,8 @@ export class AgentViewHostDefinition implements ViewHostDefinitionContract {
         const permissions = assistantViewPermissions(canAuthor)
         const agentContext = await this.resolveAgentContext(runtimeXpert)
         return {
-            permissions: (context: XpertResolvedViewHostContext) => projectHostPermissions(context, this.authorization),
+            permissions: (context: XpertResolvedViewHostContext) =>
+                projectHostPermissions(context, this.authorization, this.pluginViews),
             workspaceId: runtimeXpert.workspaceId ?? null,
             hostSnapshot: {
                 id: runtimeXpert.id,

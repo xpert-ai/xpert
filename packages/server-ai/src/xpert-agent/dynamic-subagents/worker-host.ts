@@ -26,7 +26,10 @@ export type WorkerHost = {
     locals: LocalDelegates
 }
 const hosts = new WeakMap<IAgentMiddlewareContext['tools'], WorkerHost>()
-const workers = new WeakMap<XpertAgentSubgraphCommand, { revision: string; context: Task['context'] }>()
+const workers = new WeakMap<
+    XpertAgentSubgraphCommand,
+    { revision: string; context: Task['context']; allowed?: ReadonlySet<string> }
+>()
 
 // The tools map is unique to a compilation. No credentials or graph references in the SDK context or tool schema.
 export function bindWorkerHost(
@@ -64,9 +67,17 @@ export function bindWorkerHost(
 export function workerHost(ctx: Pick<IAgentMiddlewareContext, 'tools'>) {
     return hosts.get(ctx.tools)
 }
-export function markWorker(command: XpertAgentSubgraphCommand, revision: string, context: Task['context']) {
-    workers.set(command, { revision, context })
+export function markWorker(command: XpertAgentSubgraphCommand, revision: string, task: Task) {
+    workers.set(command, {
+        revision,
+        context: task.context,
+        allowed: task.toolNames === undefined ? undefined : new Set(task.toolNames)
+    })
     return command
+}
+export function workerToolFilter(command: XpertAgentSubgraphCommand) {
+    const allowed = workers.get(command)?.allowed
+    return (tool: { name: string }) => !allowed || (tool.name !== SPAWN && allowed.has(tool.name))
 }
 export function isWorker(command: XpertAgentSubgraphCommand) {
     return workers.has(command)
@@ -111,14 +122,14 @@ export function workerWorkflow(
     command: XpertAgentSubgraphCommand,
     workflow: TXpertWorkflowQueryOutput
 ): TXpertWorkflowQueryOutput {
-    const revision = workers.get(command)?.revision
-    if (!revision) return workflow
+    const worker = workers.get(command)
+    if (!worker) return workflow
     const { agent, graph } = workflow
     if (
         !agent ||
         agent.team.id !== command.xpert.id ||
         agent.key !== command.agentKeyOrName ||
-        threadGraphRevision(graph, undefined, agent.team) !== revision
+        threadGraphRevision(graph, undefined, agent.team) !== worker.revision
     )
         throw new Error('Assistant definition changed before worker execution.')
     const nodes = graph.nodes.filter(
@@ -134,6 +145,7 @@ export function workerWorkflow(
     return {
         agent: {
             ...agent,
+            ...(worker.allowed?.size === 0 ? { toolsetIds: [], knowledgebaseIds: [] } : {}),
             followers: [],
             collaborators: [],
             promptTemplates: [],

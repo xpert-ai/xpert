@@ -84,6 +84,7 @@ import {
     workerHost,
     bindWorkerHost,
     isWorker,
+    workerToolFilter,
     workerWorkflow,
     workerModelInput
 } from '../../dynamic-subagents/worker-host'
@@ -423,13 +424,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         })
 
         const endNodes = team.agentConfig?.endNodes ?? []
-        /**
-         * Collection Tools
-         */
-        const tools: TGraphTool[] = []
-        /**
-         * Collect Agent Tools
-         */
+        const allowTool = workerToolFilter(command)
+        let tools: TGraphTool[] = []
         const workflowTools: TGraphTool[] = []
         const interruptBefore: string[] = []
         const toolsetVarirables: TStateVariable[] = []
@@ -465,7 +461,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     toolset.getId(),
                     options.toolPreferences
                 )
-                filteredItems.forEach((tool) => {
+                filteredItems.filter(allowTool).forEach((tool) => {
                     const lc_name =
                         tool instanceof DynamicStructuredTool
                             ? tool.name
@@ -857,7 +853,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             agentKeys.add(leaderKey)
         }
 
-        // Agent middlewares
+        // Apply limits before exposing tools to middleware, model binding or executable graph nodes.
+        if (isWorker(command)) tools = tools.filter(({ tool }) => allowTool(tool))
         const toolMap = tools.reduce<IAgentMiddlewareContext['tools']>((map, item) => {
             map.set(item.tool.name, item.tool)
             return map
@@ -1025,7 +1022,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 ),
                 fileUnderstandingStrategy.meta
             )
-            fileUnderstandingMiddleware.tools?.forEach((tool) => toolMap.set(tool.name, tool))
+            fileUnderstandingMiddleware.tools?.filter(allowTool).forEach((tool) => toolMap.set(tool.name, tool))
             builtinMiddlewareEntries.push({
                 key: FILE_UNDERSTANDING_MIDDLEWARE_NODE_KEY,
                 middleware: fileUnderstandingMiddleware
@@ -1062,7 +1059,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 ),
                 strategy.meta
             )
-            middleware.tools?.forEach((tool) => toolMap.set(tool.name, tool))
+            middleware.tools?.filter(allowTool).forEach((tool) => toolMap.set(tool.name, tool))
             builtinMiddlewareEntries.push({ key, middleware })
         }
         const visibleMiddlewareEntries = await createAgentMiddlewareEntries(
@@ -1144,7 +1141,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         ]
             .filter((middleware) => middleware?.tools?.length)
             .flatMap((middleware) =>
-                middleware.tools.map((tool) => {
+                middleware.tools.filter(allowTool).map((tool) => {
                     if (team.agentConfig?.tools?.[tool.name]?.description) {
                         tool.description = team.agentConfig.tools[tool.name].description
                     }

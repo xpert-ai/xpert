@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http'
 import { Component, DestroyRef, HostListener, computed, inject, signal, viewChildren } from '@angular/core'
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop'
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
@@ -9,6 +9,8 @@ import { combineLatest, firstValueFrom, map } from 'rxjs'
 import { z } from 'zod'
 import { getErrorMessage, injectViewExtensionApi, Store } from '../../@core'
 import { API_XPERT_PROJECT } from '../../@core/constants/app.constants'
+import { ProjectAccessContext, projectContentSlot } from './project-access'
+import { XpertProjectFacade } from './project.facade'
 import { PageLeaveService } from '../../@core/services/page-leave.service'
 import { RemoteComponentRendererComponent } from '../../@shared/view-extension/renderers/remote-component-renderer.component'
 import {
@@ -30,7 +32,7 @@ import {
   providers: [ViewClientCommandRegistry],
   host: { class: 'flex h-full min-h-0 min-w-0 flex-col' },
   template: `
-    @if (entries().length) {
+    @if (showEntryNavigation()) {
       <nav
         class="flex shrink-0 items-center gap-2 border-b px-3 py-2"
         [attr.aria-label]="'XP.XProject.Library' | translate"
@@ -48,7 +50,7 @@ import {
         @if (manifest()?.workbench?.openMode === 'on-demand') {
           <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{{ manifest()?.title | i18n }}</span>
           <button z-button zType="ghost" (click)="close()">
-            {{ 'Common.Close' | translate: { Default: 'Close' } }}
+            {{ 'XP.XProject.Close' | translate }}
           </button>
         }
       </nav>
@@ -59,10 +61,10 @@ import {
         <button z-button zType="outline" (click)="reload()">{{ 'XP.Common.ErrorState.Retry' | translate }}</button>
       </div>
     }
-    @if (loading()) {
+    @if (loading() && readableProjectId()) {
       <p role="status" class="p-6 text-sm text-muted-foreground">{{ 'XP.KEY_WORDS.Loading' | translate }}</p>
     }
-    @for (opened of mounted(); track opened.manifest.key) {
+    @for (opened of visibleFrames(); track opened.manifest.key) {
       <xp-remote-component-renderer
         class="min-h-0 flex-1"
         [class.hidden]="loading() || opened.manifest.key !== manifest()?.key"
@@ -71,7 +73,8 @@ import {
         [manifest]="opened.manifest"
         [active]="opened.manifest.key === manifest()?.key"
         [runtimeScope]="scope()"
-        [runtimeUserId]="userId()"
+        [runtimeUserId]="readOnly() ? null : userId()"
+        [isolatedOrigin]="readOnly()"
         [query]="opened.query"
         [fillAvailableHeight]="true"
       />
@@ -93,10 +96,26 @@ export class XpertProjectContentComponent {
   readonly mounted = signal<Array<{ manifest: XpertExtensionViewManifest; query: XpertViewQuery }>>([])
   readonly projectId = signal('')
   readonly userId = toSignal(this.store.user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
-  readonly scope = computed(() => ({ projectId: this.projectId() }))
-  readonly views = signal<XpertExtensionViewManifest[]>([])
+  private readonly access = inject(ProjectAccessContext)
+  private readonly facade = inject(XpertProjectFacade)
+  // A deep link can activate the child route before the shell finishes loading its grants.
+  readonly readableProjectId = computed(() =>
+    this.access.canOpen('library', this.facade.projectAccess()) ? this.facade.project()?.id : null
+  )
+  readonly readOnly = computed(() => !this.access.can('view.interact', this.facade.projectAccess()))
+  readonly scope = computed(() => (this.readOnly() ? null : { projectId: this.projectId() }))
+  private readonly discovered = signal<XpertExtensionViewManifest[]>([])
+  readonly views = computed(() => this.access.contentViews(this.discovered()))
+  readonly visibleFrames = computed(() => {
+    const views = this.views()
+    return this.mounted().flatMap((opened) => {
+      const manifest = views.find((view) => view.key === opened.manifest.key)
+      return manifest ? [{ manifest, query: opened.query }] : []
+    })
+  })
   readonly entries = computed(() => this.views().filter((view) => view.workbench?.openMode !== 'on-demand'))
   readonly manifest = signal<XpertExtensionViewManifest | null>(null)
+  readonly showEntryNavigation = computed(() => this.entries().some((entry) => entry.key !== this.manifest()?.key))
   readonly query = signal<XpertViewQuery>({})
   readonly error = signal<string | null>(null)
   readonly loading = signal(true)
@@ -122,30 +141,36 @@ export class XpertProjectContentComponent {
       unregister.forEach((dispose) => dispose())
     })
     inject(PageLeaveService).register(() => this.prepareLeave(), this.destroy)
-    combineLatest([this.route.parent!.paramMap, this.route.queryParamMap])
+    combineLatest([this.route.parent!.paramMap, this.route.queryParamMap, toObservable(this.readableProjectId)])
       .pipe(takeUntilDestroyed())
       .subscribe(() => void this.load())
   }
 
   async reload() {
     if (await this.prepareLeave()) {
-      this.views.set([])
+      this.discovered.set([])
       await this.load()
     }
   }
   private async load() {
     const generation = ++this.generation
     const projectId = this.route.parent!.snapshot.paramMap.get('id')
-    if (!projectId) return
     this.error.set(null)
+    if (!projectId || projectId !== this.readableProjectId()) {
+      this.loading.set(true)
+      this.mounted.set([])
+      this.discovered.set([])
+      this.manifest.set(null)
+      return
+    }
     try {
       if (projectId !== this.projectId() || !this.views().length) {
         this.loading.set(true)
-        const views = await firstValueFrom(this.api.getSlotViews('project', projectId, 'project.content'))
+        const views = await firstValueFrom(this.api.getSlotViews('project', projectId, projectContentSlot))
         if (generation !== this.generation) return
         this.mounted.set([])
         this.projectId.set(projectId)
-        this.views.set(
+        this.discovered.set(
           views.filter((view) => view.view.type === 'remote_component' && this.registry.supportsView(view))
         )
       }
@@ -208,7 +233,7 @@ export class XpertProjectContentComponent {
     )
   }
   private async command(key: string, payload: unknown, context: ViewClientCommandContext): Promise<unknown> {
-    if (!this.current(context)) return { success: false, code: 'stale_context' }
+    if (this.readOnly() || !this.current(context)) return { success: false, code: 'stale_context' }
     const generation = this.generation
     try {
       if (key === 'workbench.content.status') {

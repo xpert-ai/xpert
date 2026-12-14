@@ -12,6 +12,7 @@ import {
 import { channelName, type IXpertAgent, type TMessageChannel } from '@xpert-ai/contracts'
 import { get } from 'lodash'
 import { z } from 'zod/v3'
+import { toolMode } from './worker-tools'
 
 export const contextMode = z.enum(['fork', 'task'])
 export const returnMode = z.enum(['sync', 'async'])
@@ -20,10 +21,18 @@ export const settingsSchema = z.object({
     returnMode: returnMode.default('sync'),
     lockContext: z.boolean().default(false),
     lockReturnMode: z.boolean().default(false),
+    toolMode: toolMode.default('inherit'),
+    allowedTools: z.string().nullish(),
     isolatedFollowers: z.string().nullish()
 })
 export type Settings = z.output<typeof settingsSchema>
-export type Task = { input: string; title?: string; context: 'fork' | 'task'; returnMode: 'sync' | 'async' }
+export type Task = {
+    input: string
+    title?: string
+    context: 'fork' | 'task'
+    returnMode: 'sync' | 'async'
+    toolNames?: string[]
+}
 
 export function resolveTask(settings: Settings, input: Pick<Task, 'input'> & Partial<Task>): Task {
     const conflicts: string[] = []

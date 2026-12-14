@@ -1,0 +1,115 @@
+---
+title: 'Xpert dynamic sub-agents and ChatKit Workbench'
+description: 'Delegate a task, choose its conversation history, tools and delivery mode, and inspect the run in ChatKit Workbench.'
+---
+
+When a task takes several rounds of research but the main conversation only needs the conclusion, ask the primary agent to delegate it. Each successful dispatch through `spawn_agent` creates a temporary sub-agent under the current assistant. The sub-agent works in a separate conversation branch. The parent can wait for the result or continue with other work.
+
+Intermediate replies and tool messages stay in that branch. The parent receives an acknowledgement or the final result, and you can inspect the work in ChatKit Workbench. This limits growth in the parent’s context. Sub-agents still consume model tokens, and long final answers still take up space in the parent’s history.
+
+## Enable delegation and try it
+
+1. In an assistant conversation, open **New tab → More tools → Assistant settings** in Workbench. If the option is missing, check [Assistant settings access](/en/guides/assistant-settings-workbench).
+2. Open **Middleware** for the primary agent. Choose **Add middleware**, search for **Dynamic sub-agents** (`DynamicSubagents`) and add it. If it is already present, edit the existing entry.
+3. Keep the defaults of `fork`, `sync` and `inherit` for the first run. Choose **Save to draft**, review any other draft changes, then choose **Publish** and reopen the assistant. Use synchronous mode for draft previews.
+4. Send these two messages in the same conversation, one at a time.
+
+> The release window starts on Thursday at 2 p.m. Reply only with “Noted”.
+
+> Delegate a check to a sub-agent. Have it inherit this conversation and wait for its answer. Ask it to return only the day and time agreed in the previous turn, without calling tools.
+
+Expand **Took …** in the main reply and select the **Sub-agent** row. In **Agent runs**, check for **Inherited history** and **Synchronous**. The sub-agent’s own answer at the bottom should say “Thursday at 2 p.m.” If you see only a main reply, check whether the primary agent actually called `spawn_agent`.
+
+You can delegate without creating a node in the assistant’s sub-agent list. Only the primary agent can delegate dynamically. A sub-agent cannot call `spawn_agent` again. A call cannot select a different assistant or add messages to a completed branch. Delegating again starts a new branch.
+
+## Choose history and delivery
+
+Decide whether the task needs prior messages, then decide whether the parent needs the result before continuing. The two settings are independent.
+
+| Context                  | Synchronous `sync`                                                                              | Background `async`                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Inherited history `fork` | Check a proposal against earlier constraints before answering. This is the default combination. | Prepare a risk assessment from the discussion while the main conversation continues. |
+| Task only `task`         | Independently check numbers provided in the assignment before proceeding.                       | Search for named project files and notify the original conversation when finished.   |
+
+**Context** (`context`) determines which conversation messages the sub-agent starts with.
+
+- `fork` takes a snapshot of the history available to the parent model at dispatch. It includes the current user request, any existing summary, text and tool calls with matching results. The new assignment is the sub-agent’s current task. Later parent messages do not enter this branch. The snapshot excludes raw attachments, private reasoning and UI metadata.
+- `task` skips the parent history and summary. Include the necessary data, scope and output format in `input`. The sub-agent can still see anything the parent explicitly puts in `input`. Project instructions, authorized tools and external memory have separate settings.
+
+**Return mode** (`returnMode`) determines when the parent can continue.
+
+- `sync` waits for the sub-agent to finish. On success, the original `spawn_agent` call returns the final text. The parent may add an explanation in its own reply.
+- `async` first returns a receipt with `status` set to `accepted` and an `invocationId`. The parent can finish its turn. When the task ends, the server notifies the original thread and delivers the final result or failure through a separate `read_agent_result` call. Neither a follow-up message from the user nor polling by the parent is required.
+
+By default, a call can override either setting. Enable **Lock context** (`lockContext`) or **Lock return mode** (`lockReturnMode`) to fix a value. Omitting that parameter uses the fixed value. An explicit conflict rejects the call before a sub-agent starts.
+
+## Limit the tools a sub-agent can use
+
+Set **Worker tool policy** (`toolMode`) in the middleware. The `tools` argument on a single call can only narrow this policy. History and tool access are independent. A sub-agent can read earlier messages with all tools disabled.
+
+| Policy      | Assistant setting                                                                                              | Per-call `tools`                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `inherit`   | Default. Keep the existing tool configuration and authorization checks. Existing assistants need no new value. | Omit the field or pass `{"mode":"inherit"}` to keep the assistant’s limits.                     |
+| `allowlist` | Enter comma-separated tool names in **Allowed tool names** (`allowedTools`). A blank list disables all tools.  | Pass `{"mode":"allowlist","names":["sandbox_glob"]}` to keep only authorized tools in the list. |
+| `none`      | Disable tools for all dynamic sub-agents.                                                                      | Pass `{"mode":"none"}` to disable tools for this task.                                          |
+
+Use exact, case-sensitive invocation names. Wildcards are unsupported. A listed tool must be registered on the parent, allowed by the assistant and available to the sub-agent. For example, if the assistant allows only `sandbox_glob`, requesting both `sandbox_glob` and `sandbox_grep` can grant at most the former. Requesting only the latter leaves the sub-agent able to answer without tools.
+
+Per-call `allowlist` requires a `names` array. An empty array disables all tools. Omit `names` in other modes. The policy limits the tools the sub-agent model can call. It does not clear inherited messages, disable middleware processing or bypass approvals.
+
+## Write a task
+
+Users can describe the task in ordinary language. The JSON examples show the arguments the primary agent sends to `spawn_agent`. Only `input` is required. It must contain nonempty text. The optional `title` helps distinguish runs and can contain up to 120 characters.
+
+### Check earlier messages with tools disabled
+
+```json
+{
+  "title": "Check the release window",
+  "input": "Find the release window the user confirmed in this conversation. Return just the day and time, or UNKNOWN if it is missing.",
+  "context": "fork",
+  "returnMode": "sync",
+  "tools": { "mode": "none" }
+}
+```
+
+### Search independently and notify the parent
+
+Use a published assistant that supports sandbox file search. Select the project containing the files, enable `sandbox_glob` and make sure the assistant permits `task` and `async`.
+
+```json
+{
+  "title": "Find quarterly reviews",
+  "input": "Use sandbox_glob in the current working directory to find **/quarterly-review*.md. Return relative paths only. Report no matches or explain any tool failure.",
+  "context": "task",
+  "returnMode": "async",
+  "tools": { "mode": "allowlist", "names": ["sandbox_glob"] }
+}
+```
+
+## Inspect a run in Workbench
+
+Open the task row from the main conversation. Check the title, effective context and return mode, then expand **Process** and the [tool calls](/en/guides/tool-call-timeline). Use **Previous run** and **Next run** to switch between runs. Details are read-only. Closing the panel leaves the task running and does not consume its notification.
+
+| What you see                                | What it means                                                                                                              |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Accepted or Running                         | The service has registered the task or started running it. The parent may reply before the task finishes.                  |
+| Awaiting input                              | Return to the original conversation to handle the approval. Avoid dispatching the task again.                              |
+| Completed                                   | Execution has ended. Check whether the tools succeeded and whether the sub-agent’s final text meets the request.           |
+| Notifying parent or Parent notified         | Delivery is in progress or the original thread has processed the notification. Finishing and notifying are separate steps. |
+| Notification blocked or Outcome unconfirmed | Check access, the assistant revision and the actual outcome. Verify any writes before retrying.                            |
+
+Synchronous steps update with the main conversation. While the panel is visible, background activity refreshes about every five seconds and shows up to 100 items. **Partial activity** indicates that records may have expired, gone missing or been truncated. Access controls limit what you can see. Background details omit raw tool arguments, full tool outputs and private reasoning. Clients without the run view can show inline activity instead.
+
+## Troubleshooting and compatibility
+
+- **Delegation is unavailable.** Check that the middleware is attached to the primary agent, the assistant is published and the model supports tool calls. Sub-agents do not have `spawn_agent`. Tell them directly what work to do.
+- **Earlier messages are missing.** Check the effective context and locks. If historical tool calls cannot be paired with their results, `fork` rejects the task. Provide the necessary information explicitly in a `task` assignment.
+- **A visible tool fails.** Inspect the call for missing prerequisites or access. For example, if a template lookup reports a missing `projectId`, select a project in the conversation. Expanding the allowlist cannot supply the missing project context.
+- **A background result is missing.** `async` requires a published assistant and a saved input message. Administrators can check server encryption, task control, background scheduling and [Handoff delivery](/en/guides/handoff). Background tasks retain the history and tool limits captured at dispatch. The server checks the definition and permissions again at execution. Review queued tasks, pending approvals and outstanding notifications before republishing or disabling the middleware. Keep encryption keys available while jobs still use them.
+
+### Isolate existing local sub-agents
+
+Leave **Isolated local agent keys** (`isolatedFollowers`) blank to preserve existing behavior. To opt in, enter comma-separated keys of directly connected local agents under the same assistant that accept only `input`. Eligible calls keep their original tool name and call ID, run in `task + sync` mode and use the assistant’s tool policy.
+
+Calls that depend on output variables, memory writes, workflow routing, nested delegation or approval interrupts keep their existing behavior. This setting leaves templates, cross-assistant calls, workflow tasks and existing history unchanged. Remove a key and republish to restore the original path. To turn off only the Workbench run view, the host can set `workbench.externalAssistants.enabled` to `false`.

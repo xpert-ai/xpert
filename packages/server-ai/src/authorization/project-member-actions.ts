@@ -3,6 +3,7 @@ import { RequestContext, type ProjectHumanAccess } from '@xpert-ai/plugin-sdk'
 import type { AuthorizationService } from '@xpert-ai/server-core'
 import type { ProjectAction } from '../xpert-project/services/project-action.policy'
 import type { XpertProjectActorScope } from '../xpert-project/services/project-access.service'
+import type { pluginReadKey } from './project-plugin-reads'
 import { ProjectMembership } from './project.policy'
 
 /** The actor and membership must come from the same server-side ACL lookup. Workers have no HTTP principal. */
@@ -10,7 +11,7 @@ export async function projectMemberActions(
     authorization: Pick<AuthorizationService, 'evaluateMany'>,
     { actor, projectId }: { actor: XpertProjectActorScope; projectId: string },
     membership: ProjectMembership['access'],
-    actions: readonly ProjectAction[]
+    actions: readonly (ProjectAction | ReturnType<typeof pluginReadKey>)[]
 ) {
     const current = RequestContext.currentUser()
     if (

@@ -20,7 +20,7 @@ Publishing an Assistant leaves member conversations, other visitors' threads, au
 
 New, copied, and imported projects start with `isPublic` set to `false`. Only the project owner in the current organization can change it. The project must have `active` status and a valid tenant, organization, and owner.
 
-**Review files and conversation text before sharing.** Anyone who knows the project ID can read the permitted content, including existing and future ordinary project conversations. Redaction catches recognizable secrets. Free text and downloadable files can still contain private information.
+**Review published library pages, files and conversation text before sharing.** Anyone who knows the project ID can read the permitted content, including existing and future ordinary project conversations. Redaction catches recognizable secrets. Free text and downloadable files can still contain private information.
 
 1. As the owner, send `PUT /api/xpert-project/:id` with `{"isPublic": true}`.
 2. Open `/project/:id` signed out. For an iframe or a signed-in browser, use `/project/:id?access=public` to force visitor access. The timeline URL is `/project/:id/timeline?access=public`. If session creation fails, the page stays in visitor mode.
@@ -29,6 +29,7 @@ New, copied, and imported projects start with `isPublic` set to `false`. Only th
 | Area               | Visible to visitors                                                  | Restrictions                                                                                           |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Overview and tasks | Project summary, timeline, registered pipeline queries               | No task changes or pipeline execution                                                                  |
+| Library            | Folders and published Markdown in the system Spaces View             | No editing, collaboration, history, drafts or trash. Attachments require separate file permissions.    |
 | Files              | List, read, and download authorized files                            | No uploads or edits. Listings and archives also exclude the root `project.md` and `skills/` directory. |
 | Conversations      | Visible message text on the current branch of a project conversation | No sending or management. Attachments, tool calls, reasoning, and execution details stay private.      |
 | Configuration      | Summaries of experts, member roles, skills, and automations          | No member identities, project instructions, credentials, automation prompts, or changes                |
@@ -87,6 +88,54 @@ The host uses `resolveViewAccess` to select `standard`, `restricted`, or `denied
 Public project reads use the restricted path. The host rechecks project visibility, ownership, scope, and View, bypasses member caches, and limits provider access to the call. A failed check ends the request. Uploads, file sessions, and draft bindings remain unavailable.
 
 `POST /api/view-hosts/project/:id/views/:viewKey/actions/:actionKey` can run a read query such as `pipeline-list` or `download` only when the policy permits it, the host lists it in `readActions`, and the current manifest declares a JSON `invoke` action with `requiredHostAccess: 'read'`. A download also requires both `file.read` and `file.download`. GET data parameters cannot execute actions.
+
+### Authorizing a plugin View
+
+A system plugin can declare public reads on the existing `project.content` slot without adding platform code or configuring a package list. The project policy and resource checks determine which declared operations are available.
+
+The restricted project host supplies only `XPERT_PROJECT_VIEW`. If a View or action requires any other permission, it stays private even with `publicVisitor: 'allow'`. Keep member permissions intact. Expose a separate read query when visitors need a narrower result.
+
+**Verify the installation.** Upgrade the host before deploying a plugin that declares `allow`. Older hosts can reject the manifest. The platform verifies the loader's system registration. An organization installation cannot opt in, and a provider cannot claim another package's identity.
+
+Review the manifest and handlers before installing or upgrading a system plugin. New declarations can affect **all existing and future public projects** that use the provider. Keep discovery, data queries and read handlers free of writes, including lazy initialization. The host cannot infer side effects from a manifest.
+
+**Declare the View and its queries.** Opt in the View and each visitor action separately. The View declaration covers discovery, the manifest, the remote entry and data queries. Omitted actions remain private, including member operations with read access. Only JSON `invoke` actions with explicit `requiredHostAccess: 'read'` qualify. File sessions, uploads, drafts and edit operations remain unavailable.
+
+```ts
+import type { XpertViewActionDefinition } from '@xpert-ai/contracts'
+
+// Fields from the provider's project.content manifest
+const access = { publicVisitor: 'allow' } as const
+const actions = [
+  {
+    key: 'folder.list',
+    label: { en_US: 'List folders' },
+    actionType: 'invoke',
+    requiredHostAccess: 'read',
+    access
+  },
+  {
+    key: 'page.read',
+    label: { en_US: 'Preview published page' },
+    actionType: 'invoke',
+    requiredHostAccess: 'read',
+    access: {
+      publicVisitor: 'allow',
+      resource: {
+        kind: 'publishedDocument',
+        idField: 'itemId',
+        sourceProvider: 'spaces',
+        modelKey: 'markdown.tiptap'
+      }
+    }
+  }
+] satisfies XpertViewActionDefinition[]
+// Return both access and actions on the project View.
+```
+
+**Enforce policy and resource ownership.** The host derives a separate permission for each View and action from the registered package, normalized View key and optional action key. For example, a policy source can deny `project.plugin:@xpert-ai/plugin-spaces:spaces.views__spaces.workspace:page.read.read` while retaining folder listing. The UI consumes the filtered manifest. Direct requests must pass the same checks, including the current project scope, activation and existing permissions. Removing the declaration blocks subsequent requests once the updated provider is loaded.
+
+Use `publishedDocument` only to read the committed head of a single document. The action input must contain a nonempty string in the field named by `idField`. The handler still validates the project, hierarchy and visibility. The document service verifies tenant, organization, project, resource ID, system package, source provider, model and revision hash. A selector grants no access to other actions, previous versions, collaboration state or drafts. New resource kinds or host slots need their own platform enforcement.
 
 ## ChatKit sandbox permissions
 
@@ -192,5 +241,6 @@ function testRules(scope: PolicyScope, limitedUserId: string): PolicySet {
 
 - In a fresh visitor session, send a message to the public Assistant. Confirm a reply and zero requests to `GET /api/ai/sandbox/threads/:threadId/services`, including after reopening the conversation.
 - With a member account, check service listing and stopping separately on an authorized test thread. A read-only member cannot stop services.
-- In a signed-in browser, force `?access=public`. Check all four areas above. Verify the API rejects task updates, another project's data, and drafts even when requested directly.
+- In a signed-in browser, force `?access=public` and check each area listed above. Verify the API rejects task updates, another project's data, and drafts even when requested directly.
+- With Spaces installed, save a test page as a member. Open `/project/:id/library?access=public` directly and verify the published text is visible without an editor. Check that the visitor can call `folder.list` and `page.read` but cannot call `item.edit` or open a collaboration session.
 - Disable project sharing and retry a read with the existing visitor session. Verify rejection. Confirm the public Assistant still answers questions.

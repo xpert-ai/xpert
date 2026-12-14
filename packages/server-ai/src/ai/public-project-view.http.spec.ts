@@ -1,3 +1,5 @@
+import { pluginReadKey } from '../authorization/project-plugin-reads'
+import { library, reports } from '../authorization/project-plugin-reads.test-fixture'
 // Real Passport strategy, route guard, permission interceptor and View service.
 // The project lookup and provider are fixtures. Both Views use the same authenticated project.
 import { PublicSessionService } from '../authorization/public-session/public-session.service'
@@ -10,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { configuration } from '../xpert-project/views/project-views'
 import { PROJECT_CONFIGURATION_ACTIONS, PROJECT_CONFIGURATION_PROVIDER } from '@xpert-ai/contracts'
-import { projectViewRead } from '../xpert-project/services/project-view-read-access'
+import { projectViewRead, projectDocumentRead } from '../xpert-project/services/project-view-read-access'
 import { XpertProjectController } from '../xpert-project/project.controller'
 import { XpertProjectService } from '../xpert-project/project.service'
 import { resolveProjectViewAccess } from '../view-extension/hosts/project-view-access'
@@ -18,11 +20,12 @@ import { ProjectPolicy, projectReadScope, authorizedVisitorAccess } from '../aut
 import { AssistantPolicy } from '../authorization/assistant.policy'
 import { projectOverviewAction, viewActions } from '../xpert-project/services/project-action.policy'
 import { AssistantOperations } from '../authorization/assistant-operations'
-import { Controller, Get, INestApplication, Post, UseGuards } from '@nestjs/common'
+import { Module, Controller, Get, INestApplication, Post, UseGuards } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { CqrsModule, QueryHandler } from '@nestjs/cqrs'
 import { ResolvePublicProjectQuery } from '../xpert-project/queries/index'
 import {
+    PublicPluginViews,
     AuthorizationModule,
     AuthorizationService,
     type PolicyScope,
@@ -35,7 +38,7 @@ import { DataSource } from 'typeorm'
 import { ResolveClientSecretPrincipalHandler } from './queries/handlers/resolve-client-secret-principal.handler'
 import { Test } from '@nestjs/testing'
 import { AIPermissionsEnum, SecretTokenBindingType, UserType, XpertExtensionViewManifest } from '@xpert-ai/contracts'
-import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
+import { RequestContext, RequestContextMiddleware, SYSTEM_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
 import passport from 'passport'
 import { RequestContextMiddleware as LegacyContext } from '../../../server/src/core/context/request-context.middleware'
 import { SecretTokenService } from '../../../server/src/secret-token/secret-token.service'
@@ -99,7 +102,11 @@ describe('PUBLIC resource and operation boundary', () => {
                 projectOverviewAction,
                 'conversation.read',
                 AssistantOperations.Chat,
-                ...viewActions
+                ...viewActions,
+                ...[library, reports].flatMap((view) => [
+                    pluginReadKey(view),
+                    ...Array.from(view.actions.keys(), (key) => pluginReadKey(view, key))
+                ])
             ]
             return {
                 ...scope,
@@ -170,6 +177,13 @@ describe('PUBLIC resource and operation boundary', () => {
     const request = (path: string, method = 'GET', headers: Record<string, string> = {}) =>
         fetch(origin + path, { method, headers: { authorization: 'Bearer cs-x-project', ...headers } })
 
+    const invoke = (url: string, input: object) =>
+        fetch(origin + url, {
+            method: 'POST',
+            headers: { authorization: 'Bearer cs-x-project', 'content-type': 'application/json' },
+            body: JSON.stringify({ input })
+        })
+
     beforeAll(async () => {
         @QueryHandler(ResolvePublicProjectQuery)
         class TestGrantHandler {
@@ -182,6 +196,7 @@ describe('PUBLIC resource and operation boundary', () => {
             slots: [
                 { key: 'task.management', mode: 'sections' },
                 { key: configuration.slot, mode: 'sections' },
+                { key: library.slot, mode: 'sections' },
                 { key: fileView.slot, mode: 'sections' }
             ],
             resolve: privateRead,
@@ -189,24 +204,41 @@ describe('PUBLIC resource and operation boundary', () => {
             resolveViewAccess: (context, authorization) =>
                 resolveProjectViewAccess(context, authorization, findPublicProject, module.get(AuthorizationService))
         }
+        const registry = {
+            get: () => provider,
+            getSource: source,
+            listEntries: () =>
+                source()?.kind === 'plugin'
+                    ? [
+                          {
+                              providerKey:
+                                  source().pluginName === reports.systemPlugin ? 'reports.views' : 'spaces.views',
+                              provider
+                          }
+                      ]
+                    : [
+                          { providerKey: 'platform.project-tasks', provider },
+                          { providerKey: 'platform.workspace-files', provider },
+                          { providerKey: PROJECT_CONFIGURATION_PROVIDER, provider },
+                          { providerKey: 'private', provider: { supports: privateRead } }
+                      ]
+        }
+        const hosts = { get: () => host }
+        const catalog = new PublicPluginViews(registry as never, hosts as never)
+        @Module({ providers: [{ provide: PublicPluginViews, useValue: catalog }], exports: [PublicPluginViews] })
+        class PluginViewsModule {}
         const service = new ViewExtensionService(
-            {
-                get: () => provider,
-                getSource: source,
-                listEntries: () => [
-                    { providerKey: 'platform.project-tasks', provider },
-                    { providerKey: 'platform.workspace-files', provider },
-                    { providerKey: PROJECT_CONFIGURATION_PROVIDER, provider },
-                    { providerKey: 'private', provider: { supports: privateRead } }
-                ]
-            } as never,
-            { get: () => host } as never,
+            registry as never,
+            hosts as never,
             new ViewExtensionPermissionService(),
             { getOrSetViewData: privateRead, getOrSetSlotViews: privateRead } as never
         )
         const module = await Test.createTestingModule({
             imports: [
-                AuthorizationModule.forRoot([ProjectPolicy, AssistantPolicy], { source: TestPolicies }),
+                AuthorizationModule.forRoot([ProjectPolicy, AssistantPolicy], {
+                    source: TestPolicies,
+                    imports: [PluginViewsModule]
+                }),
                 CqrsModule.forRoot()
             ],
             controllers: [
@@ -384,6 +416,184 @@ describe('PUBLIC resource and operation boundary', () => {
         expect((await request(list)).status).toBe(403)
         expect(transcript).toHaveBeenCalledTimes(1)
     })
+    it('authorizes another plugin in the same slot with independent, revocable document reads', async () => {
+        const url = project + '/views/' + reports.viewKey
+        const preview = url + '/actions/report.preview'
+        const summary = async () => {
+            getOverviewSummary.mockImplementationOnce(() =>
+                authorizedVisitorAccess(app.get(AuthorizationService), 'alpha')
+            )
+            return (await (await request('/overview?projectId=alpha')).json()).views
+        }
+        const item = { slot: reports.slot, viewKey: reports.viewKey, readActions: ['summary', 'report.preview'] }
+        expect(await summary()).not.toContainEqual(item)
+        source.mockReturnValue({ kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: reports.systemPlugin })
+        provider.getViewManifests.mockReturnValue([
+            {
+                ...manifest,
+                key: 'reports.summary',
+                access: { publicVisitor: 'allow' },
+                slot: reports.slot,
+                source: { provider: 'reports.views' },
+                actions: ['summary', 'report.preview', 'extra'].map((key) => ({
+                    access: reports.actions.has(key)
+                        ? { publicVisitor: 'allow', resource: reports.actions.get(key) }
+                        : undefined,
+                    key,
+                    label: { en_US: key },
+                    actionType: 'invoke',
+                    requiredHostAccess: 'read'
+                }))
+            }
+        ])
+        expect(await summary()).toContainEqual(item)
+        expect((await request(url + '/actions/extra', 'POST')).status).toBe(403)
+        expect((await invoke(preview, { itemId: 'report' })).status).toBe(403)
+        const seen: string[] = []
+        provider.executeViewAction.mockImplementationOnce(async () => {
+            expect(() => projectDocumentRead('alpha', 'report')).toThrow()
+            seen.push('summary')
+            return { success: true }
+        })
+        expect((await invoke(url + '/actions/summary', { reportId: 'report' })).ok).toBe(true)
+        provider.executeViewAction.mockImplementationOnce(async () => {
+            expect(projectDocumentRead('alpha', 'report')).toMatchObject({
+                systemPlugin: reports.systemPlugin,
+                sourceProvider: 'reports',
+                modelKey: 'reports.text'
+            })
+            expect(() => projectDocumentRead('alpha', 'foreign')).toThrow()
+            expect(() => projectDocumentRead('other', 'report')).toThrow()
+            seen.push('preview')
+            return { success: true }
+        })
+        expect((await invoke(preview, { reportId: 'report' })).ok).toBe(true)
+        expect(seen).toEqual(['summary', 'preview'])
+        denied.add(pluginReadKey(reports, 'report.preview'))
+        expect(await summary()).toContainEqual({ ...item, readActions: ['summary'] })
+        expect((await invoke(preview, { reportId: 'report' })).status).toBe(403)
+        provider.getViewManifests.mockReturnValue([])
+        expect((await request(url + '/data')).status).toBe(403)
+        expect((await invoke(url + '/actions/summary', {})).status).toBe(403)
+    })
+
+    it('requires the registered Spaces source, library permission and an explicit read action', async () => {
+        const url = project + '/views/' + library.viewKey
+        const slot = project + '/slots/' + library.slot + '/views'
+        const trusted = { kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: library.systemPlugin }
+        const keys = ['page.read', 'folder.list', 'item.edit', 'document.open', 'library.sync']
+        provider.getViewManifests.mockReturnValue([
+            {
+                ...manifest,
+                key: 'spaces.workspace',
+                access: { publicVisitor: 'allow' },
+                slot: library.slot,
+                source: { provider: 'spaces.views', plugin: library.systemPlugin },
+                actions: keys.map((key) => ({
+                    access: library.actions.has(key)
+                        ? { publicVisitor: 'allow', resource: library.actions.get(key) }
+                        : undefined,
+                    key,
+                    actionType: 'invoke',
+                    label: { en_US: key },
+                    requiredHostAccess: 'read'
+                }))
+            }
+        ])
+        for (const sourceOverride of [{ kind: 'builtin' }, { scopeKey: 'org' }, { pluginName: '' }]) {
+            source.mockReturnValue({ ...trusted, ...sourceOverride })
+            expect((await request(slot)).status).toBe(403)
+            for (const path of ['/remote-component/entry', '/data'])
+                expect((await request(url + path)).status).toBe(403)
+            expect((await request(url + '/actions/page.read', 'POST')).status).toBe(403)
+        }
+        expect(provider.supports).not.toHaveBeenCalled()
+        source.mockReturnValue({ ...trusted, pluginName: 'other' })
+        expect((await request(slot)).status).toBe(403)
+        expect((await request(url + '/data')).status).toBe(403)
+        expect((await request(url + '/actions/page.read', 'POST')).status).toBe(403)
+        source.mockReturnValue(trusted)
+        getOverviewSummary.mockImplementationOnce(() => authorizedVisitorAccess(app.get(AuthorizationService), 'alpha'))
+        const summary = await (await request('/overview?projectId=alpha')).json()
+        expect(summary.views.find((view: { slot: string }) => view.slot === library.slot)).toEqual({
+            slot: library.slot,
+            viewKey: library.viewKey,
+            readActions: ['page.read', 'folder.list']
+        })
+        const [visible] = await (await request(slot)).json()
+        expect(visible.actions.map(({ key }: { key: string }) => key)).toEqual(['page.read', 'folder.list'])
+        expect(visible.clientCommands).toBeUndefined()
+        expect(JSON.stringify(visible)).not.toContain('publishedDocument')
+        expect((await request(url + '/data')).status).toBe(200)
+        expect((await request(url + '/remote-component/entry')).status).toBe(200)
+        expect(readData.mock.calls[0][0].hostState).toEqual({ restricted: true })
+        expect((await invoke(url + '/actions/page.read', { itemId: 'page' })).ok).toBe(true)
+        expect((await request(url + '/actions/folder.list', 'POST')).ok).toBe(true)
+        for (const key of [...keys.slice(2), 'item.create', 'file.upload/file', 'document.history', 'document.session'])
+            expect((await request(url + '/actions/' + key, 'POST')).status).toBe(403)
+        denied.add(pluginReadKey(library))
+        expect((await request(url + '/actions/page.read', 'POST')).status).toBe(403)
+        expect((await request(url + '/data')).status).toBe(403)
+        expect(provider.executeViewAction).toHaveBeenCalledTimes(2)
+    })
+
+    it('requires fresh View and Action declarations on each request to a system plugin', async () => {
+        const url = project + '/views/' + reports.viewKey
+        const summary = url + '/actions/summary'
+        source.mockReturnValue({ kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: reports.systemPlugin })
+        const base = { ...manifest, slot: reports.slot, key: 'reports.summary', source: { provider: 'reports.views' } }
+        const allow = { publicVisitor: 'allow' }
+        const action = {
+            key: 'summary',
+            label: { en_US: 'Read' },
+            actionType: 'invoke',
+            requiredHostAccess: 'read',
+            access: allow
+        }
+        const declare = (actions: object[], access?: object) =>
+            provider.getViewManifests.mockReturnValue([{ ...base, access, actions }])
+        for (const access of [undefined, { publicVisitor: 'deny' }, { publicVisitor: 'unknown' }]) {
+            declare([action], access)
+            expect((await request(url + '/data')).status).toBe(403)
+            expect((await invoke(summary, {})).status).toBe(403)
+        }
+        declare([action], allow)
+        expect((await invoke(summary, {})).ok).toBe(true)
+        for (const patch of [
+            { access: undefined },
+            { access: { publicVisitor: 'deny' } },
+            { requiredHostAccess: 'edit' },
+            { requiredHostAccess: undefined },
+            { transport: 'file' },
+            { permissions: ['extra'] },
+            { access: { ...allow, resource: { kind: 'draft' } } }
+        ]) {
+            declare([{ ...action, ...patch }], allow)
+            expect((await invoke(summary, {})).status).toBe(403)
+        }
+        // The same credential and selector must still be valid when the provider is dispatched.
+        const approved = { ...base, access: allow, actions: [action] }
+        for (const updated of [
+            [{ ...approved, source: { provider: 'other' } }],
+            [{ ...approved, source: { provider: 'reports.views', plugin: 'other' } }],
+            [approved, approved],
+            [
+                {
+                    ...approved,
+                    actions: [{ ...action, access: { ...allow, resource: reports.actions.get('report.preview') } }]
+                }
+            ]
+        ]) {
+            provider.getViewManifests.mockReturnValueOnce([approved]).mockReturnValue(updated)
+            expect((await invoke(summary, { reportId: 'id' })).status).toBe(403)
+        }
+        declare([action, action], allow)
+        expect((await invoke(summary, {})).status).toBe(403)
+        declare([action], { publicVisitor: 'deny' })
+        expect((await invoke(summary, {})).status).toBe(403)
+        expect(provider.executeViewAction).toHaveBeenCalledTimes(1)
+    })
+
     it('propagates independent domain denials to both the original configuration View and project summary', async () => {
         const summary = async () => {
             getOverviewSummary.mockImplementationOnce(() =>
@@ -408,6 +618,7 @@ describe('PUBLIC resource and operation boundary', () => {
         expect(view.actions ?? []).toEqual([])
         expect((await request(url + '/data')).status).toBe(200)
         expect(readData.mock.calls[0][0].hostState).toEqual({
+            restricted: true,
             projectConfigurationSections: ['experts', 'members', 'skills', 'automations']
         })
         for (const action of [...PROJECT_CONFIGURATION_ACTIONS, 'instructions', 'skill-upload/file']) {
@@ -466,7 +677,7 @@ describe('PUBLIC resource and operation boundary', () => {
         expect(response.status).toBe(200)
         expect(response.headers.get('cache-control')).toBe('no-store')
         expect(await response.json()).toEqual({ items: [{ title: 'Public task' }] })
-        expect(readData.mock.calls[0][0].hostState).toBeUndefined()
+        expect(readData.mock.calls[0][0].hostState).toEqual({ restricted: true })
         expect(execute).toHaveBeenCalledWith(new ResolvePublicProjectQuery('alpha', 'tenant', 'org'))
         expect(findPublicProject).toHaveBeenLastCalledWith('alpha', { tenantId: 'tenant', organizationId: 'org' })
         expect(readData).toHaveBeenLastCalledWith(

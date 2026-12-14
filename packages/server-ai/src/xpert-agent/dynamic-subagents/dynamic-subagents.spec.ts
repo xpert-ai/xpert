@@ -9,6 +9,9 @@ import { isolatedLocalCandidate } from './local-migration'
 import { Subscriber } from 'rxjs'
 import { Command, interrupt } from '@langchain/langgraph'
 import { AIMessage, HumanMessage, ToolMessage, isToolMessage } from '@langchain/core/messages'
+import { tool } from '@langchain/core/tools'
+import { z } from 'zod'
+import { ToolsetGetToolsCommand } from '../../xpert-toolset/commands/index'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,7 +56,7 @@ describe('dynamic workers on the compiled Assistant graph', () => {
         jest.restoreAllMocks()
         await rm(dir, { recursive: true, force: true })
     })
-    function fixture(background = false, isolation?: string) {
+    function fixture(background = false, isolation?: string, settings?: object) {
         const store = new MemoryInvocationStore()
         const registry = new AgentRuntimeRegistry({} as DiscoveryService, new Reflector())
         registry.register('xpert', new NativeAgentRuntimeStrategy(), {
@@ -95,7 +98,7 @@ describe('dynamic workers on the compiled Assistant graph', () => {
                 controls as unknown as ExecutionCancelService
             )
         )
-        f.addMiddleware(middleware, isolation ? { isolatedFollowers: isolation } : undefined)
+        f.addMiddleware(middleware, isolation ? { ...settings, isolatedFollowers: isolation } : settings)
         f.toolRun.mockResolvedValue('child-secret'.repeat(1000))
         f.model.mockImplementation(async (messages) => {
             const last = messages.at(-1)
@@ -113,7 +116,7 @@ describe('dynamic workers on the compiled Assistant graph', () => {
         })
         return { f, store, controls, runner, queries }
     }
-    async function backgroundFixture(mode: 'fork' | 'task', approval = false) {
+    async function backgroundFixture(mode: 'fork' | 'task', approval = false, tools?: object) {
         environment.secretsEncryptionKey = '0123456789abcdef0123456789abcdef'
         const { f, store, controls, runner, queries } = fixture(true)
         const applied = jest.fn()
@@ -130,7 +133,12 @@ describe('dynamic workers on the compiled Assistant graph', () => {
                         {
                             id: 'dispatch',
                             name: SPAWN,
-                            args: { context: mode, returnMode: 'async', input: 'review-' + mode }
+                            args: {
+                                context: mode,
+                                returnMode: 'async',
+                                input: 'review-' + mode,
+                                ...(tools ? { tools } : {})
+                            }
                         }
                     ]
                 })
@@ -226,6 +234,139 @@ describe('dynamic workers on the compiled Assistant graph', () => {
         }
         return { execute, current, store, id, f, recorder, applied, notification, tasks, updates }
     }
+    it.each([
+        [{ toolMode: 'none' }, { mode: 'inherit' }],
+        [
+            { toolMode: 'allowlist', allowedTools: 'other' },
+            { mode: 'allowlist', names: [toolName] }
+        ],
+        [{ toolMode: 'allowlist', allowedTools: '' }, undefined],
+        [{}, { mode: 'none' }]
+    ] as const)('blocks unlisted calls at both model binding and execution for %j / %j', async (settings, tools) => {
+        const { f } = fixture(false, undefined, settings)
+        f.model.mockResolvedValueOnce(
+            new AIMessage({
+                content: '',
+                tool_calls: [{ id: 'dispatch', name: SPAWN, args: { input: 'review', ...(tools ? { tools } : {}) } }]
+            })
+        )
+        const graph = await f.compile()
+        const result = await graph.invoke(input('delegate'), config)
+        // The fixture deliberately emits test_operation even when no tools are bound.
+        expect(f.toolRun).not.toHaveBeenCalled()
+        expect(f.requests).toHaveLength(4)
+        expect(f.bindTools).toHaveBeenCalledTimes(2)
+        for (const [bound] of f.bindTools.mock.calls) {
+            expect(bound).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({ name: toolName }),
+                    expect.objectContaining({ name: SPAWN })
+                ])
+            )
+        }
+        expect(result.messages.filter(isToolMessage).map((m) => m.content)).toEqual(['conclusion'])
+    })
+    it('intersects toolsets, disabled user preferences and middleware permissions without changing parent bindings', async () => {
+        const { f } = fixture(false, undefined, { toolMode: 'allowlist', allowedTools: 'read,disabled' })
+        const read = jest.fn(async () => 'permitted')
+        const denied = jest.fn(async () => 'must not run')
+        const execute = f.commandBus.execute.getMockImplementation()
+        f.commandBus.execute.mockImplementation(async (command) => {
+            if (!(command instanceof ToolsetGetToolsCommand)) return execute(command)
+            return [
+                {
+                    providerName: 'files',
+                    getName: () => 'files',
+                    getId: () => 'files',
+                    getVariables: () => [],
+                    getToolTitle: (name: string) => ({ en_US: name }),
+                    close: async () => undefined,
+                    initTools: () =>
+                        ['read', 'write', 'disabled'].map((name) =>
+                            tool(name === 'read' ? read : denied, { name, description: name, schema: z.object({}) })
+                        )
+                }
+            ]
+        })
+        f.model
+            .mockResolvedValueOnce(
+                new AIMessage({
+                    content: '',
+                    tool_calls: [
+                        {
+                            id: 'dispatch',
+                            name: SPAWN,
+                            args: {
+                                input: 'review',
+                                tools: { mode: 'allowlist', names: ['write', 'read', 'disabled', toolName] }
+                            }
+                        }
+                    ]
+                })
+            )
+            .mockResolvedValueOnce(
+                new AIMessage({
+                    content: '',
+                    tool_calls: ['read', 'write', 'disabled', toolName].map((name) => ({
+                        id: 'attempt-' + name,
+                        name,
+                        args: {}
+                    }))
+                })
+            )
+        const graph = await f.compile({
+            toolPreferences: {
+                version: 1,
+                toolsets: { files: { toolsetName: 'files', disabledTools: ['disabled'] } }
+            }
+        })
+        await graph.invoke(input('delegate'), config)
+        expect(read).toHaveBeenCalledTimes(1)
+        expect(denied).not.toHaveBeenCalled()
+        expect(f.toolRun).not.toHaveBeenCalled()
+        const bindings = f.bindTools.mock.calls.map(([items]) => items)
+        expect(bindings[0]).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ name: 'write' }),
+                expect.objectContaining({ name: toolName })
+            ])
+        )
+        expect(bindings.at(-1)).toEqual(bindings[0])
+        expect(bindings[1]).toEqual([expect.objectContaining({ name: 'read' })])
+    })
+    it('keeps per-dispatch tool policies separate for concurrent children', async () => {
+        const { f } = fixture(false, undefined, { toolMode: 'allowlist', allowedTools: 'other, ' + toolName })
+        f.model.mockResolvedValueOnce(
+            new AIMessage({
+                content: '',
+                tool_calls: [
+                    {
+                        id: 'one',
+                        name: SPAWN,
+                        args: { input: 'review', tools: { mode: 'allowlist', names: [toolName, SPAWN] } }
+                    },
+                    { id: 'two', name: SPAWN, args: { input: 'review', context: 'task', tools: { mode: 'none' } } }
+                ]
+            })
+        )
+        const graph = await f.compile()
+        const result = await graph.invoke(input('delegate'), config)
+        expect(f.toolRun).toHaveBeenCalledTimes(1)
+        expect(result.messages.filter(isToolMessage).map((m) => m.content)).toEqual(['conclusion', 'conclusion'])
+        const childBindings = f.bindTools.mock.calls.slice(1, -1)
+        expect(childBindings).toHaveLength(2)
+        for (const [bound] of childBindings) expect(bound).toEqual([expect.objectContaining({ name: toolName })])
+    })
+    it('keeps a no-tools policy when a detached job is reopened and redelivered', async () => {
+        const { current, id, execute, f } = await backgroundFixture('task', false, { mode: 'none' })
+        const job = openJob(id, current().invocation.handle.metadata.job)
+        expect(job.task).toMatchObject({ toolNames: [] })
+        await execute()
+        await execute()
+        expect(current().invocation).toMatchObject({ status: 'succeeded', result: { text: 'conclusion' } })
+        expect(f.toolRun).not.toHaveBeenCalled()
+        expect(f.bindTools).toHaveBeenCalledTimes(2)
+    })
     it.each(['fork', 'task'] as const)(
         'executes a durable %s job after the caller ends and never repeats it on redelivery',
         async (mode) => {
@@ -280,6 +421,22 @@ describe('dynamic workers on the compiled Assistant graph', () => {
         ).toBe(false)
         parent.team.agentConfig.interruptBefore = ['helper']
         expect(isolatedLocalCandidate(parent, child, 'helper', graph)).toBe(false)
+    })
+    it('applies the Assistant tool ceiling to an opted-in local worker without changing its arguments', async () => {
+        const { f, store } = fixture(false, 'buyer', { toolMode: 'none' })
+        f.model.mockResolvedValueOnce(
+            new AIMessage({
+                content: '',
+                tool_calls: [{ id: 'original', name: 'buyer', args: { input: 'Check quote' } }]
+            })
+        )
+        const graph = await f.compile({ subscriber: new Subscriber<MessageEvent>() })
+        const result = await graph.invoke(input('delegate'), config)
+        expect(store.rows.size).toBe(1)
+        expect(f.toolRun).not.toHaveBeenCalled()
+        expect(result.messages.filter(isToolMessage)).toMatchObject([
+            { tool_call_id: 'original', content: 'conclusion' }
+        ])
     })
     it.each(['buyer', 'other', ''])(
         'only migrates an opted-in local tool (%s) and retains its original call ID',
@@ -378,21 +535,24 @@ describe('dynamic workers on the compiled Assistant graph', () => {
         expect(supplied.at(-1).content).toBe('conclusion')
         expect(JSON.stringify(supplied)).not.toContain('child-secret')
     })
-    it('asks for approval in a separate parent turn then resumes the original worker exactly once', async () => {
-        const { execute, notification, current, applied } = await backgroundFixture('task', true)
-        await execute()
-        expect(current().invocation).toMatchObject({ status: 'waiting' })
-        const { next, cfg } = await notification()
-        const pending = await next.invoke(input('confirm'), cfg)
-        expect(pending.__interrupt__?.[0].value).toBe('Confirm worker action')
-        expect(applied).not.toHaveBeenCalled()
-        await next.invoke(new Command({ resume: 'approved' }), cfg)
-        expect(current().invocation.status).toBe('running')
-        await execute()
-        expect(current().invocation).toMatchObject({ status: 'succeeded', result: { text: 'conclusion' } })
-        expect(applied).toHaveBeenCalledTimes(1)
-        expect(applied).toHaveBeenCalledWith('approved')
-    })
+    it.each([undefined, { mode: 'allowlist', names: [toolName] }])(
+        'resumes the approved worker exactly once with policy %j',
+        async (tools) => {
+            const { execute, notification, current, applied } = await backgroundFixture('task', true, tools)
+            await execute()
+            expect(current().invocation).toMatchObject({ status: 'waiting' })
+            const { next, cfg } = await notification()
+            const pending = await next.invoke(input('confirm'), cfg)
+            expect(pending.__interrupt__?.[0].value).toBe('Confirm worker action')
+            expect(applied).not.toHaveBeenCalled()
+            await next.invoke(new Command({ resume: 'approved' }), cfg)
+            expect(current().invocation.status).toBe('running')
+            await execute()
+            expect(current().invocation).toMatchObject({ status: 'succeeded', result: { text: 'conclusion' } })
+            expect(applied).toHaveBeenCalledTimes(1)
+            expect(applied).toHaveBeenCalledWith('approved')
+        }
+    )
     it('keeps a paused job scheduled and waits for parent resume', async () => {
         const { execute, current, tasks, updates, f } = await backgroundFixture('task')
         const intent = jest.spyOn(tasks, 'desired').mockResolvedValue('paused')

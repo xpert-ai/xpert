@@ -60,29 +60,53 @@ describe('Project identity selection on the shared detail route', () => {
     expect(TestBed.inject(Router).url).toBe(url + '/' + path + '?access=public')
   })
 
-  it.each(['config', 'tasks'])('retains the visitor scope for %s and waits for an explicit grant', async (path) => {
-    store.token = 'signed in'
-    const target = url + '/' + path + '?access=public'
-    const page = await harness.navigateByUrl(target, Probe)
-    expect(TestBed.inject(Router).url).toBe(target)
-    expect(page.context.canOpen(path)).toBe(false)
-    page.context.session!.allowedActions.set(['conversation.read'])
-    page.context.session!.views.set([{ slot: 'project.configuration', viewKey: 'config', readActions: [] }])
-    expect(page.context.canOpen(path)).toBe(true)
-    expect(page.context.can('assistant.use')).toBe(false)
-    expect(page.context.can('project.content.read')).toBe(false)
-  })
-
-  it.each(['application', 'pipelines', 'library'])(
-    'keeps restricted deep link %s out of the member layout',
+  it.each(['config', 'tasks', 'library'])(
+    'retains the visitor scope for %s and waits for an explicit grant',
     async (path) => {
       store.token = 'signed in'
-      const page = await harness.navigateByUrl(url + '/' + path + '?access=public&chat=open', Probe)
-      expect(page.context.session).not.toBeNull()
+      const target = url + '/' + path + '?access=public'
+      const page = await harness.navigateByUrl(target, Probe)
+      expect(TestBed.inject(Router).url).toBe(target)
       expect(page.context.canOpen(path)).toBe(false)
-      expect(TestBed.inject(Router).url).toBe(url + '?access=public')
+      page.context.session!.allowedActions.set(['conversation.read'])
+      page.context.session!.views.set([
+        { slot: 'project.configuration', viewKey: 'config', readActions: [] },
+        { slot: 'project.content', viewKey: 'library', readActions: [] }
+      ])
+      expect(page.context.canOpen(path)).toBe(true)
+      expect(page.context.can('assistant.use')).toBe(false)
+      expect(page.context.can('project.content.read')).toBe(false)
     }
   )
+
+  it('keeps grants separate for providers sharing a slot and drops revoked Views', async () => {
+    const { context } = await harness.navigateByUrl(url + '/library?access=public', Probe)
+    const slot = 'project.content'
+    const key = 'reports.views__reports.summary'
+    const manifest = {
+      key,
+      slot,
+      hostType: 'project',
+      title: 'Reports',
+      view: { type: 'raw_json' as const },
+      actions: ['summary', 'private'].map((key) => ({ key, label: key, actionType: 'invoke' as const }))
+    }
+    const views = [manifest, { ...manifest, key: 'other' }, { ...manifest, slot: 'project.files' }]
+    context.session!.views.set([{ slot, viewKey: key, readActions: ['summary'] }])
+    expect(context.canOpen('library')).toBe(true)
+    expect(context.contentViews(views)).toEqual([{ ...manifest, actions: [manifest.actions[0]] }])
+    context.session!.views.set([])
+    expect(context.canOpen('library')).toBe(false)
+    expect(context.contentViews(views)).toEqual([])
+  })
+
+  it.each(['application', 'pipelines'])('keeps restricted deep link %s out of the member layout', async (path) => {
+    store.token = 'signed in'
+    const page = await harness.navigateByUrl(url + '/' + path + '?access=public&chat=open', Probe)
+    expect(page.context.session).not.toBeNull()
+    expect(page.context.canOpen(path)).toBe(false)
+    expect(TestBed.inject(Router).url).toBe(url + '?access=public')
+  })
 
   it.each(['/project', '/project/execution-analysis', '/project/invitations/accept', '/project/not-an-id'])(
     'leaves %s under the existing signed-in guards',
