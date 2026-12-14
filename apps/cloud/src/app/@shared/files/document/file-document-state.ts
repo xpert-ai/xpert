@@ -216,6 +216,7 @@ export class FileDocumentState {
 
   async guardDirtyBefore(action: () => Promise<void> | void) {
     if (this.saving()) return false
+    if (this.isMarkdownFile() && this.panelMode() === 'edit') await this.fileViewer()?.finishEditing()
     if (!this.dirty()) {
       await action()
       return true
@@ -331,7 +332,7 @@ export class FileDocumentState {
   }
 
   private async saveSharedFile(document: SharedFileDocument) {
-    await this.fileViewer()?.finishEditing()
+    if (!this.isMarkdownFile()) await this.fileViewer()?.finishEditing()
     if (!document.beginSave()) return false
     try {
       await document.flush(true)
@@ -396,6 +397,11 @@ export class FileDocumentState {
 
   async saveActiveFile(savedDocument?: File) {
     if (this.saving()) return false
+    // The first Markdown edit can still be pending when the user saves.
+    if (this.isMarkdownFile() && this.panelMode() === 'edit') {
+      await this.fileViewer()?.finishEditing()
+      if (this.saving()) return false
+    }
     const fileSaver = this.fileSaver()
     const binaryFileSaver = this.binaryFileSaver()
     const filePath = this.activeFilePath()

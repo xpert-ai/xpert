@@ -94,6 +94,33 @@ describe('shared file drafts', () => {
     return viewer
   }
 
+  it('checks for unsaved Markdown after reading the pending keystroke on navigation', async () => {
+    const { tree } = await pair()
+    const viewer = new FileViewerComponent()
+    viewer.finishEditing = jest.fn(async () => tree.changeContent('pending edit'))
+    tree.fileViewer.set(viewer)
+    const navigate = jest.fn()
+    const prompt = jest.spyOn(tree, 'openDirtyDialog')
+    expect(await tree.guardDirtyBefore(navigate)).toBe(false)
+    expect(navigate).not.toHaveBeenCalled()
+    expect(prompt).toHaveBeenCalledTimes(1)
+    expect(tree.draftContent()).toBe('pending edit')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('saves the pending rich text before the debounced first update in a standalone workbench', async () => {
+    const state = create('')
+    await state.loadActiveFile('SKILL.md')
+    await state.switchPanelMode('edit')
+    const viewer = new FileViewerComponent()
+    viewer.finishEditing = jest.fn(async () => state.changeContent('latest text'))
+    state.fileViewer.set(viewer)
+    expect(state.dirty()).toBe(false)
+    expect(await state.saveActiveFile()).toBe(true)
+    expect(save).toHaveBeenCalledWith('SKILL.md', 'latest text')
+    expect(state.dirty()).toBe(false)
+  })
+
   it('shares text drafts immediately with a view-only entry and only writes on Save', async () => {
     const { tree, tab } = await pair()
     tree.changeContent('draft')
