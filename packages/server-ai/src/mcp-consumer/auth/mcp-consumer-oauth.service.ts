@@ -1,18 +1,24 @@
 import type { IXpertToolset, TMCPServer, TMcpConsumerAuth } from '@xpert-ai/contracts'
 import { environment } from '@xpert-ai/server-config'
-import { decryptSecret, encryptSecret, RequestContext } from '@xpert-ai/server-core'
-import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
+import { decryptSecret, encryptSecret } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { OAuthClientMetadataSchema } from '@modelcontextprotocol/sdk-oauth/shared/auth.js'
+import { auth } from '@modelcontextprotocol/sdk-oauth/client/auth.js'
+import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
+import { guardedOAuthFetch, normalizeTrustedUrl } from '../../mcp/oauth-network'
+import { invalidSetup, OAuthDraft } from '../mcp-setup.schema'
+import { assertMcpMember } from './mcp-member'
+import { draftScope, discardDrafts } from './mcp-draft'
 import type {
     OAuthClientInformation,
     OAuthClientInformationFull,
-    OAuthClientMetadata,
     OAuthTokens
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { OAuthClientInformationSchema, OAuthTokensSchema } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { createHash, randomBytes } from 'node:crypto'
-import { Repository } from 'typeorm'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { EntityManager, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
 import { configureMcpConsumerAuthProviderResolver, McpConsumerAuthProviderRequest } from './mcp-consumer-auth.registry'
@@ -24,6 +30,7 @@ const OAUTH_EXPIRY_SKEW_MS = 30 * 1000
 
 type StoredOAuthCredential = {
     version: 1
+    serverUrl?: string
     clientInformation?: OAuthClientInformation
     tokens?: OAuthTokens
 }
@@ -72,17 +79,67 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
         },
         personalResource = false
     ): Promise<McpConsumerOAuthStatus> {
-        const { toolset, server, authConfig } = await this.requireOAuthServer(input)
-        if (personalResource && authConfig.binding !== 'organization')
-            await this.workspaceAccess.assertCanRun(input.workspaceId)
+        if (personalResource) await assertMcpMember(this.workspaceAccess, input.workspaceId)
         else await this.workspaceAccess.assertCanManage(input.workspaceId)
+        const { toolset, server, authConfig } = await this.requireOAuthServer(input)
+        if (personalResource && authConfig.binding !== 'user') throw invalidSetup()
         const userId = RequestContext.currentUserId()
         if (!userId) throw new BadRequestException('MCP OAuth requires an authenticated user')
         const subject = resolveSubject(authConfig, userId, toolset.organizationId)
-        const current = await this.findCredential(toolset.id, input.serverName, subject)
+        const current = (await this.readStoredCredential(toolset.id, input.serverName, subject, server.url))?.credential
         if (hasUsableTokens(current)) return toStatus(current)
 
-        const state = randomBytes(32).toString('base64url')
+        return this.start(input, toolset, server, subject, authConfig, userId, false)
+    }
+
+    async beginDraft(workspaceId: string, config: OAuthDraft, redirectUri: string) {
+        const { workspace } = await this.workspaceAccess.assertCanWrite(workspaceId)
+        if (config.binding === 'organization') await this.workspaceAccess.assertCanManage(workspaceId)
+        const userId = RequestContext.currentUserId()
+        if (!userId || !workspace.organizationId || workspace.organizationId !== RequestContext.getOrganizationId())
+            throw invalidSetup()
+        const id = randomUUID()
+        await discardDrafts(this.sessionRepository.manager)
+        const subject = resolveSubject({ type: 'oauth', binding: config.binding }, userId, workspace.organizationId)
+        const status = await this.start(
+            { workspaceId, serverName: '', redirectUri },
+            { id, tenantId: workspace.tenantId, organizationId: workspace.organizationId },
+            { url: normalizeTrustedUrl(config.url, 'MCP').toString() },
+            subject,
+            config,
+            userId,
+            true
+        ).catch(async () => {
+            await this.cancelDraft(workspaceId, id)
+            throw invalidSetup()
+        })
+        return { ...status, toolsetId: id }
+    }
+
+    async draftStatus(workspaceId: string, id: string): Promise<McpConsumerOAuthStatus> {
+        const session = await this.sessionRepository.findOne({ where: draftScope(workspaceId, id) })
+        if (!session) throw invalidSetup()
+        if (session.subjectType === 'organization') await this.workspaceAccess.assertCanManage(workspaceId)
+        const credential = (await this.readSessionCredential(session))?.credential
+        if (session.consumedAt && !session.authorizationUrl)
+            return credential?.connectedAt ? toStatus(credential) : { status: 'error' }
+        return { status: 'pending' }
+    }
+
+    async cancelDraft(workspaceId: string, id: string) {
+        await discardDrafts(this.sessionRepository.manager, draftScope(workspaceId, id))
+    }
+
+    private async start(
+        input: { workspaceId: string; serverName: string; redirectUri: string },
+        toolset: Pick<IXpertToolset, 'tenantId' | 'organizationId' | 'id'>,
+        server: { url?: string },
+        subject: OAuthSubject,
+        authConfig: { scopes?: string[] },
+        userId: string,
+        draft: boolean
+    ): Promise<McpConsumerOAuthStatus> {
+        const state = (draft ? 'setup.' : '') + randomBytes(32).toString('base64url')
         const session = await this.sessionRepository.save(
             this.sessionRepository.create({
                 tenantId: toolset.tenantId,
@@ -103,17 +160,18 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
         const provider = new PersistentOAuthProvider(this, {
             state,
             session,
-            subject,
             redirectUri: session.redirectUri,
             scopes: authConfig.scopes
         })
         const result = await auth(provider, {
+            fetchFn: guardedConsumerFetch,
             serverUrl: session.serverUrl,
             scope: authConfig.scopes?.join(' ')
         })
         if (result === 'AUTHORIZED') {
             await this.consumeSession(session)
-            return this.status(input)
+            const saved = (await this.readSessionCredential(session))?.credential
+            return saved ? toStatus(saved) : { status: 'disconnected' as const }
         }
         return {
             status: 'pending',
@@ -124,25 +182,38 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
     }
 
     async complete(input: { state: string; code: string }) {
-        if (!input.state || !input.code) throw new BadRequestException('MCP OAuth callback is incomplete')
+        if (!input.state) throw invalidSetup()
         const session = await this.findSession(input.state)
         if (!session || session.consumedAt || session.expiresAt.getTime() < Date.now()) {
             throw new BadRequestException('Invalid or expired MCP OAuth state')
         }
+        if (!input.code) {
+            await this.consumeSession(session)
+            throw invalidSetup()
+        }
         const provider = new PersistentOAuthProvider(this, {
             state: input.state,
             session,
-            subject: { type: session.subjectType, id: session.subjectId },
             redirectUri: session.redirectUri,
             scopes: session.scopes ?? undefined
         })
-        const result = await auth(provider, {
-            serverUrl: session.serverUrl,
-            authorizationCode: input.code,
-            scope: session.scopes?.join(' ')
-        })
-        if (result !== 'AUTHORIZED') throw new BadRequestException('MCP OAuth authorization was not completed')
-        await this.consumeSession(session)
+        const claimed = await this.sessionRepository.update(
+            { id: session.id, consumedAt: IsNull() },
+            { consumedAt: new Date() }
+        )
+        if (claimed.affected !== 1) throw invalidSetup()
+        try {
+            await this.assertSessionTarget(session)
+            const result = await auth(provider, {
+                fetchFn: guardedConsumerFetch,
+                serverUrl: session.serverUrl,
+                authorizationCode: input.code,
+                scope: session.scopes?.join(' ')
+            })
+            if (result !== 'AUTHORIZED') throw invalidSetup()
+        } finally {
+            await this.consumeSession(session)
+        }
         return { workspaceId: session.workspaceId, toolsetId: session.toolsetId }
     }
 
@@ -151,23 +222,38 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
         return session ? { workspaceId: session.workspaceId, toolsetId: session.toolsetId } : null
     }
 
-    async status(input: {
-        workspaceId: string
-        toolsetId: string
-        serverName: string
-    }): Promise<McpConsumerOAuthStatus> {
-        await this.workspaceAccess.assertCanRead(input.workspaceId)
-        const { toolset, authConfig } = await this.requireOAuthServer(input)
+    async status(
+        input: {
+            workspaceId: string
+            toolsetId: string
+            serverName: string
+        },
+        personalResource = false
+    ): Promise<McpConsumerOAuthStatus> {
+        if (personalResource) await assertMcpMember(this.workspaceAccess, input.workspaceId)
+        else await this.workspaceAccess.assertCanRead(input.workspaceId)
+        const { toolset, server, authConfig } = await this.requireOAuthServer(input)
+        if (personalResource && authConfig.binding !== 'user') throw invalidSetup()
         const userId = RequestContext.currentUserId()
         if (!userId) return { status: 'disconnected' }
         const subject = resolveSubject(authConfig, userId, toolset.organizationId)
-        const credential = await this.findCredential(toolset.id, input.serverName, subject)
-        if (credential) return toStatus(credential)
-        const session = await this.findLatestSession(toolset.id, input.serverName, subject)
+        const credential = (await this.readStoredCredential(toolset.id, input.serverName, subject, server.url))
+            ?.credential
+        if (credential?.connectedAt) return toStatus(credential)
+        const session = await this.sessionRepository.findOne({
+            where: {
+                toolsetId: toolset.id,
+                serverName: input.serverName,
+                subjectType: subject.type,
+                subjectId: subject.id,
+                serverUrl: requireHttpUrl(server.url)
+            },
+            order: { createdAt: 'DESC' }
+        })
         if (session && !session.consumedAt && session.expiresAt.getTime() >= Date.now()) {
             return {
                 status: 'pending',
-                authorizationUrl: session.authorizationUrl,
+                authorizationUrl: session.userId === userId ? session.authorizationUrl : undefined,
                 expiresAt: session.expiresAt.toISOString(),
                 scopes: session.scopes ?? undefined
             }
@@ -175,70 +261,53 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
         return { status: 'disconnected' }
     }
 
-    async disconnect(input: { workspaceId: string; toolsetId: string; serverName: string }) {
-        await this.workspaceAccess.assertCanManage(input.workspaceId)
+    async disconnect(input: { workspaceId: string; toolsetId: string; serverName: string }, personalResource = false) {
+        if (personalResource) await assertMcpMember(this.workspaceAccess, input.workspaceId)
+        else await this.workspaceAccess.assertCanManage(input.workspaceId)
         const { toolset, authConfig } = await this.requireOAuthServer(input)
+        if (personalResource && authConfig.binding !== 'user') throw invalidSetup()
         const userId = RequestContext.currentUserId()
         if (!userId) throw new BadRequestException('MCP OAuth requires an authenticated user')
         const subject = resolveSubject(authConfig, userId, toolset.organizationId)
-        await this.credentialRepository.delete({
+        const scope = {
             toolsetId: toolset.id,
             serverName: input.serverName,
             subjectType: subject.type,
             subjectId: subject.id
+        }
+        // A claimed callback is still in flight. Revoke its session before removing its credential.
+        await this.sessionRepository.manager.transaction(async (tx) => {
+            await tx.delete(McpConsumerOAuthSession, scope)
+            await tx.delete(McpConsumerOAuthCredential, scope)
         })
-        const sessions = await this.sessionRepository.find({
-            where: {
-                toolsetId: toolset.id,
-                serverName: input.serverName,
-                subjectType: subject.type,
-                subjectId: subject.id
-            }
-        })
-        await Promise.all(
-            sessions.filter((session) => !session.consumedAt).map((session) => this.consumeSession(session))
-        )
         return { status: 'disconnected' as const }
     }
 
-    async clientInformation(toolsetId: string, serverName: string, subject: OAuthSubject) {
-        return (await this.readStoredCredential(toolsetId, serverName, subject))?.payload.clientInformation
+    async clientInformation(session: McpConsumerOAuthSession) {
+        return (await this.readSessionCredential(session))?.payload.clientInformation
     }
 
-    async tokens(toolsetId: string, serverName: string, subject: OAuthSubject) {
-        return (await this.readStoredCredential(toolsetId, serverName, subject))?.payload.tokens
+    async tokens(session: McpConsumerOAuthSession) {
+        return (await this.readSessionCredential(session))?.payload.tokens
     }
 
     async saveClientInformation(input: {
         session: McpConsumerOAuthSession
-        subject: OAuthSubject
         clientInformation: OAuthClientInformationFull
     }) {
-        const stored = await this.readStoredCredential(input.session.toolsetId, input.session.serverName, input.subject)
-        await this.saveCredential(input.session, input.subject, {
-            version: 1,
-            clientInformation: input.clientInformation,
-            tokens: stored?.payload.tokens
-        })
+        await this.saveCredential(input.session, { clientInformation: input.clientInformation })
     }
 
-    async saveTokens(input: { session: McpConsumerOAuthSession; subject: OAuthSubject; tokens: OAuthTokens }) {
-        const stored = await this.readStoredCredential(input.session.toolsetId, input.session.serverName, input.subject)
-        await this.saveCredential(input.session, input.subject, {
-            version: 1,
-            clientInformation: stored?.payload.clientInformation,
-            tokens: {
-                ...input.tokens,
-                ...(input.tokens.refresh_token || !stored?.payload.tokens?.refresh_token
-                    ? {}
-                    : { refresh_token: stored.payload.tokens.refresh_token })
-            }
-        })
+    async saveTokens(input: { session: McpConsumerOAuthSession; tokens: OAuthTokens }) {
+        await this.saveCredential(input.session, { tokens: input.tokens })
     }
 
     async saveCodeVerifier(session: McpConsumerOAuthSession, codeVerifier: string) {
-        session.codeVerifierCiphertext = encryptSecret(codeVerifier, this.encryptionKey)
-        await this.sessionRepository.save(session)
+        const result = await this.sessionRepository.update(
+            { id: session.id, stateHash: session.stateHash, consumedAt: IsNull() },
+            { codeVerifierCiphertext: encryptSecret(codeVerifier, this.encryptionKey) }
+        )
+        if (result.affected !== 1) throw invalidSetup()
     }
 
     async codeVerifier(session: McpConsumerOAuthSession) {
@@ -252,8 +321,11 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
     }
 
     async saveAuthorizationUrl(session: McpConsumerOAuthSession, authorizationUrl: string) {
-        session.authorizationUrl = authorizationUrl
-        await this.sessionRepository.save(session)
+        const result = await this.sessionRepository.update(
+            { id: session.id, stateHash: session.stateHash, consumedAt: IsNull() },
+            { authorizationUrl }
+        )
+        if (result.affected !== 1) throw invalidSetup()
     }
 
     private async resolveRuntimeProvider(request: McpConsumerAuthProviderRequest) {
@@ -261,21 +333,59 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
         if (!request.toolset.id || !request.server.url)
             throw new Error('Persisted MCP OAuth requires a saved HTTP toolset')
         const subject = resolveSubject(request.server.auth, request.userId, request.organizationId)
-        const credential = await this.findCredential(request.toolset.id, request.serverName, subject)
+        const { toolset, server } = request
+        const id = toolset.id
+        if (!request.tenantId || !request.organizationId) throw invalidSetup()
+        const saved = await this.toolsetRepository.findOne({
+            where: { id, tenantId: request.tenantId, organizationId: request.organizationId }
+        })
+        let key = request.serverName
+        if (saved) {
+            if (toolset.workspaceId && toolset.workspaceId !== saved.workspaceId) throw invalidSetup()
+            const servers = readMcpServers(saved)
+            if (!Object.hasOwn(servers, key) && Object.hasOwn(servers, '') && key === (saved.name || 'default'))
+                key = ''
+            const source = readMcpServer(saved, key)
+            if (
+                source.auth?.type !== 'oauth' ||
+                source.auth.binding !== subject.type ||
+                requireHttpUrl(source.url) !== requireHttpUrl(server.url)
+            )
+                throw invalidSetup()
+        } else {
+            const session = await this.sessionRepository.findOne({ where: draftScope(toolset.workspaceId, id) })
+            if (
+                !session?.consumedAt ||
+                session.subjectId !== subject.id ||
+                session.subjectType !== subject.type ||
+                session.serverUrl !== requireHttpUrl(server.url) ||
+                JSON.stringify(session.scopes ?? []) !== JSON.stringify(request.server.auth.scopes ?? [])
+            )
+                throw invalidSetup()
+            key = ''
+        }
+        const stored = await this.readStoredCredential(id, key, subject, server.url)
+        const credential = stored?.credential
+        if (
+            credential &&
+            (credential.tenantId !== request.tenantId ||
+                credential.organizationId !== request.organizationId ||
+                (toolset.workspaceId && credential.workspaceId !== toolset.workspaceId))
+        )
+            throw invalidSetup()
         if (!credential) throw new McpConsumerOAuthAuthorizationRequiredError(request.toolset.id, request.serverName)
         const runtimeSession = runtimeSessionForCredential(credential, request.server.url)
         const provider = new PersistentOAuthProvider(this, {
             session: runtimeSession,
-            subject,
             redirectUri: runtimeSession.redirectUri,
             scopes: request.server.auth.scopes
         })
         if (!hasUsableTokens(credential)) {
-            const stored = await this.readStoredCredential(request.toolset.id, request.serverName, subject)
             if (!stored?.payload.tokens?.refresh_token) {
                 throw new McpConsumerOAuthAuthorizationRequiredError(request.toolset.id, request.serverName)
             }
             const result = await auth(provider, {
+                fetchFn: guardedConsumerFetch,
                 serverUrl: request.server.url,
                 scope: request.server.auth.scopes?.join(' ')
             })
@@ -295,70 +405,167 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
             }
         })
         if (!toolset) throw new BadRequestException('MCP toolset was not found')
+        if (toolset.organizationId !== RequestContext.getOrganizationId()) throw invalidSetup()
         const server = readMcpServer(toolset, input.serverName)
         if (server.auth?.type !== 'oauth') throw new BadRequestException('MCP server is not configured for OAuth')
         return { toolset, server, authConfig: server.auth }
     }
 
-    private async findCredential(toolsetId: string, serverName: string, subject: OAuthSubject) {
-        return this.credentialRepository.findOne({
-            where: { toolsetId, serverName, subjectType: subject.type, subjectId: subject.id }
+    private async assertSessionTarget(session: McpConsumerOAuthSession, tx?: EntityManager) {
+        // A setup draft has no persisted toolset until it is confirmed.
+        if (session.stateHash.startsWith('setup:')) return
+        const repository = tx ? tx.getRepository(XpertToolset) : this.toolsetRepository
+        const toolset = await repository.findOne({
+            where: {
+                id: session.toolsetId,
+                workspaceId: session.workspaceId,
+                tenantId: session.tenantId,
+                organizationId: session.organizationId
+            },
+            loadEagerRelations: false,
+            ...(tx ? { lock: { mode: 'pessimistic_read' as const } } : {})
         })
+        if (!toolset) throw invalidSetup()
+        const server = readMcpServer(toolset, session.serverName)
+        if (
+            server.auth?.type !== 'oauth' ||
+            server.auth.binding !== session.subjectType ||
+            requireHttpUrl(server.url) !== session.serverUrl
+        )
+            throw invalidSetup()
     }
 
-    private async readStoredCredential(toolsetId: string, serverName: string, subject: OAuthSubject) {
-        const credential = await this.credentialRepository
+    private async readStoredCredential(
+        toolsetId: string,
+        serverName: string,
+        subject: OAuthSubject,
+        serverUrl: string
+    ) {
+        const credential = await this.loadCredential(toolsetId, serverName, subject)
+        if (!credential) return undefined
+        const payload = await this.payloadForServer(credential, requireHttpUrl(serverUrl))
+        return payload ? { credential, payload } : undefined
+    }
+
+    private async readSessionCredential(session: McpConsumerOAuthSession) {
+        const stored = await this.readStoredCredential(
+            session.toolsetId,
+            session.serverName,
+            { type: session.subjectType, id: session.subjectId },
+            session.serverUrl
+        )
+        if (!session.stateHash && session.id !== stored?.credential.id) return undefined
+        return stored
+    }
+
+    private loadCredential(toolsetId: string, serverName: string, subject: OAuthSubject, tx?: EntityManager) {
+        const repository = tx ? tx.getRepository(McpConsumerOAuthCredential) : this.credentialRepository
+        const query = repository
             .createQueryBuilder('credential')
             .addSelect('credential.credentialCiphertext')
             .where('credential.toolsetId = :toolsetId', { toolsetId })
             .andWhere('credential.serverName = :serverName', { serverName })
             .andWhere('credential.subjectType = :subjectType', { subjectType: subject.type })
             .andWhere('credential.subjectId = :subjectId', { subjectId: subject.id })
-            .getOne()
-        if (!credential?.credentialCiphertext) return undefined
-        return { credential, payload: parseStoredCredential(credential.credentialCiphertext, this.encryptionKey) }
+        if (tx) query.setLock('pessimistic_write')
+        return query.getOne()
+    }
+
+    private async payloadForServer(
+        credential: McpConsumerOAuthCredential,
+        serverUrl: string,
+        sessions = this.sessionRepository
+    ) {
+        if (!credential.credentialCiphertext) return undefined
+        const payload = parseStoredCredential(credential.credentialCiphertext, this.encryptionKey)
+        if (payload.serverUrl !== undefined) return payload.serverUrl === serverUrl ? payload : undefined
+
+        // Legacy ciphertext did not include the destination. Only trust unambiguous prior consent.
+        const { tenantId, organizationId, workspaceId, toolsetId, serverName, subjectType, subjectId, connectedAt } =
+            credential
+        if (!connectedAt) return undefined
+        const history = await sessions.find({
+            where: {
+                tenantId,
+                organizationId,
+                workspaceId,
+                toolsetId,
+                serverName,
+                subjectType,
+                subjectId,
+                consumedAt: Not(IsNull()),
+                createdAt: LessThanOrEqual(connectedAt)
+            },
+            select: { serverUrl: true }
+        })
+        return history.length && history.every((entry) => entry.serverUrl === serverUrl) ? payload : undefined
     }
 
     private async saveCredential(
         session: McpConsumerOAuthSession,
-        subject: OAuthSubject,
-        payload: StoredOAuthCredential
+        change: { clientInformation: OAuthClientInformationFull } | { tokens: OAuthTokens }
     ) {
-        let credential = await this.findCredential(session.toolsetId, session.serverName, subject)
-        credential ??= this.credentialRepository.create({
-            tenantId: session.tenantId,
-            organizationId: session.organizationId ?? null,
-            workspaceId: session.workspaceId,
-            toolsetId: session.toolsetId,
-            serverName: session.serverName,
-            subjectType: subject.type,
-            subjectId: subject.id
+        const { tenantId, organizationId, workspaceId, toolsetId, serverName, subjectType, subjectId } = session
+        const serverUrl = requireHttpUrl(session.serverUrl)
+        await this.sessionRepository.manager.transaction(async (tx) => {
+            if (session.stateHash) {
+                const live = await tx.findOne(McpConsumerOAuthSession, {
+                    where: { id: session.id, stateHash: session.stateHash },
+                    lock: { mode: 'pessimistic_write' }
+                })
+                if (!live || live.expiresAt <= new Date() || live.serverUrl !== serverUrl) throw invalidSetup()
+                await this.assertSessionTarget(live, tx)
+            }
+
+            const existing = await this.loadCredential(toolsetId, serverName, { type: subjectType, id: subjectId }, tx)
+            const previous = existing
+                ? await this.payloadForServer(existing, serverUrl, tx.getRepository(McpConsumerOAuthSession))
+                : undefined
+            // Runtime refreshes have no authorization session and may only update the original row.
+            if (!session.stateHash && (!previous || session.id !== existing?.id)) throw invalidSetup()
+
+            const credential =
+                existing ??
+                this.credentialRepository.create({
+                    tenantId,
+                    organizationId,
+                    workspaceId,
+                    toolsetId,
+                    serverName,
+                    subjectType,
+                    subjectId
+                })
+            const payload: StoredOAuthCredential = { ...previous, version: 1, serverUrl, ...change }
+            if ('tokens' in change && !change.tokens.refresh_token && previous?.tokens?.refresh_token) {
+                payload.tokens = { ...change.tokens, refresh_token: previous.tokens.refresh_token }
+            }
+            credential.credentialCiphertext = encryptSecret(JSON.stringify(payload), this.encryptionKey)
+            credential.scopes = session.scopes ?? null
+            if ('tokens' in change) {
+                credential.expiresAt = change.tokens.expires_in
+                    ? new Date(Date.now() + change.tokens.expires_in * 1000)
+                    : null
+                credential.connectedAt = new Date()
+            } else if (!previous?.tokens) {
+                credential.connectedAt = null
+                credential.expiresAt = null
+            }
+            credential.lastError = null
+            await tx.save(McpConsumerOAuthCredential, credential)
         })
-        credential.credentialCiphertext = encryptSecret(JSON.stringify(payload), this.encryptionKey)
-        credential.scopes = session.scopes ?? null
-        credential.expiresAt = payload.tokens?.expires_in
-            ? new Date(Date.now() + payload.tokens.expires_in * 1000)
-            : null
-        credential.connectedAt = payload.tokens ? new Date() : credential.connectedAt
-        credential.lastError = null
-        await this.credentialRepository.save(credential)
     }
 
     private findSession(state: string) {
         return this.sessionRepository.findOne({ where: { stateHash: hashState(state) } })
     }
 
-    private findLatestSession(toolsetId: string, serverName: string, subject: OAuthSubject) {
-        return this.sessionRepository.findOne({
-            where: { toolsetId, serverName, subjectType: subject.type, subjectId: subject.id },
-            order: { createdAt: 'DESC' }
-        })
-    }
-
     private async consumeSession(session: McpConsumerOAuthSession) {
         session.consumedAt = new Date()
         session.codeVerifierCiphertext = null
-        await this.sessionRepository.save(session)
+        await this.sessionRepository.update(
+            { id: session.id },
+            { consumedAt: session.consumedAt, codeVerifierCiphertext: null, authorizationUrl: null }
+        )
     }
 }
 
@@ -370,7 +577,6 @@ class PersistentOAuthProvider implements OAuthClientProvider {
         private readonly context: {
             state?: string
             session: McpConsumerOAuthSession
-            subject: OAuthSubject
             redirectUri: string
             scopes?: string[]
         }
@@ -380,15 +586,15 @@ class PersistentOAuthProvider implements OAuthClientProvider {
         return this.context.redirectUri
     }
 
-    get clientMetadata(): OAuthClientMetadata {
-        return {
+    get clientMetadata() {
+        return OAuthClientMetadataSchema.parse({
             redirect_uris: [this.context.redirectUri],
             token_endpoint_auth_method: 'none',
             grant_types: ['authorization_code', 'refresh_token'],
             response_types: ['code'],
             client_name: 'Xpert MCP Consumer',
             scope: this.context.scopes?.join(' ')
-        }
+        })
     }
 
     state() {
@@ -396,39 +602,29 @@ class PersistentOAuthProvider implements OAuthClientProvider {
     }
 
     clientInformation() {
-        return this.service.clientInformation(
-            this.context.session.toolsetId,
-            this.context.session.serverName,
-            this.context.subject
-        )
+        return this.service.clientInformation(this.context.session)
     }
 
     saveClientInformation(clientInformation: OAuthClientInformationFull) {
         return this.service.saveClientInformation({
             session: this.context.session,
-            subject: this.context.subject,
             clientInformation
         })
     }
 
     tokens() {
-        return this.service.tokens(
-            this.context.session.toolsetId,
-            this.context.session.serverName,
-            this.context.subject
-        )
+        return this.service.tokens(this.context.session)
     }
 
     saveTokens(tokens: OAuthTokens) {
         return this.service.saveTokens({
             session: this.context.session,
-            subject: this.context.subject,
             tokens
         })
     }
 
     async redirectToAuthorization(authorizationUrl: URL) {
-        this.authorizationUrl = authorizationUrl.toString()
+        this.authorizationUrl = normalizeTrustedUrl(authorizationUrl.toString(), 'MCP OAuth').toString()
         if (!this.context.state) {
             throw new McpConsumerOAuthAuthorizationRequiredError(
                 this.context.session.toolsetId,
@@ -464,7 +660,7 @@ export class McpConsumerOAuthAuthorizationRequiredError extends Error {
     }
 }
 
-function readMcpServer(toolset: Pick<IXpertToolset, 'schema'>, serverName: string): TMCPServer {
+function readMcpServers(toolset: Pick<IXpertToolset, 'schema'>) {
     if (!toolset.schema) throw new BadRequestException('MCP toolset schema is empty')
     let schema: unknown
     try {
@@ -479,6 +675,12 @@ function readMcpServer(toolset: Pick<IXpertToolset, 'schema'>, serverName: strin
     if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
         throw new BadRequestException('MCP toolset does not define servers')
     }
+    return servers
+}
+
+function readMcpServer(toolset: Pick<IXpertToolset, 'schema'>, serverName: string): TMCPServer {
+    const servers = readMcpServers(toolset)
+    if (!Object.hasOwn(servers, serverName)) throw invalidSetup()
     const server = Reflect.get(servers, serverName)
     if (typeof server !== 'object' || server === null || Array.isArray(server)) {
         throw new BadRequestException(`MCP server '${serverName}' was not found`)
@@ -510,7 +712,7 @@ function requireHttpUrl(value?: string) {
 }
 
 function hashState(state: string) {
-    return createHash('sha256').update(state).digest('hex')
+    return (state.startsWith('setup.') ? 'setup:' : '') + createHash('sha256').update(state).digest('hex')
 }
 
 function parseStoredCredential(ciphertext: string, encryptionKey: string): StoredOAuthCredential {
@@ -523,10 +725,13 @@ function parseStoredCredential(ciphertext: string, encryptionKey: string): Store
     ) {
         throw new Error('Stored MCP OAuth credential is invalid')
     }
+    const serverUrl = Reflect.get(parsed, 'serverUrl')
+    if (serverUrl !== undefined && typeof serverUrl !== 'string') throw invalidSetup()
     const client = Reflect.get(parsed, 'clientInformation')
     const tokens = Reflect.get(parsed, 'tokens')
     return {
         version: 1,
+        serverUrl,
         ...(client === undefined ? {} : { clientInformation: OAuthClientInformationSchema.parse(client) }),
         ...(tokens === undefined ? {} : { tokens: OAuthTokensSchema.parse(tokens) })
     }
@@ -552,7 +757,7 @@ function toStatus(credential: McpConsumerOAuthCredential): McpConsumerOAuthStatu
 
 function runtimeSessionForCredential(credential: McpConsumerOAuthCredential, serverUrl: string) {
     return {
-        id: `runtime-${credential.id}`,
+        id: credential.id,
         tenantId: credential.tenantId,
         organizationId: credential.organizationId,
         workspaceId: credential.workspaceId,
@@ -568,4 +773,8 @@ function runtimeSessionForCredential(credential: McpConsumerOAuthCredential, ser
         createdAt: new Date(),
         updatedAt: new Date()
     } as McpConsumerOAuthSession
+}
+
+function guardedConsumerFetch(url: string | URL, init: RequestInit = {}) {
+    return guardedOAuthFetch(url, 'MCP OAuth', { ...init, signal: init.signal ?? AbortSignal.timeout(15000) })
 }

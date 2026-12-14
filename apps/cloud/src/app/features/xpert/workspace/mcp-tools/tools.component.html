@@ -1,4 +1,4 @@
-<xp-workspace-heading [title]="'XP.Xpert.MCPToolset' | translate: { Default: 'MCP toolsets' }">
+<xp-workspace-heading [title]="'XP.MCP.Services' | translate">
   <a
     z-button
     zType="ghost"
@@ -6,42 +6,140 @@
     [href]="helpWebsite() + '/docs/ai/tool/mcp/'"
     target="_blank"
     rel="noopener noreferrer"
-  >
-    {{ 'XP.Xpert.LearnCreateMCPTool' | translate: { Default: 'Learn about MCP toolsets' }
-    }}<z-icon zType="huge-arrow-up-right" />
-  </a>
-  @if (homeComponent.canWriteWorkspace()) {
-    <button z-button zType="outline" type="button" (click)="importFromJson($event)">
-      <z-icon zType="huge-file-code" />{{ 'XP.MCP.CreateFromJson' | translate: { Default: 'Create from JSON' } }}
+    >{{ 'XP.MCP.Guide' | translate }}<z-icon zType="huge-arrow-up-right"
+  /></a>
+  @if (canWrite()) {
+    <button z-button zType="outline" (click)="importFromJson($event)">
+      <z-icon zType="huge-file-code" />{{ 'XP.MCP.ImportConfig' | translate }}
     </button>
-    <button z-button type="button" (click)="createTool()">
-      <z-icon zType="huge-add" />{{ 'XP.Xpert.CreateMCPTool' | translate: { Default: 'Create MCP toolset' } }}
-    </button>
+    <button z-button (click)="createTool()"><z-icon zType="huge-add" />{{ 'XP.MCP.AddService' | translate }}</button>
   }
 </xp-workspace-heading>
-@if (toolsets()?.length) {
-  <div class="resource-grid">
-    @for (toolset of toolsets(); track toolset.id) {
+<div class="@container">
+  <div class="mb-4 flex flex-wrap items-center gap-2">
+    @for (on of [false, true]; track on) {
       <button
-        type="button"
         z-button
-        zType="ghost"
-        class="resource-card border-border bg-card text-card-foreground hover:bg-muted/50 focus-visible:outline-ring block h-auto p-0 text-left font-normal whitespace-normal"
-        (click)="openToolset(toolset)"
+        [zType]="attention() === on ? 'secondary' : 'ghost'"
+        [attr.aria-pressed]="attention() === on"
+        (click)="attention.set(on)"
       >
-        <xpert-toolset-card
-          class="min-h-40 h-full shadow-none! hover:shadow-none!"
-          [highlight]="searchText()"
-          [toolset]="toolset"
-        />
+        {{ (on ? 'XP.MCP.Attention' : 'XP.MCP.AllServices') | translate }}
       </button>
     }
+    <div class="flex-1"></div>
+    @if (canWrite() && rows()?.length) {
+      <button
+        z-button
+        zType="ghost"
+        [attr.aria-expanded]="showTemplates()"
+        (click)="showTemplates.set(!showTemplates())"
+      >
+        {{ 'XP.MCP.Templates' | translate }}
+      </button>
+    }
+    <button
+      z-button
+      zType="ghost"
+      zSize="icon"
+      (click)="refresh()"
+      [attr.aria-label]="'XP.MCP.RefreshList' | translate"
+    >
+      <z-icon zType="huge-refresh" />
+    </button>
   </div>
-}
-<mcp-marketplace
-  class="[&>div:first-child]:px-0 [&>div:first-child]:pt-3 [&>div:first-child>div:first-child]:bg-none [&>div:first-child>div:first-child]:text-foreground [&>div:first-child>div:nth-child(2)]:mt-2 [&>div:first-child>div:nth-child(2)]:flex-wrap"
-  [workspace]="workspace()"
-  [inline]="inline()"
-  [searchText]="searchText()"
-  (refresh)="refresh()"
-/>
+  @if (failed()) {
+    <p class="py-12 text-center text-sm text-destructive">{{ 'XP.MCP.ListFailed' | translate }}</p>
+  } @else if (loading()) {
+    <p role="status" class="py-12 text-center text-sm text-muted-foreground">{{ 'XP.MCP.Loading' | translate }}</p>
+  } @else if (!filtered().length) {
+    <div class="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-5 py-10 text-center">
+      <z-icon zType="huge-tools" class="text-muted-foreground" />
+      <h3 class="text-sm font-medium">{{ (rows()?.length ? 'XP.MCP.NoMatches' : 'XP.MCP.NoServices') | translate }}</h3>
+      @if (!rows()?.length) {
+        <p class="max-w-md text-sm text-muted-foreground">
+          {{ (canWrite() ? 'XP.MCP.StartHint' : 'XP.MCP.MemberHint') | translate }}
+        </p>
+        @if (canWrite()) {
+          <button z-button zType="outline" (click)="createTool()">{{ 'XP.MCP.AddService' | translate }}</button>
+        }
+      }
+    </div>
+  } @else {
+    <div class="grid min-w-0 items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_minmax(18rem,34%)]">
+      <div class="min-w-0 overflow-auto @3xl:max-h-[calc(100dvh-14rem)]">
+        <table z-table zSize="compact" class="w-full table-fixed text-left">
+          <thead z-table-header class="sticky top-0 z-10 bg-background text-muted-foreground">
+            <tr z-table-row>
+              <th z-table-head>{{ 'XP.MCP.Service' | translate }}</th>
+              <th z-table-head class="hidden w-28 @5xl:table-cell">{{ 'XP.MCP.Identity' | translate }}</th>
+              <th z-table-head class="w-28">{{ 'XP.MCP.State' | translate }}</th>
+              <th z-table-head class="w-14 text-right">{{ 'XP.MCP.Tools' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody z-table-body>
+            @for (row of filtered(); track row.item.id) {
+              <tr
+                z-table-row
+                class="cursor-pointer"
+                [class.bg-muted]="selected()?.item.id === row.item.id"
+                (click)="choose(row, $event)"
+              >
+                <td z-table-cell class="min-w-0">
+                  <button
+                    z-button
+                    zType="ghost"
+                    class="h-auto w-full justify-start gap-2 px-0 py-2 text-left"
+                    [attr.aria-pressed]="selected()?.item.id === row.item.id"
+                    (click)="$event.stopPropagation(); choose(row, $event)"
+                  >
+                    <z-icon zType="huge-tools" class="shrink-0 text-muted-foreground" />
+                    <span class="min-w-0"
+                      ><span class="block truncate">{{ row.item.name }}</span>
+                      <span class="block truncate text-xs font-normal text-muted-foreground">{{
+                        row.servers[0]?.host || row.item.type
+                      }}</span>
+                    </span>
+                  </button>
+                </td>
+                <td z-table-cell class="hidden truncate @5xl:table-cell">
+                  {{ row.servers.length ? ('XP.MCP.' + row.servers[0].identity | translate) : '—' }}
+                </td>
+                <td z-table-cell>
+                  <span class="inline-flex items-center gap-1.5 text-xs" [class.text-text-warning]="row.attention"
+                    ><span class="size-1.5 shrink-0 rounded-full bg-current"></span
+                    >{{ 'XP.MCP.' + row.state | translate }}</span
+                  >
+                </td>
+                <td z-table-cell class="text-right tabular-nums">{{ row.tools.length }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (selected(); as record) {
+        <xp-mcp-inspector
+          class="block min-w-0 overflow-auto rounded-xl border border-border bg-background p-4 @3xl:max-h-[calc(100dvh-14rem)]"
+          [class]="isMobile() ? 'fixed inset-x-2 bottom-2 z-40 max-h-[85dvh] shadow-lg' : ''"
+          [row]="record"
+          [canWrite]="canWrite()"
+          [canManage]="homeComponent.canManageWorkspace()"
+          [canRun]="canRun()"
+          [mobile]="isMobile()"
+          (closePanel)="returnToList()"
+          (edit)="openToolset(record.item)"
+          (refresh)="refresh()"
+        />
+      }
+    </div>
+  }
+  @if (canWrite() && !failed() && !loading() && (showTemplates() || !rows()?.length || queryCategory())) {
+    <mcp-marketplace
+      class="mt-5 block [&>div:first-child]:px-0 [&>div:first-child]:pt-3 [&>div:first-child>div:first-child]:bg-none [&>div:first-child>div:first-child]:text-foreground [&>div:first-child>div:nth-child(2)]:mt-2 [&>div:first-child>div:nth-child(2)]:flex-wrap"
+      [workspace]="workspace()"
+      [inline]="inline()"
+      [searchText]="searchText()"
+      (refresh)="refresh()"
+    />
+  }
+</div>

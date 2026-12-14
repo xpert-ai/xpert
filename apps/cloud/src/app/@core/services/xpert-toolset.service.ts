@@ -11,6 +11,7 @@ import {
   IToolProvider,
   IToolTag,
   IXpertTool,
+  TMCPServer,
   IXpertToolset,
   IMcpCapabilityCatalog,
   IMcpConsumerServerCapabilities,
@@ -23,6 +24,9 @@ import { XpertWorkspaceBaseCrudService } from './xpert-workspace.service'
 import { injectFetchEventSource } from './fetch-event-source'
 import { injectApiBaseUrl } from '../providers'
 import { API_PREFIX } from '../state'
+
+export type McpPreviewInput = { name: string; server: TMCPServer; draftId?: string }
+export type McpPreview = { server: IMcpConsumerServerCapabilities; tools: IXpertTool[] }
 
 @Injectable({ providedIn: 'root' })
 export class XpertToolsetService extends XpertWorkspaceBaseCrudService<IXpertToolset> {
@@ -130,6 +134,33 @@ export class XpertToolsetService extends XpertWorkspaceBaseCrudService<IXpertToo
         method: 'POST'
       },
       JSON.stringify(toolset)
+    )
+  }
+
+  myMcpAuthorizations() {
+    return this.httpClient.get<(IXpertToolset & { workspaceName: string })[]>(
+      this.apiBaseUrl + '/mcp-consumer/setup/mine'
+    )
+  }
+
+  listMcpServices(workspaceId: string) {
+    return this.httpClient.get<IXpertToolset[]>(
+      this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/services`
+    )
+  }
+  previewMcp(workspaceId: string, input: McpPreviewInput) {
+    return this.httpClient.post<McpPreview>(
+      this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/preview`,
+      input
+    )
+  }
+  commitMcp(
+    workspaceId: string,
+    input: McpPreviewInput & { enabled: string[]; description?: string; avatar?: { url: string } }
+  ) {
+    return this.httpClient.post<{ id: string }>(
+      this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/commit`,
+      input
     )
   }
 

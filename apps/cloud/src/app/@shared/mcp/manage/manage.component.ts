@@ -37,15 +37,18 @@ import {
   TMCPServer,
   TToolParameter,
   XpertToolsetCategoryEnum,
-  XpertToolsetService
+  XpertToolsetService,
+  XpertWorkspaceService
 } from '@cloud/app/@core'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { isEqual, omit } from 'lodash-es'
 import { derivedAsync } from 'ngxtension/derived-async'
-import { firstValueFrom, map, of, startWith, tap } from 'rxjs'
+import { catchError, firstValueFrom, map, of, startWith, tap } from 'rxjs'
 import { EmojiAvatarComponent } from '../../avatar'
 import { TagSelectComponent } from '../../tag'
 import { XpertToolNameInputComponent } from '../../xpert'
+import { hasMcpUrlCredentials } from '../mcp-server-config'
+import { McpSetupComponent } from './setup.component'
 import { MCPServerFormComponent } from '../server/server.component'
 import { MCPToolsetToolTestComponent } from '../tool-test'
 export type TXpertMCPManageComponentRet =
@@ -73,6 +76,7 @@ export type TXpertMCPManageComponentRet =
     XpDensityDirective,
     TagSelectComponent,
     MCPServerFormComponent,
+    McpSetupComponent,
     MCPToolsetToolTestComponent,
     XpertToolNameInputComponent,
     ZardSwitchComponent,
@@ -101,6 +105,15 @@ export class XpertMCPManageComponent {
   readonly confirmDelete = injectConfirmDelete()
 
   readonly workspaceId = signal(this.#data.workspaceId)
+  readonly #workspaces = inject(XpertWorkspaceService)
+  readonly canManage = derivedAsync(() => {
+    const id = this.workspaceId()
+    if (!id) return of(false)
+    return this.#workspaces.getAllMy().pipe(
+      map(({ items }) => !!items.find((i) => i.id === id)?.capabilities?.canManage),
+      catchError(() => of(false))
+    )
+  })
   readonly toolsetId = signal(this.#data.toolsetId)
   readonly #loading = signal(false)
 
@@ -198,12 +211,12 @@ export class XpertMCPManageComponent {
     () => {
       if (!this.toolset()?.schema) {
         return {
-          type: MCPServerType.SSE
+          type: MCPServerType.HTTP
         }
       }
       const schema = JSON.parse(this.toolset().schema) as TMCPSchema
 
-      return schema.mcpServers?.['']
+      return (schema.servers ?? schema.mcpServers)?.['']
     },
     { equal: isEqual }
   )
@@ -229,7 +242,22 @@ export class XpertMCPManageComponent {
 
   // Status
   readonly atLeastOne = computed(() => this.tools()?.some((_) => isToolEnabled(_, this.disableToolDefault())))
-  readonly canSave = computed(() => this.name() && this.atLeastOne())
+  readonly quick = signal(
+    !!this.#data.workspaceId &&
+      !this.#data.toolsetId &&
+      !this.#data.toolset?.id &&
+      this.mcpServer()?.type === MCPServerType.HTTP &&
+      this.mcpServer()?.auth?.type !== 'connector'
+  )
+  readonly canSave = computed(
+    () =>
+      this.name() &&
+      !hasMcpUrlCredentials(this.mcpServer()?.url) &&
+      (this.atLeastOne() ||
+        this.capabilityServers().some(
+          (s) => s.resources.length || s.resourceTemplates.length || s.prompts.length || s.apps.length
+        ))
+  )
   readonly saved = signal(false)
   readonly capabilityLoading = signal(false)
   readonly capabilityError = signal<string>(null)
@@ -305,10 +333,13 @@ export class XpertMCPManageComponent {
   }
 
   updateMcpServer(event: TMCPServer) {
+    this.capabilityServers.set([])
     this.toolset.update((toolset) => {
+      const schema: TMCPSchema = toolset?.schema ? JSON.parse(toolset.schema) : {}
+      const key = schema.servers ? 'servers' : 'mcpServers'
       return {
         ...toolset,
-        schema: JSON.stringify({ mcpServers: { '': event } })
+        schema: JSON.stringify({ ...schema, [key]: { ...schema[key], '': event } })
       }
     })
     this.toolsDirty.set(true)
@@ -347,6 +378,7 @@ export class XpertMCPManageComponent {
   }
 
   upsertToolset() {
+    if (!this.canSave()) return
     this.#loading.set(true)
     ;(this.toolset().id
       ? this.saveToolset()
@@ -422,7 +454,7 @@ export class XpertMCPManageComponent {
   @HostListener('document:keydown.escape', ['$event'])
   onEscKeydownHandler(event: Event) {
     const element = this.elementRef.nativeElement as HTMLElement
-    if (document.activeElement && element.contains(document.activeElement)) {
+    if (!this.quick() && document.activeElement && element.contains(document.activeElement)) {
       this.close()
     }
   }

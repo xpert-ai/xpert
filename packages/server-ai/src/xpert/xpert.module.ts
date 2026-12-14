@@ -1,3 +1,4 @@
+import { McpBindingController } from './mcp-binding.controller'
 import { ChatAppController } from './chat-app/chat-app.controller'
 import { ChatAppSessionRateLimitService } from './chat-app/chat-app-session-rate-limit.service'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
@@ -158,6 +159,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertTriggerConnectionController,
         XpertProfileController,
         XpertTagUsageController,
+        McpBindingController,
         XpertController,
         XpertAccessController
     ],

@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing'
 import { of, Subject, throwError } from 'rxjs'
 import type { IMcpPublication, McpPublicationConfiguration, McpPublicationConfigurationTab } from '@xpert-ai/contracts'
 
+jest.mock('../../../@shared/forms/json-schema-form/form.component', () => ({ JSONSchemaFormComponent: class {} }))
+
 jest.mock('../../../@core', () => {
   const { inject } = require('@angular/core')
   class McpPublicationService {}

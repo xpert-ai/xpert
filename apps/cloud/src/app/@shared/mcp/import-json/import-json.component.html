@@ -17,29 +17,80 @@
     </button>
   </header>
   <div xpDialogBody>
-    <p class="flex items-start gap-2 text-text-warning">
-      <z-icon zType="huge-info" class="shrink-0" aria-hidden="true" />{{
-        'XP.MCP.UrlOnlySSECompatibility'
-          | translate: { Default: 'URL-only configs are imported as SSE for legacy compatibility.' }
-      }}
-    </p>
-    <textarea
-      z-input
-      class="w-full min-h-80 resize-y font-mono"
-      [attr.aria-label]="'XP.MCP.CreateFromJson' | translate: { Default: 'MCP JSON' }"
-      [ngModel]="value()"
-      (ngModelChange)="updateValue($event)"
-      spellcheck="false"
-    ></textarea>
-    @if (error()) {
-      <p role="alert" class="break-words text-destructive">{{ error() }}</p>
+    @if (!rows().length) {
+      <textarea
+        z-input
+        class="w-full min-h-60 resize-y font-mono"
+        spellcheck="false"
+        [placeholder]="'XP.MCP.PasteMCPJson' | translate"
+        [attr.aria-label]="'XP.MCP.CreateFromJson' | translate"
+        [ngModel]="value()"
+        (ngModelChange)="value.set($event); error.set(false)"
+      ></textarea>
+      @if (error()) {
+        <p role="alert" class="text-destructive">{{ 'XP.MCP.InvalidJsonMap' | translate }}</p>
+      }
+    } @else {
+      <p class="text-sm text-muted-foreground">{{ 'XP.MCP.ImportHint' | translate }}</p>
+      <div class="divide-y divide-border">
+        @for (row of rows(); track $index) {
+          <div class="flex items-center justify-between gap-3 py-3">
+            <z-checkbox
+              class="min-w-0 break-all"
+              [disabled]="!!row.error || saved().includes(row.name)"
+              [ngModel]="selected().includes(row.name)"
+              (ngModelChange)="toggle(row.name, $event)"
+              >{{ row.name || '—' }}</z-checkbox
+            >
+            <div class="min-w-0 text-right text-sm text-muted-foreground">
+              @if (row.error) {
+                <span class="text-destructive">{{ 'XP.MCP.' + row.error | translate }}</span>
+              } @else if (saved().includes(row.name)) {
+                <span>{{ 'XP.MCP.Imported' | translate }}</span>
+              } @else {
+                @switch (row.toolset.type) {
+                  @case ('http') {
+                    {{ row.automatic ? ('XP.MCP.AutoTransport' | translate) : 'Streamable HTTP' }}
+                  }
+                  @case ('sse') {
+                    SSE · {{ 'XP.MCP.Legacy' | translate }}
+                  }
+                  @default {
+                    {{ row.toolset.type === 'stdio' ? 'STDIO' : 'Code' }}
+                    <p>{{ 'XP.MCP.RunHost' | translate }}</p>
+                  }
+                }
+                @if (data.names.includes(row.name)) {
+                  <p class="text-text-warning">{{ 'XP.MCP.SameName' | translate }}</p>
+                }
+                @if (row.ignored?.length) {
+                  <p class="break-all text-text-warning">
+                    {{ 'XP.MCP.IgnoredFields' | translate }} {{ row.ignored.join(', ') }}
+                  </p>
+                }
+                @if (skipped().includes(row.name)) {
+                  <p>{{ 'XP.MCP.NotSaved' | translate }}</p>
+                }
+              }
+            </div>
+          </div>
+        }
+      </div>
     }
   </div>
   <footer xpDialogFooter>
+    @if (rows().length && !saved().length) {
+      <button z-button zType="ghost" type="button" (click)="rows.set([])">{{ 'XP.MCP.EditJson' | translate }}</button>
+    }
     <button z-button zType="outline" type="button" (click)="close()">
-      {{ 'XP.ACTIONS.Cancel' | translate: { Default: 'Cancel' } }}</button
-    ><button z-button zType="default" type="button" (click)="importJson()">
-      <z-icon zType="huge-file-code" aria-hidden="true" />{{ 'XP.MCP.NextStep' | translate: { Default: 'Next Step' } }}
+      {{ (saved().length ? 'XP.ACTIONS.Close' : 'XP.ACTIONS.Cancel') | translate }}
     </button>
+    @if (rows().length) {
+      <button z-button [zLoading]="pending()" [zDisabled]="!queue().length" (click)="configure()">
+        {{ 'XP.MCP.ConfigureSelected' | translate }} ({{ queue().length }})
+      </button>
+    } @else {
+      <button z-button [zDisabled]="!value().trim()" (click)="preview()">{{ 'XP.MCP.PreviewJson' | translate }}</button>
+    }
   </footer>
 </section>

@@ -28,7 +28,7 @@ export class McpConsumerCapabilitiesService {
         }
         try {
             const consumer = await runtime.getMcpConsumer()
-            return Promise.all(
+            return await Promise.all(
                 consumer.connection.serverNames().map((serverName) => this.describeServer(consumer, serverName))
             )
         } finally {
@@ -36,7 +36,7 @@ export class McpConsumerCapabilitiesService {
         }
     }
 
-    private async describeServer(
+    async describeServer(
         consumer: Awaited<ReturnType<MCPToolset['getMcpConsumer']>>,
         serverName: string
     ): Promise<IMcpConsumerServerCapabilities> {
