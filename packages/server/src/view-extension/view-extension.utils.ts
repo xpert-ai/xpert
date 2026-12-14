@@ -1,5 +1,5 @@
 import { hostPermissions } from './view-host-permissions'
-import { normalizeViewAccess } from './view-access.schema'
+import { normalizeActionAccess, normalizeViewAccess } from './view-access.schema'
 import {
 	AGENT_WORKBENCH_SLOT,
 	I18nObject,
@@ -430,6 +430,7 @@ function normalizeActions(actions?: XpertViewActionDefinition[]) {
 
 		return {
 			...action,
+			...(action.access !== undefined && { access: normalizeActionAccess(action.access) }),
 			placement,
 			transport
 		}

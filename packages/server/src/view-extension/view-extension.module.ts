@@ -1,3 +1,4 @@
+import { PublicPluginViews } from './public-plugin-views'
 import { CqrsModule } from '@nestjs/cqrs'
 import { Global, Module } from '@nestjs/common'
 import { DiscoveryModule, RouterModule } from '@nestjs/core'
@@ -23,6 +24,7 @@ import { ViewExtensionService } from './view-extension.service'
 	providers: [
 		ViewExtensionProviderRegistry,
 		ViewHostDefinitionRegistry,
+		PublicPluginViews,
 		ViewExtensionPermissionService,
 		ViewExtensionCacheService,
 		{ provide: VIEW_EXTENSION_CACHE_SERVICE_TOKEN, useExisting: ViewExtensionCacheService },
@@ -32,6 +34,7 @@ import { ViewExtensionService } from './view-extension.service'
 	],
 	exports: [
 		ViewHostDefinitionRegistry,
+		PublicPluginViews,
 		ViewExtensionService,
 		ViewExtensionCacheService,
 		VIEW_EXTENSION_CACHE_SERVICE_TOKEN,

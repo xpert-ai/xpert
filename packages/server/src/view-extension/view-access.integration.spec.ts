@@ -12,7 +12,7 @@ import {
 	type XpertExtensionViewManifest,
 	type XpertResolvedViewHostContext
 } from '@xpert-ai/contracts'
-import { BUILTIN_GLOBAL_SCOPE, RequestContext, type StrategySource } from '@xpert-ai/plugin-sdk'
+import { BUILTIN_GLOBAL_SCOPE, SYSTEM_GLOBAL_SCOPE, RequestContext, type StrategySource } from '@xpert-ai/plugin-sdk'
 import { RequestContext as LegacyRequestContext } from '../core/context'
 import { authorizeFixtureView } from './view-authorization.test-fixture'
 import type { ViewHostDefinitionContract } from './host-definition.interface'
@@ -66,7 +66,9 @@ describe('View declaration enforcement with real platform services', () => {
 			(permissions) => granted && permissions.every((value) => value === AIPermissionsEnum.CHAT_VIEW)
 		)
 	})
-	afterEach(() => jest.restoreAllMocks())
+	afterEach(() => {
+		jest.restoreAllMocks()
+	})
 	function fixture(source: StrategySource = { kind: 'builtin', scopeKey: BUILTIN_GLOBAL_SCOPE }) {
 		const cached = new Map<string, unknown>()
 		const provider = {
@@ -292,6 +294,85 @@ describe('View declaration enforcement with real platform services', () => {
 		await expect(service.executeAction(...target, 'query', {})).resolves.toMatchObject({ success: true })
 		expect(reads).toHaveBeenCalledWith(target[2])
 		expect(provider.executeViewAction).toHaveBeenCalledTimes(1)
+	})
+	it.each([
+		{ kind: 'builtin', scopeKey: BUILTIN_GLOBAL_SCOPE },
+		{ kind: 'plugin', scopeKey: SYSTEM_GLOBAL_SCOPE, pluginName: 'impostor' },
+		{ kind: 'plugin', scopeKey: 'org', pluginName: 'trusted' }
+	] as const)('denies a mismatched system plugin source %j before invoking the provider', async (source) => {
+		const { service, host, provider } = fixture(source)
+		host.resolveViewAccess = () => ({
+			mode: 'restricted',
+			views: [
+				{
+					slot: AGENT_WORKBENCH_SLOT,
+					viewKey: 'fixture__knowledge',
+					plugin: { systemPlugin: 'trusted', actions: new Map([['query', undefined]]) },
+					readActions: ['query']
+				}
+			],
+			withRead: (_, invoke) => invoke()
+		})
+		const target = ['agent', 'assistant', 'fixture__knowledge'] as const
+		expect(await service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT)).toEqual([])
+		await expect(service.getViewData(...target, {})).rejects.toThrow(ForbiddenException)
+		await expect(service.executeAction(...target, 'query', {})).rejects.toThrow(ForbiddenException)
+		expect(provider.getViewManifests).not.toHaveBeenCalled()
+		expect(provider.executeViewAction).not.toHaveBeenCalled()
+	})
+	it('binds system plugin access to the registered View and the intersection of declared and granted reads', async () => {
+		const { service, host, provider } = fixture({
+			kind: 'plugin',
+			scopeKey: SYSTEM_GLOBAL_SCOPE,
+			pluginName: 'trusted'
+		})
+		host.resolveViewAccess = () => ({
+			mode: 'restricted',
+			views: [
+				{
+					slot: AGENT_WORKBENCH_SLOT,
+					viewKey: 'fixture__knowledge',
+					plugin: { systemPlugin: 'trusted', actions: new Map([['query', undefined]]) },
+					readActions: ['query', 'save', 'unlisted', 'private', 'upload']
+				}
+			],
+			withRead: (_, invoke) => invoke()
+		})
+		const query = {
+			key: 'query',
+			access: { publicVisitor: 'allow' },
+			label: { en_US: 'Query' },
+			actionType: 'invoke',
+			requiredHostAccess: 'read'
+		} as const
+		provider.getViewManifests.mockReturnValue([
+			{ ...manifest, key: 'private' },
+			{
+				...manifest,
+				access: { publicVisitor: 'allow' },
+				actions: [
+					query,
+					{ ...query, key: 'history' },
+					{ ...query, key: 'save', requiredHostAccess: 'edit' },
+					{ ...query, key: 'unlisted', access: undefined },
+					{ ...query, key: 'private', access: { publicVisitor: 'deny' } },
+					{ ...query, key: 'upload', transport: 'file' }
+				]
+			}
+		])
+		const target = ['agent', 'assistant', 'fixture__knowledge'] as const
+		const views = await service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT)
+		expect(views.map((view) => view.key)).toEqual([target[2]])
+		expect(views[0].actions?.map((action) => action.key)).toEqual(['query'])
+		expect(provider.getViewManifests.mock.calls[0][0].hostState).toMatchObject({ restricted: true })
+		provider.executeViewAction.mockResolvedValue({ success: true })
+		await expect(service.executeAction(...target, 'query', {})).resolves.toMatchObject({ success: true })
+		for (const key of ['history', 'save', 'unlisted', 'private', 'upload'])
+			await expect(service.executeAction(...target, key, {})).rejects.toThrow(ForbiddenException)
+		expect(provider.executeViewAction).toHaveBeenCalledTimes(1)
+		provider.getViewManifests.mockReturnValue([{ ...manifest, access: undefined, actions: [query] }])
+		await expect(service.getViewData(...target, {})).rejects.toThrow(ForbiddenException)
+		await expect(service.listSlotViews('agent', 'assistant', AGENT_WORKBENCH_SLOT)).resolves.toEqual([])
 	})
 	it('does not transfer a restricted built-in View grant to a plugin using the same provider key', async () => {
 		const { service, host, provider } = fixture({ kind: 'plugin', scopeKey: 'org', pluginName: 'plugin' })
