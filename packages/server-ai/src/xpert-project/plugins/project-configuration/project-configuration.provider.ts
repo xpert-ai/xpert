@@ -1,4 +1,4 @@
-import { builtinIcon } from '../../../shared/icons/builtin-icons'
+import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon'
 import { ConfigurationEditorsService } from './services/configuration-editors.service'
 import { ConfigurationAutomationService } from './services/configuration-automation.service'
 import { ConfigurationConnectorsService } from './services/configuration-connectors.service'
@@ -14,6 +14,7 @@ import {
     PROJECT_CONFIGURATION_ACTIONS,
     PROJECT_CONFIGURATION_ACTION_HANDLERS,
     projectConfigurationActionSchema,
+    projectConfigurationSectionSchema,
     type XpertResolvedViewHostContext,
     type XpertExtensionViewManifest,
     type XpertViewActionRequest
@@ -29,6 +30,11 @@ import {
     type IXpertViewExtensionProvider
 } from '@xpert-ai/plugin-sdk'
 
+// Keep the built-in plugin independent of server internals.
+const settingsIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${Settings01Icon.map(
+    ([tag, attrs]) =>
+        tag === 'circle' ? `<circle cx="${attrs.cx}" cy="${attrs.cy}" r="${attrs.r}"/>` : `<path d="${attrs.d}"/>`
+).join('')}</svg>`
 const requireHere = createRequire(__filename)
 const text = (en_US: string, zh_Hans: string) => ({ en_US, zh_Hans })
 
@@ -63,7 +69,7 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
                 refreshable: true,
                 icon: {
                     type: 'svg',
-                    value: builtinIcon('settings')
+                    value: settingsIcon
                 },
                 ...(agent
                     ? {
@@ -110,6 +116,11 @@ export class ProjectConfigurationViewProvider implements IXpertViewExtensionProv
 
     async getViewData(context: XpertResolvedViewHostContext) {
         return {
+            sections: projectConfigurationSectionSchema
+                .array()
+                .nonempty()
+                .optional()
+                .parse(context.hostState?.projectConfigurationSections),
             item: await this.capabilities
                 .require(ProjectConfigurationRuntimeCapability)
                 .getOverview(this.scope(context))

@@ -284,8 +284,11 @@ test('a pending human decision appears above node details and requires an explic
           assert.equal(submitted[0].outcome, 'publish')
         } else {
           await expect(todo).toContainText('当前项目为只读')
-          await expect(submit).toHaveCount(0)
-          await expect(todo.getByRole('radio')).toHaveCount(0)
+          await expect(submit).toBeDisabled()
+          const options = todo.getByRole('radio')
+          await expect(options).toHaveCount(2)
+          for (const option of await options.all()) await expect(option).toBeDisabled()
+          assert.equal(submitted.length, 0)
         }
       } finally {
         await page.close()

@@ -1,3 +1,4 @@
+import { createViewPermissions } from '../../../../shared/view-permissions'
 import { z } from 'zod'
 import { scopedRequest } from '@xpert-ai/plugin-sdk/remote-component'
 import {
@@ -11,20 +12,43 @@ import {
 export type XpertWorkspaceFile = WorkspaceFile
 export type WorkspaceFileScope = FilesDescriptor
 export type FileEditorHandle = { dirty: boolean; save: () => Promise<void> }
-export const canWriteWorkspaceFile = (file: WorkspaceFile) => file.capabilities?.canWrite === true
+export function filePermissions(scope: WorkspaceFileScope, file?: WorkspaceFile) {
+    const grants = scope.capabilities
+    return createViewPermissions({
+        'file.list': grants.canList,
+        'file.read': grants.canRead,
+        'file.download': grants.canRead,
+        'file.update': grants.canWrite && (!file || file.capabilities?.canWrite === true),
+        'file.upload': grants.canWrite,
+        'file.delete': grants.canDelete
+    })
+}
 type Options = { signal?: AbortSignal }
 
 // Bind once per frame scope. Async preparation cannot redirect an upload after an organization/context switch.
 export function createFilesClient(descriptor: FilesDescriptor) {
     const send = scopedRequest()
+    const permissions = filePermissions(descriptor)
+    const requirements = {
+        list: 'file.list',
+        read: 'file.read',
+        download: 'file.download',
+        save: 'file.update',
+        upload: 'file.upload',
+        delete: 'file.delete'
+    } as const
+    function requireAction(scope: WorkspaceFileScope, key: keyof typeof requirements) {
+        if (scope.key !== descriptor.key) throw new Error('View context changed')
+        if (!permissions.can(requirements[key])) throw new Error('File action unavailable')
+    }
     async function action<T>(
         scope: WorkspaceFileScope,
-        key: string,
+        key: keyof typeof requirements,
         input: object,
         schema: z.ZodType<T>,
         options?: Options
     ) {
-        if (scope.key !== descriptor.key) throw new Error('View context changed')
+        requireAction(scope, key)
         options?.signal?.throwIfAborted()
         const response = z
             .object({ success: z.boolean(), message: z.string().optional(), data: z.unknown().optional() })
@@ -34,6 +58,7 @@ export function createFilesClient(descriptor: FilesDescriptor) {
         return schema.parse(response.data)
     }
     return {
+        permissions,
         workbench: {
             listFiles: (scope: WorkspaceFileScope, path: string, options?: Options) =>
                 action(scope, 'list', { path }, z.array(workspaceFileSchema), options),
@@ -51,7 +76,7 @@ export function createFilesClient(descriptor: FilesDescriptor) {
                 return new Blob([bytes], { type: result.mimeType })
             },
             uploadFile: async (scope: WorkspaceFileScope, path: string, file: Blob, name: string) => {
-                if (scope.key !== descriptor.key) throw new Error('View context changed')
+                requireAction(scope, 'upload')
                 if (file.size > FILE_TRANSFER_LIMIT) throw new Error('File transfer exceeds 25 MB')
                 const buffer = await file.arrayBuffer()
                 const result = z

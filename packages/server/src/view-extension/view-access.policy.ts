@@ -1,30 +1,20 @@
-// Credential restrictions belong to the platform, never to individual View providers.
-// These grants narrow host/resource authorization; they cannot replace it.
 import { ForbiddenException } from '@nestjs/common'
-import {
-	AGENT_WORKBENCH_SLOT,
-	AIPermissionsEnum,
-	PermissionsEnum,
-	UserType,
-	type XpertExtensionViewManifest,
-	type XpertViewHostContext
-} from '@xpert-ai/contracts'
+import { UserType, type XpertExtensionViewManifest, type XpertViewHostContext } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { isPublicVisitorSession } from '../shared/guards/public-visitor-access.policy'
-import type { ViewHostResolutionOptions } from './host-definition.interface'
+import { ViewHostTarget, ViewOperations } from './view-operations'
+import type { AuthorizationService } from '../authorization/authorization.service'
+import {
+	isPublicVisitorSession,
+	requiresHostScopeAuthorization,
+	requiresResourceAuthorization
+} from '../shared/guards/credential-access.policy'
+import { getRequestAuthorization } from '../shared/guards/request-authorization.context'
 
-type ViewActorAccess = {
-	publishedOnly: boolean
-	allowDrafts: boolean
-	allowProjects: boolean
-	conversationOwnerId?: string
-	allowedSlots?: readonly string[]
-}
-
-function publicViewPrincipal() {
+export function currentViewVisitor() {
 	const principal = RequestContext.currentApiPrincipal()
-	if (!isPublicVisitorSession(principal)) return null
+	if (!requiresResourceAuthorization(principal)) return null
 	if (
+		!isPublicVisitorSession(principal) ||
 		principal.type !== UserType.COMMUNICATION ||
 		principal.isActive === false ||
 		!principal.id ||
@@ -33,72 +23,106 @@ function publicViewPrincipal() {
 		principal.id !== RequestContext.currentUserId() ||
 		principal.tenantId !== RequestContext.currentTenantId() ||
 		(principal.requestedOrganizationId ?? null) !== (RequestContext.getOrganizationId() ?? null) ||
-		principal.resourceScope?.kind !== 'assistant' ||
-		!principal.resourceScope.xpertId
+		!principal.resourceScope
 	)
 		throw new ForbiddenException()
 	return principal
 }
 
-export function currentViewActorAccess(): ViewActorAccess {
-	const principal = publicViewPrincipal()
-	return principal
-		? {
-				publishedOnly: true,
-				allowDrafts: false,
-				allowProjects: false,
-				conversationOwnerId: principal.id,
-				allowedSlots: [AGENT_WORKBENCH_SLOT]
-			}
-		: { publishedOnly: false, allowDrafts: true, allowProjects: true }
+/** Only the guard's decision for this request and actor can authorize a scoped View. */
+export function currentViewAuthorization() {
+	const visitor = currentViewVisitor()
+	if (!visitor) return undefined
+	const decision = getRequestAuthorization(RequestContext.currentRequest())
+	if (!decision || decision.subject !== visitor) throw new ForbiddenException()
+	return decision
 }
 
-export function authorizeViewHost(hostType: string, hostId: string, options?: ViewHostResolutionOptions) {
-	const principal = publicViewPrincipal()
-	if (
-		principal &&
-		(hostType !== 'agent' ||
-			principal.resourceScope?.kind !== 'assistant' ||
-			principal.resourceScope.xpertId !== hostId ||
-			options?.isDraft ||
-			options?.runtimeScope?.projectId)
-	)
-		throw new ForbiddenException()
-	return currentViewActorAccess()
-}
+export type ViewRequest =
+	| { action: typeof ViewOperations.ListSlot; slot: string }
+	| {
+			action:
+				| typeof ViewOperations.ReadData
+				| typeof ViewOperations.ReadEntry
+				| typeof ViewOperations.ReadManifest
+				| typeof ViewOperations.ReadLocalDraftBinding
+			viewKey: string
+	  }
+	| { action: typeof ViewOperations.ReadParameterOptions; viewKey: string; parameterKey: string }
+	| {
+			action: typeof ViewOperations.ExecuteAction | typeof ViewOperations.ExecuteFileAction
+			viewKey: string
+			actionKey: string
+	  }
 
-export function assistantViewPermissions(canAuthor: boolean): string[] {
-	if (publicViewPrincipal()) return [AIPermissionsEnum.CHAT_VIEW]
-	const current = RequestContext.currentUser()
-	return (current?.role?.rolePermissions ?? [])
-		.filter(({ enabled }) => enabled)
-		.map(({ permission }) => permission)
-		.filter((permission) => permission && (permission !== AIPermissionsEnum.XPERT_EDIT || canAuthor))
-		.filter(
-			(permission) =>
-				current?.type === UserType.USER ||
-				![PermissionsEnum.ALL_ORG_EDIT, PermissionsEnum.SUPER_ADMIN_EDIT].some((value) => value === permission)
+/** Check the original route before slot aliases or provider-specific keys are resolved. */
+export async function authorizeViewRequest(
+	hostType: string,
+	hostId: string,
+	request?: ViewRequest,
+	authorization?: AuthorizationService
+) {
+	const principal = RequestContext.currentApiPrincipal()
+	if (requiresHostScopeAuthorization(principal)) {
+		if (
+			!authorization ||
+			principal?.principalType !== 'client_secret' ||
+			!principal.resourceScope ||
+			principal.id !== RequestContext.currentUserId() ||
+			principal.tenantId !== RequestContext.currentTenantId()
 		)
+			throw new ForbiddenException()
+		const decision = await authorization.assertAllowed({
+			subject: principal,
+			resource: principal.resourceScope,
+			action: ViewOperations.ReadHost,
+			context: {
+				organizationId: RequestContext.getOrganizationId() ?? null,
+				access: new ViewHostTarget(hostType, hostId)
+			}
+		})
+		if (decision.resourceId !== hostId) throw new ForbiddenException()
+		// The binding only narrows the target. Continue through the ordinary host ACL and role checks.
+		return undefined
+	}
+	const decision = currentViewAuthorization()
+	if (!decision) return undefined
+	const { grant, params, action } = decision
+	if (
+		!request ||
+		grant.resourceId !== hostId ||
+		params.hostType !== hostType ||
+		params.hostId !== hostId ||
+		action !== request.action ||
+		('slot' in request && request.slot !== params.slot) ||
+		('viewKey' in request && request.viewKey !== params.viewKey) ||
+		('actionKey' in request && request.actionKey !== params.actionKey) ||
+		('parameterKey' in request && request.parameterKey !== params.parameterKey)
+	)
+		throw new ForbiddenException()
+	return grant
 }
 
 export function viewAccessAllowed(access: XpertExtensionViewManifest['access']): boolean {
-	return access?.publicVisitor !== 'deny' || !publicViewPrincipal()
+	return access?.publicVisitor !== 'deny' || !currentViewVisitor()
 }
 
 export function viewPermissionsAllowed(permissions?: string[], context?: XpertViewHostContext): boolean {
-	const principal = publicViewPrincipal()
-	if (principal) {
+	const decision = currentViewAuthorization()
+	if (decision) {
+		const {
+			subject,
+			grant: { resourceId, permission },
+			params
+		} = decision
 		return (
 			!!context &&
-			context.hostType === 'agent' &&
-			principal.resourceScope?.kind === 'assistant' &&
-			context.hostId === principal.resourceScope.xpertId &&
-			context.userId === principal.id &&
-			context.tenantId === principal.tenantId &&
-			(context.organizationId ?? null) === (principal.requestedOrganizationId ?? null) &&
-			(permissions ?? []).every((permission) => permission === AIPermissionsEnum.CHAT_VIEW) &&
-			(!context.permissions ||
-				(permissions ?? []).every((permission) => context.permissions.includes(permission)))
+			context.hostId === resourceId &&
+			params.hostType === context.hostType &&
+			context.userId === subject.id &&
+			context.tenantId === subject.tenantId &&
+			(context.organizationId ?? null) === (subject.requestedOrganizationId ?? null) &&
+			(permissions ?? []).every((value) => value === permission && context.permissions?.includes(value))
 		)
 	}
 	return (

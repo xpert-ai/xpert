@@ -1,7 +1,8 @@
+import { AuthorizationService } from '@xpert-ai/server-core'
+import { assistantEnvironmentAccess } from '../authorization/assistant-session'
+import { requireAssistantPublication } from '../xpert/shared/assistant-publication-binding'
 import { ForbiddenException, Injectable, Logger } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
-import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { FindOneOptions, IsNull, Repository } from 'typeorm'
 import { XpertWorkspaceAccessService, XpertWorkspaceBaseService } from '../xpert-workspace'
@@ -14,7 +15,8 @@ export class EnvironmentService extends XpertWorkspaceBaseService<Environment> {
     constructor(
         @InjectRepository(Environment)
         readonly repository: Repository<Environment>,
-        workspaceAccessService: XpertWorkspaceAccessService
+        workspaceAccessService: XpertWorkspaceAccessService,
+        private readonly authorization?: AuthorizationService
     ) {
         super(repository, workspaceAccessService)
     }
@@ -23,31 +25,14 @@ export class EnvironmentService extends XpertWorkspaceBaseService<Environment> {
         id: string | number | FindOneOptions<Environment>,
         options?: FindOneOptions<Environment>
     ): Promise<Environment> {
-        const principal = RequestContext.currentApiPrincipal()
-        if (
-            principal?.principalType !== 'client_secret' ||
-            principal.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT
-        )
-            return super.findOneForRuntime(id, options)
+        const binding = await assistantEnvironmentAccess(this.authorization)
+        if (!binding) return super.findOneForRuntime(id, options)
 
         const denied = () => new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
-        if (
-            typeof id !== 'string' ||
-            !id ||
-            (options && Object.keys(options).length) ||
-            principal.type !== UserType.COMMUNICATION ||
-            principal.isActive === false ||
-            !principal.id ||
-            !principal.tenantId ||
-            !principal.clientSecretId ||
-            principal.resourceScope?.kind !== 'assistant' ||
-            !principal.resourceScope.xpertId
-        )
-            throw denied()
+        if (typeof id !== 'string' || !id || (options && Object.keys(options).length)) throw denied()
 
-        // A public run may consume only its publication's bound environment internally.
-        // This grants no workspace access, environment browsing, or caller-selected relations.
-        const environment = await this.repository
+        // Only the exact environment referenced by the live publication can be consumed at runtime.
+        const query = this.repository
             .createQueryBuilder('environment')
             .innerJoin('xpert', 'publication', 'publication."environmentId" = environment.id')
             .leftJoin(
@@ -58,25 +43,16 @@ export class EnvironmentService extends XpertWorkspaceBaseService<Environment> {
 				AND workspace."organizationId" IS NOT DISTINCT FROM environment."organizationId"`
             )
             .where('environment.id = :environmentId', { environmentId: id })
-            .andWhere('environment."tenantId" = :tenantId AND publication."tenantId" = :tenantId', {
-                tenantId: principal.tenantId
-            })
-            .andWhere('publication.id = :assistantId', { assistantId: principal.resourceScope.xpertId })
-            .andWhere('publication."organizationId" IS NOT DISTINCT FROM :organizationId', {
-                organizationId: principal.requestedOrganizationId ?? null
-            })
+            .andWhere('environment."tenantId" = publication."tenantId"')
             .andWhere('environment."organizationId" IS NOT DISTINCT FROM publication."organizationId"')
             .andWhere('environment."workspaceId" IS NOT DISTINCT FROM publication."workspaceId"')
-            .andWhere('publication.latest = true AND publication.active IS DISTINCT FROM false')
-            .andWhere('publication."publishAt" IS NOT NULL AND publication."deletedAt" IS NULL')
-            .andWhere(`COALESCE(publication.app::jsonb ->> 'enabled', 'false') = 'true'`)
-            .andWhere(`COALESCE(publication.app::jsonb ->> 'public', 'false') = 'true'`)
             .andWhere('environment."isArchived" IS DISTINCT FROM true AND environment."deletedAt" IS NULL')
             .andWhere(
                 `(environment."workspaceId" IS NULL OR
 				(workspace.id IS NOT NULL AND workspace.status IS DISTINCT FROM 'archived'))`
             )
-            .getOne()
+        requireAssistantPublication(query, binding)
+        const environment = await query.getOne()
         if (!environment) throw denied()
         return environment
     }

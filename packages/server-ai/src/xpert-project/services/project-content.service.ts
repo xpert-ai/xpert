@@ -1,8 +1,10 @@
+import { configuration } from '../views/project-views'
+import { projectViewRead } from './project-view-read-access'
 import { prepareProjectSkillContext } from './project-skill-context'
 import { projectSkillSummary } from './project-skill-summary'
 import { managedSkillConflict } from './project-managed-skill-errors'
 import { withWorkspaceLock } from '../../shared/volume/workspace-storage-lock'
-import { BadRequestException, Inject, Injectable } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Inject, Injectable } from '@nestjs/common'
 import { TXpertProjectSkillFile, TXpertProjectSkills } from '@xpert-ai/contracts'
 import { SkillSourceProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { InjectRepository } from '@nestjs/typeorm'
@@ -82,6 +84,15 @@ export class XpertProjectContentService {
         const volume = await this.initialize(project)
         await volume.writeFile('project.md', content ?? '', { encoding: 'utf8' })
         return { content: content ?? '' }
+    }
+
+    // Read the installed manifest only. Initialization can write files and is reserved for members.
+    async configurationSkills(projectId: string) {
+        const grant = projectViewRead(projectId, configuration.viewKey)
+        if (!grant) throw new ForbiddenException()
+        const volume = this.projectVolume({ id: projectId, tenantId: grant.tenantId, ownerId: grant.ownerId })
+        const manifest = await readProjectSkillManifest(volume.serverRoot)
+        return manifest.items.map(({ name, enabled }) => ({ name, enabled }))
     }
 
     async listSkills(projectId: string): Promise<TXpertProjectSkills> {
@@ -340,7 +351,7 @@ export class XpertProjectContentService {
         if (project) await this.initialize(project)
     }
 
-    private projectVolume(project: XpertProject) {
+    private projectVolume(project: Pick<XpertProject, 'id' | 'tenantId' | 'ownerId'>) {
         return this.volumeClient.resolve({
             tenantId: project.tenantId,
             userId: project.ownerId,

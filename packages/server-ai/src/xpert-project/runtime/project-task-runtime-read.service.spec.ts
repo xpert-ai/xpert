@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
 import { ControlProjectTaskExecutionCommand } from '../commands/control-project-task-execution.command'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { CommandBus } from '@nestjs/cqrs'
@@ -39,7 +40,10 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
         result: { text: '' }
     }
     const inspect = jest.fn().mockResolvedValue(invocation)
-    const assertCanRead = jest.fn()
+    const assertCanRead = jest.fn().mockResolvedValue({
+        project: { id: projectId, tenantId: 'tenant', organizationId: 'organization', status: 'active' },
+        role: 'owner'
+    })
     const assertCanEdit = jest.fn()
     const recoverDelivery = jest.fn().mockImplementation(async () => ({ ...invocation, revision: 5 }))
     const execute = jest.fn()
@@ -76,7 +80,8 @@ function fixture(status = 'succeeded', executionBudget?: { maxDurationSeconds: n
         Object.assign(Object.create(AgentInvocationFactoryService.prototype) as AgentInvocationFactoryService, {
             createCapturedApi: () => ({ inspect, recoverDelivery, start })
         }),
-        Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute })
+        Object.assign(Object.create(CommandBus.prototype) as CommandBus, { execute }),
+        projectAuthorization
     )
     return {
         service,

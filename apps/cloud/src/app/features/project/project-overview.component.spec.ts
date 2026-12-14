@@ -7,7 +7,7 @@ import { XpertProjectFacade } from './project.facade'
 import { XpertProjectOverviewComponent } from './project-overview.component'
 
 describe('project overview', () => {
-  function setup() {
+  function setup(shared = false) {
     const selected = jest.fn()
     const facade = {
       tasks: signal<{ id: string; status: string; title: string }[]>([]),
@@ -28,7 +28,15 @@ describe('project overview', () => {
       imports: [TranslateModule.forRoot(), XpertProjectOverviewComponent],
       providers: [
         provideRouter([]),
-        { provide: XpertProjectShellComponent, useValue: { chatWithExpert: selected } },
+        {
+          provide: XpertProjectShellComponent,
+          useValue: {
+            chatWithExpert: selected,
+            canUseAssistant: () => !shared && facade.projectAccess().capabilities.canUse,
+            canOpen: (path: string) => !shared || path !== 'tasks',
+            tabLink: (path: string) => ['/project', 'test-project', path]
+          }
+        },
         { provide: XpertProjectFacade, useValue: facade }
       ]
     })
@@ -54,6 +62,17 @@ describe('project overview', () => {
     fixture.detectChanges()
     expect(root.querySelector('[role=alert]')?.textContent).toContain('Unavailable')
     expect(root.textContent).toContain('—')
+  })
+
+  it('retains the conversation card without disclosing totals, errors or a member link', () => {
+    const { root, facade, fixture } = setup(true)
+    facade.conversationsError.set('private')
+    fixture.detectChanges()
+    expect(fixture.componentInstance.metrics().map((metric) => metric.value)).toEqual([42, 1, null, 0])
+    expect(root.querySelector('[role=alert]')).toBeNull()
+    expect(root.querySelector('a[aria-disabled=true]')?.getAttribute('href')).toBeNull()
+    expect(root.querySelectorAll('a[href]')).toHaveLength(1)
+    expect(root.querySelector('button')?.title).toBe('ProjectShare.ReadOnlyHint')
   })
 
   it('keeps the list of in-progress tasks alongside the overview totals', () => {

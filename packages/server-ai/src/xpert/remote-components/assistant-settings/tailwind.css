@@ -1,0 +1,56 @@
+@import '@xpert-ai/shadcn-ui/styles.css';
+@import '@xpert-ai/shadcn-ui/workflow-editor.css';
+@source "./src/**/*.{ts,tsx}";
+html,
+body,
+#root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+}
+
+/* Allow the shadcn dark defaults when the embedding host supplies only a mode. */
+:root.dark {
+    --xui-color-background: initial;
+    --xui-color-foreground: initial;
+    --xui-color-card: initial;
+    --xui-color-card-foreground: initial;
+    --xui-color-muted: initial;
+    --xui-color-muted-foreground: initial;
+    --xui-color-secondary: initial;
+    --xui-color-secondary-foreground: initial;
+    --xui-color-accent: initial;
+    --xui-color-accent-foreground: initial;
+    --xui-color-popover: initial;
+    --xui-color-popover-foreground: initial;
+    --xui-color-border: initial;
+    --xui-color-input: initial;
+}
+
+/* The host sets the rem scale through --xui-density-root-font-size. shadcn maps
+   --xui-radius-* to the rounded utilities shared by the canvas and settings. */
+[data-canvas-view] {
+    --canvas-bar: calc(max(var(--xui-button-height), var(--xui-control-height)) + 1rem);
+    --canvas-bar-inset: calc((var(--canvas-bar) - var(--xui-button-height)) / 2);
+    --canvas-offset: calc(var(--canvas-bar) + 2rem);
+}
+[data-canvas-view]
+    :is([role='toolbar'], [role='region'], footer, [data-canvas-zoom])
+    :is([data-slot='button'], [data-slot='tooltip-trigger']) {
+    height: var(--xui-button-height);
+    font-size: var(--xui-font-size-button);
+}
+[data-canvas-view] :is([role='toolbar'], [role='region'], [data-canvas-zoom]) [data-size='icon'] {
+    width: var(--xui-button-height);
+}
+[data-canvas-view] [role='region'] [data-slot='button'][data-size='icon-sm'] {
+    width: var(--xui-button-height-sm);
+    height: var(--xui-button-height-sm);
+}
+[data-canvas-view] [role='region'] [data-slot='button'][data-size='sm'] {
+    height: var(--xui-button-height-sm);
+}
+[data-canvas-view] :is([data-slot='select-trigger'], [data-slot='input']) {
+    height: var(--xui-control-height);
+    font-size: var(--xui-font-size-control);
+}

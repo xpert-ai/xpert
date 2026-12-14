@@ -1,0 +1,582 @@
+import { getRepositoryToken } from '@nestjs/typeorm'
+import { Xpert } from '../xpert.entity'
+import { Test } from '@nestjs/testing'
+import { ForbiddenException } from '@nestjs/common'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import {
+    AGENT_WORKBENCH_SLOT,
+    AIPermissionsEnum,
+    LanguagesEnum,
+    SecretTokenBindingType,
+    UserType,
+    type TXpertTeamDraft,
+    type XpertResolvedViewHostContext
+} from '@xpert-ai/contracts'
+import { IntegrationService, ViewExtensionService } from '@xpert-ai/server-core'
+import { RequestContext, WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
+import {
+    isManifestActiveForContext,
+    normalizeManifest
+} from '../../../../server/src/view-extension/view-extension.utils'
+import { draftRevision } from '../shared/draft-revision'
+import { save } from './settings.schema'
+import { AssistantSettingsViewProvider } from './settings.provider'
+import { AssistantSettingsService } from './settings.service'
+import { SettingsGraphService, mergeOptions, visibleOptions } from './graph.service'
+import { ConnectorService } from '../../connector/connector.service'
+import { XpertAgentService } from '../../xpert-agent/xpert-agent.service'
+import { XpertService } from '../xpert.service'
+import { AssistantBindingService } from '../../assistant-binding/assistant-binding.service'
+import { XpertTriggerConnectionService } from '../trigger-connection/index'
+import { ASSISTANT_AUTHORING_FEATURE } from '../../view-extension/hosts/agent-view-features'
+import { AssistantSettingsAccessPolicy } from './settings-access.policy'
+import { SETTINGS_PROVIDER } from './settings.constants'
+import { XpertPublishCommand } from '../commands/index'
+
+// Only the injection token is used here. The fixture supplies the middleware catalog.
+jest.mock('../../xpert-agent/xpert-agent.service', () => ({
+    XpertAgentService: class XpertAgentService {}
+}))
+
+const ctx: XpertResolvedViewHostContext = {
+    hostType: 'agent',
+    hostId: 'assistant',
+    userId: 'user',
+    organizationId: 'org',
+    tenantId: 'tenant',
+    workspaceId: 'workspace',
+    permissions: [AIPermissionsEnum.XPERT_EDIT],
+    assistant: { instanceId: 'assistant', currentId: 'assistant', versionIds: ['assistant'], organizationId: 'org' },
+    capabilities: { features: [ASSISTANT_AUTHORING_FEATURE] },
+    slots: [{ key: AGENT_WORKBENCH_SLOT, mode: 'sections', manifestPolicy: { requireFeatureActivation: true } }]
+}
+const draft: TXpertTeamDraft = {
+    team: {
+        id: 'assistant',
+        agent: { key: 'main' },
+        title: 'Assistant',
+        features: {
+            attachment: { enabled: true, type: 'url' },
+            opener: { enabled: true, message: 'Hello', questions: ['Hi'] },
+            suggestion: { enabled: false, prompt: '' },
+            speechToText: { enabled: false },
+            textToSpeech: { enabled: false }
+        }
+    },
+    nodes: [
+        {
+            type: 'agent',
+            key: 'main',
+            entity: { key: 'main', name: 'Main', prompt: 'private prompt' },
+            position: { x: 0, y: 0 }
+        }
+    ],
+    connections: []
+}
+async function setup() {
+    const row = {
+        id: 'assistant',
+        tenantId: 'tenant',
+        organizationId: 'org',
+        workspaceId: 'workspace',
+        updatedAt: new Date(),
+        draft: structuredClone(draft),
+        graph: null
+    }
+    const xperts = {
+        findOneByIdWithinTenant: jest.fn().mockResolvedValue(row),
+        assertCanAuthorById: jest.fn().mockResolvedValue(undefined),
+        saveSettingsDraft: jest.fn().mockResolvedValue('saved')
+    }
+    const bindings = {
+        getBinding: jest
+            .fn()
+            .mockResolvedValue({ id: 'binding', assistantId: 'assistant', enabled: true, userId: 'user' }),
+        upsertBindingPreference: jest.fn()
+    }
+    const connections = { begin: jest.fn(), complete: jest.fn(), statuses: jest.fn().mockResolvedValue([]) }
+    const triggers = { list: jest.fn().mockReturnValue([]) }
+    const connectors = { providerOptions: jest.fn(), selectOptions: jest.fn() }
+    const integrations = { availableForUsage: jest.fn() }
+    const commands = { execute: jest.fn() }
+    const views = { listSlotViews: jest.fn() }
+    const queries = { execute: jest.fn() }
+    const module = await Test.createTestingModule({
+        providers: [
+            AssistantSettingsAccessPolicy,
+            AssistantSettingsViewProvider,
+            AssistantSettingsService,
+            SettingsGraphService,
+            { provide: WorkflowTriggerRegistry, useValue: triggers },
+            { provide: ConnectorService, useValue: connectors },
+            { provide: IntegrationService, useValue: integrations },
+            { provide: XpertAgentService, useValue: { getMiddlewareStrategies: () => [] } },
+            { provide: ViewExtensionService, useValue: views },
+            { provide: XpertService, useValue: xperts },
+            { provide: AssistantBindingService, useValue: bindings },
+            { provide: XpertTriggerConnectionService, useValue: connections },
+            { provide: CommandBus, useValue: commands },
+            { provide: QueryBus, useValue: queries }
+        ]
+    })
+        .useMocker(() => ({}))
+        .compile()
+    return {
+        provider: module.get(AssistantSettingsViewProvider),
+        settings: module.get(AssistantSettingsService),
+        xperts,
+        views,
+        queries,
+        bindings,
+        connections,
+        triggers,
+        connectors,
+        integrations,
+        commands,
+        row,
+        revision: draftRevision(row)
+    }
+}
+
+describe('Assistant settings Workbench', () => {
+    const actor = { id: 'user', type: UserType.USER, tenantId: 'tenant' }
+    beforeEach(() => {
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue(actor)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        jest.spyOn(RequestContext, 'hasPermission').mockImplementation((p) => p === AIPermissionsEnum.XPERT_EDIT)
+    })
+    afterEach(() => jest.restoreAllMocks())
+
+    it('normalizes an on-demand manifest without public or cached access', async () => {
+        const { provider } = await setup()
+        const [raw] = provider.getViewManifests(ctx, AGENT_WORKBENCH_SLOT)
+        const manifest = normalizeManifest(raw, SETTINGS_PROVIDER, ctx, AGENT_WORKBENCH_SLOT)
+        expect(manifest).toMatchObject({
+            key: 'platform.assistant-settings__settings',
+            access: { publicVisitor: 'deny' },
+            activation: { requiredFeatures: [ASSISTANT_AUTHORING_FEATURE] },
+            dataSource: { cache: { enabled: false } },
+            workbench: { openMode: 'on-demand' }
+        })
+        expect(isManifestActiveForContext(manifest, ctx)).toBe(true)
+        expect(isManifestActiveForContext(manifest, { ...ctx, capabilities: { features: [SETTINGS_PROVIDER] } })).toBe(
+            false
+        )
+        expect(provider.getViewManifests({ ...ctx, permissions: [] }, AGENT_WORKBENCH_SLOT)).toEqual([])
+        expect(provider.supports({ ...ctx, organizationId: 'other' })).toBe(false)
+        expect(provider.supports({ ...ctx, userId: 'someone' })).toBe(false)
+    })
+    it('requires both a workspace and the host grant even for an editor', async () => {
+        const { provider, settings, xperts } = await setup()
+        for (const denied of [
+            { ...ctx, workspaceId: null },
+            { ...ctx, permissions: [] },
+            { ...ctx, assistant: undefined },
+            {
+                ...ctx,
+                runtimeScope: {
+                    projectId: 'project',
+                    conversationId: null,
+                    dataScopeKey: 'project:project',
+                    workspaceFiles: { catalog: 'projects' as const, scopeId: 'project', projectId: 'project' }
+                }
+            }
+        ]) {
+            expect(provider.getViewManifests(denied, AGENT_WORKBENCH_SLOT)).toEqual([])
+            await expect(settings.data(denied, {})).rejects.toThrow(ForbiddenException)
+            await expect(settings.action(denied, 'save', {})).rejects.toThrow(ForbiddenException)
+        }
+        expect(xperts.findOneByIdWithinTenant).not.toHaveBeenCalled()
+        expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('projects localized model display metadata from the authorized catalog and preserves parameter lookup', async () => {
+        const { settings, queries } = await setup()
+        jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.English)
+        const connection = {
+            id: 'cp',
+            name: 'Research',
+            apiKey: 'private',
+            providerWithModels: {
+                provider: 'demo',
+                label: { en_US: 'Demo AI' },
+                urlPrefix: 'https://example.test/api/ai-model/provider/demo',
+                organizationQuery: '?organizationId=org',
+                icon_small: { en_US: 'icon' },
+                models: [
+                    {
+                        model: 'demo-v1',
+                        label: 'Demo',
+                        features: ['vision', 'multi-tool-call'],
+                        model_properties: { context_size: '128000', token: 'private' },
+                        pricing: { cost: 1 }
+                    }
+                ]
+            }
+        }
+        queries.execute.mockResolvedValueOnce([connection])
+        const parameters = { modelType: 'llm', model: 'demo-v1', copilotId: 'cp' }
+        await expect(settings.data(ctx, { parameters: { resource: 'models', modelType: 'llm' } })).resolves.toEqual([
+            {
+                ...parameters,
+                label: 'Demo',
+                provider: 'Research',
+                providerKey: 'demo',
+                display: {
+                    provider: {
+                        id: 'demo',
+                        label: 'Demo AI',
+                        iconUrl: 'https://example.test/api/ai-model/provider/demo/icon_small/en_US?organizationId=org'
+                    },
+                    connectionName: 'Research',
+                    features: ['vision', 'multi-tool-call'],
+                    contextWindow: 128000
+                }
+            }
+        ])
+        queries.execute.mockResolvedValueOnce([connection]).mockResolvedValueOnce([{ name: 'temperature' }])
+        await expect(settings.data(ctx, { parameters: { resource: 'rules', ...parameters } })).resolves.toEqual([
+            { name: 'temperature' }
+        ])
+        queries.execute.mockResolvedValueOnce([])
+        await expect(settings.data(ctx, { parameters: { resource: 'rules', ...parameters } })).rejects.toThrow()
+    })
+    it('projects presentation fields for triggers and agents without exposing provider or avatar internals', async () => {
+        const { settings, triggers, row } = await setup()
+        const icon = { type: 'svg', value: '<svg/>', color: 'currentColor' }
+        triggers.list.mockReturnValue([{ meta: { name: 'test', icon: { ...icon, style: { width: 12 } } } }])
+        const result = await settings.data(ctx, { parameters: { resource: 'assistant' } })
+        expect(result).toMatchObject({ providers: [{ name: 'test', icon }] })
+        expect(result).not.toHaveProperty('providers.0.icon.style')
+        const avatar = { url: '/main.png', emoji: { id: 'blossom', unified: '1f33c' } }
+        row.draft.team.agent.avatar = { ...avatar, emoji: { ...avatar.emoji, set: 'apple' } }
+        row.draft.nodes.push({
+            type: 'agent',
+            key: 'helper',
+            position: { x: 0, y: 0 },
+            entity: { key: 'helper', avatar: { url: '/helper.png' } }
+        })
+        const graph = await settings.data(ctx, { parameters: { resource: 'subagents' } })
+        expect(graph).toMatchObject({
+            agents: [
+                { key: 'main', avatar },
+                { key: 'helper', avatar: { url: '/helper.png' } }
+            ]
+        })
+        expect(graph).not.toHaveProperty('agents.0.avatar.emoji.set')
+    })
+    it('keeps account avatars and provider icons on authorized options and leaves profile details out', async () => {
+        const { settings, connectors, integrations } = await setup()
+        const icon = { type: 'emoji', value: '🔗' }
+        const provider = { value: 'test', label: 'Test', icon }
+        connectors.providerOptions.mockResolvedValue([{ ...provider, description: 'private' }])
+        const account = { value: 'id', label: 'Test', avatarUrl: '/photo.png' }
+        connectors.selectOptions.mockResolvedValue([
+            { ...account, provider: 'test', description: 'private' },
+            { value: 'id2', label: 'Test', provider: 'test' }
+        ])
+        const options = (resource: string) => settings.data(ctx, { parameters: { resource, provider: 'test' } })
+        await expect(options('connectorProviders')).resolves.toEqual([provider])
+        await expect(options('connectors')).resolves.toEqual([
+            { ...account, icon },
+            { value: 'id2', label: 'Test', icon }
+        ])
+        expect(connectors.selectOptions).toHaveBeenCalledWith('workspace', 'test')
+        integrations.availableForUsage.mockResolvedValue([{ ...provider, avatar: '/logo.png', slug: 'private' }])
+        await expect(options('integrations')).resolves.toEqual([{ ...provider, avatarUrl: '/logo.png' }])
+        expect(integrations.availableForUsage).toHaveBeenCalledWith(
+            expect.objectContaining({ usage: 'bind', provider: 'test' })
+        )
+    })
+    it('uses Workbench menu labels and icons and excludes the settings view from default views', async () => {
+        const { settings, views } = await setup()
+        const icon = { type: 'svg', value: '<svg/>' }
+        const menu = { label: { en_US: 'Code review' }, icon: { type: 'emoji', value: '💬' } }
+        const source = { provider: 'example' }
+        views.listSlotViews.mockResolvedValue([
+            { key: 'review', source, title: 'Review', icon, workbench: { menu } },
+            { key: 'files', source, title: 'Files', icon: { ...icon, style: { height: 30 } } },
+            { key: 'plain', source, title: 'Plain' },
+            { key: 'settings', source: { provider: SETTINGS_PROVIDER } }
+        ])
+        await expect(settings.data(ctx, { parameters: { resource: 'views' } })).resolves.toEqual([
+            { key: 'review', title: menu.label, icon: menu.icon },
+            { key: 'files', title: 'Files', icon },
+            { key: 'plain', title: 'Plain' }
+        ])
+        expect(views.listSlotViews).toHaveBeenCalledWith('agent', ctx.hostId, AGENT_WORKBENCH_SLOT, { isDraft: true })
+    })
+    it('accepts only a direct user grant for the exact assistant', async () => {
+        const { provider } = await setup()
+        const principal = {
+            ...actor,
+            principalType: 'client_secret' as const,
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT,
+            resourceScope: { kind: 'assistant' as const, xpertId: ctx.hostId }
+        }
+        const current = jest.spyOn(RequestContext, 'currentApiPrincipal')
+        current.mockReturnValue({ ...principal, grantSource: { kind: 'assistant' } })
+        expect(provider.supports(ctx)).toBe(true)
+        expect(provider.supports({ ...ctx, hostId: 'other' })).toBe(false)
+        current.mockReturnValue({ ...principal, grantSource: { kind: 'project', projectId: 'project' } })
+        expect(provider.supports(ctx)).toBe(false)
+        current.mockReturnValue({
+            ...principal,
+            grantSource: { kind: 'conversation', conversationId: 'c', requesterXpertId: 'x' }
+        })
+        expect(provider.supports(ctx)).toBe(false)
+    })
+    it.each([
+        { id: 'another' },
+        { organizationId: 'another' },
+        { tenantId: 'another' },
+        { workspaceId: 'another' },
+        { active: false }
+    ])('rejects a stale settings target after a change to %j', async (change) => {
+        const { row, settings, xperts } = await setup()
+        Object.assign(row, change)
+        await expect(settings.data(ctx, {})).rejects.toThrow(ForbiddenException)
+        await expect(settings.action(ctx, 'save', {})).rejects.toThrow(ForbiddenException)
+        expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('authorizes orchestration reads and batches against the bound draft and checks the revision again on save', async () => {
+        const { settings, revision, xperts, row } = await setup()
+        const query = { parameters: { resource: 'orchestration' } }
+        expect(await settings.data(ctx, query)).toMatchObject({ revision, nodes: [{ key: 'main', primary: true }] })
+        const input = {
+            revision,
+            changes: {},
+            graph: {
+                kind: 'orchestration',
+                operations: [{ type: 'update', key: 'main', value: { prompt: 'changed' } }]
+            }
+        }
+        await settings.action(ctx, 'save', input)
+        expect(xperts.saveSettingsDraft).toHaveBeenCalledWith(
+            row,
+            expect.objectContaining({
+                nodes: [expect.objectContaining({ entity: expect.objectContaining({ prompt: 'changed' }) })]
+            }),
+            revision
+        )
+        row.draft.team.title = 'Changed elsewhere'
+        await expect(settings.action(ctx, 'save', input)).rejects.toMatchObject({ status: 409 })
+        xperts.assertCanAuthorById.mockRejectedValue(new ForbiddenException())
+        await expect(settings.data(ctx, query)).rejects.toThrow(ForbiddenException)
+        await expect(settings.action(ctx, 'save', input)).rejects.toThrow(ForbiddenException)
+        expect(xperts.saveSettingsDraft).toHaveBeenCalledTimes(1)
+    })
+    it('publishes the saved mixed revision and denies workflow operations after revocation', async () => {
+        const { settings, xperts, row, commands, revision } = await setup()
+        const input = {
+            revision,
+            changes: {},
+            graph: {
+                kind: 'orchestration',
+                operations: [
+                    {
+                        type: 'createWorkflow',
+                        key: 'new_1',
+                        position: { x: 300, y: 0 },
+                        title: 'Response',
+                        config: { type: 'answer', promptTemplate: '{{human.input}}' }
+                    },
+                    { type: 'connectWorkflow', from: 'main', to: 'new_1' }
+                ]
+            }
+        }
+        await settings.action(ctx, 'save', input)
+        row.draft = xperts.saveSettingsDraft.mock.calls[0][1]
+        const current = draftRevision(row)
+        expect(current).not.toBe(revision)
+        expect(await settings.data(ctx, { parameters: { resource: 'orchestration' } })).toMatchObject({
+            revision: current,
+            workflows: [{ title: 'Response', readonly: false }],
+            routes: [{ from: 'main', type: 'edge' }]
+        })
+        await expect(settings.action(ctx, 'publish', { revision })).rejects.toMatchObject({ status: 409 })
+        await settings.action(ctx, 'publish', { revision: current })
+        expect(commands.execute.mock.calls[0][0]).toMatchObject({ expectedRevision: current })
+        xperts.assertCanAuthorById.mockRejectedValue(new ForbiddenException())
+        await expect(settings.action(ctx, 'save', { ...input, revision: current })).rejects.toThrow(ForbiddenException)
+        await expect(settings.action(ctx, 'publish', { revision: current })).rejects.toThrow(ForbiddenException)
+        expect(commands.execute).toHaveBeenCalledTimes(1)
+        expect(xperts.saveSettingsDraft).toHaveBeenCalledTimes(1)
+    })
+    it('reauthorizes data, actions and uploads after revocation', async () => {
+        const { settings, xperts } = await setup()
+        xperts.assertCanAuthorById.mockRejectedValue(new Error('revoked'))
+        await expect(settings.data(ctx, {})).rejects.toThrow('revoked')
+        await expect(settings.action(ctx, 'save', {})).rejects.toThrow('revoked')
+        await expect(
+            settings.avatar(ctx, { buffer: Buffer.from('abc'), mimetype: 'image/png', originalname: 'a.png' })
+        ).rejects.toThrow('revoked')
+        expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('exposes only settings and applies selected fields while preserving the graph and hidden attachment source', async () => {
+        const { settings, revision, xperts } = await setup()
+        const view = await settings.data(ctx, {})
+        expect(JSON.stringify(view)).not.toContain('private prompt')
+        await settings.action(ctx, 'save', {
+            revision,
+            changes: { files: { enabled: false, fileTypes: ['image'], maxNum: 5 } }
+        })
+        expect(xperts.saveSettingsDraft.mock.calls[0][1]).toMatchObject({
+            team: { features: { attachment: { enabled: false, type: 'url', maxNum: 5 } } },
+            nodes: draft.nodes
+        })
+    })
+    it('saves a model change and an agent edit together without replacing unrelated nodes', async () => {
+        const { settings, revision, xperts } = await setup()
+        const primary = { copilotId: 'cp', model: 'chat', modelType: 'llm' }
+        await settings.action(ctx, 'save', {
+            revision,
+            changes: { models: { primary, allowed: [] } },
+            graph: {
+                kind: 'subagent',
+                value: {
+                    title: 'Research',
+                    parentKey: 'main',
+                    prompt: '',
+                    description: '',
+                    disableMessageHistory: true,
+                    required: false,
+                    copilotModel: null
+                }
+            }
+        })
+        expect(xperts.saveSettingsDraft.mock.calls[0][1]).toMatchObject({
+            team: { copilotModel: primary, agent: { copilotModel: primary } },
+            nodes: [draft.nodes[0], { type: 'agent', entity: { title: 'Research', copilotModel: null } }],
+            connections: [{ type: 'agent', from: 'main' }]
+        })
+    })
+    it('rejects stale edits and binds publication to the confirmed revision', async () => {
+        const { settings, revision, commands, row } = await setup()
+        await settings.action(ctx, 'publish', { revision })
+        const call = commands.execute.mock.calls[0][0]
+        expect(call).toBeInstanceOf(XpertPublishCommand)
+        expect(call).toMatchObject({ id: 'assistant', newVersion: false, expectedRevision: revision })
+        row.updatedAt = new Date(0)
+        await expect(settings.action(ctx, 'publish', { revision })).rejects.toMatchObject({ status: 409 })
+        await expect(
+            settings.action(ctx, 'save', { revision, changes: { runtime: { recursionLimit: 50 } } })
+        ).rejects.toMatchObject({ status: 409 })
+        expect(commands.execute).toHaveBeenCalledTimes(1)
+    })
+    it('keeps personal preferences and immediate QR permissions outside the shared draft', async () => {
+        const { settings, bindings, xperts, connections } = await setup()
+        await settings.action(ctx, 'preferences', { bindingId: 'binding', soul: 'Personal', profile: '' })
+        bindings.getBinding.mockResolvedValue({ id: 'binding', assistantId: 'other', enabled: true, userId: 'user' })
+        await expect(
+            settings.action(ctx, 'preferences', { bindingId: 'binding', soul: 'Personal', profile: '' })
+        ).rejects.toMatchObject({ status: 403 })
+        expect(bindings.upsertBindingPreference).toHaveBeenCalledTimes(1)
+        await expect(settings.action(ctx, 'connection', { provider: 'qr', operation: 'begin' })).rejects.toMatchObject({
+            status: 403
+        })
+        await expect(
+            settings.action(ctx, 'connection', { provider: 'qr', operation: 'complete', session: 's' })
+        ).rejects.toMatchObject({ status: 403 })
+        expect(connections.begin).not.toHaveBeenCalled()
+        expect(connections.complete).not.toHaveBeenCalled()
+        expect(xperts.saveSettingsDraft).not.toHaveBeenCalled()
+    })
+    it('rejects host overrides, invalid ranges, duplicate models and undeclared graph fields', () => {
+        const data = { revision: '0'.repeat(64), changes: { runtime: { recursionLimit: 100 } } }
+        const model = { copilotId: 'cp', model: 'x' }
+        for (const input of [
+            { ...data, hostId: 'other' },
+            { ...data, changes: { draft: {} } },
+            { ...data, changes: { models: { primary: model, allowed: [model] } } },
+            { ...data, changes: { models: { primary: { ...model, modelType: 'tts' }, allowed: [] } } },
+            {
+                ...data,
+                changes: {
+                    speech: {
+                        ttsEnabled: true,
+                        ttsModel: { ...model, modelType: 'llm' },
+                        sttEnabled: false,
+                        sttModel: null
+                    }
+                }
+            },
+            { ...data, changes: { files: { maxNum: 11, enabled: true, fileTypes: [] } } },
+            { ...data, graph: { kind: 'detach', key: 'example', nodes: [] } }
+        ])
+            expect(save.safeParse(input).success).toBe(false)
+    })
+    it('omits password and undeclared fields including inside provider objects', () => {
+        expect(
+            visibleOptions(
+                {
+                    type: 'object',
+                    properties: {
+                        nested: {
+                            type: 'object',
+                            properties: {
+                                label: { type: 'string' },
+                                credential: { type: 'string', 'x-ui': { component: 'password' } }
+                            }
+                        }
+                    }
+                },
+                { other: 'hidden', nested: { label: 'shown', credential: 'sensitive' } }
+            )
+        ).toEqual({ nested: { label: 'shown' } })
+    })
+    it('retains provider-only fields when editing a form and never reassigns hidden credentials by array index', () => {
+        const schema = {
+            type: 'object',
+            properties: {
+                name: { type: 'string' },
+                accounts: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            title: { type: 'string' },
+                            secret: { type: 'string', format: 'password' }
+                        }
+                    }
+                }
+            }
+        } as const
+        const stored = { name: 'Old', accounts: [{ title: 'One', secret: 'hidden' }] }
+        const visible = visibleOptions(schema, stored)
+        expect(visible.accounts).toEqual([{ title: 'One' }])
+        expect(mergeOptions(schema, stored, { ...visible, name: 'New' })).toEqual({ ...stored, name: 'New' })
+        expect(() => mergeOptions(schema, stored, { accounts: [{ title: 'Other' }] })).toThrow()
+        expect(() => mergeOptions(schema, stored, { accounts: [{ title: 'One', secret: 'replacement' }] })).toThrow()
+    })
+    it('compares the settings baseline under a row lock after asynchronous validation', async () => {
+        const repository = { manager: {} }
+        const module = await Test.createTestingModule({
+            providers: [XpertService, { provide: getRepositoryToken(Xpert), useValue: repository }]
+        })
+            .useMocker(() => ({}))
+            .compile()
+        const service = module.get(XpertService)
+        const snapshot = Object.assign(new Xpert(), { id: 'assistant', tenantId: 'tenant', organizationId: 'org' })
+        const row = { ...snapshot, draft: { team: { title: 'Concurrent edit' }, nodes: [], connections: [] } }
+        const locked = { findOne: jest.fn().mockResolvedValue(row), update: jest.fn() }
+        Object.assign(repository.manager, {
+            transaction: (fn: (manager: object) => Promise<void>) => fn({ getRepository: () => locked })
+        })
+        jest.spyOn(service, 'assertCanAuthorById').mockResolvedValue(undefined)
+        jest.spyOn(service, 'validate').mockResolvedValue([])
+        const draft = { team: { title: 'Workbench' }, nodes: [], connections: [] }
+        await expect(service.saveSettingsDraft(snapshot, draft, draftRevision(snapshot))).rejects.toMatchObject({
+            status: 409
+        })
+        expect(locked.findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { id: 'assistant', tenantId: 'tenant', organizationId: 'org' },
+                lock: { mode: 'pessimistic_write' }
+            })
+        )
+        expect(locked.update).not.toHaveBeenCalled()
+    })
+})

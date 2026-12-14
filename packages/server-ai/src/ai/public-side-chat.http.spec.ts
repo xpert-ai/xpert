@@ -1,6 +1,8 @@
 // Exercise the common Guard, request context, permission interceptor and conversation ACL together.
 // Credential decoding and persistence/model execution are fixtures; authorization is not mocked.
+import { aiAuthorization } from '../authorization/ai-authorization'
 import path from 'node:path'
+import { of } from 'rxjs'
 import { randomUUID } from 'node:crypto'
 import { ForbiddenException, NotFoundException, type INestApplication } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
@@ -34,7 +36,7 @@ import { IsPublishedXpertInFamilyQuery } from '../xpert/queries'
 import { VOLUME_CLIENT } from '../shared/volume'
 import { RedisSseStreamService } from '../shared/stream'
 import { ThreadsController } from './thread.controller'
-import { ThreadDeleteCommand } from './commands/thread-delete.command'
+import { RunCreateStreamCommand, ThreadDeleteCommand } from './commands/index'
 import { AiService } from './ai.service'
 
 const assistantId = '11111111-1111-4111-8111-111111111111'
@@ -67,6 +69,14 @@ describe('public side-chat HTTP authorization', () => {
         thread.metadata = { ...thread.metadata, archived }
         return thread
     })
+    const run = jest.fn(async (_command: RunCreateStreamCommand, _actor: IApiPrincipal) => ({
+        execution: { id: 'run-1' },
+        streamTransport: 'direct',
+        stream: of(
+            { id: '1-0', type: 'message', data: { type: 'message', data: 'Hello from the assistant' } },
+            { id: '2-0', type: 'complete', data: { type: 'complete' } }
+        )
+    }))
     const remove = jest.fn(async (command: ThreadDeleteCommand) => {
         rows.delete(command.id)
     })
@@ -107,11 +117,20 @@ describe('public side-chat HTTP authorization', () => {
         for (const name of ['jwt', 'basic', 'oidc', 'api-key', 'client-secret'])
             for (const authenticator of authenticators) authenticator.use(name, new CredentialFixture(name))
         const module = await Test.createTestingModule({
+            imports: [aiAuthorization],
             controllers: [ThreadsController],
             providers: [
                 ChatConversationService,
                 { provide: QueryBus, useValue: queries },
-                { provide: CommandBus, useValue: { execute: remove } },
+                {
+                    provide: CommandBus,
+                    useValue: {
+                        execute: (command: RunCreateStreamCommand | ThreadDeleteCommand) =>
+                            command instanceof RunCreateStreamCommand
+                                ? run(command, RequestContext.currentApiPrincipal())
+                                : remove(command)
+                    }
+                },
                 { provide: getRepositoryToken(ChatConversation), useValue: {} },
                 { provide: getRepositoryToken(ChatConversationReadState), useValue: {} },
                 { provide: ChatMessageService, useValue: {} },
@@ -230,20 +249,53 @@ describe('public side-chat HTTP authorization', () => {
             },
             ...(body ? { body: JSON.stringify(body) } : {})
         })
-    it('creates a side chat in the current visitor conversation and permits its lifecycle', async () => {
-        const response = await request('own/copy', 'POST', forkInput)
-        expect(response.status).toBe(201)
-        expect(rows.get('new-side-chat')).toMatchObject({
-            conversationId: rows.get('own').conversationId,
-            createdById: 'visitor-a'
+    const prompt = { assistant_id: assistantId, input: { input: 'Hello' } }
+    it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
+        'streams replies as the same visitor for %s',
+        async (binding) => {
+            const actor = identities.get('cs-x-visitor-a')
+            actor.clientSecretBindingType = binding
+            const response = await request('own/runs/stream', 'POST', prompt)
+            expect(response.status).toBe(201)
+            expect(response.headers.get('Content-Location')).toBe('/api/ai/threads/own/runs/run-1')
+            expect(response.headers.get('Content-Type')).toContain('text/event-stream')
+            const body = await response.text()
+            expect(body).toContain('Hello from the assistant')
+            expect(body).toContain('event: complete')
+            expect(run).toHaveBeenCalledWith(expect.objectContaining({ threadId: 'own', runCreate: prompt }), {
+                ...actor,
+                clientSecretBindingType: SecretTokenBindingType.PUBLIC
+            })
+            expect(actor.clientSecretBindingType).toBe(binding)
+        }
+    )
+    it('rejects a project visitor before starting a chat run', async () => {
+        identities.set('cs-x-project', {
+            ...identities.get('cs-x-visitor-a'),
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            resourceScope: { kind: 'project', projectId: 'existing-project' }
         })
-        expect((await request('new-side-chat', 'PATCH', { metadata: { title: 'Side chat' } })).status).toBe(200)
-        for (const archived of [true, false])
-            expect((await request('new-side-chat', 'PATCH', { metadata: { archived } })).status).toBe(200)
-        expect((await request('new-side-chat', 'DELETE')).status).toBe(202)
-        expect(rows.has('new-side-chat')).toBe(false)
-        expect(rows.has('own')).toBe(true)
+        expect((await request('own/runs/stream', 'POST', prompt, 'cs-x-project')).status).toBe(403)
+        expect(run).not.toHaveBeenCalled()
     })
+    it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
+        'creates and manages only the current visitor side chat (%s)',
+        async (binding) => {
+            identities.get('cs-x-visitor-a').clientSecretBindingType = binding
+            const response = await request('own/copy', 'POST', forkInput)
+            expect(response.status).toBe(201)
+            expect(rows.get('new-side-chat')).toMatchObject({
+                conversationId: rows.get('own').conversationId,
+                createdById: 'visitor-a'
+            })
+            expect((await request('new-side-chat', 'PATCH', { metadata: { title: 'Side chat' } })).status).toBe(200)
+            for (const archived of [true, false])
+                expect((await request('new-side-chat', 'PATCH', { metadata: { archived } })).status).toBe(200)
+            expect((await request('new-side-chat', 'DELETE')).status).toBe(202)
+            expect(rows.has('new-side-chat')).toBe(false)
+            expect(rows.has('own')).toBe(true)
+        }
+    )
     it.each([
         'other-visitor',
         'administrator',
@@ -284,6 +336,16 @@ describe('public side-chat HTTP authorization', () => {
         expect(rename).not.toHaveBeenCalled()
         expect(remove).not.toHaveBeenCalled()
     })
+    it.each([{ tenantId: 'other' }, { organizationId: 'other' }, { conversationId: 'other' }, { threadId: 'other' }])(
+        'rejects mismatched persisted thread scope %j',
+        async (change) => {
+            Object.assign(rows.get('own-side'), change)
+            expect((await request('own-side', 'PATCH', { metadata: { title: 'No' } })).status).toBe(403)
+            expect((await request('own-side', 'DELETE')).status).toBe(403)
+            expect(rename).not.toHaveBeenCalled()
+            expect(remove).not.toHaveBeenCalled()
+        }
+    )
     it('rejects foreign-owned and non-side branches even within the visitor conversation', async () => {
         const thread = rows.get('own-side')
         thread.createdById = 'visitor-b'

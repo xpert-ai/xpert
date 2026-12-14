@@ -1,3 +1,4 @@
+import { viewPermissions, type TaskPermissions } from './permissions'
 import { useEffect, useRef, useState } from 'react'
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent, Button } from '@xpert-ai/shadcn-ui'
 import { ExecutionPageCache } from './execution-data'
@@ -16,13 +17,13 @@ export function TaskExecutionHistory({
     executionVersion,
     locale,
     section,
-    canEdit
+    permissions
 }: {
     taskId: string
     executionVersion?: string
     locale: string
     section: 'history' | 'outputs'
-    canEdit: boolean
+    permissions: TaskPermissions
 }) {
     const cache = useRef(new ExecutionPageCache())
     const visible = useViewVisible(),
@@ -81,7 +82,7 @@ export function TaskExecutionHistory({
                                         executionId={attempt.id}
                                         locale={locale}
                                         section={section}
-                                        canEdit={canEdit}
+                                        permissions={permissions}
                                         openAttempt={(id) => {
                                             void openTaskExecution(id, t.openFailed).catch((error: unknown) =>
                                                 setError(String(error))
@@ -97,7 +98,11 @@ export function TaskExecutionHistory({
                                     <div>
                                         <LegacyExecutionDetail taskId={taskId} executionId={attempt.id} />
                                         <Button
-                                            disabled={!attempt.agentExecutionId}
+                                            disabled={
+                                                !viewPermissions.can('execution.open') || !attempt.agentExecutionId
+                                            }
+                                            title={viewPermissions.can('execution.open') ? undefined : t.readOnlyHint}
+                                            className="disabled:pointer-events-auto disabled:cursor-not-allowed"
                                             onClick={() => {
                                                 void openTaskExecution(attempt.id, t.openFailed).catch(
                                                     (error: unknown) => setError(String(error))

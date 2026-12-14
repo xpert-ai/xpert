@@ -1,3 +1,4 @@
+import { hasPublicResourceScope } from '@xpert-ai/server-core'
 import { NotFoundException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { SecretTokenBindingType } from '@xpert-ai/contracts'
@@ -31,7 +32,7 @@ export class ReadConversationArtifactHandler implements ICommandHandler<ReadConv
         // sessions and API keys must also stay within their exact Assistant binding.
         if (
             principal &&
-            principal.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT &&
+            !hasPublicResourceScope(principal, 'assistant') &&
             principal.clientSecretBindingType !== SecretTokenBindingType.ENTERPRISE_XPERT
         ) {
             assertWorkbenchPrincipal(principal, conversation)

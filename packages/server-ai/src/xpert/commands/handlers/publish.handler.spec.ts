@@ -198,6 +198,27 @@ describe('XpertPublishHandler', () => {
         jest.clearAllMocks()
     })
 
+    it('rejects publication when another draft replaced the version confirmed in Workbench', async () => {
+        const f = createHandler()
+        await expect(
+            f.handler.execute(
+                new XpertPublishCommand(
+                    f.xpert.id,
+                    false,
+                    undefined,
+                    'Settings',
+                    undefined,
+                    undefined,
+                    false,
+                    undefined,
+                    undefined,
+                    'stale'
+                )
+            )
+        ).rejects.toBeInstanceOf(ConflictException)
+        expect(f.persistence.run).not.toHaveBeenCalled()
+    })
+
     it.each(['position', 'size', 'hash'] as const)(
         'preserves checkpoint compatibility after publishing only a node %s change',
         async (field) => {

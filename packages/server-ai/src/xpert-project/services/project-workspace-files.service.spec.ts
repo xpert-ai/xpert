@@ -1,5 +1,9 @@
+import { projectAuthorization } from '../../authorization/project-authorization.test-fixture'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { withProjectViewRead } from './project-view-read-access'
+import { files, timeline } from '../views/project-views'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { AssertAppPlatformUploadCommand } from '../../shared/app-platform-resource-policy'
@@ -31,10 +35,19 @@ describe('XpertProjectWorkspaceFilesService', () => {
             mkdir(path.join(root, 'shared'), { recursive: true }),
             writeFile(path.join(root, 'project.md'), 'Project instructions')
         ])
-        const project = { id: 'project-1', tenantId: 'tenant-1', ownerId: 'owner-1' }
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('editor')
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        const project = {
+            id: 'project-1',
+            status: 'active',
+            organizationId: 'org',
+            tenantId: 'tenant-1',
+            ownerId: 'owner-1'
+        }
         accessService = {
-            assertCanRead: jest.fn().mockResolvedValue({ project }),
-            assertCanEdit: jest.fn().mockResolvedValue({ project })
+            assertCanRead: jest.fn().mockResolvedValue({ project, role: 'editor' }),
+            assertCanEdit: jest.fn().mockResolvedValue({ project, role: 'editor' })
         }
         contentService = {
             initializeById: jest.fn().mockResolvedValue(undefined),
@@ -61,12 +74,116 @@ describe('XpertProjectWorkspaceFilesService', () => {
             contentService as unknown as XpertProjectContentService,
             { resolve: jest.fn().mockReturnValue(volume) },
             { assertUnmanaged } as never,
-            commands as never
+            commands as never,
+            projectAuthorization
         )
     })
 
     afterEach(async () => {
+        jest.restoreAllMocks()
         await rm(root, { recursive: true, force: true })
+    })
+
+    it('enforces policy denials before touching governed paths or uploading, even for an editor', async () => {
+        const evaluate = jest.spyOn(projectAuthorization, 'evaluateMany').mockResolvedValue({
+            'file.read': true,
+            'file.download': true,
+            'file.update': false,
+            'file.delete': false,
+            'file.upload': false
+        })
+        await expect(service.describe('project-1')).resolves.toMatchObject({
+            capabilities: { canList: true, canRead: true, canWrite: false, canDelete: false }
+        })
+        await expect(service.save('project-1', 'project.md', 'changed')).rejects.toThrow(ForbiddenException)
+        await expect(service.delete('project-1', 'skills/a')).rejects.toThrow(ForbiddenException)
+        await expect(
+            service.uploadToFolder('project-1', 'shared', {
+                originalname: 'file.txt',
+                buffer: Buffer.from('test'),
+                mimetype: 'text/plain'
+            })
+        ).rejects.toThrow(ForbiddenException)
+        expect(contentService.updateInstructions).not.toHaveBeenCalled()
+        expect(contentService.deleteSkillPath).not.toHaveBeenCalled()
+        expect(commands.execute).not.toHaveBeenCalled()
+        evaluate.mockResolvedValueOnce({ 'file.read': false, 'file.download': false })
+        await expect(service.read('project-1', 'shared/file.txt')).rejects.toThrow(ForbiddenException)
+        expect(contentService.initializeById).not.toHaveBeenCalled()
+    })
+
+    it('uses the same file service without initializing or editing storage under a scoped grant', async () => {
+        const scope = {
+            projectId: 'project-1',
+            tenantId: 'tenant-1',
+            ownerId: 'owner-1',
+            userId: 'visitor',
+            organizationId: 'org',
+            viewKey: files.viewKey,
+            readActions: ['list', 'read', 'download']
+        }
+        const { projectId, tenantId, userId, organizationId } = scope
+        const principal = {
+            principalType: 'client_secret' as const,
+            id: userId,
+            tenantId,
+            requestedOrganizationId: organizationId,
+            resourceScope: { kind: 'project' as const, projectId }
+        }
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(principal)
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue(userId)
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(tenantId)
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(organizationId)
+        await withProjectViewRead(scope, async () => {
+            await expect(service.describe(projectId)).resolves.toMatchObject({
+                capabilities: { canList: true, canRead: true, canWrite: false, canDelete: false }
+            })
+            await writeFile(path.join(root, 'skills/SKILL.md'), 'Skill')
+            await writeFile(path.join(root, 'shared/report.md'), 'Report')
+            await symlink('../project.md', path.join(root, 'shared/link.md'))
+            await symlink('../skills', path.join(root, 'shared/alias'))
+            const listing = await service.list(projectId, '', 5)
+            expect(listing.map((file) => file.filePath)).toEqual(['shared'])
+            expect(listing[0].children?.map((file) => file.filePath)).toEqual(['report.md'])
+            for (const folder of ['skills', 'shared/alias']) {
+                await expect(service.list(projectId, folder)).rejects.toThrow(ForbiddenException)
+                await expect(service.download(projectId, folder)).rejects.toThrow(ForbiddenException)
+            }
+            for (const file of ['project.md', 'skills/SKILL.md', 'shared/link.md', 'shared/alias/SKILL.md']) {
+                await expect(service.read(projectId, file)).rejects.toThrow(ForbiddenException)
+                await expect(service.read(projectId, file, { metadataOnly: true })).rejects.toThrow(ForbiddenException)
+                await expect(service.download(projectId, file)).rejects.toThrow(ForbiddenException)
+            }
+            expect((await service.read(projectId, 'shared/report.md')).contents).toBe('Report')
+            const target = await service.download(projectId, 'shared')
+            if (target.type !== 'directory') throw new Error('Expected directory download')
+            const paths = []
+            for await (const entry of target.entries) paths.push(entry.archivePath)
+            expect(paths).toEqual(['report.md'])
+            await expect(service.read('other', 'project.md')).rejects.toThrow(ForbiddenException)
+            await expect(service.save(projectId, 'project.md', 'updated')).rejects.toThrow(ForbiddenException)
+            await expect(service.save(projectId, 'skills/a/SKILL.md', 'updated')).rejects.toThrow(ForbiddenException)
+            await expect(service.delete(projectId, 'shared/test')).rejects.toThrow(ForbiddenException)
+            await expect(
+                service.uploadToFolder(projectId, 'shared', { originalname: 'test', buffer: Buffer.from('test') })
+            ).rejects.toThrow(ForbiddenException)
+        })
+        await withProjectViewRead({ ...scope, readActions: ['list', 'read'] }, async () => {
+            expect((await service.read(projectId, 'shared/report.md', { metadataOnly: true })).filePath).toBe(
+                'shared/report.md'
+            )
+            await expect(service.download(projectId, 'shared/report.md')).rejects.toThrow(ForbiddenException)
+        })
+        await expect(service.list(projectId)).rejects.toThrow(ForbiddenException)
+        await expect(
+            withProjectViewRead({ ...scope, viewKey: timeline.viewKey }, () => service.list(projectId))
+        ).rejects.toThrow(ForbiddenException)
+        expect(accessService.assertCanRead).not.toHaveBeenCalled()
+        expect(accessService.assertCanEdit).not.toHaveBeenCalled()
+        expect(contentService.initializeById).not.toHaveBeenCalled()
+        expect(contentService.updateInstructions).not.toHaveBeenCalled()
+        expect(contentService.writeSkillFile).not.toHaveBeenCalled()
+        expect(commands.execute).not.toHaveBeenCalled()
     })
 
     it('rejects an oversized upload before writing Project files', async () => {

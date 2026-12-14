@@ -47,7 +47,7 @@
   @if (error()) {
     <div role="alert" class="mb-6 flex shrink-0 items-center gap-3 text-sm text-destructive">
       <p class="break-words">{{ error() }}</p>
-      <button z-button zType="outline" [zDisabled]="loading() || hasActiveSetup()" (click)="load()">
+      <button z-button zType="outline" [zDisabled]="loading() || hasActiveSetup()" (click)="load(lastLoadMode)">
         {{ 'XP.Onboarding.ApplicationRetry' | translate }}
       </button>
     </div>
@@ -134,6 +134,36 @@
             {{ progress(item)?.error || item.errorMessage }}
           </p>
         }
+        @if (showPluginRecovery(item)) {
+          <div class="mb-6 flex flex-wrap items-center gap-3">
+            @if (navigation) {
+              @if (canOpenPluginManagement()) {
+                <a
+                  z-button
+                  zType="outline"
+                  routerLink="/plugins"
+                  [queryParams]="{ category: 'plugins', search: item.pluginName }"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ 'XP.EntryOnboarding.ManagePlugins' | translate }}
+                </a>
+              } @else {
+                <p class="text-sm text-muted-foreground">{{ 'XP.EntryOnboarding.ContactPluginAdmin' | translate }}</p>
+              }
+            }
+            <button
+              z-button
+              zType="outline"
+              type="button"
+              [zLoading]="loading()"
+              [zDisabled]="loading() || hasActiveSetup() || finishing() || !!navigation?.busy()"
+              (click)="load('recheck')"
+            >
+              {{ 'XP.Onboarding.RecheckPlugins' | translate }}
+            </button>
+          </div>
+        }
         @if (progress(item)?.busy) {
           <p role="status" class="mb-6 flex items-center gap-2 text-sm text-muted-foreground">
             <span
@@ -173,17 +203,18 @@
             />
           </fieldset>
         }
-        @if (item.availability !== 'available' && !progress(item)?.busy) {
+        @if ((item.availability === 'installable' || item.availability === 'activating') && !progress(item)?.busy) {
           <div class="border-t border-border pt-6">
             <h3 class="text-lg font-semibold">{{ 'XP.Onboarding.ApplicationConfiguration' | translate }}</h3>
             <p class="my-4 text-sm leading-6 text-muted-foreground">
-              {{ 'XP.Onboarding.InstallApplicationDescription' | translate }}
+              {{
+                (item.availability === 'activating'
+                  ? 'XP.Onboarding.ApplicationActivationPending'
+                  : 'XP.Onboarding.InstallApplicationDescription'
+                ) | translate
+              }}
             </p>
-            <button
-              z-button
-              [zDisabled]="hasActiveSetup() || item.availability === 'unavailable'"
-              (click)="prepareApplication(item)"
-            >
+            <button z-button [zDisabled]="hasActiveSetup() || loading()" (click)="prepareApplication(item)">
               {{
                 (progress(item)?.stage === 'failed'
                   ? 'XP.Onboarding.ApplicationRetry'
@@ -261,11 +292,9 @@
         <xp-icon [icon]="item.icon ?? null" [size]="32" class="shrink-0" />
         <span class="min-w-0 flex-1">
           <span class="block truncate font-semibold">{{ item.displayName | i18n }}</span>
-          <span
-            class="mt-1 block text-sm text-muted-foreground"
-            [class.text-text-success]="item.application?.status.status === 'ready'"
-            >{{ progressLabel(item) | translate }}</span
-          >
+          <span class="mt-1 block text-sm text-muted-foreground" [class.text-text-success]="isReady(item)">{{
+            progressLabel(item) | translate
+          }}</span>
         </span>
         <z-icon
           [zType]="selectedKey() === itemKey(item) ? 'check' : 'chevron-right'"

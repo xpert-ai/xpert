@@ -10,6 +10,28 @@ import {
 } from '@xpert-ai/contracts'
 import { applyRemoteComponentTheme } from '@xpert-ai/shadcn-ui'
 
+const capabilities = z.object({
+    actions: z.array(z.object({ key: z.string() })).nullish(),
+    clientCommands: z.array(z.object({ key: z.string() })).nullish()
+})
+let manifest: z.infer<typeof capabilities> | undefined
+
+// Only the current host manifest may enable actions and navigation.
+export function hasViewAction(key: string) {
+    return !!manifest?.actions?.some((action) => action.key === key)
+}
+export function hasClientCommand(key: string) {
+    return !!manifest?.clientCommands?.some((command) => command.key === key)
+}
+
+export function canOpenExecution() {
+    return hasViewAction('execution-target') && hasClientCommand('workbench.navigation.open')
+}
+
+export function canOpenWorkspace() {
+    return hasViewAction('workspace-target') && hasClientCommand('workbench.navigation.open')
+}
+
 const envelope = z
     .object({
         channel: z.literal('xpertai.remote_component'),
@@ -23,6 +45,7 @@ const envelope = z
         result: z.unknown().optional(),
         locale: z.string().optional(),
         viewState: z.unknown().optional(),
+        manifest: capabilities.optional(),
         initialQuery: z
             .object({
                 parameters: taskViewEntrySchema
@@ -94,6 +117,7 @@ export function connect(
         if (!parsed.success) return
         const message = parsed.data
         if (message.type === 'init' && message.instanceId) {
+            manifest = message.manifest
             scopeRevision = message.scopeRevision
             applyRemoteComponentTheme(message.locale ?? 'en-US', message.theme)
             instanceId = message.instanceId
@@ -138,6 +162,7 @@ export function connect(
     send('ready')
     return () => {
         resetHistoryVisit()
+        manifest = undefined
         setViewVisible(false)
         window.removeEventListener('message', listener)
         pending.forEach((item) => {
@@ -148,6 +173,16 @@ export function connect(
     }
 }
 export function request(type: string, body: object = {}): Promise<unknown> {
+    if (
+        type === 'executeAction' &&
+        (!('actionKey' in body) || typeof body.actionKey !== 'string' || !hasViewAction(body.actionKey))
+    )
+        return Promise.reject(new Error('View action unavailable'))
+    if (
+        type === 'invokeClientCommand' &&
+        (!('commandKey' in body) || typeof body.commandKey !== 'string' || !hasClientCommand(body.commandKey))
+    )
+        return Promise.reject(new Error('Client command unavailable'))
     const requestId = createSecureUuid()
     return new Promise((resolve, reject) => {
         const timer = window.setTimeout(() => {

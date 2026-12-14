@@ -221,7 +221,7 @@ function WorkspaceFilesSession({
                 >
                     <Folders size={18} />
                 </button>
-                {selected && scope.capabilities.canRead && (
+                {selected && client.permissions.can('file.read') && (
                     <Button
                         variant="outline"
                         size="sm"
@@ -263,7 +263,11 @@ function WorkspaceFilesSession({
                             {t('workbench.files.refresh')}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                            disabled={!scope.capabilities.canWrite}
+                            disabled={!client.permissions.can('file.update')}
+                            title={
+                                client.permissions.can('file.update') ? undefined : t('workbench.files.readOnlyHint')
+                            }
+                            className="data-[disabled]:pointer-events-auto data-[disabled]:cursor-not-allowed"
                             onSelect={() => {
                                 setName('')
                                 setCreate(true)
@@ -273,7 +277,11 @@ function WorkspaceFilesSession({
                             {t('workbench.files.newFile')}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                            disabled={!scope.capabilities.canWrite}
+                            disabled={!client.permissions.can('file.upload')}
+                            title={
+                                client.permissions.can('file.upload') ? undefined : t('workbench.files.readOnlyHint')
+                            }
+                            className="data-[disabled]:pointer-events-auto data-[disabled]:cursor-not-allowed"
                             onSelect={() => input.current?.click()}
                         >
                             <Upload />
@@ -287,7 +295,13 @@ function WorkspaceFilesSession({
                                     {t('workbench.files.download')}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
-                                    disabled={!scope.capabilities.canDelete}
+                                    disabled={!client.permissions.can('file.delete')}
+                                    title={
+                                        client.permissions.can('file.delete')
+                                            ? undefined
+                                            : t('workbench.files.readOnlyHint')
+                                    }
+                                    className="data-[disabled]:pointer-events-auto data-[disabled]:cursor-not-allowed"
                                     variant="destructive"
                                     onSelect={() => setDeleting(selected ?? { filePath: path, hasChildren: true })}
                                 >

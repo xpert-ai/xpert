@@ -1,0 +1,413 @@
+// Only named projections leave the server. Every action resolves its host and actor again.
+// Personal binding changes and QR sessions are independent of the shared publication lifecycle.
+import { ConnectorService } from '../../connector/connector.service'
+import { projectOrchestration } from './orchestration/graph-projection'
+import { SkillRepositoryService } from '../../skill-repository/skill-repository.service'
+import { randomUUID } from 'node:crypto'
+import { ForbiddenException, Injectable } from '@nestjs/common'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
+import {
+    AGENT_WORKBENCH_SLOT,
+    AiModelTypeEnum,
+    AssistantBindingScope,
+    AssistantCode,
+    getTagTargets,
+    PermissionsEnum,
+    TagCategoryEnum,
+    type ModelSelectionMetadata,
+    type XpertResolvedViewHostContext,
+    type XpertViewQuery
+} from '@xpert-ai/contracts'
+import { RequestContext, type XpertViewFileActionFile } from '@xpert-ai/plugin-sdk'
+import { FileStorage, IntegrationService, StorageFileService, Tag, ViewExtensionService } from '@xpert-ai/server-core'
+import { t } from 'i18next'
+import { IsNull } from 'typeorm'
+import sharp from 'sharp'
+import { z } from 'zod'
+import { AssistantBindingService } from '../../assistant-binding/assistant-binding.service'
+import { ChatConversation } from '../../chat-conversation/conversation.entity'
+import { StatisticsDailyMessagesQuery } from '../../chat-conversation/queries/index'
+import { XpertTask } from '../../xpert-task/xpert-task.entity'
+import { FindCopilotModelsQuery, ModelParameterRulesQuery } from '../../copilot/queries/index'
+import { modelSelectionMetadata } from '../../copilot-model/model-selection-metadata'
+import type { CopilotWithProviderDto } from '../../copilot/dto'
+import { AssistantConfigurationService } from '../configuration/assistant-configuration.service'
+import { XpertTriggerConnectionService } from '../trigger-connection/index'
+import { XpertPublishCommand } from '../commands/index'
+import { XpertService } from '../xpert.service'
+import { AssistantSettingsAccessPolicy } from './settings-access.policy'
+import { SETTINGS_PROVIDER } from './settings.constants'
+import { editableDraft, projectSettings, publicIcon } from './projection'
+import { applyXpertSettingsChanges } from './apply-settings'
+import { checkDraftRevision, draftRevision } from '../shared/draft-revision'
+import { invalid, SettingsGraphService } from './graph.service'
+import { save, revision, preferences, connection, toolsInput } from './settings.schema'
+
+const code = AssistantCode.CLAWXPERT
+const scope = AssistantBindingScope.USER
+const allowedTypes = [AiModelTypeEnum.LLM, AiModelTypeEnum.TTS, AiModelTypeEnum.SPEECH2TEXT]
+const selected = z
+    .array(z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/))
+    .max(32)
+    .optional()
+
+function modelDisplay({ provider, connectionName, features, contextWindow }: ModelSelectionMetadata) {
+    return {
+        provider: provider && { id: provider.id, label: provider.label, iconUrl: provider.iconUrl },
+        connectionName,
+        features,
+        contextWindow
+    }
+}
+
+@Injectable()
+export class AssistantSettingsService {
+    constructor(
+        private readonly access: AssistantSettingsAccessPolicy,
+        private readonly xperts: XpertService,
+        private readonly bindings: AssistantBindingService,
+        private readonly configuration: AssistantConfigurationService,
+        private readonly graph: SettingsGraphService,
+        private readonly connections: XpertTriggerConnectionService,
+        private readonly views: ViewExtensionService,
+        private readonly storage: StorageFileService,
+        private readonly connectors: ConnectorService,
+        private readonly repositories: SkillRepositoryService,
+        private readonly integrations: IntegrationService,
+        private readonly queries: QueryBus,
+        private readonly commands: CommandBus
+    ) {}
+
+    private load(ctx: XpertResolvedViewHostContext) {
+        return this.access.loadAuthorizedAssistant(ctx, ['agent', 'agent.copilotModel', 'copilotModel', 'tags'])
+    }
+
+    private async binding(id: string) {
+        const binding = await this.bindings.getBinding(code, scope)
+        return binding?.assistantId === id &&
+            binding.enabled !== false &&
+            binding.userId === RequestContext.currentUserId()
+            ? binding
+            : null
+    }
+
+    private async models(type: AiModelTypeEnum) {
+        if (!allowedTypes.includes(type)) invalid()
+        const items = await this.queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(
+            new FindCopilotModelsQuery(type)
+        )
+        const language = RequestContext.getLanguageCode()
+        return items.flatMap((c) =>
+            (c.providerWithModels?.models ?? []).map((m) => ({
+                copilotId: c.id,
+                provider: c.name ?? c.providerWithModels?.provider,
+                model: m.model,
+                modelType: type,
+                label: m.label,
+                providerKey: c.providerWithModels.provider,
+                display: modelDisplay(modelSelectionMetadata(c, m, language))
+            }))
+        )
+    }
+
+    private async tags() {
+        const tenantId = RequestContext.currentTenantId()
+        const tags = await this.xperts.repository.manager.getRepository(Tag).find({
+            where: [
+                { tenantId, organizationId: RequestContext.getOrganizationId() },
+                { tenantId, organizationId: IsNull() }
+            ]
+        })
+        return tags
+            .filter((t) => t.isActive !== false && getTagTargets(t).includes(TagCategoryEnum.XPERT))
+            .map(({ id, name }) => ({ id, name }))
+    }
+
+    async data(ctx: XpertResolvedViewHostContext, query: XpertViewQuery) {
+        const row = await this.load(ctx)
+        const id = row.id
+        const params = query.parameters ?? {}
+        const draft = editableDraft(row)
+        switch (params.resource) {
+            case 'orchestration':
+                return projectOrchestration(draft, draftRevision(row))
+            case 'models':
+                return this.models(z.nativeEnum(AiModelTypeEnum).parse(params.modelType))
+            case 'rules': {
+                const modelType = z.nativeEnum(AiModelTypeEnum).parse(params.modelType)
+                const target = (await this.models(modelType)).find(
+                    (m) => m.copilotId === params.copilotId && m.model === params.model
+                )
+                if (!target) invalid()
+                return (
+                    (await this.queries.execute(
+                        new ModelParameterRulesQuery(target.providerKey, modelType, target.model)
+                    )) ?? []
+                )
+            }
+            case 'tags':
+                return this.tags()
+            case 'repositories':
+                return (
+                    await this.repositories.findAllInOrganizationOrTenant({ order: { updatedAt: 'DESC' } })
+                ).items.map(({ id, name }) => ({ value: id, label: name }))
+            case 'connectorProviders':
+                if (!row.workspaceId) invalid()
+                return (await this.connectors.providerOptions(row.workspaceId)).map(({ value, label, icon }) => ({
+                    value,
+                    label,
+                    icon: publicIcon(icon)
+                }))
+            case 'connectors': {
+                if (!row.workspaceId) invalid()
+                const list = await this.connectors.selectOptions(
+                    row.workspaceId,
+                    z.string().max(200).nullish().parse(params.provider)
+                )
+                const providers = list.some((option) => !option.avatarUrl)
+                    ? await this.connectors.providerOptions(row.workspaceId)
+                    : []
+                const icons = new Map(providers.map((p) => [p.value, publicIcon(p.icon)]))
+                return list.map(({ value, label, avatarUrl, provider }) => ({
+                    value,
+                    label,
+                    avatarUrl,
+                    icon: icons.get(provider)
+                }))
+            }
+            case 'integrations':
+                return (
+                    await this.integrations.availableForUsage({
+                        usage: 'bind',
+                        provider: z.string().max(200).nullish().parse(params.provider),
+                        features: z.string().max(200).nullish().parse(params.features)
+                    })
+                ).map(({ value, label, avatar, icon }) => ({ value, label, avatarUrl: avatar, icon: publicIcon(icon) }))
+            case 'views':
+                return (await this.views.listSlotViews('agent', id, AGENT_WORKBENCH_SLOT, { isDraft: true }))
+                    .filter((m) => m.source.provider !== SETTINGS_PROVIDER)
+                    .map(({ key, title, icon, workbench }) => {
+                        const glyph = workbench?.menu?.icon ?? icon
+                        return {
+                            key,
+                            title: workbench?.menu?.label ?? title,
+                            icon: glyph ? { type: glyph.type, value: glyph.value } : undefined
+                        }
+                    })
+            case 'capabilities': {
+                const selection = selected.parse(params.selected)
+                const [info, providers] = await Promise.all([
+                    this.configuration.getCapabilities(id, RequestContext.getLanguageCode(), selection),
+                    this.xperts.getSandboxProviders()
+                ])
+                const { options, selected: enabled, realtimeVoice, setup, revision, modelAvailable } = info
+                return {
+                    options,
+                    selected: enabled,
+                    realtimeVoice,
+                    revision,
+                    modelAvailable,
+                    canInstall: setup.canInstall,
+                    reason: setup.reason,
+                    realtimeModels: (setup.realtimeModels ?? []).map((model) => ({
+                        id: model.id,
+                        label: model.label,
+                        voices: model.voices,
+                        defaultVoice: model.defaultVoice,
+                        display: modelDisplay(model)
+                    })),
+                    sandboxProvider: draft.team.features?.sandbox?.provider,
+                    providers: providers.map((p) => p.type)
+                }
+            }
+            case 'skills':
+            case 'middleware':
+            case 'subagents':
+            case 'externalExperts':
+                return this.graph.data(draft, params.resource)
+            case 'assistant':
+                return this.graph.triggerData(draft)
+            case 'personalization': {
+                const binding = await this.binding(id)
+                if (!binding) throw new ForbiddenException()
+                const prefs = await this.bindings.getBindingPreference(code, scope)
+                if (prefs && prefs.assistantBindingId !== binding.id) throw new ForbiddenException()
+                return { bindingId: binding.id, soul: prefs?.soul ?? '', profile: prefs?.profile ?? '' }
+            }
+            case 'statistics': {
+                const start = new Date()
+                start.setDate(start.getDate() - start.getDay() - 77)
+                start.setHours(0, 0, 0, 0)
+                const where = { tenantId: ctx.tenantId, organizationId: ctx.organizationId, xpertId: id }
+                const manager = this.xperts.repository.manager
+                const [conversations, tasks, series, binding] = await Promise.all([
+                    manager.getRepository(ChatConversation).countBy(where),
+                    manager.getRepository(XpertTask).countBy({ ...where, createdById: ctx.userId }),
+                    this.queries.execute<StatisticsDailyMessagesQuery, { date: string; count: string }[]>(
+                        new StatisticsDailyMessagesQuery(start.toISOString(), new Date().toISOString(), id, true)
+                    ),
+                    this.binding(id)
+                ])
+                return {
+                    conversations,
+                    tasks,
+                    series: series.map((s) => ({ date: s.date, count: Number(s.count) })),
+                    boundAt: binding?.createdAt
+                }
+            }
+            case undefined:
+            case 'settings':
+                return {
+                    id,
+                    name: row.name,
+                    workspaceDataScope: row.workspaceDataScope,
+                    revision: draftRevision(row),
+                    hasDraft: !!row.draft,
+                    pending: !!row.options?.pendingPublication,
+                    bound: !!(await this.binding(id)),
+                    canConnect: RequestContext.hasPermission(PermissionsEnum.INTEGRATION_EDIT),
+                    values: projectSettings(draft)
+                }
+            default:
+                invalid()
+        }
+    }
+
+    async action(ctx: XpertResolvedViewHostContext, key: string, input: unknown) {
+        const row = await this.load(ctx)
+        const id = row.id
+        if (key === 'preferences') {
+            const data = preferences.parse(input)
+            if ((await this.binding(id))?.id !== data.bindingId) throw new ForbiddenException()
+            await this.bindings.upsertBindingPreference(
+                code,
+                { scope, soul: data.soul, profile: data.profile },
+                { id: data.bindingId, assistantId: id }
+            )
+            return { saved: true }
+        }
+        if (key === 'connection') {
+            const action = connection.parse(input)
+            if (
+                (action.operation === 'begin' || action.operation === 'complete') &&
+                !RequestContext.hasPermission(PermissionsEnum.INTEGRATION_EDIT)
+            )
+                throw new ForbiddenException()
+            switch (action.operation) {
+                case 'begin':
+                    return this.connections.begin(id, action.provider)
+                case 'poll':
+                    return this.connections.poll(id, action.provider, action.session)
+                case 'cancel':
+                    await this.connections.cancel(id, action.provider, action.session)
+                    return { cancelled: true }
+                case 'complete':
+                    return this.connections.complete(id, action.provider, action.session)
+                case 'disconnect':
+                    return this.connections.disconnect(id, action.provider)
+            }
+        }
+        if (key === 'tools') {
+            const body = toolsInput.parse(input)
+            return this.graph.tools(id, body.provider, body.options)
+        }
+        if (key === 'publish' || key === 'resume') {
+            const body = z.object({ revision }).strict().parse(input)
+            checkDraftRevision(row, body.revision)
+            if (key === 'resume' ? !row.options?.pendingPublication : !row.draft || !!row.options?.pendingPublication)
+                invalid()
+            await this.commands.execute(
+                new XpertPublishCommand(
+                    id,
+                    false,
+                    undefined,
+                    t('server-ai:AssistantSettingsReleaseNotes'),
+                    undefined,
+                    undefined,
+                    key === 'resume',
+                    key === 'resume' ? row.version : undefined,
+                    undefined,
+                    body.revision
+                )
+            )
+            return { published: true }
+        }
+        if (key !== 'save' || row.options?.pendingPublication) invalid()
+        const body = save.parse(input)
+        checkDraftRevision(row, body.revision)
+        const { capabilities, ...changes } = body.changes
+        let draft = editableDraft(row)
+        if (capabilities) {
+            const language = RequestContext.getLanguageCode()
+            const info = await this.configuration.getCapabilities(id, language, capabilities.capabilities)
+            if (
+                capabilities.capabilities.some(
+                    (k) => !info.options.some((o) => o.key === k && (o.available || o.required))
+                )
+            )
+                invalid()
+            if (
+                capabilities.sandboxProvider &&
+                !(await this.xperts.getSandboxProviders()).some((p) => p.type === capabilities.sandboxProvider)
+            )
+                invalid()
+            const enabled = (key: string) =>
+                info.options.some(
+                    (item) => item.key === key && (item.required || capabilities.capabilities.includes(key))
+                )
+            const voice = enabled('realtime-voice') ? capabilities.realtimeVoice : undefined
+            if (
+                enabled('realtime-voice') &&
+                !info.setup.realtimeModels?.some(
+                    (m) => m.id === voice?.modelId && m.voices.some((v) => v.id === voice.voice)
+                )
+            )
+                invalid()
+            const composition = await this.configuration.previewCapabilities(
+                id,
+                language,
+                {
+                    revision: body.revision,
+                    capabilities: capabilities.capabilities,
+                    sandboxProvider: enabled('sandbox-tools') ? (capabilities.sandboxProvider ?? '') : undefined,
+                    realtimeVoice: voice ? { modelId: voice.modelId, voice: voice.voice } : undefined
+                },
+                changes.models?.primary
+            )
+            draft = {
+                ...draft,
+                nodes: composition.nodes,
+                connections: composition.connections,
+                team: { ...draft.team, options: composition.team.options, features: composition.team.features }
+            }
+        }
+        const before = projectSettings(draft)
+        if (changes.general) {
+            const tags = [...(await this.tags()), ...before.general.tags]
+            changes.general.tags = changes.general.tags.map((tag) => tags.find((t) => t.id === tag.id) ?? invalid())
+            await this.xperts.validateTagAssociations({ ...row, tags: changes.general.tags })
+        }
+        const after = { ...before, ...changes }
+        for (const section of Object.keys(changes) as Array<keyof typeof changes>)
+            draft = applyXpertSettingsChanges(draft, before, after, section)
+        if (body.graph) draft = await this.graph.apply(draft, body.graph)
+        return { revision: await this.xperts.saveSettingsDraft(row, draft, body.revision) }
+    }
+
+    async avatar(ctx: XpertResolvedViewHostContext, file: XpertViewFileActionFile) {
+        await this.load(ctx)
+        if (!file.buffer.length || file.buffer.length > 5 * 1024 * 1024) invalid()
+        const image = sharp(file.buffer, { limitInputPixels: 16000000 })
+        const metadata = await image.metadata().catch(() => invalid())
+        if (!['jpeg', 'png', 'webp', 'gif'].includes(metadata.format)) invalid()
+        const bytes = await image
+            .rotate()
+            .resize(512, 512, { fit: 'inside', withoutEnlargement: true })
+            .png()
+            .toBuffer()
+        const provider = new FileStorage().getProvider()
+        const stored = await provider.putFile(bytes, 'files/' + ctx.tenantId + '/' + randomUUID() + '.png')
+        const record = await this.storage.createStorageFile({ ...stored, mimetype: 'image/png' }, provider.name)
+        return { url: record.url || stored.url }
+    }
+}

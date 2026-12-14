@@ -1,3 +1,4 @@
+import { aiAuthorization } from './authorization/ai-authorization'
 import { SkillGovernanceModule } from './skill-package/governance/skill-governance.module'
 import { AgentEventModule } from './agent-event/agent-event.module'
 import { UserNotificationModule } from './user-notification/notification.module'
@@ -79,6 +80,7 @@ import { AgentPluginModule } from './agent-plugin/agent-plugin.module'
 
 @Module({
     imports: [
+        aiAuthorization,
         UserNotificationModule,
         forwardRef(() => CqrsModule),
         forwardRef(() => UserModule),

@@ -19,8 +19,9 @@ import { XpertProjectConversationDialogComponent } from './project-conversation-
   template: `<xp-extension-host-outlet
     hostType="project"
     [hostId]="projectId()"
+    [isolatedOrigin]="readOnly()"
     [active]="active()"
-    [runtimeUserId]="runtimeUserId()"
+    [runtimeUserId]="readOnly() ? null : runtimeUserId()"
     slot="task.management"
     viewKey="platform.project-tasks__timeline"
     [query]="entryQuery()"
@@ -29,6 +30,7 @@ import { XpertProjectConversationDialogComponent } from './project-conversation-
   />`
 })
 export class XpertProjectTaskManagementComponent implements OnDestroy {
+  readonly readOnly = input(false)
   readonly active = input(true)
   readonly pipelineManagement = input(false)
   readonly runtimeUserId = toSignal(inject(Store).user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
@@ -66,7 +68,7 @@ export class XpertProjectTaskManagementComponent implements OnDestroy {
   readonly conversations = inject(ChatConversationService)
   readonly dialog = inject(Dialog)
   readonly unregister = registerWorkbenchNavigationOpenCommand(inject(ViewClientCommandRegistry), {
-    active: this.active,
+    active: () => !this.readOnly() && this.active(),
     navigate: (commands, options) => this.router.navigate(commands, options),
     openAssistantProject: (target) => {
       if (

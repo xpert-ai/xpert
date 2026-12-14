@@ -1,3 +1,6 @@
+import { files, timeline } from '../../xpert-project/views/project-views'
+import { projectHostPermissions, resolveProjectViewAccess } from './project-view-access'
+import type { ViewAuthorization } from '@xpert-ai/server-core'
 import { toProjectViewAccess } from '../../xpert-project/services/project-view-access'
 import {
     AIPermissionsEnum,
@@ -7,12 +10,13 @@ import {
     normalizeMiddlewareProvider,
     resolveRuntimeXpert,
     TXpertFeatures,
+    XpertResolvedViewHostContext,
     XpertViewHostContext,
     XpertViewSlot
 } from '@xpert-ai/contracts'
-import { AgentMiddlewareRegistry } from '@xpert-ai/plugin-sdk'
-import { RequestContext, ViewHostDefinition, ViewHostDefinitionContract } from '@xpert-ai/server-core'
-import { Injectable } from '@nestjs/common'
+import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
+import { AuthorizationService, ViewHostDefinition, ViewHostDefinitionContract } from '@xpert-ai/server-core'
+import { Injectable, Inject } from '@nestjs/common'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../../xpert-project/services/project-xpert-binding.service'
@@ -22,8 +26,8 @@ import { XpertProjectXpertBindingService } from '../../xpert-project/services/pr
 export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
     readonly hostType = 'project'
     readonly slots: XpertViewSlot[] = [
+        { key: files.slot, mode: 'sections', order: 4, manifestPolicy: { requireFeatureActivation: false } },
         { key: 'project.content', mode: 'sections', order: 5, manifestPolicy: { requireFeatureActivation: false } },
-        { key: 'project.files', mode: 'sections', order: 4, manifestPolicy: { requireFeatureActivation: false } },
         {
             key: 'project.files.editor',
             mode: 'sections',
@@ -36,7 +40,7 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
             order: 2,
             manifestPolicy: { requireFeatureActivation: false }
         },
-        { key: 'task.management', mode: 'sections', order: 1, manifestPolicy: { requireFeatureActivation: false } },
+        { key: timeline.slot, mode: 'sections', order: 1, manifestPolicy: { requireFeatureActivation: false } },
         {
             key: 'detail.sections',
             mode: 'sections',
@@ -49,8 +53,19 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
         private readonly projectService: XpertProjectService,
         private readonly projectAccessService: XpertProjectAccessService,
         private readonly xpertBindingService: XpertProjectXpertBindingService,
-        private readonly agentMiddlewareRegistry: AgentMiddlewareRegistry
+        private readonly agentMiddlewareRegistry: AgentMiddlewareRegistry,
+        @Inject(AuthorizationService)
+        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
     ) {}
+
+    resolveViewAccess(context: XpertViewHostContext, authorization?: ViewAuthorization) {
+        return resolveProjectViewAccess(
+            context,
+            authorization,
+            (id, scope) => this.projectAccessService.findPublicProject(id, scope),
+            this.authorization
+        )
+    }
 
     async resolve(hostId: string) {
         const access = await this.projectAccessService.assertCanRead(hostId)
@@ -67,6 +82,7 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
         }
 
         return {
+            permissions: (context: XpertResolvedViewHostContext) => projectHostPermissions(context, this.authorization),
             workspaceId: project.workspaceId ?? null,
             hostSnapshot: {
                 id: project.id,
@@ -86,7 +102,7 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
                     dataScopeKey: `project:${project.id}`,
                     project: { id: project.id, name: project.name, status: project.status },
                     projectAccess: toProjectViewAccess(access.role, project.status),
-                    workspaceFiles: { catalog: 'projects', scopeId: project.id, projectId: project.id }
+                    workspaceFiles: { catalog: 'projects' as const, scopeId: project.id, projectId: project.id }
                 }
             }
         }

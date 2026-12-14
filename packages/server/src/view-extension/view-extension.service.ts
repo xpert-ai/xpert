@@ -1,6 +1,14 @@
+import { bindHostPermissions, hostPermissions } from './view-host-permissions'
 import { createHash } from 'node:crypto'
 import { t } from 'i18next'
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common'
+import {
+	BadRequestException,
+	ForbiddenException,
+	Injectable,
+	Logger,
+	NotFoundException,
+	Optional
+} from '@nestjs/common'
 import { ViewExtensionProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { decodeMultipartFileName } from '@xpert-ai/server-common'
 import {
@@ -16,14 +24,21 @@ import {
 	XpertViewFileAccessRequest,
 	XpertViewParameterOptionsQuery,
 	XpertViewParameterOptionsResult,
-	XpertViewQuery,
-	SecretTokenBindingType
+	XpertViewQuery
 } from '@xpert-ai/contracts'
-import { authorizeViewHost } from './view-access.policy'
+import { AuthorizationService } from '../authorization/authorization.service'
+import { authorizeViewRequest, type ViewRequest } from './view-access.policy'
+import { viewRequestOptions } from './view-request-options'
+import { ViewOperations } from './view-operations'
 import { RequestContext } from '../core/context'
 import { normalizeWorkbenchSlot, readProviderViewManifests } from './workbench-manifest'
 import { ViewHostDefinitionRegistry } from './host-definition.registry'
-import { ViewExtensionFileActionFile, ViewHostResolutionOptions } from './host-definition.interface'
+import {
+	ViewExtensionFileActionFile,
+	ViewHostResolutionOptions,
+	type RestrictedViewAccess,
+	type ViewHostAccess
+} from './host-definition.interface'
 import { ViewExtensionPermissionService } from './view-extension.permission.service'
 import { ViewExtensionCacheService } from './view-extension.cache.service'
 import { withPluginViewAction } from './view-action-scope'
@@ -46,26 +61,25 @@ export class ViewExtensionService {
 		private readonly providerRegistry: ViewExtensionProviderRegistry,
 		private readonly hostDefinitionRegistry: ViewHostDefinitionRegistry,
 		private readonly permissionService: ViewExtensionPermissionService,
-		private readonly cacheService: ViewExtensionCacheService
+		private readonly cacheService: ViewExtensionCacheService,
+		@Optional() private readonly authorization?: AuthorizationService
 	) {}
 
 	async listSlotViews(hostType: string, hostId: string, slot: string, options?: ViewHostResolutionOptions) {
+		const host = await this.resolveHost(hostType, hostId, { action: ViewOperations.ListSlot, slot }, options)
 		slot = normalizeWorkbenchSlot(hostType, slot)
-		const context = await this.resolveHostContext(hostType, hostId, options)
+		const { context, restriction } = host
 		this.ensureSlotExists(context, slot)
 
-		const manifests = await this.cacheService.getOrSetSlotViews(context, slot, 60 * 1000, async () => {
+		// supports() may depend on the current grant even when the host and its features are unchanged.
+		const providers = await this.supportedProviders(context, restriction, slot)
+		const load = async () => {
 			const manifests: XpertExtensionViewManifest[] = []
-
-			for (const { providerKey, provider } of this.providerRegistry.listEntries(context.organizationId)) {
+			for (const { providerKey, provider } of providers) {
 				try {
-					if (!(await provider.supports(context))) {
-						continue
-					}
-
-					const providerManifests = await readProviderViewManifests(provider, context, slot)
+					const declarations = await readProviderViewManifests(provider, context, slot)
 					manifests.push(
-						...providerManifests
+						...declarations
 							.map((manifest) => normalizeManifest(manifest, providerKey, context, slot))
 							.filter((manifest) => isManifestActiveForContext(manifest, context))
 					)
@@ -75,12 +89,20 @@ export class ViewExtensionService {
 					)
 				}
 			}
-
 			return manifests
-		})
+		}
+		const manifests = restriction
+			? await load()
+			: await this.cacheService.getOrSetSlotViews(
+					context,
+					slot,
+					60 * 1000,
+					load,
+					providers.map(({ providerKey }) => providerKey)
+				)
 		// Cached declarations are not grants: evaluate the current actor on every request.
 		return this.permissionService
-			.filterVisibleManifests(manifests, context)
+			.filterVisibleManifests(manifests, context, restriction)
 			.sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER))
 	}
 
@@ -92,11 +114,10 @@ export class ViewExtensionService {
 		options?: ViewHostResolutionOptions
 	): Promise<RuntimeResourceView[]> {
 		if (!features.length) return []
-		const context = await this.resolveHostContext(hostType, hostId, options)
+		const context = await this.resolveHostContext(hostType, hostId, undefined, options)
 		const manifests: XpertExtensionViewManifest[] = []
-		for (const { providerKey, provider } of this.providerRegistry.listEntries(context.organizationId)) {
+		for (const { providerKey, provider } of await this.supportedProviders(context)) {
 			try {
-				if (!(await provider.supports(context))) continue
 				for (const slot of context.slots) {
 					for (const manifest of await readProviderViewManifests(provider, context, slot.key)) {
 						if (!manifest.activation?.requiredFeatures?.some((feature) => features.includes(feature)))
@@ -121,8 +142,9 @@ export class ViewExtensionService {
 	}
 
 	async getViewData(hostType: string, hostId: string, viewKey: string, query: XpertViewQuery) {
-		const context = await this.resolveHostContext(hostType, hostId)
-		const resolved = await this.resolveProviderManifest(context, viewKey)
+		const host = await this.resolveHost(hostType, hostId, { action: ViewOperations.ReadData, viewKey })
+		const { context, restriction } = host
+		const resolved = await this.resolveProviderManifest(context, viewKey, restriction)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
 		identifyViewRequest(RequestContext.currentRequest(), context, resolved.manifest)
@@ -131,13 +153,10 @@ export class ViewExtensionService {
 		const cacheEnabled = resolved.manifest.dataSource.cache?.enabled !== false
 		const ttlMs = Math.min(resolved.manifest.dataSource.cache?.ttlMs ?? 30 * 1000, 30 * 1000)
 
-		if (!cacheEnabled) {
-			return resolved.provider.getViewData(context, resolved.manifestKey, query)
-		}
-
-		return this.cacheService.getOrSetViewData(context, viewKey, query, ttlMs, () =>
-			Promise.resolve(resolved.provider.getViewData(context, resolved.manifestKey, query))
-		)
+		const invoke = () => Promise.resolve(resolved.provider.getViewData(context, resolved.manifestKey, query))
+		if (restriction) return restriction.withRead(viewKey, invoke)
+		if (!cacheEnabled) return invoke()
+		return this.cacheService.getOrSetViewData(context, viewKey, query, ttlMs, invoke)
 	}
 
 	/** Reauthorize each draft operation; the returned hash is a storage namespace, not an access token. */
@@ -147,7 +166,10 @@ export class ViewExtensionService {
 		viewKey: string,
 		resourceId: string
 	): Promise<XpertViewLocalDraftBinding> {
-		const context = await this.resolveHostContext(hostType, hostId)
+		const context = await this.resolveHostContext(hostType, hostId, {
+			action: ViewOperations.ReadLocalDraftBinding,
+			viewKey
+		})
 		const resolved = await this.resolveProviderManifest(context, viewKey)
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
 		identifyViewRequest(RequestContext.currentRequest(), context, resolved.manifest)
@@ -173,7 +195,7 @@ export class ViewExtensionService {
 					hostType,
 					hostId,
 					viewKey,
-					context.runtimeScope?.projectId ?? null,
+					hostPermissions(context)?.scopeKey ?? null,
 					canonical
 				])
 			)
@@ -182,15 +204,16 @@ export class ViewExtensionService {
 	}
 
 	async getViewManifest(hostType: string, hostId: string, viewKey: string) {
-		const context = await this.resolveHostContext(hostType, hostId)
-		const resolved = await this.resolveProviderManifest(context, viewKey)
+		const host = await this.resolveHost(hostType, hostId, { action: ViewOperations.ReadManifest, viewKey })
+		const { context, restriction } = host
+		const resolved = await this.resolveProviderManifest(context, viewKey, restriction)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
 		identifyViewRequest(RequestContext.currentRequest(), context, resolved.manifest)
 
 		return {
 			...resolved.manifest,
-			actions: this.permissionService.filterVisibleActions(resolved.manifest.actions, context)
+			actions: this.permissionService.filterVisibleActions(resolved.manifest.actions, context, viewKey)
 		}
 	}
 
@@ -199,9 +222,9 @@ export class ViewExtensionService {
 		hostId: string,
 		viewKey: string
 	): Promise<XpertRemoteComponentEntry> {
-		const context = await this.resolveHostContext(hostType, hostId)
-		const resolved = await this.resolveProviderManifest(context, viewKey)
-
+		const host = await this.resolveHost(hostType, hostId, { action: ViewOperations.ReadEntry, viewKey })
+		const { context, restriction } = host
+		const resolved = await this.resolveProviderManifest(context, viewKey, restriction)
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
 		identifyViewRequest(RequestContext.currentRequest(), context, resolved.manifest)
 
@@ -242,7 +265,11 @@ export class ViewExtensionService {
 		parameterKey: string,
 		query: XpertViewParameterOptionsQuery
 	): Promise<XpertViewParameterOptionsResult> {
-		const context = await this.resolveHostContext(hostType, hostId)
+		const context = await this.resolveHostContext(hostType, hostId, {
+			action: ViewOperations.ReadParameterOptions,
+			viewKey,
+			parameterKey
+		})
 		const resolved = await this.resolveProviderManifest(context, viewKey)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
@@ -268,16 +295,26 @@ export class ViewExtensionService {
 		actionKey: string,
 		request: XpertViewActionRequest
 	) {
-		const context = await this.resolveHostContext(hostType, hostId)
-		const resolved = await this.resolveProviderManifest(context, viewKey)
+		const { context, restriction } = await this.resolveHost(hostType, hostId, {
+			action: ViewOperations.ExecuteAction,
+			viewKey,
+			actionKey
+		})
+		if (
+			restriction &&
+			!restriction.views.some((view) => view.viewKey === viewKey && view.readActions.includes(actionKey))
+		)
+			throw new ForbiddenException()
+		const resolved = await this.resolveProviderManifest(context, viewKey, restriction)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
 
 		const action = resolved.manifest.actions?.find((item) => item.key === actionKey)
 		if (!action) {
+			if (restriction) throw new ForbiddenException()
 			throw new NotFoundException(`Action '${actionKey}' was not found for view '${viewKey}'`)
 		}
-		this.permissionService.ensureActionVisible(action, context)
+		this.permissionService.ensureActionVisible(action, context, viewKey)
 		identifyViewRequest(RequestContext.currentRequest(), context, resolved.manifest)
 
 		if ((action.transport ?? 'json') !== 'json') {
@@ -290,6 +327,7 @@ export class ViewExtensionService {
 
 		const invoke = () =>
 			Promise.resolve(resolved.provider.executeViewAction(context, resolved.manifestKey, actionKey, request))
+		if (restriction) return presentViewActionResult(await restriction.withRead(viewKey, invoke))
 		const source = this.providerRegistry.getSource(resolved.provider)
 		const result =
 			source.kind === 'plugin' ? await withPluginViewAction(context, source.pluginName, invoke) : await invoke()
@@ -309,7 +347,11 @@ export class ViewExtensionService {
 		request: XpertViewActionRequest,
 		file: ViewExtensionFileActionFile
 	) {
-		const context = await this.resolveHostContext(hostType, hostId)
+		const context = await this.resolveHostContext(hostType, hostId, {
+			action: ViewOperations.ExecuteFileAction,
+			viewKey,
+			actionKey
+		})
 		const resolved = await this.resolveProviderManifest(context, viewKey)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
@@ -318,7 +360,7 @@ export class ViewExtensionService {
 		if (!action) {
 			throw new NotFoundException(`Action '${actionKey}' was not found for view '${viewKey}'`)
 		}
-		this.permissionService.ensureActionVisible(action, context)
+		this.permissionService.ensureActionVisible(action, context, viewKey)
 		identifyViewRequest(RequestContext.currentRequest(), context, resolved.manifest)
 
 		if ((action.transport ?? 'json') !== 'file') {
@@ -363,7 +405,7 @@ export class ViewExtensionService {
 		viewKey: string,
 		options?: ViewHostResolutionOptions
 	) {
-		const context = await this.resolveHostContext(hostType, hostId, options)
+		const context = await this.resolveHostContext(hostType, hostId, undefined, options)
 		const resolved = await this.resolveProviderManifest(context, viewKey)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
@@ -384,7 +426,7 @@ export class ViewExtensionService {
 		request: XpertViewFileAccessRequest,
 		options?: ViewHostResolutionOptions
 	) {
-		const context = await this.resolveHostContext(hostType, hostId, options)
+		const context = await this.resolveHostContext(hostType, hostId, undefined, options)
 		const resolved = await this.resolveProviderManifest(context, viewKey)
 
 		this.permissionService.ensureManifestVisible(resolved.manifest, context)
@@ -413,7 +455,42 @@ export class ViewExtensionService {
 		}
 	}
 
-	private async resolveProviderManifest(context: XpertResolvedViewHostContext, publicViewKey: string) {
+	private async supportedProviders(
+		context: XpertResolvedViewHostContext,
+		restriction?: RestrictedViewAccess,
+		slot?: string
+	) {
+		const entries = this.providerRegistry.listEntries(context.organizationId)
+		const supported: typeof entries = []
+		for (const entry of entries) {
+			if (
+				restriction &&
+				(!restriction.views.some(
+					(view) => view.slot === slot && splitPublicViewKey(view.viewKey).providerKey === entry.providerKey
+				) ||
+					this.providerRegistry.getSource(entry.provider).kind !== 'builtin')
+			)
+				continue
+			try {
+				if (await entry.provider.supports(context)) supported.push(entry)
+			} catch (error) {
+				this.logger.warn(
+					`Failed to check view provider '${entry.providerKey}': ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		}
+		return supported
+	}
+
+	private async resolveProviderManifest(
+		context: XpertResolvedViewHostContext,
+		publicViewKey: string,
+		restriction?: RestrictedViewAccess
+	) {
+		const binding = restriction?.views.find(
+			(view) => view.viewKey === publicViewKey && context.slots.some((slot) => slot.key === view.slot)
+		)
+		if (restriction && !binding) throw new ForbiddenException()
 		const { providerKey, manifestKey } = splitPublicViewKey(publicViewKey)
 		let provider = null
 		try {
@@ -422,11 +499,14 @@ export class ViewExtensionService {
 			throw new NotFoundException(`View provider '${providerKey}' was not found`)
 		}
 
+		// A plugin registered under a built-in key must not inherit that provider's read grant.
+		if (restriction && this.providerRegistry.getSource(provider).kind !== 'builtin') throw new ForbiddenException()
 		if (!(await provider.supports(context))) {
 			throw new NotFoundException(`View provider '${providerKey}' does not support this host`)
 		}
 
 		for (const slot of context.slots) {
+			if (binding && binding.slot !== slot.key) continue
 			const manifests = await readProviderViewManifests(provider, context, slot.key)
 			for (const manifest of manifests) {
 				if (manifest.key !== manifestKey) {
@@ -438,28 +518,64 @@ export class ViewExtensionService {
 					throw new NotFoundException(`View '${publicViewKey}' was not found`)
 				}
 
-				return {
-					provider,
-					manifestKey,
-					manifest: normalized
-				}
+				const visible = restriction
+					? this.permissionService.filterVisibleManifests([normalized], context, restriction)[0]
+					: normalized
+				if (!visible) throw new ForbiddenException()
+				return { provider, manifestKey, manifest: visible }
 			}
 		}
 
 		throw new NotFoundException(`View '${publicViewKey}' was not found`)
 	}
 
-	private async resolveHostContext(hostType: string, hostId: string, options?: ViewHostResolutionOptions) {
-		this.assertEnterpriseXpertViewHost(hostType, hostId)
+	// Draft bindings, file sessions and other provider operations require the standard path.
+	private async resolveHostContext(
+		hostType: string,
+		hostId: string,
+		request: ViewRequest | undefined,
+		options?: ViewHostResolutionOptions
+	) {
+		const host = await this.resolveHost(hostType, hostId, request, options)
+		if (host.restriction) throw new ForbiddenException()
+		return host.context
+	}
+
+	private async resolveHost(
+		hostType: string,
+		hostId: string,
+		request: ViewRequest | undefined,
+		options?: ViewHostResolutionOptions
+	) {
+		const grant = await authorizeViewRequest(hostType, hostId, request, this.authorization)
 		const definition = this.hostDefinitionRegistry.get(hostType)
+		if (grant && !definition?.resolveViewAccess) throw new ForbiddenException()
 		if (!definition) {
 			throw new NotFoundException(`Unknown view host '${hostType}'`)
 		}
 
 		const baseContext = buildBaseViewHostContext(hostType, hostId)
-		const runtimeOptions = this.getRuntimeResolutionOptions()
-		const resolutionOptions = options || runtimeOptions ? { ...runtimeOptions, ...options } : undefined
-		const actorAccess = authorizeViewHost(hostType, hostId, resolutionOptions)
+		const resolutionOptions = viewRequestOptions(options)
+		const access: ViewHostAccess = definition.resolveViewAccess
+			? await definition.resolveViewAccess(baseContext, grant)
+			: { mode: 'standard' }
+		if (access?.mode === 'restricted') {
+			if (resolutionOptions?.isDraft || resolutionOptions?.runtimeScope || !access.views.length)
+				throw new ForbiddenException()
+			return {
+				restriction: access,
+				context: bindHostPermissions(
+					{
+						...baseContext,
+						...(access.hostState && { hostState: access.hostState }),
+						permissions: grant ? [grant.permission] : baseContext.permissions,
+						slots: definition.slots.filter((slot) => access.views.some((view) => view.slot === slot.key))
+					},
+					{ levels: ['read'] }
+				)
+			}
+		}
+		if (access?.mode !== 'standard') throw new ForbiddenException()
 		const resolution = await Promise.resolve(definition.resolve(hostId, resolutionOptions))
 
 		if (!resolution) {
@@ -470,37 +586,18 @@ export class ViewExtensionService {
 
 		const contextExtension = isRecord(resolution.context) ? resolution.context : {}
 
-		return {
+		const context: XpertResolvedViewHostContext = {
 			...contextExtension,
 			...baseContext,
 			workspaceId: resolution.workspaceId ?? null,
 			hostSnapshot: resolution.hostSnapshot,
 			slots: definition.slots
-				.filter((slot) => !actorAccess.allowedSlots || actorAccess.allowedSlots.includes(slot.key))
+				.filter((slot) => !access.allowedSlots || access.allowedSlots.includes(slot.key))
 				.sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 		}
-	}
-
-	private getRuntimeResolutionOptions(): ViewHostResolutionOptions | undefined {
-		const request = RequestContext.currentRequest()
-		const projectId = getSingleHeader(request?.headers?.['x-xpert-view-project-id'])
-		const conversationId = getSingleHeader(request?.headers?.['x-xpert-view-conversation-id'])
-		if (!projectId && !conversationId) return undefined
-		return { runtimeScope: { projectId, conversationId } }
-	}
-
-	private assertEnterpriseXpertViewHost(hostType: string, hostId: string) {
-		const principal = RequestContext.currentApiPrincipal()
-		if (principal?.clientSecretBindingType !== SecretTokenBindingType.ENTERPRISE_XPERT) {
-			return
-		}
-		if (
-			hostType !== 'agent' ||
-			principal.resourceScope?.kind !== 'assistant' ||
-			principal.resourceScope.xpertId.trim() !== hostId
-		) {
-			throw new ForbiddenException()
-		}
+		const permissions = await resolution.permissions?.(context)
+		if (permissions) bindHostPermissions(context, permissions)
+		return { context, restriction: undefined }
 	}
 
 	private ensureSlotExists(context: XpertResolvedViewHostContext, slot: string) {
@@ -525,11 +622,6 @@ export class ViewExtensionService {
 			throw new BadRequestException(`Invalid remote component entry '${entry}'`)
 		}
 	}
-}
-
-function getSingleHeader(value: string | string[] | undefined): string | null {
-	const first = Array.isArray(value) ? value[0] : value
-	return typeof first === 'string' && first.trim() ? first.trim() : null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

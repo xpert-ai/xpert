@@ -1,3 +1,4 @@
+import { pipelinePermissions } from '../permissions'
 import { ParticipantConfiguration, laneParticipants, BusinessResult } from './participants'
 import { pipelineExecutions } from './executions'
 import { ExecutionIndicators } from '../execution-indicators'
@@ -64,7 +65,7 @@ export function LaneDetails({
                     <DialogDescription>{t.laneDetails}</DialogDescription>
                 </DialogHeader>
                 <p className="text-xs text-muted-foreground">
-                    {graph.permissions.canEdit ? t.projectEditable : t.projectReadOnly}
+                    {pipelinePermissions(graph).can('pipeline.execute') ? t.projectEditable : t.projectReadOnly}
                 </p>
                 {laneParticipants(graph, laneKey).length ? (
                     <ParticipantConfiguration

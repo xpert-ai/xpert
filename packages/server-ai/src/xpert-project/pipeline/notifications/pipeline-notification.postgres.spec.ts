@@ -43,15 +43,7 @@ integration('pipeline attention notification recovery and current recipients', (
     let managerId: string
     beforeAll(async () => {
         const runner = fixture.db.createQueryRunner()
-        for (const entity of [
-            User,
-            UserOrganization,
-            UserGroup,
-            UserNotificationEntity,
-            NotificationOutbox,
-            AgentOutputPreference,
-            PluginApplicationInstallation
-        ])
+        for (const entity of [User, UserOrganization, UserGroup, AgentOutputPreference, PluginApplicationInstallation])
             await runner.createTable(Table.create(fixture.db.getMetadata(entity), fixture.db.driver))
         const members = fixture.db
             .getMetadata(UserGroup)

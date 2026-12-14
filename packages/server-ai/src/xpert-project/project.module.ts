@@ -1,3 +1,5 @@
+import { PublicSessionModule } from '../authorization/public-session/public-session.module'
+import { ProjectSessionController } from './project-session.controller'
 import { WorkspaceFilesBindingService } from '../workspace-files-view/files-binding.service'
 import { WorkspaceFilesViewProvider } from '../workspace-files-view/files-view.provider'
 import { ProjectDesktopController } from './desktop/project-desktop.controller'
@@ -249,6 +251,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         CqrsModule,
         IntegrationModule,
         UserModule,
+        PublicSessionModule,
         UserOrganizationModule,
         OrganizationModule,
         EmailModule,
@@ -261,6 +264,7 @@ import { PipelineEventWorker } from './pipeline/events/pipeline-event-worker'
         forwardRef(() => XpertModule)
     ],
     controllers: [
+        ProjectSessionController,
         ProjectDesktopController,
         ProjectDefaultAssistantController,
         ProjectConfigurationController,

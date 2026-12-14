@@ -171,6 +171,23 @@ import ViewIconData from '@hugeicons/core-free-icons/ViewIcon'
 import ViewOffIconData from '@hugeicons/core-free-icons/ViewOffIcon'
 import WebhookIconData from '@hugeicons/core-free-icons/WebhookIcon'
 import Wrench01IconData from '@hugeicons/core-free-icons/Wrench01Icon'
+import ArrowUp02IconData from '@hugeicons/core-free-icons/ArrowUp02Icon'
+import AudioWave01IconData from '@hugeicons/core-free-icons/AudioWave01Icon'
+import CalendarCheckIn01IconData from '@hugeicons/core-free-icons/CalendarCheckIn01Icon'
+import ChartHistogramIconData from '@hugeicons/core-free-icons/ChartHistogramIcon'
+import CloudUploadIconData from '@hugeicons/core-free-icons/CloudUploadIcon'
+import DatabaseIconData from '@hugeicons/core-free-icons/DatabaseIcon'
+import FileAudioIconData from '@hugeicons/core-free-icons/FileAudioIcon'
+import HierarchySquare01IconData from '@hugeicons/core-free-icons/HierarchySquare01Icon'
+import Image02IconData from '@hugeicons/core-free-icons/Image02Icon'
+import Key01IconData from '@hugeicons/core-free-icons/Key01Icon'
+import BulbIconData from '@hugeicons/core-free-icons/BulbIcon'
+import Link01IconData from '@hugeicons/core-free-icons/Link01Icon'
+import LinkOffIconData from '@hugeicons/core-free-icons/LinkOffIcon'
+import LockPasswordIconData from '@hugeicons/core-free-icons/LockPasswordIcon'
+import Attachment02IconData from '@hugeicons/core-free-icons/Attachment02Icon'
+import Video01IconData from '@hugeicons/core-free-icons/Video01Icon'
+import MagicWand01IconData from '@hugeicons/core-free-icons/MagicWand01Icon'
 import { createRoundedIcon } from './create-rounded-icon'
 export type { RoundedIcon, RoundedIconProps } from './create-rounded-icon'
 
@@ -372,3 +389,20 @@ export const UsersRound = /* @__PURE__ */ createRoundedIcon('UsersRound', UsersR
 export const Workflow = /* @__PURE__ */ createRoundedIcon('Workflow', WorkflowIconData)
 export const ZoomIn = /* @__PURE__ */ createRoundedIcon('ZoomIn', ZoomInIconData)
 export const ZoomOut = /* @__PURE__ */ createRoundedIcon('ZoomOut', ZoomOutIconData)
+export const ArrowUp = /* @__PURE__ */ createRoundedIcon('ArrowUp', ArrowUp02IconData)
+export const AudioLines = /* @__PURE__ */ createRoundedIcon('AudioLines', AudioWave01IconData)
+export const CalendarCheck = /* @__PURE__ */ createRoundedIcon('CalendarCheck', CalendarCheckIn01IconData)
+export const ChartHistogram = /* @__PURE__ */ createRoundedIcon('ChartHistogram', ChartHistogramIconData)
+export const CloudUpload = /* @__PURE__ */ createRoundedIcon('CloudUpload', CloudUploadIconData)
+export const Database = /* @__PURE__ */ createRoundedIcon('Database', DatabaseIconData)
+export const FileAudio = /* @__PURE__ */ createRoundedIcon('FileAudio', FileAudioIconData)
+export const Hierarchy = /* @__PURE__ */ createRoundedIcon('Hierarchy', HierarchySquare01IconData)
+export const Image = /* @__PURE__ */ createRoundedIcon('Image', Image02IconData)
+export const KeyRound = /* @__PURE__ */ createRoundedIcon('KeyRound', Key01IconData)
+export const Lightbulb = /* @__PURE__ */ createRoundedIcon('Lightbulb', BulbIconData)
+export const Link = /* @__PURE__ */ createRoundedIcon('Link', Link01IconData)
+export const LinkOff = /* @__PURE__ */ createRoundedIcon('LinkOff', LinkOffIconData)
+export const Lock = /* @__PURE__ */ createRoundedIcon('Lock', LockPasswordIconData)
+export const Paperclip = /* @__PURE__ */ createRoundedIcon('Paperclip', Attachment02IconData)
+export const Video = /* @__PURE__ */ createRoundedIcon('Video', Video01IconData)
+export const WandSparkles = /* @__PURE__ */ createRoundedIcon('WandSparkles', MagicWand01IconData)

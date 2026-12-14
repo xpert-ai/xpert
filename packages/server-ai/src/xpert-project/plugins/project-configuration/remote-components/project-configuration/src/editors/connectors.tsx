@@ -229,7 +229,7 @@ function ConnectorForm({
         </li>
     )
 }
-export function ConnectorsEditor({ overview, locale }: EditorProps) {
+export function ConnectorsEditor({ overview, permissions, locale }: EditorProps) {
     const t = configurationI18n(locale)
     const id = useId()
     const state = useEditor(() => action('connectors', {}, catalogSchema), [])
@@ -248,7 +248,7 @@ export function ConnectorsEditor({ overview, locale }: EditorProps) {
     return (
         <div className="space-y-4">
             <SectionHeading title={t.t('connectors')} count={state.data?.bindings.length}>
-                {overview.canManage && (
+                {permissions.can('project.configuration.manage') && (
                     <CatalogTrigger
                         label={t.t('addConnector')}
                         icon={<PlugZap />}
@@ -273,7 +273,7 @@ export function ConnectorsEditor({ overview, locale }: EditorProps) {
                     {notice}
                 </p>
             )}
-            {overview.canManage && expanded && (
+            {permissions.can('project.configuration.manage') && expanded && (
                 <CatalogPanel id={id} title={t.t('connectorCatalog')}>
                     <CatalogSearch label={t.t('connectorSearch')} value={search} onChange={setSearch} />
                     {matching &&
@@ -326,7 +326,7 @@ export function ConnectorsEditor({ overview, locale }: EditorProps) {
                                     binding={binding}
                                     definition={definition}
                                     initiallyOpen={binding.provider === added}
-                                    canManage={overview.canManage}
+                                    canManage={permissions.can('project.configuration.manage')}
                                     locale={locale}
                                     refresh={state.load}
                                 />

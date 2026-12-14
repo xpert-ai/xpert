@@ -25,12 +25,15 @@
       "require": "./src/brand-icons/index.cjs",
       "default": "./src/brand-icons/index.cjs"
     },
+    "./workflow-editor": "./src/components/workflow-editor/index.js",
+    "./workflow-editor.css": "./src/components/workflow-editor/styles.css",
     "./styles.css": "./src/styles.css"
   },
   "files": [
     "dist",
     "brand-icons",
     "src/styles.css",
+    "src/components/workflow-editor",
     "src/components/pickers/THIRD_PARTY_LICENSES.txt",
     "src/brand-icons",
     "components.json",
@@ -42,10 +45,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.lib.json",
     "shadcn:add": "pnpm dlx shadcn@latest add --cwd . --path src/components/ui",
-    "test": "node --test test/brand-icons-runtime.test.cjs ../../tools/testing/shadcn-nested-dismiss.test.cjs && tsc -p tsconfig.lib.json --noEmit",
+    "test": "node --test test/brand-icons-runtime.test.cjs test/schema-form.test.mjs test/workflow-editor.test.mjs ../../tools/testing/shadcn-nested-dismiss.test.cjs && tsc -p tsconfig.lib.json --noEmit",
     "typecheck": "tsc -p tsconfig.lib.json --noEmit"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^1.1.4",
+    "@xyflow/react": "^12.12.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

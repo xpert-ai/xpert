@@ -62,12 +62,13 @@ type Task = z.infer<typeof taskSchema>
 function AutomationForm({
     task,
     overview,
+    permissions,
     locale,
     onSaved,
     onCancel
 }: EditorProps & { task?: Task; onSaved: () => void; onCancel: () => void }) {
     const t = configurationI18n(locale),
-        canManage = overview.canManage
+        canManage = permissions.can('project.configuration.manage')
     const [name, setName] = useState(task?.name || ''),
         [prompt, setPrompt] = useState(task?.prompt || '')
     const [xpertId, setXpertId] = useState(task?.xpertId || overview.experts[0]?.id || '')
@@ -289,7 +290,39 @@ function AutomationForm({
     )
 }
 export function AutomationsEditor(props: EditorProps) {
-    const { overview, locale } = props,
+    if (!props.summaryOnly) return <AutomationCatalog {...props} />
+    const { overview, locale } = props
+    const t = configurationI18n(locale)
+    return (
+        <div className="space-y-4">
+            <SectionHeading title={t.t('automations')} count={overview.automationTotal} />
+            {!overview.automations.length ? (
+                <EmptyMessage>{t.t('noAutomations')}</EmptyMessage>
+            ) : (
+                <ul className="divide-y rounded-lg border px-3 sm:px-4">
+                    {overview.automations.map((task) => (
+                        <li key={task.id} className="flex flex-wrap items-center gap-2 py-3">
+                            <span className="flex-1 break-words text-sm font-medium">{task.name || '—'}</span>
+                            {task.schedule && <span className="text-xs text-muted-foreground">{task.schedule}</span>}
+                            <Badge variant="secondary">
+                                {t.t(
+                                    task.status === 'scheduled' ||
+                                        task.status === 'paused' ||
+                                        task.status === 'archived'
+                                        ? task.status
+                                        : 'unknown'
+                                )}
+                            </Badge>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    )
+}
+
+function AutomationCatalog(props: EditorProps) {
+    const { overview, locale, permissions } = props,
         t = configurationI18n(locale),
         [page, setPage] = useState(1)
     const [editing, setEditing] = useState<string | null>(null),
@@ -308,7 +341,7 @@ export function AutomationsEditor(props: EditorProps) {
     return (
         <div className="space-y-4">
             <SectionHeading title={t.t('automations')} count={total ?? overview.automationTotal}>
-                {overview.canManage && (
+                {permissions.can('project.configuration.manage') && (
                     <CatalogTrigger
                         label={t.t('addAutomation')}
                         icon={<CalendarPlus aria-hidden="true" />}
@@ -324,7 +357,7 @@ export function AutomationsEditor(props: EditorProps) {
                     {t.t('retry')}
                 </Button>
             )}
-            {overview.canManage && editing === 'new' && (
+            {permissions.can('project.configuration.manage') && editing === 'new' && (
                 <CatalogPanel id={panelId} title={t.t('addAutomation')}>
                     {overview.experts.length ? (
                         <AutomationForm {...props} onSaved={saved} onCancel={() => setEditing(null)} />
@@ -380,7 +413,8 @@ export function AutomationsEditor(props: EditorProps) {
                                     </div>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    {(overview.canManage || task.runAsUserId === overview.userId) && (
+                                    {(permissions.can('project.configuration.manage') ||
+                                        task.runAsUserId === overview.userId) && (
                                         <Button
                                             size="sm"
                                             variant="outline"
@@ -391,7 +425,7 @@ export function AutomationsEditor(props: EditorProps) {
                                             {t.t('edit')}
                                         </Button>
                                     )}
-                                    {overview.canManage && (
+                                    {permissions.can('project.configuration.manage') && (
                                         <>
                                             {['scheduled', 'paused', 'archived'].includes(task.status) && (
                                                 <Button
@@ -427,16 +461,18 @@ export function AutomationsEditor(props: EditorProps) {
                                     )}
                                 </div>
                             </div>
-                            {editing === task.id && (overview.canManage || task.runAsUserId === overview.userId) && (
-                                <CatalogPanel id={panelId + task.id} title={t.t('editAutomation')}>
-                                    <AutomationForm
-                                        {...props}
-                                        task={task}
-                                        onSaved={saved}
-                                        onCancel={() => setEditing(null)}
-                                    />
-                                </CatalogPanel>
-                            )}
+                            {editing === task.id &&
+                                (permissions.can('project.configuration.manage') ||
+                                    task.runAsUserId === overview.userId) && (
+                                    <CatalogPanel id={panelId + task.id} title={t.t('editAutomation')}>
+                                        <AutomationForm
+                                            {...props}
+                                            task={task}
+                                            onSaved={saved}
+                                            onCancel={() => setEditing(null)}
+                                        />
+                                    </CatalogPanel>
+                                )}
                             {task.pendingRunAsUserId && (
                                 <p className="text-sm text-muted-foreground">
                                     {t.t('pendingRunAs')}:{' '}
@@ -454,7 +490,8 @@ export function AutomationsEditor(props: EditorProps) {
                                     {t.t('acceptRunAs')}
                                 </Button>
                             )}
-                            {(overview.canManage || task.runAsUserId === overview.userId) &&
+                            {(permissions.can('project.configuration.manage') ||
+                                task.runAsUserId === overview.userId) &&
                                 overview.members.some((member) => member.id !== task.runAsUserId) && (
                                     <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                                         <div className="w-full sm:w-60">

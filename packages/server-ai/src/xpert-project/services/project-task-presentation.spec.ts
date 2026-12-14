@@ -1,3 +1,5 @@
+import { AuthorizationModule } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../authorization/project.policy'
 import { ProjectPipelineProjectionProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { ProjectTaskProjectionService } from './task-projection/project-task-projection.service'
 import { Test } from '@nestjs/testing'
@@ -39,8 +41,14 @@ describe('project task presentation capabilities', () => {
             ),
             findOne: jest.fn().mockResolvedValue({ id: 'project', name: 'Knowledge refresh' })
         }
-        const access = { listReadable: jest.fn().mockResolvedValue([{ role: 'editor', archived: false }]) }
+        const context = { projectId: 'project', actor: { tenantId: 'tenant', organizationId: 'org', userId: 'user' } }
+        const access = {
+            listReadable: jest
+                .fn()
+                .mockResolvedValue([{ projectId: context.projectId, role: 'editor', archived: false }])
+        }
         const module = await Test.createTestingModule({
+            imports: [AuthorizationModule.forRoot([ProjectPolicy])],
             providers: [
                 { provide: ProjectPipelineProjectionProviderRegistry, useValue: { listForActor: () => [] } },
                 ProjectTaskGraphService,
@@ -70,7 +78,6 @@ describe('project task presentation capabilities', () => {
             ]
         }).compile()
         const service = module.get(ProjectTaskGraphService)
-        const context = { projectId: 'project', actor: { tenantId: 'tenant', organizationId: 'org', userId: 'user' } }
         const graph = await service.graph(context)
         expect(graph).toMatchObject({
             projectTitle: 'Knowledge refresh',
@@ -90,9 +97,9 @@ describe('project task presentation capabilities', () => {
         )
         manager.find.mockImplementation(async (entity) => (entity === XpertProjectTask ? tasks : []))
         expect((await service.graph(context)).tasks[0]).toMatchObject({ assigneeName: null, assigneeAvatar: null })
-        access.listReadable.mockResolvedValue([{ role: 'viewer', archived: false }])
+        access.listReadable.mockResolvedValue([{ projectId: context.projectId, role: 'member', archived: false }])
         expect((await service.graph(context)).canEditPlan).toBe(false)
-        access.listReadable.mockResolvedValue([{ role: 'owner', archived: true }])
+        access.listReadable.mockResolvedValue([{ projectId: context.projectId, role: 'owner', archived: true }])
         expect((await service.graph(context)).canEditPlan).toBe(false)
         await module.close()
     })

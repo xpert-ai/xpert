@@ -90,6 +90,7 @@ describe('AssistantModelSelectionService', () => {
         null,
         SecretTokenBindingType.USER_XPERT,
         SecretTokenBindingType.ENTERPRISE_XPERT,
+        SecretTokenBindingType.PUBLIC,
         SecretTokenBindingType.PUBLIC_XPERT
     ])('uses only the member’s published, available choices and personal preference via %s', async (auth) => {
         jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
@@ -102,7 +103,10 @@ describe('AssistantModelSelectionService', () => {
             ;(RequestContext.currentApiPrincipal as jest.Mock).mockReturnValue({
                 principalType: 'client_secret',
                 clientSecretBindingType: auth,
-                requestedUserId: auth === SecretTokenBindingType.PUBLIC_XPERT ? null : 'user-1'
+                resourceScope: { kind: 'assistant', xpertId: 'assistant-1' },
+                requestedUserId: [SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT].includes(auth)
+                    ? null
+                    : 'user-1'
             })
         }
         const fastId = service.getModelId(fast)

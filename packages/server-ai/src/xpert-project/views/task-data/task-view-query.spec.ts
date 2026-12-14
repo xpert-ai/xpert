@@ -1,3 +1,4 @@
+import { projectAuthorization } from '../../../authorization/project-authorization.test-fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { EntityManager, In, IsNull, LessThan, Repository } from 'typeorm'
 import { ProjectTaskGraphService } from '../../services/project-task-graph.service'
@@ -22,7 +23,7 @@ function fixture() {
     )
     const findOne = jest.fn().mockResolvedValue({ id: 'id-4', createdAt: new Date('2026-11-21T00:00:00Z') })
     const manager = Object.assign(Object.create(EntityManager.prototype) as EntityManager, { find, findOne })
-    const listReadable = jest.fn().mockResolvedValue([{ role: 'owner', archived: false }])
+    const listReadable = jest.fn().mockResolvedValue([{ projectId: context.projectId, role: 'owner', archived: false }])
     const service = new ProjectTaskGraphService(
         Object.assign(Object.create(Repository.prototype) as Repository<XpertProjectTask>, { manager }),
         Object.assign(Object.create(ProjectAccessRuntimeService.prototype) as ProjectAccessRuntimeService, {
@@ -39,7 +40,8 @@ function fixture() {
                 ProjectPipelineProjectionProviderRegistry.prototype
             ) as ProjectPipelineProjectionProviderRegistry,
             { listForActor: () => [] }
-        )
+        ),
+        projectAuthorization
     )
     return { service, manager, find, findOne, listReadable }
 }

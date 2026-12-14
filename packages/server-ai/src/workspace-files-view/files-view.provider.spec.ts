@@ -41,7 +41,11 @@ describe('Workspace Files View protocol', () => {
             const [manifest] = view.getViewManifests({ ...context, hostType }, slot)
             expect(manifest.key).toBe('files')
             expect(manifest.view.type).toBe('remote_component')
-            expect(manifest.actions.find((action) => action.key === 'upload').transport).toBe('file')
+            const upload = manifest.actions.find((action) => action.key === 'upload')
+            expect(upload.transport).toBe('file')
+            expect(upload.requiredHostAccess).toBe(hostType === 'project' ? 'edit' : undefined)
+            const download = manifest.actions.find((action) => action.key === 'download')
+            expect(download.requiredHostAccess).toBe(hostType === 'project' ? 'read' : undefined)
         }
         expect(view.getViewManifests(context, 'task.management')).toEqual([])
     })

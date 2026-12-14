@@ -1,4 +1,5 @@
-import { IApiPrincipal, IUser, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { requiresConversationOwner } from '../authorization/assistant-session'
+import { IApiPrincipal, IUser } from '@xpert-ai/contracts'
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { Repository } from 'typeorm'
@@ -22,6 +23,11 @@ export class AssistantThreadScopeGuard implements CanActivate {
     ) {}
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
+        await this.assertScope(context)
+        return true
+    }
+
+    async assertScope(context: ExecutionContext) {
         const request = context.switchToHttp().getRequest<{
             user?: IUser | IApiPrincipal
             params?: { threadId?: string; thread_id?: string }
@@ -47,7 +53,7 @@ export class AssistantThreadScopeGuard implements CanActivate {
             // Shared timelines and execution state are exposed through membership-authorized group APIs only.
             if (conversation?.purpose && conversation.purpose !== 'private') throw new ForbiddenException()
         }
-        if (!('principalType' in principal)) return true
+        if (!('principalType' in principal)) return conversation
 
         const denied = () =>
             new ForbiddenException(
@@ -82,14 +88,8 @@ export class AssistantThreadScopeGuard implements CanActivate {
         )
             throw denied()
 
-        if (
-            principal.principalType === 'client_secret' &&
-            (principal.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT ||
-                principal.clientSecretBindingType === SecretTokenBindingType.ENTERPRISE_XPERT) &&
-            conversation.createdById !== principal.id
-        )
-            throw denied()
+        if (requiresConversationOwner(principal) && conversation.createdById !== principal.id) throw denied()
 
-        return true
+        return conversation
     }
 }

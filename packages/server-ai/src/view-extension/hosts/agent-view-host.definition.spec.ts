@@ -115,7 +115,8 @@ describe('AgentViewHostDefinition', () => {
             {} as any,
             {} as any,
             createProfileIdentity(),
-            applicationRuntime
+            applicationRuntime,
+            { evaluateMany: jest.fn() }
         )
 
         expect(definition.slots.filter((slot) => slot.key.startsWith('agent.workbench'))).toEqual([
@@ -157,7 +158,8 @@ describe('AgentViewHostDefinition', () => {
                     'platform.conversation-map',
                     'sandbox',
                     'platform.event-inbox',
-                    'platform.workspace-files'
+                    'platform.workspace-files',
+                    'platform.assistant-authoring'
                 ]
             },
             hostState: {
@@ -218,7 +220,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             {} as never,
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
 
         try {
@@ -270,7 +273,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             {} as never,
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
 
         const resolved = await definition.resolve('agent-host-1', {
@@ -325,7 +329,8 @@ describe('AgentViewHostDefinition', () => {
                 {} as never,
                 {} as never,
                 createProfileIdentity(),
-                createApplicationRuntime()
+                createApplicationRuntime(),
+                { evaluateMany: jest.fn() }
             )
             const result = definition.resolve(xpert.id, { runtimeScope: { projectId: 'project-1' } })
             expect((await result)?.context.runtimeScope?.projectAccess).toMatchObject({
@@ -350,7 +355,8 @@ describe('AgentViewHostDefinition', () => {
                 {} as never,
                 volume as never,
                 createProfileIdentity(),
-                createApplicationRuntime()
+                createApplicationRuntime(),
+                { evaluateMany: jest.fn() }
             )
             const failure = new Error('upload limit exceeded')
             const execute = jest.fn().mockRejectedValueOnce(failure)
@@ -386,7 +392,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             volume as never,
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
         const request = { input: { businessField: 'value' } }
         await expect(
@@ -419,7 +426,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             volume as never,
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
         await expect(
             definition.prepareFileAction(
@@ -512,7 +520,8 @@ describe('AgentViewHostDefinition', () => {
             {} as any,
             {} as any,
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
 
         const resolved = await definition.resolve(requester.id)
@@ -611,7 +620,8 @@ describe('AgentViewHostDefinition', () => {
             {} as ConstructorParameters<typeof AgentViewHostDefinition>[5],
             {} as ConstructorParameters<typeof AgentViewHostDefinition>[6],
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
 
         const published = await definition.resolve('agent-host-1')
@@ -619,7 +629,12 @@ describe('AgentViewHostDefinition', () => {
 
         expect(published?.context).toMatchObject({
             capabilities: {
-                features: ['platform.conversation-map', 'platform.event-inbox', 'platform.workspace-files']
+                features: [
+                    'platform.conversation-map',
+                    'platform.event-inbox',
+                    'platform.workspace-files',
+                    'platform.assistant-authoring'
+                ]
             },
             hostState: {
                 agent: {
@@ -634,7 +649,8 @@ describe('AgentViewHostDefinition', () => {
                     'platform.conversation-map',
                     'story-studio',
                     'platform.event-inbox',
-                    'platform.workspace-files'
+                    'platform.workspace-files',
+                    'platform.assistant-authoring'
                 ]
             },
             hostState: {
@@ -662,7 +678,8 @@ describe('AgentViewHostDefinition', () => {
             {} as ConstructorParameters<typeof AgentViewHostDefinition>[5],
             {} as ConstructorParameters<typeof AgentViewHostDefinition>[6],
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
         const permission = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
         const context = { hostId: 'agent-host-1' } as XpertViewHostContext
@@ -700,7 +717,8 @@ describe('AgentViewHostDefinition', () => {
                 {} as never,
                 {} as never,
                 createProfileIdentity(),
-                createApplicationRuntime()
+                createApplicationRuntime(),
+                { evaluateMany: jest.fn() }
             )
             const permission = jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(true)
             const context = { hostId: 'personal-assistant' } as XpertViewHostContext
@@ -744,7 +762,8 @@ describe('AgentViewHostDefinition', () => {
             {} as never,
             volumeClient as never,
             createProfileIdentity(),
-            createApplicationRuntime()
+            createApplicationRuntime(),
+            { evaluateMany: jest.fn() }
         )
 
         const commands = {

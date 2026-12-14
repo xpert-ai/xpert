@@ -1,3 +1,4 @@
+import { injectAssistantSettingsCommands } from '../../assistant/assistant-settings-commands'
 import type { LoadedChatkitConversation } from './conversation-detail/chatkit/conversation'
 import { Dialog } from '@angular/cdk/dialog'
 import { CommonModule, DOCUMENT } from '@angular/common'
@@ -107,6 +108,7 @@ export class BosiConversationDetailComponent implements OnDestroy {
   readonly #groupWorkbenchApi = inject(GroupWorkbenchApiService)
   readonly #translate = inject(TranslateService)
   readonly #toastr = injectToastr()
+  readonly #settingsCommands = injectAssistantSettingsCommands()
   readonly #clientCommands = inject(ViewClientCommandRegistry)
   readonly #hostEvents = inject(ViewHostEventBus)
   readonly #browserDocument = inject(DOCUMENT)
@@ -289,7 +291,8 @@ export class BosiConversationDetailComponent implements OnDestroy {
           }
         }),
         views: this.#viewExtensionApi,
-        commands: this.#clientCommands
+        commands: this.#clientCommands,
+        settings: this.#settingsCommands
       }),
       sideChat: {
         enabled: true

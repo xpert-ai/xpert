@@ -1,3 +1,4 @@
+import { pipelinePermissions } from '../permissions'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useRef, useState } from 'react'
 import {
@@ -30,8 +31,20 @@ export function PipelineLifecycle({
     const target = useRef<{ graph: PipelineGraph; operationId?: string } | null>(null)
     const request = useRef<{ key: string; id: string } | null>(null)
     const operation = nodeId ? graph.actions.retries.find((item) => item.nodeInstanceId === nodeId) : undefined
-    if (!graph.permissions.canEdit || (nodeId ? !operation : !graph.actions.cancel)) return null
+    if (nodeId ? !operation : !graph.actions.cancel) return null
     const title = nodeId ? t.retryNode : t.cancelRun
+    if (!pipelinePermissions(graph).can(nodeId ? 'pipeline.retry' : 'pipeline.cancel'))
+        return (
+            <Button
+                variant="outline"
+                size="sm"
+                disabled
+                title={t.readOnlyHint}
+                className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+            >
+                {title}
+            </Button>
+        )
     const submit = async () => {
         const selected = target.current
         if (!selected) return

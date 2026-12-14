@@ -16,7 +16,11 @@ import {
 import { pipelineGraphSchema } from './bridge'
 import { pipelineLayout } from './layout'
 import { request } from '../bridge'
-jest.mock('../bridge', () => ({ request: jest.fn(), graphSchema: jest.requireActual('../bridge').graphSchema }))
+jest.mock('../bridge', () => ({
+    request: jest.fn(),
+    hasViewAction: () => true,
+    graphSchema: jest.requireActual('../bridge').graphSchema
+}))
 jest.mock('../assignee', () => ({ avatarEmoji: () => null }))
 jest.mock('@xpert-ai/shadcn-ui', () => {
     const React = jest.requireActual<typeof import('react')>('react')
@@ -179,7 +183,9 @@ it('does not offer a save action to an observer or for a completed responsibilit
         )
     )
     expect(container.textContent).toContain('需要项目管理权限')
-    expect([...container.querySelectorAll('button')].some((b) => b.textContent === '配置负责人')).toBe(false)
+    const configure = [...container.querySelectorAll('button')].find((b) => b.textContent === '配置负责人')
+    expect(configure?.disabled).toBe(true)
+    expect(container.querySelector('button[type="submit"]')).toBeNull()
 })
 it('validates the reason, sends a revision and stable retry key, and never sends an approval action', async () => {
     const reload = jest.fn(async () => undefined)

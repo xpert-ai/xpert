@@ -35,9 +35,14 @@ import { XpertProjectFacade } from './project.facade'
               <p role="alert" class="mt-1 break-words text-xs text-destructive">{{ metric.error }}</p>
             }
             @if (metric.path) {
+              @let enabled = shell.canOpen(metric.path);
               <a
                 class="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-ring"
-                [routerLink]="['/project', project?.id, metric.path]"
+                [routerLink]="enabled ? shell.tabLink(metric.path) : null"
+                [attr.aria-disabled]="enabled ? null : true"
+                [attr.role]="enabled ? null : 'link'"
+                [attr.title]="enabled ? null : ('ProjectShare.ReadOnlyHint' | translate)"
+                [class]="enabled ? '' : 'cursor-not-allowed opacity-55'"
                 queryParamsHandling="preserve"
                 [attr.aria-label]="
                   (metric.label | translate) + ' · ' + ('XP.XProject.OverviewPage.Details' | translate)
@@ -54,14 +59,18 @@ import { XpertProjectFacade } from './project.facade'
       <section>
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-semibold">{{ 'XP.XProject.ProjectExperts' | translate }}</h3>
-          <span class="text-sm text-muted-foreground">{{ 'XP.XProject.OverviewPage.ExpertHint' | translate }}</span>
+          @if (shell.canUseAssistant()) {
+            <span class="text-sm text-muted-foreground">{{ 'XP.XProject.OverviewPage.ExpertHint' | translate }}</span>
+          }
         </div>
         <div class="grid gap-3 @min-[42rem]:grid-cols-2">
           @for (expert of project?.xperts; track expert.id) {
             <button
               type="button"
               class="flex min-w-0 items-center gap-3 rounded-3xl border border-border p-4 text-left transition-colors enabled:hover:bg-muted focus-visible:outline-ring disabled:opacity-60"
-              [disabled]="!facade.projectAccess()?.capabilities?.canUse || facade.projectLoading()"
+              [disabled]="!shell.canUseAssistant() || facade.projectLoading()"
+              [attr.title]="!shell.canUseAssistant() ? ('ProjectShare.ReadOnlyHint' | translate) : null"
+              [class.cursor-not-allowed]="!shell.canUseAssistant()"
               (click)="shell.chatWithExpert(expert.id)"
             >
               <emoji-avatar
@@ -73,10 +82,15 @@ import { XpertProjectFacade } from './project.facade'
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{{ expert.title || expert.name }}</span>
                 <span class="mt-1 block truncate text-sm text-muted-foreground">
-                  {{ expert.description || ('XP.XProject.OverviewPage.StartChat' | translate) }}
+                  {{
+                    expert.description ||
+                      (!shell.canUseAssistant() ? '' : ('XP.XProject.OverviewPage.StartChat' | translate))
+                  }}
                 </span>
               </span>
-              <z-icon zType="huge-message" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              @if (shell.canUseAssistant()) {
+                <z-icon zType="huge-message" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              }
             </button>
           } @empty {
             <p class="text-sm text-muted-foreground">{{ 'XP.XProject.NoProjectExperts' | translate }}</p>
@@ -108,7 +122,7 @@ import { XpertProjectFacade } from './project.facade'
             <h3 class="font-semibold">{{ 'XP.XProject.InProgress' | translate }}</h3>
             <a
               class="text-sm text-muted-foreground hover:text-foreground focus-visible:outline-ring"
-              [routerLink]="['/project', project?.id, 'timeline']"
+              [routerLink]="shell.canOpen('timeline') ? shell.tabLink('timeline') : null"
               queryParamsHandling="preserve"
               >{{ 'XP.XProject.OpenTasks' | translate }}</a
             >
@@ -156,9 +170,9 @@ export class XpertProjectOverviewComponent {
     },
     {
       label: 'XP.XProject.ProjectConversations',
-      value: this.facade.conversationsTotal(),
+      value: this.shell.canOpen('tasks') ? this.facade.conversationsTotal() : null,
       path: 'tasks',
-      error: this.facade.conversationsError(),
+      error: this.shell.canOpen('tasks') ? this.facade.conversationsError() : null,
       icon: 'huge-message',
       border: 'border-chart-2/20',
       tone: 'bg-chart-2/10 text-chart-2'

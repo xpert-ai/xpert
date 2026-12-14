@@ -13,7 +13,7 @@ async function until(check) {
         await new Promise((resolve) => setTimeout(resolve, 10))
     }
 }
-function host(t, { writable = true, catalog = 'projects' } = {}) {
+function host(t, { writable = true, fileWritable = writable, catalog = 'projects' } = {}) {
     const errors = [],
         calls = []
     const files = new Map([
@@ -109,7 +109,7 @@ function host(t, { writable = true, catalog = 'projects' } = {}) {
                             break
                         }
                         case 'read':
-                            data = { filePath: path, capabilities: permissions }
+                            data = { filePath: path, capabilities: { ...permissions, canWrite: fileWritable } }
                             break
                         case 'download': {
                             const text = files.get(path)
@@ -210,21 +210,32 @@ test('real Files bundle browses, previews, edits and persists using only the bou
     )
 })
 
-test('read-only volume retains preview and removes writable editor controls', async (t) => {
-    const h = host(t, { writable: false, catalog: 'knowledges' })
-    await until(() => h.w.document.querySelector('[role="treeitem"]'))
-    const note = [...h.w.document.querySelectorAll('[role="treeitem"]')].find((n) => n.textContent.includes('notes.md'))
-    note.click()
-    await until(() => h.w.document.querySelector('.workspace-markdown'))
-    h.button('Open in editor').click()
-    await until(() => h.w.document.body.textContent.includes('Read only'))
-    assert.equal(h.button('Save'), undefined)
-    assert.equal(h.w.document.querySelector('textarea'), null)
-    assert.equal(
-        h.calls.some((message) => ['save', 'upload', 'delete'].includes(message.actionKey)),
-        false
-    )
-})
+for (const scope of [
+    { catalog: 'knowledges', writable: false },
+    { catalog: 'projects', writable: false },
+    { catalog: 'projects', writable: true, fileWritable: false },
+    { catalog: 'projects', writable: false, fileWritable: true }
+]) {
+    test(`read-only file preview blocks saves for ${JSON.stringify(scope)}`, async (t) => {
+        const h = host(t, scope)
+        await until(() => h.w.document.querySelector('[role="treeitem"]'))
+        const note = [...h.w.document.querySelectorAll('[role="treeitem"]')].find((n) =>
+            n.textContent.includes('notes.md')
+        )
+        note.click()
+        await until(() => h.w.document.querySelector('.workspace-markdown'))
+        h.button('Open in editor').click()
+        await until(() => h.w.document.body.textContent.includes('Read only'))
+        assert.equal(h.button('Save')?.disabled, true)
+        assert.match(h.button('Save').title, /read-only/i)
+        h.button('Save').click()
+        assert.equal(h.w.document.querySelector('textarea'), null)
+        assert.equal(
+            h.calls.some((message) => ['save', 'upload', 'delete'].includes(message.actionKey)),
+            false
+        )
+    })
+}
 
 test('search locates nested paths and a stale save keeps edits without overwriting server content', async (t) => {
     const h = host(t, { catalog: 'user-xperts' })

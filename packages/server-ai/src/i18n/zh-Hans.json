@@ -1,4 +1,6 @@
 {
+    "AssistantSettingsReleaseNotes": "已从工作台更新助理设置",
+    "AssistantSettingsInvalid": "请检查设置及所选资源是否有效。",
     "Notification": {
         "Email": "邮件",
         "OrganizationEmailService": "使用组织邮件服务"

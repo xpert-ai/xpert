@@ -49,27 +49,35 @@ export class SetupApplicationCoordinator {
     })
   }
 
-  resume(item: SetupApplicationCatalogItem, presentation: 'dialog' | 'inline' = 'dialog') {
+  resume(item: SetupApplicationCatalogItem, mode: 'dialog' | 'inline' | 'recheck' = 'dialog') {
     const flow = this.#flows.get(item.pluginName, item.appName)
-    if (!flow) return
+    if (!flow || item.availability === 'unavailable') return
     if (item.application?.status.status === 'ready') {
+      if (item.availability !== 'available') return
       this.#flows.complete(flow)
       this.set(item, 'ready', false)
       return
     }
-    if (
-      presentation === 'inline' &&
+    const canConfigure =
       flow.phase === 'failed' &&
       item.availability === 'available' &&
       item.application?.status.status === 'not_installed'
-    ) {
+    // Rechecking the catalog can clear a resolved plugin error, but must never replay a saved operation.
+    if (mode === 'recheck') {
+      if (canConfigure) {
+        this.#flows.update(flow, 'configuring')
+        this.set(item, 'configuring', false)
+      }
+      return
+    }
+    if (mode === 'inline' && canConfigure) {
       // The installed app is now discoverable. Recheck details and restore its form without replaying a write.
       void this.run(item, false, 'inline')
       return
     }
     if (flow.phase === 'failed' || flow.phase === 'configuring') {
       this.set(item, flow.phase, false, flow.errorMessage)
-    } else void this.run(item, false, presentation)
+    } else void this.run(item, false, mode)
   }
 
   start(item: SetupApplicationCatalogItem) {

@@ -20,7 +20,8 @@ import { XpertProjectFacade } from './project.facade'
       hostType="project"
       [hostId]="projectId"
       [active]="active()"
-      [runtimeUserId]="userId()"
+      [runtimeUserId]="readOnly() ? null : userId()"
+      [isolatedOrigin]="readOnly()"
       slot="project.files"
       [viewKey]="viewKey"
       [fillAvailableHeight]="true"
@@ -29,6 +30,7 @@ import { XpertProjectFacade } from './project.facade'
   }`
 })
 export class XpertProjectFilesComponent {
+  readonly readOnly = input(false)
   readonly active = input(true)
   readonly facade = inject(XpertProjectFacade)
   readonly viewKey = 'platform.workspace-files__files'
@@ -42,6 +44,7 @@ export class XpertProjectFilesComponent {
         .safeParse(payload)
       const projectId = this.facade.project()?.id
       if (
+        this.readOnly() ||
         !this.active() ||
         !input.success ||
         !projectId ||

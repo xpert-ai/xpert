@@ -1,3 +1,5 @@
+import { AuthorizationService } from '@xpert-ai/server-core'
+import { authorizeTaskRuntimeRead } from '../services/project-task-read-access'
 import { XpertProjectTaskExecution } from '../entities/project-task-execution.entity'
 import type { TaskResultRead } from './project-task-result-page'
 import { createHash } from 'node:crypto'
@@ -30,7 +32,8 @@ export class ProjectTaskRuntimeReadService {
         private readonly access: XpertProjectAccessService,
         private readonly context: ProjectTaskRuntimeContextService,
         private readonly factory: AgentInvocationFactoryService,
-        private readonly commandBus: CommandBus
+        private readonly commandBus: CommandBus,
+        private readonly authorization: AuthorizationService
     ) {}
 
     async get(
@@ -41,7 +44,8 @@ export class ProjectTaskRuntimeReadService {
     ) {
         if (!z.string().uuid().safeParse(taskId).success) throw projectTaskRuntimeError('Invalid')
         const actor = this.context.actor()
-        await this.access.assertCanRead(projectId)
+        const { canObserve } = await authorizeTaskRuntimeRead(this.access, projectId, actor, this.authorization)
+        observe = observe && canObserve
         const task = await this.tasks.findOne({
             where: { id: taskId, projectId, tenantId: actor.tenantId, organizationId: actor.organizationId },
             relations: selection ? ['steps'] : ['steps', 'executions']

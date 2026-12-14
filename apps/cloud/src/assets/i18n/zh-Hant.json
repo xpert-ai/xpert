@@ -6706,6 +6706,8 @@
       "InitializeApplication": "初始化應用",
       "ContinueApplicationSetup": "繼續初始化",
       "ApplicationUnavailable": "應用暫不可用",
+      "RecheckPlugins": "重新檢查",
+      "ApplicationActivationPending": "應用所需的插件尚未就緒。可繼續初始化，或在處理插件問題後重新檢查。",
       "ApplicationPluginNotInstalled": "插件未安裝",
       "ApplicationActivating": "正在啟用應用程式…",
       "ApplicationsPreparing": "正在準備所選應用程式…",
@@ -10012,6 +10014,8 @@
     },
     "EntryOnboarding": {
       "FinishApplications": "完成組織配置",
+      "ManagePlugins": "在新分頁管理插件",
+      "ContactPluginAdmin": "請聯絡管理員處理插件問題，再回來重新檢查。",
       "BosiLater": "稍後建立 Bosi",
       "Applications": "組織應用初始化",
       "Bosi": "我的 Bosi",

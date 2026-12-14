@@ -1,6 +1,7 @@
+import { isPublicVisitorSession } from '@xpert-ai/server-core'
 import { BadRequestException, ForbiddenException } from '@nestjs/common'
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs'
-import { IXpert, resolveRuntimeXpert, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { IXpert, resolveRuntimeXpert } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { PublishedXpertAccessService } from '../../published-access/index'
@@ -39,9 +40,7 @@ export class ResolveSpeechAssistantHandler implements IQueryHandler<ResolveSpeec
         } else {
             // A service delegation grants only its exact published audience. Human recipients
             // retain their own sharing grants; neither path needs authoring workspace membership.
-            const isPublicSession =
-                principal?.principalType === 'client_secret' &&
-                principal.clientSecretBindingType === SecretTokenBindingType.PUBLIC_XPERT
+            const isPublicSession = isPublicVisitorSession(principal)
             xpert =
                 scope?.kind === 'assistant' && !principal.requestedUserId && !isPublicSession
                     ? await this.published.getPublishedXpertInTenant(xpertId)

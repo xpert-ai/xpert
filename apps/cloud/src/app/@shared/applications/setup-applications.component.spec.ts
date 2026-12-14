@@ -67,12 +67,16 @@ describe('application onboarding catalog', () => {
   const setup = { context: jest.fn(), catalog: applications.getCatalog }
   const store = {
     user: { id: 'user', tenantId: 'tenant' },
+    hasPermission: jest.fn(),
+    hasFeatureEnabled: jest.fn(),
     selectedOrganization$: new BehaviorSubject({ id: 'default', name: 'Default organization' }),
     activeScope: { level: 'organization', organizationId: 'default' }
   }
   const route = { snapshot: { queryParamMap: convertToParamMap({}) } }
   beforeEach(async () => {
     jest.clearAllMocks()
+    store.hasPermission.mockReturnValue(true)
+    store.hasFeatureEnabled.mockReturnValue(true)
     coordinator.progress.set({})
     coordinator.completedRevision.set(0)
     coordinator.applicationRevisions.set({})
@@ -153,6 +157,121 @@ describe('application onboarding catalog', () => {
     await fixture.componentInstance.enterOrganization()
     expect(navigation.finish).toHaveBeenCalledWith([{ pluginName: 'fixture', appName: 'Contracts' }])
     expect(TestBed.inject(OnboardingProgressService).finish).not.toHaveBeenCalled()
+  })
+
+  it('opens plugin management separately and rechecks an unavailable application without installing it', async () => {
+    const { navigation } = organizationNavigation()
+    const dashboard = item('Dashboard')
+    dashboard.pluginName = '@example/dashboard'
+    dashboard.application.status.status = 'ready'
+    applications.getCatalog.mockReturnValue(
+      of([{ ...dashboard, availability: 'unavailable', errorMessage: 'Conflict' }])
+    )
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    fixture.detectChanges()
+    await fixture.componentInstance.load()
+    fixture.detectChanges()
+    const component = fixture.componentInstance
+    const section = fixture.nativeElement.querySelector('#application-configuration')
+    expect(section.textContent).toContain('Conflict')
+    expect(section.textContent).toContain('XP.Onboarding.ApplicationUnavailable')
+    expect(section.textContent).not.toContain('XP.Onboarding.InstallApplication')
+    const link = section.querySelector('a')
+    expect(link.target).toBe('_blank')
+    const url = new URL(link.href)
+    expect(url.pathname).toBe('/plugins')
+    expect(url.searchParams.get('search')).toBe(dashboard.pluginName)
+    expect(component.readyCount()).toBe(0)
+    expect(await component.enterOrganization()).toBe(false)
+    expect(navigation.finish).not.toHaveBeenCalled()
+    applications.getCatalog.mockReturnValue(of([dashboard]))
+    const recheck = jest.spyOn(component, 'load')
+    expect(section.querySelector('button').disabled).toBe(false)
+    section.querySelector('button').click()
+    expect(recheck).toHaveBeenCalledWith('recheck')
+    await recheck.mock.results[0].value
+    fixture.detectChanges()
+    expect(coordinator.resume).toHaveBeenLastCalledWith(dashboard, 'recheck')
+    expect(component.readyCount()).toBe(1)
+    expect(section.querySelector('[role="alert"]')).toBeNull()
+    expect(section.querySelector('xp-application-setup-inline')).not.toBeNull()
+    expect(coordinator.prepare).not.toHaveBeenCalled()
+    expect(applications.initialize).not.toHaveBeenCalled()
+    expect(navigation.defer).not.toHaveBeenCalled()
+  })
+
+  it('keeps a failed plugin recheck read-only when retrying the catalog request', async () => {
+    organizationNavigation()
+    const dashboard = item('Dashboard')
+    applications.getCatalog
+      .mockReturnValueOnce(of([{ ...dashboard, availability: 'unavailable' }]))
+      .mockReturnValueOnce(throwError(() => new Error('Network error')))
+      .mockReturnValue(of([dashboard]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    await fixture.componentInstance.load('recheck')
+    fixture.detectChanges()
+    const retry = fixture.nativeElement.querySelector('[role="alert"] button')
+    expect(retry.textContent).toContain('XP.Onboarding.ApplicationRetry')
+    retry.click()
+    await fixture.whenStable()
+    expect(coordinator.resume).toHaveBeenLastCalledWith(dashboard, 'recheck')
+    expect(fixture.componentInstance.error()).toBeNull()
+    expect(coordinator.prepare).not.toHaveBeenCalled()
+    expect(applications.initialize).not.toHaveBeenCalled()
+  })
+
+  it('keeps plugin management reachable when activation is pending but no setup is running', async () => {
+    organizationNavigation()
+    const dashboard = item('Dashboard')
+    dashboard.application.status.status = 'ready'
+    applications.getCatalog.mockReturnValue(of([{ ...dashboard, availability: 'activating' }]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    const section = fixture.nativeElement.querySelector('#application-configuration')
+    expect(section.querySelector('a')).not.toBeNull()
+    expect(section.textContent).toContain('XP.Onboarding.RecheckPlugins')
+    expect(section.textContent).toContain('XP.Onboarding.ApplicationActivationPending')
+    expect(section.textContent).toContain('XP.Onboarding.ContinueApplicationSetup')
+    expect(fixture.componentInstance.readyCount()).toBe(0)
+    coordinator.progress.set({ Dashboard: { stage: 'activating', busy: true } })
+    fixture.detectChanges()
+    expect(section.querySelector('a')).toBeNull()
+    expect(section.textContent).not.toContain('XP.Onboarding.RecheckPlugins')
+  })
+
+  it('offers a recheck and administrator guidance without plugin page access', async () => {
+    organizationNavigation()
+    store.hasPermission.mockReturnValue(false)
+    applications.getCatalog.mockReturnValue(of([{ ...item('Blocked'), availability: 'unavailable' }]))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    fixture.detectChanges()
+    const section = fixture.nativeElement.querySelector('#application-configuration')
+    expect(section.querySelector('a')).toBeNull()
+    expect(section.textContent).toContain('XP.EntryOnboarding.ContactPluginAdmin')
+    expect(section.textContent).toContain('XP.Onboarding.RecheckPlugins')
+  })
+
+  it('counts and submits only initialized applications with available plugins', async () => {
+    const { navigation } = organizationNavigation()
+    const catalog = (['available', 'unavailable', 'activating', 'installable'] as const).map((availability) => {
+      const entry = item(availability)
+      entry.application.status.status = 'ready'
+      return { ...entry, availability }
+    })
+    applications.getCatalog.mockReturnValue(of(catalog))
+    const fixture = TestBed.createComponent(SetupApplicationsComponent)
+    const component = fixture.componentInstance
+    await component.load()
+    expect(component.readyCount()).toBe(1)
+    expect(component.canFinish()).toBe(true)
+    await component.enterOrganization()
+    expect(navigation.finish).toHaveBeenCalledWith([{ pluginName: 'fixture', appName: 'available' }])
   })
 
   it('defers only through the organization flow without completing setup', async () => {

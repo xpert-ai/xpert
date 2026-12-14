@@ -51,6 +51,9 @@ import { XpertProjectMembership } from './project-membership.entity'
 @Entity('xpert_project')
 @Index('IDX_project_application_type', ['tenantId', 'organizationId', 'applicationKey', 'projectTypeKey', 'status'])
 export class XpertProject extends TenantOrganizationBaseEntity implements IXpertProject {
+    @Column({ type: 'boolean', default: false })
+    isPublic: boolean
+
     @Column({ type: 'varchar', length: 320, nullable: true })
     applicationKey?: string | null
 

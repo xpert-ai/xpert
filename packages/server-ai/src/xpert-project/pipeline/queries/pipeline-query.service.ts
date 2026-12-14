@@ -1,3 +1,5 @@
+import { AuthorizationService } from '@xpert-ai/server-core'
+import { resolveTaskReadAccess } from '../../services/project-task-read-access'
 import { readPipelineResponsibilities } from './pipeline-participants'
 import { approvalRecipients } from '../runtime/approval-recipients'
 import { XpertProject } from '../../entities/project.entity'
@@ -10,7 +12,7 @@ import { observePipelineNodes, observeOperationWaits } from './pipeline-node-obs
 import { attributePipelineExecutions } from './pipeline-execution-attribution'
 import { pipelineExecutionOwners } from './pipeline-execution-owners'
 import { pipelineDispatchEnabled } from '../runtime/pipeline-dispatch-policy'
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { ILike, In, MoreThan, Repository } from 'typeorm'
 import { z } from 'zod/v3'
@@ -68,17 +70,12 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         private readonly taskGraph: ProjectTaskGraphService,
         private readonly projection: ProjectPipelineProjectionService,
         private readonly catalog: ProjectPipelineContributionRegistry,
-        private readonly adapters: ProjectPipelineRuntimeAdapterRegistry
+        private readonly adapters: ProjectPipelineRuntimeAdapterRegistry,
+        private readonly authorization: AuthorizationService
     ) {}
 
-    private async assertRead(context: ProjectPipelineContext) {
-        const readable = await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] })
-        if (!readable.length) throw new ForbiddenException(t('server-ai:Error.ProjectTaskAccessDenied'))
-        return readable[0]
-    }
-
     async list(context: ProjectPipelineContext, input: { after?: string; limit?: number; search?: string } = {}) {
-        await this.assertRead(context)
+        await resolveTaskReadAccess(this.access, context, this.authorization)
         const limit = Math.min(100, Math.max(1, input.limit ?? 30))
         const search = input.search?.trim()
         const rows = await this.instances.find({
@@ -99,10 +96,10 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
         instanceId: string,
         input: { roundId?: string; compact?: boolean } = {}
     ): Promise<ProjectPipelineGraph> {
-        const access = await this.assertRead(context)
+        const access = await resolveTaskReadAccess(this.access, context, this.authorization)
         const dispatchEnabled = pipelineDispatchEnabled()
         const commandAllowed = pipelineCommandCapability().allowed
-        let canEdit = commandAllowed && !access.archived && ['owner', 'manager', 'editor'].includes(access.role)
+        let canEdit = commandAllowed && access.canExecute
         const descriptors = this.catalog.listForActor(context.actor).flatMap((item) => item.descriptors)
         const scope = projectionScope(context)
         // Repeatable-read prevents a graph from mixing a prior instance revision with newer node rows.
@@ -380,11 +377,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
             binding: saved.binding,
             historical: saved.historical,
             closed: !['active', 'pending', 'waiting'].includes(saved.runState) || saved.round.state !== 'active',
-            canManage:
-                pipelineCommandCapability('configure').allowed &&
-                !saved.historical &&
-                !access.archived &&
-                access.canManage
+            canManage: pipelineCommandCapability('configure').allowed && !saved.historical && access.canManage
         }
         const responsibilities = await readPipelineResponsibilities(
             this.instances.manager,
@@ -441,7 +434,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
             },
             permissions: {
                 canEdit,
-                canManage: commandAllowed && !saved.historical && !access.archived && access.canManage
+                canManage: commandAllowed && !saved.historical && access.canManage
             },
             actions: saved.actions,
             tasks: {
@@ -453,7 +446,7 @@ export class ProjectPipelineQueryService implements ProjectPipelinesApi {
     }
 
     async rounds(context: ProjectPipelineContext, instanceId: string, input: { after?: string; limit?: number } = {}) {
-        await this.assertRead(context)
+        await resolveTaskReadAccess(this.access, context, this.authorization)
         const scope = projectionScope(context)
         const instance = await this.instances.findOneBy({ ...scope, id: instanceId })
         if (!instance) throw new NotFoundException(t('server-ai:Error.ProjectPipelineNotFound'))

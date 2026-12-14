@@ -1,3 +1,4 @@
+import { viewPermissions } from '../permissions'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@xpert-ai/shadcn-ui'
 import { openProjectWorkspace } from './navigation'
@@ -25,7 +26,9 @@ export function PipelineNodeEntry({
         <div className="min-w-0">
             <Button
                 variant="default"
-                disabled={busy}
+                disabled={busy || !viewPermissions.can('workspace.open')}
+                title={viewPermissions.can('workspace.open') ? undefined : t.readOnlyHint}
+                className="disabled:pointer-events-auto disabled:cursor-not-allowed"
                 onClick={async () => {
                     pending.current?.abort()
                     const controller = new AbortController()

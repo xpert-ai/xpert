@@ -20,7 +20,7 @@ import { OrganizationSelectorComponent } from '../../../@theme/header/organizati
   standalone: true,
   imports: [TranslateModule, ZardButtonComponent, OrganizationSelectorComponent],
   template: `
-    <section class="mx-auto flex max-w-xl flex-col items-center gap-4 p-8 text-center">
+    <section class="mx-auto flex min-h-full max-w-xl flex-col items-center justify-center gap-4 p-4 text-center sm:p-8">
       <h2 class="text-lg font-semibold text-text-primary">
         {{ 'XP.Chat.Bosi.OrganizationRequired' | translate }}
       </h2>

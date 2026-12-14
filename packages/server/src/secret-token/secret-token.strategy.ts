@@ -1,46 +1,43 @@
+// Passport owns credential validation and checks the returned identity against the persisted binding.
+// Domain resolvers run before a request principal exists and cannot select the caller's tenant or user.
 import { Injectable, UnauthorizedException } from '@nestjs/common'
+import { QueryBus } from '@nestjs/cqrs'
 import { PassportStrategy } from '@nestjs/passport'
 import {
+	API_PRINCIPAL_USER_ID_HEADER,
 	ApiKeyBindingType,
-	IApiKey,
 	IApiPrincipal,
 	ISecretToken,
-	SecretTokenBindingType,
-	UserType,
-	clientSecretGrantSourceSchema
+	SecretTokenBindingType
 } from '@xpert-ai/contracts'
 import { IncomingMessage } from 'http'
 import { Strategy } from 'passport'
-import { DataSource, EntityNotFoundError } from 'typeorm'
+import { EntityNotFoundError } from 'typeorm'
 import { ApiKeyService } from '../api-key/api-key.service'
 import {
 	applyRequestedOrganizationScopeHeaders,
-	buildApiKeyPrincipal,
 	resolveApiKeyRequestedOrganizationId
 } from '../api-key/api-key-principal'
-import { UserService } from '../user'
 import { SecretTokenService } from './secret-token.service'
 import { ClientSecretDiagnostics, clientSecretDiagnostics } from './client-secret-diagnostics'
+import { matchesCredentialBinding, verifiedCredentialBinding } from './verified-credential-binding'
+import { ResolveClientSecretPrincipalQuery } from './queries/index'
 
-/**
- * The secretToken belongs to the user, but apiKey belongs to system.
- */
 @Injectable()
 export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secret') {
 	constructor(
 		private readonly secretTokenService: SecretTokenService,
 		private readonly apiKeyService: ApiKeyService,
-		private readonly userService: UserService,
-		private readonly dataSource: DataSource
+		private readonly queries: QueryBus
 	) {
 		super()
 	}
 
-	validate(...args: any[]): unknown {
+	validate(): unknown {
 		throw new Error('Method not implemented.')
 	}
 
-	authenticate(req: IncomingMessage, options: { session: boolean }) {
+	authenticate(req: IncomingMessage, _options: { session: boolean }) {
 		const diagnostics = clientSecretDiagnostics(req)
 		let token = req.headers['x-client-secret'] as string
 		if (!token) {
@@ -54,288 +51,26 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 			token = authHeader.split(' ')[1]
 		}
 
-		const requestedOrganizationId = resolveApiKeyRequestedOrganizationId(req)
-
-		this.validateToken(token, diagnostics)
-			.then(async ({ apiKey, secretToken }) => {
-				diagnostics.stage = 'principal'
-				// Resolve the principal from the explicit binding type. createdById is
-				// shared provenance metadata and cannot tell API_KEY, USER_XPERT and
-				// PUBLIC_XPERT grants apart.
-				if (secretToken.type === SecretTokenBindingType.USER_CONVERSATION) {
-					const principal = await this.resolveConversationPrincipal(secretToken)
-					// Headers cannot widen the persisted tenant, organization or human binding.
+		this.resolvePrincipal(token, resolveApiKeyRequestedOrganizationId(req), diagnostics)
+			.then((principal) => {
+				if (principal.clientSecretBindingType !== SecretTokenBindingType.API_KEY) {
 					req.headers['tenant-id'] = principal.tenantId
-					delete req.headers['x-principal-user-id']
-					applyRequestedOrganizationScopeHeaders(req, principal.requestedOrganizationId)
-					this.success(principal)
-					return
+					delete req.headers[API_PRINCIPAL_USER_ID_HEADER]
 				}
-				if (this.isPublicXpertToken(secretToken)) {
-					await this.assertPublicXpertScope(secretToken, diagnostics)
-					const principal = await this.resolvePublicXpertPrincipal(secretToken)
-					applyRequestedOrganizationScopeHeaders(req, principal?.requestedOrganizationId)
-					this.success(principal)
-					return
-				}
-				if (this.isUserXpertToken(secretToken)) {
-					const principal = await this.resolveUserXpertPrincipal(secretToken)
-					applyRequestedOrganizationScopeHeaders(req, principal?.requestedOrganizationId)
-					this.success(principal)
-					return
-				}
-				if (this.isEnterpriseXpertToken(secretToken)) {
-					const principal = await this.resolveEnterpriseXpertPrincipal(secretToken, diagnostics)
-					applyRequestedOrganizationScopeHeaders(req, principal?.requestedOrganizationId)
-					this.success(principal)
-					return
-				}
-
-				if (!secretToken?.createdById) {
-					const error = new UnauthorizedException('Invalid token')
-					diagnostics.fail(error, 401)
-					return this.fail(error)
-				}
-				if (!apiKey) {
-					diagnostics.stage = 'api_key'
-					const error = new UnauthorizedException('Invalid token')
-					diagnostics.fail(error, 401)
-					return this.fail(error)
-				}
-
-				const principal = await this.apiKeyService.resolvePrincipal(apiKey, {
-					requestedUserId: secretToken.createdById,
-					requestedOrganizationId,
-					principalType: 'client_secret'
-				})
-				principal.clientSecretBindingType = secretToken.type ?? SecretTokenBindingType.API_KEY
-				principal.clientSecretId = secretToken.id ?? null
-				applyRequestedOrganizationScopeHeaders(req, principal?.requestedOrganizationId)
+				applyRequestedOrganizationScopeHeaders(req, principal.requestedOrganizationId)
 				this.success(principal)
 			})
-			.catch((err) => {
-				diagnostics.fail(err, 401)
-				return this.error(new UnauthorizedException('Unauthorized', err.message))
+			.catch((error) => {
+				diagnostics.fail(error, 401)
+				this.error(new UnauthorizedException())
 			})
 	}
 
-	/** Authentication restores identity/audience only; opted-in domain routes recheck live membership. */
-	private async resolveConversationPrincipal(secretToken: ISecretToken): Promise<IApiPrincipal> {
-		if (!secretToken.entityId || !secretToken.tenantId || !secretToken.organizationId || !secretToken.createdById) {
-			throw new UnauthorizedException()
-		}
-		const user = await this.userService.findOneByIdWithinTenant(secretToken.createdById, secretToken.tenantId, {
-			relations: ['role', 'role.rolePermissions', 'employee']
-		})
-		if (user.type !== UserType.USER) throw new UnauthorizedException()
-		return {
-			...user,
-			principalType: 'client_secret',
-			clientSecretBindingType: SecretTokenBindingType.USER_CONVERSATION,
-			clientSecretId: secretToken.id,
-			clientSecretExpiresAt: secretToken.validUntil,
-			resourceScope: { kind: 'conversation', conversationId: secretToken.entityId },
-			requestedUserId: user.id,
-			requestedOrganizationId: secretToken.organizationId
-		}
-	}
-
-	private isPublicXpertToken(secretToken: ISecretToken) {
-		return secretToken?.type === SecretTokenBindingType.PUBLIC_XPERT
-	}
-
-	private isUserXpertToken(secretToken: ISecretToken) {
-		return secretToken?.type === SecretTokenBindingType.USER_XPERT
-	}
-
-	private isEnterpriseXpertToken(secretToken: ISecretToken) {
-		return secretToken?.type === SecretTokenBindingType.ENTERPRISE_XPERT
-	}
-
-	/**
-	 * Restore an interactive user delegation without loading a long-lived API
-	 * key. The synthetic assistant binding supplies the resource scope expected
-	 * by downstream authorization, while actingUser remains the real user for
-	 * permissions and audit.
-	 */
-	private async resolveUserXpertPrincipal(secretToken: ISecretToken): Promise<IApiPrincipal> {
-		if (!secretToken?.entityId || !secretToken.tenantId || !secretToken.createdById) {
-			throw new UnauthorizedException('Invalid user xpert token')
-		}
-
-		const actingUser = await this.userService.findOneByIdWithinTenant(
-			secretToken.createdById,
-			secretToken.tenantId,
-			{
-				relations: ['role', 'role.rolePermissions', 'employee']
-			}
-		)
-		// @deprecated Synthetic key retained for credential metadata compatibility only.
-		// buildApiKeyPrincipal normalizes the audience; all resource checks use resourceScope.
-		const apiKey = {
-			id: secretToken.id,
-			token: '',
-			type: ApiKeyBindingType.ASSISTANT,
-			entityId: secretToken.entityId,
-			tenantId: secretToken.tenantId,
-			organizationId: secretToken.organizationId ?? null,
-			createdById: actingUser.id,
-			userId: actingUser.id,
-			user: actingUser
-		} as IApiKey
-
-		const principal = buildApiKeyPrincipal(apiKey, {
-			actingUser,
-			requestedUserId: actingUser.id,
-			requestedOrganizationId: secretToken.organizationId ?? null,
-			principalType: 'client_secret'
-		})
-		principal.grantSource =
-			secretToken.grantSource == null ? null : clientSecretGrantSourceSchema.parse(secretToken.grantSource)
-		principal.clientSecretBindingType = SecretTokenBindingType.USER_XPERT
-		principal.clientSecretId = secretToken.id ?? null
-		return principal
-	}
-
-	// Recheck on every authenticated request: old snapshots and revoked public
-	// access must not remain usable for the rest of a credential's lifetime.
-	private async assertPublicXpertScope(secretToken: ISecretToken, diagnostics: ClientSecretDiagnostics) {
-		if (!secretToken.entityId || !secretToken.tenantId) throw new UnauthorizedException()
-		const xpert = await this.dataSource
-			.createQueryBuilder()
-			.select('xpert.id', 'id')
-			.from('xpert', 'xpert')
-			.where('xpert.id = :xpertId', { xpertId: secretToken.entityId })
-			.andWhere('xpert."tenantId" = :tenantId', { tenantId: secretToken.tenantId })
-			.andWhere('xpert."organizationId" IS NOT DISTINCT FROM :organizationId', {
-				organizationId: secretToken.organizationId ?? null
-			})
-			.andWhere('xpert.latest = true')
-			.andWhere('xpert.active IS DISTINCT FROM false')
-			.andWhere('xpert."deletedAt" IS NULL')
-			.andWhere('xpert."publishAt" IS NOT NULL')
-			.andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-			.andWhere(`COALESCE((xpert.app)::jsonb ->> 'public', 'false') = 'true'`)
-			.getRawOne<{ id: string }>()
-		if (!xpert) {
-			diagnostics.reason = 'scope_denied'
-			throw new UnauthorizedException()
-		}
-	}
-
-	private async resolvePublicXpertPrincipal(secretToken: ISecretToken): Promise<IApiPrincipal> {
-		if (!secretToken?.entityId || !secretToken.tenantId || !secretToken.createdById) {
-			throw new UnauthorizedException('Invalid public xpert token')
-		}
-
-		const actingUser = await this.userService.findOneByIdWithinTenant(
-			secretToken.createdById,
-			secretToken.tenantId,
-			{
-				relations: ['role', 'role.rolePermissions', 'employee']
-			}
-		)
-		// @deprecated Synthetic key retained for credential metadata compatibility only.
-		// buildApiKeyPrincipal normalizes the audience; all resource checks use resourceScope.
-		const apiKey = {
-			id: secretToken.id,
-			token: '',
-			type: ApiKeyBindingType.ASSISTANT,
-			entityId: secretToken.entityId,
-			tenantId: secretToken.tenantId,
-			organizationId: secretToken.organizationId ?? null,
-			createdById: actingUser.id,
-			userId: actingUser.id,
-			user: actingUser
-		} as IApiKey
-
-		const principal = buildApiKeyPrincipal(apiKey, {
-			actingUser,
-			requestedOrganizationId: secretToken.organizationId ?? null,
-			principalType: 'client_secret'
-		})
-		principal.clientSecretBindingType = SecretTokenBindingType.PUBLIC_XPERT
-		principal.clientSecretId = secretToken.id ?? null
-		return principal
-	}
-
-	private async resolveEnterpriseXpertPrincipal(
-		secretToken: ISecretToken,
+	private async resolvePrincipal(
+		token: string,
+		requestedOrganizationId: string | null,
 		diagnostics: ClientSecretDiagnostics
 	): Promise<IApiPrincipal> {
-		if (
-			!secretToken?.entityId ||
-			!secretToken.tenantId ||
-			!secretToken.organizationId ||
-			!secretToken.createdById ||
-			!secretToken.enterpriseH5Scope?.platform ||
-			!secretToken.enterpriseH5Scope.integrationId?.trim()
-		) {
-			throw new UnauthorizedException()
-		}
-		await this.assertEnterpriseXpertScope(secretToken, diagnostics)
-
-		const actingUser = await this.userService.findOneByIdWithinTenant(
-			secretToken.createdById,
-			secretToken.tenantId,
-			{
-				relations: ['role', 'role.rolePermissions', 'employee']
-			}
-		)
-		// @deprecated Synthetic key retained for credential metadata compatibility only.
-		// buildApiKeyPrincipal normalizes the audience; all resource checks use resourceScope.
-		const apiKey = {
-			id: secretToken.id,
-			token: '',
-			type: ApiKeyBindingType.ASSISTANT,
-			entityId: secretToken.entityId,
-			tenantId: secretToken.tenantId,
-			organizationId: secretToken.organizationId ?? null,
-			createdById: actingUser.id,
-			userId: actingUser.id,
-			user: actingUser
-		} as IApiKey
-
-		const principal = buildApiKeyPrincipal(apiKey, {
-			actingUser,
-			requestedUserId: actingUser.id,
-			requestedOrganizationId: secretToken.organizationId ?? null,
-			principalType: 'client_secret'
-		})
-		principal.clientSecretBindingType = SecretTokenBindingType.ENTERPRISE_XPERT
-		principal.clientSecretId = secretToken.id ?? null
-		principal.enterpriseH5Scope = secretToken.enterpriseH5Scope
-		return principal
-	}
-
-	private async assertEnterpriseXpertScope(secretToken: ISecretToken, diagnostics: ClientSecretDiagnostics) {
-		const platform = secretToken.enterpriseH5Scope!.platform
-		const integrationId = secretToken.enterpriseH5Scope!.integrationId.trim()
-		const xpert = await this.dataSource
-			.createQueryBuilder()
-			.select('xpert.id', 'id')
-			.from('xpert', 'xpert')
-			.where('xpert.id = :xpertId', { xpertId: secretToken.entityId })
-			.andWhere('xpert."tenantId" = :tenantId', { tenantId: secretToken.tenantId })
-			.andWhere('xpert."organizationId" = :organizationId', { organizationId: secretToken.organizationId })
-			.andWhere('xpert."publishAt" IS NOT NULL')
-			.andWhere(`COALESCE((xpert.app)::jsonb ->> 'enabled', 'false') = 'true'`)
-			.andWhere(
-				`COALESCE(jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :platform, 'enabled'), 'false') = 'true'`,
-				{ platform }
-			)
-			.andWhere(
-				`jsonb_extract_path_text((xpert.app)::jsonb, 'channels', :platform, 'integrationId') = :integrationId`,
-				{ platform, integrationId }
-			)
-			.getRawOne<{ id: string }>()
-		if (!xpert) {
-			diagnostics.reason = 'scope_denied'
-			throw new UnauthorizedException()
-		}
-	}
-
-	private async validateToken(token: string, diagnostics: ClientSecretDiagnostics) {
 		const secretToken = await this.secretTokenService.findBySecret(token)
 		diagnostics.credentialId = secretToken?.id
 		diagnostics.stage = 'credential_validation'
@@ -345,16 +80,11 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 			throw new UnauthorizedException('Token expired')
 		}
 
-		// These bindings point directly at a Xpert; entityId is not an ApiKey id.
-		if (
-			this.isPublicXpertToken(secretToken) ||
-			this.isUserXpertToken(secretToken) ||
-			this.isEnterpriseXpertToken(secretToken) ||
-			secretToken.type === SecretTokenBindingType.USER_CONVERSATION
-		) {
-			return { apiKey: null, secretToken }
+		// Only legacy untyped credentials and explicit API_KEY bindings reference an API key.
+		if (secretToken.type != null && secretToken.type !== SecretTokenBindingType.API_KEY) {
+			diagnostics.stage = 'principal'
+			return this.resolveBoundPrincipal(secretToken, diagnostics)
 		}
-
 		diagnostics.stage = 'api_key'
 		const { record: apiKey, error: lookupError } = await this.apiKeyService.findOneOrFailByIdString(
 			secretToken.entityId,
@@ -376,6 +106,28 @@ export class SecretTokenStrategy extends PassportStrategy(Strategy, 'client-secr
 			diagnostics.reason = lookupError instanceof EntityNotFoundError ? 'not_found' : 'internal_error'
 		}
 
-		return { apiKey, secretToken }
+		if (!apiKey || !secretToken.createdById) throw new UnauthorizedException()
+		diagnostics.stage = 'principal'
+		const principal = await this.apiKeyService.resolvePrincipal(apiKey, {
+			requestedUserId: secretToken.createdById,
+			requestedOrganizationId,
+			principalType: 'client_secret'
+		})
+		principal.clientSecretBindingType = SecretTokenBindingType.API_KEY
+		principal.clientSecretId = secretToken.id ?? null
+		return principal
+	}
+
+	private async resolveBoundPrincipal(
+		secretToken: ISecretToken,
+		diagnostics: ClientSecretDiagnostics
+	): Promise<IApiPrincipal> {
+		const binding = verifiedCredentialBinding(secretToken)
+		const principal = await this.queries.execute(new ResolveClientSecretPrincipalQuery(binding))
+		if (!matchesCredentialBinding(binding, principal)) {
+			diagnostics.reason = 'scope_denied'
+			throw new UnauthorizedException()
+		}
+		return principal
 	}
 }

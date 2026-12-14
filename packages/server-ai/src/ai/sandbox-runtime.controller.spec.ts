@@ -1,3 +1,6 @@
+import { AssistantThreadScopeGuard } from './assistant-thread-scope.guard'
+import { AssistantsController } from './assistant.controller'
+import { aiAuthorization } from '../authorization/ai-authorization'
 import 'reflect-metadata'
 import { ForbiddenException, INestApplication, Module, UnauthorizedException } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
@@ -28,7 +31,7 @@ import type { ApiKeyService } from '../../../server/src/api-key/api-key.service'
 import { ApiKeyStrategy } from '../../../server/src/api-key/api-key.strategy'
 import { buildApiKeyPrincipal } from '../../../server/src/api-key/api-key-principal'
 import { UseApiKeyQuery } from '../../../server/src/api-key/queries'
-import type { UserService } from '../../../server/src/user'
+import { clientSecretQueries } from './client-secret.test-fixture'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { ChatConversationThread } from '../chat-conversation/conversation-thread.entity'
 import { SuperAdminOrganizationScopeService } from '../shared/super-admin-organization-scope.service'
@@ -39,7 +42,7 @@ import { SandboxController } from '../sandbox/sandbox.controller'
 import { AIV1Controller } from './ai-v1.controller'
 import { KnowledgebaseService } from '../knowledgebase'
 import { KnowledgeDocumentService } from '../knowledge-document'
-import { PublishedXpertAccessService } from '../xpert'
+import { AssistantModelSelectionService, PublishedXpertAccessService } from '../xpert'
 import { WorkbenchAssistantConversationNavigationService } from '../chat-conversation/workbench-assistant-conversation-navigation.service'
 import { SandboxRuntimeController } from './sandbox-runtime.controller'
 import { SandboxManagedServiceError } from '../sandbox/sandbox-managed-service.error'
@@ -98,7 +101,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
             findBySecret: jest.fn(async (token: string) => tokens.get(token)),
             createHashed
         }
-        const users = { findOneByIdWithinTenant: jest.fn(async () => actor) }
+        const users = { findOneByIdWithinTenant: jest.fn().mockResolvedValue(actor) }
         const apiKeyService = {
             findOneOrFailByIdString: jest.fn(async () => ({ record: apiKeys.get('sk-x-valid') })),
             recordUse: jest.fn(),
@@ -121,7 +124,9 @@ describe('AI sandbox runtime HTTP authentication', () => {
         }
         const providers = [
             { provide: I18nService, useValue: {} },
-            { provide: CommandBus, useValue: {} },
+            AssistantThreadScopeGuard,
+            { provide: AssistantModelSelectionService, useValue: {} },
+            { provide: CommandBus, useValue: { execute: jest.fn(async () => ({ skills: [], plugins: [] })) } },
             { provide: QueryBus, useValue: { execute: jest.fn(async () => undefined) } },
             { provide: getRepositoryToken(ChatConversation), useValue: conversations },
             { provide: getRepositoryToken(ChatConversationThread), useValue: threads },
@@ -156,17 +161,19 @@ describe('AI sandbox runtime HTTP authentication', () => {
                     new SecretTokenStrategy(
                         secretTokens as unknown as SecretTokenService,
                         apiKeyService as unknown as ApiKeyService,
-                        users as unknown as UserService,
-                        { createQueryBuilder: () => publicPublication } as unknown as DataSource
+                        clientSecretQueries(users, {
+                            createQueryBuilder: () => publicPublication
+                        } as unknown as DataSource)
                     )
             }
         ]
-        @Module({ controllers: [SandboxRuntimeController, AIV1Controller], providers })
+        @Module({ controllers: [SandboxRuntimeController, AIV1Controller, AssistantsController], providers })
         class RuntimeModule {}
         @Module({ controllers: [SandboxController], providers })
         class ManagementModule {}
         const module = await Test.createTestingModule({
             imports: [
+                aiAuthorization,
                 RuntimeModule,
                 ManagementModule,
                 RouterModule.register([
@@ -255,6 +262,40 @@ describe('AI sandbox runtime HTTP authentication', () => {
         })
     }
 
+    async function actions(token = 'cs-x-valid') {
+        const response = await fetch(origin + '/api/ai/assistants/assistant/runtime-capabilities', {
+            headers: { Authorization: 'Bearer ' + token }
+        })
+        expect(response.status).toBe(200)
+        return (await response.json()).allowedActions
+    }
+
+    it('shares the role ceiling with the capability response and keeps stop separate from listing', async () => {
+        expect(await actions()).toEqual([
+            'sandbox.service.read',
+            'sandbox.service.start',
+            'sandbox.service.stop',
+            'sandbox.service.restart',
+            'sandbox.service.logs.read'
+        ])
+        actor.role.rolePermissions = actor.role.rolePermissions.filter(
+            (grant) => grant.permission === AIPermissionsEnum.CHAT_VIEW
+        )
+        expect(await actions()).toEqual(['sandbox.service.read'])
+        expect((await request()).status).toBe(200)
+        expect((await request('threads/thread/services/service/stop', 'cs-x-valid', 'POST')).status).toBe(403)
+        expect(services.stopByThreadId).not.toHaveBeenCalled()
+    })
+
+    it('advertises no sandbox actions for public ChatKit, even on its own thread', async () => {
+        tokens.get('cs-x-valid')!.type = SecretTokenBindingType.PUBLIC_XPERT
+        actor.type = UserType.COMMUNICATION
+        actor.role.rolePermissions = []
+        expect(await actions()).toEqual([])
+        expect((await request()).status).toBe(403)
+        expect(threads.findOne).not.toHaveBeenCalled()
+    })
+
     it('accepts the AI SDK route and restores user permissions from a real client-secret strategy', async () => {
         const response = await request('threads/thread/services?organizationId=org')
         expect(response.status).toBe(200)
@@ -280,6 +321,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
                 type: SecretTokenBindingType.API_KEY,
                 entityId: 'api-key'
             })
+        expect(await actions(kind === 'key' ? 'sk-x-valid' : 'cs-x-valid')).toEqual(['sandbox.service.read'])
         expect((await request(undefined, kind === 'key' ? 'sk-x-valid' : 'cs-x-valid')).status).toBe(200)
         expect(services.listByThreadId).toHaveBeenCalledWith('thread')
     })
@@ -475,6 +517,7 @@ describe('AI sandbox runtime HTTP authentication', () => {
 
     it('keeps ordinary platform JWT access working on both APIs', async () => {
         const token = sign({ id: 'user' }, signingSecret)
+        expect(await actions(token)).toContain('sandbox.service.stop')
         expect((await request(undefined, token)).status).toBe(200)
         const response = await fetch(`${origin}/api/sandbox/threads/thread/services`, {
             headers: { Authorization: `Bearer ${token}` }

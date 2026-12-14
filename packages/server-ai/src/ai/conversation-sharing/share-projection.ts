@@ -6,8 +6,8 @@ import { chatMessageText } from '../../shared/chat-message-text'
 import { invalidShare } from './share.schema'
 
 /** Explicit allowlist: no execution, reasoning, references, attachments, IDs, or interactive components. */
-export function shareSnapshot(title: string, messages: IChatMessage[]): ConversationShareSnapshot {
-    const snapshot: ConversationShareSnapshot = {
+export function visibleTranscript(title: string, messages: IChatMessage[]): ConversationShareSnapshot {
+    return {
         title: (title ?? '').slice(0, 300),
         messages: messages.flatMap((message) => {
             if (chatMessagePresentation(message) !== 'message') return []
@@ -18,6 +18,10 @@ export function shareSnapshot(title: string, messages: IChatMessage[]): Conversa
             return text ? [{ role: message.role, text }] : []
         })
     }
+}
+
+export function shareSnapshot(title: string, messages: IChatMessage[]): ConversationShareSnapshot {
+    const snapshot = visibleTranscript(title, messages)
     // Never silently publish a clipped preview. Bound persistence and public response size.
     if (
         !snapshot.messages.length ||

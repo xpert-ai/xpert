@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { IUser } from '@xpert-ai/contracts'
 import type { NextFunction, Request, Response } from 'express'
+import { aiAuthorization } from '../../../authorization/ai-authorization'
 import { XpertProjectAccessService } from '../../services/project-access.service'
 import { ProjectPipelineCommandsController } from './pipeline-commands.controller'
 import { ProjectPipelineCommandsService } from './pipeline-commands.service'
@@ -21,6 +22,7 @@ describe('managed pipeline command HTTP boundary', () => {
         retry: jest.fn()
     }
     const actor = { userId: randomUUID(), tenantId: randomUUID(), organizationId: randomUUID() }
+    const project = { id: 'project', tenantId: actor.tenantId, organizationId: actor.organizationId }
     const start = {
         bindingId: randomUUID(),
         context: 'document',
@@ -47,6 +49,7 @@ describe('managed pipeline command HTTP boundary', () => {
         })
     beforeAll(async () => {
         const module = await Test.createTestingModule({
+            imports: [aiAuthorization],
             controllers: [ProjectPipelineCommandsController],
             providers: [
                 { provide: ProjectPipelineCommandsService, useValue: commands },
@@ -63,8 +66,8 @@ describe('managed pipeline command HTTP boundary', () => {
     })
     beforeEach(() => {
         jest.clearAllMocks()
-        access.assertCanEdit.mockResolvedValue(undefined)
-        access.assertCanManage.mockResolvedValue(undefined)
+        access.assertCanEdit.mockResolvedValue({ role: 'editor', project: { ...project, status: 'active' } })
+        access.assertCanManage.mockResolvedValue({ role: 'manager', project: { ...project, status: 'active' } })
         commands.start.mockResolvedValue({ runId: randomUUID() })
         commands.decide.mockResolvedValue({ decisionId: randomUUID() })
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
@@ -77,6 +80,16 @@ describe('managed pipeline command HTTP boundary', () => {
     })
     afterEach(() => jest.restoreAllMocks())
     afterAll(async () => app?.close())
+    it.each([
+        { role: 'member', project: { ...project, status: 'active' } },
+        { role: 'editor', project: { ...project, status: 'archived' } }
+    ])('rejects execution if the resolved project no longer allows it %#', async (result) => {
+        access.assertCanEdit.mockResolvedValue(result)
+        expect((await post('start', start)).status).toBe(403)
+        expect((await post('decisions', decision)).status).toBe(403)
+        expect(commands.start).not.toHaveBeenCalled()
+        expect(commands.decide).not.toHaveBeenCalled()
+    })
     it('accepts start and decision commands using only the authenticated actor', async () => {
         expect((await post('start', start)).status).toBe(202)
         expect((await post('decisions', decision)).status).toBe(200)

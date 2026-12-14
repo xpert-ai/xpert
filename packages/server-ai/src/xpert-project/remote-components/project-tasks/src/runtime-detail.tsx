@@ -1,3 +1,4 @@
+import { viewPermissions, taskControls, type TaskPermissions } from './permissions'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { ExecutionResult } from './execution-result'
 import { isViewVisible, useViewVisible } from './view-visibility'
@@ -23,6 +24,7 @@ import {
     projectTaskDecisionSchema
 } from '@xpert-ai/contracts'
 import { request } from './bridge'
+import { texts } from './i18n'
 import { runtimeDetailTexts } from './runtime-detail-i18n'
 import { outputResultSchema, RuntimeOutputs } from './runtime-outputs'
 
@@ -67,7 +69,7 @@ export function RuntimeDetail({
     executionId,
     locale,
     section = 'history',
-    canEdit,
+    permissions,
     openAttempt,
     openConversation
 }: {
@@ -75,12 +77,14 @@ export function RuntimeDetail({
     executionId: string
     locale: string
     section?: 'history' | 'outputs'
-    canEdit: boolean
+    permissions: TaskPermissions
     openAttempt: (id: string) => void
     openConversation: (id: string) => void
 }) {
     const visible = useViewVisible()
     const t = runtimeDetailTexts(locale)
+    const readOnlyHint = texts(locale).readOnlyHint
+    const canNavigate = viewPermissions.can('execution.open')
     const receiptLabels: { [state: string]: string } = {
         pending: t.pending,
         sending: t.sending,
@@ -142,7 +146,12 @@ export function RuntimeDetail({
                 }
             }
         })
-    const act = async (actionKey: string, input: object) => {
+    const canCheck = permissions.can('task.check')
+    const canCancel = permissions.can('task.cancel')
+    const canDecide = permissions.can('task.decide')
+    const act = async (action: keyof typeof taskControls, input: object) => {
+        if (!permissions.can(action)) return
+        const actionKey = taskControls[action]
         setBusy(true)
         setError('')
         try {
@@ -162,7 +171,7 @@ export function RuntimeDetail({
     )
     const decide = (outcome: 'accept' | 'rework') => {
         if (!decision?.decisionRef) return
-        void act('decide-task-reference', {
+        void act('task.decide', {
             requestId: createSecureUuid(),
             decisionRef: decision.decisionRef,
             outcome,
@@ -278,25 +287,40 @@ export function RuntimeDetail({
                                 </p>
                             ))
                         )}
-                        <Button size="sm" variant="ghost" onClick={() => openAttempt(attempt.id)}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!canNavigate}
+                            title={canNavigate ? undefined : readOnlyHint}
+                            className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                            onClick={() => openAttempt(attempt.id)}
+                        >
                             {t.open}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => openConversation(attempt.id)}>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!canNavigate}
+                            title={canNavigate ? undefined : readOnlyHint}
+                            className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                            onClick={() => openConversation(attempt.id)}
+                        >
                             {t.conversation}
                         </Button>
-                        {canEdit &&
-                            [...(attempt.delivery ?? []), ...(attempt.consumption ?? [])].some((item) =>
-                                ['failed', 'blocked'].includes(item.state)
-                            ) && (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy}
-                                    onClick={() => void act('request-check', { taskId, executionId: attempt.id })}
-                                >
-                                    {t.requestCheck}
-                                </Button>
-                            )}
+                        {[...(attempt.delivery ?? []), ...(attempt.consumption ?? [])].some((item) =>
+                            ['failed', 'blocked'].includes(item.state)
+                        ) && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy || !canCheck}
+                                title={!canCheck ? readOnlyHint : undefined}
+                                className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                                onClick={() => void act('task.check', { taskId, executionId: attempt.id })}
+                            >
+                                {t.requestCheck}
+                            </Button>
+                        )}
                         {attempt.error && <p className="break-words text-sm text-destructive">{attempt.error}</p>}
                         {attempt.reviewReport && (
                             <div className="space-y-2 break-words text-sm">
@@ -309,7 +333,12 @@ export function RuntimeDetail({
                         {attempt.result?.hasText && attempt.invocationRevision !== undefined && (
                             <Accordion type="single" collapsible>
                                 <AccordionItem value="evidence">
-                                    <AccordionTrigger>{t.evidence}</AccordionTrigger>
+                                    <AccordionTrigger
+                                        disabled={!canNavigate}
+                                        title={!canNavigate ? readOnlyHint : undefined}
+                                    >
+                                        {t.evidence}
+                                    </AccordionTrigger>
                                     <AccordionContent>
                                         <ExecutionResult
                                             taskId={taskId}
@@ -326,52 +355,54 @@ export function RuntimeDetail({
                                 {artifact.name} · {artifact.versionId}
                             </p>
                         ))}
-                        {canEdit &&
-                            attempt.invocationStatus &&
+                        {attempt.invocationStatus &&
                             !['succeeded', 'failed', 'cancelled'].includes(attempt.invocationStatus) && (
                                 <Button
                                     size="sm"
                                     variant="outline"
-                                    disabled={busy}
-                                    onClick={() => void act('cancel-attempt', { taskId, executionId: attempt.id })}
+                                    disabled={busy || !canCancel}
+                                    title={!canCancel ? readOnlyHint : undefined}
+                                    className="disabled:pointer-events-auto disabled:cursor-not-allowed"
+                                    onClick={() => void act('task.cancel', { taskId, executionId: attempt.id })}
                                 >
                                     {t.cancel}
                                 </Button>
                             )}
                     </section>
                 ))}
-            {canEdit &&
-                decision?.decisionRef &&
-                detail &&
-                ['review', 'blocked', 'in_progress'].includes(detail.status) && (
-                    <div className="space-y-2 border-t pt-3">
-                        <Label htmlFor="decision-rationale">{t.rationale}</Label>
-                        <Textarea
-                            id="decision-rationale"
-                            value={rationale}
-                            onChange={(event) => setRationale(event.target.value)}
-                        />
-                        <Label htmlFor="decision-checks">{t.checks}</Label>
-                        <Textarea
-                            id="decision-checks"
-                            value={checks}
-                            onChange={(event) => setChecks(event.target.value)}
-                        />
-                        <div className="flex gap-2">
-                            <Button size="sm" disabled={busy || !rationale.trim()} onClick={() => decide('accept')}>
-                                {t.accept}
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy || !rationale.trim()}
-                                onClick={() => decide('rework')}
-                            >
-                                {t.rework}
-                            </Button>
-                        </div>
+            {decision?.decisionRef && detail && ['review', 'blocked', 'in_progress'].includes(detail.status) && (
+                <fieldset
+                    disabled={!canDecide}
+                    title={!canDecide ? readOnlyHint : undefined}
+                    className="space-y-2 border-t pt-3 disabled:cursor-not-allowed"
+                >
+                    <Label htmlFor="decision-rationale">{t.rationale}</Label>
+                    <Textarea
+                        id="decision-rationale"
+                        value={rationale}
+                        onChange={(event) => setRationale(event.target.value)}
+                    />
+                    <Label htmlFor="decision-checks">{t.checks}</Label>
+                    <Textarea id="decision-checks" value={checks} onChange={(event) => setChecks(event.target.value)} />
+                    <div className="flex gap-2">
+                        <Button
+                            size="sm"
+                            disabled={!canDecide || busy || !rationale.trim()}
+                            onClick={() => decide('accept')}
+                        >
+                            {t.accept}
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!canDecide || busy || !rationale.trim()}
+                            onClick={() => decide('rework')}
+                        >
+                            {t.rework}
+                        </Button>
                     </div>
-                )}
+                </fieldset>
+            )}
             {saved && (
                 <p role="status" className="text-xs">
                     {t.saved}

@@ -11,6 +11,7 @@ import { XpertProjectContentService } from '../../xpert-project/services/project
 import { Xpert } from '../xpert.entity'
 import { GetRuntimeCapabilitiesCommand } from './get-runtime-capabilities.command'
 import { GetRuntimeCapabilitiesHandler } from './get-runtime-capabilities.handler'
+import { PublicRuntimeCapabilitiesService } from './public-runtime-capabilities.service'
 import { RuntimeCapabilitiesService } from './runtime-capabilities.service'
 import { RuntimeCommandService } from './runtime-command.service'
 
@@ -49,6 +50,7 @@ describe('runtime capabilities command with explicit Project dependencies', () =
                 GetRuntimeCapabilitiesHandler,
                 RuntimeCapabilitiesService,
                 RuntimeCommandService,
+                { provide: PublicRuntimeCapabilitiesService, useValue: { resolveAssistant: jest.fn() } },
                 { provide: AgentMiddlewareRegistry, useValue: { get: jest.fn() } },
                 { provide: AssistantBindingService, useValue: binding },
                 { provide: PromptWorkflowService, useValue: prompts },

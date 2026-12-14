@@ -1,3 +1,4 @@
+import { AssistantOperations } from '../../authorization/assistant-operations'
 import {
     Body,
     Controller,
@@ -17,6 +18,7 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { QueryBus } from '@nestjs/cqrs'
 import {
     AllowClientSecretBindings,
+    ResourceAction,
     ApiKeyOrClientSecretAuthGuard,
     Permissions,
     Public,
@@ -57,7 +59,8 @@ export class ConversationSidebarController {
     ) {}
 
     @Post('sidebar/search')
-    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
+    @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC)
+    @ResourceAction(AssistantOperations.Read)
     @HttpCode(200)
     @Header('Cache-Control', 'no-store')
     async list(@Body(new ZodValidationPipe(sidebarListSchema, invalidSidebar)) input: SidebarListInput) {

@@ -9,7 +9,8 @@ jest.mock('@xpert-ai/server-core', () => ({
 import { Controller, Get, INestApplication, NotFoundException } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
-import { AIPermissionsEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
+import { PublicSessionService } from '../../authorization/public-session/public-session.service'
 import { SecretTokenService, UserService } from '@xpert-ai/server-core'
 import type { NextFunction, Request, Response } from 'express'
 import passport from 'passport'
@@ -19,7 +20,10 @@ import { EndpointPermissionInterceptor } from '../../../../server/src/shared/gua
 import { Permissions } from '../../../../server/src/shared/decorators/permissions'
 import { XpertService } from '../xpert.service'
 import { ChatAppController } from './chat-app.controller'
-import { ChatAppSessionRateLimitExceeded, ChatAppSessionRateLimitService } from './chat-app-session-rate-limit.service'
+import {
+    PublicSessionRateLimitExceeded,
+    PublicSessionRateLimitService
+} from '../../authorization/public-session/public-session-rate-limit.service'
 import { SecretTokenService as CredentialStore } from '../../../../server/src/secret-token/secret-token.service'
 import { createHash } from 'node:crypto'
 import { ServiceUnavailableException } from '@nestjs/common'
@@ -57,7 +61,7 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
     const users = { ensureCommunicationUser: jest.fn() }
     const tokens = new CredentialStore({} as never)
     const persist = jest.spyOn(tokens, 'create').mockResolvedValue({} as never)
-    const limits = { assertIpAllowed: jest.fn(), assertAssistantAllowed: jest.fn() }
+    const limits = { assertIpAllowed: jest.fn(), assertResourceAllowed: jest.fn() }
 
     beforeAll(async () => {
         passport.use(
@@ -85,10 +89,11 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
         const module = await Test.createTestingModule({
             controllers: [ChatAppController, ManagementFixture],
             providers: [
+                PublicSessionService,
                 { provide: XpertService, useValue: xperts },
                 { provide: UserService, useValue: users },
                 { provide: SecretTokenService, useValue: tokens },
-                { provide: ChatAppSessionRateLimitService, useValue: limits }
+                { provide: PublicSessionRateLimitService, useValue: limits }
             ]
         }).compile()
         app = module.createNestApplication({ logger: false })
@@ -112,11 +117,13 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
     beforeEach(() => {
         jest.clearAllMocks()
         limits.assertIpAllowed.mockResolvedValue(undefined)
-        limits.assertAssistantAllowed.mockResolvedValue(undefined)
+        limits.assertResourceAllowed.mockResolvedValue(undefined)
         xperts.findBySlug.mockResolvedValue(published)
         xperts.findPublicChatAppXpert.mockResolvedValue(published)
         users.ensureCommunicationUser.mockImplementation(async ({ thirdPartyId }: { thirdPartyId: string }) => ({
-            id: thirdPartyId
+            id: thirdPartyId,
+            tenantId: 'tenant',
+            type: UserType.COMMUNICATION
         }))
     })
     afterAll(async () => {
@@ -214,8 +221,31 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
             validUntil: expect.any(Date)
         })
         expect(xperts.findPublicChatAppXpert).toHaveBeenCalledWith('studio')
-        expect(limits.assertAssistantAllowed).toHaveBeenCalledWith('tenant', 'assistant')
+        expect(limits.assertResourceAllowed).toHaveBeenCalledWith('assistant', 'tenant', 'assistant')
         expect(persist.mock.calls[0][0].token).not.toBe(body.client_secret)
+    })
+
+    it('rejects a non-visitor account before issuing an Assistant credential', async () => {
+        users.ensureCommunicationUser.mockResolvedValueOnce({ id: 'account', tenantId: 'tenant', type: UserType.USER })
+        expect((await session()).status).toBe(403)
+        expect(persist).not.toHaveBeenCalled()
+    })
+    it.each([
+        [0, 600],
+        [0.1, 600],
+        ['120', 120],
+        ['invalid', 600]
+    ])('bounds the visitor lifetime for %p', async (input, expected) => {
+        const response = await session({
+            expires_after: input,
+            kind: 'project',
+            resourceScope: { kind: 'project', projectId: 'private' }
+        })
+        expect(response.status).toBe(201)
+        expect(await response.json()).toMatchObject({ expires_after: expected, assistantId: 'assistant' })
+        expect(persist).toHaveBeenCalledWith(
+            expect.objectContaining({ type: SecretTokenBindingType.PUBLIC_XPERT, entityId: 'assistant' })
+        )
     })
 
     it('reuses a visitor cookie but isolates different visitors from the owner and each other', async () => {
@@ -240,8 +270,8 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
     it.each(['ip', 'assistant'])(
         'returns 429 before creating visitors or tokens when the %s limit is reached',
         async (scope) => {
-            const limiter = scope === 'ip' ? limits.assertIpAllowed : limits.assertAssistantAllowed
-            limiter.mockRejectedValue(new ChatAppSessionRateLimitExceeded(42))
+            const limiter = scope === 'ip' ? limits.assertIpAllowed : limits.assertResourceAllowed
+            limiter.mockRejectedValue(new PublicSessionRateLimitExceeded(42))
             const response = await session()
             expect(response.status).toBe(429)
             expect(response.headers.get('retry-after')).toBe('42')
@@ -270,8 +300,8 @@ describe('public ChatKit bootstrap HTTP boundary', () => {
             headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.200' },
             body: '{}'
         })
-        expect(limits.assertIpAllowed).toHaveBeenNthCalledWith(2, ip)
-        expect(limits.assertAssistantAllowed).toHaveBeenNthCalledWith(2, 'tenant', 'assistant')
+        expect(limits.assertIpAllowed).toHaveBeenNthCalledWith(2, ip, 'assistant')
+        expect(limits.assertResourceAllowed).toHaveBeenNthCalledWith(2, 'assistant', 'tenant', 'assistant')
     })
 
     it('preserves authoring permissions on management endpoints', async () => {

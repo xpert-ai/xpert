@@ -140,3 +140,53 @@ describe('persisted Resource Card navigation', () => {
     expect(execute).not.toHaveBeenCalled()
   })
 })
+
+describe('built-in Assistant settings host commands', () => {
+  const key = 'platform.assistant-settings__settings'
+  const commandKey = 'assistant_settings_published'
+  function settingsBridge(provider = 'platform.assistant-settings') {
+    const settings = { published: jest.fn(), open: jest.fn() }
+    const run = createChatkitWorkbenchClientCommandHandler({
+      getScope: () => ({ assistantId: 'assistant', runtimeScope: {} }),
+      views: {
+        getSlotViews: () =>
+          of([
+            {
+              ...manifest,
+              key,
+              source: { provider },
+              clientCommands: [{ key: commandKey }, { key: 'assistant_settings_open' }]
+            }
+          ])
+      },
+      commands: { execute: jest.fn() },
+      settings
+    })
+    return { run, settings }
+  }
+  it('refreshes only the current assistant and ignores a payload override', async () => {
+    const { run, settings } = settingsBridge()
+    await run({ ...request, viewKey: key, commandKey, payload: { assistantId: 'other' } })
+    expect(settings.published).toHaveBeenCalledWith('assistant')
+  })
+  it('rejects other providers and arbitrary navigation', async () => {
+    const other = settingsBridge('plugin')
+    await other.run({ ...request, viewKey: key, commandKey })
+    expect(other.settings.published).not.toHaveBeenCalled()
+    const { run, settings } = settingsBridge()
+    await run({
+      ...request,
+      viewKey: key,
+      commandKey: 'assistant_settings_open',
+      payload: { target: 'studio', id: '../other' }
+    })
+    expect(settings.open).not.toHaveBeenCalled()
+    await run({
+      ...request,
+      viewKey: key,
+      commandKey: 'assistant_settings_open',
+      payload: { target: 'studio', id: 'expert' }
+    })
+    expect(settings.open).toHaveBeenCalledWith(['/xpert/x', 'expert', 'agents'])
+  })
+})

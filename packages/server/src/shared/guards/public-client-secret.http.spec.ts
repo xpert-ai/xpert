@@ -1,3 +1,6 @@
+import { FixturePublicPolicy } from './public-policy.test-fixture'
+import { AuthorizationModule } from '../../authorization/index'
+import { ResourceAction } from '../../authorization/model'
 import { Controller, ForbiddenException, Get, type INestApplication, UseGuards } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'
 import { QueryBus } from '@nestjs/cqrs'
@@ -16,15 +19,49 @@ import { ApiKeyOrClientSecretAuthGuard } from './api-key-or-client-secret.guard'
 import { EndpointPermissionInterceptor } from './endpoint-permission.interceptor'
 import { AllowClientSecretBindings } from '../decorators/allowed-client-secret-bindings.decorator'
 import { Permissions } from '../decorators/permissions'
+import { ResourceEndpointPermission } from './request-authorization.service'
 
 @Controller('binding')
 @UseGuards(ApiKeyOrClientSecretAuthGuard)
 @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT)
 class BindingController {
+	@Get('resource-permission')
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC, SecretTokenBindingType.ENTERPRISE_XPERT)
+	@ResourceEndpointPermission(AIPermissionsEnum.CHAT_VIEW)
+	@ResourceAction('fixture.read')
+	resourceRead() {
+		return { ok: true }
+	}
+
+	@Get('conflict')
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC, SecretTokenBindingType.ENTERPRISE_XPERT)
+	@Permissions(AIPermissionsEnum.XPERT_EDIT)
+	@ResourceEndpointPermission(AIPermissionsEnum.CHAT_VIEW)
+	@ResourceAction('fixture.read')
+	conflict() {
+		return { ok: true }
+	}
+
 	@Get('public')
 	@AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions(AIPermissionsEnum.CHAT_VIEW)
+	@ResourceAction('fixture.read')
 	publicChat() {
+		return { ok: true }
+	}
+
+	@Get('unknown-action')
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+	@Permissions(AIPermissionsEnum.CHAT_VIEW)
+	@ResourceAction('fixture.unknown')
+	unknown() {
+		return { ok: true }
+	}
+
+	@Get('missing-operation')
+	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC)
+	@Permissions(AIPermissionsEnum.CHAT_VIEW)
+	missingOperation() {
 		return { ok: true }
 	}
 
@@ -41,6 +78,7 @@ class BindingController {
 
 	@Get('missing-permissions')
 	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
+	@ResourceAction('fixture.read')
 	missingPermissions() {
 		return { ok: true }
 	}
@@ -48,6 +86,7 @@ class BindingController {
 	@Get('empty-permissions')
 	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions()
+	@ResourceAction('fixture.read')
 	emptyPermissions() {
 		return { ok: true }
 	}
@@ -55,6 +94,7 @@ class BindingController {
 	@Get('mixed-permissions')
 	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions(AIPermissionsEnum.CHAT_VIEW, AIPermissionsEnum.XPERT_EDIT)
+	@ResourceAction('fixture.read')
 	mixedPermissions() {
 		return { ok: true }
 	}
@@ -62,6 +102,7 @@ class BindingController {
 	@Get('management')
 	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions(AIPermissionsEnum.XPERT_EDIT)
+	@ResourceAction('fixture.read')
 	management() {
 		return { ok: true }
 	}
@@ -72,7 +113,9 @@ class BindingController {
 @AllowClientSecretBindings(SecretTokenBindingType.ENTERPRISE_XPERT, SecretTokenBindingType.PUBLIC_XPERT)
 @Permissions(AIPermissionsEnum.CHAT_VIEW)
 class InheritedController {
-	@Get() read() {
+	@Get()
+	@ResourceAction('fixture.read')
+	read() {
 		return { ok: true }
 	}
 	@Get('empty')
@@ -91,7 +134,9 @@ class InheritedController {
 @UseGuards(ApiKeyOrClientSecretAuthGuard)
 @Permissions(AIPermissionsEnum.CHAT_VIEW)
 class UnannotatedController {
-	@Get() read() {
+	@Get()
+	@ResourceAction('fixture.read')
+	read() {
 		return { ok: true }
 	}
 }
@@ -148,7 +193,8 @@ describe('explicit public client-secret admission over HTTP', () => {
 						return this.success({
 							...regularActor(),
 							principalType: 'client_secret',
-							clientSecretBindingType: binding
+							clientSecretBindingType: binding,
+							resourceScope: { kind: 'assistant', xpertId: 'assistant' }
 						})
 				}
 				if (
@@ -164,6 +210,7 @@ describe('explicit public client-secret admission over HTTP', () => {
 	beforeAll(async () => {
 		for (const name of ['client-secret', 'api-key', 'jwt', 'basic']) credentialFixture(name)
 		const module = await Test.createTestingModule({
+			imports: [AuthorizationModule.forRoot([FixturePublicPolicy])],
 			controllers: [BindingController, InheritedController, UnannotatedController],
 			providers: [{ provide: QueryBus, useValue: { execute: grantQuery } }]
 		}).compile()
@@ -200,15 +247,29 @@ describe('explicit public client-secret admission over HTTP', () => {
 			(await fetch(origin + '/binding/public', { headers: { 'x-client-secret': 'cs-x-public' } })).status
 		).toBe(200)
 	})
-	it.each(['closed', 'identity', 'missing-permissions', 'empty-permissions', 'mixed-permissions', 'management'])(
-		'denies public access to %s even when the account has unrelated role grants',
-		async (route) => {
-			publicActor.role = regularActor().role
-			expect((await request('/binding/' + route)).status).toBe(403)
-			expect(calls.get('api-key')).toBeUndefined()
-			expect(calls.get('jwt')).toBeUndefined()
+	it.each([SecretTokenBindingType.PUBLIC, SecretTokenBindingType.PUBLIC_XPERT])(
+		'requires a method-level operation even when %s has a binding and CHAT_VIEW',
+		async (binding) => {
+			publicActor.clientSecretBindingType = binding
+			expect((await request('/binding/resource-permission')).status).toBe(200)
+			expect((await request('/binding/conflict')).status).toBe(403)
+			expect((await request('/binding/missing-operation')).status).toBe(403)
 		}
 	)
+	it.each([
+		'unknown-action',
+		'closed',
+		'identity',
+		'missing-permissions',
+		'empty-permissions',
+		'mixed-permissions',
+		'management'
+	])('denies public access to %s even when the account has unrelated role grants', async (route) => {
+		publicActor.role = regularActor().role
+		expect((await request('/binding/' + route)).status).toBe(403)
+		expect(calls.get('api-key')).toBeUndefined()
+		expect(calls.get('jwt')).toBeUndefined()
+	})
 	it('honors handler replacement of controller binding declarations', async () => {
 		expect((await request('/inherited')).status).toBe(200)
 		expect((await request('/inherited/empty')).status).toBe(403)
@@ -219,8 +280,12 @@ describe('explicit public client-secret admission over HTTP', () => {
 		{ id: '' },
 		{ tenantId: '' },
 		{ type: UserType.USER },
+		{ principalType: 'api_key' },
 		{ isActive: false },
 		{ clientSecretId: '' },
+		{ clientSecretExpiresAt: new Date(0) },
+		{ clientSecretExpiresAt: new Date('invalid') },
+		{ resourceScope: undefined },
 		{ resourceScope: { kind: 'assistant', xpertId: ' ' } },
 		{ resourceScope: { kind: 'workspace', workspaceId: 'workspace' } }
 	])('rejects malformed public identity before issuing a permission grant: %j', async (change) => {
@@ -232,6 +297,8 @@ describe('explicit public client-secret admission over HTTP', () => {
 		async (token) => {
 			expect((await request('/binding/public', token)).status).toBe(200)
 			expect((await request('/binding/closed', token)).status).toBe(200)
+			expect((await request('/binding/resource-permission', token)).status).toBe(200)
+			expect((await request('/binding/conflict', token)).status).toBe(403)
 		}
 	)
 	it.each(['cs-x-user', 'cs-x-api-key'])(

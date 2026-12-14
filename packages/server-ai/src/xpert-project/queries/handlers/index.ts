@@ -1,3 +1,4 @@
+import { ResolvePublicProjectHandler } from './resolve-public-project.handler'
 import { ReadConversationAttemptTargetHandler } from './conversation-attempt-target.handler'
 import { ReadConversationTasksHandler } from './conversation-tasks.handler'
 import { ResolveProjectDeliveryBindingHandler } from './resolve-project-delivery-binding.handler'
@@ -12,6 +13,7 @@ import { ReadPipelineNotificationHandler } from './read-pipeline-notification.ha
 import { PipelineTemplateProjectsHandler } from './pipeline-template-projects.handler'
 
 export const QueryHandlers = [
+    ResolvePublicProjectHandler,
     PipelineTemplateProjectsHandler,
     ReadPipelineNotificationHandler,
     ReadPipelineResultHandler,

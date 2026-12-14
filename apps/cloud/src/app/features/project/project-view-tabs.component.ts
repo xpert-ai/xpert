@@ -18,23 +18,28 @@ import { XpertProjectConfigComponent } from './project-config.component'
     @for (scope of scopes(); track scope.key) {
       @defer (when tasksActive()) {
         <div class="h-full min-h-0" [hidden]="!tasksActive()" [attr.inert]="tasksActive() ? null : ''">
-          <xp-project-task-management [active]="tasksActive()" [pipelineManagement]="path() === 'pipelines'" />
+          <xp-project-task-management
+            [readOnly]="readOnly()"
+            [active]="tasksActive()"
+            [pipelineManagement]="path() === 'pipelines'"
+          />
         </div>
       }
       @defer (when path() === 'files') {
         <div class="h-full min-h-0" [hidden]="path() !== 'files'" [attr.inert]="path() === 'files' ? null : ''">
-          <xp-project-files [active]="path() === 'files'" />
+          <xp-project-files [readOnly]="readOnly()" [active]="path() === 'files'" />
         </div>
       }
       @defer (when path() === 'config') {
         <div class="h-full min-h-0" [hidden]="path() !== 'config'" [attr.inert]="path() === 'config' ? null : ''">
-          <xp-project-config [active]="path() === 'config'" />
+          <xp-project-config [readOnly]="readOnly()" [active]="path() === 'config'" />
         </div>
       }
     }
   `
 })
 export class ProjectViewTabsComponent {
+  readonly readOnly = input(false)
   readonly projectId = input.required<string>()
   readonly path = input.required<string>()
   readonly tasksActive = computed(() => this.path() === 'timeline' || this.path() === 'pipelines')
@@ -42,6 +47,7 @@ export class ProjectViewTabsComponent {
   readonly #user = toSignal(this.#store.user$)
   readonly #org = toSignal(this.#store.selectedOrganization$)
   readonly scopes = computed(() => {
+    if (this.readOnly()) return [{ key: this.projectId() }]
     const user = this.#user()
     return user?.id ? [{ key: JSON.stringify([user.tenantId, user.id, this.#org()?.id, this.projectId()]) }] : []
   })

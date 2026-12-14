@@ -19,6 +19,7 @@ import {
     type AgentMiddlewareRuntimeApi,
     type AgentMiddlewareRuntimeScope
 } from '@xpert-ai/plugin-sdk'
+import { aiAuthorization } from '../authorization/ai-authorization'
 import { Xpert } from '../xpert/xpert.entity'
 import { ChatConversation } from '../chat-conversation/conversation.entity'
 import { toProjectViewAccess } from '../xpert-project/services/project-view-access'
@@ -89,6 +90,7 @@ async function fixture() {
     const runtimeFactory = { createScopedApi: jest.fn((_scope: AgentMiddlewareRuntimeScope) => runtime) }
     const projectAccess = { assertCanReadXpert: jest.fn(), assertCanUseXpert: jest.fn() }
     const module = await Test.createTestingModule({
+        imports: [aiAuthorization],
         providers: [
             AgentViewHostDefinition,
             ViewMiddlewareRuntimeService,

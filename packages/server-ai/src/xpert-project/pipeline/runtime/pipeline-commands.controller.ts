@@ -18,7 +18,7 @@ import {
 } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ZodValidationPipe } from '@xpert-ai/server-core'
-import { ProjectPermission, XpertProjectGuard } from '../../guards'
+import { ProjectPermission, RequireProjectAction, XpertProjectGuard } from '../../guards'
 import { ProjectPipelineCommandsService } from './pipeline-commands.service'
 
 const invalid = () => new BadRequestException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
@@ -48,6 +48,7 @@ export class ProjectPipelineCommandsController {
     }
     @Post(':id/pipelines/start')
     @HttpCode(202)
+    @RequireProjectAction('pipeline.execute')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     start(
         @Param('id') id: string,
@@ -57,6 +58,7 @@ export class ProjectPipelineCommandsController {
     }
     @Post(':id/pipelines/decisions')
     @HttpCode(200)
+    @RequireProjectAction('pipeline.execute')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     decide(
         @Param('id') id: string,
@@ -66,6 +68,7 @@ export class ProjectPipelineCommandsController {
     }
     @Post(':id/pipelines/next-round')
     @HttpCode(202)
+    @RequireProjectAction('pipeline.execute')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     nextRound(
         @Param('id') id: string,
@@ -75,6 +78,7 @@ export class ProjectPipelineCommandsController {
     }
     @Post(':id/pipelines/cancel')
     @HttpCode(202)
+    @RequireProjectAction('pipeline.execute')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     cancel(
         @Param('id') id: string,
@@ -84,6 +88,7 @@ export class ProjectPipelineCommandsController {
     }
     @Post(':id/pipelines/retry')
     @HttpCode(202)
+    @RequireProjectAction('pipeline.execute')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_EDIT)
     retry(
         @Param('id') id: string,

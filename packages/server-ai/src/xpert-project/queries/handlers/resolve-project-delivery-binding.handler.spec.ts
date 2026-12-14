@@ -6,6 +6,8 @@ import { ProjectAccessRuntimeService } from '../../services/project-access-runti
 import { ProjectPipelineBindingEntity } from '../../pipeline/persistence/pipeline.entity'
 import { ResolveProjectDeliveryBindingQuery, ListProjectDeliveryBindingsQuery } from '../index'
 import { QueryHandlers } from './index'
+import { ResolveProjectDeliveryBindingHandler } from './resolve-project-delivery-binding.handler'
+import { ListProjectDeliveryBindingsHandler } from './list-project-delivery-bindings.handler'
 jest.mock('../../pipeline/runtime/pipeline-command-authority', () => ({ assertPipelineCommandAuthority: jest.fn() }))
 jest.mock('../../services/project-access-runtime.service', () => ({ ProjectAccessRuntimeService: class {} }))
 
@@ -37,7 +39,11 @@ describe('authorized delivery binding query', () => {
         module = await Test.createTestingModule({
             imports: [CqrsModule],
             providers: [
-                ...QueryHandlers,
+                ...QueryHandlers.filter(
+                    (handler) =>
+                        handler === ResolveProjectDeliveryBindingHandler ||
+                        handler === ListProjectDeliveryBindingsHandler
+                ),
                 { provide: ProjectAccessRuntimeService, useValue: { assertEdit } },
                 {
                     provide: getRepositoryToken(ProjectPipelineBindingEntity),

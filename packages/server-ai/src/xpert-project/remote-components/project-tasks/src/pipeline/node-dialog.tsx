@@ -1,3 +1,4 @@
+import { viewPermissions } from '../permissions'
 import { nodeBusinessResult, BusinessResult, ParticipantConfiguration } from './participants'
 import { OperationActions } from './operation-actions'
 import type { ApprovalStep } from './approval-steps'
@@ -165,27 +166,31 @@ export function PipelineNodeDialog({
                                 </dl>
                             </section>
                             <NodePresentation node={node} locale={locale} t={t} />
-                            {graph.instance.authority === 'platform' && !graph.historical && (
-                                <OperationActions
-                                    key={`operation-actions:${node.id}`}
-                                    graph={graph}
-                                    node={node}
-                                    locale={locale}
-                                    t={t}
-                                    reload={reload}
-                                />
-                            )}
+                            {graph.instance.authority === 'platform' &&
+                                !graph.historical &&
+                                viewPermissions.can('pipeline.operations') && (
+                                    <OperationActions
+                                        key={`operation-actions:${node.id}`}
+                                        graph={graph}
+                                        node={node}
+                                        locale={locale}
+                                        t={t}
+                                        reload={reload}
+                                    />
+                                )}
                             <PipelineLifecycle graph={graph} nodeId={node.id} t={t} reload={reload} />
-                            {graph.instance.authority === 'provider' && !graph.historical && (
-                                <ProviderActions
-                                    key={`actions:${node.id}`}
-                                    graph={graph}
-                                    node={node}
-                                    locale={locale}
-                                    t={t}
-                                    reload={reload}
-                                />
-                            )}
+                            {graph.instance.authority === 'provider' &&
+                                !graph.historical &&
+                                viewPermissions.can('pipeline.providers') && (
+                                    <ProviderActions
+                                        key={`actions:${node.id}`}
+                                        graph={graph}
+                                        node={node}
+                                        locale={locale}
+                                        t={t}
+                                        reload={reload}
+                                    />
+                                )}
                             <section className="border-t pt-5" aria-label={t.relatedTasks}>
                                 <h3 className="mb-3 text-sm font-semibold">{t.relatedTasks}</h3>
                                 {!tasks.length && <p className="text-sm text-muted-foreground">{t.noTasks}</p>}
@@ -279,8 +284,14 @@ export function PipelineNodeDialog({
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                className="shrink-0"
-                                                disabled={!attempt.invocationId && !attempt.agentExecutionId}
+                                                className="shrink-0 disabled:pointer-events-auto disabled:cursor-not-allowed"
+                                                title={
+                                                    viewPermissions.can('execution.open') ? undefined : t.readOnlyHint
+                                                }
+                                                disabled={
+                                                    !viewPermissions.can('execution.open') ||
+                                                    (!attempt.invocationId && !attempt.agentExecutionId)
+                                                }
                                                 onClick={() =>
                                                     void openTaskExecution(
                                                         attempt.id,

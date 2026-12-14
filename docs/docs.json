@@ -33,6 +33,7 @@
                 "pages": [
                   "en/architecture/ai-agent-architecture",
                   "en/architecture/runtime-control",
+                  "en/architecture/resource-authorization",
                   "en/architecture/assistant-template-lifecycle",
                   "en/architecture/file-lifecycle-data-flow",
                   "en/architecture/file-access-preview-architecture",
@@ -87,6 +88,7 @@
                   "en/guides/plugin-installation-publication",
                   "en/guides/model-provider-management",
                   "en/guides/assistant-capabilities",
+                  "en/guides/assistant-settings-workbench",
                   "en/guides/tool-call-timeline",
                   "en/guides/organization-entry-onboarding",
                   "en/guides/bosi-desktop-onboarding",
@@ -217,6 +219,7 @@
                 "pages": [
                   "zh-Hans/architecture/ai-agent-architecture",
                   "zh-Hans/architecture/runtime-control",
+                  "zh-Hans/architecture/resource-authorization",
                   "zh-Hans/architecture/assistant-template-lifecycle",
                   "zh-Hans/architecture/file-lifecycle-data-flow",
                   "zh-Hans/architecture/file-access-preview-architecture",
@@ -275,6 +278,7 @@
                   "zh-Hans/guides/plugin-installation-publication",
                   "zh-Hans/guides/model-provider-management",
                   "zh-Hans/guides/assistant-capabilities",
+                  "zh-Hans/guides/assistant-settings-workbench",
                   "zh-Hans/guides/tool-call-timeline",
                   "zh-Hans/guides/organization-entry-onboarding",
                   "zh-Hans/guides/bosi-desktop-onboarding",

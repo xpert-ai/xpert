@@ -17,6 +17,9 @@ import { XpertProjectApiService } from './project-api.service'
 import { XpertProjectShellComponent } from './project-shell.component'
 import { XpertProjectFacade } from './project.facade'
 import { routes } from './routes'
+import { ProjectAccessContext } from './project-access'
+import { matchProjectVisitor } from './project-access.guard'
+import { PublicProjectSessionService } from '@cloud/app/@core/services/public-project-session.service'
 
 @Component({ standalone: true, template: '<p>Overview</p>' })
 class OverviewStub {}
@@ -83,25 +86,46 @@ describe('Project iframe tabs', () => {
     URL.createObjectURL = jest.fn(() => 'blob:project-' + ++serial)
     URL.revokeObjectURL = jest.fn()
     const children = routes.find((route) => route.path === ':id')!.children!
+    const shell = {
+      path: 'project/:id',
+      component: XpertProjectShellComponent,
+      children: children.map((route) => (route.component ? { ...route, component: OverviewStub } : route))
+    }
     TestBed.configureTestingModule({
       deferBlockBehavior: DeferBlockBehavior.Playthrough,
       imports: [TranslateModule.forRoot()],
       providers: [
         provideRouter([
           {
-            path: 'project/:id',
-            component: XpertProjectShellComponent,
-            children: children.map((route) => (route.component ? { ...route, component: OverviewStub } : route))
-          }
+            ...shell,
+            canMatch: [matchProjectVisitor],
+            providers: [
+              ProjectAccessContext,
+              {
+                provide: PublicProjectSessionService,
+                useValue: {
+                  unavailable: signal(false),
+                  allowedActions: signal([]),
+                  views: signal([
+                    { slot: 'task.management' },
+                    { slot: 'project.files' },
+                    { slot: 'project.configuration' }
+                  ])
+                }
+              }
+            ]
+          },
+          shell
         ]),
-        { provide: Store, useValue: { user$, selectedOrganization$ } },
+        { provide: Store, useValue: { token: 'signed in', user$, selectedOrganization$ } },
         {
           provide: XpertProjectFacade,
           useValue: {
             project,
+            releaseProject: jest.fn(),
             projectLoading,
             projectError: signal(null),
-            projectAccess: signal(null),
+            projectAccess: signal({ capabilities: { canRead: true } }),
             loadProject: (id: string) => project.set({ id, name: 'Project' })
           }
         },
@@ -149,6 +173,33 @@ describe('Project iframe tabs', () => {
     expect(api.getSlotViews).toHaveBeenCalledTimes(3)
     expect(api.getRemoteComponentEntry).toHaveBeenCalledTimes(3)
     expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+  })
+
+  it('isolates PUBLIC frames from the signed-in project and keeps them across granted tabs only', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    const member = await visit(id + '/timeline')
+    const [original] = frames()
+    expect(member.readOnly()).toBe(false)
+    const visitor = await visit(id + '/timeline?access=public&chat=open')
+    expect(visitor.readOnly()).toBe(true)
+    expect(original.isConnected).toBe(false)
+    expect(harness.routeNativeElement!.querySelector('#project-experts-panel')).toBeNull()
+    const [timeline] = frames()
+    await visit(id + '/files?access=public')
+    await visit(id + '/config?access=public')
+    expect(frames()).toHaveLength(3)
+    for (const frame of frames()) {
+      expect(frame.getAttribute('sandbox')).toContain('allow-scripts')
+      expect(frame.getAttribute('sandbox')).not.toContain('allow-same-origin')
+    }
+    user$.next(null)
+    await visit(id + '/timeline?access=public')
+    expect(frames()[0]).toBe(timeline)
+    user$.next({ id: 'first' })
+    await visit(id + '/timeline')
+    expect(timeline.isConnected).toBe(false)
+    expect(frames()).toHaveLength(1)
+    expect(frames()[0].getAttribute('sandbox')).toContain('allow-same-origin')
   })
 
   it('uses one tasks frame for timeline and pipeline deep links', async () => {

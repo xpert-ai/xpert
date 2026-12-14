@@ -1,6 +1,8 @@
 // Configuration lives separately from Project so ordinary Project saves cannot overwrite it.
 // Resolve authorization/schema/policy before locking; writes use short transactions and revision CAS.
-import { ConflictException, Injectable } from '@nestjs/common'
+import { projectViewRead } from '../services/project-view-read-access'
+import { configuration } from '../views/project-views'
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common'
 import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { isDeepStrictEqual } from 'node:util'
@@ -85,6 +87,18 @@ export class ProjectConfigurationService {
 
     async get(projectId: string): Promise<XpertProjectConfigurationView> {
         return (await this.read(projectId)).view
+    }
+
+    async sharedTaskDuration(projectId: string) {
+        const scope = projectViewRead(projectId, configuration.viewKey)
+        if (!scope?.organizationId) throw new ForbiddenException()
+        const row = await this.configurations
+            .createQueryBuilder('config')
+            .select("config.values -> 'taskExecutionMaxDurationSeconds'", 'duration')
+            .where({ projectId, tenantId: scope.tenantId, organizationId: scope.organizationId })
+            .getRawOne<{ duration?: unknown }>()
+        const policy = await this.policies.require(scope.tenantId)
+        return resolveExecutionDuration(policy, typeof row?.duration === 'number' ? row.duration : undefined)
     }
 
     private async read(projectId: string) {

@@ -7,13 +7,8 @@ import {
 	type XpertViewHostContext
 } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import {
-	assistantViewPermissions,
-	authorizeViewHost,
-	currentViewActorAccess,
-	viewAccessAllowed,
-	viewPermissionsAllowed
-} from './view-access.policy'
+import { currentViewAuthorization, viewAccessAllowed, viewPermissionsAllowed } from './view-access.policy'
+import { authorizeFixtureView } from './view-authorization.test-fixture'
 
 describe('platform View actor authorization', () => {
 	let principal: IApiPrincipal
@@ -25,7 +20,7 @@ describe('platform View actor authorization', () => {
 		organizationId: 'org',
 		permissions: [AIPermissionsEnum.CHAT_VIEW]
 	}
-	beforeEach(() => {
+	beforeEach(async () => {
 		principal = {
 			id: 'visitor',
 			tenantId: 'tenant',
@@ -41,12 +36,12 @@ describe('platform View actor authorization', () => {
 		jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('visitor')
 		jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
 		jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+		principal = (await authorizeFixtureView(principal)).user
 	})
 	afterEach(() => jest.restoreAllMocks())
 
 	it('narrows public grants even when the backing account has incidental role permissions', () => {
 		jest.spyOn(RequestContext, 'hasPermissions').mockReturnValue(true)
-		expect(assistantViewPermissions(true)).toEqual([AIPermissionsEnum.CHAT_VIEW])
 		expect(viewPermissionsAllowed([AIPermissionsEnum.CHAT_VIEW], context)).toBe(true)
 		for (const permission of [AIPermissionsEnum.XPERT_EDIT, AIPermissionsEnum.KNOWLEDGEBASE_EDIT])
 			expect(viewPermissionsAllowed([permission], context)).toBe(false)
@@ -66,32 +61,8 @@ describe('platform View actor authorization', () => {
 			expect(viewPermissionsAllowed([], { ...context, [field]: 'other' })).toBe(false)
 		}
 	)
-	it.each<Partial<IApiPrincipal>>([
-		{ id: 'other' },
-		{ tenantId: 'other' },
-		{ requestedOrganizationId: 'other' },
-		{ type: UserType.USER },
-		{ isActive: false },
-		{ clientSecretId: '' },
-		{ resourceScope: { kind: 'assistant', xpertId: '' } }
-	])('fails closed for invalid or mismatched public identity: %j', (change) => {
-		Object.assign(principal, change)
-		expect(() => authorizeViewHost('agent', 'assistant')).toThrow(ForbiddenException)
-	})
-	it('restricts public actors to their published Assistant and own conversation resources', () => {
-		expect(authorizeViewHost('agent', 'assistant')).toMatchObject({
-			publishedOnly: true,
-			allowDrafts: false,
-			allowProjects: false,
-			conversationOwnerId: 'visitor'
-		})
-		expect(() => authorizeViewHost('agent', 'other')).toThrow(ForbiddenException)
-		expect(() => authorizeViewHost('project', 'assistant')).toThrow(ForbiddenException)
-		expect(() => authorizeViewHost('agent', 'assistant', { isDraft: true })).toThrow(ForbiddenException)
-		expect(() => authorizeViewHost('agent', 'assistant', { runtimeScope: { projectId: 'project' } })).toThrow(
-			ForbiddenException
-		)
-		jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(null)
-		expect(currentViewActorAccess()).toEqual({ publishedOnly: false, allowDrafts: true, allowProjects: true })
+	it('requires the original request decision and the same principal', () => {
+		principal = { ...principal }
+		expect(() => currentViewAuthorization()).toThrow(ForbiddenException)
 	})
 })

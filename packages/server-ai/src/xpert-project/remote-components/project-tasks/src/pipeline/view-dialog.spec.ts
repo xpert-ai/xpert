@@ -88,6 +88,11 @@ jest.mock('@xpert-ai/shadcn-ui', () => {
             React.createElement('option', { value }, children)
     }
 })
+jest.mock('../bridge', () => ({
+    ...jest.requireActual('../bridge'),
+    canOpenWorkspace: () => true,
+    hasViewAction: (key: string) => key === 'pipeline-catalog' || key === 'pipeline-refresh'
+}))
 jest.mock('./bridge', () => ({
     ...jest.requireActual('./bridge'),
     readPipeline: jest.fn(),

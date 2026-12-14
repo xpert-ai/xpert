@@ -86,7 +86,7 @@ export class XpertProjectXpertBindingService {
         }
 
         project.xperts = currentXperts
-        if (changed && options.persist) await this.projectRepository.save(project)
+        if (changed && options.persist) await this.projectRepository.save({ id: project.id, xperts: project.xperts })
         return project
     }
 }

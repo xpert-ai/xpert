@@ -1,4 +1,6 @@
 {
+    "AssistantSettingsReleaseNotes": "Updated assistant settings in Workbench",
+    "AssistantSettingsInvalid": "Check the settings and selected resources.",
     "Notification": {
         "Email": "Email",
         "OrganizationEmailService": "Use organization email service"

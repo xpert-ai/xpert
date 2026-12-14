@@ -54,7 +54,9 @@ describe('VideoGenerationService', () => {
         const harness = createHarness()
         jest.spyOn(RequestContext, 'currentUser').mockReturnValue({ id: 'public-user' } as never)
         jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
-            clientSecretBindingType: SecretTokenBindingType.PUBLIC_XPERT
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            resourceScope: { kind: 'assistant', xpertId: 'xpert-1' }
         } as never)
 
         const result = await harness.service.listGenerators({ xpertId: 'xpert-1' })

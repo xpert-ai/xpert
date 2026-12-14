@@ -193,6 +193,46 @@ describe('shared inline application setup', () => {
     expect(apps.initialize).not.toHaveBeenCalled()
   })
 
+  it('rechecks plugins without replaying an installation or treating a blocked app as ready', () => {
+    const flow = flows.begin('plugin', 'app')
+    coordinator.resume(item, 'recheck')
+    const initialized = {
+      ...available,
+      application: {
+        application: detail.application,
+        marketplace: { tags: [] },
+        status: { appId: item.id, status: 'ready' as const }
+      }
+    }
+    coordinator.resume({ ...initialized, availability: 'unavailable' }, 'inline')
+    coordinator.resume({ ...initialized, availability: 'activating' }, 'recheck')
+    expect(flows.get('plugin', 'app')?.operationId).toBe(flow.operationId)
+    expect(coordinator.progress()[item.id]).toBeUndefined()
+    coordinator.resume(initialized, 'recheck')
+    expect(coordinator.progress()[item.id].stage).toBe('ready')
+    expect(flows.get('plugin', 'app')).toBeNull()
+    expect(api.ensurePlugin).not.toHaveBeenCalled()
+    expect(apps.initialize).not.toHaveBeenCalled()
+  })
+
+  it('clears a resolved plugin failure on recheck without submitting the application form', () => {
+    const flow = flows.begin('plugin', 'app')
+    flows.update(flow, 'failed', 'Missing dependency')
+    coordinator.resume(item, 'inline')
+    expect(coordinator.progress()[item.id].error).toBe('Missing dependency')
+    coordinator.resume(
+      {
+        ...available,
+        application: { application: detail.application, marketplace: { tags: [] }, status: detail.status }
+      },
+      'recheck'
+    )
+    expect(coordinator.progress()[item.id]).toEqual({ stage: 'configuring', busy: false, error: undefined })
+    expect(flows.get('plugin', 'app')?.operationId).toBe(flow.operationId)
+    expect(api.ensurePlugin).not.toHaveBeenCalled()
+    expect(apps.initialize).not.toHaveBeenCalled()
+  })
+
   it('clears an obsolete activation failure after the installed app becomes accessible', async () => {
     const flow = flows.begin('plugin', 'app')
     flows.update(flow, 'failed', 'Previous detail request failed')

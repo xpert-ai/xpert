@@ -41,9 +41,10 @@ describe('Project floating panel actions', () => {
           useValue: {
             project: signal({ id: 'project-1', name: 'Production analysis', xperts: [] }),
             tasks: signal([]),
+            releaseProject: jest.fn(),
             projectLoading: signal(false),
             projectError: signal(null),
-            projectAccess: signal(null),
+            projectAccess: signal({ capabilities: { canUse: true, canRead: true } }),
             loadProject: jest.fn()
           }
         }

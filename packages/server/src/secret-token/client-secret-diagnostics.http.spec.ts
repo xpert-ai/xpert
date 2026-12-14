@@ -1,6 +1,5 @@
 // Exercise the real Passport strategy and route guard; isolate credential storage and domain permissions.
 jest.mock('../api-key/api-key.service', () => ({ ApiKeyService: class {} }))
-jest.mock('../user', () => ({ UserService: class {} }))
 
 import {
 	Controller,
@@ -17,11 +16,11 @@ import { PassportModule, PassportStrategy } from '@nestjs/passport'
 import { Test } from '@nestjs/testing'
 import { ApiKeyBindingType, ISecretToken, SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import type { AddressInfo } from 'node:net'
-import { DataSource, EntityNotFoundError } from 'typeorm'
+import { EntityNotFoundError } from 'typeorm'
 import { Strategy } from 'passport'
 import { AllowClientSecretBindings } from '../shared/decorators/allowed-client-secret-bindings.decorator'
 import { ApiKeyService } from '../api-key/api-key.service'
-import { UserService } from '../user'
+import { ResolveClientSecretPrincipalQuery } from './queries/index'
 import { ApiKeyOrClientSecretAuthGuard } from '../shared/guards/api-key-or-client-secret.guard'
 import { SecretTokenService } from './secret-token.service'
 import { SecretTokenStrategy } from './secret-token.strategy'
@@ -80,7 +79,8 @@ describe('client-secret failure diagnostics over HTTP', () => {
 	let endpoint: string
 	let warnings: jest.SpyInstance
 	const credentials = { findBySecret: jest.fn() }
-	const users = { findOneByIdWithinTenant: jest.fn() }
+	const resolvePrincipal = jest.fn()
+	const checkGrant = jest.fn()
 	const queries = { execute: jest.fn() }
 	const keys = { findOneOrFailByIdString: jest.fn(), recordUse: jest.fn(), resolvePrincipal: jest.fn() }
 
@@ -94,9 +94,7 @@ describe('client-secret failure diagnostics over HTTP', () => {
 				AcceptedJwt,
 				ApiKeyOrClientSecretAuthGuard,
 				{ provide: SecretTokenService, useValue: credentials },
-				{ provide: UserService, useValue: users },
 				{ provide: ApiKeyService, useValue: keys },
-				{ provide: DataSource, useValue: {} },
 				{ provide: QueryBus, useValue: queries }
 			]
 		}).compile()
@@ -107,7 +105,23 @@ describe('client-secret failure diagnostics over HTTP', () => {
 	beforeEach(() => {
 		jest.resetAllMocks()
 		credentials.findBySecret.mockResolvedValue(record({ validUntil: new Date(0) }))
-		users.findOneByIdWithinTenant.mockResolvedValue({ id: 'user', tenantId: 'tenant', type: UserType.USER })
+		queries.execute.mockImplementation((query) =>
+			query instanceof ResolveClientSecretPrincipalQuery ? resolvePrincipal(query) : checkGrant()
+		)
+		resolvePrincipal.mockImplementation(async ({ credential: query }: ResolveClientSecretPrincipalQuery) => ({
+			id: query.createdById,
+			tenantId: query.tenantId,
+			type: UserType.USER,
+			principalType: 'client_secret',
+			clientSecretBindingType: query.type,
+			clientSecretId: query.id,
+			clientSecretExpiresAt: new Date(query.expiresAt),
+			requestedOrganizationId: query.organizationId,
+			resourceScope:
+				query.type === SecretTokenBindingType.USER_CONVERSATION
+					? { kind: 'conversation', conversationId: query.entityId }
+					: { kind: 'assistant', xpertId: query.entityId }
+		}))
 		warnings = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
 	})
 	afterEach(() => jest.restoreAllMocks())
@@ -155,7 +169,7 @@ describe('client-secret failure diagnostics over HTTP', () => {
 		expect(expectFailure(response, { reason: 'not_found', stage: 'credential_lookup' })).not.toHaveProperty(
 			'credentialId'
 		)
-		expect(users.findOneByIdWithinTenant).not.toHaveBeenCalled()
+		expect(resolvePrincipal).not.toHaveBeenCalled()
 	})
 
 	it('distinguishes infrastructure errors without logging exception text or changing the 401 response', async () => {
@@ -170,12 +184,12 @@ describe('client-secret failure diagnostics over HTTP', () => {
 		const response = await fetch(endpoint, { headers: { 'x-client-secret': secret } })
 		expect(response.status).toBe(401)
 		expectFailure(response, { reason: 'invalid', stage: 'credential_validation', credentialId })
-		expect(users.findOneByIdWithinTenant).not.toHaveBeenCalled()
+		expect(resolvePrincipal).not.toHaveBeenCalled()
 	})
 
 	it('identifies a missing principal without confusing it with a missing credential', async () => {
 		credentials.findBySecret.mockResolvedValue(record())
-		users.findOneByIdWithinTenant.mockRejectedValue(new NotFoundException(`${secret} ${digest}`))
+		resolvePrincipal.mockRejectedValue(new NotFoundException(`${secret} ${digest}`))
 		const response = await fetch(endpoint, { headers: { 'x-client-secret': secret } })
 		expect(response.status).toBe(401)
 		expectFailure(response, { reason: 'not_found', stage: 'principal', credentialId })
@@ -190,7 +204,7 @@ describe('client-secret failure diagnostics over HTTP', () => {
 
 	it('logs a revoked live grant without exposing the policy exception', async () => {
 		credentials.findBySecret.mockResolvedValue(record())
-		queries.execute.mockRejectedValue(new ForbiddenException(`${secret} ${digest}`))
+		checkGrant.mockRejectedValue(new ForbiddenException(`${secret} ${digest}`))
 		const response = await fetch(endpoint, { headers: { authorization: `Bearer ${secret}` } })
 		expect(response.status).toBe(403)
 		expectFailure(response, { reason: 'scope_denied', stage: 'grant', credentialId })

@@ -16,8 +16,9 @@ import {
   type TXpertProjectAccessSummary,
   type TXpertProjectSkillSummary
 } from '@xpert-ai/contracts'
-import { firstValueFrom } from 'rxjs'
+import { firstValueFrom, throwError } from 'rxjs'
 import { getErrorMessage, XpertTaskService } from '@cloud/app/@core'
+import { ProjectAccessContext } from './project-access'
 import { XpertProjectApiService, XpertProjectOverview, XpertProjectTaskRelations } from './project-api.service'
 
 const itemsOf = <T>(value: T[] | { items: T[]; total: number } | undefined) =>
@@ -26,6 +27,7 @@ const itemsOf = <T>(value: T[] | { items: T[]; total: number } | undefined) =>
 @Injectable({ providedIn: 'root' })
 export class XpertProjectFacade {
   readonly #api = inject(XpertProjectApiService)
+  readonly access = inject(ProjectAccessContext)
   readonly #taskService = inject(XpertTaskService)
   readonly project = signal<IXpertProject | null>(null)
   readonly projects = signal<IXpertProject[]>([])
@@ -49,6 +51,8 @@ export class XpertProjectFacade {
   readonly projectInstruction = signal('')
   readonly projectSkills = signal<TXpertProjectSkillSummary[]>([])
   readonly projectAccess = signal<TXpertProjectAccessSummary | null>(null)
+  readonly canUseAssistant = computed(() => this.access.can('assistant.use', this.projectAccess()))
+  readonly canReadConversations = computed(() => this.access.can('conversation.read', this.projectAccess()))
   readonly projectContentError = signal<string | null>(null)
   readonly loading = signal(false)
   readonly error = signal<string | null>(null)
@@ -104,19 +108,30 @@ export class XpertProjectFacade {
     this.projectContentError.set(null)
     this.scheduledTasks.set([])
     try {
+      if (this.access.session) {
+        this.project.set(null)
+        const overview = await this.access.session.start(id, (summary) => {
+          if (sequence !== this.#projectLoadSequence) return
+          this.setOverviewSummary(summary)
+          void this.loadConversations(id)
+        })
+        if (sequence !== this.#projectLoadSequence) return null
+        this.setOverviewSummary(overview)
+        if (this.canReadConversations()) void this.loadConversations(id)
+        return overview.project
+      }
       const project = await firstValueFrom(this.#api.get(id))
       if (sequence !== this.#projectLoadSequence) return null
       this.project.set(project)
       this.projectLoading.set(false)
       this.loading.set(false)
       void this.loadProjectOverview(id, sequence)
-      void this.loadProjectContent(id, sequence)
       void this.loadProjectAccess(id, sequence)
       void this.loadScheduledTasks(id, sequence)
-      void this.loadConversations(id)
       return project
     } catch (error) {
       if (sequence !== this.#projectLoadSequence) return null
+      this.access.session?.close()
       const message = getErrorMessage(error) || 'Failed to load project'
       this.projectError.set(message)
       this.error.set(message)
@@ -129,6 +144,21 @@ export class XpertProjectFacade {
     }
   }
 
+  releaseProject() {
+    if (!this.access.session) return
+    ++this.#projectLoadSequence
+    this.access.session.close(false)
+    this.project.set(null)
+    this.activities.set([])
+  }
+
+  transcript(projectId: string, conversationId: string) {
+    if (!this.canReadConversations() || this.project()?.id !== projectId) {
+      return throwError(() => new Error('Conversation unavailable'))
+    }
+    return this.#api.transcript(projectId, conversationId)
+  }
+
   async loadConversations(projectId = this.project()?.id) {
     const sequence = ++this.#conversationsLoadSequence
     const projectSequence = this.#projectLoadSequence
@@ -136,7 +166,7 @@ export class XpertProjectFacade {
     const id = projectId?.trim()
     this.conversationsTotal.set(null)
     this.conversationsError.set(null)
-    if (!id) {
+    if (!id || id !== this.project()?.id || !this.canReadConversations()) {
       this.conversations.set([])
       this.conversationsLoading.set(false)
       return []
@@ -145,7 +175,7 @@ export class XpertProjectFacade {
     this.conversationsLoading.set(true)
     try {
       const response = await firstValueFrom(this.#api.conversations(id))
-      if (!current()) return []
+      if (!current() || id !== this.project()?.id || !this.canReadConversations()) return []
       const items = response.items ?? []
       this.conversations.set(items)
       this.conversationsTotal.set(response.total)
@@ -376,16 +406,30 @@ export class XpertProjectFacade {
     return automation
   }
 
+  private setOverviewSummary(summary: {
+    project: IXpertProject
+    taskTotal: number | null
+    automationTotal: number
+    activities: IXpertProjectActivity[]
+  }) {
+    this.project.set(summary.project)
+    this.taskTotal.set(summary.taskTotal)
+    this.automationTotal.set(summary.automationTotal)
+    this.activities.set(summary.activities)
+  }
+
   private setOverview(overview: XpertProjectOverview) {
-    this.project.set(overview.project)
+    this.setOverviewSummary({
+      project: overview.project,
+      taskTotal: totalOf(overview.tasks),
+      automationTotal: totalOf(overview.automations),
+      activities: itemsOf(overview.activities)
+    })
     this.plans.set(itemsOf(overview.plans))
     this.tasks.set(itemsOf(overview.tasks))
-    this.taskTotal.set(totalOf(overview.tasks))
-    this.automationTotal.set(totalOf(overview.automations))
     this.assets.set(itemsOf(overview.assets))
     this.assetsTotal.set(totalOf(overview.assets))
     this.assetCount.set(overview.assetTotal ?? totalOf(overview.assets))
-    this.activities.set(itemsOf(overview.activities))
     this.automations.set(itemsOf(overview.automations))
   }
 
@@ -425,7 +469,10 @@ export class XpertProjectFacade {
   private async loadProjectAccess(projectId: string, sequence: number) {
     try {
       const access = await firstValueFrom(this.#api.access(projectId))
-      if (sequence === this.#projectLoadSequence) this.projectAccess.set(access)
+      if (sequence !== this.#projectLoadSequence) return
+      this.projectAccess.set(access)
+      if (this.access.can('project.content.read', access)) void this.loadProjectContent(projectId, sequence)
+      if (this.canReadConversations()) void this.loadConversations(projectId)
     } catch {
       if (sequence === this.#projectLoadSequence) this.projectAccess.set(null)
     }

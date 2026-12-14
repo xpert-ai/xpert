@@ -64,6 +64,7 @@ const BINARY_EDITABLE_SUBTREE_EXTENSIONS = new Set(['docx', 'xlsx', 'pptx', 'xls
 
 type TVolumeSubtreeOptions = {
     allowRootWorkspace?: boolean
+    canReadPath?: (canonicalPath: string) => boolean
     beforeMutation?: (volumeRelativePath: string, recursive: boolean) => Promise<void>
 }
 
@@ -101,6 +102,7 @@ export class VolumeSubtreeClient {
             const files = await listVolumeFiles(subtreeRoot.descriptorPath, relativePath, {
                 boundaryRoot: this.volume.serverRoot,
                 baseUrl,
+                canReadPath: this.options?.canReadPath,
                 depth: params?.deepth ?? 1
             })
 
@@ -378,6 +380,8 @@ export class VolumeSubtreeClient {
             )
             try {
                 assertPublicWorkspacePath(openedFile.volumeRelativePath, openedFile.fileStat)
+                if (this.options?.canReadPath && !this.options.canReadPath(openedFile.volumeRelativePath))
+                    throw new ForbiddenException()
             } catch (error) {
                 await openedFile.fileHandle.close()
                 throw error
@@ -433,6 +437,7 @@ export class VolumeSubtreeClient {
                     })
                     if (openedEntry.fileStat.isFile() && openedEntry.fileStat.nlink > 1) continue
                     assertPublicWorkspacePath(openedEntry.volumeRelativePath)
+                    if (this.options?.canReadPath && !this.options.canReadPath(openedEntry.volumeRelativePath)) continue
                     const archivePath = [prefix, entry.name].filter(Boolean).join('/')
                     if (openedEntry.fileStat.isDirectory()) {
                         yield { archivePath: `${archivePath}/`, type: 'directory' }

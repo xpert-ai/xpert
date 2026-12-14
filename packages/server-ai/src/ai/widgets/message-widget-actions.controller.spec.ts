@@ -179,11 +179,16 @@ it('accepts an encoded scoped package action and rejects invalid form payloads a
         ])
         expect((await post(fields, cancelAction)).status).toBe(200)
         expect(cancel.execute).toHaveBeenCalledWith({ threadId: 'thread', messageId, widgetId: 'card', fields })
-        binding = SecretTokenBindingType.USER_CONVERSATION
-        expect((await post(fields)).status).toBe(403)
-        expect(handler.execute).toHaveBeenCalledTimes(1)
-        binding = SecretTokenBindingType.PUBLIC_XPERT
-        expect((await post(fields)).status).toBe(200)
+        for (const denied of [
+            SecretTokenBindingType.USER_CONVERSATION,
+            SecretTokenBindingType.PUBLIC_XPERT,
+            SecretTokenBindingType.PUBLIC
+        ]) {
+            binding = denied
+            expect((await post(fields)).status).toBe(403)
+            expect(handler.execute).toHaveBeenCalledTimes(1)
+        }
+        binding = SecretTokenBindingType.ENTERPRISE_XPERT
         expect((await post(fields, '@test/dashboard:review.constructor')).status).toBe(404)
         app.get(StrategyBus).remove('org-a', '@test/dashboard', 'uninstall')
         expect((await post(fields)).status).toBe(404)

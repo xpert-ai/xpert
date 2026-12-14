@@ -1,3 +1,4 @@
+import { viewPermissions } from './permissions'
 import { useState } from 'react'
 import { Button, Popover, PopoverTrigger, PopoverContent, cn } from '@xpert-ai/shadcn-ui'
 import { CodingToolIcon } from '../../../../shared/coding-tools/coding-tool-icon'
@@ -62,7 +63,9 @@ export function DelegatedExecutionList({ attempts, locale, onError, returnPositi
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    disabled={!!busy}
+                                    disabled={!viewPermissions.can('execution.open') || !!busy}
+                                    title={viewPermissions.can('execution.open') ? undefined : t.readOnlyHint}
+                                    className="disabled:pointer-events-auto disabled:cursor-not-allowed"
                                     onClick={async (event) => {
                                         event.stopPropagation()
                                         setBusy(child.id)

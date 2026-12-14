@@ -1,0 +1,196 @@
+---
+title: 'Resource authorization architecture and extension points'
+description: 'Trace a permission from its server policy to project Views and ChatKit. Learn how to share resources, protect new actions, and add a policy source.'
+---
+
+A visitor can ask a public Assistant a question and still have no permission to list sandbox services. A project member can read a task and still have no permission to change it. Xpert evaluates each action against the current resource. [Role permissions](/en/guides/role-permissions) supply one part of that decision.
+
+## What a public visitor can do
+
+Both entry points use a `PUBLIC` identity. The server creates a short-lived credential bound to one resource. In `RequestContext` the visitor runs as a communication user with the bound tenant and organization. The visitor inherits no permissions from the owner or a signed-in browser session.
+
+| Entry point      | Session request                               | Access                                                                                                        |
+| ---------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Public Assistant | `POST /api/xpert/:identifier/chatkit-session` | Chat with the published Assistant, manage the visitor's own conversations, and use permitted Workbench Views. |
+| Public project   | `POST /api/xpert-project/:id/session`         | Read authorized content in that project. The session endpoint returns only a credential.                      |
+
+Publishing an Assistant leaves member conversations, other visitors' threads, authoring drafts, and associated projects private. During a run, the server can read the environment and workspace bound to the published release after checking their scope. This grants no workspace management rights. A public project has a separate sharing setting.
+
+### Share a project
+
+New, copied, and imported projects start with `isPublic` set to `false`. Only the project owner in the current organization can change it. The project must have `active` status and a valid tenant, organization, and owner.
+
+**Review files and conversation text before sharing.** Anyone who knows the project ID can read the permitted content, including existing and future ordinary project conversations. Redaction catches recognizable secrets. Free text and downloadable files can still contain private information.
+
+1. As the owner, send `PUT /api/xpert-project/:id` with `{"isPublic": true}`.
+2. Open `/project/:id` signed out. For an iframe or a signed-in browser, use `/project/:id?access=public` to force visitor access. The timeline URL is `/project/:id/timeline?access=public`. If session creation fails, the page stays in visitor mode.
+3. The page keeps the ten-minute project credential in memory. It reads `allowedActions` and `views` from `GET /api/xpert-project/overview?projectId=…`. Each View lists its permitted queries in `readActions`. The same project components display live data for members and visitors.
+
+| Area               | Visible to visitors                                                  | Restrictions                                                                                           |
+| ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Overview and tasks | Project summary, timeline, registered pipeline queries               | No task changes or pipeline execution                                                                  |
+| Files              | List, read, and download authorized files                            | No uploads or edits. Listings and archives also exclude the root `project.md` and `skills/` directory. |
+| Conversations      | Visible message text on the current branch of a project conversation | No sending or management. Attachments, tool calls, reasoning, and execution details stay private.      |
+| Configuration      | Summaries of experts, member roles, skills, and automations          | No member identities, project instructions, credentials, automation prompts, or changes                |
+
+The credential grants no access to other projects or drafts. Set `isPublic` to `false` to block the next visitor request. Reopening the project uses the same URL and can restore access for unexpired credentials. Previously downloaded content remains with its recipients.
+
+## How the platform decides
+
+`AuthorizationService` evaluates four inputs for every decision.
+
+| Input    | Trusted source                                                                | Example                    |
+| -------- | ----------------------------------------------------------------------------- | -------------------------- |
+| Subject  | Identity verified by the server                                               | Member or `PUBLIC` visitor |
+| Resource | Credential binding or verified domain object                                  | Current project ID         |
+| Action   | Endpoint metadata or a domain action constant                                 | `task.update`              |
+| Context  | Organization, current access control list (ACL), and verified request details | Membership in this project |
+
+`ApiKeyOrClientSecretAuthGuard` authenticates the caller. It normalizes legacy `PUBLIC_XPERT` bindings to `PUBLIC` for authorization. Existing `API_KEY` and `USER_XPERT` flows keep their binding rules.
+
+Public access defaults to denied. The route must explicitly admit `SecretTokenBindingType.PUBLIC` through `@AllowClientSecretBindings`. A method declaration replaces the controller list. The request also needs `@ResourceAction` and exactly one endpoint permission. For endpoints where members rely on an ACL, use `@ResourceEndpointPermission` alone for scoped credentials. Combining it with `@Permissions` causes rejection. Decorators supply metadata. Keep the authentication and resource guards in place.
+
+The resource kind selects a registered policy. Unknown actions, missing scope, and mismatched resources fail closed. Domain services still check ownership, state, and the requested object. An optional `PolicySource` can narrow code policies and ACLs. When enabled, it requires a matching allow and gives a matching deny priority. Adding a new operation still requires code support.
+
+### When the platform checks permissions
+
+1. **When loading a page**, the server evaluates the actions available for the current resource. It sends action names or permission flags to the client. The client uses these results to enable controls and skip requests that would be denied.
+2. **When executing an action**, the server derives the caller and resource again, checks the route and domain policy, and verifies the actual object. A public request grant stays on the server and applies only to the matching request. A client cannot replay a permission from a previous response.
+
+For example, a member may lose editing rights while a task form is open. The next write must fail even if the page still shows an enabled Save button.
+
+### Example of a task update
+
+For a member, load `access` from the current project ACL on the server. Use `evaluateMany` to prepare the page's permission flags.
+
+```ts
+const target = {
+  subject: user,
+  resource: { kind: 'project', projectId },
+  context: { organizationId, access: new ProjectMembership(user.id, access) }
+} as const
+
+const allowed = await authorization.evaluateMany({
+  ...target,
+  actions: ['task.read', 'task.update']
+})
+```
+
+1. Keep the endpoint permissions, `@UseGuards(XpertProjectGuard)`, and `@RequireProjectAction('task.update')` on the write route. At write time, resolve fresh access and call `await authorization.assertAllowed({ ...target, action: 'task.update' })`. Verify the task belongs to the project, the project accepts edits, and the revision matches.
+2. Map the View's `change` operation to `task.update`. The task component calls `taskPermissions(graph).can('task.update')`. This requires both `canEditPlan === true` and `change` in the current manifest. Check the control and the request handler.
+3. Clear previous permissions when changing account, organization, or project. Ignore stale responses. A missing grant disables the action. A direct request still goes through the server checks.
+
+### View discovery and invocation
+
+The host uses `resolveViewAccess` to select `standard`, `restricted`, or `denied`. A View such as the knowledge base can declare `access: { publicVisitor: 'deny' }`. The platform enforces it for both discovery and direct requests. Omitting the field retains all other checks.
+
+Public project reads use the restricted path. The host rechecks project visibility, ownership, scope, and View, bypasses member caches, and limits provider access to the call. A failed check ends the request. Uploads, file sessions, and draft bindings remain unavailable.
+
+`POST /api/view-hosts/project/:id/views/:viewKey/actions/:actionKey` can run a read query such as `pipeline-list` or `download` only when the policy permits it, the host lists it in `readActions`, and the current manifest declares a JSON `invoke` action with `requiredHostAccess: 'read'`. A download also requires both `file.read` and `file.download`. GET data parameters cannot execute actions.
+
+## ChatKit sandbox permissions
+
+Deploy the API that returns `allowedActions` from `GET /api/ai/assistants/:id/runtime-capabilities` first. ChatKit UI introduced support for this field in `0.31.1` through `@xpert-ai/xpert-sdk` `0.32.0`. Update the host to ChatKit UI `0.31.2` or a later patch in the same series and rebuild the iframe.
+
+The API calls `AuthorizationService.evaluateMany` to determine which actions the caller can request for the Assistant in the current organization. ChatKit discards previous grants when the client, Assistant, or project changes. Each service request still requires access to the specific thread and service.
+
+| Client check                  | Member permission required | Apply before                                                |
+| ----------------------------- | -------------------------- | ----------------------------------------------------------- |
+| `can('sandbox.service.read')` | `CHAT_VIEW`                | Initial load, tool-triggered refresh, recovery, and polling |
+| `can('sandbox.service.stop')` | `XPERT_EDIT`               | Enabling the stop button and sending the stop request       |
+
+A visitor receives neither grant. Pending, missing, invalid, or failed capability responses pause sandbox requests while chat continues. The server independently checks the thread's Assistant, organization, project access, and service ownership.
+
+## How to add an action
+
+Follow the existing `sandbox.service.stop` action from the policy to the UI. Listing services and stopping a service are separate actions. A successful list request tells the caller nothing about permission to stop an individual service.
+
+### 1. Choose the resource and register its policy
+
+In `packages/server-ai/src/authorization`, `SandboxServicePolicy` implements `ResourceAccessPolicy` and declares its resource kind with `@ResourcePolicy('sandbox')`. The host registers the policy explicitly in `ai-authorization.ts`.
+
+```ts
+export const aiAuthorization = AuthorizationModule.forRoot([AssistantPolicy, ProjectPolicy, SandboxServicePolicy])
+```
+
+Extend the existing policy for an action on a known resource. Add a policy to this list only for a new resource kind. The decorator alone cannot register it. A missing or duplicate kind on a registered policy prevents startup.
+
+In `sandbox-service.policy.ts`, the `sandboxPermissions` map associates `sandbox.service.stop` with `XPERT_EDIT`. The policy's `resolve` method checks the resource, credential binding, organization, and permissions. It returns `{ resourceId, role: 'runtime', permission }` on success and `undefined` for an unknown action or a failed check. The domain module owns these rules. The registry and service in `server-core` select the policy by resource kind and combine the results.
+
+### 2. Protect the request
+
+In `sandbox-runtime.guard.ts`, the same map supplies the endpoint permission for each action.
+
+```ts
+export function RequireSandboxAction(action: SandboxAction) {
+  return applyDecorators(ResourceAction(action), Permissions(sandboxPermissions[action]))
+}
+```
+
+The stop endpoint declares `@Post(':serviceId/stop')` and `@RequireSandboxAction('sandbox.service.stop')`. The controller keeps both `ApiKeyOrClientSecretAuthGuard` and `SandboxRuntimeGuard`. The second guard reads and validates `action` from route metadata and derives the target from the verified conversation.
+
+```ts
+const conversation = await this.threads.assertScope(context)
+const id = conversation?.xpertId || conversation?.id
+if (!id) throw new ForbiddenException()
+
+await this.authorization.assertAllowed({
+  ...sandboxTarget(id, conversation.organizationId),
+  action
+})
+```
+
+`sandboxTarget` gets the caller from `RequestContext`. A personal thread without an Assistant uses its own ID. The domain service must still check that the requested service belongs to the thread. The server can reject the operation even when the client showed a stop button.
+
+### 3. Pass the decision to the UI
+
+| Use case                         | Server method   | Result                                   |
+| -------------------------------- | --------------- | ---------------------------------------- |
+| Branch on a single decision      | `authorize`     | Denial or a grant scoped to the resource |
+| Require access before continuing | `assertAllowed` | Grant on success, HTTP 403 on denial     |
+| Prepare several controls at once | `evaluateMany`  | Booleans indexed by action name          |
+
+`allowedRuntimeActions` passes the keys from the same map to `evaluateMany` and includes only actions that returned `true` in `allowedActions`. This simplified excerpt from ChatKit's internal `StreamSession` uses `ready` to mean that the client is configured and any required thread history and project scope are resolved.
+
+```ts
+const can = useRuntimeActions(client, assistantId, projectId, ready)
+const controls = {
+  enabled: can('sandbox.service.read'),
+  canStop: can('sandbox.service.stop')
+}
+```
+
+Pass `controls` to the hook that manages sandbox requests. Use `enabled` for reads and polling. Check `canStop` both on the button and before sending the request. Recheck the current target when switching threads and discard stale responses. The UI never needs to identify a public visitor.
+
+## How to add database rules
+
+The current deployment registers code policies only. To connect storage, implement the optional `PolicySource.load(scope)` method. Read the complete rule set for the tenant, organization, resource kind, and resource ID. Pass `{ imports: [StorageModule], source: DatabasePolicySource }` as the second argument to the existing `forRoot` call. Supply both classes in the integration. Return the actual scope from storage so the platform can compare it with the requested scope.
+
+This test fixture covers one sandbox scope. If two members could previously read and stop services, only the member identified by `limitedUserId` loses permission to stop them.
+
+```ts
+import type { PolicyScope, PolicySet } from '@xpert-ai/server-core'
+
+function testRules(scope: PolicyScope, limitedUserId: string): PolicySet {
+  return {
+    ...scope,
+    rules: [
+      { action: 'sandbox.service.read', effect: 'allow' },
+      { action: 'sandbox.service.stop', effect: 'allow' },
+      { action: 'sandbox.service.stop', effect: 'deny', subjectId: limitedUserId }
+    ]
+  }
+}
+```
+
+- Code policies and resource checks set the maximum access. The allow rules in this example cannot give public visitors sandbox access.
+- With a source enabled, every action needs a matching allow. Filter rules by the `role` returned by the policy or by the caller's `subjectId`. A matching deny takes precedence. The example also blocks starting services because it has no allow rule for that action.
+- Populate complete rule sets for every resource handled by the service instance before enabling the source. Empty rules, malformed data, and mismatched scopes deny access. A loading exception returns HTTP 503. Each batch reads the source at most once. The next request evaluates the rules again.
+- After integration, changing restrictions on existing actions requires only a data update. New resources, new operations, and broader code grants still require implementation and tests.
+
+## Verify the result
+
+- In a fresh visitor session, send a message to the public Assistant. Confirm a reply and zero requests to `GET /api/ai/sandbox/threads/:threadId/services`, including after reopening the conversation.
+- With a member account, check service listing and stopping separately on an authorized test thread. A read-only member cannot stop services.
+- In a signed-in browser, force `?access=public`. Check all four areas above. Verify the API rejects task updates, another project's data, and drafts even when requested directly.
+- Disable project sharing and retry a read with the existing visitor session. Verify rejection. Confirm the public Assistant still answers questions.

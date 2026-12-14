@@ -41,6 +41,7 @@
     "@xpert-ai/plugin-sdk": "workspace:*",
     "langchain": "0.3.31",
     "lodash-es": "^4.17.21",
+    "qrcode": "^1.5.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "reflect-metadata": "^0.2.2",

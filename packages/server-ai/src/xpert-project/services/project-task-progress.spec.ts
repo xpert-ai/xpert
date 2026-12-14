@@ -1,3 +1,5 @@
+import { AuthorizationModule } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../authorization/project.policy'
 import { ProjectPipelineProjectionProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { writeTaskProjection } from './task-projection/project-task-projection.writer'
 import { ProjectTaskProjectionService } from './task-projection/project-task-projection.service'
@@ -41,6 +43,7 @@ async function fixture() {
     }
     manager.transaction.mockImplementation(async (action) => action(manager))
     const module = await Test.createTestingModule({
+        imports: [AuthorizationModule.forRoot([ProjectPolicy])],
         providers: [
             { provide: ProjectPipelineProjectionProviderRegistry, useValue: { listForActor: () => [] } },
             ProjectTaskGraphService,
@@ -51,7 +54,9 @@ async function fixture() {
             { provide: getRepositoryToken(XpertProjectTask), useValue: { manager, find: async () => rows } },
             {
                 provide: ProjectAccessRuntimeService,
-                useValue: { listReadable: async () => [{ role: 'editor', archived: false }] }
+                useValue: {
+                    listReadable: async () => [{ projectId: context.projectId, role: 'editor', archived: false }]
+                }
             },
             {
                 provide: ProjectTaskProviderRegistry,

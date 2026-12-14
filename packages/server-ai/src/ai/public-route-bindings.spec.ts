@@ -3,16 +3,38 @@ import { Reflector } from '@nestjs/core'
 import { AIPermissionsEnum, SecretTokenBindingType } from '@xpert-ai/contracts'
 import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
 import { ALLOWED_CLIENT_SECRET_BINDINGS_METADATA } from '../../../server/src/shared/decorators/allowed-client-secret-bindings.decorator'
+import { RESOURCE_ACTION_METADATA } from '../../../server/src/authorization/model'
 import { ViewExtensionController } from '../../../server/src/view-extension/view-extension.controller'
 import { AssistantsController } from './assistant.controller'
 import { ConversationsController } from './conversation.controller'
 import { ThreadsController } from './thread.controller'
 import { ConversationSidebarController } from './conversation-sidebar/sidebar.controller'
 import { ThreadRecoveryController } from './thread-recovery/thread-recovery.controller'
+import { ConnectorRuntimeController } from './connector-runtime.controller'
+import { McpAppsRuntimeController } from './mcp-apps-runtime.controller'
+import { MessageWidgetActionsController } from './widgets/message-widget-actions.controller'
 import { SandboxRuntimeController } from './sandbox-runtime.controller'
 import { AssistantWorkspaceFilesController } from './assistant-workspace-files.controller'
 
 const reflector = new Reflector()
+const expectedActions: Record<string, string> = {
+    runStream: 'assistant.chat',
+    createThread: 'conversation.create',
+    copyThread: 'conversation.create',
+    createConversation: 'conversation.create',
+    updateConversation: 'conversation.manageOwn',
+    patchThread: 'conversation.manageOwn',
+    deleteThread: 'conversation.manageOwn',
+    setModelPreference: 'assistant.model.preference',
+    getSlotViews: 'view.slot.list',
+    getViewManifest: 'view.manifest.read',
+    getRemoteComponentEntry: 'view.entry.read',
+    getViewData: 'view.data.read',
+    getViewParameterOptions: 'view.parameterOptions.read',
+    getLocalDraftBinding: 'view.localDraftBinding.read',
+    executeAction: 'view.action.execute',
+    executeFileAction: 'view.fileAction.execute'
+}
 
 // This list records the approved public surface, including View routes and private side chats.
 // A CHAT_VIEW annotation alone must never grow this audience.
@@ -66,6 +88,9 @@ describe('public routes preserve the explicitly approved audience', () => {
                 'executeFileAction'
             ]
         },
+        { controller: ConnectorRuntimeController, methods: [] },
+        { controller: McpAppsRuntimeController, methods: [] },
+        { controller: MessageWidgetActionsController, methods: [] },
         { controller: SandboxRuntimeController, methods: [] },
         { controller: AssistantWorkspaceFilesController, methods: [] }
     ])('$controller.name exposes exactly its approved public methods', ({ controller, methods }) => {
@@ -80,8 +105,9 @@ describe('public routes preserve the explicitly approved audience', () => {
                     ALLOWED_CLIENT_SECRET_BINDINGS_METADATA,
                     [handler, controller]
                 )
-                if (!bindings?.includes(SecretTokenBindingType.PUBLIC_XPERT)) continue
+                if (!bindings?.includes(SecretTokenBindingType.PUBLIC)) continue
                 admitted.add(name)
+                expect(reflector.get(RESOURCE_ACTION_METADATA, handler)).toBe(expectedActions[name] ?? 'assistant.read')
                 expect(bindings).toContain(SecretTokenBindingType.ENTERPRISE_XPERT)
                 expect(reflector.getAllAndOverride(PERMISSIONS_METADATA, [handler, controller])).toEqual([
                     AIPermissionsEnum.CHAT_VIEW

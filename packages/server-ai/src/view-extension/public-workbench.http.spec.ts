@@ -1,8 +1,9 @@
+import { aiAuthorization } from '../authorization/ai-authorization'
 import { ForbiddenException, type ExecutionContext, type INestApplication } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { Reflector } from '@nestjs/core'
 import { Test } from '@nestjs/testing'
-import { RequestContextMiddleware as PluginContextMiddleware } from '@xpert-ai/plugin-sdk'
+import { BUILTIN_GLOBAL_SCOPE, RequestContextMiddleware as PluginContextMiddleware } from '@xpert-ai/plugin-sdk'
 import {
     AGENT_WORKBENCH_SLOT,
     AIPermissionsEnum,
@@ -135,7 +136,8 @@ describe('public Workbench HTTP authorization', () => {
             {
                 resolve: async () => ({ instanceId: 'assistant', currentId: 'assistant', versionIds: ['assistant'] })
             } as never,
-            { resolveInstallation: async () => null } as never
+            { resolveInstallation: async () => null } as never,
+            { evaluateMany: jest.fn() }
         )
         const cacheService = new ViewExtensionCacheService(
             {
@@ -153,7 +155,7 @@ describe('public Workbench HTTP authorization', () => {
             {
                 listEntries: () => [{ providerKey: 'fixture', provider }],
                 get: () => provider,
-                getSource: () => undefined
+                getSource: () => ({ kind: 'builtin', scopeKey: BUILTIN_GLOBAL_SCOPE })
             } as never,
             { get: () => host } as never,
             new ViewExtensionPermissionService(),
@@ -195,11 +197,15 @@ describe('public Workbench HTTP authorization', () => {
             }
         }
         const module = await Test.createTestingModule({
+            imports: [aiAuthorization],
             controllers: [ViewExtensionController],
-            providers: [{ provide: ViewExtensionService, useValue: service }]
+            providers: [
+                { provide: ViewExtensionService, useValue: service },
+                { provide: QueryBus, useValue: { execute: jest.fn() } }
+            ]
         })
             .overrideGuard(ApiKeyOrClientSecretAuthGuard)
-            .useValue(new FixtureAuthGuard(new Reflector(), { execute: jest.fn() } as unknown as QueryBus))
+            .useClass(FixtureAuthGuard)
             .compile()
         app = module.createNestApplication({ logger: false })
         const plugin = new PluginContextMiddleware(),
@@ -310,6 +316,14 @@ describe('public Workbench HTTP authorization', () => {
         expect(provider.getViewData.mock.calls[0][0]).toMatchObject({
             runtimeScope: { workspaceFiles: { catalog: 'user-xperts', userId: 'visitor-a' } }
         })
+    })
+    it('retains permitted Workbench actions and both legacy slot aliases', async () => {
+        for (const slot of ['agent.workbench', 'agent.workbench.main', 'agent.workbench.fixed']) {
+            expect((await request('/agent/assistant/slots/' + slot + '/views')).status).toBe(200)
+        }
+        const response = await request(view + '/actions/read', { body: {} })
+        expect(response.status).toBe(201)
+        expect(provider.executeViewAction).toHaveBeenCalledTimes(1)
     })
     it('isolates cached data across visitors', async () => {
         expect(await (await request(view + '/data')).json()).toMatchObject({ item: { owner: 'visitor-a' } })

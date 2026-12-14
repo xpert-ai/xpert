@@ -1,7 +1,10 @@
+import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { noAssistantPrincipal } from '../../xpert/assistant-principal/testing/no-assistant-principal.fixture'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ForbiddenException } from '@nestjs/common'
 import { Repository } from 'typeorm'
+import { ResolvePublicProjectQuery } from '../queries'
+import { ResolvePublicProjectHandler } from '../queries/handlers/resolve-public-project.handler'
 import { XpertProject } from '../entities/project.entity'
 import { XpertProjectMembership } from '../entities/project-membership.entity'
 import { XpertProjectAccessService } from './project-access.service'
@@ -27,6 +30,94 @@ describe('XpertProjectAccessService', () => {
         jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user-1')
         xpertBindingService.resolveCurrentById.mockResolvedValue({ id: 'xpert-1' })
         xpertBindingService.contains.mockReturnValue(false)
+    })
+
+    it('checks live visibility on bootstrap and scopes every credential lookup to its own organization', async () => {
+        const service = createService()
+        const handler = new ResolvePublicProjectHandler(service)
+        const query = new ResolvePublicProjectQuery('p', 't', 'org')
+        const where = { id: 'p', isPublic: true, status: 'active' }
+        const scope = { tenantId: 't', organizationId: 'org' }
+        const row = Object.assign(new XpertProject(), scope, { id: 'p', ownerId: 'owner' })
+        const find = jest.mocked(projectRepository.findOne)
+        find.mockResolvedValueOnce(row).mockResolvedValueOnce(row).mockResolvedValueOnce(null)
+        await expect(service.findPublicProject('p')).resolves.toMatchObject({ ...scope, projectId: 'p' })
+        expect(find).toHaveBeenNthCalledWith(1, expect.objectContaining({ where, loadEagerRelations: false }))
+        await expect(handler.execute(query)).resolves.toEqual({ ...scope, projectId: 'p' })
+        expect(find).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { ...where, ...scope } }))
+        await expect(handler.execute(query)).resolves.toBeNull()
+        await expect(handler.execute(new ResolvePublicProjectQuery('p', 't', null))).resolves.toBeNull()
+        expect(find).toHaveBeenCalledTimes(3)
+    })
+
+    it('restricts visibility changes to the authenticated owner in the current organization', async () => {
+        const service = createService()
+        const project = Object.assign(new XpertProject(), {
+            id: 'p',
+            tenantId: 'tenant-1',
+            organizationId: 'org-1',
+            ownerId: 'user-1',
+            status: 'active'
+        })
+        jest.spyOn(RequestContext, 'currentUser').mockReturnValue({
+            id: 'user-1',
+            tenantId: 'tenant-1',
+            type: UserType.USER
+        })
+        const api = jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue(null)
+        const owner = jest.spyOn(service, 'assertIsOwner').mockResolvedValue({ role: 'owner', project })
+        for (const flag of [true, false])
+            await expect(service.assertCanChangeVisibility('p', flag)).resolves.toEqual({
+                id: 'p',
+                tenantId: 'tenant-1',
+                organizationId: 'org-1',
+                ownerId: 'user-1',
+                status: 'active'
+            })
+        for (const update of [
+            { organizationId: 'other' },
+            { ownerId: 'other' },
+            { tenantId: 'other' },
+            { status: 'archived' }
+        ]) {
+            owner.mockResolvedValueOnce({ role: 'owner', project: Object.assign(new XpertProject(), project, update) })
+            await expect(service.assertCanChangeVisibility('p', true)).rejects.toThrow(ForbiddenException)
+        }
+        owner.mockRejectedValueOnce(new ForbiddenException())
+        await expect(service.assertCanChangeVisibility('p', false)).rejects.toThrow(ForbiddenException)
+        api.mockReturnValue({
+            id: 'user-1',
+            tenantId: 'tenant-1',
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.USER_XPERT
+        })
+        await expect(service.assertCanChangeVisibility('p', true)).rejects.toThrow(ForbiddenException)
+    })
+
+    it('never resolves a public credential as a member, even with an explicit actor override', async () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            id: 'user-1',
+            tenantId: 'tenant-1',
+            type: UserType.COMMUNICATION,
+            principalType: 'client_secret',
+            clientSecretBindingType: SecretTokenBindingType.PUBLIC,
+            resourceScope: { kind: 'project', projectId: 'project-1' }
+        })
+        const service = createService()
+        const actor = { userId: 'owner', tenantId: 'tenant-1', organizationId: 'org-1' }
+        await expect(service.readableProjects(['project-1'])).resolves.toEqual([])
+        await expect(service.assistantBoundProjects(actor, ['project-1'], 'assistant')).resolves.toEqual(new Set())
+        for (const check of [
+            'assertCanRead',
+            'assertCanUse',
+            'assertCanEdit',
+            'assertCanManage',
+            'assertIsOwner',
+            'assertCanPurge'
+        ] as const)
+            await expect(service[check]('project-1')).rejects.toThrow(ForbiddenException)
+        await expect(service.assertCanUseXpert('project-1', 'assistant', actor)).rejects.toThrow(ForbiddenException)
+        expect(projectRepository.findOne).not.toHaveBeenCalled()
     })
 
     it.each([

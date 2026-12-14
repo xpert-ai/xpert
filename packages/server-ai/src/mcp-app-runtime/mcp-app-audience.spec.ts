@@ -49,4 +49,13 @@ describe('delegated MCP App audience', () => {
         await assertMcpAppAssistantAudience(context, f.bus)
         expect(f.execute).not.toHaveBeenCalled()
     })
+    it('rejects project credentials before resolving the execution chain', async () => {
+        jest.spyOn(RequestContext, 'currentApiPrincipal').mockReturnValue({
+            principalType: 'client_secret',
+            resourceScope: { kind: 'project', projectId: 'project' }
+        })
+        const f = queries({})
+        await expect(assertMcpAppAssistantAudience(context, f.bus)).rejects.toThrow()
+        expect(f.execute).not.toHaveBeenCalled()
+    })
 })

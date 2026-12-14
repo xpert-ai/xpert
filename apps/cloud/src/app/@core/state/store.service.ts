@@ -15,7 +15,7 @@ import {
   AiFeatureEnum,
   RequestScopeLevel
 } from '@xpert-ai/contracts'
-import { Injectable, inject } from '@angular/core'
+import { Injectable, inject, untracked } from '@angular/core'
 import { StoreConfig, Store as AkitaStore, Query } from '@datorama/akita'
 import { NgxPermissionsService, NgxRolesService } from 'ngx-permissions'
 import { combineLatest } from 'rxjs'
@@ -408,9 +408,8 @@ export class Store {
   }
 
   set featureOrganizations(featureOrganizations: IFeatureOrganization[]) {
-    this.appStore.update({
-      featureOrganizations: featureOrganizations
-    })
+    // Menu subscribers read feature signals synchronously. They must not become dependencies of the scope selector writing them.
+    untracked(() => this.appStore.update({ featureOrganizations }))
   }
 
   get featureContextHydrated(): boolean {

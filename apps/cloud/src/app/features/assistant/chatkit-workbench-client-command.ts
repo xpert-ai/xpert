@@ -16,6 +16,10 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
   views: Pick<ViewExtensionApiService, 'getSlotViews'>
   commands: Pick<ViewClientCommandRegistry, 'execute'>
   conversations?: Pick<ChatConversationService, 'getMessages'>
+  settings?: {
+    published: (assistantId: string) => void
+    open: (route: string[]) => void
+  }
 }): NonNullable<ChatKitWorkbenchOptions['onClientCommand']> {
   return async (
     request: ChatKitWorkbenchClientCommandRequest & {
@@ -73,6 +77,29 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       (!request.resourceCard && !manifest.clientCommands?.some((command) => command.key === request.commandKey))
     ) {
       return { success: false, code: 'forbidden' }
+    }
+    if (request.commandKey === 'assistant_settings_published' || request.commandKey === 'assistant_settings_open') {
+      if (
+        manifest.source.provider !== 'platform.assistant-settings' ||
+        scope.runtimeScope.projectId ||
+        !options.settings
+      )
+        return { success: false, code: 'forbidden' }
+      if (request.commandKey === 'assistant_settings_published') {
+        options.settings.published(scope.assistantId)
+        return { success: true }
+      }
+      if (!payload || typeof payload !== 'object' || !('target' in payload)) return { success: false, code: 'invalid' }
+      if (payload.target === 'integration') options.settings.open(['/settings/integration/create'])
+      else if (
+        payload.target === 'studio' &&
+        'id' in payload &&
+        typeof payload.id === 'string' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(payload.id)
+      )
+        options.settings.open(['/xpert/x', payload.id, 'agents'])
+      else return { success: false, code: 'invalid' }
+      return { success: true }
     }
     return options.commands.execute(request.commandKey, payload, {
       hostType: 'agent',

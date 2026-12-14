@@ -1,3 +1,6 @@
+import { FixturePublicPolicy } from './public-policy.test-fixture'
+import { AuthorizationModule, AuthorizationService } from '../../authorization/index'
+import { ResourceAction } from '../../authorization/model'
 import { ApiKeyOrClientSecretAuthGuard } from './api-key-or-client-secret.guard'
 import { QueryBus } from '@nestjs/cqrs'
 import { AllowClientSecretBindings } from '../decorators/allowed-client-secret-bindings.decorator'
@@ -110,6 +113,7 @@ class AccountController {
 
 	@Permissions(AIPermissionsEnum.XPERT_EDIT)
 	@Get('configuration')
+	@ResourceAction('fixture.read')
 	configuration() {
 		return { private: true }
 	}
@@ -117,8 +121,8 @@ class AccountController {
 
 @Injectable()
 class RouteAuthentication extends ApiKeyOrClientSecretAuthGuard {
-	constructor(reflector: Reflector, queries: QueryBus) {
-		super(reflector, queries)
+	constructor(reflector: Reflector, queries: QueryBus, policies: AuthorizationService) {
+		super(reflector, queries, policies)
 	}
 	protected override authenticateClientSecret(context: ExecutionContext) {
 		const request = context.switchToHttp().getRequest<{ user?: Partial<IUser>; headers: Record<string, string> }>()
@@ -190,6 +194,7 @@ class RuntimeController {
 	@Get('visitor-chat')
 	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Permissions(AIPermissionsEnum.CHAT_VIEW)
+	@ResourceAction('fixture.read')
 	visitorChat() {
 		return { business: true }
 	}
@@ -197,6 +202,7 @@ class RuntimeController {
 	@AllowClientSecretBindings(SecretTokenBindingType.PUBLIC_XPERT)
 	@Get('configuration')
 	@Permissions(AIPermissionsEnum.XPERT_EDIT)
+	@ResourceAction('fixture.read')
 	configuration() {
 		return { private: true }
 	}
@@ -207,6 +213,7 @@ describe('role-independent HTTP permissions after authentication', () => {
 	let origin: string
 	beforeAll(async () => {
 		const module = await Test.createTestingModule({
+			imports: [AuthorizationModule.forRoot([FixturePublicPolicy])],
 			controllers: [FixtureController, UndeclaredController, AccountController, RuntimeController],
 			providers: [
 				RuntimeAuthentication,

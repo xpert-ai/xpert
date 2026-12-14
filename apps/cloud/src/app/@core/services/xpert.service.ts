@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { SKIP_AUTH_REFRESH } from '../auth/http-context'
 import type { AssistantSharingState, AssistantSharingUser, AssistantSharingGroup } from '@xpert-ai/contracts'
 import { computed, inject, Injectable } from '@angular/core'
@@ -129,6 +130,7 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
 
   constructor() {
     super(API_XPERT_ROLE)
+    this.publications.changes$.pipe(takeUntilDestroyed()).subscribe(() => this.refresh())
   }
 
   getTagUsage(tagId: string, skip = 0) {
@@ -310,7 +312,6 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
       })
       .pipe(
         tap(() => {
-          this.refresh()
           this.publications.changes$.next({ assistantId: id, organizationId })
         })
       )

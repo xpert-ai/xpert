@@ -1,3 +1,4 @@
+import { hasPublicResourceScope } from '@xpert-ai/server-core'
 // Snapshots are immutable participant projections. Conversation access and the persisted
 // execution binding are rechecked on every read; a hash or workspace path is not a grant.
 import { Inject, Injectable, NotFoundException } from '@nestjs/common'
@@ -96,7 +97,7 @@ export class ToolDetailsService {
         const principal = RequestContext.currentApiPrincipal()
         if (
             principal &&
-            principal.clientSecretBindingType !== SecretTokenBindingType.PUBLIC_XPERT &&
+            !hasPublicResourceScope(principal, 'assistant') &&
             principal.clientSecretBindingType !== SecretTokenBindingType.ENTERPRISE_XPERT
         ) {
             assertWorkbenchPrincipal(principal, conversation)

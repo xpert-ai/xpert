@@ -1,3 +1,4 @@
+import { pipelinePermissions } from '../permissions'
 import { createSecureUuid } from '@xpert-ai/plugin-sdk/browser'
 import { useViewVisible } from '../view-visibility'
 import { useEffect, useState } from 'react'
@@ -61,6 +62,7 @@ export function ProviderActions({
             window.clearInterval(timer)
         }
     }, [graph.instance.id, node.id, t.actionFailed, visible])
+    const canExecute = pipelinePermissions(graph).can('pipeline.provider')
     const dispatchPaused = graph.dispatchEnabled === false || data?.dispatchEnabled === false
     const pending = !!data?.operations.some((operation) =>
         ['queued', 'dispatching', 'pending', 'unknown'].includes(operation.state)
@@ -128,7 +130,7 @@ export function ProviderActions({
                     {t.loading}
                 </p>
             )}
-            {!graph.permissions.canEdit && (
+            {!canExecute && (
                 <p role="status" className="text-xs text-muted-foreground">
                     {t.projectReadOnly}
                 </p>
@@ -152,7 +154,7 @@ export function ProviderActions({
                         key={action.ref}
                         variant="outline"
                         size="sm"
-                        disabled={busy || pending || dispatchPaused || !graph.permissions.canEdit}
+                        disabled={busy || pending || dispatchPaused || !canExecute}
                         onClick={() => select(action)}
                     >
                         {label(action.label)}
@@ -196,7 +198,7 @@ export function ProviderActions({
                     )}
                     <Button
                         size="sm"
-                        disabled={busy || !!stale || pending || dispatchPaused || !graph.permissions.canEdit}
+                        disabled={busy || !!stale || pending || dispatchPaused || !canExecute}
                         onClick={() => void submit()}
                     >
                         {t.providerActionSubmit}

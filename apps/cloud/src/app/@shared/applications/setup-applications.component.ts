@@ -14,11 +14,13 @@ import {
 } from '@angular/core'
 import { FormControl, ReactiveFormsModule } from '@angular/forms'
 import { toSignal } from '@angular/core/rxjs-interop'
-import { ActivatedRoute, Router } from '@angular/router'
+import { ActivatedRoute, Router, RouterLink } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { firstValueFrom } from 'rxjs'
 import { XpI18nPipe, ZardButtonComponent, ZardInputDirective, ZardIconComponent } from '@xpert-ai/headless-ui'
 import {
+  AiFeatureEnum,
+  AIPermissionsEnum,
   RequestScopeLevel,
   type SetupApplicationCatalogItem,
   type PluginApplicationStatusSummary,
@@ -36,6 +38,8 @@ import { APPLICATION_SETUP_CONTEXT, type ApplicationSetupContext } from './app-s
 import { SetupApplicationFlowService } from '@cloud/app/@core/services/setup-application-flow.service'
 import { APPLICATION_SETUP_NAVIGATION } from './application-setup-navigation'
 
+type CatalogLoadMode = 'resume' | 'recheck'
+
 @Component({
   standalone: true,
   selector: 'xp-setup-applications',
@@ -47,6 +51,7 @@ import { APPLICATION_SETUP_NAVIGATION } from './application-setup-navigation'
   imports: [
     NgTemplateOutlet,
     ReactiveFormsModule,
+    RouterLink,
     TranslateModule,
     XpI18nPipe,
     ZardButtonComponent,
@@ -70,6 +75,7 @@ export class SetupApplicationsComponent implements OnInit {
   readonly #injector = inject(Injector)
   readonly #flows = inject(SetupApplicationFlowService)
   #loadVersion = 0
+  protected lastLoadMode: CatalogLoadMode = 'resume'
   readonly fixedLayout = input(false)
   readonly showIntroduction = input(true)
   readonly embedded = input(false)
@@ -118,9 +124,8 @@ export class SetupApplicationsComponent implements OnInit {
   readonly panels = signal<Array<{ key: string; injector: Injector }>>([])
   readonly selected = computed(() => this.items().find((item) => this.itemKey(item) === this.selectedKey()))
   readonly error = signal<string | null>(null)
-  readonly readyCount = computed(
-    () => this.items().filter((item) => item.application?.status.status === 'ready').length
-  )
+  readonly readyApplications = computed(() => this.items().filter((item) => this.isReady(item)))
+  readonly readyCount = computed(() => this.readyApplications().length)
   readonly filtered = computed(() => {
     const search = this.searchText().trim().toLowerCase()
     return this.items().filter((item) =>
@@ -150,8 +155,9 @@ export class SetupApplicationsComponent implements OnInit {
     void this.load()
   }
 
-  async load() {
+  async load(mode: CatalogLoadMode = 'resume') {
     const version = ++this.#loadVersion
+    this.lastLoadMode = mode
     this.loading.set(true)
     this.error.set(null)
     try {
@@ -162,7 +168,7 @@ export class SetupApplicationsComponent implements OnInit {
         this.requiresOrganizationSwitch.set(!this.isDefaultOrganization())
         if (this.requiresOrganizationSwitch()) return
       }
-      await this.loadCatalog(version)
+      await this.loadCatalog(version, mode)
     } catch (error) {
       if (!this.#destroy.destroyed && version === this.#loadVersion) this.error.set(getErrorMessage(error))
     } finally {
@@ -175,7 +181,7 @@ export class SetupApplicationsComponent implements OnInit {
     return scope.level === RequestScopeLevel.ORGANIZATION && scope.organizationId === this.defaultOrganization()?.id
   }
 
-  private async loadCatalog(version: number) {
+  private async loadCatalog(version: number, mode: CatalogLoadMode) {
     const items = await firstValueFrom(this.#setup.catalog())
     if (this.#destroy.destroyed || version !== this.#loadVersion) return
     if (this.embedded() && !this.isDefaultOrganization()) {
@@ -183,8 +189,13 @@ export class SetupApplicationsComponent implements OnInit {
       return
     }
     this.items.set(items)
-    for (const item of items) this.setup.resume(item, this.embedded() ? 'dialog' : 'inline')
+    const resumeMode = mode === 'recheck' ? 'recheck' : this.embedded() ? 'dialog' : 'inline'
+    for (const item of items) this.setup.resume(item, resumeMode)
     if (!this.embedded()) {
+      const available = new Set(
+        items.filter((item) => item.availability === 'available').map((item) => this.itemKey(item))
+      )
+      this.panels.update((panels) => panels.filter((panel) => available.has(panel.key)))
       const current = this.navigation?.current()
       const selected =
         this.selected() ??
@@ -204,6 +215,27 @@ export class SetupApplicationsComponent implements OnInit {
 
   isInstalled(item: SetupApplicationCatalogItem) {
     return !!item.application || item.availability === 'available' || item.availability === 'activating'
+  }
+
+  isReady(item: SetupApplicationCatalogItem) {
+    return item.availability === 'available' && item.application?.status.status === 'ready'
+  }
+
+  canOpenPluginManagement() {
+    return (
+      this.#store.hasFeatureEnabled(AiFeatureEnum.FEATURE_XPERT) &&
+      this.#store.hasPermission(AIPermissionsEnum.XPERT_EDIT)
+    )
+  }
+
+  showPluginRecovery(item: SetupApplicationCatalogItem) {
+    const progress = this.progress(item)
+    return (
+      !progress?.busy &&
+      (item.availability === 'unavailable' ||
+        item.availability === 'activating' ||
+        (item.availability === 'installable' && progress?.stage === 'failed'))
+    )
   }
 
   async selectApplication(item: SetupApplicationCatalogItem) {
@@ -276,9 +308,7 @@ export class SetupApplicationsComponent implements OnInit {
       this.finishing.set(true)
       try {
         await this.navigation.finish(
-          this.items()
-            .filter((item) => item.application?.status.status === 'ready')
-            .map(({ pluginName, appName }) => ({ pluginName, appName }))
+          this.readyApplications().map(({ pluginName, appName }) => ({ pluginName, appName }))
         )
         return true
       } catch (error) {
@@ -308,7 +338,7 @@ export class SetupApplicationsComponent implements OnInit {
 
   async configureApplication(item: SetupApplicationCatalogItem) {
     if (this.disabled() || item.availability === 'unavailable') return
-    if (item.application?.status.status === 'ready') return this.setup.configure(item)
+    if (this.isReady(item)) return this.setup.configure(item)
     return this.setup.start(item)
   }
 
@@ -317,7 +347,10 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   progressLabel(item: SetupApplicationCatalogItem) {
-    const stage = this.progress(item)?.stage
+    const progress = this.progress(item)
+    if (item.availability !== 'available' && !progress?.busy && progress?.stage !== 'failed')
+      return this.statusLabel(item)
+    const stage = progress?.stage
     switch (stage) {
       case 'installing':
         return 'XP.Onboarding.ApplicationInstalling'
@@ -343,7 +376,7 @@ export class SetupApplicationsComponent implements OnInit {
   actionLabel(item: SetupApplicationCatalogItem) {
     if (this.progress(item)?.stage === 'failed') return 'XP.Onboarding.ApplicationRetry'
     if (this.progress(item)?.stage === 'configuring') return 'XP.Onboarding.ContinueApplicationSetup'
-    if (item.application?.status.status === 'ready') return 'XP.Onboarding.ApplicationReady'
+    if (this.isReady(item)) return 'XP.Onboarding.ApplicationReady'
     if (item.availability === 'installable') return 'XP.Onboarding.InstallAndInitializeApplication'
     if (item.availability === 'activating') return 'XP.Onboarding.ContinueApplicationSetup'
     if (item.availability === 'unavailable') return 'XP.Onboarding.ApplicationUnavailable'
@@ -351,14 +384,12 @@ export class SetupApplicationsComponent implements OnInit {
   }
 
   statusLabel(item: SetupApplicationCatalogItem) {
-    if (item.application?.status.status === 'ready') return 'XP.Onboarding.ApplicationInitialized'
+    if (item.availability === 'unavailable') return 'XP.Onboarding.ApplicationUnavailable'
+    if (item.availability === 'activating') return 'XP.Onboarding.ApplicationActivating'
+    if (item.availability === 'installable') return 'XP.Onboarding.ApplicationPluginNotInstalled'
+    if (this.isReady(item)) return 'XP.Onboarding.ApplicationInitialized'
     if (item.application?.status.status === 'not_installed') return 'XP.Onboarding.ApplicationNotInitialized'
-    if (item.application) return this.statusKeys[item.application.status.status]
-    return item.availability === 'activating'
-      ? 'XP.Onboarding.ApplicationActivating'
-      : item.availability === 'installable'
-        ? 'XP.Onboarding.ApplicationPluginNotInstalled'
-        : 'XP.Onboarding.ApplicationUnavailable'
+    return item.application ? this.statusKeys[item.application.status.status] : 'XP.Onboarding.ApplicationUnavailable'
   }
 
   openDefaultOrganization() {
