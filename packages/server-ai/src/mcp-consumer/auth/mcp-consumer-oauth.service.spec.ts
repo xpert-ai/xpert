@@ -1,12 +1,12 @@
-import type { ObjectLiteral, Repository } from 'typeorm'
+import { FindOperator, type ObjectLiteral, type Repository } from 'typeorm'
 import { MCPServerType } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { McpConsumerOAuthCredential } from './mcp-consumer-oauth-credential.entity'
 import { McpConsumerOAuthSession } from './mcp-consumer-oauth-session.entity'
 import { McpConsumerOAuthService } from './mcp-consumer-oauth.service'
 import { resolveMcpConsumerAuthProvider } from './mcp-consumer-auth.registry'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
-import type { XpertWorkspaceAccessService } from '../../xpert-workspace'
+import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 
 describe('McpConsumerOAuthService', () => {
     afterEach(() => jest.restoreAllMocks())
@@ -45,6 +45,7 @@ describe('McpConsumerOAuthService', () => {
             toolsets.repository,
             workspaceAccess
         )
+        mockTransaction(sessions.repository, credentials.repository, toolsets.repository)
         const session = sessions.repository.create({
             tenantId: 'tenant-1',
             organizationId: 'org-1',
@@ -59,10 +60,10 @@ describe('McpConsumerOAuthService', () => {
             stateHash: 'state',
             expiresAt: new Date(Date.now() + 60_000)
         })
+        await sessions.repository.save(session)
 
         await service.saveClientInformation({
             session,
-            subject: { type: 'user', id: 'user-1' },
             clientInformation: {
                 client_id: 'client-1',
                 redirect_uris: [session.redirectUri]
@@ -70,7 +71,6 @@ describe('McpConsumerOAuthService', () => {
         })
         await service.saveTokens({
             session,
-            subject: { type: 'user', id: 'user-1' },
             tokens: {
                 access_token: 'access-secret-1',
                 refresh_token: 'refresh-secret-1',
@@ -80,7 +80,6 @@ describe('McpConsumerOAuthService', () => {
         })
         await service.saveTokens({
             session,
-            subject: { type: 'user', id: 'user-1' },
             tokens: {
                 access_token: 'access-secret-2',
                 token_type: 'Bearer',
@@ -91,7 +90,7 @@ describe('McpConsumerOAuthService', () => {
         const saved = credentials.items[0]
         expect(saved.credentialCiphertext).toEqual(expect.any(String))
         expect(saved.credentialCiphertext).not.toContain('access-secret-2')
-        await expect(service.tokens('toolset-1', 'generic', { type: 'user', id: 'user-1' })).resolves.toEqual(
+        await expect(service.tokens(session)).resolves.toEqual(
             expect.objectContaining({
                 access_token: 'access-secret-2',
                 refresh_token: 'refresh-secret-1'
@@ -113,6 +112,109 @@ describe('McpConsumerOAuthService', () => {
         })
         await expect(provider?.tokens()).resolves.toEqual(expect.objectContaining({ access_token: 'access-secret-2' }))
         service.onModuleDestroy()
+    })
+
+    it('maps the runtime toolset name to the unnamed server and never uses another member’s credential', async () => {
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        const actor = jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('alice')
+        const server = {
+            type: MCPServerType.HTTP,
+            url: 'https://example.test/mcp',
+            auth: { type: 'oauth' as const, binding: 'user' as const }
+        }
+        const toolsets = memoryRepository<XpertToolset>()
+        const saved = await toolsets.repository.save(
+            toolsets.repository.create({
+                id: 'id',
+                workspaceId: 'w',
+                name: 'Docs',
+                organizationId: 'org',
+                tenantId: 'tenant',
+                schema: JSON.stringify({ mcpServers: { '': server } })
+            })
+        )
+        const credentials = memoryRepository<McpConsumerOAuthCredential>()
+        const sessions = memoryRepository<McpConsumerOAuthSession>()
+        const access = Object.assign(Object.create(XpertWorkspaceAccessService.prototype), {
+            assertCanRead: jest.fn(),
+            assertCanRun: jest.fn().mockResolvedValue({ workspace: { organizationId: 'org' } }),
+            getCapabilities: jest.fn().mockResolvedValue({ canRun: true, canRead: false, canWrite: false }),
+            assertCanManage: jest.fn()
+        })
+        const service = new McpConsumerOAuthService(
+            credentials.repository,
+            sessions.repository,
+            toolsets.repository,
+            access
+        )
+        mockTransaction(sessions.repository, credentials.repository, toolsets.repository)
+        const session = sessions.repository.create({
+            tenantId: 'tenant',
+            organizationId: 'org',
+            workspaceId: 'w',
+            toolsetId: 'id',
+            serverName: '',
+            subjectType: 'user',
+            subjectId: 'alice',
+            userId: 'alice',
+            serverUrl: server.url,
+            expiresAt: new Date(Date.now() + 60_000),
+            stateHash: 'state'
+        })
+        await sessions.repository.save(session)
+        await service.saveTokens({
+            session,
+            tokens: { access_token: 'private', token_type: 'Bearer', expires_in: 3600 }
+        })
+        service.onModuleInit()
+        try {
+            const request = {
+                toolset: saved,
+                server,
+                serverName: 'Docs',
+                tenantId: 'tenant',
+                organizationId: 'org',
+                userId: 'alice'
+            }
+            const provider = await resolveMcpConsumerAuthProvider(request)
+            expect((await provider?.tokens())?.access_token).toEqual('private')
+            await expect(
+                resolveMcpConsumerAuthProvider({ ...request, server: { ...server, url: 'https://elsewhere.test' } })
+            ).rejects.toThrow()
+            const memberAuth = { workspaceId: 'w', toolsetId: 'id', serverName: '', redirectUri: 'https://test.local' }
+            await expect(service.begin(memberAuth, true)).resolves.toMatchObject({ status: 'connected' })
+            expect(access.assertCanRun).toHaveBeenCalledWith('w')
+            expect(access.assertCanManage).not.toHaveBeenCalled()
+            await expect(service.status(memberAuth, true)).resolves.toMatchObject({ status: 'connected' })
+            expect(access.getCapabilities).toHaveBeenCalledWith(expect.anything(), { includePublishedRunAccess: false })
+            access.getCapabilities.mockResolvedValueOnce({ canRun: false })
+            await expect(service.status(memberAuth, true)).rejects.toThrow()
+            access.assertCanRun.mockRejectedValueOnce(new Error('access withdrawn'))
+            await expect(service.begin(memberAuth, true)).rejects.toThrow('access withdrawn')
+            const moved = { ...server, url: 'https://example.test/other' }
+            saved.schema = JSON.stringify({ mcpServers: { '': moved } })
+            await expect(service.status(memberAuth, true)).resolves.toEqual({ status: 'disconnected' })
+            await expect(resolveMcpConsumerAuthProvider({ ...request, server: moved })).rejects.toThrow(
+                'authorization is required'
+            )
+            saved.schema = JSON.stringify({ mcpServers: { '': server } })
+            actor.mockReturnValue('bob')
+            await expect(resolveMcpConsumerAuthProvider({ ...request, userId: 'bob' })).rejects.toThrow()
+            const input = { workspaceId: 'w', toolsetId: 'id', serverName: '' }
+            await expect(service.status(input)).resolves.toMatchObject({ status: 'disconnected' })
+            await service.disconnect(input, true)
+            expect(credentials.items).toHaveLength(1)
+            expect(access.assertCanRun).toHaveBeenCalledWith('w')
+            saved.schema = JSON.stringify({
+                mcpServers: { '': { ...server, auth: { type: 'oauth', binding: 'organization' } } }
+            })
+            await expect(service.disconnect(input, true)).rejects.toThrow()
+            await expect(service.begin({ ...input, redirectUri: 'https://test.local' }, true)).rejects.toThrow()
+            expect(credentials.items).toHaveLength(1)
+        } finally {
+            service.onModuleDestroy()
+        }
     })
 
     it('stores the PKCE verifier encrypted and consumes it after callback use', async () => {
@@ -167,6 +269,11 @@ function memoryRepository<TEntity extends ObjectLiteral>(initial: TEntity[] = []
         async find(options: { where?: object }) {
             return items.filter((item) => matchesWhere(item, options.where))
         },
+        async update(where: object, patch: Partial<TEntity>) {
+            const matches = items.filter((item) => matchesWhere(item, where))
+            for (const item of matches) Object.assign(item, patch)
+            return { affected: matches.length, raw: [] }
+        },
         async delete(where: object) {
             for (let index = items.length - 1; index >= 0; index -= 1) {
                 if (matchesWhere(items[index], where)) items.splice(index, 1)
@@ -177,6 +284,7 @@ function memoryRepository<TEntity extends ObjectLiteral>(initial: TEntity[] = []
             const filters: object[] = []
             const builder = {
                 addSelect: () => builder,
+                setLock: () => builder,
                 where: (_query: string, values: object) => {
                     filters.push(values)
                     return builder
@@ -195,5 +303,33 @@ function memoryRepository<TEntity extends ObjectLiteral>(initial: TEntity[] = []
 
 function matchesWhere(value: object, where?: object) {
     if (!where) return true
-    return Object.keys(where).every((key) => Reflect.get(value, key) === Reflect.get(where, key))
+    return Object.keys(where).every((key) => {
+        const expected = Reflect.get(where, key)
+        if (expected instanceof FindOperator && expected.type === 'isNull') return Reflect.get(value, key) == null
+        return Reflect.get(value, key) === expected
+    })
+}
+
+function mockTransaction(
+    sessions: Repository<McpConsumerOAuthSession>,
+    credentials: Repository<McpConsumerOAuthCredential>,
+    toolsets: Repository<XpertToolset>
+) {
+    const tx = {
+        findOne: (_entity: typeof McpConsumerOAuthSession, options: { where: { id: string; stateHash: string } }) =>
+            sessions.findOne(options),
+        getRepository: (
+            entity: typeof McpConsumerOAuthSession | typeof McpConsumerOAuthCredential | typeof XpertToolset
+        ) => {
+            if (entity === XpertToolset) return toolsets
+            return entity === McpConsumerOAuthSession ? sessions : credentials
+        },
+        save: (_entity: typeof McpConsumerOAuthCredential, value: McpConsumerOAuthCredential) =>
+            credentials.save(value),
+        delete: (
+            entity: typeof McpConsumerOAuthSession | typeof McpConsumerOAuthCredential | typeof XpertToolset,
+            where: { toolsetId: string }
+        ) => (entity === McpConsumerOAuthSession ? sessions.delete(where) : credentials.delete(where))
+    }
+    Object.assign(sessions, { manager: { transaction: (run: (manager: typeof tx) => Promise<void>) => run(tx) } })
 }
