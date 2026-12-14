@@ -84,9 +84,12 @@ describe('workspace file HTTP authentication', () => {
         }))
     }
 
-    // Register fixtures on both package-local Passport copies used by the real guards.
+    // The Nest adapter can resolve a different Passport instance in a linked workspace.
     const authenticators = new Set([
         passport,
+        jest.requireActual(
+            require.resolve('passport', { paths: [path.dirname(require.resolve('@nestjs/passport'))] })
+        ) as typeof passport,
         jest.requireActual(
             require.resolve('passport', { paths: [path.resolve(__dirname, '../../../server')] })
         ) as typeof passport
