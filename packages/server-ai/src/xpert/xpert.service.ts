@@ -7,6 +7,7 @@ import {
     ChecklistItem,
     convertToUrlPath,
     DEFAULT_XPERT_WORKSPACE_DATA_SCOPE,
+    getEnabledTools,
     IPagination,
     ITagXpertUsage,
     IUser,
@@ -16,16 +17,24 @@ import {
     TagCategoryEnum,
     UserType,
     TXpertPublishMarketplaceInput,
-    TXpertTeamDraft
+    TXpertTeamDraft,
+    XpertToolsetCategoryEnum,
+    XpertTypeEnum
 } from '@xpert-ai/contracts'
 import { OptionParams, PaginationParams, RequestContext, Tag, transformWhere } from '@xpert-ai/server-core'
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import {
+    BadRequestException,
+    ConflictException,
+    ForbiddenException,
+    Injectable,
+    NotFoundException
+} from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { EventEmitter2 } from '@nestjs/event-emitter'
 import { t } from 'i18next'
 import { InjectRepository } from '@nestjs/typeorm'
 import { RequestContext as RuntimeRequestContext, WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
-import { assign, uniq, uniqBy } from 'lodash'
+import { assign, isEqual, pick, uniq, uniqBy } from 'lodash'
 import { DeepPartial, FindOneOptions, FindOptionsWhere, In, IsNull, Not, Repository } from 'typeorm'
 import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity'
 import { SandboxService } from '../sandbox/sandbox.service'
@@ -36,6 +45,9 @@ import { XpertIdentiDto } from './dto'
 import { EventNameXpertValidate, XpertDraftValidateEvent, normalizeXpertExecutionConfig } from './shared/index'
 import { FreeNodeValidator } from './validators'
 import { Xpert } from './xpert.entity'
+import { invalidSetup } from '../mcp-consumer/mcp-setup.schema'
+import { XpertToolset } from '../xpert-toolset/xpert-toolset.entity'
+import { bindWorkspaceToolset } from '../xpert-template/capabilities/capability-toolsets'
 import { assertValidTagAssociations } from '../shared/tag-associations'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -513,6 +525,94 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
 
     async updateDraft(id: string, draft: Partial<TXpertTeamDraft>) {
         const xpert = await this.findOne(id)
+        xpert.draft = await this.prepareDraftUpdate(xpert, draft)
+        await this.repository.save(xpert)
+        return xpert.draft
+    }
+
+    async bindMcpToolset(id: string, workspaceId: string, toolsetId: string, enabled: string[]) {
+        const assistant = await this.findOne(id, { relations: ['agent', 'agent.copilotModel', 'copilotModel'] })
+        const tenantId = RuntimeRequestContext.currentTenantId()
+        const organizationId = RuntimeRequestContext.getOrganizationId()
+        if (
+            !tenantId ||
+            !organizationId ||
+            assistant.tenantId !== tenantId ||
+            assistant.organizationId !== organizationId ||
+            assistant.workspaceId !== workspaceId ||
+            assistant.type !== XpertTypeEnum.Agent
+        )
+            throw invalidSetup()
+        const scope = { tenantId, organizationId, workspaceId }
+        const toolset = await this.repository.manager.findOne(XpertToolset, {
+            where: { ...scope, id: toolsetId, category: XpertToolsetCategoryEnum.MCP },
+            relations: ['tools']
+        })
+        if (!toolset) throw invalidSetup()
+        const tools = getEnabledTools(toolset) ?? []
+        if (!tools.length || tools.length !== enabled.length || tools.some((t) => !enabled.includes(t.name)))
+            throw invalidSetup()
+
+        const { draft: saved, graph } = assistant
+        const nodes = saved?.nodes ?? graph?.nodes
+        const connections = saved?.connections ?? graph?.connections
+        if (!nodes || !connections) throw invalidSetup()
+        // Publication clears the draft. Seed only editable team fields, keeping any pending edits.
+        const draft: TXpertTeamDraft = structuredClone({
+            team: {
+                ...pick(assistant, [
+                    'id',
+                    'name',
+                    'type',
+                    'workspaceId',
+                    'title',
+                    'titleCN',
+                    'description',
+                    'avatar',
+                    'starters',
+                    'tags',
+                    'copilotModel',
+                    'copilotModelId',
+                    'agentConfig',
+                    'summarize',
+                    'features',
+                    'commandProfile',
+                    'options'
+                ]),
+                ...saved?.team,
+                agent: saved?.team?.agent ?? assistant.agent
+            },
+            nodes,
+            connections,
+            savedAt: new Date()
+        })
+        if (!bindWorkspaceToolset(draft, pick(toolset, ['id', 'name', 'type', 'category']))) return
+        const next = await this.prepareDraftUpdate(assistant, draft)
+
+        // Keep validation outside the row lock, then reject a stale graph before writing only the draft.
+        await this.repository.manager.transaction(async (manager) => {
+            const repository = manager.getRepository(Xpert)
+            const where = { ...scope, id, type: XpertTypeEnum.Agent }
+            const current = await repository.findOne({
+                where,
+                select: ['id', 'updatedAt', 'version', 'draft', 'graph', 'businessAreaId'],
+                loadEagerRelations: false,
+                lock: { mode: 'pessimistic_write' }
+            })
+            if (
+                !current ||
+                current.version !== assistant.version ||
+                current.businessAreaId !== assistant.businessAreaId ||
+                !isEqual(current.updatedAt, assistant.updatedAt) ||
+                !isEqual(current.draft, saved) ||
+                !isEqual(current.graph, graph)
+            )
+                throw new ConflictException(t('server-ai:Error.AssistantConfigurationStale'))
+            await repository.update(where, { draft: next })
+        })
+    }
+
+    private async prepareDraftUpdate(xpert: Xpert, draft: Partial<TXpertTeamDraft>) {
         if (xpert.businessAreaId)
             await this.commandBus.execute(new AssertBusinessAreaAccessCommand(xpert.businessAreaId, 'publish'))
         const currentDraft: Partial<TXpertTeamDraft> = xpert.draft ?? {}
@@ -548,10 +648,7 @@ export class XpertService extends XpertWorkspaceBaseService<Xpert> {
             creatorId: xpert.createdById
         })
 
-        xpert.draft = nextDraft as TXpertTeamDraft
-
-        await this.repository.save(xpert)
-        return xpert.draft
+        return nextDraft as TXpertTeamDraft
     }
 
     async validate(draft: TXpertTeamDraft, context?: XpertDraftValidateEvent['context']) {

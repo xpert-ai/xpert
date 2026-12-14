@@ -3,6 +3,8 @@ import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { draftScope } from './auth/mcp-draft'
 import { previewInput, commitInput, oauthDraft } from './mcp-setup.schema'
 import { memberService } from './mcp-setup.service'
+import { bindWorkspaceToolset } from '../xpert-template/capabilities/capability-toolsets'
+import type { TXpertTeamDraft } from '@xpert-ai/contracts'
 
 describe('MCP setup boundaries', () => {
     afterEach(() => jest.restoreAllMocks())
@@ -71,5 +73,21 @@ describe('MCP setup boundaries', () => {
         expect(
             memberService({ ...item, schema: JSON.stringify({ servers: { shared: { type: 'http' } } }) }, true).schema
         ).toBeUndefined()
+    })
+
+    it('preserves unrelated draft nodes and binds only once', () => {
+        const draft: TXpertTeamDraft = {
+            team: { agent: { key: 'main' } },
+            nodes: [{ type: 'agent', key: 'main', entity: { key: 'main' }, position: { x: 0, y: 0 } }],
+            connections: []
+        }
+        const toolset = { id: 'toolset', category: XpertToolsetCategoryEnum.MCP, name: 'Docs', type: 'http' }
+        bindWorkspaceToolset(draft, toolset)
+        bindWorkspaceToolset(draft, toolset)
+        expect(draft.nodes.map((n) => n.key)).toEqual(['main', 'toolset'])
+        expect(draft.connections).toEqual([
+            { key: 'main/toolset', from: 'main', to: 'toolset', type: 'toolset', required: true }
+        ])
+        expect(() => bindWorkspaceToolset(draft, { ...toolset, id: 'main' })).toThrow()
     })
 })
