@@ -1,9 +1,16 @@
 import { TaskControlStore, taskControlId, publicationDiagnostic } from '../task-control'
 import { ControlRuntimeAdmissionService, controlAdmissionUnavailable } from '../task-control'
+import { captureExecutionGrant } from '../secret-token/execution-delegation'
 import { Interval } from '@nestjs/schedule'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ApiKeyBindingType, SecretTokenBindingType, ENTERPRISE_H5_PLATFORMS, UserType } from '@xpert-ai/contracts'
+import {
+	ApiKeyBindingType,
+	SecretTokenBindingType,
+	ENTERPRISE_H5_PLATFORMS,
+	UserType,
+	clientSecretGrantSourceSchema
+} from '@xpert-ai/contracts'
 import {
 	MANAGED_QUEUE_CONTROLLED_NAME,
 	MANAGED_QUEUE_CONTROLLED_BROWSER_NAME,
@@ -416,6 +423,7 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 			enterpriseH5Scope: principal.enterpriseH5Scope ?? null,
 			resourceScope: principal.resourceScope,
 			clientSecretExpiresAt: principal.clientSecretExpiresAt?.toISOString(),
+			executionGrant: captureExecutionGrant(principal),
 			apiKey: apiKey
 				? {
 						...(apiKey.type ? { type: apiKey.type } : {}),
@@ -494,6 +502,7 @@ export function parseControlledEnvelope(value: unknown): ManagedQueueEnvelope {
 						])
 						.optional(),
 					clientSecretExpiresAt: z.string().datetime().optional(),
+					executionGrant: clientSecretGrantSourceSchema.optional(),
 					apiKey: z
 						.object({
 							type: z.nativeEnum(ApiKeyBindingType).optional(),

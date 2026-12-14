@@ -1,4 +1,4 @@
-import { CommandBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { UserType } from '@xpert-ai/contracts'
 import { ManagedQueueIdentityAdapter } from './managed-queue-identity.adapter'
 import { ExecutionUserLoader } from '../user/execution-identity/execution-user-loader'
@@ -18,7 +18,8 @@ function fixture() {
 	const adapter = new ManagedQueueIdentityAdapter(
 		users as unknown as ExecutionUserLoader,
 		commands as unknown as CommandBus,
-		readiness
+		readiness,
+		{ execute: jest.fn() } as unknown as QueryBus
 	)
 	return { user, users, commands, readiness, adapter }
 }

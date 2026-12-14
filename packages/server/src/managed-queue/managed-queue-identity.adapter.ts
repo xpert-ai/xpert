@@ -1,7 +1,8 @@
 // Delegated users retain their credential audience; technical actors never become
 // ordinary human identities. Actorless maintenance jobs grant no user authority.
 import { Injectable } from '@nestjs/common'
-import { CommandBus } from '@nestjs/cqrs'
+import { assertExecutionGrant } from '../secret-token/execution-delegation'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { UserType } from '@xpert-ai/contracts'
 import { ExecutionUserLoader } from '../user/execution-identity/execution-user-loader'
 import { executionIdentityError } from '../user/execution-identity/execution-identity'
@@ -13,8 +14,13 @@ export class ManagedQueueIdentityAdapter {
 	constructor(
 		private readonly users: ExecutionUserLoader,
 		private readonly commands: CommandBus,
-		private readonly readiness: ExecutionContextReadyService
+		private readonly readiness: ExecutionContextReadyService,
+		private readonly queries: QueryBus
 	) {}
+
+	assertExecutionGrant() {
+		return assertExecutionGrant(this.queries)
+	}
 
 	async resolve(userId: string, tenantId: string, organizationId?: string) {
 		await this.readiness.waitUntilReady()

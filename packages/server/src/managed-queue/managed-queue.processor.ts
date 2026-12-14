@@ -7,7 +7,7 @@ import { controlAdmissionUnavailable } from '../task-control/control-schema'
 import { resourceScopeFromApiKey } from '../api-key/api-key-principal'
 import { Processor, WorkerHost } from '@nestjs/bullmq'
 import { Injectable, Logger } from '@nestjs/common'
-import type { IApiKey, IApiPrincipal, IUser } from '@xpert-ai/contracts'
+import { clientSecretGrantSourceSchema, type IApiKey, type IApiPrincipal, type IUser } from '@xpert-ai/contracts'
 import { runWithRequestContext } from '@xpert-ai/plugin-sdk'
 import type { ManagedQueueExecutionPool, ManagedQueueJob, ManagedQueueJobContext } from '@xpert-ai/plugin-sdk'
 import type { Job } from 'bullmq'
@@ -123,7 +123,9 @@ export class ManagedQueueProcessor extends WorkerHost {
 		return new Promise<T>((resolve, reject) => {
 			runWithRequestContext(request, response, () => {
 				runWithLegacyRequestContext(request, () => {
-					task().then(resolve).catch(reject)
+					const grant = envelope.delegation?.executionGrant
+					const authorized = grant ? this.identities.assertExecutionGrant() : Promise.resolve()
+					authorized.then(task).then(resolve, reject)
 				})
 			})
 		})
@@ -134,6 +136,8 @@ export class ManagedQueueProcessor extends WorkerHost {
 		tenantId: string | undefined,
 		organizationId: string | undefined
 	): Promise<IUser | undefined> {
+		if (envelope.delegation?.executionGrant && envelope.actor?.type !== 'delegated_user')
+			throw new Error('Managed queue execution grant requires a delegated actor')
 		if (envelope.actor) {
 			const actor = await this.restoreActor(envelope.actor, tenantId, organizationId)
 			return envelope.delegation
@@ -179,8 +183,11 @@ export class ManagedQueueProcessor extends WorkerHost {
 		tenantId: string | undefined,
 		organizationId: string | undefined
 	): IApiPrincipal {
-		const delegatedTenantId = this.validateDelegation(snapshot, tenantId, organizationId)
-		return this.buildDelegatedActor(actor, snapshot, delegatedTenantId)
+		const source = snapshot.executionGrant && clientSecretGrantSourceSchema.parse(snapshot.executionGrant)
+		const delegatedTenantId = this.validateDelegation(snapshot, tenantId, organizationId, !!source)
+		const principal = this.buildDelegatedActor(actor, snapshot, delegatedTenantId)
+		if (source) principal.grantSource = source
+		return principal
 	}
 
 	private restorePrincipal(
@@ -200,7 +207,8 @@ export class ManagedQueueProcessor extends WorkerHost {
 	private validateDelegation(
 		snapshot: ManagedQueueDelegationSnapshot,
 		tenantId: string | undefined,
-		organizationId: string | undefined
+		organizationId: string | undefined,
+		revalidateGrant = false
 	): string {
 		if (!tenantId || snapshot.tenantId !== tenantId) {
 			throw new Error('Managed queue delegation tenant does not match the job envelope')
@@ -211,7 +219,7 @@ export class ManagedQueueProcessor extends WorkerHost {
 		if (
 			snapshot.clientSecretExpiresAt &&
 			(!Number.isFinite(Date.parse(snapshot.clientSecretExpiresAt)) ||
-				Date.parse(snapshot.clientSecretExpiresAt) <= Date.now())
+				(!revalidateGrant && Date.parse(snapshot.clientSecretExpiresAt) <= Date.now()))
 		) {
 			throw new Error('Managed queue delegation expired')
 		}

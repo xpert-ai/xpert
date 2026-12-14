@@ -6,6 +6,7 @@ import type {
 	ApiPrincipalType,
 	ApiPrincipalResourceScope,
 	SecretTokenBindingType,
+	TClientSecretGrantSource,
 	TEnterpriseH5TokenScope
 } from '@xpert-ai/contracts'
 
@@ -60,6 +61,8 @@ export type ManagedQueueDelegationSnapshot = {
 	resourceScope?: ApiPrincipalResourceScope
 	/** ISO expiry retained for conversation credentials and stream authorization. */
 	clientSecretExpiresAt?: string
+	/** Host-captured grant source requiring live authorization on every delivery. */
+	executionGrant?: TClientSecretGrantSource
 	/** @deprecated Using type/entityId for resource checks; old queued jobs are normalized on restoration. */
 	apiKey?: {
 		type?: ApiKeyBindingType
