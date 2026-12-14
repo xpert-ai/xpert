@@ -1,5 +1,5 @@
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { TestBed } from '@angular/core/testing'
-import { Z_MODAL_DATA, ZardDialogRef } from '@xpert-ai/headless-ui'
 import { XpertSkillInstallDialogComponent } from './install-dialog.component'
 
 describe('XpertSkillInstallDialogComponent', () => {
@@ -9,8 +9,8 @@ describe('XpertSkillInstallDialogComponent', () => {
     TestBed.configureTestingModule({
       imports: [XpertSkillInstallDialogComponent],
       providers: [
-        { provide: ZardDialogRef, useValue: { close: jest.fn() } },
-        { provide: Z_MODAL_DATA, useValue: { scope: 'project' } }
+        { provide: DialogRef, useValue: { close: jest.fn() } },
+        { provide: DIALOG_DATA, useValue: { scope: 'project' } }
       ]
     }).overrideComponent(XpertSkillInstallDialogComponent, { set: { imports: [], template: '' } })
 

@@ -112,7 +112,8 @@ export default [
       },
       {
         path: 'skills',
-        component: XpertWorkspaceSkillsComponent
+        component: XpertWorkspaceSkillsComponent,
+        canDeactivate: [(component: XpertWorkspaceSkillsComponent) => component.confirmLeave()]
       },
       {
         path: 'clawxpert-skills',

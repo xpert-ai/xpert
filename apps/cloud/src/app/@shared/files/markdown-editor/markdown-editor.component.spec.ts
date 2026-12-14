@@ -77,4 +77,24 @@ describe('MarkdownEditorComponent', () => {
 
     expect(changes).toEqual(['# Updated\n'])
   })
+
+  it('flushes the latest edit before the delayed listener and ignores duplicate or stale notifications', async () => {
+    const fixture = TestBed.createComponent(MarkdownEditorComponent)
+    const editor = fixture.componentInstance
+    const changes: string[] = []
+    editor.contentChange.subscribe((text) => changes.push(text))
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    editor.flushChanges()
+    expect(changes).toEqual([])
+    mockGetMarkdown.mockReturnValue('# Last keystroke\n')
+    editor.flushChanges()
+    expect(changes).toEqual(['# Last keystroke\n'])
+    mockMarkdownUpdatedListener?.({}, '# Last keystroke\n', '# Normalized\n')
+    editor.flushChanges()
+    fixture.destroy()
+    mockMarkdownUpdatedListener?.({}, '# Late\n', '# Last keystroke\n')
+    expect(changes).toEqual(['# Last keystroke\n'])
+  })
 })

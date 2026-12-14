@@ -33,4 +33,4 @@ export type FileWorkbenchReferenceRequest =
   | FileWorkbenchCodeReferenceRequest
   | TChatFileElementReference
 
-export type FileWorkbenchLayout = 'default' | 'library'
+export type FileWorkbenchLayout = 'default' | 'library' | 'editor'
