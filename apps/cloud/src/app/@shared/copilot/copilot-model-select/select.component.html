@@ -256,6 +256,11 @@
                       <span class="min-w-0 flex-1">
                         <span class="block truncate text-[13px] font-semibold">
                           {{ copilot.providerWithModels?.label | i18n }}
+                          @if (copilot.visibility === 'private') {
+                            <span class="text-xs font-normal text-muted-foreground">{{
+                              'XP.Copilot.Management.OnlyMe' | translate
+                            }}</span>
+                          }
                         </span>
                         <span class="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-text-tertiary">
                           <span class="min-w-0 truncate uppercase tracking-[0.04em]">{{

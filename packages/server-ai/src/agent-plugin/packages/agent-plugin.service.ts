@@ -26,6 +26,7 @@ import { importedPluginBinding } from '../catalog/installed-plugin-catalog'
 import { lockPackageScope, packageIntact, stagePackageFiles, removePackageFiles } from '../maintenance/package-storage'
 import { activatePackage, currentPackageBinding } from '../maintenance/activate-package'
 import { retirePackageFiles, collectPackageGarbage } from '../maintenance/package-garbage'
+import { assertPipelineTemplateVersions } from '../pipeline-templates/template-version'
 
 export function resourceScope() {
     const tenantId = RequestContext.currentTenantId()
@@ -174,7 +175,8 @@ export class AgentPluginService {
         root: string,
         source: AgentPluginPackage['source'],
         activate = false,
-        manager: EntityManager = this.packages.manager
+        manager: EntityManager = this.packages.manager,
+        onImported?: (manager: EntityManager, pkg: AgentPluginPackage) => Promise<void>
     ) {
         const scope = requireResourceAdmin()
         try {
@@ -185,6 +187,7 @@ export class AgentPluginService {
             try {
                 const result = await manager.transaction(async (manager) => {
                     await lockPackageScope(manager, scope)
+                    await assertPipelineTemplateVersions(manager, scope, descriptor)
                     const previous = activate ? await currentPackageBinding(manager, scope, descriptor.name) : undefined
                     const repository = manager.getRepository(AgentPluginPackage)
                     const existing = await repository.findOne({ where: { ...agentPluginScopeWhere(scope), digest } })
@@ -211,6 +214,7 @@ export class AgentPluginService {
                         (previous?.definition.kind !== 'agent_plugin' || previous.definition.packageId !== saved.id)
                     )
                         await activatePackage(manager, saved, previous)
+                    if (onImported) await onImported(manager, saved)
                     const { rootPath: storedPath, ...item } = saved
                     return {
                         ...item,
@@ -231,9 +235,17 @@ export class AgentPluginService {
                     .catch(() => undefined)
                 return result
             } finally {
-                if (!committed && stagedPath) await removePackageFiles(stagedPath, scope)
+                if (!committed && stagedPath) {
+                    // A lost COMMIT response is not proof of rollback. Retain files if durability cannot be observed.
+                    const retained = await this.packages
+                        .findOneBy({ ...agentPluginScopeWhere(scope), rootPath: stagedPath })
+                        .then((pkg) => Boolean(pkg))
+                        .catch(() => true)
+                    if (!retained) await removePackageFiles(stagedPath, scope)
+                }
             }
         } catch (error) {
+            if (error instanceof ConflictException || error instanceof ForbiddenException) throw error
             throw new BadRequestException(
                 t('server-ai:Error.AgentPluginImportFailed', {
                     defaultValue: 'Agent Plugin import failed: {{reason}}',

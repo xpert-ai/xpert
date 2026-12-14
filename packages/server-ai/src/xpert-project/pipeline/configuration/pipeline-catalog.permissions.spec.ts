@@ -130,7 +130,9 @@ describe('Pipeline configuration HTTP Project permissions', () => {
             expect((await configure()).status).toBe(200)
             expect(catalog.configure).toHaveBeenCalledWith(
                 { projectId: 'project', actor: { tenantId: 'tenant', organizationId: 'org', userId: id } },
-                expect.objectContaining({ contributionKey: 'skill_engineering' })
+                expect.objectContaining({ contributionKey: 'skill_engineering' }),
+                false,
+                undefined
             )
         }
     )

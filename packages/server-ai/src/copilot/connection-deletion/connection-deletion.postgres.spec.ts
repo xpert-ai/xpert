@@ -72,7 +72,7 @@ describePostgres('safe connection deletion (PostgreSQL)', () => {
             database: 'postgres'
         }).initialize()
         await database.query(`
-            CREATE TABLE copilot (${common}, enabled boolean NOT NULL DEFAULT false,
+            CREATE TABLE copilot (${common}, "createdById" uuid, visibility varchar, enabled boolean NOT NULL DEFAULT false,
                 "copilotModelId" uuid, "deletedAt" timestamptz, "updatedAt" timestamptz, "updatedById" uuid);
             CREATE TABLE copilot_provider (${common}, "copilotId" uuid REFERENCES copilot(id) ON DELETE CASCADE, credentials json, "providerName" varchar DEFAULT 'synthetic');
             CREATE TABLE copilot_provider_model (${common}, "providerId" uuid REFERENCES copilot_provider(id) ON DELETE CASCADE);
@@ -185,6 +185,20 @@ describePostgres('safe connection deletion (PostgreSQL)', () => {
         await expect(service.inspect(connection)).rejects.toBeInstanceOf(NotFoundException)
         await expect(service.delete(connection)).rejects.toBeInstanceOf(NotFoundException)
         expect(() => service.rejectRestore()).toThrow(ConflictException)
+    })
+
+    it('allows a member to delete their own private provider and denies other administrators', async () => {
+        const owner = RequestContext.currentUserId()
+        await database.query(`UPDATE copilot SET visibility='private', "createdById"=$1 WHERE id=$2`, [
+            owner,
+            connection
+        ])
+        jest.mocked(RequestContext.currentUserId).mockReturnValue(randomUUID())
+        await expect(service.inspect(connection)).rejects.toBeInstanceOf(NotFoundException)
+        await expect(service.delete(provider, 'provider')).rejects.toBeInstanceOf(NotFoundException)
+        jest.mocked(RequestContext.currentUserId).mockReturnValue(owner)
+        jest.mocked(RequestContext.hasPermission).mockImplementation((permission) => permission === 'COPILOT_VIEW')
+        await expect(service.delete(connection)).resolves.toMatchObject({ affected: 1 })
     })
 
     it('enforces management permission and exact tenant/organization ownership before exposing counts', async () => {

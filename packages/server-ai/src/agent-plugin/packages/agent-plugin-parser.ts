@@ -25,6 +25,8 @@ import {
     type AgentProjectApp
 } from '@xpert-ai/contracts'
 import { parseProjectApp } from '../projects/project-app-parser'
+import { parsePipelineTemplate, PipelineTemplateParseError } from '../pipeline-templates/template-parser'
+import type { AgentPipelineTemplate } from '@xpert-ai/contracts'
 
 export { containedPath } from './agent-plugin-path'
 
@@ -55,7 +57,21 @@ export const jsonValue: z.ZodType<import('@xpert-ai/contracts').JSONValue> = z.l
 )
 const extensionShape = z
     .object({
-        version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+        version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+        pipelineTemplates: z
+            .array(
+                z
+                    .object({
+                        key: z
+                            .string()
+                            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+                            .max(64),
+                        path: agentPluginFilePathSchema
+                    })
+                    .strict()
+            )
+            .max(100)
+            .optional(),
         projectTypes: z.array(agentPluginProjectTypeSchema).max(30).optional(),
         projectApps: z
             .array(
@@ -129,12 +145,14 @@ const extensionShape = z
             ...(value.experts ?? []),
             ...(value.templates ?? []),
             ...(value.projectApps ?? []),
+            ...(value.pipelineTemplates ?? []),
             ...(value.projectTypes ?? [])
         ].map(({ key }) => key)
         return (
             new Set(keys).size === keys.length &&
             (value.version >= 2 || !value.templates) &&
-            (value.version === 3 || (!value.projectApps && !value.projectTypes))
+            (value.version >= 3 || (!value.projectApps && !value.projectTypes)) &&
+            (value.version >= 4 || !value.pipelineTemplates)
         )
     }, 'Extension component keys must be unique')
 const remoteShape = z
@@ -152,6 +170,7 @@ export interface PortablePlugin {
     /** Server-generated import snapshot. Never accepted from plugin.json. */
     templateCatalog?: { [key: string]: Pick<TXpertTemplate, 'name' | 'title' | 'description' | 'avatar' | 'type'> }
     projectApps?: AgentProjectApp[]
+    pipelineTemplates?: AgentPipelineTemplate[]
     /** Validated App contribution; invalid App configuration does not disable other components. */
     appConfig?: AgentPluginAppConfig
     diagnostics: AgentPluginDiagnostic[]
@@ -177,7 +196,12 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
         diagnostics.push({
             component,
             code,
-            message: error instanceof Error ? error.message : String(error)
+            message: error instanceof Error ? error.message : String(error),
+            ...(error instanceof PipelineTemplateParseError
+                ? { issues: error.issues }
+                : error instanceof z.ZodError
+                  ? { issues: error.issues.map(({ code, path }) => ({ code, path: [component, ...path] })) }
+                  : {})
         })
     const raw = await readJson(root, 'plugin.json')
     if (!object(raw)) throw new Error('plugin.json must be an object')
@@ -242,7 +266,7 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
     }
     if (plugin.extension && object(extension) && extension.appConfig !== undefined) {
         try {
-            if (plugin.extension.version !== 3) throw new Error('appConfig requires xpertai version 3')
+            if (plugin.extension.version < 3) throw new Error('appConfig requires xpertai version 3 or later')
             const config = agentPluginAppConfigSchema.parse(extension.appConfig)
             if (!plugin.templates.some(({ key }) => key === config.assistantTemplateKey))
                 throw new Error('appConfig must reference a valid template in this package')
@@ -393,6 +417,32 @@ export async function parseAgentPlugin(root: string): Promise<PortablePlugin> {
             plugin.projectApps.push(app)
         } catch (error) {
             report(entry.path, 'invalid_project_app', error)
+        }
+    }
+    plugin.pipelineTemplates = []
+    for (const entry of plugin.extension?.pipelineTemplates ?? []) {
+        try {
+            const template = await parsePipelineTemplate(
+                root,
+                entry.path,
+                plugin.name,
+                (plugin.templates ?? []).map(({ path }) => path),
+                {
+                    templates: plugin.extension.templates ?? [],
+                    middlewares: plugin.extension.middlewares ?? [],
+                    connectors: plugin.extension.connectors ?? {},
+                    experts: plugin.extension.experts ?? []
+                }
+            )
+            if (
+                template.declaration.key !== entry.key ||
+                (template.declaration.skillKey &&
+                    !plugin.skills.some(({ key }) => key === template.declaration.skillKey))
+            )
+                throw new Error('PIPELINE_TEMPLATE_COMPONENT_MISSING')
+            plugin.pipelineTemplates.push(template)
+        } catch (error) {
+            report(entry.path, 'invalid_pipeline_template', error)
         }
     }
     return plugin

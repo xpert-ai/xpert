@@ -132,6 +132,30 @@ describe('ToolInvokeHandler', () => {
         )
     })
 
+    it('loads the complete persisted MCP toolset for a trial without overriding enabled tools', async () => {
+        await handler.execute(
+            new ToolInvokeCommand({
+                toolsetId: 'stored',
+                name: 'read',
+                schema: { type: 'object', properties: {} },
+                toolset: {
+                    id: 'stored',
+                    name: 'Docs',
+                    workspaceId: 'workspace-1',
+                    category: XpertToolsetCategoryEnum.MCP,
+                    type: 'http'
+                }
+            })
+        )
+        expect(executeTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+                toolsetId: 'stored',
+                toolsetSnapshots: undefined,
+                toolName: 'read'
+            })
+        )
+    })
+
     it('keeps form parameters in explicit runtime context and converts LLM parameter values', async () => {
         await handler.execute(
             new ToolInvokeCommand({

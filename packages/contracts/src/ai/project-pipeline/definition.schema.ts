@@ -3,6 +3,7 @@
 import { z } from 'zod/v3'
 import {
   projectPipelineEdgeSchema,
+  projectPipelineI18nTextSchema,
   projectPipelineKeySchema,
   projectPipelineLaneSchema,
   projectPipelineRefSchema,
@@ -21,7 +22,7 @@ const common = {
     .string()
     .max(80)
     .regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/),
-  title: z.string().min(1).max(240),
+  title: projectPipelineI18nTextSchema(240),
   projectTypes: projectPipelineProjectTypesSchema,
   subjectResolverRef: projectPipelineRefSchema,
   roles: z.array(projectPipelineRoleSchema).min(1).max(100),

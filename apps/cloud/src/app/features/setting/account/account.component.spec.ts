@@ -3,10 +3,11 @@ import { Clipboard } from '@angular/cdk/clipboard'
 import { TestBed } from '@angular/core/testing'
 import { ReferralService } from '@cloud/app/@core/state'
 import { TranslateService } from '@ngx-translate/core'
+import { AIPermissionsEnum, UserType } from '@xpert-ai/contracts'
 import { ZardAlertDialogService } from '@xpert-ai/headless-ui'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { of } from 'rxjs'
+import { BehaviorSubject, of } from 'rxjs'
 import { Store, ToastrService } from '../../../@core'
 import { XpAccountComponent } from './account.component'
 
@@ -20,6 +21,10 @@ jest.mock('../../../@core', () => ({
   routeAnimations: []
 }))
 
+jest.mock('../../../@shared/mcp/inspector/my-authorizations.component', () => ({
+  MyMcpAuthorizationsComponent: class MyMcpAuthorizationsComponent {}
+}))
+
 jest.mock('../../../@shared/pipes', () => ({
   UserPipe: class UserPipe {}
 }))
@@ -29,6 +34,45 @@ jest.mock('../../../@shared/user', () => ({
 }))
 
 describe('XpAccountComponent template', () => {
+  it('only offers personal MCP authorizations to chat users in an active organization', () => {
+    const organizationId = new BehaviorSubject<string | null>(null)
+    const user = new BehaviorSubject({ id: 'member', type: UserType.USER })
+    const permissions = new BehaviorSubject([AIPermissionsEnum.CHAT_VIEW])
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: Store,
+          useValue: {
+            selectOrganizationId: () => organizationId,
+            user$: user,
+            userRolePermissions$: permissions,
+            featureContextHydrated$: of(true),
+            hasPermission: (permission: AIPermissionsEnum) => permissions.value.includes(permission),
+            hasFeatureEnabled: () => false
+          }
+        },
+        { provide: ReferralService, useValue: {} },
+        { provide: Clipboard, useValue: {} },
+        { provide: ZardAlertDialogService, useValue: {} },
+        { provide: TranslateService, useValue: {} },
+        { provide: ToastrService, useValue: {} }
+      ]
+    })
+    const account = TestBed.runInInjectionContext(() => new XpAccountComponent())
+    expect(account.canUseMcp()).toBe(false)
+    organizationId.next('org')
+    expect(account.canUseMcp()).toBe(true)
+    organizationId.next(null)
+    expect(account.canUseMcp()).toBe(false)
+    organizationId.next('other')
+    expect(account.canUseMcp()).toBe(true)
+    permissions.next([])
+    expect(account.canUseMcp()).toBe(false)
+    user.next({ id: 'bot', type: UserType.COMMUNICATION })
+    permissions.next([AIPermissionsEnum.CHAT_VIEW])
+    expect(account.canUseMcp()).toBe(false)
+  })
+
   it('keeps invitation actions in a separate section after the personal information form', () => {
     const template = readFileSync(join(__dirname, 'account.component.html'), 'utf8')
     const copyActionIndex = template.indexOf('data-referral-copy')
@@ -57,6 +101,7 @@ describe('XpAccountComponent template', () => {
         {
           provide: Store,
           useValue: {
+            selectOrganizationId: () => of(null),
             user$: of(null),
             userRolePermissions$: of([]),
             featureContextHydrated$: of(true),
@@ -123,6 +168,7 @@ describe('XpAccountComponent template', () => {
         {
           provide: Store,
           useValue: {
+            selectOrganizationId: () => of(null),
             user$: of(null),
             userRolePermissions$: of([]),
             featureContextHydrated$: of(true),
@@ -183,6 +229,7 @@ describe('XpAccountComponent template', () => {
         {
           provide: Store,
           useValue: {
+            selectOrganizationId: () => of(null),
             user$: of(null),
             userRolePermissions$: of([]),
             featureContextHydrated$: of(true),

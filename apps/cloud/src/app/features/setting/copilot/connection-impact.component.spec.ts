@@ -46,13 +46,16 @@ const impact: ConnectionImpact = {
   ]
 }
 describe('connection disable impact', () => {
-  function setup() {
-    const server = { getConnectionReferences: jest.fn().mockReturnValue(of(impact)) }
+  function setup(visibility = 'organization', defaults = 0) {
+    const server = {
+      getConnectionReferences: jest.fn().mockReturnValue(of(impact)),
+      getConnectionDeletionImpact: jest.fn().mockReturnValue(of({ references: { defaults, assistants: 2 } }))
+    }
     const dialog = { close: jest.fn() }
     TestBed.configureTestingModule({
       imports: [ConnectionImpactDialogComponent, TranslateModule.forRoot()],
       providers: [
-        { provide: DIALOG_DATA, useValue: { id: 'connection-1', name: 'Test connection' } },
+        { provide: DIALOG_DATA, useValue: { id: 'connection-1', name: 'Test connection', visibility } },
         { provide: DialogRef, useValue: dialog },
         { provide: CopilotServerService, useValue: server }
       ]
@@ -65,6 +68,17 @@ describe('connection disable impact', () => {
     return { fixture, component: fixture.componentInstance, server, dialog, translate }
   }
   afterEach(() => TestBed.resetTestingModule())
+  it.each([0, 1])('uses counts only when disabling a private provider with %i defaults', async (defaults) => {
+    const { fixture, component, dialog, server } = setup('private', defaults)
+    await fixture.whenStable()
+    fixture.detectChanges()
+    expect(server.getConnectionReferences).not.toHaveBeenCalled()
+    expect(server.getConnectionDeletionImpact).toHaveBeenCalledWith('connection-1')
+    expect(fixture.nativeElement.textContent).not.toContain('Example assistant')
+    expect(fixture.nativeElement.querySelector('dl').textContent).toContain('2')
+    component.confirm()
+    expect(dialog.close).toHaveBeenCalledTimes(defaults ? 0 : 1)
+  })
   it('shows units, scope, model, field, version and actionable default blockers in both languages', async () => {
     const { fixture, component, dialog, translate } = setup()
     await fixture.whenStable()

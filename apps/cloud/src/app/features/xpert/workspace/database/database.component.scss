@@ -1,4 +1,4 @@
 @reference "../../../../../styles/tailwind-reference.css";
 :host {
-  @apply relative flex flex-col justify-start items-stretch h-full w-full p-4;
+  @apply relative mx-auto flex h-full min-h-0 w-full max-w-[1440px] flex-col px-4 pt-4 pb-6 sm:px-6 lg:px-8;
 }

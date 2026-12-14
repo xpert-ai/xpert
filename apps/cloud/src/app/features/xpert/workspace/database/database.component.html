@@ -1,116 +1,131 @@
-<div class="flex justify-between items-center gap-2 px-4">
-  <div class="grow flex justify-start items-center gap-2">
-    <xp-select class="w-40" [placeholder]="statusPlaceholder()" [selectOptions]="statusOptions" [(ngModel)]="status" />
-    <xp-select
-      class="w-40"
-      [placeholder]="databasePlaceholder()"
-      [selectOptions]="databases$ | async"
-      [(ngModel)]="dataSourceId"
-    />
-  </div>
-
-  <div class="flex space-x-2">
-    <button type="button" class="btn disabled:btn-disabled btn-primary btn-medium" (click)="addTable()">
-      <z-icon zType="huge-add" class="inline-flex size-[1em] text-[length:inherit] mr-1" aria-hidden="true" />
-      <div>{{ 'XP.Workspace.NewTable' | translate: { Default: 'New Table' } }}</div>
+<xp-workspace-heading [title]="copy.tables | i18n">
+  @if (homeComponent.canViewDataSources() && homeComponent.canWriteWorkspace()) {
+    <button z-button type="button" (click)="addTable()">
+      <z-icon zType="huge-add" />{{ 'XP.Workspace.NewTable' | translate: { Default: 'New table' } }}
     </button>
-    <!-- <div class="relative">
-      <button type="button" class="btn disabled:btn-disabled btn-secondary btn-medium w-8 p-0"
-        [cdkMenuTriggerFor]="moreMenu"
-      >
-        <i class="ri-more-line"></i>
-      </button>
-    </div> -->
-  </div>
-</div>
-
-<div class="flex-1 overflow-x-auto px-4 mt-4">
-  <table class="min-w-full divide-y divide-divider-deep">
-    <thead class="bg-background-default-subtle">
-      <tr>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.Workspace.TableName' | translate: { Default: 'Table Name' } }}
-        </th>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.KEY_WORDS.Description' | translate: { Default: 'Description' } }}
-        </th>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.KEY_WORDS.Status' | translate: { Default: 'Status' } }}
-        </th>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.KEY_WORDS.Version' | translate: { Default: 'Version' } }}
-        </th>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.Workspace.ActivatedAt' | translate: { Default: 'Activated At' } }}
-        </th>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.KEY_WORDS.Message' | translate: { Default: 'Message' } }}
-        </th>
-        <th class="px-4 py-2 text-left text-sm font-medium text-text-tertiary uppercase">
-          {{ 'XP.KEY_WORDS.Actions' | translate: { Default: 'Actions' } }}
-        </th>
-      </tr>
-    </thead>
-    <tbody class="bg-components-panel-bg divide-y divide-divider-deep">
-      @for (table of tables(); track table.id) {
-        <tr>
-          <td class="px-4 py-2 whitespace-nowrap text-sm text-text-primary">{{ table.name }}</td>
-          <td class="px-4 py-2 whitespace-nowrap text-sm text-text-tertiary">{{ table.description || '-' }}</td>
-          <td class="px-4 py-2 whitespace-nowrap text-sm">
-            <span
-              class="px-2 py-1 rounded-full text-xs font-semibold"
-              [ngClass]="{
-                'bg-green-100 text-green-800': table.status === eXpertTableStatus.ACTIVE,
-                'bg-yellow-100 text-yellow-800': table.status === eXpertTableStatus.PENDING_ACTIVATION,
-                'bg-red-100 text-red-800': table.status === eXpertTableStatus.DEPRECATED
-              }"
-            >
-              {{ table.status }}
-            </span>
-          </td>
-          <td class="px-4 py-2 whitespace-nowrap text-sm text-text-tertiary">{{ table.version || '-' }}</td>
-          <td class="px-4 py-2 whitespace-nowrap text-sm text-text-tertiary">
-            {{ table.activatedAt ? (table.activatedAt | date: 'yyyy-MM-dd HH:mm') : '-' }}
-          </td>
-          <td class="px-4 py-2 whitespace-nowrap text-sm text-text-tertiary">{{ table.message }}</td>
-          <!-- <td class="px-4 py-2 whitespace-nowrap text-sm text-text-tertiary">{{ table.xpertId }}</td> -->
-          <td class="px-4 py-2 whitespace-nowrap text-sm text-text-tertiary">
-            <div class="flex gap-1">
-              <!-- Activate button hidden -->
-              <button
-                class="btn btn-ghost w-6 h-6 flex justify-center items-center rounded-lg"
-                type="button"
-                (click)="activate(table.id)"
-                [title]="'XP.Workspace.ActivateTable' | translate: { Default: 'Activate Table' }"
-                hidden
-              >
-                <z-icon zType="huge-magic" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-              </button>
-
-              <button
-                class="btn btn-ghost w-6 h-6 flex justify-center items-center rounded-lg"
-                type="button"
-                (click)="editTable(table)"
-                [title]="'XP.Workspace.EditTable' | translate: { Default: 'Edit Table' }"
-              >
-                <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-              </button>
-
-              <button
-                class="btn btn-ghost w-6 h-6 flex justify-center items-center rounded-lg text-red-500 hover:bg-red-50"
-                type="button"
-                (click)="deleteTable(table)"
-                [title]="'XP.Workspace.DeleteTable' | translate: { Default: 'Delete Table' }"
-              >
-                <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-              </button>
-            </div>
-          </td>
-        </tr>
+  }
+</xp-workspace-heading>
+<div class="mb-4 flex flex-wrap items-center gap-2">
+  <z-select
+    class="w-44"
+    [attr.aria-label]="statusPlaceholder()"
+    [ngModel]="status() ?? 'all'"
+    (ngModelChange)="status.set($event === 'all' ? null : $event)"
+  >
+    <z-select-item zValue="all">{{ statusPlaceholder() }}</z-select-item>
+    @for (option of statusOptions; track option.value) {
+      <z-select-item [zValue]="option.value">{{ option.label | i18n }}</z-select-item>
+    }
+  </z-select>
+  @if (homeComponent.canViewDataSources()) {
+    <z-select
+      class="w-52"
+      [attr.aria-label]="databasePlaceholder()"
+      [ngModel]="dataSourceId() ?? 'all'"
+      (ngModelChange)="dataSourceId.set($event === 'all' ? null : $event)"
+    >
+      <z-select-item zValue="all">{{ databasePlaceholder() }}</z-select-item>
+      @for (database of databases$ | async; track database.value) {
+        <z-select-item [zValue]="database.value">{{ database.label }}</z-select-item>
       }
-    </tbody>
-  </table>
+    </z-select>
+  }
 </div>
+@if (tables().length) {
+  <div class="min-h-0 overflow-auto rounded-lg border border-border">
+    <table z-table zSize="compact">
+      <thead z-table-header>
+        <tr z-table-row>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.Workspace.TableName' | translate: { Default: 'Table Name' } }}
+          </th>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.KEY_WORDS.Description' | translate: { Default: 'Description' } }}
+          </th>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.KEY_WORDS.Status' | translate: { Default: 'Status' } }}
+          </th>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.KEY_WORDS.Version' | translate: { Default: 'Version' } }}
+          </th>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.Workspace.ActivatedAt' | translate: { Default: 'Activated At' } }}
+          </th>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.KEY_WORDS.Message' | translate: { Default: 'Message' } }}
+          </th>
+          <th z-table-head class="whitespace-nowrap">
+            {{ 'XP.KEY_WORDS.Actions' | translate: { Default: 'Actions' } }}
+          </th>
+        </tr>
+      </thead>
+      <tbody z-table-body>
+        @for (table of tables(); track table.id) {
+          <tr z-table-row>
+            <td z-table-cell class="whitespace-nowrap">{{ table.name }}</td>
+            <td z-table-cell class="whitespace-nowrap">{{ table.description || '-' }}</td>
+            <td z-table-cell class="whitespace-nowrap">
+              <z-badge
+                zType="secondary"
+                [class.text-destructive]="
+                  table.status === eXpertTableStatus.ERROR || table.status === eXpertTableStatus.DEPRECATED
+                "
+                [class.text-muted-foreground]="table.status === eXpertTableStatus.DRAFT"
+              >
+                {{ table.status }}
+              </z-badge>
+            </td>
+            <td z-table-cell class="whitespace-nowrap">{{ table.version || '-' }}</td>
+            <td z-table-cell class="whitespace-nowrap">
+              {{ table.activatedAt ? (table.activatedAt | date: 'yyyy-MM-dd HH:mm') : '-' }}
+            </td>
+            <td z-table-cell class="whitespace-nowrap">{{ table.message }}</td>
+            <td z-table-cell>
+              <div class="flex gap-1">
+                <button
+                  z-button
+                  zType="ghost"
+                  zSize="icon-sm"
+                  type="button"
+                  (click)="editTable(table)"
+                  [attr.aria-label]="'XP.Workspace.EditTable' | translate"
+                  [title]="'XP.Workspace.EditTable' | translate: { Default: 'Edit Table' }"
+                >
+                  <z-icon zType="huge-edit" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+                </button>
+
+                <button
+                  z-button
+                  zType="ghost"
+                  zSize="icon-sm"
+                  type="button"
+                  class="text-destructive"
+                  (click)="deleteTable(table)"
+                  [attr.aria-label]="'XP.Workspace.DeleteTable' | translate"
+                  [title]="'XP.Workspace.DeleteTable' | translate: { Default: 'Delete Table' }"
+                >
+                  <z-icon zType="huge-trash" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (!loading()) {
+  @let filtered = status() || dataSourceId() || homeComponent.searchText();
+  <z-empty
+    role="status"
+    class="min-h-80 flex-none"
+    [zIcon]="filtered ? 'huge-search' : 'huge-database'"
+    [zTitle]="(filtered ? copy.noResults : copy.noTables) | i18n"
+  >
+    @if (filtered) {
+      <button z-button zType="outline" (click)="clearFilters()">{{ copy.clear | i18n }}</button>
+    }
+  </z-empty>
+}
 
 @if (loading()) {
   <xp-spin class="absolute left-0 top-0 w-full h-full flex justify-center items-center" />

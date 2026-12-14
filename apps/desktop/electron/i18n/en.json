@@ -1638,6 +1638,7 @@
   "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.": "Archive stops new executions for all users and disables triggers. Settings and history are kept. Restore from the Archived list in the web workspace.",
   "Application": "Application",
   "Project application": "Project application",
+  "Pipeline template": "Pipeline template",
   "Project type": "Project type",
   "Channel unavailable. Check the installed plugin and integration permissions.": "Channel unavailable. Check the installed plugin and integration permissions.",
   "Approval notifications": "Approval notifications",

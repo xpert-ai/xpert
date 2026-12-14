@@ -40,6 +40,7 @@ import {
   XpertToolsetCategoryEnum
 } from '../../../@core/types'
 import { CodeEditorComponent } from '../../editors'
+import { hasMcpUrlCredentials } from '../mcp-server-config'
 import { MCPToolsComponent } from '../tools/tools.component'
 import { XpertEnvVarInputComponent } from '../../environment'
 @Component({
@@ -84,19 +85,21 @@ export class MCPServerFormComponent {
   readonly workspaceId = input<string>()
   readonly toolset = model<Partial<IXpertToolset>>()
   readonly tools = model<IXpertTool[]>()
+  readonly identityOnly = input(false)
+  readonly canManage = input(false)
   readonly environment = input<IEnvironment>()
 
   // States
   readonly toolsetId = computed(() => this.toolset()?.id)
   readonly type = attrModel(this.value$, 'type')
   readonly types = linkedModel({
-    initialValue: [MCPServerType.SSE],
-    compute: () => (this.type() ? [this.type()] : [MCPServerType.SSE]),
+    initialValue: [MCPServerType.HTTP],
+    compute: () => (this.type() ? [this.type()] : [MCPServerType.HTTP]),
     update: (types) => {
-      this.type.set(types?.[0] ?? MCPServerType.SSE)
+      this.type.set(types?.[0] ?? MCPServerType.HTTP)
     }
   })
-  // readonly types = model<MCPServerType[]>([MCPServerType.SSE])
+  // readonly types = model<MCPServerType[]>([MCPServerType.HTTP])
   readonly views = model<('script' | 'code' | 'tools')[]>(['tools'])
   readonly fileIndex = model<number[]>([])
   readonly isCode = computed(() => this.types()[0] === MCPServerType.CODE)
@@ -137,6 +140,7 @@ export class MCPServerFormComponent {
   set command(value: string) {
     this.value$.update((state) => ({ ...(state ?? {}), command: value }))
   }
+  readonly urlHasCredentials = computed(() => hasMcpUrlCredentials(this.url))
   get url() {
     return this.value$()?.url
   }
@@ -160,6 +164,7 @@ export class MCPServerFormComponent {
   readonly _toolset = computed(() => {
     return {
       workspaceId: this.workspaceId(),
+      name: this.toolset()?.name,
       category: XpertToolsetCategoryEnum.MCP,
       type: this.types()[0],
       id: this.toolsetId() ?? this.#tempId(),
@@ -241,6 +246,7 @@ export class MCPServerFormComponent {
     if (type === 'connector' || this.value$()?.auth?.type === 'connector') return
     this.value$.update((state) => ({
       ...(state ?? {}),
+      ...(this.identityOnly() && type !== 'manual_header' ? { headers: undefined } : {}),
       auth:
         type === 'api_key'
           ? { type, headerName: 'Authorization', value: '' }
@@ -333,7 +339,11 @@ export class MCPServerFormComponent {
     const toolsetId = this.toolsetId()
     if (!workspaceId || !toolsetId) return
     try {
-      const status = await firstValueFrom(this.#oauthService.authorize(workspaceId, toolsetId, ''))
+      const status = await firstValueFrom(
+        this.oauthBinding === 'user'
+          ? this.#oauthService.authorizeMe(workspaceId, toolsetId, '')
+          : this.#oauthService.authorize(workspaceId, toolsetId, '')
+      )
       this.applyOAuthStatus(status)
       if (status.authorizationUrl) window.open(status.authorizationUrl, '_blank', 'noopener,noreferrer')
     } catch (error) {
@@ -355,7 +365,11 @@ export class MCPServerFormComponent {
     const workspaceId = this.workspaceId()
     const toolsetId = this.toolsetId()
     if (!workspaceId || !toolsetId) return
-    const status = await firstValueFrom(this.#oauthService.disconnect(workspaceId, toolsetId, ''))
+    const status = await firstValueFrom(
+      this.oauthBinding === 'user'
+        ? this.#oauthService.disconnectMe(workspaceId, toolsetId, '')
+        : this.#oauthService.disconnect(workspaceId, toolsetId, '')
+    )
     this.applyOAuthStatus(status)
   }
 
@@ -429,6 +443,7 @@ if __name__ == "__main__":
   }
 
   connect() {
+    if (this.urlHasCredentials()) return
     this.loading.set(true)
     this.logs.set(null)
     this.error.set(null)
@@ -467,7 +482,6 @@ if __name__ == "__main__":
       },
       error: (err) => {
         this.error.set(getErrorMessage(err))
-        this.tools.set([])
         this.#toastr.error(getErrorMessage(err))
         this.loading.set(false)
         this.stopTime.set(new Date())

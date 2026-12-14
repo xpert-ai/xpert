@@ -1,11 +1,16 @@
+import { TestBed } from '@angular/core/testing'
+import { Router } from '@angular/router'
+import { Store } from '../../../@core'
 import { NgxPermissionsGuard } from 'ngx-permissions'
 
 jest.mock('../../../@core', () => ({
+  Store: class Store {},
   AiFeatureEnum: {
     FEATURE_COPILOT_MONITORING: 'FEATURE_COPILOT_MONITORING'
   },
   AIPermissionsEnum: {
     COPILOT_EDIT: 'COPILOT_EDIT',
+    COPILOT_VIEW: 'COPILOT_VIEW',
     MODEL_USAGE_MONITOR: 'MODEL_USAGE_MONITOR'
   },
   RequestScopeLevel: {
@@ -22,9 +27,31 @@ jest.mock('./copilot.component', () => ({
   CopilotComponent: class CopilotComponent {}
 }))
 
-import routes, { copilotMonitoringGate } from './routing'
+import routes, { copilotMonitoringGate, providerAccessGate } from './routing'
 
 describe('copilot setting routes', () => {
+  it.each([
+    ['organization', 'COPILOT_VIEW', true],
+    ['organization', 'COPILOT_EDIT', true],
+    ['organization', 'none', false],
+    ['tenant', 'COPILOT_VIEW', false],
+    ['tenant', 'COPILOT_EDIT', true]
+  ] as const)('gates %s access for %s', (level, permission, allowed) => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: Store,
+          useValue: { activeScope: { level }, user: { id: 'user' }, hasPermission: (key: string) => key === permission }
+        },
+        { provide: Router, useValue: { createUrlTree: ([path]: string[]) => path } }
+      ]
+    })
+    expect(routes[0].canActivate).toContain(providerAccessGate)
+    expect(TestBed.runInInjectionContext(providerAccessGate)).toBe(allowed || '/settings')
+    if (permission === 'COPILOT_VIEW') {
+      expect(TestBed.runInInjectionContext(copilotMonitoringGate)).toBe('/copilot/basic')
+    }
+  })
   it('does not expose the examples page', () => {
     const copilotRoute = routes.find((route) => route.path === '')
     const childPaths = copilotRoute?.children?.map((route) => route.path)

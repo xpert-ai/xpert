@@ -1,3 +1,5 @@
+import { AuthorizationModule } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../authorization/project.policy'
 import { ProjectPipelineProjectionProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { writeTaskProjection } from './task-projection/project-task-projection.writer'
 import { ProjectTaskProjectionService } from './task-projection/project-task-projection.service'
@@ -78,6 +80,7 @@ describe('registered task business types', () => {
         const provider = { key: 'bid.tasks', taskTypes: [definition], snapshot }
         let diagnostics: Array<{ providerKey: string; message: string }> = []
         const module = await Test.createTestingModule({
+            imports: [AuthorizationModule.forRoot([ProjectPolicy])],
             providers: [
                 { provide: ProjectPipelineProjectionProviderRegistry, useValue: { listForActor: () => [] } },
                 ProjectTaskGraphService,

@@ -1,9 +1,21 @@
-import { XpertTypeEnum } from '@xpert-ai/contracts'
+import { type IXpertWorkspace, XpertTypeEnum } from '@xpert-ai/contracts'
+import type { BlankXpertDialogData } from './blank-wizard-data'
 
 export const BLANK_XPERT_WORKFLOW_MODE = 'workflow' as const
 
 export type BlankXpertMode = XpertTypeEnum.Agent | XpertTypeEnum.Knowledge | typeof BLANK_XPERT_WORKFLOW_MODE
 export type BlankXpertCompletionMode = 'create' | 'publish'
+
+export function blankAssistantDialogConfig(workspace: IXpertWorkspace | null) {
+  return {
+    backdropClass: 'backdrop-blur-xs-black',
+    panelClass: 'xp-overlay-pane-dialog',
+    width: '600px',
+    maxWidth: 'calc(100vw - 32px)',
+    disableClose: true,
+    data: { workspace, type: XpertTypeEnum.Agent, completionMode: 'create' } satisfies BlankXpertDialogData
+  }
+}
 
 const DEFAULT_AVAILABLE_MODES: BlankXpertMode[] = [
   XpertTypeEnum.Agent,
@@ -12,10 +24,13 @@ const DEFAULT_AVAILABLE_MODES: BlankXpertMode[] = [
 ]
 
 export function getBlankWizardAvailableModes(
-  _type?: XpertTypeEnum | null,
+  type?: XpertTypeEnum | null,
   allowedModes?: BlankXpertMode[] | null
 ): BlankXpertMode[] {
-  const allowed = new Set((allowedModes?.length ? allowedModes : DEFAULT_AVAILABLE_MODES) as BlankXpertMode[])
+  if (!allowedModes?.length) {
+    return type === XpertTypeEnum.Knowledge ? [...DEFAULT_AVAILABLE_MODES] : [XpertTypeEnum.Agent]
+  }
+  const allowed = new Set(allowedModes)
   return DEFAULT_AVAILABLE_MODES.filter((mode) => allowed.has(mode))
 }
 

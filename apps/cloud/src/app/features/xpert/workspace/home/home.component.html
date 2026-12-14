@@ -51,12 +51,7 @@
             [ngModel]="connectorSearchQuery()"
             (ngModelChange)="connectorSearchQuery.set($event)"
           />
-          <button
-            type="button"
-            class="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-50"
-            [disabled]="!workspace()"
-            (click)="openCustomConnectors()"
-          >
+          <button type="button" z-button zType="outline" [zDisabled]="!workspace()" (click)="openCustomConnectors()">
             <z-icon zType="huge-add-circle" class="inline-flex size-[1em] text-lg" aria-hidden="true" />
             <span>{{ 'XP.Xpert.CustomConnector' | translate: { Default: 'Custom connector' } }}</span>
           </button>
@@ -66,312 +61,160 @@
   </header>
 }
 
-@if (!isStandaloneWorkspaceRoute()) {
-  <div
-    class="sticky top-0 flex justify-between items-center gap-4 pt-4 px-12 pb-2 leading-[56px] z-20 flex-wrap gap-y-2 bg-background-body"
+@if (isStandaloneWorkspaceRoute()) {
+  <ng-container *ngTemplateOutlet="content" />
+} @else {
+  <header
+    class="flex min-h-14 shrink-0 flex-wrap items-center gap-1 bg-background px-3 sm:px-4 lg:px-5"
+    [class.py-2]="!isAll() && !!allTags()?.length"
   >
-    <div class="flex justify-start items-center gap-4">
-      <div
-        type="button"
-        class="group flex-0 flex cursor-pointer items-center gap-1 rounded-lg py-1.5 px-3 text-lg font-semibold whitespace-nowrap bg-components-card-bg text-text-secondary hover:bg-[var(--sys-surface-subtle)]"
-        [cdkMenuTriggerFor]="workspaceMenu"
-      >
-        <div class="max-w-[160px] truncate text-text-secondary">
-          {{ workspace()?.name || ('XP.Xpert.SelectWorkspace' | translate: { Default: 'Select a workspace' }) }}
-        </div>
-        @if (isTenantSharedWorkspace()) {
-          <z-icon
-            zType="huge-building"
-            class="inline-flex size-[1em] text-sm text-text-tertiary"
-            [zTooltip]="'XP.Xpert.TenantSharedWorkspace' | translate: { Default: 'Tenant shared workspace' }"
-            zPosition="bottom"
-            aria-hidden="true"
+    <button
+      z-button
+      zType="ghost"
+      z-menu
+      [zMenuTriggerFor]="workspaceMenu"
+      [attr.aria-label]="copy.switchWorkspace | i18n"
+      [zTooltip]="copy.switchWorkspace | i18n"
+    >
+      <z-icon zType="huge-layers" />
+      <span class="hidden text-muted-foreground sm:inline">{{ copy.workspace | i18n }}</span>
+      <z-icon zType="huge-chevron-down" />
+    </button>
+    <z-icon zType="huge-chevron-right" class="shrink-0 text-muted-foreground/60" aria-hidden="true" />
+    @if (!isAll() && workspace(); as ws) {
+      <a z-button zType="ghost" [routerLink]="['/xpert/w', ws.id]" [attr.aria-label]="copy.overview | i18n">
+        <z-icon zType="huge-home" />
+        <span class="hidden max-w-40 truncate text-muted-foreground md:block">{{ ws.name }}</span>
+      </a>
+      <z-icon zType="huge-chevron-right" class="shrink-0 text-muted-foreground" />
+    }
+    <span aria-current="page" class="shrink-0 text-sm font-medium">{{ activeSection().label | i18n }}</span>
+
+    <div
+      class="ml-auto flex min-w-0 items-center gap-2"
+      [class]="!isAll() && allTags()?.length ? 'w-full justify-between sm:w-auto' : ''"
+    >
+      @if (!isAll() && allTags()?.length) {
+        <tag-filter [allTags]="allTags()" [(tags)]="tags" />
+      }
+      <xp-tag-catalog-status />
+      @if (section() !== 'skills' && section() !== 'files') {
+        <div class="relative min-w-0 w-[38vw] max-w-sm sm:mr-1" [class.grow]="!isAll() && !!allTags()?.length">
+          <z-search-input
+            #search
+            class="w-full"
+            [formControl]="searchControl"
+            [placeholder]="isAll() ? (copy.search | i18n) : ('XP.KEY_WORDS.Search' | translate: { Default: 'Search' })"
+            [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
           />
-        }
-        <z-icon
-          zType="huge-chevron-down"
-          class="inline-flex size-[1em] text-[length:inherit] text-text-tertiary"
-          aria-hidden="true"
-        />
-      </div>
-
-      @if (workspace()) {
-        <nav class="relative flex flex-wrap">
-          <a
-            class="xpert-list-option"
-            [routerLink]="['.']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            [routerLinkActiveOptions]="homeRouteMatchOptions"
-            #allRoute="routerLinkActive"
-          >
-            @if (!allRoute.isActive) {
-              <z-icon zType="huge-apps" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-apps" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-            {{ 'XP.KEY_WORDS.All' | translate: { Default: 'All' } }}
-          </a>
-          <a
-            class="xpert-list-option"
-            [routerLink]="['xperts']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #xpertsRoute="routerLinkActive"
-          >
-            @if (xpertsRoute.isActive) {
-              <z-icon zType="huge-users" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-users" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-            {{ 'XP.Xpert.DigitalExpert' | translate: { Default: 'Digital Expert' } }}
-          </a>
-
-          <a
-            class="xpert-list-option"
-            [routerLink]="['builtin']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla3="routerLinkActive"
-          >
-            <z-icon zType="huge-apps" class="w-[14px] h-[14px] mr-1" aria-hidden="true" />
-            {{ 'XP.Xpert.BuiltinTool' | translate: { Default: 'Built-in Tool' } }}
-          </a>
-
-          <a class="xpert-list-option" [routerLink]="['mcp']" routerLinkActive="active" ariaCurrentWhenActive="page">
-            <z-icon zType="huge-route" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            {{ 'XP.Xpert.MCPAccess' | translate: { Default: 'MCP access' } }}
-          </a>
-
-          <a
-            class="xpert-list-option"
-            [routerLink]="['custom']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla2="routerLinkActive"
-          >
-            <z-icon zType="huge-link" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            {{ 'XP.Xpert.APITool' | translate: { Default: 'API Tool' } }}
-          </a>
-          <a
-            class="xpert-list-option"
-            [routerLink]="['connectors']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla9="routerLinkActive"
-          >
-            @if (rla9.isActive) {
-              <z-icon zType="huge-plug" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-plug" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-            {{ 'XP.Xpert.Connectors' | translate: { Default: 'Connectors' } }}
-          </a>
-          <a
-            class="xpert-list-option"
-            [routerLink]="['knowledges']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla1="routerLinkActive"
-          >
-            @if (rla1.isActive) {
-              <z-icon zType="huge-library" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-library" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-            {{ 'XP.Xpert.Knowledgebase' | translate: { Default: 'Knowledgebase' } }}
-          </a>
-
-          <a
-            class="xpert-list-option"
-            [routerLink]="['database']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla6="routerLinkActive"
-          >
-            @if (rla6.isActive) {
-              <z-icon zType="huge-database" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-database" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-
-            {{ 'XP.KEY_WORDS.Database' | translate: { Default: 'Database' } }}
-          </a>
-
-          <a
-            class="xpert-list-option"
-            [routerLink]="['skills']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla7="routerLinkActive"
-          >
-            @if (rla7.isActive) {
-              <z-icon zType="huge-pencil-ruler" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-pencil-ruler" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-
-            {{ 'XP.KEY_WORDS.Skills' | translate: { Default: 'Skills' } }}
-          </a>
-
-          <a
-            class="xpert-list-option"
-            [routerLink]="['prompt-workflows']"
-            routerLinkActive="active"
-            ariaCurrentWhenActive="page"
-            #rla8="routerLinkActive"
-          >
-            @if (rla8.isActive) {
-              <z-icon zType="huge-message" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            } @else {
-              <z-icon zType="huge-message" class="inline-flex size-[1em] text-lg mr-1" aria-hidden="true" />
-            }
-
-            {{ 'XP.PromptWorkflow.ShortTitle' | translate: { Default: 'Prompt Workflows' } }}
-          </a>
-
-          <button
-            type="button"
-            [class]="canWriteWorkspace() ? 'xpert-list-option' : 'xpert-list-option opacity-50 cursor-not-allowed'"
-            [disabled]="!canWriteWorkspace()"
-            (click)="openEnvs()"
-          >
-            <z-icon zType="huge-environment" class="h-4 w-4 mr-1" aria-hidden="true" />
-            {{ 'XP.Environment.Environments' | translate: { Default: 'Environments' } }}
-          </button>
-        </nav>
+          @if (!searchControl.value) {
+            <kbd
+              class="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-background px-1.5 py-0.5 text-xs text-muted-foreground md:block"
+              >⌘ K</kbd
+            >
+          }
+        </div>
       }
     </div>
-
-    <div class="flex items-center gap-2">
-      <tag-filter [allTags]="allTags()" [(tags)]="tags" />
-      <xp-tag-catalog-status />
-
-      <z-search-input
-        [formControl]="searchControl"
-        [placeholder]="'XP.KEY_WORDS.Search' | translate: { Default: 'Search' }"
-        [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
-      />
-    </div>
+    @if (isAll()) {
+      <button
+        z-button
+        zType="ghost"
+        zSize="icon"
+        [attr.aria-label]="'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' }"
+        [zTooltip]="'XP.ACTIONS.Refresh' | translate: { Default: 'Refresh' }"
+        (click)="refresh()"
+      >
+        <z-icon zType="huge-refresh" />
+      </button>
+    }
+  </header>
+  <div #contentContainer class="relative flex min-h-0 flex-1 flex-col overflow-auto bg-background">
+    <ng-container *ngTemplateOutlet="content" />
   </div>
 }
-
-@if (loading()) {
-  <xp-spin class="absolute top-0 left-0 w-full h-full" />
-}
-
-@if (!paramId()) {
-  <xpert-workspace-welcome />
-}
-
-<router-outlet></router-outlet>
+<ng-template #content>
+  @if (loading()) {
+    <xp-spin class="absolute inset-0" />
+  }
+  @if (!paramId()) {
+    <xpert-workspace-welcome />
+  }
+  <router-outlet />
+</ng-template>
 
 <ng-template #workspaceMenu>
-  <div cdkMenu class="cdk-menu__large">
+  <div z-menu-content class="w-72 max-w-[90vw]">
     @if (workspaces()?.length > 10) {
-      <div class="w-full p-1">
-        <z-search-input
-          class="w-full"
-          [placeholder]="'XP.Xpert.FilterWorkspace' | translate: { Default: 'Filter Workspace' }"
-          [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
-          [(ngModel)]="searchWorkspace"
-        />
-      </div>
+      <z-search-input
+        class="mb-1 w-full"
+        [placeholder]="'XP.Xpert.FilterWorkspace' | translate: { Default: 'Filter Workspace' }"
+        [clearLabel]="'XP.ACTIONS.Clear' | translate: { Default: 'Clear search' }"
+        [(ngModel)]="searchWorkspace"
+      />
     } @else {
-      <label class="px-2 font-semibold">{{ 'XP.KEY_WORDS.Workspaces' | translate: { Default: 'Workspaces' } }}</label>
+      <z-menu-label>{{ 'XP.KEY_WORDS.Workspaces' | translate: { Default: 'Workspaces' } }}</z-menu-label>
     }
-
-    <div class="max-h-96 w-56 overflow-y-auto" (click)="$event.stopPropagation()">
+    <div class="max-h-[50dvh] overflow-y-auto">
       @for (item of filteredWorkspaces(); track item.id) {
-        <div
-          class="workspace-item group/item relative flex items-center gap-2 p-2 rounded-lg cursor-pointer hover:bg-hover-bg"
-          [class.active]="item.id === selectedWorkspace()?.id"
-          (click)="selectWorkspace(item)"
-        >
-          <div class="flex-1 truncate">
-            @if (me().id === item.ownerId) {
-              <z-icon
-                zType="huge-user"
-                class="inline-flex size-[1em] text-[length:inherit] mr-1 opacity-50"
-                [zTooltip]="'XP.Xpert.YouAreOwner' | translate: { Default: 'You are owner' }"
-                zPosition="left"
-                aria-hidden="true"
-              />
+        <div class="group/item flex items-center gap-1">
+          <button
+            z-menu-item
+            class="min-w-0 flex-1"
+            [attr.aria-current]="item.id === workspace()?.id ? 'page' : null"
+            (menuItemTriggered)="selectWorkspace(item)"
+          >
+            <z-icon
+              [zType]="
+                workspaceService.isTenantShared(item)
+                  ? 'huge-building'
+                  : me()?.id === item.ownerId
+                    ? 'huge-user'
+                    : 'huge-layers'
+              "
+              [zTooltip]="
+                workspaceService.isTenantShared(item)
+                  ? ('XP.Xpert.TenantSharedWorkspace' | translate)
+                  : me()?.id === item.ownerId
+                    ? ('XP.Xpert.YouAreOwner' | translate)
+                    : item.name
+              "
+            />
+            <span class="truncate" [xpHighlight]="searchWorkspace()" [content]="item.name">{{ item.name }}</span>
+            @if (item.id === workspace()?.id) {
+              <z-icon class="ml-auto" zType="huge-check" />
             }
-            <span [xpHighlight]="searchWorkspace()" [content]="item.name">{{ item.name }}</span>
-            @if (workspaceService.isTenantShared(item)) {
-              <z-icon
-                zType="huge-building"
-                class="inline-flex size-[1em] text-[length:inherit] ml-1 opacity-50"
-                [zTooltip]="'XP.Xpert.TenantSharedWorkspace' | translate: { Default: 'Tenant shared workspace' }"
-                zPosition="left"
-                aria-hidden="true"
-              />
-            }
-          </div>
-
+          </button>
           @if (!loadingDefaultWorkspace() && defaultWorkspaceId() === item.id) {
-            <span
-              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-divider-regular bg-background-default-subtle px-2 py-0.5 text-[11px] font-medium text-text-secondary"
-            >
-              <z-icon zType="huge-star" class="inline-flex size-[1em] text-[10px]" aria-hidden="true" />
-              {{ 'XP.Xpert.DefaultWorkspace' | translate: { Default: 'Default' } }}
-            </span>
+            <z-badge zType="secondary">{{ 'XP.Xpert.DefaultWorkspace' | translate: { Default: 'Default' } }}</z-badge>
           } @else {
             <button
-              type="button"
-              class="absolute right-1 inline-flex shrink-0 items-center gap-1 rounded-full border border-transparent px-2 py-1 text-[11px] font-medium text-text-tertiary bg-background hover:border-divider-regular hover:bg-background-default-subtle hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60 opacity-0 group-hover/item:opacity-100 transition-opacity"
-              [disabled]="settingDefaultWorkspaceId() === item.id"
+              z-button
+              zType="ghost"
+              zSize="icon-sm"
+              class="text-muted-foreground opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              [attr.aria-label]="('XP.Xpert.SetDefaultWorkspace' | translate) + ' ' + item.name"
+              [zTooltip]="'XP.Xpert.SetDefaultWorkspace' | translate: { Default: 'Set as Default' }"
+              [zDisabled]="settingDefaultWorkspaceId() === item.id"
+              [zLoading]="settingDefaultWorkspaceId() === item.id"
+              (keydown)="$event.stopPropagation()"
               (click)="setDefaultWorkspace($event, item)"
             >
-              @if (settingDefaultWorkspaceId() === item.id) {
-                <z-icon
-                  zType="huge-loader"
-                  class="inline-flex size-[1em] text-[length:inherit] animate-spin"
-                  aria-hidden="true"
-                />
-              } @else {
-                <z-icon zType="huge-star" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-              }
-              {{ 'XP.Xpert.SetDefaultWorkspace' | translate: { Default: 'Set as Default' } }}
+              <z-icon zType="huge-star" />
             </button>
           }
         </div>
       } @empty {
-        <div class="flex justify-center p-4 text-text-secondary">
-          <z-icon zType="huge-battery" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-          {{ 'XP.KEY_WORDS.Empty' | translate: { Default: 'Empty' } }}
-        </div>
+        <z-menu-label>{{ 'XP.KEY_WORDS.Empty' | translate: { Default: 'Empty' } }}</z-menu-label>
       }
     </div>
-
-    <div class="border-b border-divider-regular w-full my-1"></div>
-
-    <button cdkMenuItem class="xp-cdk-menu-item p-2 w-full" (click)="newWorkspace()">
-      <div
-        class="shrink-0 flex justify-center items-center w-6 h-6 bg-background-default-subtle rounded-[6px] border-divider-deep border"
-        role="none"
-      >
-        <z-icon zType="huge-add" class="w-4 h-4 text-text-tertiary" role="none" aria-hidden="true" />
-      </div>
-
-      <div class="grow text-left font-normal ml-2 text-[14px] text-text-secondary" role="none">
-        {{ 'XP.ACTIONS.New' | translate: { Default: 'New' } }}
-      </div>
-      <!-- <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" class="shrink-0 w-3.5 h-3.5  text-text-tertiary" role="none">
-        <path d="M13.1717 12.0007L8.22192 7.05093L9.63614 5.63672L16.0001 12.0007L9.63614 18.3646L8.22192 16.9504L13.1717 12.0007Z" role="none"></path>
-      </svg> -->
+    <z-divider class="my-1" />
+    <button z-menu-item (menuItemTriggered)="newWorkspace()">
+      <z-icon zType="huge-add" />{{ 'XP.Xpert.NewWorkspace' | translate: { Default: 'New workspace' } }}
     </button>
-
-    @if (workspace() && canManageWorkspace()) {
-      <button class="xp-cdk-menu-item p-2" cdkMenuItem (click)="openSettings()">
-        <div
-          class="shrink-0 flex justify-center items-center w-6 h-6 bg-background-default-subtle rounded-[6px] border-divider-deep border mr-2"
-          role="none"
-        >
-          <z-icon zType="huge-settings" class="w-4 h-4" aria-hidden="true" />
-        </div>
-        {{ 'XP.KEY_WORDS.Settings' | translate: { Default: 'Settings' } }}
+    @if (canManageWorkspace()) {
+      <button z-menu-item (menuItemTriggered)="openSettings()">
+        <z-icon zType="huge-settings" />{{ copy.settings | i18n }}
       </button>
     }
   </div>

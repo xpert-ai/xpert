@@ -1,0 +1,1 @@
+Read the previous stage output, verify the requested objective and write an evidence-based review. Deliver review.md using the run path provided by the host. Use normal task delivery and formal acceptance. Do not claim acceptance yourself.

@@ -1,3 +1,6 @@
+import { ProviderManagementGuard } from '../copilot/provider-management.guard'
+import { ProviderEditGuard } from './access/provider-edit.guard'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -27,6 +30,10 @@ describe('credential target through provider save HTTP routes', () => {
                 { provide: QueryBus, useValue: {} }
             ]
         })
+            .overrideGuard(ProviderManagementGuard)
+            .useValue({ canActivate: () => true })
+            .overrideGuard(ProviderEditGuard)
+            .useValue({ canActivate: () => true })
             .overrideGuard(PermissionGuard)
             .useValue({ canActivate: () => true })
             .compile()
@@ -35,9 +42,48 @@ describe('credential target through provider save HTTP routes', () => {
         origin = await app.getUrl()
     })
     beforeEach(() => {
-        execute.mockReset().mockResolvedValue({ id })
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('org')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('actor')
+        jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+        execute.mockReset().mockResolvedValue({ id, credentials: { secret: 'hidden' } })
     })
+    afterEach(() => jest.restoreAllMocks())
     afterAll(async () => app?.close())
+
+    it.each([
+        { visibility: 'organization' },
+        { visibility: 'tenant' },
+        { visibility: 'bogus' },
+        { createdById: 'other' },
+        { copilotId: id },
+        { id }
+    ])('does not let a member choose another owner, update a record on create or share it: %j', async (fields) => {
+        const response = await fetch(origin, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ providerName: 'test', connectionName: 'New', ...fields })
+        })
+        expect([400, 403]).toContain(response.status)
+        expect(execute).not.toHaveBeenCalled()
+    })
+    it.each([false, true])(
+        'defaults an editor to owner visibility and requires explicit sharing (%s)',
+        async (share) => {
+            jest.mocked(RequestContext.hasPermission).mockReturnValue(true)
+            const response = await fetch(origin, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    providerName: 'test',
+                    connectionName: 'New',
+                    ...(share ? { visibility: 'organization' } : {})
+                })
+            })
+            expect(response.status).toBe(201)
+            expect(await response.json()).not.toHaveProperty('credentials')
+            expect(execute.mock.calls[0][0].visibility).toBe(share ? 'organization' : 'private')
+        }
+    )
 
     it.each(['POST', 'PUT'])(
         'passes a normalized target separately from persisted credentials for %s',
@@ -47,6 +93,7 @@ describe('credential target through provider save HTTP routes', () => {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     providerName: 'volcengine',
+                    connectionName: 'test',
                     credentials: { ark_api_key: 'test' },
                     validationTarget: { modelType: 'llm', model: ' ep-private ' }
                 })
@@ -64,6 +111,7 @@ describe('credential target through provider save HTTP routes', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 providerName: 'volcengine',
+                connectionName: 'test',
                 credentials: { ark_api_key: 'test' },
                 validationTarget: { modelType: 'llm', model: ' ' }
             })

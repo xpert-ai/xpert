@@ -1,3 +1,4 @@
+import { sharedProviderVisibility } from '../../provider-access'
 import { AiModelTypeEnum, AiProviderRole, FetchFrom, ProviderModel, UserType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { IsNull } from 'typeorm'
@@ -161,11 +162,14 @@ describe('membership model catalog', () => {
                 { inspect: async () => ({ defaults: 0 }) } as never
             )
             await service.findAllEnabledCopilotsWithoutMembership('tenant-1', organizationId)
-            const tenantWhere = { tenantId: 'tenant-1', enabled: true, organizationId: IsNull() }
+            const tenantWhere = {
+                tenantId: 'tenant-1',
+                enabled: true,
+                visibility: sharedProviderVisibility(),
+                organizationId: IsNull()
+            }
             expect(repository.find).toHaveBeenCalledWith({
-                where: organizationId
-                    ? [{ tenantId: 'tenant-1', enabled: true, organizationId }, tenantWhere]
-                    : tenantWhere,
+                where: organizationId ? [{ ...tenantWhere, organizationId }, tenantWhere] : tenantWhere,
                 relations: ['modelProvider']
             })
         }

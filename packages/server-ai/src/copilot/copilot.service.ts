@@ -1,17 +1,17 @@
+import { scopedConnectionCondition } from '../copilot-provider/access/connection-query-scope'
 import { ConnectionReferencesService } from './connection-references.service'
 import { ConnectionDeletionService } from './connection-deletion/connection-deletion.service'
-import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { LegacyProviderRole, AIPermissionsEnum, IAiProviderEntity, ICopilot } from '@xpert-ai/contracts'
 import { DeepPartial } from '@xpert-ai/server-common'
 import { ConfigService } from '@xpert-ai/server-config'
-import { FindOptionsWhere, PaginationParams, TenantOrganizationAwareCrudService } from '@xpert-ai/server-core'
-import { Inject, Injectable } from '@nestjs/common'
+import { FindOptionsWhere, PaginationParams, TenantOrganizationAwareCrudService, User } from '@xpert-ai/server-core'
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common'
 import { QueryBus } from '@nestjs/cqrs'
 import { InjectRepository } from '@nestjs/typeorm'
 import { assign, compact, pick, uniq } from 'lodash'
-import { IsNull, Repository } from 'typeorm'
+import { FindManyOptions, IsNull, Repository } from 'typeorm'
 import { ListModelProvidersQuery } from '../ai-model'
 import { GetCopilotOrgUsageQuery } from '../copilot-organization/queries'
 import { CopilotProviderService } from '../copilot-provider/copilot-provider.service'
@@ -20,9 +20,43 @@ import { ModelAccessService } from '../model-access'
 import { Copilot } from './copilot.entity'
 import { CopilotDto } from './dto'
 import { usesOrganizationCredentials } from './utils'
+import { canAccessProvider, providerActorId, providerVisibilityOnCreate, visibleProviderScope } from './provider-access'
 
 @Injectable()
 export class CopilotService extends TenantOrganizationAwareCrudService<Copilot> {
+    override paginate(filter?: FindManyOptions<Copilot>) {
+        return this.findAll(filter)
+    }
+
+    override countBy(where?: FindOptionsWhere<Copilot>) {
+        return this.count({ where })
+    }
+
+    protected override findConditionsWithTenantByUser(user: User) {
+        return { ...super.findConditionsWithTenantByUser(user), visibility: visibleProviderScope() }
+    }
+
+    protected override findConditionsWithTenant(
+        user: User,
+        where?: FindOptionsWhere<Copilot> | FindOptionsWhere<Copilot>[]
+    ) {
+        const scoped = super.findConditionsWithTenant(user, where)
+        return (Array.isArray(scoped) ? scoped : [scoped]).map(scopedConnectionCondition)
+    }
+
+    override async create(entity: DeepPartial<Copilot>) {
+        // Legacy default roles belong to their scope and cannot refer to a private provider.
+        if (entity.role && entity.visibility === 'private')
+            throw new ForbiddenException(t('server-ai:Error.ProviderAccessDenied'))
+        const requested =
+            entity.visibility ?? (entity.role && RequestContext.getOrganizationId() ? 'organization' : undefined)
+        return super.create({
+            ...entity,
+            visibility: providerVisibilityOnCreate(requested),
+            createdById: RequestContext.currentUserId(),
+            createdBy: undefined
+        })
+    }
     @Inject(ConnectionDeletionService)
     private readonly deletion: ConnectionDeletionService
 
@@ -166,26 +200,39 @@ export class CopilotService extends TenantOrganizationAwareCrudService<Copilot> 
         if (allowDirectOrganizationCredentials) {
             queryScopes.add(organizationId)
         }
-        if (!queryScopes.size) {
-            return []
-        }
+        // A user's own credentials remain available even when the organization only offers a membership plan.
+        const ownerId =
+            organizationId && organizationId === RequestContext.getOrganizationId() ? providerActorId() : null
+        const onlyOwned = ownerId && !queryScopes.has(organizationId)
+        if (onlyOwned) queryScopes.add(organizationId)
+        if (!queryScopes.size) return []
 
         const resolvedRelations = this.mergeCopilotRelations(relations)
-        const baseWhere = { ...(where ?? {}), tenantId, enabled: true }
+        const baseWhere = {
+            ...(where ?? {}),
+            tenantId,
+            enabled: true,
+            visibility: visibleProviderScope(organizationId)
+        }
         const scopeWhere = Array.from(queryScopes).map((scopeOrganizationId) => ({
             ...baseWhere,
+            ...(onlyOwned && scopeOrganizationId === organizationId
+                ? { visibility: 'private' as const, createdById: ownerId }
+                : {}),
             organizationId: scopeOrganizationId ? scopeOrganizationId : IsNull()
         }))
         const items = await this.repository.find({
             where: organizationId ? scopeWhere : scopeWhere[0],
             relations: resolvedRelations
         })
-        const scopedItems = items.filter((copilot) => queryScopes.has(copilot.organizationId ?? null))
+        const scopedItems = items.filter(
+            (copilot) => queryScopes.has(copilot.organizationId ?? null) && canAccessProvider(copilot)
+        )
         const hydratedItems = await this.hydrateVisibleModelProviders(scopedItems, tenantId, organizationId ?? null)
         const availability = await Promise.all(
             hydratedItems.map(async (copilot) => {
                 const scopeOrganizationId = copilot.organizationId ?? null
-                if (membershipAllowedScopes.has(scopeOrganizationId)) {
+                if (copilot.visibility === 'private' || membershipAllowedScopes.has(scopeOrganizationId)) {
                     return true
                 }
                 if (!allowDirectOrganizationCredentials) {
@@ -217,7 +264,12 @@ export class CopilotService extends TenantOrganizationAwareCrudService<Copilot> 
         relations?: string[]
     ) {
         const resolvedRelations = this.mergeCopilotRelations(relations)
-        const baseWhere = { ...(where ?? {}), tenantId, enabled: true }
+        const baseWhere = {
+            ...(where ?? {}),
+            tenantId,
+            enabled: true,
+            visibility: visibleProviderScope(organizationId)
+        }
         const items = await this.repository.find({
             where: organizationId
                 ? [
@@ -228,7 +280,7 @@ export class CopilotService extends TenantOrganizationAwareCrudService<Copilot> 
             relations: resolvedRelations
         })
 
-        return this.hydrateVisibleModelProviders(items, tenantId, organizationId ?? null)
+        return this.hydrateVisibleModelProviders(items.filter(canAccessProvider), tenantId, organizationId ?? null)
     }
 
     private mergeCopilotRelations(relations?: string[]) {
@@ -287,6 +339,13 @@ export class CopilotService extends TenantOrganizationAwareCrudService<Copilot> 
 
     async update(id: string, entity: DeepPartial<ICopilot>) {
         const copilot = await this.findOne(id)
+        if (
+            copilot.visibility === 'private' &&
+            (entity.role !== undefined ||
+                entity.copilotModel !== undefined ||
+                ('copilotModelId' in entity && entity.copilotModelId !== undefined))
+        )
+            throw new ForbiddenException(t('server-ai:Error.ProviderAccessDenied'))
         if (entity.enabled === false && copilot.enabled && (await this.references.countDefaults(id)))
             throw new BadRequestException(t('server-ai:Error.ModelDefaultInUse'))
         const wasEnabled = copilot.enabled
@@ -326,7 +385,7 @@ export class CopilotService extends TenantOrganizationAwareCrudService<Copilot> 
     /**
      * Find all copilots
      */
-    async findAllCopilots(params: PaginationParams<Copilot>) {
+    async findAllCopilots(params: FindManyOptions<Copilot>) {
         const result = await this.findAll(params)
         const items = await this.hydrateVisibleModelProviders(result.items)
 

@@ -5,6 +5,7 @@ import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-acc
 import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
 import { AssistantSettingsService } from './assistant-settings/settings.service'
 import { SettingsGraphService } from './assistant-settings/graph.service'
+import { McpBindingController } from './mcp-binding.controller'
 import { ChatAppController } from './chat-app/chat-app.controller'
 import { WorkbenchNavigationController } from './workbench-navigation/workbench-navigation.controller'
 import { AssistantWorkbenchEntryHandler } from './workbench-navigation/queries/assistant-workbench-entry.query'
@@ -167,6 +168,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         XpertTriggerConnectionController,
         XpertProfileController,
         XpertTagUsageController,
+        McpBindingController,
         XpertController,
         XpertAccessController
     ],

@@ -33,7 +33,7 @@ export class XpertWorkspaceSettingsComponent {
   readonly workspaceService = inject(XpertWorkspaceService)
   readonly apiKeyBindingType = ApiKeyBindingType
 
-  readonly #data = inject<{ id: string }>(DIALOG_DATA)
+  readonly #data = inject<{ id: string; tab?: 'general' | 'members' }>(DIALOG_DATA)
   readonly #dialogRef = inject(DialogRef)
 
   readonly workspaceId = signal(this.#data.id)
@@ -49,7 +49,7 @@ export class XpertWorkspaceSettingsComponent {
 
   readonly owner = computed(() => this.workspace()?.owner)
 
-  readonly selectedMenus = model<Array<'general' | 'members' | 'apiKeys'>>(['general'])
+  readonly selectedMenus = model<Array<'general' | 'members' | 'apiKeys'>>([this.#data.tab ?? 'general'])
   readonly menu = computed(() => this.selectedMenus()[0])
 
   close(reason?: string) {

@@ -1,5 +1,5 @@
 @reference "../../../../../styles/tailwind-reference.css";
 
 :host {
-  @apply block min-w-0 px-4 pb-8 md:px-12;
+  @apply mx-auto block w-full max-w-[1440px] min-w-0 px-4 pt-4 pb-8 sm:px-6 lg:px-8;
 }

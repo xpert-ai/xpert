@@ -73,12 +73,16 @@ describe('Project identity selection on the shared detail route', () => {
     expect(page.context.can('project.content.read')).toBe(false)
   })
 
-  it.each(['application', 'pipelines'])('keeps restricted deep link %s out of the member layout', async (path) => {
-    store.token = 'signed in'
-    const page = await harness.navigateByUrl(url + '/' + path + '?access=public&chat=open', Probe)
-    expect(page.context.session).not.toBeNull()
-    expect(TestBed.inject(Router).url).toBe(url + '?access=public')
-  })
+  it.each(['application', 'pipelines', 'library'])(
+    'keeps restricted deep link %s out of the member layout',
+    async (path) => {
+      store.token = 'signed in'
+      const page = await harness.navigateByUrl(url + '/' + path + '?access=public&chat=open', Probe)
+      expect(page.context.session).not.toBeNull()
+      expect(page.context.canOpen(path)).toBe(false)
+      expect(TestBed.inject(Router).url).toBe(url + '?access=public')
+    }
+  )
 
   it.each(['/project', '/project/execution-analysis', '/project/invitations/accept', '/project/not-an-id'])(
     'leaves %s under the existing signed-in guards',

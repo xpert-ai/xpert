@@ -27,6 +27,7 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
     readonly hostType = 'project'
     readonly slots: XpertViewSlot[] = [
         { key: files.slot, mode: 'sections', order: 4, manifestPolicy: { requireFeatureActivation: false } },
+        { key: 'project.content', mode: 'sections', order: 5, manifestPolicy: { requireFeatureActivation: false } },
         {
             key: 'project.files.editor',
             mode: 'sections',

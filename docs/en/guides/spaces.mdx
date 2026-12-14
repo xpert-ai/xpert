@@ -3,13 +3,13 @@ title: 'Collaborative Spaces'
 description: 'Maintain project files, documents, and work artifacts with teammates and multiple Assistants.'
 ---
 
-Spaces is an Assistant capability delivered by plugins. Users open a Space in ChatKit Workbench to browse project files, create pages, collect work artifacts, and edit documents with project members. Multiple Assistants can connect to one project and work with the same content.
+Spaces is a content library available to every project type. After installing the plugin, project members can open **Library** from the project page to browse files, create pages, and edit documents without configuring an Assistant. For AI collaboration, enable Spaces for an Assistant and connect it to the same project.
 
 This documentation describes the current source implementation and replaces the earlier Spaces delivery plans. It requires compatible platform, SDK, ChatKit, and plugin versions. See [architecture and extensions](/en/architecture/spaces-content#release-and-deployment) for the distinction between source validation and a released installation.
 
 ## Spaces, projects, and Assistants
 
-A Space uses the built-in `platform/space` project type. The project owns membership, roles, Assistant connections, the file workspace, and archive state. The Spaces plugin supplies the view and additional content metadata.
+Project type and library capability are independent. General, Dashboard, Coding, and other projects retain their types; `platform/space` remains a writing-oriented preset. The Project owns membership, roles, Assistant connections, files, and archive state. Spaces supplies the directory and content metadata without creating a companion project.
 
 - Each project has one Space metadata record. Connecting more Assistants does not duplicate its content.
 - Page bodies are Markdown files. Uploaded files and collected artifacts also live in the project file workspace.
@@ -18,15 +18,20 @@ A Space uses the built-in `platform/space` project type. The project owns member
 
 ## Getting started
 
-1. Install compatible Spaces and Markdown editor plugins. When creating an Assistant, enable **Collaborative space** under **Assistant capabilities**, select an authorized tool-calling model, and publish. For an existing Assistant, enable it in **Settings → Capabilities**.
-2. Create or select a Space project and connect the Assistants that will work on it.
-3. Assign project roles to team members.
-4. Open Spaces in the Assistant's ChatKit Workbench to create a page, upload a file, or import a document.
-5. Select a page to open the Markdown editor inside the same Workbench. Changing Assistants still opens the same document when the project and resource are unchanged.
+1. Deploy a platform supporting Project content views, install matching Spaces and Markdown editor plugins, and restart the API when required by installation receipts.
+2. Open an authorized project and select **Library**. First authorized use initializes one Space metadata record without copying files.
+3. Create pages, upload files, or import documents. Markdown opens inside the project library; **Files** continues to use the same project directory.
+4. Optionally enable **Collaborative space** in an Assistant's **Settings → Capabilities**, publish, and connect it to the project. Select that project in ChatKit to use the same content.
 
-The capability is off by default. Enabling it adds the primary Agent middleware and managed instructions without creating a project or changing permissions. It can be removed through Assistant settings; existing Studio-authored middleware remains managed in Studio.
+Human reading and editing require neither a model nor an Assistant capability. The Project page hides Assistant generation and review actions. Agent tools still require published Spaces middleware, a project binding, and current membership. Disabling a capability or removing a binding does not delete content or block human project access.
 
-Select a project first when there is no project context. Spaces does not infer a private folder from the Assistant's name or creator.
+Without project context, ChatKit asks for a project rather than inferring a private directory from an Assistant's name or creator.
+
+### Saving and navigation
+
+Before switching documents, returning to the library, or leaving the project, the host waits for the editor to confirm saving. Failure or timeout blocks departure and retains the document. Browser-close warnings do not provide durable offline storage.
+
+Switching between the library and an editor retains the library view; closing the editor disposes its session. Document links identify the project, organization hint, and resource without a private conversation. Recipients must authenticate and pass project and resource authorization. The link itself grants no access.
 
 ## Browsing and organizing
 
@@ -64,20 +69,20 @@ Spaces uses project collaboration and does not maintain a separate membership li
 | Member                | Read content                                                    |
 | Archived project      | Read-only; writes are blocked                                   |
 
-The server also verifies tenant, organization, project membership, the Assistant's project connection, and the capability required by the entry point. Hiding a UI action is not the only access control. Downloads, reference resolution, collaboration messages, and knowledge search check the relevant resource permissions.
+The server verifies tenant, organization, project membership, and resource access. Assistant entry points additionally check project binding and published capability; the human Project entry does not fabricate an Assistant identity. Hiding a UI action is not the only access control. Downloads, reference resolution, collaboration messages, and knowledge search check the relevant resource permissions.
 
 See [Markdown collaboration](/en/guides/spaces-markdown) for live editing, save state, and conflict handling. Assistants and ChatKit own AI generation, change proposals, comments, and general review. The Space view provides content access and organization.
 
 ## Document search
 
-A project manager can enable the project's built-in knowledge base. The binding belongs to the project; the knowledge base ID cached by Spaces does not create a separate authorization boundary.
+Opening a library does not create an index automatically. A project manager can explicitly enable the project's built-in knowledge base. The binding belongs to the project; the knowledge base ID cached by Spaces does not create a separate authorization boundary.
 
 1. Content is saved to project files before publication projections and indexing run.
 2. The default is keyword search, without requiring an embedding model.
 3. Indexing exposes pending, processing, ready, or failed states, with retry after failure.
 4. Search results recheck current resource access and the file version. Invalid or outdated indexed content is not returned as a valid snippet.
 
-An indexing failure does not undo a saved file. Newly saved text may not appear in body search until indexing catches up.
+Keyword retrieval requires the corresponding PostgreSQL indexes; see the [retrieval pipeline](/en/guides/knowledgebase/retrieval-pipeline). An indexing failure does not undo a saved file. Newly saved text may not appear in body search until indexing catches up.
 
 ## Interface and language
 
@@ -99,9 +104,11 @@ The current implementation requires Project ownership and does not provide gener
 
 ## Implementation and acceptance status
 
-The original Project-files upgrade's functional work is implemented and maintained here and in the [architecture guide](/en/architecture/spaces-content), rather than as a future proposal. Released dependency combinations and target deployments still require separate acceptance.
+Project libraries are independent of Assistant capabilities. This page and the architecture guide maintain the delivered behavior; the temporary implementation plan has been retired.
 
-The original acceptance record's only unclosed item was **verification of the file saved locally by a browser download**. API byte checks do not establish browser download acceptance. Download representative Markdown in the target browser, verify a real file was saved and compare its content or SHA-256 with the same published project-file version. This documentation change did not execute that check or repeat real-model/restart acceptance.
+The isolated 2026-12-12 acceptance covered General and Space projects without Assistants, an installed plugin-defined project type, Markdown creation/save/reopen, browser download byte comparison, upload/file consistency, blocked departure after offline save failure, authorized links, concurrent Space initialization, membership revocation, cross-project/organization denial, archive read-only behavior, two Assistants sharing content, and explicit keyword search.
+
+Dashboard/Coding type independence also has regression coverage. Their complete application flows, native Dashboard/Office editors, real model execution, and production released-package combinations require separate acceptance; passing Markdown checks does not establish those results.
 
 ## Capability boundaries
 

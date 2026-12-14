@@ -1,4 +1,10 @@
-import { IUser, IXpertToolset, TToolCredentials, TXpertToolsetOptions } from '@xpert-ai/contracts'
+import {
+    IUser,
+    IXpertToolset,
+    TToolCredentials,
+    TXpertToolsetOptions,
+    XpertToolsetCategoryEnum
+} from '@xpert-ai/contracts'
 import { UserPublicDTO } from '@xpert-ai/server-core'
 import { Exclude, Expose, Transform } from 'class-transformer'
 
@@ -7,9 +13,14 @@ export class ToolsetPublicDTO implements IXpertToolset {
     name: string
 
     @Expose()
-    @Transform(({ value }: { value?: TXpertToolsetOptions }) =>
-        value?.capabilityBindingKey ? { capabilityBindingKey: value.capabilityBindingKey } : undefined
-    )
+    @Transform(({ value, obj }: { value?: TXpertToolsetOptions; obj: IXpertToolset }) => {
+        const options: TXpertToolsetOptions = {}
+        if (value?.capabilityBindingKey) options.capabilityBindingKey = value.capabilityBindingKey
+        if (obj.category === XpertToolsetCategoryEnum.MCP && typeof value?.disableToolDefault === 'boolean') {
+            options.disableToolDefault = value.disableToolDefault
+        }
+        return Object.keys(options).length ? options : undefined
+    })
     declare options: TXpertToolsetOptions
 
     @Exclude()

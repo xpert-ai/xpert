@@ -104,6 +104,8 @@ describe('resource policy for members and public project readers', () => {
                 'save',
                 'delete',
                 'pipeline-decision',
+                'pipeline-template-versions',
+                'pipeline-catalog',
                 'unexpected',
                 view === timeline ? 'list' : 'pipeline-list'
             ]) {

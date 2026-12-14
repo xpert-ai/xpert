@@ -3,7 +3,7 @@ title: '协作空间：内容平台与插件扩展'
 description: 'Project 文件、内容编辑器、协作发布、ChatKit 生命周期和文档来源的职责与契约。'
 ---
 
-Spaces 复用项目协作与文件基础设施。平台提供通用内容能力，插件实现空间视图、具体文档模型和编辑器，ChatKit Workbench 承载导航、保存保护及 Assistant 审阅。
+Spaces 复用项目协作与文件基础设施。平台提供通用内容能力，插件实现空间视图、具体文档模型和编辑器，Project 内容宿主与 ChatKit Workbench 分别承载各自的导航和保存保护，Assistant 审阅仍属于 ChatKit。
 
 本页描述当前代码契约与运行边界。面向使用者的入口是[协作空间](/zh-Hans/guides/spaces)、[Markdown 协作](/zh-Hans/guides/spaces-markdown)和[文档来源导入](/zh-Hans/guides/spaces-document-sources)。
 
@@ -15,6 +15,7 @@ Spaces 复用项目协作与文件基础设施。平台提供通用内容能力�
 | 平台内容服务      | 资源鉴权、编辑器注册与解析、协作持久化、文件发布、版本、提案、评论和引用 |
 | HTTP SDK          | `Client.content` 的有类型请求，复用身份、组织上下文与取消信号            |
 | ChatKit Workbench | 编辑器实例、内部导航、未保存状态协调、链接、Assistant 审阅与上下文交接   |
+| Project Library   | 无 Assistant 的资料入口、编辑器解析、授权链接及保存离开保护              |
 | Bosi Detail       | 承载 ChatKit；路由离开时调用通用 `prepareLeave()`                        |
 | Spaces 插件       | 空间元数据、列表与目录视图、项目内容入口、子页面关系及导入编排           |
 | Markdown 插件     | Tiptap/Yjs 文档模型、Markdown 解析与序列化、编辑 UI、定位与保存握手      |
@@ -24,7 +25,7 @@ Bosi Detail 不注册另一套内容命令、不维护文档 dirty 状态，也�
 
 ## 项目与资源身份
 
-内置项目类型为 `applicationKey: 'platform'`、`projectTypeKey: 'space'`。`plugin_spaces_space` 按租户、组织和项目唯一关联，保存空间扩展元数据。内容记录通过 `spaceId` 关联该记录，但 `spaceId` 不作为文件 catalog、卷根或授权作用域。
+`platform/space` 保留为文档协作预设，任何项目类型都可按需拥有资料库；项目类型不再作为 Spaces 访问许可。`plugin_spaces_space` 按租户、组织和项目唯一关联，保存空间扩展元数据。内容记录通过 `spaceId` 关联该记录，但 `spaceId` 不作为文件 catalog、卷根或授权作用域。
 
 文件引用使用 `catalog: 'projects'`、`projectId` 与 `scopeId: projectId`，映射到逻辑项目根 `/project/<projectId>`。空间不拥有独立 Volume，也不根据 Assistant 创建人选择文件所有者。页面文件、二进制文件和收集的 artifacts 共用项目工作区。
 
@@ -34,9 +35,10 @@ Bosi Detail 不注册另一套内容命令、不维护文档 dirty 状态，也�
 
 入口从可信请求构造租户、组织、用户、Assistant 和项目作用域，不接受浏览器传入的身份或文件根覆盖。
 
-- 进入项目后，检查项目成员权限及 Assistant 的项目连接，不额外依赖 Studio 资源容器可见性或全局 Assistant 目录可见性。
+- 人工 Project Host 使用路由中的项目 ID 和已认证用户，检查项目及资源权限；不检查 Assistant 开关，也不伪造 Assistant。
+- Assistant 进入项目后，额外检查项目绑定，不额外依赖 Studio 资源容器可见性或全局 Assistant 目录可见性。
 - 尚未选择项目的能力入口检查已发布 Assistant 的目录访问权限。
-- Spaces 的 View、action、工具等入口还验证实际安装并发布的 `spaces` 能力，复用平台的 Assistant middleware 解析。
+- Agent Host 的 View、action、工具入口验证实际安装并发布的 `spaces` 中间件和能力，复用平台解析；单独设置 feature 标志不构成工具授权。
 - 后续文档操作按资源及操作权限鉴权；不能把移除某个 Assistant 能力理解为删除项目文件或转移其所有权。
 - 协作广播对每个接收者重新鉴权。成员撤销、项目归档或资源失效不能被旧连接绕过。
 
@@ -58,13 +60,23 @@ Bosi Detail 不注册另一套内容命令、不维护文档 dirty 状态，也�
 
 常用运行时能力包括 `platform.project.access`、`platform.project.files`、`platform.content.resources`、`platform.content.editors`、`platform.content.documents`、`platform.content.references`、`platform.project.knowledge`、`platform.connector.documents` 和 `platform.assistant.middleware-access`。插件通过公共契约调用，不从通用 service getter 取得平台内部服务。
 
+## Project 内容宿主
+
+项目路由 `/project/:id/library` 从 `project.content` slot 发现 Remote View；平台不硬编码 Spaces 包名、业务类型或编辑器 key。常驻入口与 `openMode: on-demand` 编辑器分开，只有宿主支持所有必需客户端命令时才展示。
+
+Project Host 的项目身份来自 `hostId`，不能通过 iframe 参数或运行时请求头切换授权范围。`POST /xpert-project/:id/content-files/resolve` 复用 Project guards 与 ContentEditors，服务端构造 actor 并解析资源。`workbench.content.resolve` 返回当前容器的导航，`workbench.navigation.open` 只打开已发现的 View。
+
+项目页提供 `content.status/close/link/copyLink`、浏览器打开及剪贴板命令。关闭或切换前执行保存握手，路由查询变化、后退和离开通过 PageLeaveService 检查；`beforeunload` 仅负责浏览器提示。返回目录保留库 View，已关闭的按需编辑器会释放。链接使用项目路由与组织提示，接收者重新鉴权。
+
+Markdown 在 `project.content` 和 `project.files.editor` 注册人工入口，Agent Host 保留原能力门槛。其他原生编辑器要在 Project Host 注册对应 slot 并满足命令协议才能在这里打开；原 Provider 的授权和查询规则继续生效，平台不会回退到别的项目或复制为 Markdown。Office、Dashboard 等插件需要各自接入和验收。
+
 ## Workbench 导航协议
 
 打开内容分为准备、解析和导航三个步骤：
 
 1. 业务插件按需调用自己的 `document.open` 准备已授权资源；该 action 不执行导航。
-2. 使用 `workbench.content.resolve` 解析资源对应的已注册编辑器。Assistant、Project 和组织由当前 Workbench 提供。
-3. 检查成功结果，把返回的 `navigation` 交给同一个 bridge 的 `workbench.navigation.open`，在当前 ChatKit Workbench 打开标签。
+2. 使用 `workbench.content.resolve` 解析资源对应的已注册编辑器。Project 和组织由当前宿主提供；只有 Agent Host 携带 Assistant。
+3. 检查成功结果，把返回的 `navigation` 交给同一个 bridge 的 `workbench.navigation.open`，在当前容器中打开目标 View。
 
 ```ts
 // bridgeRequest 代表插件已有的关联请求封装。
@@ -92,7 +104,7 @@ Spaces 将 `workbench.content.resolve` 声明为必需命令；Markdown/Office �
 每个 Workbench 有独立的编辑器生命周期协调器，原生编辑器和 Remote View 共用它。
 
 1. 插件通过 `workbench.content.status` 报告当前资源状态，只接受匹配实例、作用域和选中资源的事件。
-2. 需要关闭或替换脏资源时，ChatKit 发送 `editorEvent/prepareClose`。
+2. 需要关闭或替换脏资源时，当前宿主发送 `editorEvent/prepareClose`。
 3. 插件完成保存，返回携带原 `requestId` 和 `scopeRevision` 的 `closePrepared`。
 4. 只有 `ready: true` 且状态干净时才能离开。错误、超时、卸载或过期响应不能视为成功。
 
@@ -140,15 +152,13 @@ flowchart LR
 
 ## 发布与部署
 
-当前文档基于源码核对。既有本地测试使用过相邻 SDK 构建包联调，不能代替正式发布依赖组合的浏览器验收。当前 ChatKit 声明的 SDK `0.14.0` 尚无 `Client.content`，仅发布平台的 Angular 移除代码无法完成交付。
+通用项目资料库复用现有内容契约，不新增 SDK RuntimeCapability 或数据库表。平台、Spaces 和 Markdown 插件需配套部署；仅升级插件不能为旧平台补上 Project 路由和内容 slot。
 
-发布顺序：
-
-1. 发布包含内容契约的 contracts/plugin-sdk，以及提供 `Client.content` 的 HTTP SDK。
-2. 升级 ChatKit 对正式 SDK 的依赖，构建并发布 ChatKit；不依赖手工修改 `node_modules`。
-3. 升级平台使用的 ChatKit，构建匹配的插件与 Remote View 资产，更新并发布 Assistant 配置。
-4. 结合已部署版本，备份数据库和项目 Volume，并执行适用迁移后再开放写入。
-5. 用正式包组合验证空间打开、文档切换、协作、保存失败阻止离开、恢复、链接、权限撤销和飞书导入。
+1. 构建并部署包含 Project 内容宿主和 [NestJS 宿主依赖支持](/zh-Hans/guides/plugin#宿主提供的-nestjs-peer-依赖)的 API 与 Cloud。仅提供 SDK/ORM peer 的旧加载器需要先升级。
+2. 安装 Spaces、Markdown 及其运行依赖，按回执重启 API，再加载新的 View 资产。使用真实安装目录检查依赖闭包，不用源码工作区依赖掩盖缺包。
+3. 使用当前部署的 schema 生命周期初始化实体；已有 Project/Space 不更改类型、不迁移文件或资源 ID。历史独立空间不在此升级范围。
+4. 按需启用项目知识库，并按[检索管线](/zh-Hans/guides/knowledgebase/retrieval-pipeline)部署关键词索引。没有启用索引时，不创建知识库或自动抓取运行文件。
+5. 验证人工资料库与 Agent 能力各自的权限、保存、链接与撤权；正式包与其他编辑器组合另行验收。
 
 相关迁移入口：
 
@@ -174,23 +184,25 @@ flowchart LR
 | chatkit-js    | `WorkbenchShell.content.test.tsx`、`editor-lifecycle.test.ts`、`RemoteViewFrame.test.tsx`、`ParentMessenger.test.tsx`    |
 | xpert-plugins | `xpertai/apps/spaces/`、`xpertai/apps/markdown-editor/`、`packages/shadcn-ui/`                                           |
 
-已有记录中的协议测试、组件测试和历史浏览器验收只能证明当时的版本。当前最后一轮 ChatKit 职责调整尚需正式包组合验收；Office 插件也需要对齐新版平台依赖后独立验证，不能由 Markdown 验收推导为 Office 可用。
+2026-12-12 使用正常安装流程、独立数据库和真实浏览器验证了项目资料库与 Markdown 主流程。平台/Pro 针对性测试、插件构建/类型检查与生命周期检查通过。完整 ChatKit 模型执行、原生 Dashboard/Office 和正式发布组合未在本轮验证。
 
 以下边界仍需在面向生产的部署中验证或继续实现：跨节点共享存储与锁故障、数据库和 Volume 联合备份恢复、完整的输入法与双窗口浏览器交互矩阵、持久离线编辑。发布投影目前仍使用对应修订的作者身份，作者权限撤销可能阻塞投影，需要明确的维护身份与恢复策略；当前文档不将其描述为已经解决。
 
-## Project 文件升级的实现对应
+## 项目资料库的实现对应
 
-原“Spaces：基于 Project 和文件的升级计划”中的 Project 类型、必填归属、共享文件、授权和知识绑定已有实现；其内容现归入功能与架构文档，旧计划已删除。当前内容编辑器与 ChatKit 的职责演进以本页为准，不把旧版 Spaces 审阅界面重新当作目标架构。
+项目资料库升级计划已转为本页和使用指南。Project 类型、内容能力与 Assistant 工具分别管理；一个项目仍只有一个资料空间和一套文件权限。
 
-| 已实现边界                                               | 当前源码入口                                                                                                                   |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 内置 `platform / space` 项目类型                         | xpert：`packages/server-ai/src/xpert-project/services/project-type.service.ts`                                                 |
-| 项目成员、角色、归档与文件访问                           | xpert：`packages/server-ai/src/xpert-project/services/project-access-runtime.service.ts`、`project-workspace-files.service.ts` |
-| 一个 Project 至多一个 Space、`projectId` 必填            | xpert-plugins：`xpertai/apps/spaces/src/entities.ts`、`spaces.ts`                                                              |
-| Assistant 能力入口与资源授权分离                         | xpert-plugins：`xpertai/apps/spaces/src/access.ts`                                                                             |
-| `catalog: projects`、`scopeId: projectId`、版本/哈希校验 | xpert-plugins：`xpertai/apps/spaces/src/files.ts`、`documents.ts`                                                              |
-| 项目知识绑定、版本与权限重验                             | xpert-plugins：`xpertai/apps/spaces/src/knowledge.ts`、`content-knowledge.ts`                                                  |
+| 已实现边界                                               | 当前源码入口                                                                                                                              |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 文档协作预设 `platform / space`                          | xpert：`packages/server-ai/src/xpert-project/services/project-type.service.ts`                                                            |
+| 人工资料库与保存保护                                     | xpert：`apps/cloud/src/app/features/project/project-content.component.ts`                                                                 |
+| Project 内容解析与 slot                                  | xpert：`packages/server-ai/src/xpert-project/project-content-files.controller.ts`、`view-extension/hosts/project-view-host.definition.ts` |
+| 项目成员、角色、归档与文件访问                           | xpert：`packages/server-ai/src/xpert-project/services/project-access-runtime.service.ts`、`project-workspace-files.service.ts`            |
+| 一个 Project 至多一个 Space、`projectId` 必填            | xpert-plugins：`xpertai/apps/spaces/src/entities.ts`、`spaces.ts`                                                                         |
+| Assistant 能力入口与资源授权分离                         | xpert-plugins：`xpertai/apps/spaces/src/access.ts`                                                                                        |
+| `catalog: projects`、`scopeId: projectId`、版本/哈希校验 | xpert-plugins：`xpertai/apps/spaces/src/files.ts`、`documents.ts`                                                                         |
+| 项目知识绑定、版本与权限重验                             | xpert-plugins：`xpertai/apps/spaces/src/knowledge.ts`、`content-knowledge.ts`                                                             |
 
 插件中的 `tests/project-storage.test.ts`、`tests/capability-entry.test.ts` 和 `tests/content-knowledge.test.ts` 提供相应回归入口。`scripts/project-live-acceptance.mjs` 与 `scripts/project-restart-acceptance.mjs` 是真实环境验收入口，不应在没有目标环境与授权上下文时当作普通单元测试执行。
 
-2026-10-21 的历史记录包含真实服务、浏览器主流程、模型及重启持久性检查，但浏览器原生下载落盘字节检查未完成。保留这项限制：在目标浏览器保存文件，并与同一已发布文件的内容/哈希核对后才能关闭。历史报告不能证明后续内容平台、编辑器及正式发布依赖组合已验收；本次没有重跑这些测试。
+浏览器验收已确认下载后的 Markdown 文件与项目正文一致，历史下载未关闭项不再作为本轮遗留问题。生产、多节点、真实模型和其他格式的场景仍需单独验证。

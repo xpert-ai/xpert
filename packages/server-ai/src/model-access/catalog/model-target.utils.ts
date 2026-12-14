@@ -1,3 +1,4 @@
+import { canAccessProvider } from '../../copilot/provider-access'
 import {
     AiModelTypeEnum,
     ModelAccessOwnershipScopeEnum,
@@ -21,7 +22,7 @@ export function createModelTarget(
     custom: CopilotProviderModel | null | undefined,
     visibleOrganizationId: string | null
 ): ModelTarget | null {
-    if (!provider || !copilot.modelProvider?.providerName) {
+    if (!provider || !copilot.modelProvider?.providerName || !canAccessProvider(copilot)) {
         return null
     }
     const organizationId = copilot.organizationId ?? null
@@ -43,6 +44,8 @@ export function createModelTarget(
     return {
         tenantId: input.tenantId,
         organizationId,
+        visibility: copilot.visibility,
+        createdById: copilot.createdById,
         ownershipScope: organizationId
             ? ModelAccessOwnershipScopeEnum.Organization
             : ModelAccessOwnershipScopeEnum.Tenant,
@@ -90,6 +93,7 @@ export function resolveTargetAccessMode(
     membershipFeatures: MembershipFeatureState,
     canManageProviderModels: boolean
 ): ModelTargetAccessMode {
+    if (target.visibility === 'private') return ModelTargetAccessMode.Direct
     if (target.organizationId) {
         if (!membershipFeatures.organizationEnabled) {
             return ModelTargetAccessMode.Direct

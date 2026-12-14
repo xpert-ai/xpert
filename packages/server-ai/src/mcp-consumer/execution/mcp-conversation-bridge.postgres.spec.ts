@@ -9,6 +9,7 @@ import { publication } from '../../mcp-publication/testing/fixtures'
 import { until } from '../../mcp-publication/testing/harness'
 import { ThreadRunControlService } from '../../chat-conversation/thread-run-control.service'
 import { ChatConversationThread } from '../../chat-conversation/conversation-thread.entity'
+import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { ChatConversation } from '../../chat-conversation/conversation.entity'
 import { ExecutionControlStore } from '../../execution-control/execution-control.store'
 import { ExecutionControl } from '../../execution-control/execution-control.entity'
@@ -36,6 +37,16 @@ integration('MCP actual graph input continuation and conversation settlement', (
             ThreadControlProjection,
             McpRemoteOperation,
             ExecutionControl,
+            new EntitySchema<ChatMessage>({
+                name: 'ChatMessage',
+                target: ChatMessage,
+                tableName: 'chat_message',
+                columns: {
+                    ...scopeColumns,
+                    executionId: { type: 'uuid' },
+                    content: { type: 'jsonb', nullable: true }
+                }
+            }),
             new EntitySchema<ChatConversationThread>({
                 name: 'ChatConversationThread',
                 target: ChatConversationThread,
@@ -69,7 +80,7 @@ integration('MCP actual graph input continuation and conversation settlement', (
     })
     beforeEach(async () => {
         await database.db.query(
-            'TRUNCATE mcp_task,mcp_remote_operation,execution_control,execution_task_control,execution_task_publication,chat_conversation_thread,chat_conversation'
+            'TRUNCATE mcp_task,mcp_remote_operation,execution_control,execution_task_control,execution_task_publication,chat_message,chat_conversation_thread,chat_conversation'
         )
         pair = await httpPair(database.db)
         executionControls = new ExecutionControlStore(database.db, pair.publisher.controls)

@@ -21,6 +21,7 @@ const pages = new Map<string, ProjectAction>([
   ['timeline', 'task.read'],
   ['files', 'file.read'],
   ['config', 'project.configuration.read'],
+  ['library', 'project.content.read'],
   ['application', 'project.content.read'],
   ['pipelines', 'project.content.read'],
   ['tasks', 'conversation.read']

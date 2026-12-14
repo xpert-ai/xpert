@@ -94,6 +94,23 @@
 }
 <ng-template #body>
   @if (!inline()) {
+    @if (data()?.organizationId && !providerId() && !copilot()?.id) {
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-2">{{ 'XP.Copilot.Management.Visibility' | translate }}</legend>
+        @if (data().canShare) {
+          <z-radio-group
+            class="flex flex-wrap items-center gap-x-6 gap-y-3"
+            [(ngModel)]="shareWithOrganization"
+            [disabled]="busy()"
+          >
+            <z-radio [value]="false">{{ 'XP.Copilot.Management.OnlyMe' | translate }}</z-radio>
+            <z-radio [value]="true">{{ 'XP.Copilot.Management.OrganizationShared' | translate }}</z-radio>
+          </z-radio-group>
+        } @else {
+          <span class="text-muted-foreground">{{ 'XP.Copilot.Management.OnlyMe' | translate }}</span>
+        }
+      </fieldset>
+    }
     <label class="flex flex-col gap-2"
       ><span>{{ 'XP.Copilot.Management.ConnectionName' | translate }} *</span
       ><input

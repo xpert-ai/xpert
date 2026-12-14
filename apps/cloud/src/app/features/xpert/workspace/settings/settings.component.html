@@ -17,13 +17,13 @@
     </button>
   </header>
   <div xpDialogBody>
-    <div class="grid min-h-0 gap-4 md:grid-cols-[180px_minmax(0,1fr)]">
-      <nav class="min-w-0 md:border-r md:border-border md:pr-4">
-        <ul class="grid grid-cols-3 gap-2 md:grid-cols-1" cdkListbox [(ngModel)]="selectedMenus">
+    <div class="grid min-h-0 gap-4 md:grid-cols-[172px_minmax(0,1fr)] md:gap-6">
+      <nav class="min-w-0 md:pr-2">
+        <ul class="grid grid-cols-3 gap-1 md:grid-cols-1" cdkListbox [(ngModel)]="selectedMenus">
           <li
             #optiongeneral="cdkOption"
             cdkOption="general"
-            class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="optiongeneral.isSelected() ? 'bg-muted font-medium' : 'hover:bg-muted/50'"
           >
             <z-icon zType="huge-settings" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
@@ -33,7 +33,7 @@
           <li
             #optionmembers="cdkOption"
             cdkOption="members"
-            class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="optionmembers.isSelected() ? 'bg-muted font-medium' : 'hover:bg-muted/50'"
           >
             <z-icon zType="huge-users" class="shrink-0" aria-hidden="true" /><span class="break-words">{{
@@ -43,7 +43,7 @@
           <li
             #optionapiKeys="cdkOption"
             cdkOption="apiKeys"
-            class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-lg p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="flex min-w-0 cursor-pointer flex-wrap items-center gap-2 rounded-md px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             [class]="optionapiKeys.isSelected() ? 'bg-muted font-medium' : 'hover:bg-muted/50'"
           >
             <z-icon zType="huge-lock" class="shrink-0" aria-hidden="true" /><span class="break-words">{{

@@ -1,11 +1,16 @@
 import { z } from 'zod/v3'
 import { projectPipelineConfigurationSchema, type ProjectPipelineConfiguration } from './configuration.schema'
-import { projectPipelineJsonSchema, projectPipelineKeySchema, projectPipelineRefSchema } from './primitives.schema'
+import {
+  projectPipelineJsonSchema,
+  projectPipelineKeySchema,
+  projectPipelineLocaleMapSchema,
+  projectPipelineRefSchema
+} from './primitives.schema'
 import { projectPipelineHostCapabilitiesSchema } from './compatibility.schema'
 import { projectPipelineNativeModelBudgetSchema } from './budget.schema'
 import { projectPipelineCommandCapabilitySchema } from './command-capability.schema'
 
-const label = z.object({ en_US: z.string().min(1).max(200), zh_Hans: z.string().min(1).max(200).optional() }).strict()
+const label = projectPipelineLocaleMapSchema(200)
 const field = { key: projectPipelineKeySchema, label, description: label.optional() }
 const option = z.object({ value: z.string().min(1).max(200), label }).strict()
 export const projectPipelineParameterFieldSchema = z.discriminatedUnion('type', [

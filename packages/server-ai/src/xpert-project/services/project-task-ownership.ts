@@ -32,6 +32,7 @@ export function assertOrdinaryTaskInput(input: object): void {
         'executions',
         'decisions',
         'reviewSubject',
+        'fileDelivery',
         'conversations'
     ]) {
         if (Object.prototype.hasOwnProperty.call(input, key)) {

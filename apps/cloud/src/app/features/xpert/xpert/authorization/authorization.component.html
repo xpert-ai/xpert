@@ -24,7 +24,7 @@
   } @else if (state(); as access) {
     <nav
       z-tab-nav-bar
-      class="flex gap-4 overflow-x-auto border-b border-border"
+      class="flex gap-4 overflow-x-auto"
       [attr.aria-label]="'XP.Sharing.Title' | translate"
     >
       <button z-tab-link type="button" [active]="panel() === 'users'" (click)="showPanel('users')">

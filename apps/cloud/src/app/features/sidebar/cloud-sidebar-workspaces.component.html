@@ -30,27 +30,51 @@
     @if (currentWorkspace(); as current) {
       @if (!browsing()) {
         <button
+          z-button
+          zType="ghost"
           type="button"
-          class="mb-2 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg"
+          class="sidebar-panel-row w-full justify-start gap-2.5 text-base text-text-secondary"
+          [attr.aria-label]="'XP.Sidebar.ChooseWorkspace' | translate"
+          [title]="current.name"
           (click)="browsing.set(true)"
         >
-          <span class="sidebar-panel-icon"
-            ><z-icon class="size-[20px]" zType="huge-arrow-left" aria-hidden="true" /></span
-          >{{ 'XP.Sidebar.ChooseWorkspace' | translate }}
+          <span class="sidebar-panel-icon"><z-icon zType="huge-layers" /></span>
+          <span class="min-w-0 truncate font-semibold text-foreground">{{ current.name }}</span>
+          <z-icon zType="huge-chevron-down" class="ml-auto" />
         </button>
-        <h3 class="mb-3 truncate px-[12px] text-base font-semibold" [title]="current.name">{{ current.name }}</h3>
-        <xp-sidebar-panel-links [items]="workspaceLinks()" [query]="query" />
-        <button
-          type="button"
-          data-sidebar-panel-action
-          class="flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary transition-colors duration-150 motion-reduce:transition-none enabled:hover:bg-hover-bg enabled:hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          [disabled]="!canWriteWorkspace()"
-          (click)="openEnvironments()"
-        >
-          <span class="sidebar-panel-icon"
-            ><z-icon class="size-[20px]" zType="huge-code-square" aria-hidden="true" /></span
-          >{{ 'XP.Environment.Environments' | translate: { Default: 'Environments' } }}
-        </button>
+        @for (group of groups(); track $index) {
+          @if (group.title) {
+            <h3 class="mt-3 mb-1 px-3 text-sm font-medium text-muted-foreground">{{ group.title | i18n }}</h3>
+          }
+          <xp-sidebar-panel-links [items]="group.items" />
+        }
+        <div class="mt-3 border-t border-border pt-2">
+          <button
+            z-button
+            zType="ghost"
+            type="button"
+            data-sidebar-panel-action
+            class="sidebar-panel-row w-full justify-start gap-2.5 text-base font-normal text-text-secondary"
+            [zDisabled]="!canWriteWorkspace()"
+            (click)="openEnvironments()"
+          >
+            <span class="sidebar-panel-icon"><z-icon zType="huge-code-square" /></span>
+            {{ 'XP.Environment.Environments' | translate: { Default: 'Environments' } }}
+          </button>
+          @if (canManageWorkspace()) {
+            <button
+              z-button
+              zType="ghost"
+              type="button"
+              data-sidebar-panel-action
+              class="sidebar-panel-row w-full justify-start gap-2.5 text-base font-normal text-text-secondary"
+              (click)="openSettings()"
+            >
+              <span class="sidebar-panel-icon"><z-icon zType="huge-settings" /></span>
+              {{ copy.settings | i18n }}
+            </button>
+          }
+        </div>
       } @else {
         <ng-container [ngTemplateOutlet]="workspaceList" [ngTemplateOutletContext]="{ $implicit: query }" />
       }
@@ -66,17 +90,30 @@
     </p>
   } @else if (state().error) {
     <p role="alert" class="px-2 py-2 text-sm text-text-destructive">{{ state().error }}</p>
-    <button type="button" class="px-2 py-1 text-sm text-text-secondary hover:text-text-primary" (click)="reload()">
+    <button z-button zType="ghost" type="button" (click)="reload()">
       {{ 'XP.Common.ErrorState.Retry' | translate }}
     </button>
   } @else {
+    @if (!query?.trim() && currentWorkspace(); as current) {
+      <button
+        z-button
+        zType="ghost"
+        class="mb-2 sidebar-panel-row w-full justify-start gap-2.5 text-base"
+        (click)="browsing.set(false)"
+      >
+        <span class="sidebar-panel-icon"><z-icon zType="huge-arrow-left" /></span>
+        <span class="truncate">{{ current.name }}</span>
+      </button>
+    }
     <ul class="m-0 flex min-w-0 list-none flex-col p-0">
       @for (workspace of filteredWorkspaces(query); track workspace.id) {
         <li class="min-w-0">
           <a
-            class="flex sidebar-panel-row min-w-0 items-center gap-2.5 rounded-lg text-text-secondary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg hover:text-text-primary focus-visible:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            z-button
+            zType="ghost"
+            class="sidebar-panel-row min-w-0 w-full justify-start gap-2.5 text-base font-normal text-text-secondary aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
             [routerLink]="['/xpert/w', workspace.id]"
-            routerLinkActive="bg-components-list-option-active-bg text-text-primary!"
+            routerLinkActive="active"
             ariaCurrentWhenActive="page"
             [title]="workspace.name"
             (click)="selectWorkspace()"
@@ -100,8 +137,10 @@
     </ul>
     @if (!query?.trim() && (showAll() || state().items.length > recentWorkspaces().length)) {
       <button
+        z-button
+        zType="ghost"
         type="button"
-        class="mt-1 flex sidebar-panel-row w-full items-center gap-2.5 rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="mt-1 sidebar-panel-row w-full justify-start gap-2.5 text-base text-text-secondary"
         (click)="showAll.set(!showAll())"
       >
         <span class="sidebar-panel-icon"

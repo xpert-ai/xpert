@@ -1,3 +1,5 @@
+import { AuthorizationModule } from '@xpert-ai/server-core'
+import { ProjectPolicy } from '../../authorization/project.policy'
 import { ProjectPipelineProjectionProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { ProjectTaskProjectionService } from './task-projection/project-task-projection.service'
 import { Test } from '@nestjs/testing'
@@ -46,6 +48,7 @@ describe('project task presentation capabilities', () => {
                 .mockResolvedValue([{ projectId: context.projectId, role: 'editor', archived: false }])
         }
         const module = await Test.createTestingModule({
+            imports: [AuthorizationModule.forRoot([ProjectPolicy])],
             providers: [
                 { provide: ProjectPipelineProjectionProviderRegistry, useValue: { listForActor: () => [] } },
                 ProjectTaskGraphService,

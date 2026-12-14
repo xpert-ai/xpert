@@ -1,8 +1,8 @@
 ---
-title: 'Runtime user input: blocking forms'
+title: 'Runtime user input: question cards and forms'
 ---
 
-An Assistant can ask for missing information during an ordinary conversation, collect structured answers in a form, and then continue the original task without enabling Plan Mode. This page documents the blocking functionality implemented for [Issue #1288](https://github.com/xpert-ai/xpert/issues/1288). Source implementation and local integration testing do not mean that the shared packages have been published or the feature has been deployed to production.
+An Assistant can ask for missing information during an ordinary conversation, collect suggested choices, free-text answers or structured form values, and then continue the original task without enabling Plan Mode. This page documents the blocking functionality implemented for [Issue #1288](https://github.com/xpert-ai/xpert/issues/1288). Source implementation and local integration testing do not mean that the shared packages have been published or the feature has been deployed to production.
 
 Non-blocking questions are not implemented. Their persistence, human-message delivery, and scheduling design are described in the [follow-up proposal (Chinese)](../../proposal/issue-1288-non-blocking-user-input.md).
 
@@ -19,6 +19,39 @@ Enable **Ask for user input** in the Assistant’s **Capabilities** settings and
 Answer history cards retain field and option labels and distinguish submitted answers from cancellation. The task summary uses the form title for user-input items. Group conversations retain the originating Agent's response entry point.
 
 Reloading the page restores a pending request from its persisted interrupt. Unsubmitted form drafts are not persisted: request recovery does not provide draft autosave.
+
+## Question cards
+
+Ordinary conversations also support a Markdown question body, two or three suggested options, and an always-available free-text answer. Clicking an option submits immediately. For multiple questions, selecting an option advances to the next question; the final selection submits all completed answers. Free answers support multiple lines: use **Send** or Ctrl/Cmd+Enter to submit, while Enter inserts a newline. **Skip** and the top-right close button return an explicit cancellation. The microphone is hidden while answer dictation is unavailable. The existing Plan Mode option-click behavior is unchanged.
+
+Use the versioned clarification envelope below. Include 1–3 questions with unique IDs and distinct option labels. Do not add an “Other” option: ChatKit supplies the free-answer control. Never combine `questions` and `fields`.
+
+```json
+{
+  "schemaVersion": 1,
+  "mode": "blocking",
+  "purpose": "clarification",
+  "questions": [
+    {
+      "id": "report_scope",
+      "header": "Scope",
+      "question": "**Which data range?** Use `current_month` or all history.",
+      "options": [
+        { "label": "This month", "description": "A focused report." },
+        { "label": "All history", "description": "Long-term trends." }
+      ]
+    }
+  ]
+}
+```
+
+The result includes `schemaVersion: 1`, the original `requestId`, `purpose: clarification`, `status`, and `answers`. Each answer has the question `id`, the original Markdown `question`, a `type` of `option` or `other`, and a string `value`. An option value must match a declared label. Blank free answers, unknown/duplicate IDs and stale requests are rejected. Cancellation discards all answers. Even a question named `implement_plan` remains ordinary clarification; it cannot grant Plan Mode implementation approval.
+
+The pending card and answer history use the existing Markdown renderer, including paragraphs, lists, links, inline code and fenced code. Raw HTML is not executed and unsafe URL protocols are filtered.
+
+For local visual acceptance, start ChatKit UI and open `/dev/user-question/`. This uses the real card and client response lifecycle with synthetic data, without a model or backend connection. Runtime tests separately cover real LangGraph interrupt/resume for option, free-text and cancelled answers.
+
+This feature requires the matching ChatKit UI and `@xpert-ai/chatkit-types` changes that export `USER_INPUT_QUESTIONS_SCHEMA` and `isRequestUserInputQuestions`. Local development can link that ChatKit build. Before releasing Xpert independently, publish the shared types package and update Xpert's dependency catalog and lockfile to that version.
 
 ## Fields and validation
 
@@ -41,7 +74,7 @@ Controls use the repository's shadcn/ui components and inherit theme colors, rad
 
 ## Tool protocol
 
-The tool is named `request_user_input`. Ordinary mode uses a versioned form. Currently, only `schemaVersion: 1`, `mode: blocking`, and `purpose: clarification` are supported.
+The tool is named `request_user_input`. Ordinary mode uses a versioned question card or form. Currently, only `schemaVersion: 1`, `mode: blocking`, and `purpose: clarification` are supported.
 
 Example tool arguments:
 
@@ -92,7 +125,7 @@ Ordinary input recovery reuses the existing conversation, execution identity, pe
 - Plan Mode requires the Assistant's **Ask for user input** capability. The invocation entry rejects Plan Mode when that capability is absent. With it enabled, Plan Mode retains the `questions` protocol, plan clarification, and `implement_plan` implementation-confirmation flow. If tool preferences disable the question tool on the configured middleware, it presents the plan and ends without requesting implementation confirmation.
 - The middleware registers one fixed tool schema containing mutually exclusive `fields` and `questions` formats. It uses the existing `state.human.planMode` in runtime hooks to add the appropriate instructions and validate the allowed format. Subgraph construction does not inject Plan Mode prompts or rewrite providers or schemas, and the plugin SDK context has no additional mode or Agent-options fields.
 - The server validates question IDs, selected options and response identity, and derives the result purpose from the original request. Cancellation discards supplied answers.
-- Ordinary forms always use `purpose: clarification`. Even a field named `implement_plan` cannot authorize implementation.
+- Ordinary question cards and forms always use `purpose: clarification`. Even a question or field named `implement_plan` cannot authorize implementation.
 - Input collection and tool HITL authorization remain separate. Forms do not collect passwords, tokens, or other credentials.
 
 ## Implementation locations
@@ -101,7 +134,7 @@ ChatKit paths are relative to the separate `chatkit-js` repository. Other paths 
 
 | Responsibility                 | Key files                                                                                                                                           |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shared protocol and validation | ChatKit `packages/chatkit/src/user-input-form.ts` and `interrupt.ts`.                                                                               |
+| Shared protocol and validation | ChatKit `packages/chatkit/src/user-input-form.ts`, `user-input-questions.ts` and `interrupt.ts`.                                                    |
 | Tool and trusted results       | `packages/server-ai/src/xpert-middleware/request-user-input.middleware.ts` and `packages/server-ai/src/shared/agent/user-input.ts`.                 |
 | Plan question results          | `packages/server-ai/src/shared/agent/user-input-plan.ts`.                                                                                           |
 | Capability composition         | `packages/server-ai/src/xpert-template/capabilities/builtin-capabilities.ts`.                                                                       |

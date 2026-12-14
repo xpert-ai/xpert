@@ -133,6 +133,8 @@ export * from './content'
 export * from './agent-plugin-maintenance'
 export * from './agent-plugin-project'
 export * from './agent-plugin-project-type'
+export * from './agent-plugin-pipeline'
+export * from './agent-plugin-pipeline-management'
 
 export * from './assistant-sharing.model'
 

@@ -1,3 +1,4 @@
+import { ProviderEditGuard } from './access/provider-edit.guard'
 import { TenantModule, UserModule } from '@xpert-ai/server-core'
 import { Module, forwardRef } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -31,6 +32,7 @@ import { ConnectionDeletionModule } from '../copilot/connection-deletion/connect
     ],
     controllers: [EnabledModelsController, ModelDiscoveryController, CopilotProviderController],
     providers: [
+        ProviderEditGuard,
         CopilotProviderService,
         CopilotProviderModelService,
         ModelDiscoveryService,

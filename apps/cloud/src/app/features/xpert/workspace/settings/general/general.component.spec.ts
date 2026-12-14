@@ -36,8 +36,8 @@ describe('XpertWorkspaceSettingsGeneralComponent', () => {
     fixture.detectChanges()
   }
 
-  function sharingSwitch(): HTMLInputElement {
-    return fixture.debugElement.nativeElement.querySelector('input[role="switch"]')
+  function sharingSwitch(): HTMLButtonElement {
+    return fixture.debugElement.nativeElement.querySelector('button[role="switch"]')
   }
 
   beforeEach(async () => {
@@ -59,7 +59,7 @@ describe('XpertWorkspaceSettingsGeneralComponent', () => {
 
   it('renders existing organization sharing and saves it as private when switched off', async () => {
     await render(workspace('organization-shared'))
-    expect(sharingSwitch().checked).toBe(true)
+    expect(sharingSwitch().getAttribute('aria-checked')).toBe('true')
     expect(sharingSwitch().disabled).toBe(false)
     expect(fixture.debugElement.nativeElement.textContent).toContain('Organization shared')
 
@@ -92,7 +92,7 @@ describe('XpertWorkspaceSettingsGeneralComponent', () => {
 
   it('renders tenant sharing and preserves it when updating only the name', async () => {
     await render({ ...workspace('tenant-shared'), organizationId: undefined })
-    expect(sharingSwitch().checked).toBe(true)
+    expect(sharingSwitch().getAttribute('aria-checked')).toBe('true')
     expect(fixture.debugElement.nativeElement.textContent).toContain('Tenant shared')
     workspaceService.update.mockReturnValue(of({}))
     fixture.componentInstance.name.set('Renamed')

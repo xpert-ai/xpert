@@ -69,6 +69,7 @@
         }
         @case ('radio') {
           <z-radio-group
+            class="flex flex-wrap items-center gap-x-6 gap-y-3"
             [ngModel]="credentials()[credential.variable]"
             (ngModelChange)="updateValue(credential.variable, $event)"
           >

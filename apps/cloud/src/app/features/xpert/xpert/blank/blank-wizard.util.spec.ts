@@ -1,6 +1,7 @@
 import { XpertTypeEnum } from '@xpert-ai/contracts'
 import {
   BLANK_XPERT_WORKFLOW_MODE,
+  blankAssistantDialogConfig,
   getBlankWizardAvailableModes,
   getBlankWizardDefaultMode,
   getBlankWizardPersistedType,
@@ -22,15 +23,21 @@ describe('blank wizard util', () => {
     expect(isBlankWizardModeDisabled(BLANK_XPERT_WORKFLOW_MODE, XpertTypeEnum.Knowledge)).toBe(false)
   })
 
-  it('should keep all modes available from the digital expert entry', () => {
-    expect(getBlankWizardAvailableModes(XpertTypeEnum.Agent)).toEqual([
-      XpertTypeEnum.Agent,
-      BLANK_XPERT_WORKFLOW_MODE,
-      XpertTypeEnum.Knowledge
-    ])
-    expect(getBlankWizardDefaultMode(XpertTypeEnum.Agent)).toBe(XpertTypeEnum.Agent)
-    expect(isBlankWizardModeDisabled(XpertTypeEnum.Knowledge, XpertTypeEnum.Agent)).toBe(false)
-    expect(isBlankWizardModeDisabled(BLANK_XPERT_WORKFLOW_MODE, XpertTypeEnum.Agent)).toBe(false)
+  it('uses the assistant entry in the workspace and the switcher', () => {
+    const { data } = blankAssistantDialogConfig(null)
+    expect(data.type).toBe(XpertTypeEnum.Agent)
+    expect(getBlankWizardAvailableModes(data.type)).toEqual([XpertTypeEnum.Agent])
+  })
+
+  it.each([XpertTypeEnum.Agent, null, undefined])('only offers the assistant for the blank entry (%s)', (type) => {
+    expect(getBlankWizardAvailableModes(type)).toEqual([XpertTypeEnum.Agent])
+    expect(getBlankWizardDefaultMode(type)).toBe(XpertTypeEnum.Agent)
+    expect(isBlankWizardModeDisabled(XpertTypeEnum.Knowledge, type)).toBe(true)
+    expect(isBlankWizardModeDisabled(BLANK_XPERT_WORKFLOW_MODE, type)).toBe(true)
+  })
+
+  it('respects explicit workflow-only entry points', () => {
+    expect(getBlankWizardDefaultMode(null, [BLANK_XPERT_WORKFLOW_MODE])).toBe(BLANK_XPERT_WORKFLOW_MODE)
   })
 
   it('should persist workflow mode as agent type', () => {

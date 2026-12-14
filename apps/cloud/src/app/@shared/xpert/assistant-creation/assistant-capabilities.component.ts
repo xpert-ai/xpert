@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common'
 import { ChangeDetectionStrategy, Component, computed, input, model, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
@@ -9,10 +10,41 @@ import { CopilotModelSelectComponent } from '../../copilot/copilot-model-select/
 @Component({
   selector: 'xp-assistant-capabilities',
   standalone: true,
-  imports: [FormsModule, TranslateModule, ZardSwitchComponent, CopilotModelSelectComponent],
+  imports: [FormsModule, NgTemplateOutlet, TranslateModule, ZardSwitchComponent, CopilotModelSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="space-y-6">
+    @let inDialog = layout() === 'dialog';
+    <ng-template #modelField>
+      <div class="space-y-2">
+        <div class="font-medium">{{ 'XP.AssistantCreate.Model' | translate }}</div>
+        <copilot-model-select
+          class="block w-full"
+          hiddenLabel
+          [label]="'XP.AssistantCreate.Model' | translate"
+          [modelType]="modelType"
+          [allowedModels]="allowedModels()"
+          [required]="true"
+          [clearable]="false"
+          [showParameters]="false"
+          [showManagementLink]="false"
+          [confirmChanges]="false"
+          [readonly]="disabled()"
+          [ngModel]="selectedModel()"
+          [ngModelOptions]="{ standalone: true }"
+          (ngModelChange)="selectModel($event)"
+        />
+        @if (setup() && !setup().models.length) {
+          <p role="status" class="text-sm text-text-secondary">{{ 'XP.AssistantCreate.NoModel' | translate }}</p>
+        }
+      </div>
+      @if (setup()?.reason) {
+        <p role="status" class="text-sm text-text-secondary">{{ setup().reason }}</p>
+      }
+    </ng-template>
+    <div [class]="inDialog ? 'space-y-5' : 'space-y-6'">
+      @if (inDialog) {
+        <ng-container [ngTemplateOutlet]="modelField" />
+      }
       @for (group of groups(); track group.title) {
         <section [attr.aria-label]="group.title | translate" class="space-y-2">
           <h3 class="text-sm font-semibold text-text-primary">
@@ -46,7 +78,7 @@ import { CopilotModelSelectComponent } from '../../copilot/copilot-model-select/
           </h3>
           <div class="divide-y divide-components-panel-border" [hidden]="group.collapsible && !unavailableExpanded()">
             @for (option of group.options; track option.key) {
-              <div class="flex items-start justify-between gap-4 py-4">
+              <div class="flex items-start justify-between gap-4" [class]="inDialog ? 'py-3' : 'py-4'">
                 <span class="min-w-0">
                   <span class="block font-medium text-text-primary">{{ option.label }}</span>
                   @if (option.enabled) {
@@ -54,7 +86,14 @@ import { CopilotModelSelectComponent } from '../../copilot/copilot-model-select/
                       'XP.AssistantCreate.AlreadyEnabled' | translate
                     }}</span>
                   }
-                  <span class="mt-1 block text-sm leading-6 text-text-secondary">{{ option.description }}</span>
+                  <span
+                    [class]="
+                      inDialog
+                        ? 'mt-0.5 block text-[13px] leading-5 text-muted-foreground'
+                        : 'mt-1 block text-sm leading-6 text-text-secondary'
+                    "
+                    >{{ option.description }}</span
+                  >
                   @if (unavailable()[option.key] || option.reason) {
                     <span class="mt-1 block text-sm text-text-tertiary">{{
                       unavailable()[option.key] || option.reason
@@ -75,35 +114,14 @@ import { CopilotModelSelectComponent } from '../../copilot/copilot-model-select/
           </div>
         </section>
       }
-      <div class="space-y-2">
-        <div class="font-medium">{{ 'XP.AssistantCreate.Model' | translate }}</div>
-        <copilot-model-select
-          class="block w-full"
-          hiddenLabel
-          [label]="'XP.AssistantCreate.Model' | translate"
-          [modelType]="modelType"
-          [allowedModels]="allowedModels()"
-          [required]="true"
-          [clearable]="false"
-          [showParameters]="false"
-          [showManagementLink]="false"
-          [confirmChanges]="false"
-          [readonly]="disabled()"
-          [ngModel]="selectedModel()"
-          [ngModelOptions]="{ standalone: true }"
-          (ngModelChange)="selectModel($event)"
-        />
-        @if (setup() && !setup().models.length) {
-          <p role="status" class="text-sm text-text-secondary">{{ 'XP.AssistantCreate.NoModel' | translate }}</p>
-        }
-      </div>
-      @if (setup()?.reason) {
-        <p role="status" class="text-sm text-text-secondary">{{ setup().reason }}</p>
+      @if (!inDialog) {
+        <ng-container [ngTemplateOutlet]="modelField" />
       }
     </div>
   `
 })
 export class AssistantCapabilitiesComponent {
+  readonly layout = input<'page' | 'dialog'>('page')
   readonly setup = input<XpertTemplateSetup | null>(null)
   readonly disabled = input(false)
   readonly unavailable = input<{ [key: string]: string }>({})

@@ -9,6 +9,7 @@ import { ZardIconComponent, OverlayAnimations } from '@xpert-ai/headless-ui'
 import { IXpert, IXpertWorkspace, OrderTypeEnum, XpertAPIService, XpertTypeEnum } from 'apps/cloud/src/app/@core'
 import { EmojiAvatarComponent } from 'apps/cloud/src/app/@shared/avatar'
 import { map, of } from 'rxjs'
+import { blankAssistantDialogConfig } from '../blank/blank-wizard.util'
 import { BlankXpertWizardResult, XpertNewBlankComponent } from '../blank/blank.component'
 import { XpertService } from '../xpert.service'
 
@@ -90,18 +91,10 @@ export class XpertHeaderSwitcherComponent {
     }
 
     this.#dialog
-      .open<BlankXpertWizardResult>(XpertNewBlankComponent, {
-        backdropClass: 'backdrop-blur-xs-black',
-        panelClass: 'xp-overlay-pane-dialog',
-        width: '1360px',
-        maxWidth: 'calc(100vw - 32px)',
-        disableClose: true,
-        data: {
-          workspace: this.xpert()?.workspace ?? ({ id: workspaceId } as IXpertWorkspace),
-          type: XpertTypeEnum.Agent,
-          completionMode: 'create'
-        }
-      })
+      .open<BlankXpertWizardResult>(
+        XpertNewBlankComponent,
+        blankAssistantDialogConfig(this.xpert()?.workspace ?? ({ id: workspaceId } as IXpertWorkspace))
+      )
       .closed.subscribe((result) => {
         if (result?.xpert?.id) {
           this.openXpert(result.xpert)

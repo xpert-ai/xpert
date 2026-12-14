@@ -1,4 +1,4 @@
-<div class="flex items-center justify-between flex-wrap min-h-16 pl-3 pr-4 py-2.5 border-b border-b-divider-subtle">
+<div class="z-tab-divider flex items-center justify-between flex-wrap min-h-16 pl-3 pr-4 [--z-tab-divider-color:var(--color-divider-subtle)]">
   <div
     class="shrink-0 rounded-full w-8 h-8 flex justify-center items-center cursor-pointer hover:bg-hover-bg"
     (click)="close()"
@@ -9,7 +9,7 @@
       aria-hidden="true"
     />
   </div>
-  <div class="flex items-center justify-start flex-1 mr-2">
+  <div class="flex items-center justify-start self-stretch flex-1 mr-2 max-md:contents">
     <div class="inline-block" data-state="closed">
       <div class="flex items-center ml-1 px-2 py-0.5 rounded-lg hover:bg-hover-bg select-none cursor-pointer">
         @if (document()) {
@@ -19,14 +19,14 @@
     </div>
     @if (availableAnalysisPreview()) {
       <div
-        class="ml-4 flex h-10 items-end gap-1 border-l border-divider-subtle pl-3"
+        class="flex self-stretch gap-1 max-md:order-last max-md:basis-full md:ml-4 md:before:mr-2 md:before:h-10 md:before:self-center md:before:border-l md:before:border-divider-subtle"
         role="tablist"
         [attr.aria-label]="'XP.Knowledgebase.AnalysisPreview.DocumentDetailViews' | translate"
       >
         <button
           type="button"
           role="tab"
-          class="inline-flex h-9 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-tertiary transition-colors duration-200 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-tertiary transition-colors duration-200 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           [attr.aria-selected]="activeView() === 'analysis'"
           [class.!border-text-accent]="activeView() === 'analysis'"
           [class.!text-text-accent]="activeView() === 'analysis'"
@@ -38,7 +38,7 @@
         <button
           type="button"
           role="tab"
-          class="inline-flex h-9 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-tertiary transition-colors duration-200 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-2.5 text-[13px] font-medium text-text-tertiary transition-colors duration-200 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           [attr.aria-selected]="activeView() === 'chunks'"
           [class.!border-text-accent]="activeView() === 'chunks'"
           [class.!text-text-accent]="activeView() === 'chunks'"
@@ -51,7 +51,7 @@
     }
   </div>
   @if (document()) {
-    <div class="flex items-center flex-wrap">
+    <div class="flex items-center flex-wrap py-2.5">
       @if (activeView() === 'chunks') {
         <div
           class="flex items-center rounded-lg border-[0.5px] border-components-button-secondary-border bg-components-button-secondary-bg shadow-sm backdrop-blur-[5px] relative z-20"

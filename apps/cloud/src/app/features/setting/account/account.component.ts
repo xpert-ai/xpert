@@ -17,6 +17,7 @@ import { firstValueFrom, map } from 'rxjs'
 import { Store, ToastrService, routeAnimations } from '../../../@core'
 import { UserPipe } from '../../../@shared/pipes'
 import { UserAvatarEditorComponent } from '../../../@shared/user'
+import { MyMcpAuthorizationsComponent } from '../../../@shared/mcp/inspector/my-authorizations.component'
 import { SharedLinksSettingsComponent } from './shared-links/shared-links-settings.component'
 
 @Component({
@@ -35,6 +36,7 @@ import { SharedLinksSettingsComponent } from './shared-links/shared-links-settin
     RouterModule,
     UserPipe,
     UserAvatarEditorComponent,
+    MyMcpAuthorizationsComponent,
     SharedLinksSettingsComponent
   ]
 })
@@ -49,11 +51,21 @@ export class XpAccountComponent {
   private referralCodeRequested = false
 
   private readonly rolePermissions = toSignal(this.store.userRolePermissions$)
+  private readonly organizationId = toSignal(this.store.selectOrganizationId())
   public readonly user = toSignal(this.store.user$)
   public readonly featureContextHydrated = toSignal(this.store.featureContextHydrated$, {
     initialValue: this.store.featureContextHydrated
   })
   public readonly isTechnicalUser = computed(() => this.user()?.type === UserType.COMMUNICATION)
+  readonly canUseMcp = computed(() => {
+    this.rolePermissions()
+    return (
+      !!this.organizationId() &&
+      !!this.user()?.id &&
+      !this.isTechnicalUser() &&
+      this.store.hasPermission(AIPermissionsEnum.CHAT_VIEW)
+    )
+  })
   public readonly canUseMembership = toSignal(
     this.store.userRolePermissions$.pipe(map(() => this.store.hasPermission(AIPermissionsEnum.MEMBERSHIP_USE))),
     { initialValue: this.store.hasPermission(AIPermissionsEnum.MEMBERSHIP_USE) }

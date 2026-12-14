@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { projectPipelineDefinitionSchema } from '@xpert-ai/contracts'
 import { PipelineView } from './view'
 import { openProjectWorkspace } from './navigation'
 import { readPipeline, readPipelineRounds, listPipelines } from './bridge'
@@ -92,7 +93,12 @@ jest.mock('../bridge', () => ({
     canOpenWorkspace: () => true,
     hasViewAction: (key: string) => key === 'pipeline-catalog' || key === 'pipeline-refresh'
 }))
-jest.mock('./bridge', () => ({ readPipeline: jest.fn(), readPipelineRounds: jest.fn(), listPipelines: jest.fn() }))
+jest.mock('./bridge', () => ({
+    ...jest.requireActual('./bridge'),
+    readPipeline: jest.fn(),
+    readPipelineRounds: jest.fn(),
+    listPipelines: jest.fn()
+}))
 jest.mock('./navigation', () => ({ openProjectWorkspace: jest.fn() }))
 jest.mock('../execution-navigation', () => ({
     ...jest.requireActual('../execution-navigation'),
@@ -438,48 +444,51 @@ it('keeps one workspace entry through repeated polling updates and removes it fo
     const container = document.createElement('div')
     document.body.append(container)
     const root = createRoot(container)
+    const graph = approvalGraphFixture()
+    const { createPipelinePreview } = require('../../pipeline.preview.mjs')
+    const definition = projectPipelineDefinitionSchema.parse(createPipelinePreview().definition)
     let revision = 0,
         historical = false
     jest.mocked(listPipelines).mockResolvedValue({ items: [], next: null })
     jest.mocked(readPipelineRounds).mockResolvedValue({ items: [], next: null })
-    jest.mocked(readPipeline).mockImplementation(
-        async () =>
-            ({
-                cursor: String(++revision),
-                historical,
-                instance: { id: 'instance', authority: 'provider', updatedAt: '' },
-                round: { sequence: 1 },
-                roundId: 'round',
-                historyComplete: true,
-                permissions: { canEdit: true },
-                definition: { lanes: [], stages: [] },
-                nodes: [
-                    {
-                        id: 'node',
-                        taskIds: [],
-                        projection: {
-                            key: 'node',
-                            nodeKey: 'work',
-                            expansionKey: 'root',
-                            title: 'Review',
-                            kind: 'human_gate',
-                            navigation: { kind: 'project_application' },
-                            evidence: [],
-                            state: {
-                                lifecycle: 'pending',
-                                runtime: 'none',
-                                readiness: 'waiting',
-                                applicability: 'selected',
-                                freshness: 'current'
-                            }
-                        }
+    jest.mocked(readPipeline).mockImplementation(async () => ({
+        ...graph,
+        cursor: String(++revision),
+        historical,
+        instance: { ...graph.instance, id: 'instance', authority: 'provider', updatedAt: '' },
+        round: { ...graph.round, sequence: 1 },
+        roundId: 'round',
+        historyComplete: true,
+        permissions: { canEdit: true, canManage: false },
+        definition,
+        nodes: [
+            {
+                ...graph.nodes[0],
+                id: 'node',
+                taskIds: [],
+                projection: {
+                    ...graph.nodes[0].projection,
+                    key: 'node',
+                    nodeKey: 'work',
+                    expansionKey: 'root',
+                    title: 'Review',
+                    kind: 'human_gate',
+                    navigation: { kind: 'project_application' },
+                    evidence: [],
+                    state: {
+                        lifecycle: 'pending',
+                        runtime: 'none',
+                        readiness: 'waiting',
+                        applicability: 'selected',
+                        freshness: 'current'
                     }
-                ],
-                tasks: { tasks: [], executions: [] },
-                attentions: [],
-                edges: []
-            }) as Awaited<ReturnType<typeof readPipeline>>
-    )
+                }
+            }
+        ],
+        tasks: { ...graph.tasks, tasks: [], executions: [] },
+        attentions: [],
+        edges: []
+    }))
     const entries = () =>
         [...container.querySelectorAll('[data-dialog] button')].filter(
             (button) => button.textContent === '打开节点工作台'
@@ -541,6 +550,7 @@ it('preserves loaded pipeline pages while polling an explicitly selected instanc
     const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const container = document.createElement('div'),
         root = createRoot(container)
+    const graph = approvalGraphFixture()
     const first = { id: 'first', title: 'First flow' },
         second = { id: 'second', title: 'Second flow' }
     jest.mocked(listPipelines)
@@ -550,16 +560,16 @@ it('preserves loaded pipeline pages while polling an explicitly selected instanc
         .mockResolvedValue({ items: [first], next: 'page-2' } as Awaited<ReturnType<typeof listPipelines>>)
     jest.mocked(readPipelineRounds).mockResolvedValue({ items: [], next: null })
     jest.mocked(readPipeline).mockResolvedValue({
+        ...graph,
         cursor: 'unchanged',
-        instance: first,
-        round: { sequence: 1 },
+        instance: { ...graph.instance, ...first },
+        round: { ...graph.round, sequence: 1 },
         roundId: 'round',
-        definition: { lanes: [], stages: [] },
         nodes: [],
-        tasks: { tasks: [], executions: [] },
+        tasks: { ...graph.tasks, tasks: [], executions: [] },
         attentions: [],
         edges: []
-    } as Awaited<ReturnType<typeof readPipeline>>)
+    })
     try {
         await act(async () =>
             root.render(

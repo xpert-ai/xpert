@@ -11,7 +11,9 @@ import { join } from 'node:path'
 import { writeProjectAppFixture } from './project-app-fixture'
 import { parseProjectApp } from './project-app-parser'
 import { portablePackageDigest } from '../packages/portable-package-files'
+import { LanguagesEnum } from '@xpert-ai/contracts'
 import type { ProjectPipelineAssistantContext } from '@xpert-ai/plugin-sdk'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { AgentProjectStageOperations, AgentProjectStageCompletion } from './project-stage.adapters'
 import { AgentProjectRuntime } from './project-runtime.service'
 import { AgentProjectEvidence } from './project-evidence.service'
@@ -22,7 +24,7 @@ afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-async function fixture() {
+async function fixture(kind: 'project_app' | 'pipeline_template' = 'project_app') {
     const root = await mkdtemp(join(tmpdir(), 'project-stage-'))
     roots.push(root)
     await writeProjectAppFixture(root)
@@ -55,9 +57,16 @@ async function fixture() {
     }
     const readAcceptance = jest.fn(async () => ({ taskId: pipelineAssistantTaskId(c, c.work.operationId) }))
     const row = { context: c, result: null }
+    const reference = { bindingId: randomUUID(), version: 'pinned-version' }
     const store = {
         begin: jest.fn(async () => ({ stage: 'produce' })),
-        app: jest.fn(async () => ({ app, pkg })),
+        source: jest.fn(async () => ({
+            kind,
+            reference,
+            stages: app.declaration.stages,
+            skillKey: app.declaration.skillKey,
+            pkg
+        })),
         stage: jest.fn(async () => row),
         current: jest.fn()
     }
@@ -74,6 +83,8 @@ async function fixture() {
     }).compile()
     return {
         root,
+        pkg,
+        reference,
         c,
         row,
         store,
@@ -94,12 +105,84 @@ describe('automatic file stage collection', () => {
         expect(prepared.prompt).toContain(JSON.stringify(f.c.context, null, 2))
         expect(prepared.prompt).toContain(`.agent-project/runs/${f.c.work.runId}/produce/video.mp4`)
         expect(prepared.prompt).toContain(`.agent-project/runs/${f.c.work.runId}/review/review.md`)
+        expect(prepared.prompt).toContain('output destinations, not observed input locations')
+        expect(prepared.prompt).toContain('No automatic copy')
         expect(prepared.prompt).not.toMatch(/context.json|stage-instructions|inputs\/|agent_project_(context|submit)/)
         expect(f.evidence.read).not.toHaveBeenCalled()
         expect(f.commands.execute.mock.calls[0][0]).toMatchObject({
             title: 'produce',
-            requirements: expect.arrayContaining(['Produce the requested files.'])
+            requirements: expect.arrayContaining(['Produce the requested files.']),
+            fileDelivery: {
+                version: 1,
+                operationId: f.c.work.operationId,
+                files: ['video.mp4'],
+                requireExecutionReview: false
+            }
         })
+    })
+    it('selects the localized instruction file for the current request language', async () => {
+        const f = await fixture()
+        await writeFile(join(f.root, 'skills/example/produce.en.md'), 'Produce the requested files in English.')
+        f.pkg.digest = await portablePackageDigest(f.root, true)
+        const source = await f.store.source()
+        source.stages.produce.instructions = {
+            en_US: 'skills/example/produce.en.md',
+            zh_Hans: 'skills/example/produce.md'
+        }
+        const language = jest.spyOn(RequestContext, 'getLanguageCode').mockReturnValue(LanguagesEnum.English)
+        await expect(f.operations.prepare(f.c)).resolves.toMatchObject({
+            prompt: expect.stringContaining('Produce the requested files in English.')
+        })
+        language.mockRestore()
+    })
+    it('loads a Pipeline template package through the existing native runtime resource selection', async () => {
+        const f = await fixture('pipeline_template')
+        const prepared = await f.operations.prepare(f.c)
+        expect(prepared.humanInput).toEqual({ runtimeResources: { revision: 0, resources: [f.reference] } })
+    })
+    it('passes prior accepted identities without presenting planned paths as observed inputs', async () => {
+        const f = await fixture()
+        const prior = {
+            resolverRef: 'platform.file-stage-evidence@1',
+            objectKey: randomUUID(),
+            version: 'decision-1',
+            digest: 'a'.repeat(64)
+        }
+        const accepted = {
+            taskId: randomUUID(),
+            artifacts: [
+                {
+                    artifactId: randomUUID(),
+                    versionId: randomUUID(),
+                    fileName: 'video.mp4',
+                    sha256: 'b'.repeat(64),
+                    size: 123
+                }
+            ]
+        }
+        f.evidence.read.mockResolvedValue(accepted)
+        const context = { ...f.c, inputs: { previous: { kind: 'evidence' as const, value: prior } } }
+        const prepared = await f.operations.prepare(context)
+        expect(f.evidence.read).toHaveBeenCalledWith(context, prior)
+        expect(prepared.prompt).toContain(JSON.stringify(accepted, null, 2))
+        expect(f.commands.execute.mock.calls[0][0]).toMatchObject({
+            description: expect.stringContaining(JSON.stringify(accepted.artifacts[0].sha256))
+        })
+        expect(prepared.prompt).toContain('confirm')
+        expect(prepared.prompt).not.toContain('Read current files from completed stages')
+    })
+    it('rejects oversized inherited context before creating a summary instead of truncating paths', async () => {
+        const f = await fixture()
+        await expect(
+            f.operations.prepare({
+                ...f.c,
+                context: {
+                    first: 'x'.repeat(16000),
+                    second: 'y'.repeat(16000)
+                }
+            })
+        ).rejects.toThrow('FILE_STAGE_CONTEXT_TOO_LARGE')
+        expect(f.commands.execute).not.toHaveBeenCalled()
     })
     it('accepts business context without a requirements file field', async () => {
         const f = await fixture()

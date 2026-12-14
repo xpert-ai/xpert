@@ -34,7 +34,12 @@ describe('configured model lifecycle and selector catalog', () => {
             canUseCatalogModels: jest.fn().mockImplementation(async ({ models }) => models.map(() => true))
         }
         const service = new CopilotProviderModelService(
-            {} as never,
+            {
+                delete: async ({ id }: { id: string }) => {
+                    models = models.filter((model) => model.id !== id)
+                    return { affected: 1, raw: [] }
+                }
+            } as never,
             { findOne: jest.fn().mockResolvedValue(provider) } as never,
             {} as never,
             access as never
@@ -48,10 +53,6 @@ describe('configured model lifecycle and selector catalog', () => {
                 model.id === id ? ({ ...model, ...update } as ICopilotProviderModel) : model
             )
             return { affected: 1, generatedMaps: [], raw: [] }
-        })
-        jest.spyOn(service, 'delete').mockImplementation(async (id) => {
-            models = models.filter((model) => model.id !== id)
-            return { affected: 1, raw: [] }
         })
         const handler = new FindCopilotModelsHandler(
             { execute: jest.fn().mockImplementation(async () => models) } as never,
@@ -119,7 +120,7 @@ describe('configured model lifecycle and selector catalog', () => {
 
     it.each(['a', 'c'])('does not restore a deleted configuration (%s) from the saved selection', async (id) => {
         const { service, catalog, configuredNames } = setup(CopilotModelCatalogMode.Management)
-        await service.deleteModel(id)
+        await service.deleteModel(id, 'provider-1')
         expect(await catalog()).toEqual(configuredNames())
         expect(await catalog()).not.toContain(id)
     })
@@ -133,7 +134,7 @@ describe('configured model lifecycle and selector catalog', () => {
 
     it('returns no selectable models after all configured models are deleted', async () => {
         const { service, catalog } = setup(CopilotModelCatalogMode.Management)
-        for (const id of ['a', 'c', 'd']) await service.deleteModel(id)
+        for (const id of ['a', 'c', 'd']) await service.deleteModel(id, 'provider-1')
         expect(await catalog()).toEqual([])
     })
 })

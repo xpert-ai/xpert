@@ -2,6 +2,7 @@ jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 jest.mock('./pipeline-managed-nodes', () => ({ initializeManagedPipelineNodes: jest.fn() }))
 jest.mock('./pipeline-transaction', () => ({ lockManagedProject: jest.fn(), managedAudit: () => ({}) }))
 import { Test } from '@nestjs/testing'
+import { CommandBus } from '@nestjs/cqrs'
 import { getRepositoryToken } from '@nestjs/typeorm'
 import { randomUUID } from 'node:crypto'
 import {
@@ -124,6 +125,7 @@ async function fixture() {
     const module = await Test.createTestingModule({
         providers: [
             ProjectPipelineManagedStartService,
+            { provide: CommandBus, useValue: { execute: jest.fn() } },
             ProjectPipelineRoundService,
             { provide: getRepositoryToken(XpertProject), useValue: { manager } },
             {

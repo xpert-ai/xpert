@@ -12,6 +12,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { of, throwError } from 'rxjs'
 import { environment } from '../../../../environments/environment'
+import { parseMcpImport } from '../../../@shared/mcp/import-json/mcp-import'
+
+jest.mock('../../../@shared/forms/json-schema-form/form.component', () => ({ JSONSchemaFormComponent: class {} }))
 
 jest.mock('../../../@core', () => {
   const { inject } = require('@angular/core')
@@ -472,6 +475,18 @@ describe('XpertMcpPublicationsComponent', () => {
     expect(component.canUseApprovalMode(draft, 'allow')).toBe(true)
     component.setApprovalMode(draft, 'allow')
     expect(component.capabilityDrafts()[0].approvalMode).toBe('allow')
+  })
+
+  it('round-trips the published JSON through the workspace importer with a credential placeholder', async () => {
+    const { component } = await setup()
+    const rows = parseMcpImport(component.jsonClientConfiguration())
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ name: 'xpert', ignored: [] })
+    expect(JSON.parse(rows[0].toolset.schema).mcpServers['']).toEqual({
+      type: 'http',
+      url: 'https://xpert.example/api/mcp/p/generic-service',
+      headers: { Authorization: 'Bearer {{env.XPERT_MCP_API_KEY}}' }
+    })
   })
 
   it('keeps a new secret only in one-time view state and never places it in client configuration', async () => {
