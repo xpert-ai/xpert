@@ -1,3 +1,5 @@
+@reference "../../../../styles/tailwind-reference.css";
+
 .header-user-trigger.is-sidebar {
   min-width: 0;
   min-height: 3rem;
@@ -50,23 +52,19 @@
 
 .header-user-menu {
   width: max-content;
-  min-width: 220px;
-  max-width: min(360px, calc(100vw - 1rem));
-}
-
-.header-user-menu__profile {
-  width: max-content;
-  min-width: 100%;
-  max-width: 100%;
-}
-
-.header-user-menu__profile xp-user-profile-inline {
-  min-width: 0;
-  max-width: 100%;
+  min-width: min(260px, calc(100vw - 1rem));
+  max-width: min(340px, calc(100vw - 1rem));
 }
 
 .header-user-menu__items {
-  width: 100%;
-  min-width: 220px;
-  max-width: 100%;
+  max-height: calc(100dvh - 1rem);
+
+  > [z-menu-item] {
+    @apply h-[36px] shrink-0 gap-2.5 px-3 py-1.5 text-[14px] font-normal pointer-coarse:min-h-[44px];
+
+    > :is(z-icon, i):first-child {
+      @apply mr-0 inline-flex size-[24px] shrink-0 items-center justify-center p-[2px] text-[20px] leading-none;
+      color: var(--muted-foreground);
+    }
+  }
 }

@@ -1,5 +1,12 @@
 import { RequestScopeLevel } from '@xpert-ai/contracts'
-import { ZardIconComponent } from '@xpert-ai/headless-ui'
+import {
+  OverlayAnimation1,
+  ThemesEnum,
+  ZardBadgeComponent,
+  ZardDividerComponent,
+  ZardIconComponent,
+  ZardMenuItemDirective
+} from '@xpert-ai/headless-ui'
 import { UserNotificationsService } from '../../../@core/services/user-notifications.service'
 import { Dialog } from '@angular/cdk/dialog'
 import { CdkMenuModule } from '@angular/cdk/menu'
@@ -11,8 +18,6 @@ import { Router } from '@angular/router'
 import { I18nService } from '@cloud/app/@shared/i18n'
 import { environment } from '@cloud/environments/environment'
 import { LanguagesEnum, UsersService } from '@cloud/app/@core/state'
-import { OverlayAnimation1 } from '@xpert-ai/headless-ui'
-import { ThemesEnum } from '@xpert-ai/headless-ui'
 import { TranslateModule } from '@ngx-translate/core'
 import {
   AIPermissionsEnum,
@@ -33,7 +38,7 @@ const THEMES = [
   {
     key: 'default',
     caption: 'System',
-    icon: 'huge-sliders'
+    icon: 'huge-monitor'
   },
   {
     key: 'light',
@@ -45,11 +50,21 @@ const THEMES = [
     caption: 'Dark',
     icon: 'huge-moon'
   }
-]
+] as const
 
 @Component({
   standalone: true,
-  imports: [ZardIconComponent, FormsModule, CdkMenuModule, TranslateModule, UserPipe, UserProfileInlineComponent],
+  imports: [
+    ZardBadgeComponent,
+    ZardDividerComponent,
+    ZardIconComponent,
+    ZardMenuItemDirective,
+    FormsModule,
+    CdkMenuModule,
+    TranslateModule,
+    UserPipe,
+    UserProfileInlineComponent
+  ],
   selector: 'xp-header-user',
   templateUrl: './user.component.html',
   styleUrl: './user.component.scss',
