@@ -15,8 +15,13 @@ import {
     XpertViewSlot
 } from '@xpert-ai/contracts'
 import { AgentMiddlewareRegistry, RequestContext } from '@xpert-ai/plugin-sdk'
-import { AuthorizationService, ViewHostDefinition, ViewHostDefinitionContract } from '@xpert-ai/server-core'
-import { Injectable, Inject } from '@nestjs/common'
+import {
+    AuthorizationService,
+    PublicPluginViews,
+    ViewHostDefinition,
+    ViewHostDefinitionContract
+} from '@xpert-ai/server-core'
+import { Injectable, Inject, Optional } from '@nestjs/common'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
 import { XpertProjectXpertBindingService } from '../../xpert-project/services/project-xpert-binding.service'
@@ -55,7 +60,8 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
         private readonly xpertBindingService: XpertProjectXpertBindingService,
         private readonly agentMiddlewareRegistry: AgentMiddlewareRegistry,
         @Inject(AuthorizationService)
-        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>
+        private readonly authorization: Pick<AuthorizationService, 'evaluateMany'>,
+        @Optional() private readonly pluginViews?: PublicPluginViews
     ) {}
 
     resolveViewAccess(context: XpertViewHostContext, authorization?: ViewAuthorization) {
@@ -82,7 +88,8 @@ export class ProjectViewHostDefinition implements ViewHostDefinitionContract {
         }
 
         return {
-            permissions: (context: XpertResolvedViewHostContext) => projectHostPermissions(context, this.authorization),
+            permissions: (context: XpertResolvedViewHostContext) =>
+                projectHostPermissions(context, this.authorization, this.pluginViews),
             workspaceId: project.workspaceId ?? null,
             hostSnapshot: {
                 id: project.id,

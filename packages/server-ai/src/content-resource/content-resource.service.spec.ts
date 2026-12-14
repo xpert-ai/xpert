@@ -6,6 +6,7 @@ import { UserOrganization, UserGroup } from '@xpert-ai/server-core'
 import { ContentIdentityService } from './content-identity.service'
 import { ContentResourceService } from './content-resource.service'
 import { ContentCatalogService } from './catalog/content-catalog.service'
+import { ConversationResourceService } from './discovery/conversation-resource.service'
 
 const actor = { tenantId: 'tenant', organizationId: 'org', userId: 'member' }
 describe('Content identity and authorization composition', () => {
@@ -24,6 +25,7 @@ describe('Content identity and authorization composition', () => {
                 ContentIdentityService,
                 ContentResourceService,
                 { provide: ContentCatalogService, useValue: {} },
+                { provide: ConversationResourceService, useValue: {} },
                 { provide: getRepositoryToken(UserOrganization), useValue: { exists } },
                 { provide: getRepositoryToken(UserGroup), useValue: { createQueryBuilder: () => groupQuery } },
                 { provide: ContentResourceProviderRegistry, useValue: { get } }
