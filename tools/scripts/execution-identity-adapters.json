@@ -135,9 +135,9 @@
     "calls": 2,
     "reason": "Legacy context middleware and compatibility bridge; identity establishment remains in authentication/adapters."
   },
-  "packages/server/src/managed-queue/managed-queue.processor.ts": {
+  "packages/server/src/managed-queue/managed-queue-identity.adapter.ts": {
     "calls": 2,
-    "reason": "Reloads actors via ManagedQueueIdentityAdapter, preserves delegation and validates expiry; actorless jobs grant no user authority."
+    "reason": "Isolates technical, delegated and actorless contexts. Ordinary users enter through runWithExecutionIdentity."
   },
   "packages/server/src/user/execution-identity/execution-identity.ts": {
     "calls": 2,

@@ -148,3 +148,23 @@ it('does not extend a legacy delegation with no trusted source', async () => {
 	await expect(f.process()).rejects.toThrow('delegation expired')
 	expect(f.handler).not.toHaveBeenCalled()
 })
+
+it('revalidates interactive Project access without extending its lifetime', async () => {
+	const f = await fixture(false, SecretTokenBindingType.USER_XPERT, { kind: 'project', projectId: 'project' })
+	expect(f.data.delegation?.executionGrant).toBeUndefined()
+	jest.setSystemTime(500_000)
+	await f.process()
+	f.checkGrant.mockRejectedValueOnce(new Error('revoked'))
+	await expect(f.process()).rejects.toThrow('revoked')
+	jest.setSystemTime(600_000)
+	await expect(f.process()).rejects.toThrow('delegation expired')
+	expect(f.checkGrant).toHaveBeenCalledTimes(2)
+	expect(f.handler).toHaveBeenCalledTimes(1)
+})
+
+it('never downgrades an incomplete delegation to an ordinary user', async () => {
+	const f = await fixture()
+	delete f.data.delegation
+	await expect(f.process()).rejects.toThrow('requires a delegation')
+	expect(f.handler).not.toHaveBeenCalled()
+})

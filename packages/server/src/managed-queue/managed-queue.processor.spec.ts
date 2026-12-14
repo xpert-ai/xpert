@@ -1,5 +1,6 @@
 import { getConfig } from '@xpert-ai/server-config'
 jest.mock('@xpert-ai/plugin-sdk', () => ({
+	...jest.requireActual('@xpert-ai/plugin-sdk'),
 	runWithRequestContext: jest.fn((req, _res, next) => next()),
 	RequestContext: {
 		currentTenantId: jest.fn(() => null),
@@ -7,7 +8,7 @@ jest.mock('@xpert-ai/plugin-sdk', () => ({
 	}
 }))
 
-import { SecretTokenBindingType } from '@xpert-ai/contracts'
+import { SecretTokenBindingType, UserType } from '@xpert-ai/contracts'
 import { runWithRequestContext, type ManagedQueueJob } from '@xpert-ai/plugin-sdk'
 import { runWithRequestContext as runWithLegacyRequestContext } from '../core/context/request-context.middleware'
 import { ManagedQueueHandlerRegistryService } from './managed-queue-handler-registry.service'
@@ -17,7 +18,7 @@ jest.mock('../core/context/request-context.middleware', () => ({
 	runWithRequestContext: jest.fn((_req, next) => next())
 }))
 
-jest.mock('./managed-queue-identity.adapter', () => ({ ManagedQueueIdentityAdapter: class {} }))
+import { queueIdentityFixture } from './managed-queue-identity.test-fixture'
 
 describe('ManagedQueueProcessor', () => {
 	beforeEach(() => {
@@ -44,19 +45,13 @@ describe('ManagedQueueProcessor', () => {
 		const registry = {
 			resolve: jest.fn(() => handler)
 		} as unknown as ManagedQueueHandlerRegistryService
-		const userService = {
-			resolve: jest.fn().mockResolvedValue({
-				id: 'business-user-1',
-				tenantId: 'tenant-1',
-				role: { name: 'VIEWER' }
-			})
-		}
-		const processor = new ManagedQueueProcessor(
-			registry,
-			userService as never,
-			undefined as never,
-			undefined as never
-		)
+		const { adapter, users } = queueIdentityFixture(async (id, tenantId) => ({
+			id,
+			tenantId,
+			type: UserType.USER,
+			role: { name: 'VIEWER', rolePermissions: [] }
+		}))
+		const processor = new ManagedQueueProcessor(registry, adapter, undefined as never, undefined as never)
 		const job = {
 			id: 'job-1',
 			attemptsMade: 1,
@@ -135,7 +130,7 @@ describe('ManagedQueueProcessor', () => {
 			expect.anything(),
 			expect.any(Function)
 		)
-		expect(userService.resolve).toHaveBeenCalledWith('business-user-1', 'tenant-1', 'org-1')
+		expect(users.load).toHaveBeenCalledWith('business-user-1', 'tenant-1')
 		expect(runWithLegacyRequestContext).toHaveBeenCalled()
 		expect(handler).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -171,15 +166,8 @@ describe('ManagedQueueProcessor', () => {
 		const registry = {
 			resolve: jest.fn(() => handler)
 		} as unknown as ManagedQueueHandlerRegistryService
-		const userService = {
-			resolve: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1' })
-		}
-		const processor = new ManagedQueueProcessor(
-			registry,
-			userService as never,
-			undefined as never,
-			undefined as never
-		)
+		const { adapter } = queueIdentityFixture()
+		const processor = new ManagedQueueProcessor(registry, adapter, undefined as never, undefined as never)
 
 		await processor.process({
 			id: 'job-user-1',
@@ -246,15 +234,8 @@ describe('ManagedQueueProcessor', () => {
 		async ({ resourceScope, apiKey }) => {
 			const handler = jest.fn(async () => undefined)
 			const registry = { resolve: jest.fn(() => handler) } as unknown as ManagedQueueHandlerRegistryService
-			const userService = {
-				resolve: jest.fn().mockResolvedValue({ id: 'user-1', tenantId: 'tenant-1' })
-			}
-			const processor = new ManagedQueueProcessor(
-				registry,
-				userService as never,
-				undefined as never,
-				undefined as never
-			)
+			const { adapter } = queueIdentityFixture()
+			const processor = new ManagedQueueProcessor(registry, adapter, undefined as never, undefined as never)
 			const expiry = '2030-01-01T00:00:00.000Z'
 			const job = {
 				id: 'job-1',

@@ -1,3 +1,4 @@
+import { queueIdentityFixture } from '../../../../../../server/src/managed-queue/managed-queue-identity.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker } from 'bullmq'
 import {
@@ -44,10 +45,9 @@ export function providerActionQueueFixture(
                 concurrency: 4,
                 handler: (job, scope) => observer.handle(job, scope)
             })
-            const identities = { resolve: async (id: string, tenantId: string) => ({ id, tenantId }) }
             const processor = new ManagedQueueProcessor(
                 handlers,
-                identities as ConstructorParameters<typeof ManagedQueueProcessor>[1],
+                queueIdentityFixture().adapter,
                 undefined as never,
                 undefined as never
             )

@@ -1,3 +1,4 @@
+import { queueIdentityFixture } from '../../../../../../server/src/managed-queue/managed-queue-identity.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker } from 'bullmq'
 import {
@@ -49,13 +50,12 @@ export function operationQueueFixture(
                 concurrency: 4,
                 handler: (job, scope) => observer.handle(job, scope)
             })
-            const identities = { resolve: async (id: string, tenantId: string) => ({ id, tenantId }) }
             const controlRunner = {
                 run: jest.fn().mockRejectedValue(new Error('Unexpected controlled queue delivery'))
             } as unknown as TaskControlRunner
             const processor = new ManagedQueueProcessor(
                 handlers,
-                identities as ConstructorParameters<typeof ManagedQueueProcessor>[1],
+                queueIdentityFixture().adapter,
                 controls,
                 controlRunner
             )
