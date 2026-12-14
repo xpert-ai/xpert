@@ -2,6 +2,7 @@
 // Topology and configured labels determine routing; domain-specific naming has no meaning here.
 import type { PipelineGraph, PipelineNode } from './bridge'
 import { dependencyColumns } from './layout-columns'
+import { resolveI18nText } from '@xpert-ai/contracts'
 
 export const laneWidth = 180,
     stageWidth = 220,
@@ -165,7 +166,7 @@ export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
                 key: `${stage.key}:${columnIndex}`,
                 x: column.x,
                 width: column.width,
-                label: column.control?.title ?? stage.label,
+                label: column.control?.title ?? resolveI18nText(stage.label, 'en-US') ?? stage.key,
                 icon: stage.icon,
                 stageNumber: stages.slice(0, index + 1).filter((item) => !item.control).length,
                 control: column.control,
@@ -201,7 +202,7 @@ export function pipelineLayout(graph: LayoutGraph, laneFilter: string) {
             })
         }
         const height = Math.max(minimumRowHeight, count * (nodeHeight + nodeGap) + topPadding)
-        rows.push({ key: lane.key, label: lane.label, y, height })
+        rows.push({ key: lane.key, label: resolveI18nText(lane.label, 'en-US') ?? lane.key, y, height })
         y += height
     }
     const layout = { stages, headers, rows, positions, width: x, height: y }

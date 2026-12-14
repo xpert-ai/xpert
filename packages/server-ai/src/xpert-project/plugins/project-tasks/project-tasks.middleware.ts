@@ -30,7 +30,7 @@ import { createUpdateTasksTool } from './tools/update'
 import { createProjectRuntimeTools } from './tools/runtime'
 import { waitForPendingTaskReport } from './task-result-wait'
 
-const optionsSchema = z.object({}).strict()
+const optionsSchema = z.object({ tools: z.array(z.nativeEnum(ProjectToolEnum)).optional() }).strict()
 
 /** Built-in registration stays selectable as a Plugin; project/actor scope is host-owned, never node options. */
 @Injectable()
@@ -46,7 +46,20 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
             zh_Hans: '管理当前项目的任务，并显式委托给已授权的执行器。'
         },
         icon: PROJECT_TASKS_ICON,
-        configSchema: { type: 'object', properties: {}, additionalProperties: false }
+        configSchema: {
+            type: 'object',
+            properties: {
+                tools: {
+                    type: 'array',
+                    items: { type: 'string', enum: Object.values(ProjectToolEnum) },
+                    description: {
+                        en_US: 'Expose only these tools. Omit to expose all Project Tasks tools. Existing authorization still applies.',
+                        zh_Hans: '仅暴露选中的工具；不配置时暴露全部项目任务工具。所有调用仍遵守原有权限。'
+                    }
+                }
+            },
+            additionalProperties: false
+        }
     }
 
     constructor(
@@ -62,7 +75,8 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
     }
 
     createMiddleware(options: z.output<typeof optionsSchema>, context: IAgentMiddlewareContext): AgentMiddleware {
-        if (!optionsSchema.safeParse(options ?? {}).success) throw projectTaskRuntimeError('Invalid')
+        const parsed = optionsSchema.safeParse(options ?? {})
+        if (!parsed.success) throw projectTaskRuntimeError('Invalid')
         const { projectId, conversationId } = context
         // Schema discovery has no active project. Execution must still fail closed before touching any service.
         const assertPermission = async (action: 'view' | 'edit') => {
@@ -94,7 +108,7 @@ export class ProjectTasksMiddleware implements IAgentMiddlewareStrategy<z.output
             }),
             createUpdateTasksTool({ projectId, service: this.tasks, assertPermission: edit }),
             ...createProjectRuntimeTools(context, this.commandBus, assertPermission)
-        ]
+        ].filter((tool) => parsed.data.tools === undefined || parsed.data.tools.some((name) => name === tool.name))
         for (const tool of tools) {
             const name = this.getToolNames().find((name) => name === tool.name)
             tool.metadata = { ...tool.metadata, toolName: PROJECT_TASK_TOOL_TITLES[name] }

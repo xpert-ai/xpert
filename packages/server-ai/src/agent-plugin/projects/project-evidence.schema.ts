@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import {
     agentProjectFileNameSchema,
     agentProjectAppReferenceSchema,
+    agentPipelineTemplateReferenceSchema,
     projectPipelineWorkContextSchema
 } from '@xpert-ai/contracts'
 
@@ -21,7 +22,7 @@ export const projectStageArtifactSchema = z
 export const projectStageEvidenceSchema = z
     .object({
         schemaVersion: z.literal(1),
-        app: agentProjectAppReferenceSchema,
+        app: z.union([agentProjectAppReferenceSchema, agentPipelineTemplateReferenceSchema]),
         stage: z.string().min(1).max(160),
         work: projectPipelineWorkContextSchema,
         taskId: z.string().uuid(),

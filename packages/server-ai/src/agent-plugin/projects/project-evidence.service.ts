@@ -96,11 +96,8 @@ export class AgentProjectEvidence {
         if (accepted.artifacts.length > 30) throw projectAppConflict('ARTIFACT_COUNT_LIMIT')
         const materials = []
         for (const ref of accepted.artifacts) materials.push(await this.load(c, ref))
-        const { app, reference } = await this.store.app(
-            row.context.parameters.agentProjectApp,
-            row.context.executor.workspaceId
-        )
-        const stage = app.declaration.stages[row.stage]
+        const { stages, reference } = await this.store.source(row.context.parameters, row.context.executor.workspaceId)
+        const stage = stages[row.stage]
         if (!stage) throw projectAppConflict('STAGE_NOT_DECLARED')
         if (stage.requireExecutionReview && (accepted.review?.mode !== 'execution' || !accepted.review.executionId))
             throw projectAppConflict('EXECUTION_REVIEW_REQUIRED')

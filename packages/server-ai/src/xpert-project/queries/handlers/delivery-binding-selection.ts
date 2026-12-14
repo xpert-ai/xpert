@@ -1,5 +1,5 @@
-import { isProjectPipelineApplicable } from '@xpert-ai/contracts'
-import type { ProjectHumanAccess, ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
+import { isProjectPipelineApplicable, resolveI18nText } from '@xpert-ai/contracts'
+import { RequestContext, type ProjectHumanAccess, type ProjectPipelineContext } from '@xpert-ai/plugin-sdk'
 import type { Repository } from 'typeorm'
 import { projectionScope } from '../../services/task-projection/project-task-projection.writer'
 import {
@@ -34,7 +34,9 @@ export async function applicableDeliveryBindings(
         )
             matches.push({
                 id: binding.id,
-                title: definition.definition.title,
+                title:
+                    resolveI18nText(definition.definition.title, RequestContext.getLanguageCode()) ??
+                    definition.definition.key,
                 templateRef: binding.configuration.templateRef,
                 digest: pipelineDigest([definition.digest, binding.configuration])
             })

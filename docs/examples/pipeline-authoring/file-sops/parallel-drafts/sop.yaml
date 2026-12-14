@@ -1,0 +1,20 @@
+schemaVersion: 1
+key: parallel-drafts
+version: 1.0.0
+title:
+  en_US: parallel-drafts
+  zh_Hans: 文件流水线示例
+projectTypes:
+  - applicationKey: platform
+    projectTypeKey: general
+pipeline: parallel-drafts/pipeline.json
+form: parallel-drafts/form.json
+stages:
+  option-a:
+    instructions: parallel-drafts/option-a.md
+    files:
+      - option-a.md
+  option-b:
+    instructions: parallel-drafts/option-b.md
+    files:
+      - option-b.md

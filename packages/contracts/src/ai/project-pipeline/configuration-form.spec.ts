@@ -80,6 +80,42 @@ const input = () => ({
 })
 
 describe('Plugin-declared Pipeline configuration forms', () => {
+  it('retains three locales on every form surface without translating the submitted values', () => {
+    const text = { en_US: 'Review', zh_Hans: '审查', zh_Hant: '審查' }
+    const fields = { label: text, description: text }
+    const localized = {
+      ...form,
+      description: text,
+      assistantSlots: [{ slot: 'worker', ...fields }],
+      parameters: form.parameters.map((field) =>
+        'options' in field
+          ? { ...field, ...fields, options: field.options.map((option) => ({ ...option, label: text })) }
+          : { ...field, ...fields }
+      )
+    }
+    const withRuntime = { ...localized, runtimeSlots: [{ slot: 'runner', ...fields }] }
+    expect(projectPipelineConfigurationFormSchema.parse(withRuntime)).toEqual(withRuntime)
+    expect(configureProjectPipelineFromForm(configuration, localized, input())).toEqual(
+      configureProjectPipelineFromForm(configuration, form, input())
+    )
+  })
+
+  it('requires English, bounds localized form text and rejects unknown locale keys', () => {
+    for (const description of [
+      'Review',
+      { zh_Hant: '審查' },
+      { ...label, zh_Hant: '' },
+      { ...label, zh_Hant: '字'.repeat(201) },
+      { ...label, zh_TW: '審查' }
+    ]) {
+      expect(projectPipelineConfigurationFormSchema.safeParse({ ...form, description }).success).toBe(false)
+    }
+    expect(
+      projectPipelineConfigurationFormSchema.parse({ ...form, description: { ...label, zh_Hans: '字段' } }).description
+        .zh_Hans
+    ).toBe('字段')
+  })
+
   it('edits declared native model budgets within plugin bounds without modifying prior snapshots or unrelated limits', () => {
     const policy = { maxCalls: 10, maxTokens: 10000, reservationTokens: 1000 }
     const source = projectPipelineConfigurationSchema.parse({

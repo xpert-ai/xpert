@@ -424,6 +424,17 @@ async function main() {
     await verifyExecutionReviewUpgrade(host, hostBundle, synchronizeWithMigrations)
     await synchronizeWithMigrations(host, hostBundle)
     await synchronizeWithMigrations(host, hostBundle, 'verify')
+    const publication = hostBundle.migrations.find(
+      ({ id }) => id === 'core.agent-plugin.20261209020000-pipeline-publication'
+    )
+    assert.ok(publication && hostBundle.checks.includes(publication.check))
+    await host.query('DROP INDEX agent_plugin_publication_request')
+    await assert.rejects(() => synchronizeWithMigrations(host, hostBundle, 'verify'), /SCHEMA_VERIFICATION_FAILED/)
+    await host.query(
+      'CREATE UNIQUE INDEX agent_plugin_publication_request ON agent_plugin_publication ("tenantId", "scopeKey", "requestId")'
+    )
+    await synchronizeWithMigrations(host, hostBundle, 'verify')
+    console.log('PASS pipeline publication verification detects a missing request uniqueness index')
     await verifyContentDocuments(host, hostBundle, synchronizeWithMigrations, root)
     for (const environment of ['development', 'production']) {
       const previous = process.env.NODE_ENV
@@ -523,7 +534,8 @@ async function main() {
       'artifact_use_grant',
       'artifact_use_grant_audit',
       'resource_analysis_execution',
-      'xpert_project_pipeline_event_delivery'
+      'xpert_project_pipeline_event_delivery',
+      'agent_plugin_publication'
     ]
     await admin.query('CREATE DATABASE legacy')
     const historical = await connect(

@@ -180,3 +180,22 @@ export interface ProjectPipelinePolicyEvaluator {
 
 /** Project role scope of the policy’s eligible human recipients. */
 export type ProjectPipelineDecisionRecipientRole = ApprovalProjectRole
+
+/** A definitive output contract rejection, independent of the executor's settled outcome. */
+export interface ProjectPipelineOutputRejection {
+  kind: 'pipeline_output_rejected'
+  /** Safe stable diagnostic; no private content or transport response. */
+  code: string
+}
+/** Recognizes explicit output rejections across independently loaded plugin copies. */
+export function isProjectPipelineOutputRejection(error: unknown): error is ProjectPipelineOutputRejection {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'kind' in error &&
+    error.kind === 'pipeline_output_rejected' &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(error.code)
+  )
+}

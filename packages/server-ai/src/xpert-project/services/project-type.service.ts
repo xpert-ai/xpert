@@ -1,4 +1,4 @@
-import { AIPermissionsEnum } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, resolveI18nText } from '@xpert-ai/contracts'
 // Invariants: classification is immutable during reconciliation. Plugin providers
 // verify persisted business links; display snapshots never authorize app execution.
 import { projectApplicationDefinitions } from './project-type-metadata'
@@ -92,7 +92,7 @@ export class XpertProjectTypeService {
                         applicationKey,
                         projectTypeKey: definition.key,
                         applicationTitle: app.displayName ?? app.name,
-                        title: definition.title,
+                        title: resolveI18nText(definition.title) ?? definition.key,
                         icon: definition.icon,
                         binding: definition.binding,
                         taskConcurrency: definition.taskConcurrency,

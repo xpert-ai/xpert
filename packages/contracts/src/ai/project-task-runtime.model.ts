@@ -69,6 +69,7 @@ export type ProjectTaskReviewer = z.output<typeof projectTaskReviewerSchema>
 /** Host-verified review modes advertised after runtime authorization; never an access grant. */
 export interface ProjectTaskRuntimeCapabilities {
   reviewModes: ProjectTaskReviewer['mode'][]
+  delivery?: import('./agent-output-delivery.model').AgentOutputDeliveryCapabilities
 }
 
 /** Host-owned identity of a review work item; retries cannot change its candidate. */
@@ -295,3 +296,23 @@ export const projectTaskDecisionSchema = projectTaskDecisionInputSchema
   })
   .strict()
 export type ProjectTaskDecision = z.output<typeof projectTaskDecisionSchema>
+
+/** Host-pinned file-stage acceptance requirements; absent for ordinary tasks. */
+export const projectTaskFileDeliverySchema = z
+  .object({
+    version: z.literal(1),
+    operationId: z.string().uuid(),
+    files: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(255)
+          .refine((value) => !/[\\/\x00]/.test(value) && value !== '.' && value !== '..')
+      )
+      .min(1)
+      .max(30),
+    requireExecutionReview: z.boolean()
+  })
+  .strict()
+export type ProjectTaskFileDelivery = z.output<typeof projectTaskFileDeliverySchema>

@@ -229,6 +229,29 @@ describe('Pipeline Assistant output read identity', () => {
         expect(f.statusActors).toEqual([f.executorId, f.executorId])
     })
 
+    it('preserves a settled execution and the concrete output rejection across plugin copies', async () => {
+        const f = await fixture()
+        f.collect.mockRejectedValueOnce({ kind: 'pipeline_output_rejected', code: 'REQUIRED_FILE_MISSING' })
+        await expect(f.observe()).resolves.toMatchObject({
+            status: 'failed',
+            code: 'REQUIRED_FILE_MISSING',
+            control: { state: 'settled' },
+            execution: { status: 'succeeded' }
+        })
+    })
+    it('retains known execution settlement when the output read is uncertain', async () => {
+        const f = await fixture()
+        f.collect.mockRejectedValueOnce(Error('private transport response'))
+        const receipt = await f.observe()
+        expect(receipt).toMatchObject({
+            status: 'unknown',
+            code: 'ASSISTANT_OUTPUT_COLLECTION_UNAVAILABLE',
+            control: { state: 'settled' },
+            execution: { status: 'succeeded' }
+        })
+        expect(JSON.stringify(receipt)).not.toContain('private transport response')
+    })
+
     it('reports missing acceptance separately from an uncertain read', async () => {
         const f = await fixture()
         f.collect.mockResolvedValue(null)

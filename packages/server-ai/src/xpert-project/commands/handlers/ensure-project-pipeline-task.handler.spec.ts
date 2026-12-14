@@ -22,7 +22,9 @@ const taskSchema = new EntitySchema<XpertProjectTask>({
         createdById: { type: 'varchar' },
         name: { type: 'varchar' },
         title: { type: 'varchar' },
+        description: { type: 'text', nullable: true },
         requirements: { type: 'simple-json' },
+        fileDelivery: { type: 'simple-json', nullable: true },
         kind: { type: 'varchar' },
         status: { type: 'varchar' },
         controlKind: { type: 'varchar' },
@@ -100,6 +102,39 @@ describe('operation-owned ordinary summary task', () => {
     afterEach(async () => {
         await f?.module.close()
         await f?.db.destroy()
+    })
+
+    it('persists operation-owned file requirements and rejects a replay with changed requirements', async () => {
+        const delivery = {
+            version: 1 as const,
+            operationId: f.c.work.operationId,
+            files: ['candidate.tgz', 'report.md'],
+            requireExecutionReview: true
+        }
+        const description =
+            'Original candidate: workarea/candidate; planned output: .agent-project/runs/run/produce/candidate.tgz'
+        const command = new EnsureProjectPipelineTaskCommand(
+            f.c,
+            'Produce',
+            ['Deliver output files'],
+            delivery,
+            description
+        )
+        const { taskId } = await f.handler.execute(command)
+        expect((await f.tasks.findOneByOrFail({ id: taskId })).fileDelivery).toEqual(delivery)
+        expect((await f.tasks.findOneByOrFail({ id: taskId })).description).toBe(description)
+        expect(await f.handler.execute(command)).toEqual({ taskId })
+        await expect(
+            f.handler.execute(
+                new EnsureProjectPipelineTaskCommand(f.c, 'Produce', [], { ...delivery, requireExecutionReview: false })
+            )
+        ).rejects.toThrow()
+        await expect(
+            f.handler.execute(
+                new EnsureProjectPipelineTaskCommand(f.c, 'Produce', [], { ...delivery, operationId: randomUUID() })
+            )
+        ).rejects.toThrow()
+        expect((await f.tasks.findOneByOrFail({ id: taskId })).fileDelivery).toEqual(delivery)
     })
 
     it('creates the assigned ordinary summary only after an authorized operation read', async () => {
