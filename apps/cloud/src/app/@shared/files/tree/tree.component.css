@@ -29,3 +29,11 @@
 .xp-empty-state {
   @apply flex h-full min-h-[240px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-divider-regular bg-background-default-subtle/60 px-6 py-8 text-center;
 }
+
+:host([data-surface='plain']) .xp-file-pane {
+  background-image: none;
+}
+
+:host([data-surface='plain']) .xp-pane-header {
+  @apply items-center gap-1 pt-0 pr-2 pb-1 pl-4;
+}

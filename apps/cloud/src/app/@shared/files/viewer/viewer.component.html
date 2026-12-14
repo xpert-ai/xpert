@@ -4,12 +4,13 @@
     [class]="surface() === 'editor' ? 'flex-wrap gap-2' : 'gap-3'"
   >
     @if (sideMenuToggleVisible()) {
-      <span class="hidden lg:contents"
+      <span class="xp-file-tree-toggle hidden lg:contents"
         ><button
           z-button
           zType="ghost"
           type="button"
-          class="hidden shrink-0 lg:inline-flex w-8 h-8 items-center justify-center"
+          zSize="icon"
+          class="shrink-0 text-muted-foreground"
           data-sidebar-toggle-button="viewer"
           [zTooltip]="
             sideMenuVisible()
@@ -38,13 +39,13 @@
     }
 
     @if (backVisible()) {
-      <span class="contents lg:hidden"
+      <span class="xp-file-tree-back contents lg:hidden"
         ><button
           z-button
           zType="ghost"
           zSize="icon-sm"
           type="button"
-          class="shrink-0 lg:hidden"
+          class="shrink-0"
           [attr.aria-label]="'XP.Files.BackToTree' | translate: { Default: 'Back to tree' }"
           (click)="back.emit()"
         >

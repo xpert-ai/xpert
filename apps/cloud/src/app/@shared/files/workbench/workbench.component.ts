@@ -14,7 +14,13 @@ import {
   untracked,
   viewChild
 } from '@angular/core'
-import { ZardIconComponent, injectConfirmDelete } from '@xpert-ai/headless-ui'
+import {
+  ZardButtonComponent,
+  ZardEmptyComponent,
+  ZardIconComponent,
+  ZardSearchInputComponent,
+  injectConfirmDelete
+} from '@xpert-ai/headless-ui'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { defaultIfEmpty, finalize, firstValueFrom, from } from 'rxjs'
 import { getErrorMessage, injectToastr } from '../../../@core'
@@ -71,7 +77,16 @@ type LoadDirectoryChildrenOptions = {
   selector: 'xp-file-workbench',
   templateUrl: './workbench.component.html',
   styleUrls: ['./workbench.component.css'],
-  imports: [ZardIconComponent, CommonModule, TranslateModule, FileTreeComponent, FileDocumentComponent],
+  imports: [
+    ZardButtonComponent,
+    ZardEmptyComponent,
+    ZardIconComponent,
+    ZardSearchInputComponent,
+    CommonModule,
+    TranslateModule,
+    FileTreeComponent,
+    FileDocumentComponent
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.xp-file-workbench--tree-hidden]': '!fileTreeVisible()',
@@ -164,14 +179,14 @@ export class FileWorkbenchComponent {
   readonly uploadTargetDisplayPath = computed(() => formatDirectoryPath(this.uploadTargetPath()))
   readonly uploadTargetHint = computed(() => {
     const selection = this.selectedTreeItem()
-    if (!selection && this.layout() !== 'editor') {
+    if (!selection && this.layout() === 'default') {
       return this.#translate.instant('XP.Files.UploadTargetRoot', {
         Default: `No folder selected. Uploading to ${this.uploadTargetDisplayPath()}`,
         path: this.uploadTargetDisplayPath()
       })
     }
 
-    if (this.layout() === 'editor' || selection?.isDirectory) {
+    if (this.layout() !== 'default' || selection?.isDirectory) {
       return this.#translate.instant('XP.Files.UploadTarget', {
         Default: `Upload to ${this.uploadTargetDisplayPath()}`,
         path: this.uploadTargetDisplayPath()
@@ -225,15 +240,6 @@ export class FileWorkbenchComponent {
   readonly loadActiveFile = this.document.loadActiveFile.bind(this.document)
   readonly downloadFileByPath = this.document.downloadFileByPath.bind(this.document)
   readonly setActivePreviewResource = this.document.setActivePreviewResource.bind(this.document)
-
-  updateTreeSearch(event: Event) {
-    const target = event.target
-    this.treeSearchQuery.set(target instanceof HTMLInputElement ? target.value : '')
-  }
-
-  clearTreeSearch() {
-    this.treeSearchQuery.set('')
-  }
 
   toggleFileTree() {
     this.fileTreeVisible.update((visible) => !visible)

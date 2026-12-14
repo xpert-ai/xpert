@@ -1,61 +1,40 @@
+@let library = layout() === 'library';
+@let showWelcome = library && !activeFilePath();
 <aside
   class="xp-file-workbench__navigation min-h-0"
-  [class.hidden]="mobilePane() !== 'tree'"
+  [class.hidden]="mobilePane() !== 'tree' && !showWelcome"
   [ngClass]="{
-    'lg:flex': fileTreeVisible(),
-    'lg:hidden': !fileTreeVisible()
+    'lg:flex': !library && fileTreeVisible(),
+    'lg:hidden': !library && !fileTreeVisible()
   }"
 >
-  @if (layout() === 'library') {
-    <div class="xp-file-workbench__library-header">
-      <div class="flex min-w-0 items-center gap-2.5">
-        <z-icon
-          zType="huge-book-open"
-          class="inline-flex size-[1em] shrink-0 text-xl text-text-primary"
-          aria-hidden="true"
-        />
-        <h1 class="truncate text-xl font-semibold text-text-primary">
+  @if (library) {
+    <header class="flex shrink-0 flex-col gap-3 px-4 pt-4 pb-2">
+      <h1 class="flex min-w-0 items-center gap-2 text-lg font-semibold text-foreground">
+        <z-icon zType="huge-library" class="size-6 shrink-0 text-accent-foreground" aria-hidden="true" />
+        <span class="truncate">
           {{ navigationTitle() || ('XP.WorkspaceFiles.Title' | translate: { Default: 'Resource library' }) }}
-        </h1>
-      </div>
-
-      <label class="xp-file-workbench__search">
-        <z-icon
-          zType="huge-search"
-          class="inline-flex size-[1em] shrink-0 text-base text-text-tertiary"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          class="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-placeholder"
-          [value]="treeSearchQuery()"
-          [placeholder]="
-            searchPlaceholder() || ('XP.WorkspaceFiles.SearchPlaceholder' | translate: { Default: 'Search files' })
-          "
-          (input)="updateTreeSearch($event)"
-        />
-        @if (treeSearchQuery()) {
-          <button
-            type="button"
-            class="flex size-6 shrink-0 items-center justify-center rounded-md text-text-tertiary transition-colors hover:bg-hover-bg hover:text-text-primary"
-            [attr.aria-label]="'XP.WorkspaceFiles.ClearSearch' | translate: { Default: 'Clear search' }"
-            (click)="clearTreeSearch()"
-          >
-            <z-icon zType="huge-close" class="inline-flex size-[1em] text-[length:inherit]" aria-hidden="true" />
-          </button>
-        }
-      </label>
-    </div>
+        </span>
+      </h1>
+      <z-search-input
+        class="w-full rounded-lg bg-background pointer-coarse:[&_z-input-group]:min-h-[44px]"
+        [(value)]="treeSearchQuery"
+        [placeholder]="
+          searchPlaceholder() || ('XP.WorkspaceFiles.SearchPlaceholder' | translate: { Default: 'Search files' })
+        "
+        [clearLabel]="'XP.WorkspaceFiles.ClearSearch' | translate: { Default: 'Clear search' }"
+      />
+    </header>
   }
 
   <xp-file-tree
     class="min-h-0 flex-1"
-    [surface]="layout() === 'editor' ? 'editor' : layout() === 'library' ? 'plain' : 'card'"
+    [surface]="layout() === 'editor' ? 'editor' : library ? 'plain' : 'card'"
     [title]="treeTitle() || ('XP.Files.FileTree' | translate: { Default: 'File Tree' })"
     [zSize]="treeSize()"
     [hasContext]="!!rootId()"
     [subtitle]="
-      layout() === 'editor'
+      layout() !== 'default'
         ? null
         : rootLabel() || ('XP.Files.SelectItemForTree' | translate: { Default: 'Select an item to inspect its files' })
     "
@@ -73,7 +52,11 @@
     [showRefresh]="showTreeRefresh()"
     [downloadingPaths]="downloadingPaths()"
     [deletingPaths]="deletingPaths()"
-    [emptyTitle]="'XP.Files.NoFilesFound' | translate: { Default: 'No files found yet.' }"
+    [emptyTitle]="
+      library && treeSearchQuery().trim()
+        ? ('XP.Chat.NoResults' | translate: { Default: 'No results found' })
+        : ('XP.Files.NoFilesFound' | translate: { Default: 'No files found yet.' })
+    "
     [emptyHint]="
       'XP.Files.NoFilesFoundHint'
         | translate
@@ -101,13 +84,107 @@
   (change)="onUploadFiles($event, 'folder')"
 />
 
+@if (showWelcome) {
+  <section class="xp-file-workbench__welcome min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+    @let toggleLabel =
+      fileTreeVisible()
+        ? ('XP.Files.HideFileTree' | translate: { Default: 'Hide file tree' })
+        : ('XP.Files.ShowFileTree' | translate: { Default: 'Show file tree' });
+    <button
+      z-button
+      type="button"
+      zType="ghost"
+      zSize="icon"
+      class="m-2 self-start text-muted-foreground pointer-coarse:size-[44px]"
+      [attr.aria-label]="toggleLabel"
+      [title]="toggleLabel"
+      [attr.aria-expanded]="fileTreeVisible()"
+      (click)="toggleFileTree()"
+    >
+      <z-icon
+        class="size-[16px]"
+        [zType]="fileTreeVisible() ? 'huge-panel-close' : 'huge-panel-open'"
+        aria-hidden="true"
+      />
+    </button>
+    @if (active() && (treeLoading() || fileLoading())) {
+      <div role="status" class="m-auto flex items-center gap-2 pb-12 text-sm text-muted-foreground">
+        <z-icon zType="huge-loader" class="size-4 animate-spin" aria-hidden="true" />
+        {{ 'XP.Common.Loading' | translate: { Default: 'Loading' } }}
+      </div>
+    } @else if (active()) {
+      <z-empty
+        class="my-auto gap-5 px-5 pt-4 pb-16 md:px-6 md:pt-4 md:pb-16"
+        [zImage]="libraryFiles"
+        [zTitle]="'XP.Files.SelectFile' | translate: { Default: 'Select a file' }"
+        [zDescription]="
+          'XP.Files.SelectFileHint' | translate: { Default: 'Choose a file from the tree to preview or edit it.' }
+        "
+      >
+        @if (canUploadFiles()) {
+          <div class="flex flex-wrap justify-center gap-2">
+            <button
+              z-button
+              type="button"
+              zSize="lg"
+              class="pointer-coarse:min-h-[44px]"
+              [zDisabled]="uploading()"
+              (click)="requestUpload('file')"
+            >
+              <z-icon zType="huge-upload" class="size-[16px]" aria-hidden="true" />
+              {{ 'XP.Files.UploadFiles' | translate: { Default: 'Upload files' } }}
+            </button>
+            <button
+              z-button
+              type="button"
+              zType="outline"
+              zSize="lg"
+              class="pointer-coarse:min-h-[44px]"
+              [zDisabled]="uploading()"
+              (click)="requestUpload('folder')"
+            >
+              <z-icon zType="huge-folder-upload" class="size-[16px]" aria-hidden="true" />
+              {{ 'XP.Files.UploadFolder' | translate: { Default: 'Upload folder' } }}
+            </button>
+          </div>
+          @if (!fileTreeVisible()) {
+            <span class="max-w-full truncate text-xs text-muted-foreground" [title]="uploadTargetHint()">
+              {{ uploadTargetHint() }}
+            </span>
+          }
+        }
+      </z-empty>
+      <ng-template #libraryFiles>
+        <div class="relative flex h-24 w-44 items-center justify-center" aria-hidden="true">
+          <div
+            class="absolute left-1 -rotate-12 rounded-xl border border-border/70 bg-card p-3 text-text-success shadow-sm"
+          >
+            <z-icon zType="huge-file-spreadsheet" class="size-8" />
+          </div>
+          <div
+            class="absolute right-1 rotate-12 rounded-xl border border-border/70 bg-card p-3 text-text-warning shadow-sm"
+          >
+            <z-icon zType="huge-file-image" class="size-8" />
+          </div>
+          <div
+            class="relative -translate-y-1 rounded-xl border border-border/80 bg-card p-4 text-accent-foreground shadow-md"
+          >
+            <z-icon zType="huge-file-text" class="size-10" />
+          </div>
+        </div>
+      </ng-template>
+    }
+  </section>
+}
+
 <xp-file-document
-  class="min-w-0 lg:block"
-  [class]="layout() === 'editor' ? 'min-h-0' : 'min-h-[320px]'"
+  class="min-w-0"
+  [class]="library ? 'min-h-0 flex-1' : layout() === 'editor' ? 'min-h-0 lg:block' : 'min-h-[320px] lg:block'"
   [class.hidden]="mobilePane() !== 'file'"
   [document]="document"
-  [active]="active()"
-  [surface]="layout() === 'editor' ? 'editor' : layout() === 'library' ? 'plain' : 'card'"
+  [active]="active() && !showWelcome"
+  [style.display]="showWelcome ? 'none' : null"
+  [surface]="layout() === 'editor' ? 'editor' : library ? 'plain' : 'card'"
   [sideMenuToggleVisible]="true"
   [sideMenuVisible]="fileTreeVisible()"
   [backVisible]="true"
