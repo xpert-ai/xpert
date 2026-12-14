@@ -13,6 +13,10 @@ import type {
 import { RequestScopeLevel } from '@xpert-ai/contracts'
 import { API_PREFIX, Store } from '../state'
 
+function sameMenu(a: MenuOnboardingProgress, b: MenuOnboardingProgress) {
+  return a.status === b.status && a.currentStep === b.currentStep && a.deferred === b.deferred
+}
+
 /** Serializes private drafts and ignores responses belonging to a departed user/organization. */
 @Injectable({ providedIn: 'root' })
 export class OrganizationEntryOnboardingService {
@@ -64,20 +68,26 @@ export class OrganizationEntryOnboardingService {
     return operation
   }
 
-  private enqueue<T>(write: (context: OrganizationOnboardingContext, key: string, generation: number) => Promise<T>) {
+  private enqueue<T>(
+    write: (context: OrganizationOnboardingContext, key: string, generation: number) => Promise<T>,
+    canRetry?: (previous: OrganizationOnboardingContext, current: OrganizationOnboardingContext) => boolean
+  ) {
     const key = this.scopeKey()
     const generation = this.#generation
     const active = () => key && key === this.scopeKey() && key === this.#key && generation === this.#generation
     const operation = this.#writes.then(async () => {
-      if (!active() || !this.context()) throw new Error('Onboarding scope changed')
-      try {
-        const result = await write(this.context(), key, generation)
-        // A departed caller must not continue its next write under the newly selected scope.
-        if (!active()) throw new Error('Onboarding scope changed')
-        return result
-      } catch (error) {
-        if (error instanceof HttpErrorResponse && error.status === 409 && active()) await this.refresh(true)
-        throw error
+      for (let attempt = 0; ; attempt++) {
+        const context = this.context()
+        if (!active() || !context) throw new Error('Onboarding scope changed')
+        try {
+          const result = await write(context, key, generation)
+          if (!active()) throw new Error('Onboarding scope changed')
+          return result
+        } catch (error) {
+          if (!(error instanceof HttpErrorResponse) || error.status !== 409 || !active()) throw error
+          const current = await this.refresh(true)
+          if (attempt || !active() || !current || !canRetry?.(context, current)) throw error
+        }
       }
     })
     this.#writes = operation.then(
@@ -131,23 +141,36 @@ export class OrganizationEntryOnboardingService {
   }
 
   saveBosi(progress: PersonalBosiOnboardingProgress) {
-    return this.savePersonal('bosi', progress)
+    return this.savePersonal({ task: 'bosi', progress })
   }
   saveMenu(progress: MenuOnboardingProgress) {
-    return this.savePersonal('menu', progress)
+    return this.savePersonal({ task: 'menu', progress })
   }
 
-  private savePersonal(task: 'bosi' | 'menu', progress: PersonalBosiOnboardingProgress | MenuOnboardingProgress) {
-    return this.enqueue(async (context, key, generation) => {
-      const personal = await firstValueFrom(
-        this.#http.put<PersonalEntryOnboardingProgress>(`${this.#url}/personal`, {
-          task,
-          revision: context.personal.revision,
-          progress
-        })
-      )
-      this.update(context, { personal }, key, generation)
-    })
+  private savePersonal(
+    change:
+      | { task: 'bosi'; progress: PersonalBosiOnboardingProgress }
+      | { task: 'menu'; progress: MenuOnboardingProgress }
+  ) {
+    const satisfied = (menu: MenuOnboardingProgress) =>
+      change.task === 'menu' && (menu.status === 'completed' || sameMenu(menu, change.progress))
+    return this.enqueue(
+      async (context, key, generation) => {
+        if (satisfied(context.personal.menu)) return
+        const personal = await firstValueFrom(
+          this.#http.put<PersonalEntryOnboardingProgress>(`${this.#url}/personal`, {
+            ...change,
+            revision: context.personal.revision
+          })
+        )
+        this.update(context, { personal }, key, generation)
+      },
+      (previous, current) =>
+        // Other personal tasks share the revision. Never overwrite a different menu change from another tab.
+        change.task === 'menu' &&
+        current.personal.revision > previous.personal.revision &&
+        (satisfied(current.personal.menu) || sameMenu(previous.personal.menu, current.personal.menu))
+    )
   }
 
   defer(task: DeferEntryOnboardingTask, deferred = true) {
