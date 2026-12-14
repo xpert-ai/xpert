@@ -315,6 +315,7 @@
         "ApiKeyCredentialsInvalid": "API Key 认证配置无效。",
         "RestClientUnavailable": "REST 操作不可用、已更改或返回了无效结果。",
         "McpClientAccessDenied": "无权访问 MCP 连接。",
+        "McpUpgradeChanged": "MCP 工具已变化，请刷新服务后重试。",
         "McpClientUnavailable": "MCP 操作不可用、定义已变化或返回了无效结果。",
         "SandboxJobCancelled": "沙箱任务已取消。",
         "SandboxInvocationFailed": "沙箱宿主调用失败或被拒绝。",

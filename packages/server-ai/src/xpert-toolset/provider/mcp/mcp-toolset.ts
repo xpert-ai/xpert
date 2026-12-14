@@ -1,3 +1,6 @@
+import { upgradeConflict, matchesToolVersion, type Snapshot } from '../../../mcp-consumer/upgrade/compare'
+import { targetFingerprint } from '../../../mcp-consumer/upgrade/fingerprint'
+import { getPluginManagedMcpOptions } from './plugin-managed-runtime'
 import { McpControlError } from '../../../mcp-consumer/execution/mcp-control.error'
 import { mcpConnectionVersion } from '../../../mcp-consumer/runtime/mcp-connection-version'
 import { ExecuteMcpOperationCommand } from '../../../mcp-consumer/execution/mcp-operation.command'
@@ -142,11 +145,13 @@ export class MCPToolset extends _BaseToolset {
     // MCP Client
     protected client: MultiServerMCPClient = null
     protected consumer: McpConsumer = null
+    private unavailableTools = new Set<string>()
     private readonly executionDrains = new Set<Promise<void>>()
     protected destroy: (() => Promise<void>) | null = null
     constructor(
         protected toolset: IXpertToolset,
-        protected params?: TBuiltinToolsetParams
+        protected params?: TBuiltinToolsetParams,
+        private readonly readToolSnapshot?: () => Promise<Snapshot | undefined>
     ) {
         super(params)
     }
@@ -202,9 +207,18 @@ export class MCPToolset extends _BaseToolset {
         })
         this.destroy = destroy
         const tools = await this.consumer.tools.asLangChain()
-        this.tools = filterMcpTools(this.toolset, tools).map((tool) =>
-            wrapMCPTool(tool, client, this.toolset, this.params)
-        )
+        const snapshot = getPluginManagedMcpOptions(this.toolset) ? undefined : await this.readToolSnapshot?.()
+        const target = snapshot && targetFingerprint(this.toolset)
+        this.tools = filterMcpTools(this.toolset, tools)
+            .filter(
+                (tool) => !snapshot || matchesToolVersion(snapshot, tool.name, target, tool.metadata?.mcpFingerprint)
+            )
+            .map((tool) => {
+                if (snapshot?.tools[tool.name]?.explicit) tool.metadata = { ...tool.metadata, mcpExplicit: true }
+                return wrapMCPTool(tool, client, this.toolset, this.params)
+            })
+        const loaded = new Set(this.tools.map((tool) => tool.name))
+        this.unavailableTools = new Set(Object.keys(snapshot?.tools ?? {}).filter((name) => !loaded.has(name)))
         this.tools.forEach((tool) => ((<DynamicStructuredTool>tool).verboseParsingErrors = true))
         return this.tools
     }
@@ -314,6 +328,7 @@ export class MCPToolset extends _BaseToolset {
             }
         }
 
+        if (this.unavailableTools.has(toolName)) throw upgradeConflict()
         throw new Error(`tool ${toolName} not found`)
     }
 

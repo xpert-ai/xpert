@@ -2,6 +2,8 @@ import { McpSetupController } from '../mcp-consumer/mcp-setup.controller'
 import { McpSetupService } from '../mcp-consumer/mcp-setup.service'
 import { ActorTokenRuntimeModule } from '../actor-token/actor-token-runtime.module'
 import { McpRemoteOperation } from '../mcp-consumer/execution/mcp-operation.entity'
+import { McpUpgradeController } from '../mcp-consumer/upgrade/mcp-upgrade.controller'
+import { McpUpgradeService } from '../mcp-consumer/upgrade/mcp-upgrade.service'
 import { McpOperationStore } from '../mcp-consumer/execution/mcp-operation.store'
 import { McpOperationService } from '../mcp-consumer/execution/mcp-operation.service'
 import { McpOperationTransport } from '../mcp-consumer/execution/mcp-operation.transport'
@@ -79,6 +81,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         forwardRef(() => XpertAgentModule)
     ],
     controllers: [
+        McpUpgradeController,
         McpSetupController,
         XpertToolsetController,
         McpAppsController,
@@ -88,6 +91,7 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
     ],
     providers: [
         McpSetupService,
+        McpUpgradeService,
         McpOperationStore,
         McpOperationService,
         McpOperationTransport,

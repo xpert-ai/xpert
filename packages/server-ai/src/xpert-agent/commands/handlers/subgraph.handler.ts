@@ -450,7 +450,11 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 const selection = agent.options?.availableTools
                 const availableTools = selection?.[boundName] ?? selection?.[toolset.getName()] ?? []
                 const filteredItems = filterDisabledTools(
-                    items.filter((tool) => (availableTools.length ? availableTools.includes(tool.name) : true)),
+                    items.filter((tool) =>
+                        availableTools.length
+                            ? availableTools.includes(tool.name)
+                            : !(tool instanceof DynamicStructuredTool && tool.metadata?.mcpExplicit)
+                    ),
                     'toolset',
                     toolset.getId(),
                     options.toolPreferences
