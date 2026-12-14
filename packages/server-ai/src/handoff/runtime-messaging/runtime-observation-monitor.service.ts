@@ -1,3 +1,5 @@
+import { RunBackgroundWorkerCommand } from '../../xpert-agent/dynamic-subagents/commands/index'
+import { BACKGROUND_PROVIDER, isBackgroundWorker } from '../../xpert-agent/dynamic-subagents/background-strategy'
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 import { CommandBus } from '@nestjs/cqrs'
@@ -21,6 +23,39 @@ export class RuntimeObservationMonitorService {
         private readonly commands: CommandBus
     ) {}
 
+    // Long-running workers have their own bounded slots. Ordinary reconciliation stays responsive.
+    private activeWorkers = 0
+    private scanningWorkers = false
+
+    @Interval(1000)
+    async dispatchWorkers() {
+        if (this.scanningWorkers || this.activeWorkers >= 4) return
+        this.scanningWorkers = true
+        try {
+            const rows = await this.dataSource
+                .getRepository(AgentInvocationEntity)
+                .createQueryBuilder('invocation')
+                .where({ nextObservationAt: LessThanOrEqual(new Date()) })
+                .andWhere("invocation.invocation #>> '{request,target,provider}' = :provider", {
+                    provider: BACKGROUND_PROVIDER
+                })
+                .andWhere('(invocation."observationLeaseUntil" IS NULL OR invocation."observationLeaseUntil" < now())')
+                .orderBy('invocation.nextObservationAt', 'ASC')
+                .take(4 - this.activeWorkers)
+                .getMany()
+            for (const row of rows) {
+                this.activeWorkers++
+                void this.observe(row)
+                    .catch(() => this.logger.warn('Background worker deferred'))
+                    .finally(() => this.activeWorkers--)
+            }
+        } catch {
+            this.logger.warn('Background dispatch scan deferred')
+        } finally {
+            this.scanningWorkers = false
+        }
+    }
+
     @Interval(5000)
     async reconcile() {
         if (this.scanning) return
@@ -30,6 +65,9 @@ export class RuntimeObservationMonitorService {
                 .getRepository(AgentInvocationEntity)
                 .createQueryBuilder('invocation')
                 .where({ nextObservationAt: LessThanOrEqual(new Date()) })
+                .andWhere("invocation.invocation #>> '{request,target,provider}' IS DISTINCT FROM :provider", {
+                    provider: BACKGROUND_PROVIDER
+                })
                 .andWhere(
                     "(invocation.invocation->'request'->'dispatch' IS NOT NULL OR invocation.invocation->'activity' IS NOT NULL OR invocation.invocation->'control' IS NOT NULL)"
                 )
@@ -62,6 +100,10 @@ export class RuntimeObservationMonitorService {
                 .catch(() => this.logger.warn('Runtime observation lease renewal deferred'))
         }, 20_000)
         try {
+            if (isBackgroundWorker(row.invocation)) {
+                await this.commands.execute(new RunBackgroundWorkerCommand(row.id, token))
+                return
+            }
             await this.access.withActor(row.invocation.scope, async () => {
                 const invocation = await this.factory.createCapturedApi(row.invocation.scope).inspect(row.id)
                 if (invocation.request.dispatch?.projectTask)

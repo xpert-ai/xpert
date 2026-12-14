@@ -18,8 +18,9 @@ export function executionAbortScope(
     cancellations.register(executionId, controller)
     return {
         controller,
-        dispose() {
-            cancellations.unregister(executionId, controller)
+        dispose(releaseTask = true) {
+            if (releaseTask) cancellations.unregister(executionId, controller)
+            else cancellations.unregister(executionId, controller, false)
             subscriptions.forEach((unsubscribe) => unsubscribe())
         }
     }

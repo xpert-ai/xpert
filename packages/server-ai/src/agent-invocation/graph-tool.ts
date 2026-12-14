@@ -7,7 +7,8 @@ import { invocationError } from './invocation-runtime'
 /** Adapt a governed native invocation to an ordinary ToolNode without exposing graph state in the SDK. */
 export function nativeInvocationTool(
     declaration: DynamicStructuredTool,
-    graph: Runnable<typeof AgentStateAnnotation.State, Partial<typeof AgentStateAnnotation.State>>
+    graph: Runnable<typeof AgentStateAnnotation.State, Partial<typeof AgentStateAnnotation.State>>,
+    route?: { run?: (input: string, config: RunnableConfig) => Promise<string> }
 ) {
     return new DynamicStructuredTool({
         name: declaration.name,
@@ -17,6 +18,10 @@ export function nativeInvocationTool(
             const state: typeof AgentStateAnnotation.State = config?.configurable?.runtimeState
             const callId = config?.configurable?.tool_call_id
             if (!state || typeof callId !== 'string') throw invocationError('InvalidScope')
+            if (route?.run) {
+                if (typeof args.input !== 'string') throw invocationError('InvalidRequest')
+                return route.run(args.input, config)
+            }
             const update = await graph.invoke(
                 {
                     ...state,

@@ -17,6 +17,12 @@ const displayMessageSchema = z.object({
             z.object({
                 id: z.string(),
                 parentId: z.string().optional(),
+                invocationKind: z.enum(['sub_agent', 'external_assistant']).optional(),
+                sourceToolCallId: z.string().optional(),
+                worker: z
+                    .object({ context: z.enum(['fork', 'task']), returnMode: z.enum(['sync', 'async']) })
+                    .optional()
+                    .catch(undefined),
                 agentKey: z.string().optional(),
                 xpertId: z.string().optional(),
                 xpertName: z.string().optional(),

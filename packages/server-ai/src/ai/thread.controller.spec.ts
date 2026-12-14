@@ -166,6 +166,55 @@ describe('ThreadsController', () => {
             return { controller, queries }
         }
 
+        async function withRunHttp(
+            queries: ReturnType<typeof setup>['queries'],
+            verify: (base: string) => Promise<void>
+        ) {
+            const module = await Test.createTestingModule({
+                controllers: [ThreadsController],
+                providers: [
+                    { provide: AiService, useValue: {} },
+                    { provide: QueryBus, useValue: queries },
+                    { provide: CommandBus, useValue: {} },
+                    { provide: RedisSseStreamService, useValue: {} }
+                ]
+            })
+                .overrideGuard(ApiKeyOrClientSecretAuthGuard)
+                .useValue({ canActivate: () => true })
+                .overrideInterceptor(TransformInterceptor)
+                .useClass(HttpTransformInterceptor)
+                .compile()
+            const app = module.createNestApplication({ logger: false })
+            app.setGlobalPrefix('api/ai')
+            try {
+                await app.listen(0, '127.0.0.1')
+                const address: AddressInfo = app.getHttpServer().address()
+                await verify(`http://127.0.0.1:${address.port}/api/ai/threads/thread/runs`)
+            } finally {
+                await app.close()
+            }
+        }
+
+        it('returns only public sub-agent fields over HTTP and redacts status polling errors', async () => {
+            jest.spyOn(RequestContext, 'hasPermission').mockReturnValue(false)
+            const identity = { invocationKind: 'sub_agent' as const, sourceToolCallId: 'call' }
+            const { queries } = setup({
+                ...execution,
+                metadata: { ...execution.metadata, ...identity },
+                error: 'private provider detail'
+            })
+            await withRunHttp(queries, async (base) => {
+                const summary = await fetch(`${base}/run`)
+                const status = await fetch(`${base}/run/status`)
+                expect([summary.status, status.status]).toEqual([200, 200])
+                const run = await summary.json()
+                const lifecycle = await status.json()
+                expect(run.metadata.agentRun).toMatchObject({ ...identity, id: 'run', parentId: 'parent' })
+                expect(lifecycle.metadata.agentRun.error).toEqual(run.metadata.agentRun.error)
+                expect(JSON.stringify([run, lifecycle])).not.toMatch(/private provider detail|Please review|test-model/)
+            })
+        })
+
         it('returns compact lifecycle facts including errors and business outcome without presentation', async () => {
             const { controller } = setup()
             const result = await controller.getThreadRunStatus('thread', 'run')
@@ -248,26 +297,8 @@ describe('ThreadsController', () => {
                 error: null,
                 metadata
             })
-            const module = await Test.createTestingModule({
-                controllers: [ThreadsController],
-                providers: [
-                    { provide: AiService, useValue: {} },
-                    { provide: QueryBus, useValue: queries },
-                    { provide: CommandBus, useValue: {} },
-                    { provide: RedisSseStreamService, useValue: {} }
-                ]
-            })
-                .overrideGuard(ApiKeyOrClientSecretAuthGuard)
-                .useValue({ canActivate: () => true })
-                .overrideInterceptor(TransformInterceptor)
-                .useClass(HttpTransformInterceptor)
-                .compile()
-            const app = module.createNestApplication({ logger: false })
-            app.setGlobalPrefix('api/ai')
-            try {
-                await app.listen(0, '127.0.0.1')
-                const address: AddressInfo = app.getHttpServer().address()
-                const response = await fetch(`http://127.0.0.1:${address.port}/api/ai/threads/thread/runs/resumed-root`)
+            await withRunHttp(queries, async (base) => {
+                const response = await fetch(`${base}/resumed-root`)
                 expect(response.status).toBe(200)
                 expect(await response.json()).toEqual({
                     run_id: 'resumed-root',
@@ -298,9 +329,7 @@ describe('ThreadsController', () => {
                     }
                 })
                 expect(queries.execute).toHaveBeenCalledWith(new GetAgentExecutionRunSummaryQuery('resumed-root'))
-            } finally {
-                await app.close()
-            }
+            })
         })
 
         it.each([null, undefined])(

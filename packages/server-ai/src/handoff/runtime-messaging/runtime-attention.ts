@@ -12,7 +12,9 @@ export function runtimeClaimMatchesEvent(claim: AgentRuntimeContinuationClaim, e
         ? 'attentionId' in claim &&
               claim.attentionId === event.attention.id &&
               claim.observationRevision === event.revision
-        : event.kind === 'result' && 'resultRevision' in claim && claim.resultRevision === event.revision
+        : (event.kind === 'result' || event.kind === 'input_request') &&
+              'resultRevision' in claim &&
+              claim.resultRevision === event.revision
 }
 
 export async function canContinueSettlingAttention(
