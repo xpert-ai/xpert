@@ -10,3 +10,4 @@ export * from './conversation-attempt-target.query'
 
 export * from './read-pipeline-result.query'
 export * from './read-pipeline-notification.query'
+export * from './pipeline-template-projects.query'

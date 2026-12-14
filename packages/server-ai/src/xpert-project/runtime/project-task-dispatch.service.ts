@@ -26,6 +26,7 @@ import { XpertProjectTaskExecution } from '../entities/project-task-execution.en
 import { assertOrdinaryTask } from '../services/project-task-ownership'
 import { implementationEvidence, reviewPrompt, taskSpecification } from './project-task-evidence'
 import { coordinationContext, ensureReviewSubtask, reviewImplementationTask } from './project-task-review-subtasks'
+import { fileStageParentContext } from './project-task-file-stage-context'
 import { projectTaskReworkContext, projectTaskPriorReviewContext } from './project-task-rework'
 import { projectTaskReworkPrompt, projectTaskPriorReviewPrompt } from './project-task-feedback-prompt'
 import {
@@ -224,6 +225,8 @@ export class ProjectTaskDispatchService {
             const specificationSnapshot = taskSpecification(subjectTask)
             const reportFiles: ProjectTaskReportFile[] = []
             let prompt = implementationPrompt(specificationSnapshot.specification, input.instructions)
+            const parentContext = await fileStageParentContext(manager, task, scope, purpose)
+            if (parentContext) prompt += '\n\n' + parentContext
             if (purpose.type === 'implementation') {
                 const feedback = await projectTaskReworkContext(manager, task, scope, purpose)
                 if (feedback) {

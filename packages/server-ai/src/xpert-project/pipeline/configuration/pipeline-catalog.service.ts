@@ -6,6 +6,12 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { ListAgentProjectAppsQuery, type InstalledProjectApp } from '../../../agent-plugin/projects/queries/index'
 import { RetainAgentProjectAppCommand } from '../../../agent-plugin/projects/commands/index'
 import { projectAppContribution } from '../../../agent-plugin/projects/project-app-contribution'
+import {
+    ListAgentPipelineTemplatesQuery,
+    type InstalledPipelineTemplate
+} from '../../../agent-plugin/pipeline-templates/queries/index'
+import { pipelineTemplateContribution } from '../../../agent-plugin/pipeline-templates/template-contribution'
+import type { AgentPipelineTemplateReference } from '@xpert-ai/contracts'
 import { t } from 'i18next'
 import {
     configureProjectPipelineFromForm,
@@ -34,6 +40,8 @@ import { pipelineHostCapabilities } from './pipeline-host-capabilities'
 import { pipelineCommandCapability } from '../runtime/pipeline-command-authority'
 import { pipelineConfigurationDefaults } from './pipeline-configuration-defaults'
 import { pipelineIdentity } from '../persistence/pipeline-identity'
+import { pipelineConfigurationError } from './pipeline-configuration-error'
+import { z } from 'zod/v3'
 
 @Injectable()
 @RuntimeCapabilityProvider(ProjectPipelineCatalogRuntimeCapability)
@@ -50,16 +58,33 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         private readonly types: XpertProjectTypeService
     ) {}
 
-    private async catalog(context: ProjectPipelineContext) {
+    private async catalog(
+        context: ProjectPipelineContext,
+        reference?: AgentPipelineTemplateReference,
+        includeVersions = false
+    ) {
         const apps = await this.queryBus.execute<ListAgentProjectAppsQuery, InstalledProjectApp[]>(
             new ListAgentProjectAppsQuery()
+        )
+        const templates = await this.queryBus.execute<ListAgentPipelineTemplatesQuery, InstalledPipelineTemplate[]>(
+            new ListAgentPipelineTemplatesQuery(reference, includeVersions)
         )
         return [
             ...this.contributions.listForActor(context.actor).map((contribution) => ({
                 contribution,
-                appReference: undefined
+                appReference: undefined,
+                templateReference: undefined
             })),
-            ...apps.map((app) => ({ contribution: projectAppContribution(app), appReference: app.reference }))
+            ...apps.map((app) => ({
+                contribution: projectAppContribution(app),
+                appReference: app.reference,
+                templateReference: undefined
+            })),
+            ...(templates ?? []).map((template) => ({
+                contribution: pipelineTemplateContribution(template),
+                appReference: undefined,
+                templateReference: template.reference
+            }))
         ]
     }
 
@@ -75,7 +100,8 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
 
     async list(
         context: ProjectPipelineContext,
-        request: ProjectPipelineCatalogRequest = {}
+        request: ProjectPipelineCatalogRequest = {},
+        includeVersions = false
     ): Promise<ProjectPipelineCatalog> {
         const input = projectPipelineCatalogRequestSchema.parse(request)
         const access = (await this.access.listReadable({ actor: context.actor, projectIds: [context.projectId] }))[0]
@@ -103,7 +129,7 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
             assistants,
             runtimeBindings,
             ...(input.protocol !== undefined ? { hostCapabilities: pipelineHostCapabilities() } : {}),
-            items: (await this.catalog(context)).flatMap(({ contribution }) =>
+            items: (await this.catalog(context, undefined, includeVersions)).flatMap(({ contribution }) =>
                 contribution.configurations
                     .filter((configuration) => isProjectPipelineApplicable(configuration.template, access))
                     .map((configuration) => ({
@@ -181,25 +207,93 @@ export class ProjectPipelineCatalogService implements ProjectPipelineCatalogApi 
         return { status: 'configured', ...receipt }
     }
 
-    async configure(context: ProjectPipelineContext, request: ProjectPipelineCatalogConfigure, onlyIfEmpty = false) {
+    async configure(
+        context: ProjectPipelineContext,
+        request: ProjectPipelineCatalogConfigure,
+        onlyIfEmpty = false,
+        reference?: AgentPipelineTemplateReference
+    ) {
         const input = projectPipelineCatalogConfigureSchema.parse(request)
         const access = await this.access.assertManage(context)
         if (access.role === 'assistant') throw new ForbiddenException(t('server-ai:Error.AssistantAccessForbidden'))
-        const selected = (await this.catalog(context)).find(
+        const selected = (await this.catalog(context, reference)).find(
             ({ contribution }) => contribution.key === input.contributionKey
         )
+        if (reference && !selected?.templateReference)
+            throw pipelineConfigurationError('PIPELINE_REFERENCE_MISMATCH', [
+                { code: 'PIPELINE_REFERENCE_MISMATCH', path: ['reference'] }
+            ])
         const contribution = selected?.contribution
+        if (!contribution)
+            throw pipelineConfigurationError('PIPELINE_CONTRIBUTION_NOT_FOUND', [
+                { code: 'PIPELINE_CONTRIBUTION_NOT_FOUND', path: ['contributionKey'] }
+            ])
         const source = contribution?.configurations.find((item) => item.binding.templateRef === input.templateRef)
         const form = contribution?.forms?.find((item) => item.templateRef === input.templateRef)
-        if (!source || !form) throw new BadRequestException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
+        if (!source || !form)
+            throw pipelineConfigurationError(
+                'PIPELINE_TEMPLATE_REF_MISMATCH',
+                contribution.configurations.map(({ binding }) => ({
+                    code: 'PIPELINE_TEMPLATE_REF_MISMATCH',
+                    path: ['templateRef'],
+                    ref: binding.templateRef,
+                    message: t('server-ai:Error.PipelineTemplateRefExpected', {
+                        ref: binding.templateRef,
+                        defaultValue:
+                            'Use this declared templateRef: {{ref}}. The immutable package reference is a separate field.'
+                    })
+                }))
+            )
         if (!isProjectPipelineApplicable(source.template, access))
             throw new BadRequestException(t('server-ai:Error.ProjectPipelineProjectTypeMismatch'))
         let configuration: ReturnType<typeof configureProjectPipelineFromForm>
         try {
             const defaults = pipelineConfigurationDefaults(source, form)
             configuration = configureProjectPipelineFromForm(defaults.configuration, defaults.form, input)
-        } catch {
-            throw new BadRequestException(t('server-ai:Error.ProjectPipelineConfigurationInvalid'))
+        } catch (error) {
+            const fields = [
+                {
+                    path: 'assistants',
+                    actual: Object.keys(input.assistants),
+                    expected: form.assistantSlots.map(({ slot }) => slot)
+                },
+                {
+                    path: 'runtimes',
+                    actual: Object.keys(input.runtimes ?? {}),
+                    expected: (form.runtimeSlots ?? []).map(({ slot }) => slot)
+                },
+                {
+                    path: 'parameters',
+                    actual: Object.keys(input.parameters),
+                    expected: form.parameters.map(({ key }) => key)
+                }
+            ]
+            const issues = fields
+                .filter(
+                    ({ actual, expected }) =>
+                        actual.length !== expected.length || actual.some((key) => !expected.includes(key))
+                )
+                .map(({ path, expected }) => ({
+                    code: 'PIPELINE_CONFIGURATION_FIELDS_MISMATCH',
+                    path: [path],
+                    message: t('server-ai:Error.PipelineConfigurationKeys', {
+                        keys: JSON.stringify(expected),
+                        defaultValue:
+                            'Use exactly these declared keys: {{keys}}. An empty list requires an empty object.'
+                    })
+                }))
+            const code =
+                error instanceof Error && /^PIPELINE_[A-Z_]+$/.test(error.message)
+                    ? error.message
+                    : 'PIPELINE_CONFIGURATION_INVALID'
+            throw pipelineConfigurationError(
+                code,
+                issues.length
+                    ? issues
+                    : error instanceof z.ZodError
+                      ? error.issues.map(({ code, path }) => ({ code, path }))
+                      : [{ code, path: [] }]
+            )
         }
         for (const id of new Set(Object.values(input.assistants))) await this.assistants.resolve(context, id)
         for (const selection of Object.values(input.runtimes ?? {}))

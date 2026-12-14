@@ -1,11 +1,7 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common'
 import { z } from 'zod/v3'
 import { t } from 'i18next'
-import {
-    AIPermissionsEnum,
-    projectPipelineCatalogConfigureSchema,
-    type ProjectPipelineCatalogConfigure
-} from '@xpert-ai/contracts'
+import { AIPermissionsEnum, pipelineTemplateConfigureInput } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { ZodValidationPipe } from '@xpert-ai/server-core'
 import { ProjectPermission, XpertProjectGuard } from '../../guards'
@@ -36,15 +32,20 @@ export class ProjectPipelineCatalogController {
     ) {
         return this.catalog.list(this.context(id), input)
     }
+    @Get(':id/pipelines/template-versions')
+    @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_MANAGE)
+    versions(@Param('id') id: string) {
+        return this.catalog.list(this.context(id), { protocol: 3 }, true)
+    }
     @Post(':id/pipelines/catalog/configure')
     @HttpCode(200)
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_MANAGE)
     configure(
         @Param('id') id: string,
-        @Body(new ZodValidationPipe(projectPipelineCatalogConfigureSchema, invalid))
-        input: ProjectPipelineCatalogConfigure
+        @Body(new ZodValidationPipe(pipelineTemplateConfigureInput, invalid))
+        input: z.output<typeof pipelineTemplateConfigureInput>
     ) {
-        return this.catalog.configure(this.context(id), input)
+        return this.catalog.configure(this.context(id), input.configuration, false, input.reference)
     }
     @Get(':id/pipelines/configurations')
     @ProjectPermission(AIPermissionsEnum.XPERT_PROJECT_MANAGE)

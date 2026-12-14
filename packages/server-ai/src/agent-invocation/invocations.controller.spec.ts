@@ -1,7 +1,14 @@
+import { AssistantTaskRuntimeStrategy } from './assistant-task-adapter'
+import { ControlAssistantTaskCommand } from '../xpert-agent-execution/runtime/control-assistant-task.command'
+import { BUILTIN_GLOBAL_SCOPE } from '@xpert-ai/plugin-sdk'
+import { AgentInvocationRuntime } from './invocation-runtime'
+import { MemoryInvocationStore } from './invocation-test-store'
+import { AgentRuntimeRegistry } from '@xpert-ai/plugin-sdk'
+import { DiscoveryService, Reflector, ModuleRef } from '@nestjs/core'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 
 import { ForbiddenException } from '@nestjs/common'
-import { QueryBus } from '@nestjs/cqrs'
+import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
     AgentInvocation,
     DefaultRuntimeCapabilityRegistry,
@@ -92,7 +99,18 @@ function fixture(provider = 'xpert', reference = callerId) {
         listReadable: jest.fn()
     }
     const capabilities = new DefaultRuntimeCapabilityRegistry().register(ProjectAccessRuntimeCapability, projects)
-    const native = new NativeAgentInvocationReader(queries as unknown as QueryBus, capabilities)
+    const store = new MemoryInvocationStore()
+    const registry = new AgentRuntimeRegistry({} as DiscoveryService, new Reflector())
+    const strategy = new AssistantTaskRuntimeStrategy()
+    registry.register('xpert-task', strategy, { kind: 'builtin', scopeKey: BUILTIN_GLOBAL_SCOPE })
+    const commands = new CommandBus({} as ModuleRef)
+    const control = jest.spyOn(commands, 'execute')
+    const native = new NativeAgentInvocationReader(
+        queries as unknown as QueryBus,
+        commands,
+        new AgentInvocationRuntime(store, registry),
+        capabilities
+    )
     const external = { inspect: jest.fn().mockResolvedValue(invocation), cancel: jest.fn(), respond: jest.fn() }
     const factory = { createCapturedApi: jest.fn().mockReturnValue(external) }
     const controller = new AgentInvocationsController(
@@ -100,7 +118,22 @@ function fixture(provider = 'xpert', reference = callerId) {
         factory as unknown as AgentInvocationFactoryService,
         native
     )
-    return { controller, invocation, entity, records, queries, caller, target, projects, factory, external }
+    return {
+        controller,
+        invocation,
+        entity,
+        records,
+        queries,
+        caller,
+        target,
+        projects,
+        factory,
+        external,
+        store,
+        registry,
+        strategy,
+        control
+    }
 }
 
 describe('Agent invocation HTTP inspection', () => {
@@ -137,6 +170,40 @@ describe('Agent invocation HTTP inspection', () => {
         ).toBe(false)
         expect(f.factory.createCapturedApi).not.toHaveBeenCalled()
     })
+    it('reconciles a stale native Task projection from its original settled execution without launching', async () => {
+        const f = fixture('xpert-task', expertId)
+        f.invocation.scope.workspaceId = 'target-workspace'
+        f.invocation.handle = { runId: parentId, sessionId: expertId }
+        f.invocation.status = 'unknown'
+        f.invocation.completionEvidence = 1
+        f.invocation.controlAdapter = 'native-assistant-task'
+        await f.store.insert({ invocation: f.invocation, providerSource: f.registry.getSource(f.strategy) })
+        f.control.mockResolvedValue({
+            status: 'succeeded',
+            result: { text: 'original execution complete' },
+            controlEvidence: {
+                version: 1,
+                source: 'platform',
+                subject: { kind: 'execution', id: parentId },
+                scope: 'owned_subtree',
+                state: 'settled',
+                desired: 'running',
+                taskId: id,
+                rootId: id,
+                revision: 4,
+                executionId: parentId,
+                threadId: 'thread',
+                observedAt: new Date().toISOString()
+            }
+        })
+        const result = await f.controller.inspect(id)
+        expect(result).toMatchObject({ status: 'succeeded', revision: 4 })
+        expect(f.store.rows.get(id).invocation.status).toBe('succeeded')
+        expect(f.control).toHaveBeenCalledTimes(1)
+        expect(f.control).toHaveBeenCalledWith(new ControlAssistantTaskCommand(parentId, 'inspect'))
+        expect(f.factory.createCapturedApi).not.toHaveBeenCalled()
+    })
+
     it.each(['owner', 'tenant', 'organization'])(
         'rejects a different authenticated %s before reading native details',
         async (field) => {

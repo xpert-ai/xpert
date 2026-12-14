@@ -1,3 +1,5 @@
+import { pipelineConfigurationTexts } from './configuration-i18n'
+import { resolveI18nText } from '@xpert-ai/contracts'
 import type {
     ProjectPipelineCatalog,
     ProjectPipelineConfigurationForm,
@@ -20,28 +22,18 @@ export function RuntimeConfiguration({
     disabled: boolean
     onChange: (slot: string, selection: ProjectPipelineRuntimeSelection) => void
 }) {
-    const zh = locale.startsWith('zh'),
+    const t = pipelineConfigurationTexts(locale),
         candidates = catalog.runtimeBindings ?? []
     if (!form.runtimeSlots?.length) return null
     return (
         <section className="space-y-3">
-            <h3 className="text-sm font-medium">{zh ? 'Runtime 执行器' : 'Runtime executors'}</h3>
-            <p className="text-xs text-muted-foreground">
-                {zh
-                    ? '选择管理员授权的执行器及工作空间。此选择不授予编排编辑或文件访问权限。'
-                    : 'Select an administrator-authorized executor and workspace. This selection does not grant authoring or file access.'}
-            </p>
-            {!candidates.length && (
-                <p className="text-sm text-muted-foreground">
-                    {zh
-                        ? '当前会话中没有可用的 Runtime，请在平台管理页检查授权与绑定。'
-                        : 'No Runtime is available in this session. Check grants and bindings in platform management.'}
-                </p>
-            )}
+            <h3 className="text-sm font-medium">{t.runtime}</h3>
+            <p className="text-xs text-muted-foreground">{t.runtimeAccess}</p>
+            {!candidates.length && <p className="text-sm text-muted-foreground">{t.noRuntime}</p>}
             {form.runtimeSlots.map((field) => {
                 const selection = selections[field.slot],
                     candidate = candidates.find((item) => item.id === selection?.bindingId)
-                const name = zh ? (field.label.zh_Hans ?? field.label.en_US) : field.label.en_US
+                const name = resolveI18nText(field.label, locale) ?? field.slot
                 const workspace = candidate?.workspaces.find((item) => item.id === selection?.workspaceId)
                 return (
                     <div className="space-y-2" key={field.slot}>
@@ -60,7 +52,7 @@ export function RuntimeConfiguration({
                             }}
                         >
                             <SelectTrigger aria-labelledby={`runtime-${field.slot}`}>
-                                <SelectValue placeholder={zh ? '选择 Runtime' : 'Choose a Runtime'} />
+                                <SelectValue placeholder={t.chooseRuntime} />
                             </SelectTrigger>
                             <SelectContent>
                                 {candidates.map((item) => (
@@ -77,8 +69,8 @@ export function RuntimeConfiguration({
                                 if (candidate) onChange(field.slot, { bindingId: candidate.id, workspaceId })
                             }}
                         >
-                            <SelectTrigger aria-label={`${name} ${zh ? '工作空间' : 'workspace'}`}>
-                                <SelectValue placeholder={zh ? '选择授权工作空间' : 'Choose an authorized workspace'} />
+                            <SelectTrigger aria-label={`${name} ${t.workspace}`}>
+                                <SelectValue placeholder={t.chooseWorkspace} />
                             </SelectTrigger>
                             <SelectContent>
                                 {candidate?.workspaces.map((item) => (
@@ -90,7 +82,7 @@ export function RuntimeConfiguration({
                         </Select>
                         {field.description && (
                             <p className="text-xs text-muted-foreground">
-                                {zh ? (field.description.zh_Hans ?? field.description.en_US) : field.description.en_US}
+                                {resolveI18nText(field.description, locale)}
                             </p>
                         )}
                     </div>

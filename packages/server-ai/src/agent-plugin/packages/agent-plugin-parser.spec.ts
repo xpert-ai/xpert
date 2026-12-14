@@ -127,7 +127,7 @@ describe('portable Agent Plugins 1.0.0', () => {
         expect(parsed.extension).toEqual(extension)
         expect(parsed.diagnostics).toEqual([])
     })
-    it.each([null, { version: 4 }])(
+    it.each([null, { version: 5 }])(
         'reports invalid xpertai without falling back to another namespace: %p',
         async (extension) => {
             await json('plugin.json', {

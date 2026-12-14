@@ -84,6 +84,20 @@ describe('Project Pipeline public configuration', () => {
     expect(example(name).schemaVersion).toBe(1)
   })
 
+  it('accepts localized Pipeline titles, layout labels, node labels and gate outcomes', () => {
+    const config = managed()
+    config.template.title = { en_US: 'Code review', zh_Hans: '代码审查' }
+    config.template.lanes[0].label = { en_US: 'Engineering', zh_Hans: '工程' }
+    config.template.stages[0].label = { en_US: 'Review', zh_Hans: '审查' }
+    const gate = config.template.nodes.find((node) => node.kind === 'human_gate')
+    if (!gate || gate.kind !== 'human_gate') throw new Error('Expected human gate fixture')
+    gate.label = { en_US: 'Approval', zh_Hans: '审批' }
+    gate.outcomeLabels = Object.fromEntries(
+      gate.outcomes.map((outcome) => [outcome, { en_US: outcome, zh_Hans: outcome }])
+    )
+    expect(projectPipelineConfigurationSchema.parse(config).template.title).toEqual(config.template.title)
+  })
+
   it('accepts nonempty assignments only on human role bindings in platform-managed pipelines', () => {
     const config = managed()
     const human = Object.values(config.binding.roleBindings).find((role) => role.kind === 'human')!

@@ -36,6 +36,7 @@ import { XpertProjectTaskExecution } from '../entities/project-task-execution.en
 import { XpertProjectTask } from '../entities/project-task.entity'
 import { XpertProjectTaskStep } from '../entities/project-task-step.entity'
 import { XpertProject } from '../entities/project.entity'
+import { Artifact } from '../../artifacts/entities/artifact.entity'
 import {
     AgentInvocationEntity,
     AgentInvocationEventEntity,
@@ -60,6 +61,12 @@ const base = { id: { ...uuid, primary: true }, tenantId: uuid, organizationId: u
 const projectBase = { ...base, projectId: uuid, createdById: uuid }
 const schemas = [
     ...runtimeMessageTestSchemas,
+    new EntitySchema<Artifact>({
+        name: 'Artifact',
+        target: Artifact,
+        tableName: 'artifact',
+        columns: { ...base, projectId: uuid, userId: { ...uuid, nullable: true }, currentVersionId: uuid, status: text }
+    }),
     new EntitySchema<XpertProject>({
         name: 'XpertProject',
         target: XpertProject,
@@ -83,6 +90,7 @@ const schemas = [
             requirements: json,
             parentTaskId: { ...uuid, nullable: true },
             reviewSubject: json,
+            fileDelivery: json,
             decisions: json,
             predecessorIds: json,
             assigneeXpertId: { ...uuid, nullable: true }
@@ -187,7 +195,11 @@ integration('explicit task delegation / PostgreSQL', () => {
     }
     const context = Object.assign(
         Object.create(ProjectTaskRuntimeContextService.prototype) as ProjectTaskRuntimeContextService,
-        { resolve: jest.fn(async () => structuredClone(scope)), assertResponsibleAssistant: jest.fn() }
+        {
+            resolve: jest.fn(async () => structuredClone(scope)),
+            assertResponsibleAssistant: jest.fn(),
+            enabledProjectSkillNames: jest.fn(async () => [])
+        }
     )
     const bindings = Object.assign(
         Object.create(XpertProjectXpertBindingService.prototype) as XpertProjectXpertBindingService,
@@ -215,6 +227,8 @@ integration('explicit task delegation / PostgreSQL', () => {
             CREATE TABLE tenant (id uuid PRIMARY KEY);
             CREATE TABLE organization (id uuid PRIMARY KEY);
             CREATE TABLE "user" (id uuid PRIMARY KEY);
+            CREATE TABLE artifact (id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid,
+                "projectId" uuid, "userId" uuid, "currentVersionId" uuid, status varchar);
             CREATE TABLE xpert_project (id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, status varchar, "workspaceId" uuid);
             CREATE TABLE xpert_project_task (id uuid PRIMARY KEY, "tenantId" uuid, "organizationId" uuid, "createdById" uuid,
                 "projectId" uuid, title varchar, name varchar, description varchar, kind varchar, status varchar, revision int,
@@ -248,6 +262,17 @@ integration('explicit task delegation / PostgreSQL', () => {
         await database.query(reliable)
         await database.query(reliable)
         await database.query(migration) // Re-applying the additive migration preserves existing data and indexes.
+        await database.query(
+            readFileSync(join(__dirname, '../migrations/20261210000000-task-file-delivery.sql'), 'utf8')
+        )
+        await database.query(
+            readFileSync(join(__dirname, '../migrations/20261210000000-task-file-delivery.sql'), 'utf8')
+        )
+        expect(
+            await database.query(
+                readFileSync(join(__dirname, '../migrations/checks/20261210000000-task-file-delivery.sql'), 'utf8')
+            )
+        ).toEqual([])
         const decisions = readFileSync(join(__dirname, '../migrations/20261006-project-task-decisions.sql'), 'utf8')
         await database.query(decisions)
         await database.query(decisions)

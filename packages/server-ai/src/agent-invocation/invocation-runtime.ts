@@ -1,7 +1,11 @@
 // Invariants: reserve before dispatch; ambiguous launch is never automatically retried.
 // Provider provenance and target revision stay pinned through checkpoint recovery.
 // A bounded persisted startup fence keeps inspection from invalidating intermediate launch receipts.
-import { hasPendingInvocationDelivery, recoverInvocationDelivery } from './invocation-delivery-recovery'
+import {
+    hasPendingInvocationDelivery,
+    recoverInvocationDelivery,
+    recoverInvocationDeliveryWithProvider
+} from './invocation-delivery-recovery'
 import {
     checkedControlObservation,
     invocationCanRelease,
@@ -25,6 +29,7 @@ import {
     agentInvocationDispatchContextSchema,
     AgentInvocationApi,
     AgentInvocationRequest,
+    AgentInvocationResult,
     AgentInvocationScope,
     AgentJson,
     AgentRuntimeContext,
@@ -126,6 +131,12 @@ export class AgentInvocationRuntime {
             throw invocationError('Unsupported')
     }
 
+    /** Read declared output support after the caller has authorized the target. */
+    deliveryCapabilities(target: AgentTarget, organizationId: string) {
+        const strategy = this.registry.get(target.provider, organizationId)
+        return strategy?.capabilities.delivery ? structuredClone(strategy.capabilities.delivery) : undefined
+    }
+
     /** Capture a trusted caller scope; every returned operation still enforces its current authorization. */
     scoped(access: AgentInvocationAccess): AgentInvocationApi {
         const scope = structuredClone(access.scope)
@@ -162,7 +173,7 @@ export class AgentInvocationRuntime {
         if (!record) throw invocationError('NotFound')
         this.assertScope(record, access.scope)
         await authorizeAgentInvocation(() => access.authorize(record.invocation.request.target))
-        this.pinned(record)
+        const strategy = this.pinned(record)
         if (
             !invocationCanRelease(record.invocation) ||
             record.invocation.status !== 'succeeded' ||
@@ -171,10 +182,33 @@ export class AgentInvocationRuntime {
             throw invocationError('InvalidRequest')
         if (record.invocation.revision !== parsed.data.expectedRevision) throw invocationError('ConcurrentUpdate')
         if (!hasPendingInvocationDelivery(record.invocation)) return record.invocation
-        if (!record.invocation.handle?.runner) throw invocationError('DeliveryRecoveryUnavailable')
-        const runner = access.capabilities.get(AgentExecutionRunnerCapability)
-        if (!runner) throw invocationError('DeliveryRecoveryUnavailable')
-        const result = await recoverInvocationDelivery(record.invocation, runner, parsed.data)
+        const handle = record.invocation.handle
+        let result: AgentInvocationResult
+        const capabilities = strategy.capabilities.delivery
+        if (capabilities?.recovery && strategy.recoverDelivery && handle) {
+            result = await recoverInvocationDeliveryWithProvider(
+                record.invocation,
+                capabilities,
+                async (request) => {
+                    try {
+                        return await strategy.recoverDelivery(handle, request, {
+                            invocationId: record.invocation.id,
+                            scope: access.scope,
+                            capabilities: access.capabilities,
+                            signal: access.signal
+                        })
+                    } catch (error) {
+                        access.signal?.throwIfAborted()
+                        throw error
+                    }
+                },
+                parsed.data
+            )
+        } else {
+            const runner = access.capabilities.get(AgentExecutionRunnerCapability)
+            if (!handle?.runner || !runner) throw invocationError('DeliveryRecoveryUnavailable')
+            result = await recoverInvocationDelivery(record.invocation, runner, parsed.data)
+        }
         // Revalidate current access after I/O and commit against the inspected revision.
         await authorizeAgentInvocation(() => access.authorize(record.invocation.request.target))
         const next = {
