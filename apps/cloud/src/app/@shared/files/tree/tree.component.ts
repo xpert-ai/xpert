@@ -14,7 +14,7 @@ import { FILE_TREE_SIZE_PRESETS, type FileTreeSizeVariants } from './tree.compon
 import { FileTreeNode, flattenFileTree } from './tree.utils'
 
 export type FileTreeUploadKind = 'file' | 'folder'
-export type FileTreeSurface = 'card' | 'plain'
+export type FileTreeSurface = 'card' | 'plain' | 'editor'
 
 @Component({
   standalone: true,
@@ -113,7 +113,11 @@ export class FileTreeComponent {
     return mergeClasses(
       'group flex items-center rounded-lg border border-transparent transition-colors',
       this.sizePreset().rowSpacing,
-      this.isActiveItem(item) ? 'border-divider-regular bg-background-default-subtle' : ''
+      this.isActiveItem(item)
+        ? this.surface() === 'editor'
+          ? 'bg-text-accent/10'
+          : 'border-divider-regular bg-background-default-subtle'
+        : ''
     )
   }
 
@@ -121,7 +125,11 @@ export class FileTreeComponent {
     return mergeClasses(
       'truncate transition-colors',
       this.sizePreset().itemText,
-      this.isActiveItem(item) ? 'font-medium text-text-primary' : 'text-text-secondary group-hover:text-text-primary'
+      this.isActiveItem(item)
+        ? this.surface() === 'editor'
+          ? 'font-medium text-text-accent'
+          : 'font-medium text-text-primary'
+        : 'text-text-secondary group-hover:text-text-primary'
     )
   }
 

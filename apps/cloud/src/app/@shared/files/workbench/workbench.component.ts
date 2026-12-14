@@ -75,6 +75,7 @@ type LoadDirectoryChildrenOptions = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.xp-file-workbench--tree-hidden]': '!fileTreeVisible()',
+    '[class.xp-file-workbench--editor]': "layout() === 'editor'",
     '[class.xp-file-workbench--library]': "layout() === 'library'"
   }
 })
@@ -163,14 +164,14 @@ export class FileWorkbenchComponent {
   readonly uploadTargetDisplayPath = computed(() => formatDirectoryPath(this.uploadTargetPath()))
   readonly uploadTargetHint = computed(() => {
     const selection = this.selectedTreeItem()
-    if (!selection) {
+    if (!selection && this.layout() !== 'editor') {
       return this.#translate.instant('XP.Files.UploadTargetRoot', {
         Default: `No folder selected. Uploading to ${this.uploadTargetDisplayPath()}`,
         path: this.uploadTargetDisplayPath()
       })
     }
 
-    if (selection.isDirectory) {
+    if (this.layout() === 'editor' || selection?.isDirectory) {
       return this.#translate.instant('XP.Files.UploadTarget', {
         Default: `Upload to ${this.uploadTargetDisplayPath()}`,
         path: this.uploadTargetDisplayPath()
@@ -248,8 +249,6 @@ export class FileWorkbenchComponent {
   }
 
   async openFile(item: FileTreeNode) {
-    this.rememberSelectedTreeItem(item)
-
     if (item.hasChildren) {
       await this.toggleDirectory(item)
       return
@@ -260,15 +259,21 @@ export class FileWorkbenchComponent {
       return
     }
 
-    if (await this.pluginFileOpener()?.(filePath)) return
+    if (await this.pluginFileOpener()?.(filePath)) {
+      this.rememberSelectedTreeItem(item)
+      return
+    }
 
     if (filePath === this.activeFilePath()) {
+      this.rememberSelectedTreeItem(item)
       this.mobilePane.set('file')
       return
     }
 
     await this.guardDirtyBefore(async () => {
       await this.loadActiveFile(filePath)
+      if (this.activeFilePath() !== filePath) return
+      this.rememberSelectedTreeItem(item)
       this.mobilePane.set('file')
     })
   }
