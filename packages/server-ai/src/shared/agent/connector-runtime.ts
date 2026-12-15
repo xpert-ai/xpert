@@ -56,3 +56,41 @@ export function getConnectorMiddlewareScope(
 }
 
 export type ConnectorGraphGrants = Omit<ReturnType<typeof getConnectorMiddlewareScope>, 'additionalBindings'>
+
+function getVisibleConnectorScope(
+    enabledNodes: TXpertTeamNode[],
+    visibleMiddlewareNodes: TXpertTeamNode[],
+    selectedBindings: SelectedRuntimeConnectorBinding[]
+) {
+    // Template selection controls visibility, but only the original nodes define action grants.
+    const visibleKeys = new Set(visibleMiddlewareNodes.map(({ key }) => key))
+    const visibleOriginalNodes = enabledNodes.filter(({ key }) => visibleKeys.has(key))
+    return getConnectorMiddlewareScope(visibleOriginalNodes, selectedBindings)
+}
+
+export function getChatConnectorMiddlewareScope(
+    enabledNodes: TXpertTeamNode[],
+    visibleMiddlewareNodes: TXpertTeamNode[],
+    selectedBindings: SelectedRuntimeConnectorBinding[]
+) {
+    const { connectorBindingIds, connectorProviders, additionalBindings } = getVisibleConnectorScope(
+        enabledNodes,
+        visibleMiddlewareNodes,
+        selectedBindings
+    )
+
+    // Chat tools also need the exact bindings selected for this turn.
+    const chatBindingIds = new Set(connectorBindingIds)
+    for (const { bindingId } of selectedBindings) chatBindingIds.add(bindingId)
+    return { connectorBindingIds: [...chatBindingIds], connectorProviders, additionalBindings }
+}
+
+/** App callbacks retain only graph grants, never a turn's chat selections. */
+export function getAppConnectorGrants(enabledNodes: TXpertTeamNode[], visibleMiddlewareNodes: TXpertTeamNode[]) {
+    const { connectorBindingIds, connectorProviders } = getVisibleConnectorScope(
+        enabledNodes,
+        visibleMiddlewareNodes,
+        []
+    )
+    return { bindingIds: connectorBindingIds, providers: connectorProviders }
+}
