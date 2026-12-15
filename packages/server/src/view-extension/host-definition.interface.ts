@@ -1,3 +1,4 @@
+import type { PublicPluginView } from './public-plugin-views'
 import type { AuthorizationDecision } from '../authorization/model'
 import {
 	XpertExtensionViewManifest,
@@ -37,8 +38,18 @@ export interface RestrictedViewAccess {
 	mode: 'restricted'
 	/** Display state selected by the authorized host. Never used as proof of access. */
 	readonly hostState?: XpertViewHostState
-	views: readonly { readonly slot: string; readonly viewKey: string; readonly readActions: readonly string[] }[]
-	withRead<T>(viewKey: string, invoke: () => Promise<T>): Promise<T>
+	views: readonly {
+		readonly slot: string
+		readonly viewKey: string
+		readonly readActions: readonly string[]
+		/** No plugin inherits a built-in grant. A plugin grant is pinned to its system installation. */
+		readonly plugin?: Pick<PublicPluginView, 'systemPlugin' | 'actions'>
+	}[]
+	withRead<T>(
+		viewKey: string,
+		invoke: () => Promise<T>,
+		operation?: { readonly actionKey: string; readonly input: XpertViewActionRequest['input'] }
+	): Promise<T>
 }
 
 export type ViewHostAccess =

@@ -38,6 +38,7 @@ export function wrapAgentExecution<T>(
         commandBus: CommandBus
         queryBus: QueryBus
         execution: Partial<IXpertAgentExecution>
+        signal?: AbortSignal
         subscriber?: Subscriber<MessageEvent>
         catchError?: (error) => Promise<void>
     }
@@ -68,7 +69,7 @@ export function wrapAgentExecution<T>(
             return results?.state
         } catch (err) {
             status =
-                isGraphInterrupt(err) || err instanceof ExecutionCancelledError
+                isGraphInterrupt(err) || err instanceof ExecutionCancelledError || params.signal?.aborted
                     ? XpertAgentExecutionStatusEnum.INTERRUPTED
                     : XpertAgentExecutionStatusEnum.ERROR
             error = isGraphInterrupt(err) ? null : getErrorMessage(err)

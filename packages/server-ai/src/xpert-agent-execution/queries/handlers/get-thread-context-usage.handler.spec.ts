@@ -64,7 +64,12 @@ describe('GetThreadContextUsageHandler', () => {
                 usage: { context_tokens: 320380 }
             })
             expect(findOne).toHaveBeenLastCalledWith({
-                where: { threadId: 'thread-1', agentKey: 'agent-1', inputTokens: MoreThan(0) },
+                where: {
+                    threadId: 'thread-1',
+                    agentKey: 'agent-1',
+                    metadata: expect.objectContaining({ _type: 'raw' }),
+                    inputTokens: MoreThan(0)
+                },
                 order: { createdAt: 'DESC', updatedAt: 'DESC' }
             })
         }

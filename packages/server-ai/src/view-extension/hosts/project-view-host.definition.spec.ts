@@ -5,6 +5,8 @@ import { XpertProjectXpertBindingService } from '../../xpert-project/services/pr
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { Test } from '@nestjs/testing'
 import { ProjectPolicy } from '../../authorization/project.policy'
+import { reports } from '../../authorization/project-plugin-reads.test-fixture'
+import { pluginReadKey } from '../../authorization/project-plugin-reads'
 import { AgentViewHostDefinition } from './agent-view-host.definition'
 import { timeline, files } from '../../xpert-project/views/project-views'
 import {
@@ -13,7 +15,7 @@ import {
     XpertResolvedViewHostContext,
     XpertViewHostContext
 } from '@xpert-ai/contracts'
-import { AuthorizationModule, type PolicyScope } from '@xpert-ai/server-core'
+import { PublicPluginViews, AuthorizationModule, type PolicyScope } from '@xpert-ai/server-core'
 import { ForbiddenException } from '@nestjs/common'
 import { XpertProjectService } from '../../xpert-project/project.service'
 import { XpertProjectAccessService } from '../../xpert-project/services/project-access.service'
@@ -29,7 +31,10 @@ describe('ProjectViewHostDefinition', () => {
                 { action: 'file.read', effect: 'allow' },
                 { action: 'task.read', effect: 'allow' },
                 { action: 'task.update', effect: 'allow' },
-                { action: 'file.download', effect: 'deny' }
+                { action: 'file.download', effect: 'deny' },
+                { action: pluginReadKey(reports), effect: 'allow' },
+                { action: pluginReadKey(reports, 'summary'), effect: 'allow' },
+                { action: pluginReadKey(reports, 'report.preview'), effect: 'deny' }
             ]
         }))
         class Source {
@@ -42,6 +47,7 @@ describe('ProjectViewHostDefinition', () => {
             providers: [
                 ProjectViewHostDefinition,
                 AgentViewHostDefinition,
+                { provide: PublicPluginViews, useValue: { list: async () => [reports] } },
                 {
                     provide: XpertProjectAccessService,
                     useValue: { assertCanRead: async () => membership, assertCanUseXpert: async () => membership }
@@ -84,6 +90,9 @@ describe('ProjectViewHostDefinition', () => {
                 expect(access?.allows?.(timeline.viewKey, 'pipeline-retry')).toBe(false)
                 expect(access?.allows?.(files.viewKey, 'read')).toBe(true)
                 expect(access?.allows?.(files.viewKey, 'download')).toBe(false)
+                expect(access?.allows?.(reports.viewKey)).toBe(true)
+                expect(access?.allows?.(reports.viewKey, 'summary')).toBe(true)
+                expect(access?.allows?.(reports.viewKey, 'report.preview')).toBe(false)
                 context.runtimeScope.projectAccess = null
                 await expect(resolved.permissions(context)).rejects.toThrow(ForbiddenException)
             }

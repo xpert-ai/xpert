@@ -77,6 +77,18 @@ import {
     WrapModelCallHandler,
     WrapToolCallHook
 } from '@xpert-ai/plugin-sdk'
+import { modelHistory } from '../../dynamic-subagents/worker-context'
+import { WorkerReplyQuery } from '../../dynamic-subagents/queries/index'
+import { validate as isUuid } from 'uuid'
+import { isolatedLocalCandidate, type LocalDelegates, type LocalRoute } from '../../dynamic-subagents/local-migration'
+import {
+    workerHost,
+    bindWorkerHost,
+    isWorker,
+    workerToolFilter,
+    workerWorkflow,
+    workerModelInput
+} from '../../dynamic-subagents/worker-host'
 import { get, isNil, omitBy, uniq } from 'lodash'
 import { I18nService } from 'nestjs-i18n'
 import { t } from 'i18next'
@@ -233,12 +245,15 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             graph: xpertGraph,
             next: agentNext,
             fail: agentFail
-        } = await resolveExecutionWorkflow(
-            this.queryBus,
-            xpert.id,
-            agentKeyOrName,
-            command.options?.isDraft,
-            options.executionDefinition
+        } = workerWorkflow(
+            command,
+            await resolveExecutionWorkflow(
+                this.queryBus,
+                xpert.id,
+                agentKeyOrName,
+                command.options?.isDraft,
+                options.executionDefinition
+            )
         )
         if (!agent) {
             throw new NotFoundException(
@@ -410,13 +425,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         })
 
         const endNodes = team.agentConfig?.endNodes ?? []
-        /**
-         * Collection Tools
-         */
-        const tools: TGraphTool[] = []
-        /**
-         * Collect Agent Tools
-         */
+        const allowTool = workerToolFilter(command)
+        let tools: TGraphTool[] = []
         const workflowTools: TGraphTool[] = []
         const interruptBefore: string[] = []
         const toolsetVarirables: TStateVariable[] = []
@@ -460,7 +470,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     toolset.getId(),
                     options.toolPreferences
                 )
-                filteredItems.forEach((tool) => {
+                filteredItems.filter(allowTool).forEach((tool) => {
                     const lc_name =
                         tool instanceof DynamicStructuredTool
                             ? tool.name
@@ -522,6 +532,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         await this.appendKnowledgebaseTools(tools, agent)
 
         // Local Agent calls use the same invocation runtime as published expert calls.
+        const locals: LocalDelegates = new Map()
         let runtimeEnabledFollowers = agent.followers ?? []
 
         if (isRuntimeCapabilitiesAllowlist(options.runtimeCapabilities)) {
@@ -577,10 +588,17 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     delegationScope
                 )
 
+                const route: LocalRoute = {}
+                if (
+                    !options.runtimeResources?.selection?.resources?.length &&
+                    isolatedLocalCandidate(agent, follower, item.name, xpertGraph)
+                ) {
+                    locals.set(follower.key, { agent: follower, route })
+                }
                 tools.push({
                     toolset: { provider: 'agent_invocation', title: item.name },
                     caller: agent.key,
-                    tool: nativeInvocationTool(item.tool, item.stateGraph)
+                    tool: nativeInvocationTool(item.tool, item.stateGraph, route)
                 })
                 if (team.agentConfig?.interruptBefore?.includes(item.name)) {
                     interruptBefore.push(item.name)
@@ -844,7 +862,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             agentKeys.add(leaderKey)
         }
 
-        // Agent middlewares
+        // Apply limits before exposing tools to middleware, model binding or executable graph nodes.
+        if (isWorker(command)) tools = tools.filter(({ tool }) => allowTool(tool))
         const toolMap = tools.reduce<IAgentMiddlewareContext['tools']>((map, item) => {
             map.set(item.tool.name, item.tool)
             return map
@@ -930,16 +949,19 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             tools: toolMap,
             runtime: middlewareRuntime
         }
+        bindWorkerHost(middlewareContext, command, agent, xpertGraph, locals)
         const builtinMiddlewareEntries: Array<{ key: string; middleware: AgentMiddleware }> = []
         const templateRuntime = createTemplateRuntimeMiddleware(
             runtimeXpert,
             this.commandBus,
             options.executionDefinition?.taskSetup
         )
-        if (templateRuntime) builtinMiddlewareEntries.push({ key: templateRuntime.name, middleware: templateRuntime })
-        builtinMiddlewareEntries.push(
-            await createThreadReferenceMiddleware(this.agentMiddlewareRegistry, middlewareContext)
-        )
+        if (!isWorker(command) && templateRuntime)
+            builtinMiddlewareEntries.push({ key: templateRuntime.name, middleware: templateRuntime })
+        if (!isWorker(command))
+            builtinMiddlewareEntries.push(
+                await createThreadReferenceMiddleware(this.agentMiddlewareRegistry, middlewareContext)
+            )
         const collaboratorsMiddleware = await createCollaboratorsMiddleware(
             {
                 agent,
@@ -1015,7 +1037,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 ),
                 fileUnderstandingStrategy.meta
             )
-            fileUnderstandingMiddleware.tools?.forEach((tool) => toolMap.set(tool.name, tool))
+            fileUnderstandingMiddleware.tools?.filter(allowTool).forEach((tool) => toolMap.set(tool.name, tool))
             builtinMiddlewareEntries.push({
                 key: FILE_UNDERSTANDING_MIDDLEWARE_NODE_KEY,
                 middleware: fileUnderstandingMiddleware
@@ -1052,7 +1074,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 ),
                 strategy.meta
             )
-            middleware.tools?.forEach((tool) => toolMap.set(tool.name, tool))
+            middleware.tools?.filter(allowTool).forEach((tool) => toolMap.set(tool.name, tool))
             builtinMiddlewareEntries.push({ key, middleware })
         }
         const visibleMiddlewareEntries = await createAgentMiddlewareEntries(
@@ -1134,7 +1156,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         ]
             .filter((middleware) => middleware?.tools?.length)
             .flatMap((middleware) =>
-                middleware.tools.map((tool) => {
+                middleware.tools.filter(allowTool).map((tool) => {
                     if (team.agentConfig?.tools?.[tool.name]?.description) {
                         tool.description = team.agentConfig.tools[tool.name].description
                     }
@@ -1216,7 +1238,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         } = getModelHooks(middlewareEntries)
         const afterModelHooks = [
             ...userAfterModelHooks,
-            ...(!hiddenAgent
+            ...(!hiddenAgent && !isWorker(command)
                 ? [
                       createThreadContextUsageEventHook(agent, thread_id, async () => {
                           const executionId = resolveExecutionId()
@@ -1354,8 +1376,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             this.#logger.verbose(`SystemMessage of ${agentLabel(agent)}:`, systemMessage.content)
 
             const channelState = getChannelState(state, agentChannel)
-            const messageHistory =
-                (historyVariable ? (get(state, historyVariable) as BaseMessage[]) : channelState?.messages) ?? []
+            const messageHistory = modelHistory(state, channelState, historyVariable)
             const retryInputCheckpointId = config?.configurable?.xpertRetryInputCheckpointId
             const input = await prepareAgentInput(
                 state,
@@ -1392,7 +1413,27 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             const registeredTools = [...withTools]
             const { systemMessage, messageHistory, humanMessages, interruptedTools, inputReceipt } =
                 await stateModifier(state, config)
-            const inputMessages = [...interruptedTools, ...humanMessages]
+            const host = workerHost(middlewareContext)
+            const replies =
+                host && humanMessages.length && isUuid(execution.id)
+                    ? await this.queryBus.execute<WorkerReplyQuery, BaseMessage[]>(
+                          new WorkerReplyQuery(
+                              execution.id,
+                              {
+                                  tenantId: runtimeXpert.tenantId,
+                                  organizationId: runtimeOrganizationId,
+                                  userId: runtimeUserId,
+                                  xpertId: runtimeXpert.id,
+                                  conversationId: options.conversationId,
+                                  threadId: thread_id,
+                                  agentKey
+                              },
+                              host.revision
+                          )
+                      )
+                    : []
+            const turnMessages = [...humanMessages, ...replies]
+            const inputMessages = [...interruptedTools, ...turnMessages]
             const channelState = getChannelState(state, agentChannel)
             const isInternalGoalVerification = readGoalPhaseFromChannelState(channelState) === 'verify'
             // Disable history and new human request then remove history
@@ -1400,16 +1441,15 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                 !enableMessageHistory && humanMessages.length
                     ? messageHistory.map((m) => new RemoveMessage({ id: m.id as string }))
                     : []
-            const channelInputMessages = [...deleteMessages, ...(deleteMessages.length ? humanMessages : inputMessages)]
+            const channelInputMessages = [...deleteMessages, ...(deleteMessages.length ? turnMessages : inputMessages)]
             const baseMessages = [
                 ...(enableMessageHistory || !humanMessages.length ? messageHistory : []),
                 ...(enableMessageHistory || !humanMessages.length ? interruptedTools : []),
-                ...humanMessages
+                ...turnMessages
             ]
             const baseRequest: ModelRequest<AgentBuiltInState> = {
                 model: exposeModelProfile(chatModel),
-                messages: baseMessages,
-                systemMessage,
+                ...workerModelInput(command, systemMessage, baseMessages),
                 tools: [...registeredTools],
                 state,
                 runtime: config
@@ -1568,7 +1608,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     (
                         await this.commandBus.execute(
                             new CreateNodeStagePendingSteerFollowUpsCommand({
-                                conversationId: options.conversationId
+                                conversationId: isWorker(command) ? undefined : options.conversationId
                             })
                         )
                     ).withConfig({

@@ -1,3 +1,7 @@
+import { RuntimeObservationMonitorService } from '../handoff/runtime-messaging/runtime-observation-monitor.service'
+import { RuntimeMessageInboxService } from '../handoff/runtime-messaging/runtime-message-inbox.service'
+import { AgentRuntimeDelivery, AgentRuntimeInbox } from '../handoff/runtime-messaging/runtime-message.entity'
+import { BACKGROUND_PROVIDER } from '../xpert-agent/dynamic-subagents/background-strategy'
 import { executionIdentityFixture } from '../shared/testing/execution-identity.fixture'
 jest.mock('yargs', () => ({ __esModule: true, default: () => ({ argv: {} }) }))
 import { randomUUID } from 'node:crypto'
@@ -6,7 +10,16 @@ import { join } from 'node:path'
 import { DataSource, EntitySchema, Repository } from 'typeorm'
 import { CommandBus, EventBus, QueryBus } from '@nestjs/cqrs'
 import { UserType } from '@xpert-ai/contracts'
-import { AgentInvocationScope } from '@xpert-ai/plugin-sdk'
+import {
+    AgentInvocationScope,
+    AgentRuntimeRegistry,
+    BUILTIN_GLOBAL_SCOPE,
+    DefaultRuntimeCapabilityRegistry
+} from '@xpert-ai/plugin-sdk'
+import { DiscoveryService, Reflector } from '@nestjs/core'
+import { NativeAgentExecution, NativeAgentRuntimeStrategy } from './native-agent.strategy'
+import { ExecutionCancelledError } from '../execution-control/execution-cancelled.error'
+import { invocationCanRelease } from './invocation-control-evidence'
 import { unknownExecutionControl } from '@xpert-ai/contracts'
 import { ExecutionTaskControl, TaskControlStore } from '@xpert-ai/server-core'
 import { AgentInvocationRuntime } from './invocation-runtime'
@@ -63,7 +76,10 @@ integration('durable task wait isolation / PostgreSQL', () => {
             invocation: { type: 'jsonb' },
             updatedAt: { type: 'timestamptz', updateDate: true },
             providerSource: { type: 'jsonb' },
-            nextObservationAt: { type: 'timestamptz', nullable: true }
+            nextObservationAt: { type: 'timestamptz', nullable: true },
+            observationLeaseToken: { ...uuid, nullable: true },
+            observationLeaseUntil: { type: 'timestamptz', nullable: true },
+            observationError: { ...text, nullable: true }
         }
     })
     const eventSchema = new EntitySchema<AgentInvocationEventEntity>({
@@ -76,6 +92,25 @@ integration('durable task wait isolation / PostgreSQL', () => {
             revision: { type: 'int' },
             observation: { type: 'jsonb' }
         }
+    })
+    const deliveryColumns = {
+        ...scopedColumns,
+        invocationId: uuid,
+        messageId: text,
+        event: { type: 'jsonb' as const },
+        state: text
+    }
+    const deliverySchema = new EntitySchema<AgentRuntimeDelivery>({
+        name: 'AgentRuntimeDelivery',
+        target: AgentRuntimeDelivery,
+        tableName: 'agent_runtime_delivery',
+        columns: { ...deliveryColumns, nextAttemptAt: { type: 'timestamptz' } }
+    })
+    const inboxSchema = new EntitySchema<AgentRuntimeInbox>({
+        name: 'AgentRuntimeInbox',
+        target: AgentRuntimeInbox,
+        tableName: 'agent_runtime_inbox',
+        columns: { ...deliveryColumns, consumptionKey: text, lastError: { ...text, nullable: true } }
     })
     let database: DataSource
     let waits: AgentInvocationWaitStore
@@ -107,7 +142,7 @@ integration('durable task wait isolation / PostgreSQL', () => {
             url,
             schema,
             extra: { options: `-c search_path=${schema},public` },
-            entities: [waitSchema, invocationSchema, eventSchema]
+            entities: [waitSchema, invocationSchema, eventSchema, deliverySchema, inboxSchema]
         }).initialize()
         await database.query(
             'CREATE TABLE tenant (id uuid PRIMARY KEY); CREATE TABLE organization (id uuid PRIMARY KEY); CREATE TABLE "user" (id uuid PRIMARY KEY)'
@@ -144,6 +179,15 @@ integration('durable task wait isolation / PostgreSQL', () => {
             [legacyId, scope.tenantId, scope.organizationId, scope.userId, 'thread', '']
         )
         await apply(migrations[2])
+        await database.query(
+            'CREATE TABLE chat_conversation_thread(id uuid); CREATE TABLE xpert_project_task_execution ("dispatchState" varchar)'
+        )
+        await database.query(
+            readFileSync(
+                join(__dirname, '../handoff/runtime-messaging/migrations/20261006-runtime-reliable-replies.sql'),
+                'utf8'
+            )
+        )
         waits = new AgentInvocationWaitStore(database.getRepository(AgentInvocationWaitEntity))
         store = new TypeOrmAgentInvocationStore(
             database.getRepository(AgentInvocationEntity),
@@ -196,6 +240,75 @@ integration('durable task wait isolation / PostgreSQL', () => {
             ...overrides
         })
     }
+    it('leases one background dispatch and commits exactly one result delivery and inbox claim under races', async () => {
+        const job = record()
+        const { invocation } = job
+        const { id } = invocation
+        const conversationId = randomUUID()
+        invocation.scope = { ...scope, conversationId }
+        invocation.request.target = {
+            provider: BACKGROUND_PROVIDER,
+            reference: scope.callerXpertId,
+            bindingId: 'spawn_agent',
+            revision: 'v1',
+            configuration: {}
+        }
+        invocation.request.dispatch = {
+            version: 1,
+            requestId: id,
+            sourceMessageId: 'source',
+            replyTo: {
+                type: 'xpert',
+                xpertId: scope.callerXpertId,
+                agentKey: scope.callerAgentKey,
+                threadId: 'thread',
+                conversationId
+            }
+        }
+        invocation.status = 'running'
+        invocation.handle = { runId: id, sessionId: id }
+        await store.insert(job)
+        const commands = {
+            execute: jest.fn(async (command) => {
+                expect(command.id).toBe(id)
+                const row = await database.getRepository(AgentInvocationEntity).findOneByOrFail({ id })
+                expect(row.observationLeaseToken).toBe(command.leaseToken)
+                await database.query('SELECT pg_sleep(0.12)')
+            })
+        }
+        const observer = new RuntimeObservationMonitorService(database, null, null, commands as unknown as CommandBus)
+        const row = await database.getRepository(AgentInvocationEntity).findOneByOrFail({ id })
+        await Promise.all([observer.observe(row), observer.observe(row)])
+        expect(commands.execute).toHaveBeenCalledTimes(1)
+        const finished = {
+            ...job,
+            invocation: {
+                ...invocation,
+                status: 'succeeded' as const,
+                revision: 1,
+                result: { text: 'private final result' }
+            }
+        }
+        expect((await Promise.all([store.replace(finished, 0), store.replace(finished, 0)])).sort()).toEqual([
+            false,
+            true
+        ])
+        const deliveries = await database.getRepository(AgentRuntimeDelivery).findBy({ invocationId: id })
+        expect(deliveries).toHaveLength(1)
+        expect(JSON.stringify(deliveries)).not.toContain('private final result')
+        const receiver = new RuntimeMessageInboxService(database, null)
+        const reply = {
+            invocation: finished.invocation,
+            dispatch: invocation.request.dispatch,
+            user: null,
+            conversation: null,
+            parentCreatedAt: invocation.createdAt
+        }
+        const accept = () => database.transaction((manager) => receiver.lockInbox(manager, reply, deliveries[0].event))
+        const [a, b] = await Promise.all([accept(), accept()])
+        expect(a.id).toBe(b.id)
+        expect(a.state).toBe('pending')
+    })
     function monitor(inspect: jest.Mock) {
         return new AgentInvocationMonitorService(
             waits,
@@ -209,6 +322,45 @@ integration('durable task wait isolation / PostgreSQL', () => {
             { execute: async () => executionIdentityFixture(scope) } as unknown as CommandBus
         )
     }
+    it('replays a settled template cancellation from PostgreSQL without starting the child again', async () => {
+        const registry = new AgentRuntimeRegistry({} as DiscoveryService, new Reflector())
+        registry.register('xpert', new NativeAgentRuntimeStrategy(), {
+            kind: 'builtin',
+            scopeKey: BUILTIN_GLOBAL_SCOPE
+        })
+        const { request } = record().invocation
+        request.target.provider = 'xpert'
+        request.target.configuration = {
+            source: { kind: 'agent_plugin_template', digest: request.target.revision }
+        }
+        const started = jest.fn()
+        const capabilities = new DefaultRuntimeCapabilityRegistry().register(NativeAgentExecution, {
+            async execute(id, _request, context) {
+                started(id)
+                await context.checkpoint({
+                    status: 'running',
+                    handle: { sessionId: id, runId: id, metadata: { templateSnapshot: '{"locks":[]}' } }
+                })
+                throw new ExecutionCancelledError(id, 'Stopped')
+            }
+        })
+        const run = () =>
+            new AgentInvocationRuntime(store, registry)
+                .scoped({ scope, capabilities, controlAdapter: 'native-graph', authorize: async () => undefined })
+                .start(request)
+        const first = await run()
+        expect(first.status).toBe('cancelled')
+        const replay = await run()
+        expect(replay).toMatchObject({
+            id: first.id,
+            status: 'cancelled',
+            revision: first.revision,
+            controlEvidence: { source: 'native_graph', state: 'settled', executionId: first.id }
+        })
+        expect(invocationCanRelease(replay)).toBe(true)
+        expect(started).toHaveBeenCalledTimes(1)
+    })
+
     it('recovers a historical native cancellation past unrelated writes and retries a lost task receipt', async () => {
         const legacy = record()
         const { invocation } = legacy
@@ -301,7 +453,7 @@ integration('durable task wait isolation / PostgreSQL', () => {
         await database.query('TRUNCATE copilot_checkpoint_writes')
         await coordinator.deliver(task)
         expect(tasks.receipt).toHaveBeenCalledTimes(2)
-        expect(tasks.delivered).toHaveBeenLastCalledWith(task.id, 'lease', null)
+        expect(tasks.delivered).toHaveBeenLastCalledWith(task.id, 'lease', null, 1000)
         expect((await store.read(id, scope)).invocation.revision).toBe(1)
     })
     it('preserves a single-task checkpoint and supports repeated upgrades and independent group IDs', async () => {

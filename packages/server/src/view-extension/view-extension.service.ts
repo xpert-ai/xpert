@@ -9,6 +9,7 @@ import {
 	NotFoundException,
 	Optional
 } from '@nestjs/common'
+import { systemPluginName, consistentPluginDeclarations } from './public-plugin-views'
 import { ViewExtensionProviderRegistry } from '@xpert-ai/plugin-sdk'
 import { decodeMultipartFileName } from '@xpert-ai/server-common'
 import {
@@ -78,10 +79,28 @@ export class ViewExtensionService {
 			for (const { providerKey, provider } of providers) {
 				try {
 					const declarations = await readProviderViewManifests(provider, context, slot)
+					if (restriction) {
+						const source = this.providerRegistry.getSource(provider)
+						if (
+							source.kind === 'plugin' &&
+							!consistentPluginDeclarations(declarations, providerKey, source.pluginName)
+						)
+							continue
+					}
 					manifests.push(
 						...declarations
 							.map((manifest) => normalizeManifest(manifest, providerKey, context, slot))
 							.filter((manifest) => isManifestActiveForContext(manifest, context))
+							.filter(
+								(manifest) =>
+									!restriction ||
+									restriction.views.some(
+										(binding) =>
+											binding.slot === slot &&
+											binding.viewKey === manifest.key &&
+											matchesViewSource(binding, this.providerRegistry.getSource(provider))
+									)
+							)
 					)
 				} catch (error) {
 					this.logger.warn(
@@ -327,7 +346,10 @@ export class ViewExtensionService {
 
 		const invoke = () =>
 			Promise.resolve(resolved.provider.executeViewAction(context, resolved.manifestKey, actionKey, request))
-		if (restriction) return presentViewActionResult(await restriction.withRead(viewKey, invoke))
+		if (restriction)
+			return presentViewActionResult(
+				await restriction.withRead(viewKey, invoke, { actionKey, input: request.input })
+			)
 		const source = this.providerRegistry.getSource(resolved.provider)
 		const result =
 			source.kind === 'plugin' ? await withPluginViewAction(context, source.pluginName, invoke) : await invoke()
@@ -465,10 +487,12 @@ export class ViewExtensionService {
 		for (const entry of entries) {
 			if (
 				restriction &&
-				(!restriction.views.some(
-					(view) => view.slot === slot && splitPublicViewKey(view.viewKey).providerKey === entry.providerKey
-				) ||
-					this.providerRegistry.getSource(entry.provider).kind !== 'builtin')
+				!restriction.views.some(
+					(view) =>
+						view.slot === slot &&
+						splitPublicViewKey(view.viewKey).providerKey === entry.providerKey &&
+						matchesViewSource(view, this.providerRegistry.getSource(entry.provider))
+				)
 			)
 				continue
 			try {
@@ -500,7 +524,8 @@ export class ViewExtensionService {
 		}
 
 		// A plugin registered under a built-in key must not inherit that provider's read grant.
-		if (restriction && this.providerRegistry.getSource(provider).kind !== 'builtin') throw new ForbiddenException()
+		if (binding && !matchesViewSource(binding, this.providerRegistry.getSource(provider)))
+			throw new ForbiddenException()
 		if (!(await provider.supports(context))) {
 			throw new NotFoundException(`View provider '${providerKey}' does not support this host`)
 		}
@@ -508,6 +533,8 @@ export class ViewExtensionService {
 		for (const slot of context.slots) {
 			if (binding && binding.slot !== slot.key) continue
 			const manifests = await readProviderViewManifests(provider, context, slot.key)
+			if (binding?.plugin && !consistentPluginDeclarations(manifests, providerKey, binding.plugin.systemPlugin))
+				throw new ForbiddenException()
 			for (const manifest of manifests) {
 				if (manifest.key !== manifestKey) {
 					continue
@@ -567,7 +594,7 @@ export class ViewExtensionService {
 				context: bindHostPermissions(
 					{
 						...baseContext,
-						...(access.hostState && { hostState: access.hostState }),
+						hostState: { ...access.hostState, restricted: true },
 						permissions: grant ? [grant.permission] : baseContext.permissions,
 						slots: definition.slots.filter((slot) => access.views.some((view) => view.slot === slot.key))
 					},
@@ -626,4 +653,13 @@ export class ViewExtensionService {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+/** Trust the registration made by the loader, never a provider's own manifest. */
+function matchesViewSource(
+	binding: RestrictedViewAccess['views'][number],
+	source: ReturnType<ViewExtensionProviderRegistry['getSource']>
+) {
+	if (!binding.plugin) return source.kind === 'builtin'
+	return !!binding.plugin.systemPlugin && systemPluginName(source) === binding.plugin.systemPlugin
 }

@@ -1,3 +1,4 @@
+import { isBackgroundWorker } from '../xpert-agent/dynamic-subagents/background-strategy'
 import { AssistantTaskExecution } from './assistant-task-execution'
 // Native execution and checkpoint recovery belong to the graph/task adapters.
 // HTTP inspection reconciles native Task receipts without restarting or cancelling work.
@@ -19,7 +20,10 @@ import { AgentInvocationRuntime, invocationError } from './invocation-runtime'
 
 export function isNativeInvocation(invocation: AgentInvocation): boolean {
     const provider = invocation.request.target.provider
-    return (provider === 'xpert' || provider === 'xpert-task') && !assistantTaskGroupContext(invocation.request.target)
+    return (
+        isBackgroundWorker(invocation) ||
+        ((provider === 'xpert' || provider === 'xpert-task') && !assistantTaskGroupContext(invocation.request.target))
+    )
 }
 
 @Injectable()
@@ -34,6 +38,11 @@ export class NativeAgentInvocationReader {
     /** The controller must first load the record in the authenticated owner's scope. */
     async inspect(invocation: AgentInvocation): Promise<AgentInvocation> {
         await this.authorize(invocation)
+        if (isBackgroundWorker(invocation)) {
+            const view = structuredClone(invocation)
+            if (view.handle) delete view.handle.metadata
+            return view
+        }
         if (
             invocation.request.target.provider !== 'xpert-task' ||
             !invocation.handle ||
@@ -97,7 +106,7 @@ export class NativeAgentInvocationReader {
         const workspace =
             target.provider === 'xpert-task' ? destination.agent.team.workspaceId : caller.agent.team.workspaceId
         if ((workspace ?? undefined) !== scope.workspaceId) throw invocationError('InvalidScope')
-        if (target.provider === 'xpert') {
+        if (target.provider === 'xpert' || isBackgroundWorker(invocation)) {
             if (!uuid.safeParse(scope.parentExecutionId).success) throw invocationError('InvalidScope')
             const parent = await this.queries.execute(new AssertXpertAgentExecutionAccessQuery(scope.parentExecutionId))
             if (parent.xpertId !== scope.callerXpertId) throw invocationError('InvalidScope')

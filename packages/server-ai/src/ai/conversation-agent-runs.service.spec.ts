@@ -10,6 +10,40 @@ describe('conversation agent run history', () => {
     })
     afterEach(() => jest.restoreAllMocks())
 
+    it('keeps restricted sub-agent history correlated without exposing invocation details', () => {
+        jest.spyOn(presentation, 'usesRuntimePresentation').mockReturnValue(true)
+        const identity = { invocationKind: 'sub_agent' as const, sourceToolCallId: 'call' }
+        const summary = toAgentRunSummary({
+            id: 'child',
+            parentId: 'root',
+            agentKey: 'private',
+            metadata: { ...identity, model: 'private', diagnostic: 'private' },
+            inputs: { input: 'private' },
+            error: 'private'
+        })
+        expect(summary).toMatchObject({ id: 'child', parentId: 'root', ...identity })
+        expect(JSON.stringify(summary)).not.toContain('private')
+        const external = toAgentRunSummary({
+            id: 'external',
+            metadata: { ...identity, invocationKind: 'external_assistant' }
+        })
+        expect(external).not.toHaveProperty('invocationKind')
+        expect(external).not.toHaveProperty('sourceToolCallId')
+    })
+
+    it('does not undo viewer redaction when filtering legacy branch copies', async () => {
+        const service = new ConversationAgentRunsService({
+            findAllInOrganizationOrTenant: jest.fn().mockResolvedValue({ items: [{ id: 'title' }] })
+        } as unknown as XpertAgentExecutionService)
+        const child = { id: 'child', parentId: 'root', invocationKind: 'sub_agent' as const, sourceToolCallId: 'call' }
+        const copy = {
+            historicalAgentRuns: [{ id: 'title' }, { ...child, inputs: { input: 'private' } }],
+            agentRuns: [{ id: 'title' }, child]
+        }
+        await service.filterCopiedHistory([copy])
+        expect(copy.agentRuns).toEqual([child])
+    })
+
     it.each([false, true])('omits runtime and legacy title runs in history (restricted=%s)', async (restricted) => {
         jest.spyOn(presentation, 'usesRuntimePresentation').mockReturnValue(restricted)
         const common = { category: 'agent', parentId: 'root', threadId: 'thread', status: 'success' }

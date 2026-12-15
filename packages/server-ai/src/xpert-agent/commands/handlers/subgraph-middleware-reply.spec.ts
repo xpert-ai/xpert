@@ -135,7 +135,7 @@ describe('middleware responses in the Agent graph', () => {
             { ...input(question), inputIdentity: { id: 'hit' } },
             { ...config, version: 'v2' }
         )) {
-            const content = map(event)
+            const content = await map(event)
             if (content?.type === 'text') text.push(content.text)
         }
         expect(text).toEqual([answer])
@@ -164,7 +164,7 @@ describe('middleware responses in the Agent graph', () => {
         const map = createMapStreamEvents(new Logger(), new Subscriber(), { unmutes: [[agentKey, 'xpert-1']] })
         const text = []
         for await (const event of graph.streamEvents(input(question), { ...config, version: 'v2' })) {
-            const content = map(event)
+            const content = await map(event)
             if (content?.type === 'text') text.push(content.text)
         }
         expect(text).toEqual([answer])

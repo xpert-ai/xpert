@@ -383,7 +383,7 @@ export class AgentInvocationRuntime {
                 error instanceof ExecutionCancelledError &&
                 access.controlAdapter === 'native-graph' &&
                 latest &&
-                isBuiltinInlineGraph(latest) &&
+                isBuiltinInlineGraph(latest, error.executionId) &&
                 !strategy.capabilities.background
             ) {
                 const saved = await this.updateLatest(
@@ -767,7 +767,11 @@ export class AgentInvocationRuntime {
                 throw invocationError('CallConflict')
             if (invocationCanRelease(latest.invocation)) return latest
             if (latest.invocation.runnerTermination) return latest
-            if (hostEvidence && observation.controlEvidence?.source === 'native_graph' && !isBuiltinInlineGraph(latest))
+            if (
+                hostEvidence &&
+                observation.controlEvidence?.source === 'native_graph' &&
+                !isBuiltinInlineGraph(latest, observation.controlEvidence.executionId)
+            )
                 throw invocationError('CallConflict')
             const checked = hostEvidence
                 ? observation

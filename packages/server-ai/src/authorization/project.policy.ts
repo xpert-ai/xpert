@@ -1,5 +1,6 @@
+import { ProjectPluginReads } from './project-plugin-reads'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
-import { ForbiddenException, Injectable } from '@nestjs/common'
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common'
 import {
     AIPermissionsEnum,
     SecretTokenBindingType,
@@ -14,6 +15,7 @@ import {
     type ResourceAccessPolicy,
     type ResourceGrant,
     type ActionKey,
+    PublicPluginViews,
     ResourcePolicy,
     ViewOperations
 } from '@xpert-ai/server-core'
@@ -21,6 +23,7 @@ import type { XpertProjectAccess } from '../xpert-project/services/project-acces
 import {
     canProjectAction,
     isProjectAction,
+    isProjectMemberRole,
     projectOverviewAction,
     visitorReadActions,
     visitorProjectViews,
@@ -47,6 +50,7 @@ export class ProjectMembership {
         readonly userId: string,
         readonly access: {
             role: XpertProjectAccess['role']
+            pluginReads?: ProjectPluginReads
             /** Set only by the command handler after the runtime binding has passed assertEdit. */
             command?: 'task.update'
             project: Pick<XpertProjectAccess['project'], 'id' | 'tenantId' | 'organizationId' | 'status'>
@@ -58,31 +62,43 @@ export class ProjectMembership {
 class VisitorViewScope {
     constructor(
         readonly viewKeys: readonly string[],
-        readonly overview: boolean
+        readonly overview: boolean,
+        readonly plugins: ProjectPluginReads
     ) {}
+}
+
+// The guard keeps this request-local scope on the authorization decision. It never enters the project response.
+interface ProjectGrant extends ResourceGrant {
+    pluginReads?: ProjectPluginReads
+}
+
+export function currentProjectPluginReads() {
+    const grant = getRequestAuthorization(RequestContext.currentRequest())?.grant
+    return grant && 'pluginReads' in grant && grant.pluginReads instanceof ProjectPluginReads
+        ? grant.pluginReads
+        : ProjectPluginReads.empty
 }
 
 @Injectable()
 @ResourcePolicy('project')
 export class ProjectPolicy implements ResourceAccessPolicy {
-    resolve({ subject, resource, action, context }: AuthorizationInput): ResourceGrant | undefined {
+    constructor(@Optional() private readonly catalog?: PublicPluginViews) {}
+
+    async resolve({ subject, resource, action, context }: AuthorizationInput): Promise<ProjectGrant | undefined> {
         if (resource.kind !== 'project' || !('projectId' in resource) || !resource.projectId) return
         const { projectId } = resource
         if (!isPublicVisitorSession(subject)) {
             const membership = context.access
-            if (
-                !(membership instanceof ProjectMembership) ||
-                membership.userId !== subject.id ||
-                !isProjectAction(action)
-            )
-                return
+            if (!(membership instanceof ProjectMembership) || membership.userId !== subject.id) return
             const { role, project, command } = membership.access
             if (
                 !project?.status ||
                 project.id !== projectId ||
                 project.tenantId !== subject.tenantId ||
                 (project.organizationId ?? null) !== context.organizationId ||
-                !canProjectAction({ role, archived: project.status === 'archived', command }, action)
+                !(isProjectAction(action)
+                    ? canProjectAction({ role, archived: project.status === 'archived', command }, action)
+                    : isProjectMemberRole(role) && membership.access.pluginReads?.allows(action))
             )
                 return
             return { resourceId: projectId, role }
@@ -98,7 +114,9 @@ export class ProjectPolicy implements ResourceAccessPolicy {
 
         if (!context.http) {
             const access = context.access
-            if (!(access instanceof VisitorViewScope) || !isProjectAction(action)) return
+            if (!(access instanceof VisitorViewScope)) return
+            if (access.plugins.allows(action)) return { resourceId: projectId, role: 'visitor' }
+            if (!isProjectAction(action)) return
             if (access.overview && canProjectAction({ role: 'visitor' }, action))
                 return { resourceId: projectId, role: 'visitor' }
             if (access.viewKeys.some((viewKey) => canProjectAction({ role: 'visitor', viewKey }, action)))
@@ -107,6 +125,19 @@ export class ProjectPolicy implements ResourceAccessPolicy {
         }
 
         const { method, params, headerNames, queryKeys } = context.http
+        const pluginReads = (key?: string) =>
+            ProjectPluginReads.load(
+                this.catalog,
+                {
+                    hostType: 'project',
+                    hostId: projectId,
+                    tenantId: subject.tenantId,
+                    userId: subject.id,
+                    organizationId: context.organizationId,
+                    locale: RequestContext.getLanguageCode()
+                },
+                key
+            )
         const read = method === 'GET' || method === 'HEAD'
         if (action === projectOverviewAction || action === 'conversation.read') {
             if (!read || context.http.endpointPermission !== AIPermissionsEnum.XPERT_PROJECT_VIEW) return
@@ -117,6 +148,7 @@ export class ProjectPolicy implements ResourceAccessPolicy {
                 return
             }
             return {
+                ...(action === projectOverviewAction && { pluginReads: await pluginReads() }),
                 resourceId: projectId,
                 role: 'visitor',
                 permission: AIPermissionsEnum.XPERT_PROJECT_VIEW,
@@ -141,8 +173,26 @@ export class ProjectPolicy implements ResourceAccessPolicy {
                 (action !== ViewOperations.ExecuteAction ||
                     (!!params.actionKey && visitorReadActions(view.viewKey).includes(params.actionKey)))
         )
-        if (!matches) return
+        let plugins: ProjectPluginReads | undefined
+        if (!matches) {
+            if (action === ViewOperations.ListSlot) {
+                if (params.slot !== 'project.content') return
+                plugins = await pluginReads()
+                if (!plugins.views.size) return
+            } else {
+                if (!params.viewKey || projectViewActions.some((view) => view.viewKey === params.viewKey)) return
+                plugins = await pluginReads(params.viewKey)
+                const view = plugins.views.get(params.viewKey)
+                if (
+                    !view ||
+                    (action === ViewOperations.ExecuteAction &&
+                        (!params.actionKey || !view.actions.has(params.actionKey)))
+                )
+                    return
+            }
+        }
         return {
+            ...(plugins && { pluginReads: plugins }),
             resourceId: projectId,
             role: 'visitor',
             permission: AIPermissionsEnum.XPERT_PROJECT_VIEW,
@@ -202,18 +252,23 @@ export async function authorizedVisitorAccess(
             decision.params.viewKey === view.viewKey
         )
     })
+    const plugins = currentProjectPluginReads()
     const access = new VisitorViewScope(
         views.map((view) => view.viewKey),
-        decision.action === projectOverviewAction
+        decision.action === projectOverviewAction,
+        plugins
     )
     const allowed = await authorization.evaluateMany({
         subject,
         resource,
-        actions: access.overview ? [...viewActions, 'conversation.read'] : viewActions,
+        actions: [...viewActions, ...plugins.permissions, ...(access.overview ? ['conversation.read' as const] : [])],
         context: { organizationId: RequestContext.getOrganizationId() ?? null, access }
     })
     return {
-        views: visitorProjectViews(allowed),
+        views: [
+            ...visitorProjectViews(allowed).filter((view) => access.viewKeys.includes(view.viewKey)),
+            ...plugins.visible(allowed)
+        ],
         allowedActions: access.overview && allowed['conversation.read'] ? ['conversation.read'] : []
     }
 }

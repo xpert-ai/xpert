@@ -126,6 +126,14 @@ import { ReadTrailActivityHandler } from './execution-view/read-trail-activity.h
             ) => new AgentInvocationRuntime(store, registry, (invocation) => activity.recorder(invocation), tasks)
         }
     ],
-    exports: [RuntimeMessageAccessService, AgentInvocationRuntime, AgentRuntimeRegistry, AgentInvocationFactoryService]
+    exports: [
+        NativeAgentInvocationReader,
+        AgentInvocationStore,
+        InvocationActivityService,
+        RuntimeMessageAccessService,
+        AgentInvocationRuntime,
+        AgentRuntimeRegistry,
+        AgentInvocationFactoryService
+    ]
 })
 export class AgentInvocationModule {}

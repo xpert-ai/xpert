@@ -77,6 +77,17 @@ describe('execution cancellation scope', () => {
         scope.dispose()
     })
 
+    it('removes a leased worker controller without closing its task on approval', async () => {
+        const execution = jest.fn()
+        const service = new ExecutionCancelService(
+            {} as RedisClientType,
+            { tasks: { execution } } as unknown as ExecutionControlStore
+        )
+        const worker = executionAbortScope('leased', service, [])
+        worker.dispose(false)
+        expect(execution).not.toHaveBeenCalled()
+    })
+
     it('receives scoped cancellation through Redis on a different worker', async () => {
         let receive!: (message: string) => void
         const redis = {

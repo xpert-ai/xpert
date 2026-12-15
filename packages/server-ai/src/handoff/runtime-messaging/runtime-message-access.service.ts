@@ -1,3 +1,5 @@
+import { isBackgroundWorker } from '../../xpert-agent/dynamic-subagents/background-strategy'
+import { NativeAgentInvocationReader } from '../../agent-invocation/native-invocation-reader'
 import { Injectable } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { ResolveExecutionIdentityCommand, runWithExecutionIdentity, UserOrganization } from '@xpert-ai/server-core'
@@ -47,7 +49,8 @@ export class RuntimeMessageAccessService {
     constructor(
         private readonly dataSource: DataSource,
         private readonly factory: AgentInvocationFactoryService,
-        private readonly commands: CommandBus
+        private readonly commands: CommandBus,
+        private readonly native?: NativeAgentInvocationReader
     ) {}
 
     async withActor<T>(scope: AgentInvocationScope, work: (user: IUser) => Promise<T>): Promise<T> {
@@ -131,7 +134,10 @@ export class RuntimeMessageAccessService {
                     : scope.callerType === 'project_agent' || recipient.xpertId !== scope.callerXpertId)
             )
                 throw runtimeMessageError('Access')
-            const invocation = await this.factory.createCapturedApi(scope).inspect(id)
+            const invocation =
+                isBackgroundWorker(record.invocation) && record.providerSource.kind === 'builtin' && this.native
+                    ? await this.native.inspect(record.invocation)
+                    : await this.factory.createCapturedApi(scope).inspect(id)
             const conversation = await this.dataSource.getRepository(ChatConversation).findOneBy({
                 id: recipient.conversationId,
                 tenantId: scope.tenantId,
