@@ -1,4 +1,5 @@
 import { OnboardingApplicationCatalogService } from '../applications/onboarding-application-catalog.service'
+import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
@@ -136,11 +137,46 @@ describe('application onboarding ownership and HTTP boundary', () => {
     })
 
     it('waits for every dependency before exposing configuration or allowing initialization', async () => {
-        queries.execute.mockResolvedValue({ ready: false, plugins: [] })
+        queries.execute.mockImplementation(async (query) =>
+            query instanceof GetApplicationPluginReadinessQuery ? { ready: false, plugins: [] } : []
+        )
         expect((await call('detail?pluginName=p&appName=a')).status).toBe(503)
         expect((await call('initialize', input)).status).toBe(503)
         expect(applications.getDetail).not.toHaveBeenCalled()
         expect(applications.initialize).not.toHaveBeenCalled()
+    })
+
+    it('accepts a verified organization file package and rechecks visibility before initialization', async () => {
+        const identity = { pluginName: 'agent-plugin/example', appName: 'example' }
+        const application = { ...identity, id: 'example', config: { scope: 'organization' } }
+        applications.getCatalog.mockResolvedValue([{ application, status: { status: 'ready' } }])
+        let enabled = true
+        queries.execute.mockImplementation(async (query) => {
+            if (query instanceof GetApplicationPluginReadinessQuery) return { ready: false, plugins: [] }
+            if (query instanceof ListAgentPluginApplicationsQuery && enabled) {
+                return [{ source: 'agent-plugin', application }]
+            }
+            return []
+        })
+        const response = await call('catalog')
+        expect(await response.json()).toMatchObject([{ ...identity, availability: 'available' }])
+        expect(queries.execute).toHaveBeenCalledWith(
+            new ListAgentPluginApplicationsQuery('organization', false, identity)
+        )
+        const detail = 'detail?' + new URLSearchParams(identity)
+        expect((await call(detail)).status).toBe(200)
+        application.config.scope = 'personal'
+        expect((await call(detail)).status).toBe(503)
+        application.config.scope = 'organization'
+        enabled = false
+        expect((await call('initialize', { ...input, ...identity })).status).toBe(503)
+        expect(applications.initialize).not.toHaveBeenCalled()
+    })
+
+    it('keeps a known native dependency plan authoritative while a plugin is activating', async () => {
+        queries.execute.mockResolvedValue({ ready: false, plugins: [{ installed: true, ready: false }] })
+        expect((await call('detail?pluginName=p&appName=a')).status).toBe(503)
+        expect(queries.execute).not.toHaveBeenCalledWith(expect.any(ListAgentPluginApplicationsQuery))
     })
 
     it('uses the existing initializer with an explicit organization scope, preserving configured selections', async () => {

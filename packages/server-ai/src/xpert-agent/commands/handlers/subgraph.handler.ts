@@ -1,3 +1,4 @@
+import { createConversationTurn, isPrimaryAgentRun } from '../../conversation-turn'
 import { EVENT_RUN_ORIGIN, eventOriginForRun } from '../../../agent-event/agent-event-run-context'
 import { TemplateSubagentRuntimeService } from '../../template-subagents/template-subagent-runtime.service'
 import { createTemplateSubagentsMiddleware } from '../../template-subagents/template-subagents.middleware'
@@ -909,20 +910,8 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         const { additionalBindings } = connectorScope
         const chatBindingIds = new Set(connectorScope.connectorBindingIds)
         for (const { bindingId } of selectedRuntimeConnectorBindings) chatBindingIds.add(bindingId)
-        const conversationTurn =
-            options.conversationId && thread_id && execution.id && runtimeUserId && runtimeXpert.tenantId
-                ? {
-                      conversationId: options.conversationId,
-                      threadId: thread_id,
-                      executionId: execution.id,
-                      inputMessageId: options.inputMessageId,
-                      tenantId: runtimeXpert.tenantId,
-                      organizationId: runtimeOrganizationId,
-                      userId: runtimeUserId,
-                      isStart,
-                      leaderKey
-                  }
-                : undefined
+        const primary = isPrimaryAgentRun(options, agent, isWorker(command))
+        const conversationTurn = createConversationTurn(options, middlewareScope, primary)
         const middlewareRuntime = this.agentMiddlewareRuntimeService.createScopedApi(
             {
                 ...middlewareRuntimeScope,
@@ -957,7 +946,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             tools: toolMap,
             runtime: middlewareRuntime
         }
-        bindWorkerHost(middlewareContext, command, agent, xpertGraph, locals)
+        if (primary) bindWorkerHost(middlewareContext, command, agent, xpertGraph, locals)
         const builtinMiddlewareEntries: Array<{ key: string; middleware: AgentMiddleware }> = []
         const templateRuntime = createTemplateRuntimeMiddleware(
             runtimeXpert,

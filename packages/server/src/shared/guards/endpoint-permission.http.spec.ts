@@ -1,3 +1,4 @@
+import { RequestContext, RequestContextMiddleware } from '@xpert-ai/plugin-sdk'
 import { FixturePublicPolicy } from './public-policy.test-fixture'
 import { AuthorizationModule, AuthorizationService } from '../../authorization/index'
 import { ResourceAction } from '../../authorization/model'
@@ -44,6 +45,7 @@ class RuntimeAuthentication implements CanActivate {
 		if (request.headers['x-disabled'] === 'true') throw new UnauthorizedException()
 		request.user = {
 			id: 'user',
+			type: UserType.USER,
 			tenantId: 'tenant',
 			roleId: 'role',
 			isActive: request.headers['x-disabled'] !== 'true',
@@ -100,6 +102,11 @@ class FixtureController extends CrudParent {
 }
 @Controller('undeclared')
 class UndeclaredController {
+	@Get('source')
+	source() {
+		return { origin: RequestContext.currentInitiator(), userId: RequestContext.currentInitiatorId() }
+	}
+
 	@Get() read() {
 		return { private: true }
 	}
@@ -222,6 +229,7 @@ describe('role-independent HTTP permissions after authentication', () => {
 			]
 		}).compile()
 		app = module.createNestApplication()
+		app.use(new RequestContextMiddleware().use)
 		// Credential decoding is a fixture; the real common guard still controls route admission.
 		app.use((request: { url: string; headers: Record<string, string> }, _response: unknown, next: () => void) => {
 			if (request.url.startsWith('/runtime/')) request.headers['x-client-secret'] = 'cs-x-fixture'
@@ -233,6 +241,15 @@ describe('role-independent HTTP permissions after authentication', () => {
 		origin = await app.getUrl()
 	})
 	afterAll(() => app.close())
+	it('binds the authenticated origin after guards on endpoints with no permission metadata', async () => {
+		const response = await fetch(`${origin}/undeclared/source`, {
+			headers: { 'organization-id': 'org', 'x-principal-user-id': 'body-user', 'x-initiator-id': 'forged' }
+		})
+		expect(await response.json()).toEqual({
+			origin: { userId: 'user', tenantId: 'tenant', organizationId: 'org', authenticationType: 'user' },
+			userId: 'user'
+		})
+	})
 	it.each(['key', 'secret'])(
 		'accepts roleless technical %s runtime credentials without granting configuration access',
 		async (kind) => {

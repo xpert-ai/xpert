@@ -319,12 +319,20 @@ export interface HostMethods {
     input: import('./workbench-entry').WorkbenchNavigation
     output: import('./workbench-entry').ResolvedWorkbenchTarget
   }
+  projectContentViews: {
+    input: import('./projects/project-types').ProjectScope
+    output: XpertExtensionViewManifest[]
+  }
+  projectContentCommand: {
+    input: { sessionId: string; commandKey: string; payload: unknown }
+    output: import('./projects/project-view-types').ContentCommandResult
+  }
   projectViewManifest: {
     input: import('./projects/project-types').ProjectScope & { viewKey: string }
     output: XpertExtensionViewManifest
   }
   openProjectView: {
-    input: import('./projects/project-types').ProjectScope & { viewKey: string }
+    input: import('./projects/project-types').ProjectScope & { viewKey: string; content?: boolean }
     output: ProfileViewSession
   }
   closeProjectView: { input: string; output: { closed: boolean } }

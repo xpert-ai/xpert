@@ -582,7 +582,16 @@ export class ViewExtensionService {
 		}
 
 		const baseContext = buildBaseViewHostContext(hostType, hostId)
-		const resolutionOptions = viewRequestOptions(options)
+		// Only an interactive editor can open the settings provider on an unpublished target.
+		// All data, entry and action paths still pass through the host's draft author check.
+		const draftSettings =
+			hostType === 'agent' &&
+			request &&
+			'viewKey' in request &&
+			request.viewKey === 'platform.assistant-settings__settings' &&
+			!grant &&
+			!RequestContext.currentApiPrincipal()
+		const resolutionOptions = viewRequestOptions(draftSettings ? { ...options, isDraft: true } : options)
 		const access: ViewHostAccess = definition.resolveViewAccess
 			? await definition.resolveViewAccess(baseContext, grant)
 			: { mode: 'standard' }
@@ -609,7 +618,13 @@ export class ViewExtensionService {
 			throw new NotFoundException(`View host '${hostType}:${hostId}' was not found`)
 		}
 
-		await this.permissionService.assertHostReadable(definition, baseContext, resolution, resolutionOptions)
+		try {
+			await this.permissionService.assertHostReadable(definition, baseContext, resolution, resolutionOptions)
+		} catch (error) {
+			// Keep an inaccessible settings view indistinguishable from an undiscovered one.
+			if (draftSettings && error instanceof ForbiddenException) throw new NotFoundException()
+			throw error
+		}
 
 		const contextExtension = isRecord(resolution.context) ? resolution.context : {}
 

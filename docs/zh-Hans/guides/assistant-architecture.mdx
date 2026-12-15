@@ -493,26 +493,17 @@ scope 约束如下：
 
 这也是为什么 `AssistantBinding.assistantId` 其实存的是 `Xpert.id`。
 
-## xpert_shared 的上下文能力
+## xpert_shared 的工作区上下文和编排
 
-`xpert_shared` 不只是一个普通聊天入口，它还是 Xpert 工作区和 Studio 的共享上下文助手。
+`xpert_shared` 绑定到已发布的 Xpert。路由在 ChatKit 请求中提供 `env.workspaceId` 和 `env.xpertId`，Workbench 可以补充业务上下文。路由信息不授予助手草稿的写入权限。
 
-前端会在特定场景把上下文放进 ChatKit `request.context`，例如：
+主 Agent 启用 `assistant-creation` 后默认使用简易模式。两种模式都通过 `create_assistant` 创建助手。显式选择 `advanced` 后，助手可以在目标的「助理设置 → 编排」中读写 YAML。
 
-- `workspaceId`
-- `xpertId`
-- `targetXpertId`
-- `unsaved`
-- `baseDraftHash`
+- 从创建回执或可编辑的助手选项中取得 `targetRef`。每次调用都要验证签名、当前身份和目标权限。
+- 调用 `getCurrentXpert` 读取目标草稿，调用 `editXpert` 时传回同一引用与 `revision`。默认只校验，显式应用才保存，发布另行授权。
+- 结果卡打开目标编排页。页面发现版本变化时会保护未保存的内容。工作区技能和提示词工作流变更保留各自的审批与刷新流程。
 
-服务端的 `XpertAuthoringMiddleware` 会消费这些上下文，用于：
-
-- 读取当前 Xpert 草稿
-- 列出工作区资源
-- 创建或编辑 Xpert 草稿
-- 在需要时向前端回推 `navigate_to_studio`、`refresh_studio` 等 effect
-
-所以 `xpert_shared` 的本质仍然是“绑定到已发布 Xpert 的助手入口”，只是它在工作区场景里额外具备了上下文感知与创作能力。
+使用旧创作中间件的自定义助手需要在草稿中换用新版创建能力、调整提示词并重新发布。平台不会根据当前 Studio 页面推断编排目标。
 
 ## 关键文件索引
 

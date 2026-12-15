@@ -4,6 +4,7 @@ import type { ManagedQueueExecutionPool } from '@xpert-ai/plugin-sdk'
 import type {
 	ApiKeyBindingType,
 	ApiPrincipalType,
+	IRequestInitiator,
 	ApiPrincipalResourceScope,
 	SecretTokenBindingType,
 	TEnterpriseH5TokenScope
@@ -87,6 +88,7 @@ export type ManagedQueueEnvelope<TPayload = unknown> = {
 	organizationId?: string | null
 	scopeKey?: string | null
 	userId?: string | null
+	initiator?: IRequestInitiator
 	actor?: ManagedQueueActorSnapshot
 	delegation?: ManagedQueueDelegationSnapshot
 	/** @deprecated Read-only compatibility for already queued jobs. */

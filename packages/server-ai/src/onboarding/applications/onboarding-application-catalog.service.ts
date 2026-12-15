@@ -7,6 +7,8 @@ import {
 } from '@xpert-ai/contracts'
 import { ListSetupApplicationsQuery, GetApplicationPluginReadinessQuery } from '@xpert-ai/server-core'
 import { t } from 'i18next'
+import { ListAgentPluginApplicationsQuery } from '../../agent-plugin/applications/queries/list-applications.query'
+import type { ResolvedApplication } from '../../plugin-resource/application/loaded-applications'
 import { PluginApplicationService } from '../../plugin-resource/application/plugin-application.service'
 
 @Injectable()
@@ -46,8 +48,23 @@ export class OnboardingApplicationCatalogService {
         return [...items, ...(await this.queries.execute(new ListSetupApplicationsQuery(items.map((item) => item.id))))]
     }
 
-    private pluginReadiness(pluginName: string, appName: string): Promise<SetupApplicationPluginReadiness> {
-        return this.queries.execute(new GetApplicationPluginReadinessQuery(pluginName, appName))
+    private async pluginReadiness(pluginName: string, appName: string): Promise<SetupApplicationPluginReadiness> {
+        const native = await this.queries.execute(new GetApplicationPluginReadinessQuery(pluginName, appName))
+        if (native.ready || native.plugins.length) return native
+
+        // File packages have no native server runtime. Recheck the caller's enabled, verified installation
+        // on each request, including completion after a catalog page has been open for a while.
+        const packages = await this.queries.execute<ListAgentPluginApplicationsQuery, ResolvedApplication[]>(
+            new ListAgentPluginApplicationsQuery('organization', false, { pluginName, appName })
+        )
+        const ready = packages.some(
+            ({ source, application }) =>
+                source === 'agent-plugin' &&
+                application.pluginName === pluginName &&
+                application.appName === appName &&
+                getPluginApplicationScopes(application.config.scope).includes('organization')
+        )
+        return ready ? { ready: true, plugins: [] } : native
     }
 
     async assertPluginsReady(pluginName: string, appName: string) {

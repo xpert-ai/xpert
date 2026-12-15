@@ -9,7 +9,8 @@ import {
     SearchCheck,
     TriangleAlert,
     ChevronDown,
-    ChevronRight
+    ChevronRight,
+    type RoundedIcon
 } from '@/icons/hugeicons'
 import {
     Button,
@@ -107,7 +108,7 @@ export function Choice({
 }: {
     label: string
     value: string
-    options: Array<{ value: string; label: string }>
+    options: Array<{ value: string; label: string; icon?: RoundedIcon; leading?: React.ReactNode }>
     onChange: (value: string) => void
     disabled?: boolean
     className?: string
@@ -118,9 +119,16 @@ export function Choice({
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
-                {options.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                {options.map(({ value, label, icon: Icon, leading }) => (
+                    <SelectItem key={value} value={value} textValue={label}>
+                        {leading ?? (Icon && <Icon aria-hidden className="size-4 text-muted-foreground" />)}
+                        {leading ? (
+                            <span title={label} className="[[data-slot=select-value]_&]:truncate">
+                                {label}
+                            </span>
+                        ) : (
+                            label
+                        )}
                     </SelectItem>
                 ))}
             </SelectContent>

@@ -41,6 +41,14 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const [createGroup, setCreateGroup] = useState(false)
   const [groupRevision, setGroupRevision] = useState(0)
   const [state, setState] = useState<AppState | null>(null)
+  const binding = JSON.stringify([
+    state?.config.apiUrl ?? null,
+    state?.profile?.user.tenantId ?? null,
+    state?.profile?.user.id ?? null,
+    state?.profile?.organizationId ?? null
+  ])
+  const projectNavigation = useProjectNavigation(binding, state?.profile?.organizationId ?? null)
+  const { leaveGuard } = projectNavigation
   const [fatal, setFatal] = useState('')
   const [bots, setBots] = useState<Bot[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -69,9 +77,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   }
   const currentPosition = () => historyRef.current.entries[historyRef.current.index]
   const [authority, setAuthority] = useState<DesktopWorkbenchTarget>()
-  const selectBot = (id: string, threadId: string | null = null, destinationWorkspace = workspaceId) => {
-    projectNavigation.leave()
+  const selectBot = async (id: string, threadId: string | null = null, destinationWorkspace = workspaceId) => {
+    if (!(await projectNavigation.leave())) return false
     writeHistory(visit(historyRef.current, { botId: id, threadId, workspaceId: destinationWorkspace }))
+    if (workspaceId !== destinationWorkspace) setWorkspaceId(destinationWorkspace)
     setAuthority(undefined)
     setEntryBot(null)
     setInitialWorkbench(null)
@@ -86,10 +95,12 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     setSelectionVersion((value) => value + 1)
     setNotice(undefined)
     rememberSession({ botId: id, threadId })
+    return true
   }
-  const selectGroup = (id: string) => {
-    projectNavigation.leave()
-    writeHistory(visit(historyRef.current, { groupId: id, workspaceId }))
+  const selectGroup = async (id: string, destinationWorkspace = workspaceId) => {
+    if (!(await projectNavigation.leave())) return false
+    writeHistory(visit(historyRef.current, { groupId: id, workspaceId: destinationWorkspace }))
+    if (workspaceId !== destinationWorkspace) setWorkspaceId(destinationWorkspace)
     setAuthority(undefined)
     setEntryBot(null)
     setInboxScope(null)
@@ -97,6 +108,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     selectedRef.current = null
     setSelectedGroup(id)
     setInitialWorkbench(null)
+    return true
   }
   const onConversationRead = useCallback((botId: string, threadId: string | null) => {
     setNotice((value) => ({ botId, threadId, revision: (value?.revision ?? 0) + 1 }))
@@ -117,6 +129,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const [dark, setDark] = useState(false)
   const [preview, setPreview] = useState<Pick<ConnectionConfig, 'theme' | 'appearance' | 'locale'> | null>(null)
   const signOut = useCallback(async () => {
+    if (leaveGuard.current && !(await leaveGuard.current()) && !window.confirm(t('Discard unsaved changes?'))) return
     try {
       const next = await invoke('logout')
       setPreview(null)
@@ -125,7 +138,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     } catch (error) {
       setError(error instanceof Error ? error.message : t('The operation failed. Please retry.'))
     }
-  }, [])
+  }, [leaveGuard])
   const menuReady = state !== null && !state.needsLanguageSelection && !state.needsComputerSetup
   useEffect(() => {
     if (!menuReady) return
@@ -149,17 +162,9 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const request = useRef(0)
   const loadingBots = useRef<number | null>(null)
   const nextStartupPage = useRef<Promise<{ bots: Bot[]; next: string | null }> | null>(null)
-  const binding = JSON.stringify([
-    state?.config.apiUrl ?? null,
-    state?.profile?.user.tenantId ?? null,
-    state?.profile?.user.id ?? null,
-    state?.profile?.organizationId ?? null
-  ])
-
-  const projectNavigation = useProjectNavigation(binding, state?.profile?.organizationId ?? null)
   const bosiEntry = useBosiEntry(binding, !!state?.profile?.organizationId)
-  const openBosi = () => {
-    projectNavigation.leave()
+  const openBosi = async () => {
+    if (!(await projectNavigation.leave())) return
     navigationVersion.current++
     selectedRef.current = null
     setSelected(null)
@@ -256,41 +261,32 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
     [binding]
   )
 
-  const islandReview = useRef<(target: { botId: string; threadId: string }) => void>(() => {})
-  islandReview.current = ({ botId, threadId }) => {
-    if (!bots.some((item) => item.id === botId)) return
-    setInboxScope(null)
-    setSettings(false)
-    setCatalog(false)
-    setCreateGroup(false)
-    setWorkspaceId('')
-    if (entryBot || selectedGroup || selected !== botId || (notice?.threadId ?? initialThread) !== threadId)
-      selectBot(botId, threadId, '')
-  }
-  useEffect(() => {
-    if (!navigationReady || !state?.profile?.organizationId) return
-    return window.xpertDesktop?.onIslandReview?.((target) => islandReview.current(target))
-  }, [binding, navigationReady, state?.profile?.organizationId])
-  const dockNavigate = useRef<(target: AgentDockTarget) => void>(() => {})
-  dockNavigate.current = (target) => {
-    setSettings(false)
-    setCreateGroup(false)
-    setCatalog(false)
-    setWorkspaceId('')
-    setOnboardingDismissed(true)
+  const dockNavigate = useRef<(target: AgentDockTarget, fromIsland?: boolean) => void>(() => {})
+  dockNavigate.current = async (target, fromIsland) => {
+    if (fromIsland && !bots.some((item) => item.id === target.id)) return
     if (target.kind === 'group') {
-      selectGroup(target.id)
+      if (!(await selectGroup(target.id, ''))) return
     } else if (
       entryBot ||
       selectedGroup ||
       selected !== target.id ||
       (target.threadId && (notice?.threadId ?? initialThread) !== target.threadId)
     ) {
-      selectBot(target.id, target.threadId, '')
-    } else {
-      setInboxScope(null)
-    }
+      if (!(await selectBot(target.id, target.threadId, ''))) return
+    } else if (!(await projectNavigation.leave())) return
+    setInboxScope(null)
+    setSettings(false)
+    setCreateGroup(false)
+    setCatalog(false)
+    setWorkspaceId('')
+    setOnboardingDismissed(true)
   }
+  useEffect(() => {
+    if (!navigationReady || !organizationId) return
+    return window.xpertDesktop?.onIslandReview?.(({ botId, threadId }) =>
+      dockNavigate.current({ kind: 'assistant', id: botId, threadId }, true)
+    )
+  }, [binding, navigationReady, organizationId])
   useEffect(() => {
     if (!navigationReady || !organizationId) return
     return window.xpertDesktop?.onDockNavigate?.(binding, (target) => dockNavigate.current(target))
@@ -469,14 +465,12 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
   const chatVisible = true
   const showOnboarding =
     !workspace && !selectedGroup && !onboardingDismissed && navigationReady && !!state.profile?.organizationId
-  const revealBot = (id: string) => {
-    if (workspace && bots.find((item) => item.id === id)?.workspaceId !== workspace.id) setWorkspaceId('')
-  }
+  const botWorkspace = (id: string, items = bots) =>
+    workspace && items.find((item) => item.id === id)?.workspaceId !== workspace.id ? '' : workspaceId
   const openConversation = (action: OpenConversationAction) => {
     const target = bots.find((bot) => (bot.assistantId || bot.id) === action.assistantId)
     if (!target || !action.threadId) throw new Error(t('Unavailable'))
-    revealBot(target.id)
-    selectBot(target.id, action.threadId, workspace && target.workspaceId !== workspace.id ? '' : workspaceId)
+    return selectBot(target.id, action.threadId, botWorkspace(target.id))
   }
   const positionFor = (session: DesktopLastSession): ChatPosition => ({
     ...session,
@@ -561,7 +555,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
       ? (bots.find((item) => (item.assistantId || item.id) === activeAssistantId)?.id ?? null)
       : (bot?.id ?? null)
   const openWorkbench = async (target: WorkbenchNavigation, conversation?: OpenConversationAction) => {
-    projectNavigation.leave()
+    if (!(await projectNavigation.leave())) return false
     const revision = ++navigationVersion.current
     const entry = await invoke('resolveWorkbenchEntry', target)
     if (bindingRef.current !== binding || navigationVersion.current !== revision) return false
@@ -643,14 +637,13 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                   ))
                 )
                   throw new Error(t('Unavailable'))
-              } else if (item.action) await openConversation(item.action)
+              } else if (item.action && !(await openConversation(item.action))) throw new Error(t('Unavailable'))
             }}
           >
             <VoiceProvider
               key={`${binding}:${state.config.apiUrl}`}
-              onOpen={(target) => {
-                revealBot(target.botId)
-                selectBot(target.botId, target.threadId)
+              onOpen={async (target) => {
+                if (!(await selectBot(target.botId, target.threadId, botWorkspace(target.botId)))) return
                 if (target.conversationId)
                   setInitialVoice({ assistantId: target.assistantId, conversationId: target.conversationId })
               }}
@@ -686,10 +679,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         : activeBotId
                     }
                     selectedProject={projectNavigation.current?.project.id}
-                    onSelectProject={(project) => {
+                    onSelectProject={async (project) => {
+                      if (!(await projectNavigation.open(project))) return
                       navigationVersion.current++
                       setInboxScope(null)
-                      projectNavigation.open(project)
                     }}
                     canGoBack={projectNavigation.active || historyIndex(-1) >= 0}
                     canGoForward={
@@ -701,7 +694,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                       if (!projectNavigation.active) navigateHistory(direction)
                       else if (direction === 1) projectNavigation.chat()
                       else if (projectNavigation.current?.chat) projectNavigation.page()
-                      else projectNavigation.leave()
+                      else void projectNavigation.leave()
                     }}
                     selectedGroup={selectedGroup}
                     groupRevision={groupRevision}
@@ -719,11 +712,11 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     }}
                     onBotSaved={async (id) => {
                       await loadBots()
-                      selectBot(id)
+                      await selectBot(id)
                     }}
                     onDescriptionSaved={(id, description) => {
                       setBots((items) => items.map((bot) => (bot.id === id ? { ...bot, description } : bot)))
-                      selectBot(id)
+                      void selectBot(id)
                     }}
                     onRefresh={() => void loadBots()}
                     onRefreshOrganizations={async () => {
@@ -735,16 +728,17 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                         if (error instanceof HostError && error.status === 401) setState(await invoke('logout'))
                       }
                     }}
-                    onInbox={(opener) => {
+                    onInbox={async (opener) => {
+                      if (!(await projectNavigation.leave())) return
                       navigationVersion.current++
                       inboxOpener.current = opener
-                      projectNavigation.leave()
                       setInboxScope(binding)
                     }}
                     onSettings={() => openSettings()}
                     onBrowse={() => setCatalog(true)}
                     onLogout={signOut}
                     onOrganization={async (id) => {
+                      if (leaveGuard.current && !(await leaveGuard.current())) return
                       request.current++
                       setBots([])
                       setSelected(null)
@@ -811,7 +805,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                               )
                             )
                         }
-                        selectBot(id, threadId)
+                        await selectBot(id, threadId)
                       }}
                     />
                   ) : bot || selectedGroup ? (
@@ -902,11 +896,10 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
         <CreateGroupDialog
           key={binding}
           onClose={() => setCreateGroup(false)}
-          onCreated={(id) => {
-            selectGroup(id)
-            setWorkspaceId('')
+          onCreated={async (id) => {
             setCreateGroup(false)
             setGroupRevision((value) => value + 1)
+            await selectGroup(id, '')
           }}
         />
       )}
@@ -977,8 +970,7 @@ export function App({ onLaunchReady }: { onLaunchReady?: (failed: boolean) => vo
                     'The assistant is not available yet. Check its publishing status and access permissions, then retry.'
                   )
                 )
-              if (workspace && items.find((item) => item.id === id)?.workspaceId !== workspace.id) setWorkspaceId('')
-              selectBot(id)
+              if (!(await selectBot(id, null, botWorkspace(id, items)))) return
               setError('')
               setCatalog(false)
               if (linkedTemplate) await window.xpertDesktop?.templateLinks?.dismiss(linkedTemplate)

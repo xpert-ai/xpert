@@ -3,16 +3,22 @@ import { toSignal } from '@angular/core/rxjs-interop'
 import { Store } from '@cloud/app/@core/state'
 import { RETAINED_VIEW_TAB } from '@cloud/app/@shared/view-extension/renderers/remote-frame-layout'
 import { XpertProjectTaskManagementComponent } from './project-task-management.component'
+import { XpertProjectContentComponent } from './project-content.component'
 import { XpertProjectFilesComponent } from './project-files.component'
 import { XpertProjectConfigComponent } from './project-config.component'
 
 // A defer block mounts once per scope. Keep the DOM attached on tab changes so the
-// browser preserves the iframe, but discard all three documents on an identity change.
+// browser preserves each iframe, but discard all documents on an identity change.
 @Component({
   standalone: true,
   selector: 'xp-project-view-tabs',
   providers: [{ provide: RETAINED_VIEW_TAB, useValue: true }],
-  imports: [XpertProjectTaskManagementComponent, XpertProjectFilesComponent, XpertProjectConfigComponent],
+  imports: [
+    XpertProjectTaskManagementComponent,
+    XpertProjectContentComponent,
+    XpertProjectFilesComponent,
+    XpertProjectConfigComponent
+  ],
   host: { class: 'contents' },
   template: `
     @for (scope of scopes(); track scope.key) {
@@ -23,6 +29,11 @@ import { XpertProjectConfigComponent } from './project-config.component'
             [active]="tasksActive()"
             [pipelineManagement]="path() === 'pipelines'"
           />
+        </div>
+      }
+      @defer (when path() === 'library') {
+        <div class="h-full min-h-0" [hidden]="path() !== 'library'" [attr.inert]="path() === 'library' ? null : ''">
+          <xp-project-content [active]="path() === 'library'" />
         </div>
       }
       @defer (when path() === 'files') {

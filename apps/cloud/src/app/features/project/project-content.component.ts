@@ -1,11 +1,11 @@
 import { HttpClient } from '@angular/common/http'
-import { Component, DestroyRef, HostListener, computed, inject, signal, viewChildren } from '@angular/core'
+import { Component, DestroyRef, HostListener, computed, inject, input, signal, viewChildren } from '@angular/core'
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { ActivatedRoute, Router } from '@angular/router'
 import { TranslateModule } from '@ngx-translate/core'
 import { XpI18nPipe, ZardButtonComponent } from '@xpert-ai/headless-ui'
 import type { XpertExtensionViewManifest, XpertViewQuery } from '@xpert-ai/contracts'
-import { combineLatest, firstValueFrom, map } from 'rxjs'
+import { distinctUntilChanged, filter, firstValueFrom, map } from 'rxjs'
 import { z } from 'zod'
 import { getErrorMessage, injectViewExtensionApi, Store } from '../../@core'
 import { API_XPERT_PROJECT } from '../../@core/constants/app.constants'
@@ -71,7 +71,7 @@ import {
         hostType="project"
         [hostId]="projectId()"
         [manifest]="opened.manifest"
-        [active]="opened.manifest.key === manifest()?.key"
+        [active]="active() && opened.manifest.key === manifest()?.key"
         [runtimeScope]="scope()"
         [runtimeUserId]="readOnly() ? null : userId()"
         [isolatedOrigin]="readOnly()"
@@ -85,6 +85,7 @@ import {
   `
 })
 export class XpertProjectContentComponent {
+  readonly active = input(true)
   private readonly route = inject(ActivatedRoute)
   private readonly router = inject(Router)
   private readonly http = inject(HttpClient)
@@ -98,7 +99,7 @@ export class XpertProjectContentComponent {
   readonly userId = toSignal(this.store.user$.pipe(map((user) => user?.id ?? null)), { initialValue: null })
   private readonly access = inject(ProjectAccessContext)
   private readonly facade = inject(XpertProjectFacade)
-  // A deep link can activate the child route before the shell finishes loading its grants.
+  // A deep link can arrive before the shell finishes loading its grants.
   readonly readableProjectId = computed(() =>
     this.access.canOpen('library', this.facade.projectAccess()) ? this.facade.project()?.id : null
   )
@@ -120,6 +121,7 @@ export class XpertProjectContentComponent {
   readonly error = signal<string | null>(null)
   readonly loading = signal(true)
   private dirty = false
+  private editRevision = 0
   private generation = 0
 
   constructor() {
@@ -141,8 +143,22 @@ export class XpertProjectContentComponent {
       unregister.forEach((dispose) => dispose())
     })
     inject(PageLeaveService).register(() => this.prepareLeave(), this.destroy)
-    combineLatest([this.route.parent!.paramMap, this.route.queryParamMap, toObservable(this.readableProjectId)])
-      .pipe(takeUntilDestroyed())
+    const params = toSignal(this.route.paramMap, { requireSync: true })
+    const query = toSignal(this.route.queryParamMap, { requireSync: true })
+    const target = computed(() => {
+      const id = params().get('id')
+      if (!id || id !== this.readableProjectId()) return null
+      if (!this.active()) return undefined
+      const q = query()
+      return JSON.stringify([id, q.get('view'), q.get('viewSelection'), q.get('viewParameters')])
+    })
+    // Ignore other tabs' URLs without forgetting the last library target. Revocation still clears hidden frames.
+    toObservable(target)
+      .pipe(
+        filter((key) => key !== undefined),
+        distinctUntilChanged(),
+        takeUntilDestroyed()
+      )
       .subscribe(() => void this.load())
   }
 
@@ -154,10 +170,13 @@ export class XpertProjectContentComponent {
   }
   private async load() {
     const generation = ++this.generation
-    const projectId = this.route.parent!.snapshot.paramMap.get('id')
+    const { paramMap, queryParamMap: params } = this.route.snapshot
+    const projectId = paramMap.get('id')
     this.error.set(null)
     if (!projectId || projectId !== this.readableProjectId()) {
+      this.dirty = false
       this.loading.set(true)
+      this.projectId.set('')
       this.mounted.set([])
       this.discovered.set([])
       this.manifest.set(null)
@@ -174,21 +193,26 @@ export class XpertProjectContentComponent {
           views.filter((view) => view.view.type === 'remote_component' && this.registry.supportsView(view))
         )
       }
-      const params = this.route.snapshot.queryParamMap
       const key = params.get('view')
       const view = key ? this.views().find((item) => item.key === key) : this.entries()[0]
       if (key && !view) throw new Error('PROJECT_CONTENT_VIEW_UNAVAILABLE')
-      const query = contentQuery(params.get('viewSelection'), params.get('viewParameters'))
+      const requested = contentQuery(params.get('viewSelection'), params.get('viewParameters'))
+      const existing = this.mounted().find((item) => item.manifest.key === view?.key)
+      const query =
+        existing && JSON.stringify(existing.query) === JSON.stringify(requested) ? existing.query : requested
       this.dirty = false
       this.query.set(query)
       this.manifest.set(view ?? null)
-      if (view)
-        this.mounted.update((opened) => [
-          ...opened.filter(
-            (item) => item.manifest.key !== view.key && item.manifest.workbench?.openMode !== 'on-demand'
-          ),
-          { manifest: view, query }
-        ])
+      if (view) {
+        // Reordering live iframes can reload them. Only remove an editor when it is replaced or closed.
+        this.mounted.update((opened) => {
+          const retained = opened.filter(
+            (item) => item === existing || item.manifest.workbench?.openMode !== 'on-demand'
+          )
+          if (!existing) return [...retained, { manifest: view, query }]
+          return retained.map((item) => (item === existing ? { manifest: view, query } : item))
+        })
+      }
     } catch (error) {
       if (generation === this.generation) {
         this.manifest.set(null)
@@ -201,9 +225,16 @@ export class XpertProjectContentComponent {
 
   async prepareLeave() {
     if (!this.dirty) return true
+    const generation = this.generation
+    const revision = this.editRevision
     const resourceId = this.query().selectionId
     const frame = this.frames().find((item) => item.manifest().key === this.manifest()?.key)
-    return !!resourceId && (await frame?.prepareEditorClose(resourceId)) === true
+    if (!resourceId || !frame || !(await frame.prepareEditorClose(resourceId))) return false
+    // The clean status may arrive after the tab is hidden. Acknowledge only this editor's saved revision.
+    if (generation !== this.generation || !this.frames().includes(frame)) return false
+    if (this.dirty && revision !== this.editRevision) return false
+    this.dirty = false
+    return true
   }
   openEntry(viewKey: string) {
     void this.navigate({ target: 'workbench.view', viewKey })
@@ -229,7 +260,10 @@ export class XpertProjectContentComponent {
   }
   private current(context: ViewClientCommandContext) {
     return (
-      context.hostType === 'project' && context.hostId === this.projectId() && context.viewKey === this.manifest()?.key
+      this.active() &&
+      context.hostType === 'project' &&
+      context.hostId === this.projectId() &&
+      context.viewKey === this.manifest()?.key
     )
   }
   private async command(key: string, payload: unknown, context: ViewClientCommandContext): Promise<unknown> {
@@ -239,6 +273,7 @@ export class XpertProjectContentComponent {
       if (key === 'workbench.content.status') {
         const value = z.object({ resourceId: z.string(), dirty: z.boolean() }).parse(payload)
         if (value.resourceId !== this.query().selectionId) return { success: false, code: 'stale_context' }
+        if (value.dirty) this.editRevision++
         this.dirty = value.dirty
         return { success: true }
       }
@@ -246,7 +281,7 @@ export class XpertProjectContentComponent {
       if (key === 'workbench.content.close') {
         if (!(await this.prepareLeave())) return { success: false, code: 'unsaved_changes' }
         setTimeout(() => {
-          if (generation === this.generation) this.close()
+          if (generation === this.generation && this.current(context)) this.close()
         }, 0)
         return { success: true }
       }

@@ -2,9 +2,10 @@
 // payloads are references, never authenticated principals. Both context stores share one scope.
 import type { IUser } from '@xpert-ai/contracts'
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common'
-import { runWithRequestContext as runWithPluginContext } from '@xpert-ai/plugin-sdk'
-import { runWithRequestContext as runWithLegacyContext } from '../../core/context/request-context.middleware'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
+import { runWithPlatformRequestTask } from '../../core/context/platform-request-context'
 import { t } from 'i18next'
+import { bindExecutionInitiator } from '../../core/context/request-initiator'
 
 export type ExecutionActorRef = {
 	tenantId: string
@@ -62,6 +63,7 @@ export function runWithExecutionIdentity<T>(
 ): Promise<T> {
 	if (!identities.has(identity)) return Promise.reject(executionIdentityError(true))
 	const { user, scope } = identity
+	const origin = RequestContext.currentInitiator()
 	const request = {
 		user,
 		headers: {
@@ -71,11 +73,8 @@ export function runWithExecutionIdentity<T>(
 			...(user.preferredLanguage ? { language: user.preferredLanguage } : {})
 		}
 	}
-	return new Promise<T>((resolve, reject) => {
-		runWithPluginContext(request, {}, () =>
-			runWithLegacyContext(request, () => {
-				Promise.resolve().then(task).then(resolve, reject)
-			})
-		)
+	return runWithPlatformRequestTask(request, () => {
+		bindExecutionInitiator(origin, scope)
+		return task()
 	})
 }

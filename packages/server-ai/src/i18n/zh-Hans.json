@@ -512,6 +512,7 @@
         "TemplateInstallationScope": "请登录并选择可访问的组织。",
         "TemplateInstallationNotFound": "未找到模板安装记录。",
         "TemplateInstallationKeyConflict": "该安装请求标识已用于不同的输入；新安装请使用新的请求标识。",
+        "TemplateInstallationReviewStale": "安装状态已变化，请重新查看安装记录并确认是否重试。",
         "TemplateInstallationSourceChanged": "模板在安装开始后发生变化，请查看新模板并发起新的安装。",
         "TemplateInstallationFailed": "安装已停止，请修复配置或环境后重试本次安装。",
         "TemplateInstallResumeMismatch": "待恢复的助理与当前工作空间或模板不匹配。",

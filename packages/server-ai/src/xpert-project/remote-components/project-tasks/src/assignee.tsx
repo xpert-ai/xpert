@@ -12,6 +12,35 @@ export function avatarEmoji(unified: string | undefined) {
     return points.every((point) => point <= 0x10ffff) ? String.fromCodePoint(...points) : null
 }
 
+export function AssigneeAvatar({ avatar, className }: { avatar: Node['assigneeAvatar']; className?: string }) {
+    const [failedUrl, setFailedUrl] = useState<string | null>(null)
+    const emoji = avatarEmoji(avatar?.emoji?.unified)
+    return (
+        <span
+            aria-hidden
+            data-slot="assignee-avatar"
+            className={cn(
+                'flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-sm',
+                className
+            )}
+            style={{ backgroundColor: avatar?.background }}
+        >
+            {avatar?.url && failedUrl !== avatar.url ? (
+                <img
+                    src={avatar.url}
+                    alt=""
+                    className="size-full object-cover"
+                    onError={() => setFailedUrl(avatar.url ?? null)}
+                />
+            ) : emoji ? (
+                <span className="size-[1em] shrink-0 leading-none">{emoji}</span>
+            ) : (
+                <Bot className="size-3.5" />
+            )}
+        </span>
+    )
+}
+
 /** Names, avatars and attempts all come from the generic project graph. */
 export function Assignee({
     task,
@@ -38,10 +67,7 @@ export function Assignee({
     laneSelected?: boolean
     onLane?: () => void
 }) {
-    const [failedUrl, setFailedUrl] = useState<string | null>(null)
     const name = owner(task, t.unassigned, t.unnamedAssistant)
-    const avatar = task.assigneeAvatar
-    const emoji = avatarEmoji(avatar?.emoji?.unified)
     return (
         <div
             className={cn(
@@ -51,25 +77,10 @@ export function Assignee({
             )}
         >
             {task.assigneeXpertId && (
-                <span
-                    aria-hidden
-                    className={cn(
-                        'flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-sm',
-                        laneHeading && 'size-8 rounded-lg border text-lg shadow-sm'
-                    )}
-                    style={{ backgroundColor: avatar?.background }}
-                >
-                    {avatar?.url && failedUrl !== avatar.url ? (
-                        <img
-                            src={avatar.url}
-                            alt=""
-                            className="size-full object-cover"
-                            onError={() => setFailedUrl(avatar.url ?? null)}
-                        />
-                    ) : (
-                        emoji || <Bot className="size-3.5" />
-                    )}
-                </span>
+                <AssigneeAvatar
+                    avatar={task.assigneeAvatar}
+                    className={laneHeading ? 'size-8 rounded-lg border text-lg shadow-sm' : undefined}
+                />
             )}
             {laneHeading ? (
                 <div className="min-w-0 flex-1">

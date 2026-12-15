@@ -1,4 +1,13 @@
-import { CalendarDays, LocateFixed, Maximize2, ZoomIn, ZoomOut } from '@/icons/hugeicons'
+import {
+    Calendar1,
+    CalendarDays,
+    CalendarRange,
+    Clock,
+    LocateFixed,
+    Maximize2,
+    ZoomIn,
+    ZoomOut
+} from '@/icons/hugeicons'
 import {
     ToggleGroup,
     ToggleGroupItem,
@@ -24,6 +33,18 @@ export type TimelineControlsProps = {
     fit: () => void
     locate: () => void
 }
+
+const scales = [
+    { value: 'hour', icon: Clock },
+    { value: 'day', icon: Calendar1 },
+    { value: 'week', icon: CalendarRange }
+] as const
+
+function selectScale(controls: TimelineControlsProps, value: string) {
+    const scale = scales.find((option) => option.value === value)
+    if (scale) controls.setScale(scale.value)
+}
+
 export function TimelineControls({
     controls,
     t,
@@ -33,7 +54,7 @@ export function TimelineControls({
     t: Texts
     compact: boolean
 }) {
-    const scales = (['hour', 'day', 'week'] as const).map((value) => ({ value, label: t[value] }))
+    const onScaleChange = (value: string) => selectScale(controls, value)
     return (
         <div className="flex shrink-0 items-center gap-1 border-l pl-2" aria-label={t.timelineControls}>
             {!compact && (
@@ -46,10 +67,8 @@ export function TimelineControls({
                 <Choice
                     label={t.timeScale}
                     value={controls.scale}
-                    options={scales}
-                    onChange={(value) => {
-                        if (value === 'hour' || value === 'day' || value === 'week') controls.setScale(value)
-                    }}
+                    options={scales.map(({ value, icon }) => ({ value, icon, label: t[value] }))}
+                    onChange={onScaleChange}
                 />
             ) : (
                 <ToggleGroup
@@ -58,13 +77,12 @@ export function TimelineControls({
                     size="sm"
                     value={controls.scale}
                     aria-label={t.timeScale}
-                    onValueChange={(value) => {
-                        if (value === 'hour' || value === 'day' || value === 'week') controls.setScale(value)
-                    }}
+                    onValueChange={onScaleChange}
                 >
-                    {scales.map(({ value, label }) => (
+                    {scales.map(({ value, icon: Icon }) => (
                         <ToggleGroupItem key={value} value={value}>
-                            {label}
+                            <Icon aria-hidden className="size-4" />
+                            {t[value]}
                         </ToggleGroupItem>
                     ))}
                 </ToggleGroup>
@@ -111,12 +129,11 @@ export function TimelineMenuItems({
                 <>
                     <DropdownMenuRadioGroup
                         value={controls.scale}
-                        onValueChange={(value) => {
-                            if (value === 'hour' || value === 'day' || value === 'week') controls.setScale(value)
-                        }}
+                        onValueChange={(value) => selectScale(controls, value)}
                     >
-                        {(['hour', 'day', 'week'] as const).map((value) => (
+                        {scales.map(({ value, icon: Icon }) => (
                             <DropdownMenuRadioItem key={value} value={value}>
+                                <Icon aria-hidden className="size-4 text-muted-foreground" />
                                 {t[value]}
                             </DropdownMenuRadioItem>
                         ))}

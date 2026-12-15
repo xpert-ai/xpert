@@ -1,3 +1,4 @@
+import { bindQueuedInitiator, queuedInitiatorSchema } from '../core/context/request-initiator'
 import { getConfig } from '@xpert-ai/server-config'
 import { TaskControlRunner, TaskControlStore } from '../task-control'
 import { runControlledJob } from './controlled-job'
@@ -8,12 +9,10 @@ import { resourceScopeFromApiKey } from '../api-key/api-key-principal'
 import { Processor, WorkerHost } from '@nestjs/bullmq'
 import { Injectable, Logger } from '@nestjs/common'
 import type { IApiKey, IApiPrincipal, IUser } from '@xpert-ai/contracts'
-import { runWithRequestContext } from '@xpert-ai/plugin-sdk'
 import type { ManagedQueueExecutionPool, ManagedQueueJob, ManagedQueueJobContext } from '@xpert-ai/plugin-sdk'
 import type { Job } from 'bullmq'
 import { DelayedError } from 'bullmq'
-import type { IncomingMessage, ServerResponse } from 'node:http'
-import { runWithRequestContext as runWithLegacyRequestContext } from '../core/context/request-context.middleware'
+import { runWithPlatformRequestTask } from '../core/context/platform-request-context'
 import { ManagedQueueIdentityAdapter } from './managed-queue-identity.adapter'
 import { MANAGED_QUEUE_PHYSICAL_QUEUE_NAME, MANAGED_QUEUE_SANDBOX_BROWSER_QUEUE_NAME } from './constants'
 import type {
@@ -112,20 +111,23 @@ export class ManagedQueueProcessor extends WorkerHost {
 		const tenantId = envelope.tenantId ?? undefined
 		const organizationId = envelope.organizationId ?? undefined
 		const user = await this.resolveJobUser(envelope, tenantId, organizationId)
+		const origin = envelope.initiator && queuedInitiatorSchema.parse(envelope.initiator)
+		if (origin) {
+			if (!user || !envelope.actor || origin.tenantId !== tenantId)
+				throw new Error('Managed queue initiator does not match the job tenant')
+			// Recheck original membership on every delivery, even when a service runs the task.
+			if (origin.userId !== user.id || origin.organizationId !== (organizationId ?? null))
+				await this.loadActor(origin.userId, tenantId, origin.organizationId ?? undefined)
+		}
 		const headers: Record<string, string> = {
 			...(tenantId ? { ['tenant-id']: tenantId } : {}),
 			...(organizationId ? { ['organization-id']: organizationId } : {}),
 			['x-scope-level']: organizationId ? 'organization' : 'tenant'
 		}
-		const request: Partial<IncomingMessage> & { user?: IUser } = { user, headers }
-		const response: Partial<ServerResponse> = {}
 
-		return new Promise<T>((resolve, reject) => {
-			runWithRequestContext(request, response, () => {
-				runWithLegacyRequestContext(request, () => {
-					task().then(resolve).catch(reject)
-				})
-			})
+		return runWithPlatformRequestTask({ user, headers }, () => {
+			if (origin) bindQueuedInitiator(origin)
+			return task()
 		})
 	}
 

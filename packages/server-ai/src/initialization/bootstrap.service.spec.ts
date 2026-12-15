@@ -1,105 +1,6 @@
-import { AIPermissionsEnum } from '@xpert-ai/contracts'
+import { AIPermissionsEnum, AiModelTypeEnum, AssistantBindingScope, AssistantCode } from '@xpert-ai/contracts'
+import * as bootstrap from './testing/bootstrap-service.fixture'
 import { ResolveTemplateSkillRefsCommand } from '../xpert-template/commands'
-jest.mock('../environment', () => ({
-    EnvironmentService: class EnvironmentService {}
-}))
-
-jest.mock('@xpert-ai/server-core', () => ({
-    OrganizationCreatedEvent: class OrganizationCreatedEvent {},
-    OrganizationService: class OrganizationService {},
-    PluginManagementService: class PluginManagementService {},
-    normalizePluginName: (pluginName: string) => {
-        if (!pluginName.includes('@')) return pluginName
-        const lastAt = pluginName.lastIndexOf('@')
-        return lastAt > 0 ? pluginName.slice(0, lastAt) : pluginName
-    },
-    RequestContext: {
-        currentTenantId: jest.fn(() => 'tenant-1'),
-        currentUser: jest.fn(() => null)
-    },
-    TenantCreatedEvent: class TenantCreatedEvent {},
-    UserOrganizationCreatedEvent: class UserOrganizationCreatedEvent {},
-    UserOrganizationService: class UserOrganizationService {},
-    UserService: class UserService {},
-    runWithRequestContext: (_context: unknown, callback: () => unknown) => callback()
-}))
-
-jest.mock('@xpert-ai/plugin-sdk', () => {
-    let currentRequest: unknown
-
-    return {
-        RequestContext: {
-            currentRequest: jest.fn(() => currentRequest),
-            getLanguageCode: jest.fn(
-                () => (currentRequest as { headers?: { language?: string } } | null)?.headers?.language ?? 'en'
-            )
-        },
-        runWithRequestContext: (req: unknown, _res: unknown, callback: () => unknown) => {
-            currentRequest = req
-            return callback()
-        }
-    }
-})
-
-jest.mock('../skill-repository', () => ({
-    SkillRepositoryIndexService: class SkillRepositoryIndexService {},
-    SkillRepositoryService: class SkillRepositoryService {}
-}))
-
-jest.mock('../skill-package', () => ({
-    SkillPackageService: class SkillPackageService {}
-}))
-
-jest.mock('../xpert', () => ({
-    XpertImportCommand: class XpertImportCommand {
-        constructor(
-            public readonly draft: unknown,
-            public readonly options?: unknown
-        ) {}
-    },
-    XpertService: class XpertService {}
-}))
-
-jest.mock('../xpert-template/xpert-template.service', () => ({
-    XpertTemplateService: class XpertTemplateService {}
-}))
-
-jest.mock('../xpert-template/template-skill-sync.service', () => ({
-    TemplateSkillSyncService: class TemplateSkillSyncService {}
-}))
-
-jest.mock('../xpert-workspace/workspace.service', () => ({
-    XpertWorkspaceService: class XpertWorkspaceService {}
-}))
-
-jest.mock('../membership', () => ({
-    MembershipService: class MembershipService {}
-}))
-
-jest.mock('../model-access', () => ({
-    ModelAccessService: class ModelAccessService {}
-}))
-
-jest.mock('../model-gateway', () => ({
-    ModelGatewayService: class ModelGatewayService {}
-}))
-
-jest.mock('../assistant-binding', () => ({
-    AssistantBindingService: class AssistantBindingService {}
-}))
-
-jest.mock('../plugin-resource', () => ({
-    PluginTemplateInstallCommand: class PluginTemplateInstallCommand {
-        constructor(
-            public readonly templateId: string,
-            public readonly workspaceId: string,
-            public readonly language: string,
-            public readonly basic?: unknown,
-            public readonly publish = false
-        ) {}
-    }
-}))
-
 import { ServerAIBootstrapService } from './bootstrap.service'
 import { XpertImportCommand } from '../xpert'
 import { PluginTemplateInstallCommand } from '../plugin-resource'
@@ -107,25 +8,12 @@ import type { AssistantBindingService } from '../assistant-binding'
 import type { MembershipService } from '../membership'
 import type { ModelAccessService } from '../model-access'
 import type { ModelGatewayService } from '../model-gateway'
-import type {
-    OrganizationCreatedEvent,
-    PluginManagementService,
-    UserOrganizationCreatedEvent
-} from '@xpert-ai/server-core'
-import { AiModelTypeEnum, AssistantBindingScope, AssistantCode, LanguagesEnum } from '@xpert-ai/contracts'
+import type { PluginManagementService, UserOrganizationCreatedEvent } from '@xpert-ai/server-core'
 
 type PluginManagementServiceMock = jest.Mocked<Pick<PluginManagementService, 'findLoadedPlugin' | 'installPlugin'>>
 
 function toPluginManagementService(mock: PluginManagementServiceMock): PluginManagementService {
     return mock as unknown as PluginManagementService
-}
-
-function createOrganizationCreatedEvent(): OrganizationCreatedEvent {
-    return {
-        tenantId: 'tenant-1',
-        organizationId: 'org-1',
-        ownerUserId: 'owner-1'
-    }
 }
 
 describe('ServerAIBootstrapService', () => {
@@ -371,49 +259,6 @@ describe('ServerAIBootstrapService', () => {
         }
     }
 
-    function configureAvailableBosiModel({
-        queryBus,
-        userService,
-        workspaceService,
-        xpertService
-    }: ReturnType<typeof createService>) {
-        userService.findOne.mockResolvedValue({
-            id: 'member-1',
-            preferredLanguage: LanguagesEnum.English,
-            tenantId: 'tenant-1',
-            roleId: 'role',
-            role: {
-                name: 'ADMIN',
-                rolePermissions: [
-                    { permission: AIPermissionsEnum.XPERT_EDIT, enabled: true, tenantId: 'tenant-1', roleId: 'role' }
-                ]
-            }
-        })
-        workspaceService.findUserDefaultWorkspace.mockResolvedValue(null)
-        workspaceService.create.mockResolvedValue({
-            id: 'workspace-2',
-            ownerId: 'member-1'
-        })
-        queryBus.execute.mockResolvedValue([
-            {
-                id: 'copilot-1',
-                providerWithModels: {
-                    models: [
-                        {
-                            model: 'gpt-4o',
-                            model_type: 'llm'
-                        }
-                    ]
-                }
-            }
-        ])
-        xpertService.repository.createQueryBuilder.mockReturnValue({
-            where: jest.fn().mockReturnThis(),
-            andWhere: jest.fn().mockReturnThis(),
-            getOne: jest.fn().mockResolvedValue(null)
-        })
-    }
-
     it('keeps organization bootstrap focused on workspace and membership setup', async () => {
         const {
             environmentService,
@@ -470,7 +315,7 @@ describe('ServerAIBootstrapService', () => {
             export_data: 'team:\n  name: Bosi\n'
         })
 
-        await service.bootstrapOrganization(createOrganizationCreatedEvent())
+        await service.bootstrapOrganization(bootstrap.createOrganizationCreatedEvent())
 
         expect(xpertTemplateService.getTemplateDetail).toHaveBeenCalledWith('xpert-bosi-base', 'en_US')
         expect(pluginManagementService.findLoadedPlugin).toHaveBeenCalledWith('@xpert-ai/plugin-file-memory', 'org-1')
@@ -492,7 +337,7 @@ describe('ServerAIBootstrapService', () => {
         })
         pluginManagementService.installPlugin.mockRejectedValue(new Error('install failed'))
 
-        await expect(service.bootstrapOrganization(createOrganizationCreatedEvent())).resolves.toEqual({
+        await expect(service.bootstrapOrganization(bootstrap.createOrganizationCreatedEvent())).resolves.toEqual({
             repositoryIds: []
         })
 
@@ -1139,8 +984,8 @@ connections: []`
         })
     })
     it('prepares the personal workspace without preempting Bosi onboarding even when a model is available', async () => {
-        const fixture = createService()
-        configureAvailableBosiModel(fixture)
+        const fixture = bootstrap.createService()
+        bootstrap.configureAvailableBosiModel(fixture)
         await fixture.service.bootstrapUserInOrganization({
             tenantId: 'tenant-1',
             organizationId: 'org-1',

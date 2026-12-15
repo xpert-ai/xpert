@@ -5,6 +5,7 @@ import {
   type XpertExtensionViewManifest
 } from '@xpert-ai/contracts'
 import type { ProjectScope } from '../projects/project-types'
+import { contentBridge, type ContentHost } from '../projects/content-bridge'
 import type { ProjectViewNavigation, ProjectViewQuery } from '../projects/project-view-types'
 import { remoteFile } from './remote-file'
 import type { ProfileViewSession } from '../assistant-profile-types'
@@ -21,6 +22,7 @@ export function RemoteProfileView({
   scope,
   project,
   query,
+  content,
   onProjectNavigation,
   manifest,
   active,
@@ -34,6 +36,7 @@ export function RemoteProfileView({
   onOpenConversation?: (action: OpenConversationAction) => void
   onClose: () => void
   query?: ProjectViewQuery
+  content?: ContentHost
   onProjectNavigation?: (target: ProjectViewNavigation) => void
 } & (
   | { scope: 'personal-inbox'; botId?: never; project?: never }
@@ -50,6 +53,7 @@ export function RemoteProfileView({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [ready, setReady] = useState(false)
+  const pendingInit = useRef<(() => void) | null>(null)
   const [retry, setRetry] = useState(0)
   const instanceId = useRef(crypto.randomUUID())
   const viewState = useRef<unknown>(undefined)
@@ -62,7 +66,7 @@ export function RemoteProfileView({
     instanceId.current = crypto.randomUUID()
     const open =
       scope === 'project'
-        ? invoke('openProjectView', { ...project, viewKey: manifest.key })
+        ? invoke('openProjectView', { ...project, viewKey: manifest.key, ...(content ? { content: true } : {}) })
         : invoke('openProfileView', scope ? { scope, viewKey: manifest.key } : { botId: botId!, viewKey: manifest.key })
     const close = (id: string) => invoke(scope === 'project' ? 'closeProjectView' : 'closeProfileView', id)
     open.then(
@@ -80,7 +84,7 @@ export function RemoteProfileView({
       callbacks.current.onBusy(manifest.key, false)
       if (opened) void close(opened.sessionId).catch(() => undefined)
     }
-  }, [botId, scope, project?.projectId, project?.organizationId, manifest.key, retry])
+  }, [botId, scope, project?.projectId, project?.organizationId, manifest.key, content, retry])
   useEffect(() => {
     if (!session?.entryUrl) return
     let disposed = false
@@ -97,6 +101,10 @@ export function RemoteProfileView({
           '*'
         )
     }
+    const library =
+      content && session.manifest.slot === 'project.content'
+        ? contentBridge(session.sessionId, query?.selectionId, content, send, () => !disposed && visible.current)
+        : null
     const init = () =>
       send('init', {
         manifest: session.manifest,
@@ -104,7 +112,7 @@ export function RemoteProfileView({
         initialQuery: query ?? {},
         viewState: viewState.current,
         visible: visible.current,
-        runtimeScope: null,
+        runtimeScope: library ? { projectId: project?.projectId } : null,
         locale: getLocale(),
         theme: remoteTheme(),
         active: visible.current,
@@ -117,16 +125,26 @@ export function RemoteProfileView({
       if (event.source !== frame.current?.contentWindow || !isProfileMessage(event.data)) return
       const message = event.data
       if (message.type === 'ready') {
-        if (!initialized) {
-          initialized = true
+        if (!initialized && !pendingInit.current) {
           clearTimeout(timer)
           setReady(true)
           setError('')
-          init()
+          const start = () => {
+            pendingInit.current = null
+            initialized = true
+            init()
+          }
+          // Library plugins issue their initial reads on init. Hidden frames cannot make those requests.
+          if (library && !visible.current) pendingInit.current = start
+          else start()
         }
         return
       }
       if (!initialized || message.instanceId !== instance) return
+      if (message.type === 'closePrepared' && message.requestId) {
+        library?.prepared(message.requestId, message.ready)
+        return
+      }
       if (message.type === 'notify') {
         if (visible.current) setNotice(message.message || '')
         return
@@ -170,9 +188,16 @@ export function RemoteProfileView({
             parameterKey: message.parameterKey,
             query: message.query
           })
+        } else if (message.type === 'requestFileAccess' && library) {
+          response = 'fileAccessResult'
+          result = await invoke('projectViewRequest', {
+            sessionId: session.sessionId,
+            operation: 'access',
+            input: { fileKey: message.fileKey, purpose: message.purpose, targetId: message.targetId }
+          })
         } else if (message.type === 'executeFileAction') {
           if (scope !== 'project') throw new Error(t('This profile operation is not available.'))
-          response = 'actionResult'
+          response = library ? 'fileActionResult' : 'actionResult'
           result = await invoke('projectViewRequest', {
             sessionId: session.sessionId,
             operation: 'file',
@@ -196,6 +221,11 @@ export function RemoteProfileView({
           response = 'clientCommandResult'
           const declared = session.manifest.clientCommands?.some((command) => command.key === message.commandKey)
           if (!declared) throw new Error(t('This profile operation is not available.'))
+          if (library) {
+            result = await library.command(message.commandKey!, message.payload)
+            send(response, { requestId: message.requestId, result })
+            return
+          }
           if (scope === 'project') {
             const target = await invoke('projectViewCommand', {
               sessionId: session.sessionId,
@@ -257,13 +287,19 @@ export function RemoteProfileView({
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'lang'] })
     return () => {
       disposed = true
+      pendingInit.current = null
+      library?.dispose()
       clearTimeout(timer)
       observer.disconnect()
       window.removeEventListener('message', listener)
     }
-  }, [session, manifest.key, scope, query])
+  }, [session, manifest.key, scope, query, content, project?.projectId])
   useEffect(() => {
     if (ready) {
+      if (pendingInit.current) {
+        if (!active) return
+        pendingInit.current()
+      }
       frame.current?.contentWindow?.postMessage(
         { channel: PROFILE_CHANNEL, protocolVersion: 1, instanceId: instanceId.current, type: 'viewActive', active },
         '*'

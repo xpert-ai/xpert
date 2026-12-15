@@ -704,6 +704,7 @@ export class FeaturesComponent implements OnInit {
 
   async onEntryOnboardingStepChange(index: number) {
     this.entryOnboardingCurrent.set(index)
+    if (this.entryOnboardingError()) this.entryOnboardingSavedStepKey.set(null)
     await this.saveVisibleMenuProgress()
   }
 
@@ -718,9 +719,11 @@ export class FeaturesComponent implements OnInit {
     this.entryOnboardingSavedStepKey.set(key)
     try {
       await this.entry.saveMenu({ status: 'in_progress', currentStep: step, deferred: false })
+      if (scopeKey === this.entry.scopeKey() && this.entryOnboardingSavedStepKey() === key)
+        this.entryOnboardingError.set('')
     } catch (error) {
-      if (scopeKey !== this.entry.scopeKey()) return
-      this.entryOnboardingSavedStepKey.set(null)
+      if (scopeKey !== this.entry.scopeKey() || this.entryOnboardingSavedStepKey() !== key) return
+      // Rendering the alert triggers our DOM observer. Only user navigation should retry this step.
       this.entryOnboardingError.set(this.#translateService.instant('XP.EntryOnboarding.SaveFailed'))
       this.#logger.warn('Failed to save menu learning progress', error)
     }
@@ -742,6 +745,7 @@ export class FeaturesComponent implements OnInit {
     this.entryOnboardingOpen.set(open)
     if (!open) {
       this.cancelEntryOnboardingOpen()
+      this.entryOnboardingSavedStepKey.set(null)
       this.entryOnboardingSidebarExpanded.set(false)
       if (!this.entryOnboardingCreating()) {
         try {

@@ -178,15 +178,23 @@ describe('built-in Assistant settings host commands', () => {
       ...request,
       viewKey: key,
       commandKey: 'assistant_settings_open',
-      payload: { target: 'studio', id: '../other' }
+      payload: { target: 'orchestration', id: '../other' }
     })
+    expect(
+      await run({
+        ...request,
+        viewKey: key,
+        commandKey: 'assistant_settings_open',
+        payload: { target: 'studio', id: 'expert' }
+      })
+    ).toEqual({ success: false, code: 'invalid' })
     expect(settings.open).not.toHaveBeenCalled()
     await run({
       ...request,
       viewKey: key,
       commandKey: 'assistant_settings_open',
-      payload: { target: 'studio', id: 'expert' }
+      payload: { target: 'orchestration', id: 'expert' }
     })
-    expect(settings.open).toHaveBeenCalledWith(['/xpert/x', 'expert', 'agents'])
+    expect(settings.open).toHaveBeenCalledWith(['/chat/assistant-settings', 'expert'])
   })
 })

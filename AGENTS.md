@@ -89,6 +89,7 @@ This repo uses NestJS + TypeORM on the server and Angular (standalone, signals, 
 ### Shared CQRS operations
 
 - Within the platform server container, when a reusable capability has one cohesive entry point, prefer a typed CQRS operation over requiring consumers to import its module and inject its service. Consumers dispatch commands through `CommandBus` and queries through `QueryBus`.
+- Keep business logic specific to a single command or query in its handler. Avoid handlers that only forward calls to a service method with no other callers. Extract logic into a service or helper when multiple operations share it or it enforces a common domain invariant.
 - Keep each command or query in its own `commands/<operation>.command.ts` or `queries/<operation>.query.ts` under its owning feature. Place the matching handler in that directory's `handlers/<operation>.handler.ts`.
 - Export operation classes and their public contract types from `commands/index.ts` or `queries/index.ts`. Callers import from the explicit `commands/index` or `queries/index` path so moving an implementation only requires updating that entry point.
 - Export a `CommandHandlers` array from `commands/handlers/index.ts` and a `QueryHandlers` array from `queries/handlers/index.ts`. When a subfeature shares its parent's module, include its array in the parent's corresponding array. Register each handler exactly once by spreading the arrays into the owning module's `providers`.

@@ -106,6 +106,11 @@ export const routes: Routes = [
         children: []
       },
       {
+        path: 'assistant-settings/:id',
+        canActivate: [featureGate([AiFeatureEnum.FEATURE_XPERT])],
+        loadComponent: () => import('../assistant/target-settings.component').then((m) => m.TargetSettingsComponent)
+      },
+      {
         path: 'x/welcome',
         redirectTo: '/chat/bosi',
         pathMatch: 'full'

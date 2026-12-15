@@ -181,22 +181,21 @@ export class OrganizationEntryComponent {
     this.error.set('')
     try {
       await action()
-    } catch (error) {
-      if (epoch === this.#epoch) this.error.set(getErrorMessage(error))
-      throw error
     } finally {
       if (epoch === this.#epoch) this.busy.set(false)
     }
   }
 
   async deferBosi() {
+    const epoch = this.#epoch
     try {
       await this.act(async () => {
         await this.entry.defer('bosi')
         await this.advance()
       })
-    } catch {
-      /* The page retains the failure and the saved progress. */
+    } catch (error) {
+      // Application actions display their own errors. Personal deferral has no child error handler.
+      if (epoch === this.#epoch) this.error.set(getErrorMessage(error))
     }
   }
 }

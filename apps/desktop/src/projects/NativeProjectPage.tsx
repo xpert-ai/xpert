@@ -19,6 +19,8 @@ import { BotAvatar } from '../avatar/BotAvatar'
 import { ProjectWorkbenchView } from './ProjectWorkbenchView'
 import type { ProjectViewNavigation } from './project-view-types'
 import { ProjectConversations } from './ProjectConversations'
+import { ProjectLibrary } from './ProjectLibrary'
+import type { ProjectLeaveGuard } from './content-bridge'
 import { ProjectAssistantPopover } from './ProjectAssistantPopover'
 import type { Bot } from '../types'
 import { dateLabel, Empty, ResourceState, Status, useProjectResource } from './project-ui'
@@ -29,7 +31,7 @@ const tabs = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'tasks', label: 'Tasks', icon: CheckSquare },
   { id: 'conversations', label: 'Conversations', icon: MessageSquare },
-  { id: 'files', label: 'Files', icon: Folder },
+  { id: 'library', label: 'Library', icon: Folder },
   { id: 'settings', label: 'Configuration', icon: Settings2 }
 ]
 export function NativeProjectPage({
@@ -38,6 +40,7 @@ export function NativeProjectPage({
   active,
   error,
   busy,
+  leaveGuard,
   onExpert,
   onConversation,
   renderAssistantChat
@@ -47,6 +50,7 @@ export function NativeProjectPage({
   active: boolean
   error: string
   busy: boolean
+  leaveGuard?: ProjectLeaveGuard
   onExpert: (id: string) => void
   onConversation: (id: string, executionId?: string) => void
   renderAssistantChat: (bot: Bot) => ReactNode
@@ -72,7 +76,10 @@ export function NativeProjectPage({
   const name = data?.project.name || project.name
   const typeTitle = projectTypeTitle(project) || t('Unclassified')
   const actionsBlocked = busy || Boolean(resource.error)
-  const selectTab = (value: string) => {
+  const localGuard = useRef<ProjectLeaveGuard['current']>(null)
+  const guard = leaveGuard ?? localGuard
+  const selectTab = async (value: string) => {
+    if (tab === 'library' && value !== tab && guard.current && !(await guard.current())) return
     setTab(value)
     setVisited((visited) => new Set([...visited, value]))
   }
@@ -140,7 +147,7 @@ export function NativeProjectPage({
         </TabsHeader>
         <div
           className={
-            tab === 'tasks' || tab === 'settings' || tab === 'files'
+            tab === 'tasks' || tab === 'settings' || tab === 'library'
               ? 'min-h-0 flex-1 overflow-hidden'
               : 'min-h-0 flex-1 overflow-y-auto px-6 py-6'
           }
@@ -258,13 +265,12 @@ export function NativeProjectPage({
                   />
                 </TabsContent>
               )}
-              {visited.has('files') && (
-                <TabsContent value="files" forceMount className="m-0 h-full data-[state=inactive]:hidden">
-                  <ProjectWorkbenchView
+              {visited.has('library') && (
+                <TabsContent value="library" forceMount className="m-0 h-full min-h-0 data-[state=inactive]:hidden">
+                  <ProjectLibrary
                     scope={scope}
-                    viewKey="platform.workspace-files__files"
-                    active={active && tab === 'files' && !detail && !resource.error}
-                    onNavigate={navigateView}
+                    guard={guard}
+                    active={active && tab === 'library' && !detail && !resource.error}
                   />
                 </TabsContent>
               )}

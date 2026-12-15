@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { ProjectDirectoryItem } from '@xpert-ai/contracts'
 import type { Bot } from '../types'
 import { invoke } from '../host'
+import type { ProjectLeaveGuard } from './content-bridge'
 
 export function useProjectNavigation(binding: string, organizationId: string | null) {
   const version = useRef(0)
+  const leaveGuard = useRef<ProjectLeaveGuard['current']>(null)
   const bindingRef = useRef(binding)
   bindingRef.current = binding
   const [state, setState] = useState<{
@@ -27,12 +29,15 @@ export function useProjectNavigation(binding: string, organizationId: string | n
   }, [binding])
   const current = state?.binding === binding ? state : undefined
   return {
+    leaveGuard,
     current,
     error,
     busy,
     active: current?.active ?? false,
-    open(project: ProjectDirectoryItem) {
-      version.current++
+    async open(project: ProjectDirectoryItem) {
+      const revision = ++version.current
+      if (current?.project.id !== project.id && leaveGuard.current && !(await leaveGuard.current())) return false
+      if (revision !== version.current || bindingRef.current !== binding) return false
       setError('')
       setBusy(false)
       setState((state) =>
@@ -40,11 +45,15 @@ export function useProjectNavigation(binding: string, organizationId: string | n
           ? { ...state, project, active: true, chat: false }
           : { binding, project, active: true, chat: false }
       )
+      return true
     },
-    leave() {
-      version.current++
+    async leave() {
+      const revision = ++version.current
+      if (leaveGuard.current && !(await leaveGuard.current())) return false
+      if (revision !== version.current || bindingRef.current !== binding) return false
       setBusy(false)
       setState((state) => state && { ...state, active: false })
+      return true
     },
     page() {
       version.current++

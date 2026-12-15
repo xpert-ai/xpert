@@ -3,11 +3,11 @@ title: 'Shared Files Workbench View'
 description: 'Browse, preview, edit, upload, and download authorized workspace files from projects and ChatKit.'
 ---
 
-The **Files** View uses one file browser and editor for the Web project page, Bosi project page, and the platform-provided ChatKit Workbench entry. Each host binds it to an authorized storage scope. A project page can open its files without first creating an Assistant conversation.
+Web project file links and the ChatKit Workbench entry share the **Files** browser and editor. Each host binds the view to an authorized storage scope.
 
 ## Open files
 
-In Web or Bosi, open a project and select **Files**. In ChatKit, open **Files** from the Workbench view menu when the Assistant exposes the `workspace.files` feature. In a project conversation, this entry accesses the same project files as the project page.
+Project navigation in Web and Bosi now uses **Library**. Existing Web links to `/project/:id/files` still open the file browser. In ChatKit, open **Files** from the Workbench view menu when the Assistant exposes the `workspace.files` feature. In a project conversation, this entry accesses the same project directory.
 
 ChatKit's existing native **Files/Folders** entry remains separate. The shared View is registered by the platform; this implementation does not replace that native entry or modify the `chatkit-js` repository.
 
@@ -38,7 +38,7 @@ Text editing uses platform controls. Markdown preview uses ReactMarkdown. This V
 
 **Save** becomes available when an editable text file changes. Before saving, the editor rechecks write access and compares current server bytes with the version originally loaded. A detected change keeps the local draft and reports a conflict. This check is not an atomic compare-and-swap guarantee against another write occurring afterward.
 
-Returning from the editor with unsaved changes offers **Cancel** or **Discard**. Bosi keeps visited project View frames mounted during tab switches, preserving the draft in that frame. Closing the project, replacing its context, or reloading the application does not provide persistent draft recovery. Failed writes are not automatically retried.
+Returning from the editor with unsaved changes offers **Cancel** or **Discard**. Closing the project, replacing its context, or reloading the application does not provide persistent draft recovery. Failed writes are not automatically retried.
 
 ## File limits
 
@@ -56,11 +56,11 @@ The empty directory path selects the volume root for listing and upload. File ac
 
 The stable View key is `platform.workspace-files__files`, provided by `platform.workspace-files`.
 
-| Integration                    | Host / slot                 | Storage resolution                                                                                  |
-| ------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------- |
-| Web and Bosi project Files tab | `project` / `project.files` | Project volume through `XpertProjectWorkspaceFilesService`                                          |
-| ChatKit Workbench Files entry  | `agent` / `agent.workbench` | Current project when present; otherwise the published Assistant's shared or current-user volume     |
-| Current-user host integration  | `user` / `user.files`       | Current actor's personal volume only; this registration is not a separate user file-management page |
+| Integration                   | Host / slot                 | Storage resolution                                                                                  |
+| ----------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| Web project file links        | `project` / `project.files` | Project volume through `XpertProjectWorkspaceFilesService`                                          |
+| ChatKit Workbench Files entry | `agent` / `agent.workbench` | Current project when present; otherwise the published Assistant's shared or current-user volume     |
+| Current-user host integration | `user` / `user.files`       | Current actor's personal volume only; this registration is not a separate user file-management page |
 
 The Agent Workbench entry declares the `workspace.files` activation feature. Without a project, its binding uses `AssistantFilesService.forRuntime()` and checks runtime access to the exact published Assistant. Workspace authoring permission does not substitute for that access. The user host accepts only `me` for the current authenticated user and rejects API principals and identity mismatches.
 

@@ -62,6 +62,7 @@ import ScanSearchIconData from '@hugeicons/core-free-icons/ScanSearchIcon'
 import SearchCheckIconData from '@hugeicons/core-free-icons/SearchCheckIcon'
 import ServerIconData from '@hugeicons/core-free-icons/ServerIcon'
 import SkipForwardIconData from '@hugeicons/core-free-icons/SkipForwardIcon'
+import SortingAZ02IconData from '@hugeicons/core-free-icons/SortingAZ02Icon'
 import SplitIconData from '@hugeicons/core-free-icons/SplitIcon'
 import SproutIconData from '@hugeicons/core-free-icons/SproutIcon'
 import Table02IconData from '@hugeicons/core-free-icons/Table02Icon'
@@ -94,6 +95,8 @@ import BotIconData from '@hugeicons/core-free-icons/BotIcon'
 import BrainIconData from '@hugeicons/core-free-icons/BrainIcon'
 import CableIconData from '@hugeicons/core-free-icons/CableIcon'
 import Calendar03IconData from '@hugeicons/core-free-icons/Calendar03Icon'
+import CalendarDateOneIconData from '@hugeicons/core-free-icons/CalendarDateOneIcon'
+import CalendarRangeIconData from '@hugeicons/core-free-icons/CalendarRangeIcon'
 import CallEnd01IconData from '@hugeicons/core-free-icons/CallEnd01Icon'
 import Cancel01IconData from '@hugeicons/core-free-icons/Cancel01Icon'
 import CancelCircleIconData from '@hugeicons/core-free-icons/CancelCircleIcon'
@@ -208,8 +211,10 @@ export const Boxes = /* @__PURE__ */ createRoundedIcon('Boxes', PackageIconData)
 export const Brain = /* @__PURE__ */ createRoundedIcon('Brain', BrainIconData)
 export const Cable = /* @__PURE__ */ createRoundedIcon('Cable', CableIconData)
 export const Calendar = /* @__PURE__ */ createRoundedIcon('Calendar', Calendar03IconData)
+export const Calendar1 = /* @__PURE__ */ createRoundedIcon('Calendar1', CalendarDateOneIconData)
 export const CalendarClock = /* @__PURE__ */ createRoundedIcon('CalendarClock', Calendar03IconData)
 export const CalendarDays = /* @__PURE__ */ createRoundedIcon('CalendarDays', Calendar03IconData)
+export const CalendarRange = /* @__PURE__ */ createRoundedIcon('CalendarRange', CalendarRangeIconData)
 export const ChartNoAxesCombined = /* @__PURE__ */ createRoundedIcon('ChartNoAxesCombined', ChartLineData02IconData)
 export const Check = /* @__PURE__ */ createRoundedIcon('Check', Tick02IconData)
 export const CheckCircle2 = /* @__PURE__ */ createRoundedIcon('CheckCircle2', CheckmarkCircle02IconData)
@@ -310,6 +315,7 @@ export const XIcon = /* @__PURE__ */ createRoundedIcon('XIcon', Cancel01IconData
 export const Zap = /* @__PURE__ */ createRoundedIcon('Zap', FlashIconData)
 
 export const ArrowDown = /* @__PURE__ */ createRoundedIcon('ArrowDown', ArrowDown02IconData)
+export const ArrowDownAZ = /* @__PURE__ */ createRoundedIcon('ArrowDownAZ', SortingAZ02IconData)
 export const ArrowDownUp = /* @__PURE__ */ createRoundedIcon('ArrowDownUp', ArrowUpDownIconData)
 export const Ban = /* @__PURE__ */ createRoundedIcon('Ban', BanIconData)
 export const BarChart3 = /* @__PURE__ */ createRoundedIcon('BarChart3', ChartColumnIconData)

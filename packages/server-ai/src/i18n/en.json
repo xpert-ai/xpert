@@ -512,6 +512,7 @@
         "TemplateInstallationScope": "A signed-in user and an accessible organization are required.",
         "TemplateInstallationNotFound": "Template installation was not found.",
         "TemplateInstallationKeyConflict": "This installation key was already used for different input. Start a new installation with a new key.",
+        "TemplateInstallationReviewStale": "The installation changed. Check its current status and review the retry again.",
         "TemplateInstallationSourceChanged": "The template changed after installation started. Review the new template and start a new installation.",
         "TemplateInstallationFailed": "Installation stopped. Correct the configuration or environment and retry this installation.",
         "TemplateInstallResumeMismatch": "The Assistant being restored no longer matches this workspace or template.",

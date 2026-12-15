@@ -146,6 +146,7 @@ function harness() {
         { databaseForExecution: async () => database } as TemplateInstallationLocks,
         {
             prepare: jest.fn(async () => ({
+                baseline: {},
                 manifest: undefined,
                 readiness: { legacy: true, canInstall: true, checks: [], dependencies: [] },
                 components: []
@@ -167,6 +168,37 @@ describe('durable template installation orchestration', () => {
         jest.mocked(RequestContext.getOrganizationId).mockReturnValue('org')
         jest.mocked(RequestContext.currentUserId).mockReturnValue('user')
         jest.mocked(RequestContext.currentApiPrincipal).mockReturnValue(null)
+    })
+    it('requires both the live author and the originating key prefix for scoped reads', async () => {
+        const h = harness()
+        const { id } = await h.service.create(input)
+        await h.settle(id)
+        for (const prefix of ['', 'other-']) {
+            await expect(h.service.getForSource(id, prefix)).rejects.toThrow(
+                'server-ai:Error.TemplateInstallationNotFound'
+            )
+        }
+        await expect(h.service.getForSource(id, 'request-')).resolves.toMatchObject({ receipt: { id } })
+        h.workspaces.assertCanAuthor.mockRejectedValue(new Error('revoked'))
+        await expect(h.service.getForSource(id, 'request-')).rejects.toThrow('revoked')
+        jest.mocked(RequestContext.currentUserId).mockReturnValue('other')
+        await expect(h.service.getForSource(id, 'request-')).rejects.toThrow(ForbiddenException)
+        expect(h.install).toHaveBeenCalledTimes(1)
+    })
+    it('binds a retry to the reviewed attempt and refuses stale or cross-source approvals', async () => {
+        const h = harness()
+        h.install.mockRejectedValue(new Error('before import'))
+        const { id } = await h.service.create(input)
+        await h.settle(id)
+        const { review } = await h.service.getForSource(id, 'request-')
+        await expect(h.service.retryForSource(id, 'other-', review)).rejects.toThrow(ForbiddenException)
+        await expect(h.service.retryForSource(id, 'request-', { ...review, sourceHash: 'changed' })).rejects.toThrow()
+        await h.service.retryForSource(id, 'request-', review)
+        await h.settle(id)
+        await expect(h.service.retryForSource(id, 'request-', review)).rejects.toThrow(
+            'server-ai:Error.TemplateInstallationReviewStale'
+        )
+        expect(h.install).toHaveBeenCalledTimes(2)
     })
     it('concurrent duplicate requests share one operation and one installation', async () => {
         const h = harness()

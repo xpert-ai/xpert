@@ -52,9 +52,9 @@ async function fixture(query: { view?: string; viewSelection?: string } = {}, in
       {
         provide: ActivatedRoute,
         useValue: {
-          snapshot: { queryParamMap },
-          queryParamMap: of(queryParamMap),
-          parent: { snapshot: { paramMap }, paramMap: of(paramMap) }
+          snapshot: { paramMap, queryParamMap },
+          paramMap: of(paramMap),
+          queryParamMap: of(queryParamMap)
         }
       }
     ]

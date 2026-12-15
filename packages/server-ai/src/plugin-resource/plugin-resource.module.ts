@@ -84,7 +84,8 @@ import { PluginHooksMiddleware } from './hooks/plugin-hooks.middleware'
 import { PluginResourceController } from './plugin-resource.controller'
 import { PluginResourceInstallation } from './plugin-resource-installation.entity'
 import { PluginResourceInstallerService } from './installation/plugin-resource-installer.service'
-import { QueryHandlers } from './queries/handlers'
+import { CommandHandlers } from './commands/handlers/index'
+import { QueryHandlers } from './queries/handlers/index'
 import { McpPublicationModule } from '../mcp-publication'
 import { McpPublication } from '../mcp-publication/entities/mcp-publication.entity'
 import { McpPublicationAccess } from '../mcp-publication/entities/mcp-publication-access.entity'
@@ -184,6 +185,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         PluginHooksMiddleware,
         PluginTemplateInstallHandler,
         PluginTemplateSyncDependenciesHandler,
+        ...CommandHandlers,
         ...QueryHandlers
     ],
     exports: [

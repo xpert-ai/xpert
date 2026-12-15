@@ -366,6 +366,7 @@ function normalizeConfig(config, overrides) {
     },
     hostContext: {
       scopeRevision: config.hostContext?.scopeRevision,
+      viewState: isPlainObject(config.hostContext?.viewState) ? config.hostContext.viewState : undefined,
       runtimeScope: isPlainObject(config.hostContext?.runtimeScope) ? config.hostContext.runtimeScope : undefined,
       manifest: isPlainObject(config.hostContext?.manifest)
         ? config.hostContext.manifest

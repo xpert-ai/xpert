@@ -51,6 +51,7 @@ async function setup() {
         workspaceId: 'workspace',
         active: true
     }
+    const published = jest.fn().mockResolvedValue(assistant)
     const author = jest.fn().mockResolvedValue(undefined)
     const cache = new Map<string, unknown>()
     const module = await Test.createTestingModule({
@@ -66,7 +67,7 @@ async function setup() {
                 provide: XpertService,
                 useValue: { findOneByIdWithinTenant: async () => assistant, assertCanAuthorById: author }
             },
-            { provide: PublishedXpertAccessService, useValue: { getAccessiblePublishedXpert: async () => assistant } },
+            { provide: PublishedXpertAccessService, useValue: { getAccessiblePublishedXpert: published } },
             { provide: XpertProfileIdentityService, useValue: { resolve: async () => ({ instanceId: assistant.id }) } },
             { provide: ApplicationRuntimeService, useValue: { resolveInstallation: async () => null } },
             { provide: CACHE_MANAGER, useValue: cache },
@@ -93,11 +94,20 @@ async function setup() {
     const open = () => views.getViewManifest('agent', assistant.id, key)
     const provider = module.get(AssistantSettingsViewProvider)
     const host = module.get(AgentViewHostDefinition)
-    return { assistant, author, edit, menu, open, views, user, provider, host }
+    return { assistant, author, published, edit, menu, open, views, user, provider, host }
 }
 
 describe('Assistant settings Workbench discovery and direct access', () => {
     afterEach(() => jest.restoreAllMocks())
+
+    it('opens an unpublished assistant through the settings view only for its current editor', async () => {
+        const { open, author, published } = await setup()
+        published.mockRejectedValue(new NotFoundException())
+        await expect(open()).resolves.toMatchObject({ key })
+        expect(author).toHaveBeenCalledWith('assistant', 'workspace')
+        author.mockRejectedValue(new ForbiddenException())
+        await expect(open()).rejects.toThrow(NotFoundException)
+    })
 
     it('revokes a cached menu entry and direct access while the published Assistant remains runnable', async () => {
         const { author, menu, open, views } = await setup()

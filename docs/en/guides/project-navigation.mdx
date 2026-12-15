@@ -3,7 +3,7 @@ title: 'Project navigation and workspace'
 description: 'Find projects, organize the Bosi sidebar, review project progress, and work with project experts.'
 ---
 
-The project workspace brings progress, experts, conversations, files, and configuration together. In Bosi Desktop, open a project from the sidebar and choose one of its experts to work on project tasks through ChatKit. Web provides the same resource categories and four overview metrics.
+The project workspace brings progress, experts, conversations, the library, and configuration together. In Bosi Desktop, open a project from the sidebar and choose one of its experts to work on project tasks through ChatKit. Web provides the same resource categories and four overview metrics.
 
 ## Find a project in Bosi
 
@@ -38,19 +38,19 @@ If the creation response is lost or uncertain, close the dialog and refresh the 
 
 ## Project workspace
 
-Bosi uses a native React project shell. Its task, file, and configuration areas embed shared Workbench Views in iframes. Web uses its own project shell with those same Views.
+Bosi uses a native React project shell. Its task, library, and configuration areas embed shared Workbench Views in iframes. Web uses its own project shell with those same Views.
 
-| Area                    | What it provides                                                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Overview                | Tasks, project experts, project conversations, and automations, plus progress and recent activity                                                      |
-| Tasks / task management | The shared task view, including task lists, trees, boards, Gantt, pipelines, details, and execution records                                            |
-| Conversations           | Project conversation search and access to existing conversations                                                                                       |
-| Files                   | The [shared Files Workbench View](/en/guides/shared-files-workbench) for browsing, previews, uploads, editing, and downloads                           |
-| Configuration           | The existing configuration View for instructions, project type settings, experts, members, skills, connectors, and automations, subject to permissions |
+| Area          | What it provides                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Overview      | Tasks, project experts, project conversations, and automations, plus progress and recent activity                                                      |
+| Tasks         | A hierarchical task list with grouping options, Gantt, status board, pipelines, details, and execution records                                         |
+| Conversations | Project conversation search and access to existing conversations                                                                                       |
+| Library       | Browse files, create pages, and edit documents in [Spaces](/en/guides/spaces) when available to the project.                                           |
+| Configuration | The existing configuration View for instructions, project type settings, experts, members, skills, connectors, and automations, subject to permissions |
 
 Both overviews use four statistic cards, arranged in four columns on wide screens and fewer columns on smaller screens. **Project conversations** uses the server's conversation total. Web displays loading or failure separately from a zero count and links the card to the project's conversations.
 
-There is no separate **Assets** tab or **Indexed assets** metric. Files are the project's volume contents; backend asset records remain a separate business resource index with their existing associations. Removing the tab does not delete or reclassify those records. Web links to `/project/:id/assets` redirect to `/project/:id/files`, preserving query parameters.
+Web and Bosi have removed the **Files** tab from project navigation. Existing Web links to `/project/:id/files` still open the [shared Files view](/en/guides/shared-files-workbench). Links to `/project/:id/assets` redirect there with their query parameters intact. Project files, asset records, and their associations are unchanged.
 
 ## Work with project experts
 
@@ -70,7 +70,7 @@ The selection is stored in `settings.defaultAssistantId` and is available throug
 
 Project visibility and Assistant execution are separate permissions. Seeing a project does not grant workspace authoring access or permission to run every linked expert. The server checks project membership, the expert binding, and published Assistant runtime access when opening a conversation.
 
-In Bosi, returning from a project conversation refreshes overview data. Visited Workbench tabs remain mounted so that tab switches can retain their current view and file editor state. Hidden project View frames cannot initiate bridge operations. Switching organization or account invalidates the previous context and prevents old responses from replacing current content.
+In Bosi, returning from a project conversation refreshes overview data. Visited Workbench tabs remain mounted so that tab switches can retain their current view and file editor state. Before leaving a document with unsaved edits, Bosi waits for the editor to confirm that it has saved the changes. Hidden project View frames cannot initiate bridge operations. Switching organization or account invalidates the previous context and prevents old responses from replacing current content.
 
 State retention applies while the project remains mounted. Closing or replacing a project, reloading the app, and restarting it do not provide persistent recovery of file drafts. Bosi currently retains one project workspace rather than a multi-project navigation history.
 
@@ -79,7 +79,7 @@ State retention applies while the project remains mounted. Closing or replacing 
 | Area          | View key                                        | Project host slot       |
 | ------------- | ----------------------------------------------- | ----------------------- |
 | Tasks         | `platform.project-tasks__timeline`              | `task.management`       |
-| Files         | `platform.workspace-files__files`               | `project.files`         |
+| Library       | Provided by authorized content plugins          | `project.content`       |
 | Configuration | `platform.project-configuration__configuration` | `project.configuration` |
 
 The Desktop host discovers the current server manifest and forwards only declared data, options, action, and file-action operations. The frame receives no account credentials. Each call checks the organization, session generation, and manifest before the server applies domain authorization. Failed writes are not automatically replayed.

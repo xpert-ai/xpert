@@ -39,6 +39,7 @@ export function ProjectWorkspace({
           scope={{ projectId: project.id, organizationId }}
           project={project}
           active={navigation.active && !chat}
+          leaveGuard={navigation.leaveGuard}
           error={navigation.error}
           busy={navigation.busy}
           onExpert={(id) => void navigation.expert(id)}

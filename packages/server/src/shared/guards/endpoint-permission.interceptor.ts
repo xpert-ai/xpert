@@ -1,5 +1,6 @@
 // Runs after authentication, including route-local API-key and client-secret guards.
 // Endpoints without permission metadata retain the global authentication policy.
+import { bindAuthenticatedInitiator } from '../../core/context/request-initiator'
 import { CallHandler, ExecutionContext, ForbiddenException, Injectable, Logger, NestInterceptor } from '@nestjs/common'
 import type { Response } from 'express'
 import { Reflector } from '@nestjs/core'
@@ -17,6 +18,8 @@ export class EndpointPermissionInterceptor implements NestInterceptor {
 
 	intercept(context: ExecutionContext, next: CallHandler) {
 		const request = context.switchToHttp().getRequest<{ user?: IUser }>()
+		// Route-local Passport guards have completed, including endpoints without permission metadata.
+		if (request.user && request === RequestContext.currentRequest()) bindAuthenticatedInitiator()
 		const user = request.user ?? RequestContext.currentUser()
 		const permissions = endpointPermissions(this.reflector, context, user)
 		if (permissions === undefined) return next.handle()

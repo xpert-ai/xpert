@@ -64,7 +64,7 @@ type Props = {
     primaryModel: Model | null
     openResource: (section: Resource, key: string) => void
     revision: string
-    openStudio: () => void
+    openDsl: () => void
     refresh: () => void
 }
 type Drop = { from: string; port?: string; position: Point }
@@ -113,7 +113,7 @@ function Canvas({
     viewport,
     remember,
     refresh,
-    openStudio,
+    openDsl,
     onChange,
     onEditing,
     openResource,
@@ -723,7 +723,7 @@ function Canvas({
                 ) : (
                     <div className="grid h-full place-content-center justify-items-center gap-3">
                         <span>{t('primaryAgentRequired')}</span>
-                        <Button onClick={openStudio}>{t('studio')}</Button>
+                        <Button onClick={openDsl}>{t('dsl')}</Button>
                     </div>
                 )}
                 <div className="absolute bottom-5 left-3 z-10 flex items-center gap-3 sm:left-4">
@@ -795,7 +795,7 @@ function Canvas({
                         apply={applyStep}
                         remove={() => deleteStep(workflow)}
                         close={closeStep}
-                        openStudio={openStudio}
+                        openDsl={openDsl}
                         editing={editStep}
                     />
                 </Panel>
@@ -839,9 +839,7 @@ function Canvas({
                                 duplicate={() => duplicate(picked)}
                                 remove={() => confirm(picked)}
                                 close={() => selectLink()}
-                                open={(target) =>
-                                    target === 'studio' ? openStudio() : openResource(target, picked.key)
-                                }
+                                open={(target) => (target === 'dsl' ? openDsl() : openResource(target, picked.key))}
                             />
                         )
                     )}

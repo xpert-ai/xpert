@@ -18,3 +18,4 @@ export {
 	getRequestAuthorization,
 	type RequestAuthorizationDecision
 } from './request-authorization.context'
+export { SocketRequestContextInterceptor } from './socket-request-context.interceptor'

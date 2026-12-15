@@ -2,7 +2,9 @@ import { SandboxTerminalClosedReason, SandboxTerminalErrorCode, SandboxTerminalS
 import type { SandboxTerminalOpenOptions } from '@xpert-ai/plugin-sdk'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import type { Socket } from 'socket.io'
-import { captureRequestContext } from '../shared/request-context'
+import { SocketRequestContextInterceptor } from '@xpert-ai/server-core'
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host'
+import { defer, firstValueFrom } from 'rxjs'
 import { SandboxConversationContextService } from './sandbox-conversation-context.service'
 import { SandboxTerminalGateway } from './sandbox-terminal.gateway'
 import { ForbiddenException } from '@nestjs/common'
@@ -57,15 +59,14 @@ describe('SandboxTerminalGateway', () => {
             expect(RequestContext.currentUserId()).toBe(actor.id)
             expect(RequestContext.currentTenantId()).toBe(actor.tenantId)
             expect(RequestContext.getOrganizationId()).toBe(`org-${actor.id}`)
-            // Workspace access still uses the legacy context through this shared bridge.
-            expect(captureRequestContext({}).user).toEqual(actor)
+            expect(RequestContext.currentInitiatorId()).toEqual(actor.id)
             resolved.push(actor.id)
             return { provider: 'unsupported', sandbox: {} }
         })
 
         await Promise.all(
-            ['first', 'second'].map((id) =>
-                gateway.open({ conversationId: `conversation-${id}`, requestId: id, cols: 80, rows: 24 }, {
+            ['first', 'second'].map((id) => {
+                const socket = {
                     id,
                     emit: jest.fn(),
                     handshake: {
@@ -75,8 +76,20 @@ describe('SandboxTerminalGateway', () => {
                             ? { headers: { 'organization-id': `org-${id}`, 'tenant-id': 'untrusted-tenant' } }
                             : { auth: { organizationId: `org-${id}` } })
                     }
-                } as unknown as Socket)
-            )
+                }
+                const env = new ExecutionContextHost([socket])
+                return firstValueFrom(
+                    new SocketRequestContextInterceptor().intercept(env, {
+                        handle: () =>
+                            defer(() =>
+                                gateway.open(
+                                    { conversationId: `conversation-${id}`, requestId: id, cols: 80, rows: 24 },
+                                    env.switchToWs().getClient<Socket>()
+                                )
+                            )
+                    })
+                )
+            })
         )
 
         expect(entered).toEqual(['first', 'second'])

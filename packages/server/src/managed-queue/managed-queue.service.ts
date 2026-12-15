@@ -1,3 +1,4 @@
+import { queuedInitiatorSchema } from '../core/context/request-initiator'
 import { TaskControlStore, taskControlId, publicationDiagnostic } from '../task-control'
 import { ControlRuntimeAdmissionService, controlAdmissionUnavailable } from '../task-control'
 import { Interval } from '@nestjs/schedule'
@@ -50,6 +51,7 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 	async enqueue<TPayload = unknown>(input: ManagedQueueEnqueueInput<TPayload>): Promise<ManagedQueueEnqueueResult> {
 		const executionPool = input.executionPool ?? 'default'
 		const identity = this.captureCurrentIdentity(input)
+		const origin = RequestContext.currentInitiator()
 		const envelope: ManagedQueueEnvelope<TPayload> = {
 			pluginName: this.requireValue(input.pluginName, 'pluginName'),
 			queueName: this.requireValue(input.queueName, 'queueName'),
@@ -59,6 +61,9 @@ export class ManagedQueueService implements ManagedQueueServiceContract {
 			organizationId: input.organizationId ?? null,
 			scopeKey: input.scopeKey ?? null,
 			userId: identity.actor?.userId ?? input.userId ?? null,
+			...(origin?.userId && identity.actor && origin.tenantId === input.tenantId
+				? { initiator: queuedInitiatorSchema.parse(origin) }
+				: {}),
 			...(identity.actor ? { actor: identity.actor } : {}),
 			...(identity.delegation ? { delegation: identity.delegation } : {}),
 			executionPool,
@@ -464,6 +469,7 @@ export function parseControlledEnvelope(value: unknown): ManagedQueueEnvelope {
 			control: z.object({ version: z.literal(2), targetId: z.string().uuid() }),
 			controlProtocol: z.literal(3).optional(),
 			controlContract: z.string().min(1).max(160).optional(),
+			initiator: queuedInitiatorSchema.optional(),
 			actor: z
 				.object({
 					userId: z.string(),
