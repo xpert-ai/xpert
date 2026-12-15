@@ -1,3 +1,5 @@
+import { AIPermissionsEnum } from '@xpert-ai/contracts'
+import { PERMISSIONS_METADATA } from '@xpert-ai/server-common'
 import { GUARDS_METADATA, PATH_METADATA } from '@nestjs/common/constants'
 import { Reflector } from '@nestjs/core'
 import type { Response } from 'express'
@@ -45,6 +47,9 @@ describe('AssistantWorkspaceFilesController', () => {
         // The global JWT-only guard must yield to delegated authentication for
         // every read route, while the assistant and user access guards remain.
         expect(reflector.getAllAndOverride('isPublic', [handler, AssistantWorkspaceFilesController])).toBe(true)
+        expect(reflector.getAllAndOverride(PERMISSIONS_METADATA, [handler, AssistantWorkspaceFilesController])).toEqual(
+            [AIPermissionsEnum.CHAT_VIEW]
+        )
         expect(Reflect.getMetadata(GUARDS_METADATA, AssistantWorkspaceFilesController)).toEqual([
             ApiKeyOrClientSecretAuthGuard,
             AssistantFileAccessGuard
