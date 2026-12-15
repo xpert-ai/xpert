@@ -7,6 +7,7 @@ import { CreationService } from './assistant-creation/creation.service'
 import { CreationMiddleware } from './assistant-creation/creation.middleware'
 import { AuthoringResources } from './assistant-creation/authoring-resources.service'
 import { AuthoringTools } from './assistant-creation/authoring'
+import { ReceiptProvider } from './assistant-creation/receipt.provider'
 import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
 import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
 import { AssistantSettingsService } from './assistant-settings/settings.service'
@@ -195,6 +196,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         CreationMiddleware,
         AuthoringResources,
         AuthoringTools,
+        ReceiptProvider,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
         AssistantSettingsService,

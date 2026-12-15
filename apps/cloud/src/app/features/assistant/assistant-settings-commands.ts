@@ -1,3 +1,4 @@
+import { TemplateInstallationService } from '../../@core/services/template-installation.service'
 import { ViewExtensionApiService } from '../../@core/services/view-extension-api.service'
 import { firstValueFrom } from 'rxjs'
 import { z } from 'zod'
@@ -13,9 +14,20 @@ export function injectAssistantSettingsCommands() {
   const router = inject(Router)
   const document = inject(DOCUMENT)
   const views = inject(ViewExtensionApiService)
+  const installations = inject(TemplateInstallationService)
   return {
     /** Handle a target selected in Workbench using the signed-in user's session. */
     async target(payload: unknown) {
+      const receipt = z.object({ receipt: z.string().uuid() }).strict().safeParse(payload)
+      if (receipt.success) {
+        const row = await installations.get(receipt.data.receipt)
+        return {
+          status: row.status,
+          stage: row.stage,
+          retryable: row.retryable,
+          assistantId: row.status === 'succeeded' && row.assistantAvailability === 'available' ? row.assistantId : null
+        }
+      }
       const parsed = targetRequest.safeParse(payload)
       if (!parsed.success) return { success: false, code: 'invalid' }
       const { id, resource, parameters, action, input } = parsed.data

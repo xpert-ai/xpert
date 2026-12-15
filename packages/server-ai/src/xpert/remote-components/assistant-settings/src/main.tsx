@@ -1,3 +1,4 @@
+import { Installation } from './installation'
 import { YamlEditor } from './orchestration/yaml-editor'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -102,6 +103,7 @@ type Context = {
     viewport?: z.output<typeof viewportState>
     scope: number
     target?: string
+    receipt?: string
     initial?: Section
     resource?: string
     locale: string
@@ -164,9 +166,9 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
     async function refresh() {
         const next = await load('settings', snapshot)
         if (!alive.current) return
+        if (target && next.id !== target) throw Error('conflict')
         discard()
         setBase(next)
-        if (target && next.id !== target) throw Error('conflict')
         if (!next.bound) select((s) => (s === 'personalization' ? 'general' : s))
     }
     async function run(operation: () => Promise<void>) {
@@ -762,16 +764,32 @@ function Settings({ target, initial, resource, viewport, rem }: Context) {
 function App() {
     const [context, set] = useState<Context>()
     const counter = useRef(0)
+    const selected = useRef<string>()
+    const receipt = useRef<string>()
     useEffect(
         () =>
             connect(
                 ({ locale, theme, initialQuery, viewState: state }, changed) => {
                     applyRemoteComponentTheme(locale, theme)
-                    const target = z.string().uuid().safeParse(initialQuery?.parameters?.targetAssistantId).data
-                    bindTarget(target)
+                    // The bridge omits unchanged queries on repeated init (e.g. theme updates).
+                    // Only a new selection or a new host scope can clear the target.
+                    if (changed || initialQuery) {
+                        const operation = initialQuery?.parameters?.creationReceipt
+                        receipt.current =
+                            operation === undefined
+                                ? undefined
+                                : (z.string().uuid().safeParse(operation).data ?? 'invalid')
+                        const id = initialQuery?.parameters?.targetAssistantId
+                        selected.current =
+                            id === undefined ? undefined : (z.string().uuid().safeParse(id).data ?? 'invalid')
+                        bindTarget(selected.current)
+                    }
+                    const target = selected.current
                     if (changed) counter.current++
+                    const operation = receipt.current
                     set((old) => ({
                         target,
+                        receipt: operation,
                         scope: counter.current,
                         // React Flow and Dagre take numeric pixels. Resolve the host's density after CSS units and calc().
                         rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -790,7 +808,20 @@ function App() {
     )
     return context ? (
         <Locale.Provider value={context.locale}>
-            <Settings key={context.scope + '-' + (context.target ?? 'self')} {...context} />
+            {context.receipt ? (
+                <Installation
+                    key={context.scope + '-' + context.receipt}
+                    id={context.receipt}
+                    open={(target) => {
+                        bindTarget(target)
+                        selected.current = target
+                        receipt.current = undefined
+                        set({ ...context, target, receipt: undefined, initial: 'orchestration', resource: target })
+                    }}
+                />
+            ) : (
+                <Settings key={context.scope + '-' + (context.target ?? 'self')} {...context} />
+            )}
         </Locale.Provider>
     ) : null
 }

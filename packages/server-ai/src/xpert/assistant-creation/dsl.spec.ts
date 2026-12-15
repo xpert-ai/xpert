@@ -53,3 +53,19 @@ it('builds a two-path branch and rejects missing ports, duplicate keys and ident
     doc.nodes[1].key = 'new_2'
     expect(() => candidate(draft, stringify(doc, { aliasDuplicateObjects: false }))).toThrow(/Duplicate/)
 })
+
+it('only rechecks changed LLM references and disallows injected model bindings', () => {
+    const draft = fixture()
+    const doc = parse(exportDsl(draft))
+    const choice = { copilotId: 'bb8f554b-0ab4-406e-95c0-8931475095d0', model: 'new-model', modelType: 'llm' }
+    const main = doc.nodes[0]
+    main.entity.copilotModel = choice
+    expect(candidate(draft, stringify(doc)).models).toEqual([
+        { node: main.key, copilotId: choice.copilotId, model: choice.model }
+    ])
+    for (const bad of [{ modelType: 'tts' }, { referencedId: 'another-owner' }, { copilotId: undefined }]) {
+        main.entity.copilotModel = { ...choice, ...bad }
+        expect(() => candidate(draft, stringify(doc))).toThrow(/available LLM/)
+    }
+    expect(candidate(draft, exportDsl(draft)).models).toEqual([])
+})

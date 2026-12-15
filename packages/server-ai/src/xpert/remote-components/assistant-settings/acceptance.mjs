@@ -1,3 +1,4 @@
+import { testCreation } from './creation-acceptance.mjs'
 // Render the built iframe with a deterministic parent. This fixture has no platform credentials or network access.
 import { testWorkflows } from './workflow-acceptance.mjs'
 import { bindGraph, testGraph, testCompactGraph } from './orchestration-acceptance.mjs'
@@ -296,6 +297,22 @@ try {
                 return reply({ item })
             }
             if (m.type === 'executeFileAction') return reply({ success: true, data: { url: '/avatar.png' } })
+            if (m.type === 'invokeClientCommand' && m.commandKey === 'assistant_settings_target') {
+                if (m.payload.receipt) {
+                    const waiting = window.calls.filter((c) => c.payload?.receipt).length === 1
+                    return reply({
+                        status: waiting ? 'running' : 'succeeded',
+                        stage: waiting ? 'import' : 'completed',
+                        retryable: false,
+                        assistantId: waiting ? null : m.payload.receipt
+                    })
+                }
+                const { id, resource } = m.payload
+                if (resource === 'settings') return reply({ item: { ...resources.settings, id } })
+                if (resource === 'orchestration')
+                    return window.readCanvas(resources.settings.revision).then((item) => reply({ item }))
+                return reply({ item: resources[resource] })
+            }
             if (m.type === 'invokeClientCommand') return reply({ success: true })
             if (m.type !== 'executeAction') throw Error(m.type)
             const { actionKey: key, input } = m
@@ -954,6 +971,7 @@ try {
     }
     assert.equal(await page.evaluate(() => window.calls.filter((c) => c.actionKey === 'publish').length), 1)
     await testWorkflows({ frame, page, zh, button })
+    await testCreation({ page, frame, button, zh })
     assert.deepEqual(errors, [])
     console.log(
         'PASS built iframe · 16 sections · full canvas, floating panels, theme density & radii, gestures, graph round trips, advanced settings, Swarm, six workflow node types, branch wiring & mixed draft persistence · subagent, skill & middleware dialogs · agent avatars · provider icons · schema form · models · save/publish · closing · preferences · QR · conflicts · narrow dark view'

@@ -177,6 +177,7 @@ export function candidate(source: TXpertTeamDraft, text: string) {
         previous = unique(before.connections, endpoints)
     const operations: object[] = []
     const changes: string[] = []
+    const models: Array<{ node: string; copilotId: string; model: string }> = []
     const route = (c: Link) =>
         c.from.includes('/') || nodes.get(c.from)?.type === 'workflow' || nodes.get(c.to)?.type === 'workflow'
     const direct = (c: Link) => old.get(c.from)?.type === 'agent' && old.get(c.to)?.type === 'agent'
@@ -213,6 +214,12 @@ export function candidate(source: TXpertTeamDraft, text: string) {
             const suffix = source.team.options?.assistantCapabilities?.instructions
             if (suffix && key === before.team.agent.key) value.prompt += suffix
             if (was && isEqual(Reflect.get(was.entity, 'copilotModel'), value.copilotModel)) delete value.copilotModel
+            if (value.copilotModel) {
+                const m = value.copilotModel
+                if (!m.copilotId || !m.model || m.referencedId || (m.modelType && m.modelType !== 'llm'))
+                    reject('Select an available LLM for ' + key)
+                models.push({ node: key, copilotId: m.copilotId, model: m.model })
+            }
             operations.push(was ? { type: 'update', key, value } : { type: 'create', key, position: n.position, value })
         }
     }
@@ -229,7 +236,7 @@ export function candidate(source: TXpertTeamDraft, text: string) {
         } else operations.push({ type: 'connect', from, to: c.to, connectionType: c.type, required: c.required })
         changes.push('+ ' + id)
     }
-    if (!operations.length) return { draft: source, changes }
+    if (!operations.length) return { draft: source, changes, models }
     const parsed = graphChange.safeParse({ kind: 'orchestration', operations })
     if (!parsed.success || parsed.data.kind !== 'orchestration')
         reject('Invalid graph operations for ' + changes.slice(0, 6).join(', '))
@@ -247,5 +254,5 @@ export function candidate(source: TXpertTeamDraft, text: string) {
                     reject('Missing connection ' + n.key + '/' + port)
         }
     }
-    return { draft, changes }
+    return { draft, changes, models }
 }

@@ -1,3 +1,7 @@
+import { QueryBus } from '@nestjs/cqrs'
+import { AiModelTypeEnum } from '@xpert-ai/contracts'
+import { FindCopilotModelsQuery } from '../../copilot/queries/index'
+import type { CopilotWithProviderDto } from '../../copilot/dto'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { z } from 'zod'
 import { XpertService } from '../xpert.service'
@@ -15,7 +19,10 @@ export const edit = z
 /** Shared validation and save path for Settings and advanced tools. Callers must authorize the target first. */
 @Injectable()
 export class AssistantDslService {
-    constructor(private readonly xperts: XpertService) {}
+    constructor(
+        private readonly xperts: XpertService,
+        private readonly queries: QueryBus
+    ) {}
 
     /** Return the editable projection together with its concurrency token and pending publication state. */
     read(row: Xpert) {
@@ -36,7 +43,21 @@ export class AssistantDslService {
         if (row.options?.pendingPublication) throw new BadRequestException('Resume publication first')
         const source = editableDraft(row)
         try {
-            const { draft, changes } = candidate(source, input.dslYaml)
+            const { draft, changes, models } = candidate(source, input.dslYaml)
+            if (models.length) {
+                const available = await this.queries.execute<FindCopilotModelsQuery, CopilotWithProviderDto[]>(
+                    new FindCopilotModelsQuery(AiModelTypeEnum.LLM)
+                )
+                for (const { node, copilotId, model } of models) {
+                    if (
+                        !available.some(
+                            (c) => c.id === copilotId && c.providerWithModels?.models?.some((m) => m.model === model)
+                        )
+                    ) {
+                        throw new DslError('Unavailable LLM for ' + node)
+                    }
+                }
+            }
             const issues = await this.xperts.validate(draft, {
                 tenantId: row.tenantId,
                 organizationId: row.organizationId,

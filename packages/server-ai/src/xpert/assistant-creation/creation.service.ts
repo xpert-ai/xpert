@@ -1,3 +1,4 @@
+import { ChatMessage } from '../../chat-message/chat-message.entity'
 import { ResolveExecutionIdentityCommand, runWithExecutionIdentity } from '@xpert-ai/server-core'
 import type { ConversationHost } from '../../chat-conversation/conversation-turn'
 import { trial, proposeCollaboration } from './collaboration'
@@ -161,6 +162,34 @@ export class CreationService {
         }
     }
 
+    /** Recover the message ID for installationKey when approval resumes without a new user message. */
+    private async inputMessage(ctx: Context) {
+        if (ctx.message) return ctx.message
+        // A HITL resume has no new human input. Use the persisted parent of this
+        // exact AI execution, never a model argument, tool call ID or latest turn.
+        if (!ctx.conversationId || !ctx.executionId) throw new ForbiddenException('Missing original creation turn')
+        const { tenantId, organizationId, userId } = ctx.origin
+        const original = await this.database
+            .getRepository(ChatMessage)
+            .createQueryBuilder('answer')
+            .innerJoin('answer.parent', 'human')
+            .select('human.id', 'id')
+            .where('answer."executionId" = :executionId AND answer."conversationId" = :conversationId', {
+                executionId: ctx.executionId,
+                conversationId: ctx.conversationId
+            })
+            .andWhere('human."conversationId" = answer."conversationId" AND human.createdById = :userId', { userId })
+            .andWhere('answer.tenantId = :tenantId AND human.tenantId = :tenantId', { tenantId })
+            .andWhere('answer.organizationId = :organizationId AND human.organizationId = :organizationId', {
+                organizationId
+            })
+            .andWhere('answer.role = :ai AND human.role = :human', { ai: 'ai', human: 'human' })
+            .limit(2)
+            .getRawMany<{ id: string }>()
+        if (original.length !== 1) throw new ForbiddenException('Original creation turn unavailable')
+        return original[0].id
+    }
+
     /**
      * Install a draft under a stable per-message key. A request for a ready assistant can publish
      * only after the personal workspace, model, draft and current policy pass their checks.
@@ -205,12 +234,13 @@ export class CreationService {
             )
             if (decision) return decision
         }
+        const message = await this.inputMessage(ctx)
         const workspace: IXpertWorkspace = selected ?? (await this.personal(ctx))
         if (personal && !privateSpace(workspace, ctx.origin.userId)) throw new ForbiddenException()
         const request = new CreateTemplateInstallationCommand(
             {
                 workspaceId: workspace.id,
-                idempotencyKey: installationKey(ctx.origin, ctx.message, input.item ?? 1),
+                idempotencyKey: installationKey(ctx.origin, message, input.item ?? 1),
                 templateId: input.template ?? BLANK_ASSISTANT_TEMPLATE_ID,
                 capabilities: input.capabilities ?? [],
                 publish: false,

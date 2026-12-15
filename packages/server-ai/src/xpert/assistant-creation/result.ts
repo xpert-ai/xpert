@@ -2,7 +2,7 @@ import { emitResourceCard, RequestContext } from '@xpert-ai/plugin-sdk'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { z } from 'zod'
 
-export const destination = 'platform.assistant-settings__settings'
+import { destination, receipt, receiptCard } from './receipt.provider'
 const committed = z.object({
     assistantId: z.string().uuid(),
     title: z.string().nullish(),
@@ -16,7 +16,11 @@ const committed = z.object({
 export async function present<T>(promise: Promise<T>, config: RunnableConfig) {
     const result = await promise
     const parsed = committed.safeParse(result)
-    if (!parsed.success) return result
+    if (!parsed.success) {
+        const pending = receipt.safeParse(result)
+        if (pending.success) await emitResourceCard(receiptCard(pending.data), config).catch(() => undefined)
+        return result
+    }
     const { assistantId, title, outcome, revision } = parsed.data
     const zh = RequestContext.getLanguageCode()?.startsWith('zh')
     const status =

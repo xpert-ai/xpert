@@ -13,6 +13,7 @@ import { CreationMiddleware } from './creation.middleware'
 import { CreationService } from './creation.service'
 import { AuthoringResources } from './authoring-resources.service'
 import { AuthoringTools } from './authoring'
+import { ReceiptProvider } from './receipt.provider'
 
 it('keeps creation in Xpert and installation handlers in PluginResource without a reverse import', () => {
     const creation: unknown[] = Reflect.getMetadata(MODULE_METADATA.PROVIDERS, XpertModule)
@@ -22,7 +23,8 @@ it('keeps creation in Xpert and installation handlers in PluginResource without 
         CreationMiddleware,
         CreationService,
         AuthoringResources,
-        AuthoringTools
+        AuthoringTools,
+        ReceiptProvider
     ]) {
         expect(creation.filter((item) => item === provider)).toHaveLength(1)
         expect(resources).not.toContain(provider)

@@ -1,4 +1,9 @@
 {
+    "installationRetry": "请让创建者用此回执重试安装。",
+    "installationrunning": "安装中",
+    "installationinterrupted": "安装中断",
+    "installationfailed": "安装失败",
+    "installationsucceeded": "已安装",
     "targetSettings": "打开设置",
     "canvas": "画布",
     "dsl": "查看 DSL",

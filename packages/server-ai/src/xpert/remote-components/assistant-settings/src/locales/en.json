@@ -1,4 +1,9 @@
 {
+    "installationRetry": "To resume, ask the creator to retry this receipt.",
+    "installationrunning": "Installing",
+    "installationinterrupted": "Installation interrupted",
+    "installationfailed": "Installation failed",
+    "installationsucceeded": "Installed",
     "targetSettings": "Open settings",
     "canvas": "Canvas",
     "dsl": "View DSL",
