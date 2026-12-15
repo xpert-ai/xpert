@@ -52,6 +52,12 @@ Local `mint dev` preview may not provide Git or deployment dates. In that case, 
 See [English](./en/guides/dynamic-subagents.mdx) and [中文](./zh-Hans/guides/dynamic-subagents.mdx)
 for delegation, conversation history, tool limits, background results and run details.
 
+## Workspace MCP services
+
+See [Workspace MCP services and assistant tools](./en/guides/workspace-mcp.mdx)
+and [工作空间 MCP 接入与助手工具](./zh-Hans/guides/workspace-mcp.mdx)
+for setup, personal authorization, tool bindings, discovery in chat, and tool upgrades.
+
 ## Tool-call timeline
 
 Maintain activity grouping, call titles, bounded previews, full-detail access, authorization,

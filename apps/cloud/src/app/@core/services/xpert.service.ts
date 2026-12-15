@@ -193,7 +193,9 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
   }
 
   listMcpBindingTargets(workspaceId: string, toolsetId: string) {
-    return this.httpClient.get<Array<Pick<IXpert, 'id' | 'name' | 'title'> & { linked: boolean }>>(
+    return this.httpClient.get<
+      Array<Pick<IXpert, 'id' | 'name' | 'title'> & { linked: boolean; enabled?: string[]; locked?: boolean }>
+    >(
       this.apiBaseUrl + `/by-workspace/${encodeURIComponent(workspaceId)}/mcp-bindings/${encodeURIComponent(toolsetId)}`
     )
   }
@@ -204,6 +206,20 @@ export class XpertAPIService extends XpertWorkspaceBaseCrudService<IXpert> {
       toolsetId,
       enabled
     })
+  }
+
+  composeMcp(id: string, workspaceId: string, toolsetId: string, enabled: string[] | null) {
+    return this.httpClient.post<{
+      agentKey: string
+      key: string
+      enabled: string[] | null
+      node?: TXpertTeamDraft['nodes'][number]
+      edge?: TXpertTeamDraft['connections'][number]
+    }>(this.apiBaseUrl + `/${id}/draft/mcp/preview`, { workspaceId, toolsetId, enabled })
+  }
+
+  unbindMcp(id: string, workspaceId: string, toolsetId: string) {
+    return this.httpClient.delete<{ id: string }>(this.apiBaseUrl + `/${id}/draft/mcp/${workspaceId}/${toolsetId}`)
   }
 
   saveDraft(id: string, draft: TXpertTeamDraft) {

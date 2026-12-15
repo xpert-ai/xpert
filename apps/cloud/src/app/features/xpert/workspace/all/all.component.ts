@@ -80,6 +80,18 @@ export class XpertWorkspaceAllComponent {
   readonly categories = categories
   readonly shortcuts = creation
   readonly moreLinks = [...tools, ...connections, library]
+  readonly shortcutIconColors = {
+    xperts: 'text-info',
+    knowledges: 'text-text-warning',
+    skills: 'text-text-success',
+    'prompt-workflows': 'text-chart-3',
+    builtin: 'text-text-accent-secondary',
+    mcp: 'text-text-accent',
+    custom: 'text-[color-mix(in_oklab,var(--info),var(--chart-2))]',
+    connectors: 'text-chart-2',
+    database: 'text-[color-mix(in_oklch,var(--accent-foreground),var(--chart-1))] dark:text-chart-4',
+    files: 'text-chart-1 dark:text-chart-5'
+  } satisfies Record<ResourceSection | typeof library.path, string>
   readonly newItems = computed(() => [
     ...creation,
     ...categories.filter(

@@ -33,7 +33,7 @@
           z-button
           zType="ghost"
           type="button"
-          class="sidebar-panel-row w-full justify-start gap-2.5 text-base text-text-secondary"
+          class="sidebar-panel-row w-full justify-start text-text-secondary"
           [attr.aria-label]="'XP.Sidebar.ChooseWorkspace' | translate"
           [title]="current.name"
           (click)="browsing.set(true)"
@@ -44,17 +44,17 @@
         </button>
         @for (group of groups(); track $index) {
           @if (group.title) {
-            <h3 class="mt-3 mb-1 px-3 text-sm font-medium text-muted-foreground">{{ group.title | i18n }}</h3>
+            <h3 class="sidebar-panel-heading text-muted-foreground">{{ group.title | i18n }}</h3>
           }
           <xp-sidebar-panel-links [items]="group.items" />
         }
-        <div class="mt-3 border-t border-border pt-2">
+        <div class="mt-2 border-t border-border pt-2">
           <button
             z-button
             zType="ghost"
             type="button"
             data-sidebar-panel-action
-            class="sidebar-panel-row w-full justify-start gap-2.5 text-base font-normal text-text-secondary"
+            class="sidebar-panel-row w-full justify-start font-normal text-text-secondary"
             [zDisabled]="!canWriteWorkspace()"
             (click)="openEnvironments()"
           >
@@ -67,7 +67,7 @@
               zType="ghost"
               type="button"
               data-sidebar-panel-action
-              class="sidebar-panel-row w-full justify-start gap-2.5 text-base font-normal text-text-secondary"
+              class="sidebar-panel-row w-full justify-start font-normal text-text-secondary"
               (click)="openSettings()"
             >
               <span class="sidebar-panel-icon"><z-icon zType="huge-settings" /></span>
@@ -95,12 +95,7 @@
     </button>
   } @else {
     @if (!query?.trim() && currentWorkspace(); as current) {
-      <button
-        z-button
-        zType="ghost"
-        class="mb-2 sidebar-panel-row w-full justify-start gap-2.5 text-base"
-        (click)="browsing.set(false)"
-      >
+      <button z-button zType="ghost" class="sidebar-panel-row w-full justify-start" (click)="browsing.set(false)">
         <span class="sidebar-panel-icon"><z-icon zType="huge-arrow-left" /></span>
         <span class="truncate">{{ current.name }}</span>
       </button>
@@ -111,14 +106,14 @@
           <a
             z-button
             zType="ghost"
-            class="sidebar-panel-row min-w-0 w-full justify-start gap-2.5 text-base font-normal text-text-secondary aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+            class="sidebar-panel-row min-w-0 w-full justify-start font-normal text-text-secondary aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
             [routerLink]="['/xpert/w', workspace.id]"
             routerLinkActive="active"
             ariaCurrentWhenActive="page"
             [title]="workspace.name"
             (click)="selectWorkspace()"
           >
-            <span class="sidebar-panel-icon"><z-icon class="size-[20px]" aria-hidden="true" zType="huge-apps" /></span>
+            <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-apps" /></span>
             <span class="min-w-0 flex-1 truncate">{{ workspace.name }}</span>
           </a>
         </li>
@@ -140,11 +135,11 @@
         z-button
         zType="ghost"
         type="button"
-        class="mt-1 sidebar-panel-row w-full justify-start gap-2.5 text-base text-text-secondary"
+        class="sidebar-panel-row w-full justify-start text-text-secondary"
         (click)="showAll.set(!showAll())"
       >
         <span class="sidebar-panel-icon"
-          ><z-icon class="size-[20px]" [zType]="showAll() ? 'huge-history' : 'huge-apps'" aria-hidden="true"
+          ><z-icon [zType]="showAll() ? 'huge-history' : 'huge-apps'" aria-hidden="true"
         /></span>
         {{ (showAll() ? 'XP.Sidebar.RecentWorkspaces' : 'XP.Sidebar.AllWorkspaces') | translate }}
       </button>

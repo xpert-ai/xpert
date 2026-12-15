@@ -202,16 +202,17 @@ Horizontal text menu items use less vertical than horizontal padding. Use the Ta
 
 | Context                                            | Spacing standard                                                                                                                             |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Menu items in sidebar hover / pinned panels        | `px-3 py-1.5 min-h-9`, covering Bosi, module navigation, Assistants, projects, workspaces, conversations, and search results                 |
+| Menu items in sidebar hover / pinned panels        | Use `sidebar-panel-row` for 13px text, 18px line height, `px-2 py-0.5`, and a 28px minimum height. Keep adjacent items flush.                |
 | General dropdown menus                             | Managed by the shared menu variant; existing `px-3 py-2` retains its density and also keeps vertical padding smaller than horizontal padding |
 | Sidebar menu items on coarse-pointer touch devices | Retain the same padding and use `pointer-coarse:min-h-[44px]` to preserve the touch target                                                   |
 
 Do not reduce only `py-*` while retaining a fixed `h-*` or excessive `min-h-*` that makes the item taller. Check the rendered height. Multiline items with descriptions grow naturally. Icon-only buttons in the collapsed sidebar remain square; section headings, empty states, and outer menu containers are not governed by the menu item spacing rule.
 
-Text menu items in sidebar hover / pinned panels use **20px icons, 24px × 24px slots, and `gap-2.5` between icon and text**. This applies to Bosi, module navigation, Assistant actions and Views, projects, workspaces, group chats, conversations, and search results:
+Text menu items in floating and pinned sidebar panels use **16px leading icons, 24px × 24px slots, and `gap-2` between icon and text**. This applies to Bosi, module navigation, Assistant actions and Views, projects, workspaces, group chats, conversations, and search results.
 
-- For font icons, use `inline-flex size-[24px] shrink-0 items-center justify-center text-[20px] leading-none` to control the slot and glyph sizes separately.
-- For SVG / image icons, use `size-[20px]` inside an `inline-flex size-[24px] shrink-0 items-center justify-center` wrapper. Do not stretch the SVG to fill the 24px slot. Set `[size]="20"` explicitly on Assistant View `xp-icon` instances instead of using the plugin's declared default size.
+- Use `sidebar-panel-heading` for 12px group headings with `mt-2` spacing above each group.
+- Use `sidebar-panel-icon` for the slot. The panel’s `--sidebar-panel-icon-size` controls the size of font icons and direct `z-icon` children.
+- Center SVG and image icons at the panel’s icon size inside `sidebar-panel-icon`. Do not stretch the SVG to fill the 24px slot. Set `[size]="16"` explicitly on Assistant View `xp-icon` instances instead of using the plugin's declared default size.
 - Assistant identity avatars also occupy 24px slots while retaining the avatar component's own text and emoji proportions. Menu icon slots must not shrink; text starts at the same horizontal position even when long titles are truncated.
 - Cloud uses a 14px root font size, so use these fixed icon dimensions to avoid `size-5` / `size-6` shrinking to 17.5px / 21px. Padding and gaps continue to use the Tailwind spacing scale. This standard does not apply to panel header buttons, trailing status indicators, or icon-only buttons in the collapsed sidebar.
 
@@ -299,7 +300,7 @@ Before submitting a new page, check that:
 - Each region uses spacing suited to its purpose, content direction, and interaction density; content edges and group spacing are consistent, and control dimensions and interaction targets remain independently defined.
 - Dialog footers use `py-2.5` and horizontal padding from the Tailwind spacing scale aligned with the content, without mixing fixed pixel padding or overriding it in business templates.
 - Horizontal menu items have less vertical than horizontal padding, their rendered height matches the intended menu density, and touch targets are preserved.
-- Leading icons in sidebar text menus are 20px inside 24px slots, with text aligned consistently across font / SVG / image icons and custom View icons.
+- Leading icons in sidebar text menus are 16px inside 24px slots, with text aligned consistently across font / SVG / image icons and custom View icons.
 - Buttons use `z-button` variants rather than custom `components-button-*` styles.
 - Forms use `z-form` and zard input/select/checkbox/radio/switch controls.
 - Focus styling uses `ring-ring` / `border-ring`.

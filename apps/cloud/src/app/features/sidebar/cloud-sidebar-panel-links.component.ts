@@ -25,7 +25,7 @@ export interface SidebarPanelLink {
   template: `
     @for (item of visibleItems(); track item.id) {
       <a
-        class="flex sidebar-panel-row items-center gap-2.5 rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        class="sidebar-panel-row rounded-lg text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         [routerLink]="item.path"
         [queryParams]="item.queryParams"
         [queryParamsHandling]="item.preserveQueryParams ? 'preserve' : ''"

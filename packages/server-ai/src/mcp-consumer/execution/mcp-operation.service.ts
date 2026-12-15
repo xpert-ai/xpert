@@ -42,7 +42,13 @@ export class McpOperationService implements ICommandHandler<ExecuteMcpOperationC
 
     async execute({ input }: ExecuteMcpOperationCommand) {
         input.signal?.throwIfAborted()
-        const pinned = await this.transport.prepare(input.toolsetId, input.serverName, input.toolName, input.authority)
+        const pinned = await this.transport.prepare(
+            input.toolsetId,
+            input.serverName,
+            input.toolName,
+            input.authority,
+            input.consumer
+        )
         if (pinned.connectionVersion !== input.connectionVersion) throw new McpControlError('connection')
         const descriptor = await input.consumer.connection.describeServer(input.serverName)
         const extension =

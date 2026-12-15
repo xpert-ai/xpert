@@ -1,7 +1,15 @@
+import { McpAccessActions } from '../mcp-consumer/discovery/access-actions'
+import { McpAccessWorkflow } from '../mcp-consumer/discovery/access-workflow'
+import { ConnectorModule } from '../connector/connector.module'
+import { McpAccessWidgetModule } from '../mcp-consumer/discovery/access-widgets'
+import { McpDiscoveryHandler } from '../mcp-consumer/discovery/discovery.handler'
+import { McpDiscoveryController } from '../mcp-consumer/discovery/discovery.controller'
 import { McpSetupController } from '../mcp-consumer/mcp-setup.controller'
 import { McpSetupService } from '../mcp-consumer/mcp-setup.service'
 import { ActorTokenRuntimeModule } from '../actor-token/actor-token-runtime.module'
 import { McpRemoteOperation } from '../mcp-consumer/execution/mcp-operation.entity'
+import { McpUpgradeController } from '../mcp-consumer/upgrade/mcp-upgrade.controller'
+import { McpUpgradeService } from '../mcp-consumer/upgrade/mcp-upgrade.service'
 import { McpOperationStore } from '../mcp-consumer/execution/mcp-operation.store'
 import { McpOperationService } from '../mcp-consumer/execution/mcp-operation.service'
 import { McpOperationTransport } from '../mcp-consumer/execution/mcp-operation.transport'
@@ -70,6 +78,8 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
             McpConsumerOAuthSession
         ]),
         DiscoveryModule,
+        McpAccessWidgetModule,
+        forwardRef(() => ConnectorModule),
         RedisModule,
         TenantModule,
         CqrsModule,
@@ -79,6 +89,8 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         forwardRef(() => XpertAgentModule)
     ],
     controllers: [
+        McpDiscoveryController,
+        McpUpgradeController,
         McpSetupController,
         XpertToolsetController,
         McpAppsController,
@@ -87,7 +99,11 @@ import { McpClientRuntimeService } from '../mcp-consumer/runtime/mcp-client-runt
         McpConsumerCapabilitiesController
     ],
     providers: [
+        McpDiscoveryHandler,
+        McpAccessWorkflow,
+        McpAccessActions,
         McpSetupService,
+        McpUpgradeService,
         McpOperationStore,
         McpOperationService,
         McpOperationTransport,

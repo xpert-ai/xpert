@@ -1,3 +1,4 @@
+import { McpTemplatesHandler } from './mcp-templates.handler'
 import { RecomposeAssistantCapabilitiesHandler } from './capabilities/recompose-capabilities.handler'
 import { TemplatePublicationStore } from './lifecycle/template-publication.store'
 import { TenantModule, UserModule } from '@xpert-ai/server-core'
@@ -39,6 +40,7 @@ import { CommandHandlers } from './commands/handlers'
     ],
     controllers: [XpertTemplateController],
     providers: [
+        McpTemplatesHandler,
         TemplatePublicationStore,
         XpertTemplateService,
         ...CommandHandlers,

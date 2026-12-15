@@ -25,6 +25,20 @@ import { injectFetchEventSource } from './fetch-event-source'
 import { injectApiBaseUrl } from '../providers'
 import { API_PREFIX } from '../state'
 
+export type McpServiceSummary = IXpertToolset & { explicitTools?: string[] }
+export type McpToolVersion = { upgradedAt?: string; unavailable: string[]; explicit: string[] }
+export type McpToolChanges = McpToolVersion & {
+  changes: Array<{
+    name: string
+    kind: 'added' | 'changed' | 'missing'
+    before?: object
+    after?: object
+    description?: string
+    readOnly?: boolean
+    affected: Array<{ id: string; title: string; published: string[]; draft: string[] }>
+  }>
+}
+
 export type McpPreviewInput = { name: string; server: TMCPServer; draftId?: string }
 export type McpPreview = { server: IMcpConsumerServerCapabilities; tools: IXpertTool[] }
 
@@ -144,10 +158,30 @@ export class XpertToolsetService extends XpertWorkspaceBaseCrudService<IXpertToo
   }
 
   listMcpServices(workspaceId: string) {
-    return this.httpClient.get<IXpertToolset[]>(
+    return this.httpClient.get<McpServiceSummary[]>(
       this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/services`
     )
   }
+  private mcpToolUrl(item: IXpertToolset) {
+    return this.apiBaseUrl + `/mcp-consumer/${encodeURIComponent(item.workspaceId)}/${encodeURIComponent(item.id)}`
+  }
+
+  mcpToolVersion(item: IXpertToolset) {
+    return this.httpClient.get<McpToolVersion>(this.mcpToolUrl(item) + '/tools/version')
+  }
+
+  checkMcpTools(item: IXpertToolset) {
+    return this.httpClient.post<McpToolChanges>(this.mcpToolUrl(item) + '/tools/check', {})
+  }
+
+  upgradeMcpTools(item: IXpertToolset) {
+    return this.httpClient.post<McpToolVersion>(this.mcpToolUrl(item) + '/tools/upgrade', {})
+  }
+
+  watchMcp(item: IXpertToolset) {
+    return this.httpClient.post<{ supported: boolean; changed: boolean }>(this.mcpToolUrl(item) + '/watch', {})
+  }
+
   previewMcp(workspaceId: string, input: McpPreviewInput) {
     return this.httpClient.post<McpPreview>(
       this.apiBaseUrl + `/mcp-consumer/setup/${encodeURIComponent(workspaceId)}/preview`,

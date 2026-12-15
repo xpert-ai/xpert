@@ -48,7 +48,8 @@
       <nav [attr.aria-label]="copy.shortcuts | i18n" class="mt-3 mb-6 flex flex-wrap gap-1">
         @for (item of shortcuts; track item.path) {
           <a z-button zType="secondary" [routerLink]="[item.path]">
-            <z-icon class="hidden @md:inline-flex" [zType]="item.icon" />{{ item.label | i18n }}
+            <z-icon [class]="['hidden @md:inline-flex', shortcutIconColors[item.path]]" [zType]="item.icon" />
+            {{ item.label | i18n }}
           </a>
         }
         <button z-button zType="ghost" z-menu [zMenuTriggerFor]="shortcutMenu">
@@ -57,7 +58,12 @@
         <ng-template #shortcutMenu>
           <div z-menu-content>
             @for (item of moreLinks; track item.path) {
-              <a z-menu-item [routerLink]="[item.path]"><z-icon [zType]="item.icon" />{{ item.label | i18n }}</a>
+              <a z-menu-item [routerLink]="[item.path]">
+                <span class="mr-1 inline-flex shrink-0" [class]="shortcutIconColors[item.path]">
+                  <z-icon [zType]="item.icon" />
+                </span>
+                {{ item.label | i18n }}
+              </a>
             }
           </div>
         </ng-template>

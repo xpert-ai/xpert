@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common'
 import { MCPToolset } from './mcp-toolset'
 import { XpertToolset } from '../../xpert-toolset.entity'
 
@@ -12,6 +13,16 @@ function fixture() {
     Reflect.set(toolset, 'destroy', destroy)
     return { toolset, source, transport, abort, destroy, close }
 }
+
+describe('MCPToolset tool upgrades', () => {
+    it('reports a conflict for suspended tools without changing unknown tool errors', () => {
+        const { toolset } = fixture()
+        Reflect.set(toolset, 'tools', [])
+        Reflect.set(toolset, 'unavailableTools', new Set(['read_docs']))
+        expect(() => toolset.getTool('read_docs')).toThrow(ConflictException)
+        expect(() => toolset.getTool('unknown')).toThrow('tool unknown not found')
+    })
+})
 
 describe('MCPToolset transport settlement', () => {
     it('closes an idle transport once and removes its EventSource callbacks', async () => {

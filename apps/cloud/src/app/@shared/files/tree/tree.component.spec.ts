@@ -85,6 +85,24 @@ describe('FileTreeComponent', () => {
     jest.clearAllMocks()
   })
 
+  it('marks the selected library folder and shows the upload destination separately from its toolbar', () => {
+    const fixture = TestBed.createComponent(FileTreeComponent)
+    fixture.componentRef.setInput('surface', 'plain')
+    fixture.componentRef.setInput('hasContext', true)
+    fixture.componentRef.setInput('canUpload', true)
+    fixture.componentRef.setInput('uploadTargetHint', 'Upload to ./docs')
+    fixture.componentRef.setInput('items', [{ filePath: 'docs', fullPath: 'docs', hasChildren: true, expanded: true }])
+    fixture.componentRef.setInput('activePath', 'docs')
+    fixture.detectChanges()
+    const host: HTMLElement = fixture.nativeElement
+    expect(host.querySelector('[data-file-tree-item-content]')?.getAttribute('aria-current')).toBe('true')
+    expect(host.querySelector('button[aria-expanded="true"]')?.getAttribute('aria-label')).toBe('docs')
+    expect(host.querySelector('footer')?.textContent).toContain('Upload to ./docs')
+    fixture.componentRef.setInput('canUpload', false)
+    fixture.detectChanges()
+    expect(host.querySelector('footer')).toBeNull()
+  })
+
   it('sets the full path as the tooltip title for folder and file rows', () => {
     const fixture = TestBed.createComponent(FileTreeComponent)
     fixture.componentRef.setInput('hasContext', true)
