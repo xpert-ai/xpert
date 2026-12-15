@@ -766,6 +766,22 @@
           "Discard": "放棄配置",
           "DiscardDescription": "將刪除此應用尚未啟用的工作空間及其中的工具集配置。其他工作空間中的來源配置不受影響。"
         },
+        "Connectors": {
+          "Title": "共用連接器",
+          "Description": "為此應用專屬工作空間設定應用級預設共用連接器；各專案可依需求覆蓋為專案專屬連接器。",
+          "Optional": "可選",
+          "Required": "必要",
+          "NotConfigured": "未設定",
+          "ConnectedAccount": "已連線帳號：{{account}}",
+          "ProviderMissing": "請先安裝並啟用連接器提供方 {{provider}} 後再設定。",
+          "ProvidersRequired": "部分必要連接器提供方尚不可用，請安裝對應外掛後重新整理。",
+          "ConfigurationsRequired": "請先連線下方必要的連接器，再啟用應用。",
+          "Configure": "設定連線",
+          "Update": "更新設定",
+          "Connect": "連線並驗證",
+          "Disconnect": "中斷連線",
+          "LeaveBlankToKeepSecret": "設定未變更時可留空沿用金鑰"
+        },
         "SetupExplanation": "應用程式已可用。初始化後，將為目前組織建立工作空間和入口助理。",
         "AppTemplate": "App 範本",
         "LoadingDetails": "正在載入應用程式詳情…",

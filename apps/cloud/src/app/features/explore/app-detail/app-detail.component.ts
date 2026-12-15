@@ -19,6 +19,7 @@ import { firstValueFrom } from 'rxjs'
 import { injectPluginAPI, IPluginComponentDefinition } from '@cloud/app/@core/state'
 import { IconComponent } from '@cloud/app/@shared/avatar'
 import { AppNotificationsComponent } from '@cloud/app/@shared/applications/app-notifications.component'
+import { ApplicationConnectorsComponent } from '@cloud/app/@shared/applications/app-connectors.component'
 import { ApplicationSetupFormComponent } from '@cloud/app/@shared/applications/app-setup-form.component'
 import { ApplicationSetupState } from '@cloud/app/@shared/applications/app-setup-state'
 import {
@@ -48,6 +49,7 @@ import { ExploreScopeComponent } from '../explore-scope.component'
     A11yModule,
     DialogModule,
     ApplicationSetupFormComponent,
+    ApplicationConnectorsComponent,
     AppNotificationsComponent,
     ApplicationUpdateComponent,
     CommonModule,

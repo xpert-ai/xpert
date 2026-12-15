@@ -41,7 +41,10 @@ import { TemplateInstallationService } from './template-installation/template-in
 import { TemplateInstallationEntity } from './template-installation/template-installation.entity'
 import { TemplateInstallationLocks } from './template-installation/template-installation-locks'
 import { PluginApplicationSuiteService } from './application-suite/plugin-application-suite.service'
+import { PluginApplicationConnectorsService } from './application-connectors/plugin-application-connectors.service'
 import { PluginApplicationToolsetsService } from './application-toolsets/plugin-application-toolsets.service'
+import { ConnectorModule } from '../connector/connector.module'
+import { Connector } from '../connector/connector.entity'
 import { OrganizationSettingsService } from './application-setup/organization-settings.service'
 import { PluginApplicationSetupService } from './application-setup/plugin-application-setup.service'
 import { TenantModule } from '@xpert-ai/server-core'
@@ -114,11 +117,13 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
             XpertWorkspace,
             Knowledgebase,
             Xpert,
+            Connector,
             McpPublication,
             McpPublicationAccess
         ]),
         TenantModule,
         CqrsModule,
+        ConnectorModule,
         EnvironmentModule,
         forwardRef(() => XpertModule),
         XpertTemplateModule,
@@ -169,6 +174,7 @@ import { PreparePluginTestAccessHandler } from './commands/handlers/prepare-plug
         TemplateInstallationLocks,
         OrganizationSettingsService,
         PluginApplicationSetupService,
+        PluginApplicationConnectorsService,
         PluginApplicationToolsetsService,
         PluginApplicationSuiteService,
         PluginResourceInstallerService,

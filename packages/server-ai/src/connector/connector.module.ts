@@ -4,6 +4,7 @@ import { ConnectorOAuthLaunchController } from './oauth-launch/connector-oauth-l
 import { ConnectorOAuthLaunchService } from './oauth-launch/connector-oauth-launch.service'
 import { RedisModule } from '@xpert-ai/server-core'
 import { ConnectorDocumentsService } from './connector-documents.service'
+import { ConnectorActionsRootApi, ConnectorActionsRuntimeService } from './connector-actions.service'
 import { ResolveTemplateConnectorsHandler } from './template-connectors.handler'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -12,6 +13,10 @@ import { TypeOrmModule } from '@nestjs/typeorm'
 import { IntegrationModule, TenantModule, UserOrganizationModule } from '@xpert-ai/server-core'
 import { ConnectorStrategyRegistry } from '@xpert-ai/plugin-sdk'
 import { XpertWorkspaceModule } from '../xpert-workspace/workspace.module'
+import { XpertWorkspace } from '../xpert-workspace/workspace.entity'
+import { XpertProjectAccessModule } from '../xpert-project/project-access.module'
+import { XpertProject } from '../xpert-project/entities/project.entity'
+import { PluginApplicationInstallation } from '../plugin-resource/plugin-application-installation.entity'
 import { ConnectorOAuthSession } from './connector-oauth-session.entity'
 import { ConnectorPersonalAccount } from './connector-personal-account.entity'
 import { ConnectorPersonalGrant } from './connector-personal-grant.entity'
@@ -33,7 +38,10 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
             ConnectorOAuthSession,
             ConnectorPersonalAccount,
             ConnectorPersonalGrant,
-            ConnectorRuntimeAudit
+            ConnectorRuntimeAudit,
+            XpertProject,
+            XpertWorkspace,
+            PluginApplicationInstallation
         ]),
         TenantModule,
         IntegrationModule,
@@ -41,13 +49,16 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
         DiscoveryModule,
         RuntimeCapabilityModule,
         CqrsModule,
-        XpertWorkspaceModule
+        XpertWorkspaceModule,
+        XpertProjectAccessModule
     ],
     controllers: [ConnectorIntegrationController, ConnectorController, ConnectorOAuthLaunchController],
     providers: [
         McpConnectorsHandler,
         WorkspaceMcpCredentials,
         ConnectorDocumentsService,
+        ConnectorActionsRuntimeService,
+        ConnectorActionsRootApi,
         ConnectorService,
         ConnectorOAuthLaunchService,
         ConnectorProviderService,
@@ -55,6 +66,13 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
         ConnectorIntegrationService,
         ResolveTemplateConnectorsHandler
     ],
-    exports: [WorkspaceMcpCredentials, ConnectorService, ConnectorStrategyRegistry, ConnectorOAuthLaunchService]
+    exports: [
+        WorkspaceMcpCredentials,
+        ConnectorService,
+        ConnectorProviderService,
+        ConnectorActionsRuntimeService,
+        ConnectorStrategyRegistry,
+        ConnectorOAuthLaunchService
+    ]
 })
 export class ConnectorModule {}

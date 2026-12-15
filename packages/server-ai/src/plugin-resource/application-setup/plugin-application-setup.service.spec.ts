@@ -5,6 +5,10 @@ import { DeepPartial, EntityManager } from 'typeorm'
 import { XpertWorkspace } from '../../xpert-workspace/workspace.entity'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
 import { XpertToolset } from '../../xpert-toolset/xpert-toolset.entity'
+import { Connector } from '../../connector/connector.entity'
+import { ConnectorOAuthSession } from '../../connector/connector-oauth-session.entity'
+import { ConnectorPersonalGrant } from '../../connector/connector-personal-grant.entity'
+import { ConnectorRuntimeAudit } from '../../connector/connector-runtime-audit.entity'
 import { PluginApplicationInstallation } from '../plugin-application-installation.entity'
 import { PluginApplicationToolsetsService } from '../application-toolsets/plugin-application-toolsets.service'
 import { PluginApplicationSetupService, ResolvedApplication } from './plugin-application-setup.service'
@@ -85,6 +89,13 @@ describe('application configuration lifecycle', () => {
             })
         }
         const toolsetRepository = { delete: jest.fn() }
+        const connectorRepository = {
+            find: jest.fn(async () => [{ id: 'connector-draft-1' }]),
+            delete: jest.fn()
+        }
+        const oauthSessionRepository = { delete: jest.fn() }
+        const personalGrantRepository = { delete: jest.fn() }
+        const runtimeAuditRepository = { delete: jest.fn() }
         const otherResource = {
             createQueryBuilder: jest.fn().mockReturnThis(),
             withDeleted: jest.fn().mockReturnThis(),
@@ -107,6 +118,10 @@ describe('application configuration lifecycle', () => {
                 { provide: getRepositoryToken(PluginApplicationInstallation), useValue: installations },
                 { provide: getRepositoryToken(XpertWorkspace), useValue: workspaces },
                 { provide: getRepositoryToken(XpertToolset), useValue: toolsetRepository },
+                { provide: getRepositoryToken(Connector), useValue: connectorRepository },
+                { provide: getRepositoryToken(ConnectorOAuthSession), useValue: oauthSessionRepository },
+                { provide: getRepositoryToken(ConnectorPersonalGrant), useValue: personalGrantRepository },
+                { provide: getRepositoryToken(ConnectorRuntimeAudit), useValue: runtimeAuditRepository },
                 { provide: 'other-resource', useValue: otherResource },
                 {
                     provide: XpertWorkspaceAccessService,
@@ -118,9 +133,20 @@ describe('application configuration lifecycle', () => {
         repositories.set(PluginApplicationInstallation, module.get(getRepositoryToken(PluginApplicationInstallation)))
         repositories.set(XpertWorkspace, module.get(getRepositoryToken(XpertWorkspace)))
         repositories.set(XpertToolset, module.get(getRepositoryToken(XpertToolset)))
+        repositories.set(Connector, module.get(getRepositoryToken(Connector)))
+        repositories.set(ConnectorOAuthSession, module.get(getRepositoryToken(ConnectorOAuthSession)))
+        repositories.set(ConnectorPersonalGrant, module.get(getRepositoryToken(ConnectorPersonalGrant)))
+        repositories.set(ConnectorRuntimeAudit, module.get(getRepositoryToken(ConnectorRuntimeAudit)))
         repositories.set('other-resource', module.get('other-resource'))
         Object.defineProperty(manager, 'connection', {
-            value: { entityMetadatas: [{ target: 'other-resource', columns: [{ propertyName: 'workspaceId' }] }] }
+            value: {
+                entityMetadatas: [
+                    { target: Connector, columns: [{ propertyName: 'workspaceId' }] },
+                    { target: ConnectorOAuthSession, columns: [{ propertyName: 'workspaceId' }] },
+                    { target: ConnectorRuntimeAudit, columns: [{ propertyName: 'workspaceId' }] },
+                    { target: 'other-resource', columns: [{ propertyName: 'workspaceId' }] }
+                ]
+            }
         })
         Object.assign(installations, {
             manager: { transaction: jest.fn(async (run: (tx: EntityManager) => Promise<unknown>) => run(manager)) }
@@ -130,6 +156,10 @@ describe('application configuration lifecycle', () => {
             installations,
             workspaces,
             toolsetRepository,
+            connectorRepository,
+            oauthSessionRepository,
+            personalGrantRepository,
+            runtimeAuditRepository,
             insert,
             otherResource,
             manager,
@@ -244,6 +274,26 @@ describe('application configuration lifecycle', () => {
         expect(installations.delete).toHaveBeenCalledWith(
             expect.objectContaining({ id: 'installation', tenantId: 'tenant', organizationId: 'org' })
         )
+    })
+
+    it('discards a prepared Workspace that has connector drafts and sessions without throwing 409 Conflict', async () => {
+        const {
+            service,
+            workspaces,
+            connectorRepository,
+            oauthSessionRepository,
+            personalGrantRepository,
+            runtimeAuditRepository
+        } = await setup()
+        const row = await service.prepare(resolved)
+        row.resourceRefs['connector:recruiting_mail'] = 'connector-draft-1'
+
+        await expect(service.discard(resolved.application)).resolves.toBeUndefined()
+        expect(personalGrantRepository.delete).toHaveBeenCalled()
+        expect(oauthSessionRepository.delete).toHaveBeenCalledWith({ tenantId: 'tenant', workspaceId: 'workspace' })
+        expect(runtimeAuditRepository.delete).not.toHaveBeenCalled()
+        expect(connectorRepository.delete).toHaveBeenCalledWith({ tenantId: 'tenant', workspaceId: 'workspace' })
+        expect(workspaces.delete).toHaveBeenCalledWith({ id: 'workspace', tenantId: 'tenant', organizationId: 'org' })
     })
 
     it('does not delete a draft Workspace that has acquired other resources', async () => {

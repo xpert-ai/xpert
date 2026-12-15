@@ -52,6 +52,7 @@ COPY --chown=node:node libs/utils ./libs/utils
 # Browser utilities and connector contracts do not require the server SDK.
 COPY --chown=node:node packages/plugin-sdk/src/browser.ts ./packages/plugin-sdk/src/
 COPY --chown=node:node packages/plugin-sdk/src/connector.ts ./packages/plugin-sdk/src/
+COPY --chown=node:node packages/plugin-sdk/src/lib/connector/actions.ts ./packages/plugin-sdk/src/lib/connector/
 COPY --chown=node:node packages/plugin-sdk/src/lib/connector/strategy.interface.ts ./packages/plugin-sdk/src/lib/connector/
 COPY --chown=node:node packages/plugin-sdk/src/lib/connector/document-source.ts ./packages/plugin-sdk/src/lib/connector/
 COPY --chown=node:node packages/plugin-sdk/src/lib/connector/integration.interface.ts ./packages/plugin-sdk/src/lib/connector/
