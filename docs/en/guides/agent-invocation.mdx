@@ -1,0 +1,30 @@
+---
+title: 'Delegate work and inspect coding runs'
+---
+
+The host creates an `AgentInvocation` when an Assistant delegates work to another Assistant or an external runtime. Project tasks link to the invocation and retain the business requirements and acceptance decision. Keep the invocation ID and check execution state, activity and delivery separately.
+
+## Configure and invoke
+
+1. Organization administrators manage external runtime bindings at `/api/agent-runtime-bindings`. A binding identifies a provider, a configuration reference, a version and the allowed workspaces. A trusted runtime manages configuration and credentials.
+2. Configure the Assistant with allowed bindings and tool descriptions. Invocation still checks the current identity, workspace access and binding availability.
+3. In `wait` mode the host checkpoints the wait. In `background` mode the caller receives an invocation ID immediately and can use `task_status` to observe progress. Polling does not start another execution.
+
+## Inspect coding activity
+
+Open a linked execution from a project task. Runtimes with coding activity support provide messages, tool events and diagnostics. A visible view pages through updates using a cursor. Switching invocations clears the prior transcript. A temporary read error preserves loaded content. Background collection continues after closing the view.
+
+- The `platform.coding-execution__execution` view uses the invocation ID as `selectionId`. Access is checked against the current user, tenant, organization, project and binding.
+- The viewer is read-only. Reading evidence or downloading an authorized file sends no commands to the CLI. A shared repository's entire change set cannot be attributed to one run.
+- Older runs and runtimes without activity support may only expose status and results. A final activity page may arrive after the terminal status. Missing activity alone does not establish failure.
+
+## Handle interruptions
+
+| Situation                                        | Action                                                                                                                                                                     |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The runtime requests input                       | Inspect the outstanding interaction and respond through `POST /api/agent-invocations/:id/respond`.                                                                         |
+| Cancellation is needed                           | Use `POST /api/agent-invocations/:id/cancel` and check the original run for confirmation that execution has stopped.                                                       |
+| The run finished but a file is missing           | On a supported runtime, send `expectedRevision` and optional `paths` to `POST /api/agent-invocations/:id/recover-delivery` to collect files from the original environment. |
+| The connection dropped and the result is unknown | Read the persisted state with `GET /api/agent-invocations/:id`. Check external effects before submitting work again.                                                       |
+
+Delivery recovery requires current authorization and readable original files. Refresh the record on revision conflict. Even a successful execution needs separate business acceptance against the project's requirements.

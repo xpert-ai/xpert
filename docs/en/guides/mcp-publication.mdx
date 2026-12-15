@@ -1,0 +1,30 @@
+---
+title: 'Publish and connect MCP capabilities'
+---
+
+Use an MCP publication to expose selected capabilities from Xpert to an external client. To call another server from Xpert, configure an MCP connection in a toolset. These directions use separate credentials and capability lists.
+
+## Publish a service
+
+1. In the target tenant or organization, create a draft under `/api/mcp-publications`. Choose a unique slug and the allowed authentication methods. A workspace selection alone does not determine publication scope.
+2. Inspect available sources and discover the selected toolset. Select the tools, resources, resource templates and prompts clients need. Check the input schemas and review status after changing the source. Discovery alone does not publish a capability.
+3. Configure an API key or, where available, configure and test the OAuth policy. Limit the credential's scope to the intended clients. File access depends on the publication runtime configuration and the caller's identity.
+4. Enable the publication. Use `/:id/connection-info` under the management route to obtain the public endpoint at `/api/mcp/p/:slug`. Use the endpoint in the client, keeping credentials out of the URL.
+
+## Connect Xpert to another server
+
+Configure the server transport and authentication in the consuming toolset. Discover capabilities with the intended credentials and enable only the operations required by the Assistant. A managed stdio server runs in the host environment. An HTTP connection uses the remote endpoint. Check the capabilities negotiated with that server before relying on completion, subscriptions or interactive input.
+
+For an asynchronous operation, keep its task identifier, check status and provide requested input through the original connection. Check the result before retrying. An ordinary tool is not automatically a resumable task. For interactive tool results see [MCP App tools](/en/guides/mcp-app-tools).
+
+## Verify and revoke access
+
+Test the publication and then call it from the target client. List capabilities, read an allowed resource and confirm an excluded operation cannot run. If discovery succeeds but execution fails, check the publication status, current source, credential permissions, underlying resource access and audit records. Rotate or revoke a key to stop its use. Disable the publication to close the endpoint for all clients.
+
+A successful management test covers the configured service. Verify OAuth, application rendering and long-running tasks with the client and deployment that will use them.
+
+## Follow a request through the host
+
+In Management, open MCP management to inspect published services and runtime instances. Use the workspace toolset entry for inbound connections to external servers. The public endpoint accepts Streamable HTTP. API keys are available in the core edition. OAuth resource server support requires the Pro capability.
+
+Each published capability binds a `toolsetId`, `capabilityType` and `capabilityKey`. A toolset retains its own workspace context at execution time. `ToolRuntimeService` is the shared execution entry for Agents, workflows, the API and MCP. Check that binding when two sources expose similar names. Review changed descriptors before using them. For task-enabled calls, the database retains task state and the platform queue executes the work.

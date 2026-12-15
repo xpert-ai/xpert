@@ -27,6 +27,10 @@ import {
 } from '../../../copilot-user'
 import { CopilotModelGetChatModelQuery } from '../get-chat-model.query'
 import { CopilotModelGetChatModelHandler } from './get-chat-model.handler'
+import {
+    AdmitPipelineModelCallCommand,
+    SettlePipelineModelCallCommand
+} from '../../../xpert-project/pipeline/budget/pipeline-model-budget.command'
 import { prepareMessagesForModel } from '../../model-capabilities'
 
 describe('CopilotModelGetChatModelHandler', () => {
@@ -266,6 +270,24 @@ describe('CopilotModelGetChatModelHandler', () => {
         ).toHaveLength(1)
     })
 
+    it('retains the original connection and one fallback ID per legacy usage event', async () => {
+        const { commandBus, getModelInstance, handler, query } = createFixture()
+        await handler.execute(query)
+        const { handleLLMTokens } = getModelInstance.mock.calls[0][2]
+        Object.assign(query.copilot.modelProvider, { id: 'replaced', providerName: 'other' })
+        const usage = { totalTokens: 9 }
+        await handleLLMTokens({ model: 'alias', usage })
+        await handleLLMTokens({ model: 'alias', usage })
+        await handleLLMTokens({ model: 'alias', usage: { ...usage } })
+        const reports = commandBus.execute.mock.calls
+            .map(([command]) => command)
+            .filter((command) => command instanceof CopilotTokenRecordCommand)
+            .map((command) => command.input)
+        expect(reports[0].source.modelProvider).toEqual({ id: 'provider-1', providerName: 'tongyi' })
+        expect(reports[0].requestId).toEqual(reports[1].requestId)
+        expect(reports[0].requestId).not.toEqual(reports[2].requestId)
+    })
+
     it('waits for the execution usage callback before recording provider usage', async () => {
         const { commandBus, getModelInstance, handler, query } = createFixture()
         let releaseUsage: () => void
@@ -293,6 +315,66 @@ describe('CopilotModelGetChatModelHandler', () => {
 
         expect(commandBus.execute.mock.calls.some(([command]) => command instanceof CopilotTokenRecordCommand)).toBe(
             true
+        )
+    })
+
+    it('retains provider usage when the admitted pipeline budget update fails', async () => {
+        const { commandBus, getModelInstance, handler, query, model } = createFixture()
+        query.options.resolveExecutionId = () => 'execution'
+        await handler.execute(query)
+        commandBus.execute.mockImplementation(async (command: unknown) => {
+            if (command instanceof AdmitPipelineModelCallCommand) return true
+            if (command instanceof SettlePipelineModelCallCommand) throw new Error('budget unavailable')
+        })
+        await model.invoke('test')
+        const admission = commandBus.execute.mock.calls.find(([c]) => c instanceof AdmitPipelineModelCallCommand)[0]
+        const { requestId } = admission.input
+        const { handleLLMTokens } = getModelInstance.mock.calls[0][2]
+        await expect(handleLLMTokens({ requestId, model: 'alias', usage: { totalTokens: 12 } })).rejects.toThrow(
+            'budget unavailable'
+        )
+        expect(query.options.usageCallback).toHaveBeenCalledTimes(1)
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                input: expect.objectContaining({ requestId, tokenUsed: 12, originExecutionId: 'execution' })
+            })
+        )
+    })
+
+    it('delivers actual tokens even when the execution usage observer fails', async () => {
+        const { commandBus, getModelInstance, handler, query } = createFixture()
+        query.options.usageCallback = jest.fn().mockRejectedValue(new Error('execution update failed'))
+        await handler.execute(query)
+        const { handleLLMTokens } = getModelInstance.mock.calls[0][2]
+        await expect(handleLLMTokens({ requestId: 'run', model: 'alias', usage: { totalTokens: 12 } })).rejects.toThrow(
+            'execution update failed'
+        )
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                input: expect.objectContaining({ requestId: 'run', tokenUsed: 12 })
+            })
+        )
+    })
+
+    it('retains specialized usage for review if both observation and price resolution fail', async () => {
+        const { commandBus, getModelInstance, getUsagePricingSnapshot, handler, query } = createFixture(
+            [],
+            AiModelTypeEnum.TTS
+        )
+        query.options.modelUsageCallback = jest.fn().mockRejectedValue(new Error('observer failed'))
+        getUsagePricingSnapshot.mockRejectedValue(new Error('catalog down'))
+        await handler.execute(query)
+        const { handleModelUsage } = getModelInstance.mock.calls[0][2]
+        await expect(
+            handleModelUsage({ requestId: 'tts', operation: 'tts', metrics: [{ key: 'input', quantity: 5 }] })
+        ).rejects.toThrow('observer failed')
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                input: expect.objectContaining({
+                    report: expect.objectContaining({ requestId: 'tts' }),
+                    pricingSnapshot: expect.objectContaining({ rules: [] })
+                })
+            })
         )
     })
 

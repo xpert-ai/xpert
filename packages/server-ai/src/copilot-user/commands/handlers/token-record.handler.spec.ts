@@ -5,6 +5,7 @@ import {
     ModelAccessOwnershipScopeEnum,
     ModelAccessSourceEnum
 } from '@xpert-ai/contracts'
+import { usageAcknowledgement } from '../../../copilot-usage/model-usage/model-usage-acknowledgement'
 import { CopilotGetOneQuery } from '../../../copilot/queries'
 import { CopilotTokenRecordCommand } from '../token-record.command'
 import { CopilotTokenRecordHandler } from './token-record.handler'
@@ -22,17 +23,10 @@ describe('CopilotTokenRecordHandler', () => {
             const queryBus = { execute: jest.fn().mockResolvedValue(copilot) }
             const modelAccessService = { assertCanUseModel: jest.fn() }
             const copilotUsageService = { recordTokenUsage: jest.fn().mockResolvedValue({ recorded: true }) }
-            const tokenUsageDeliveryService = {
-                deliver: jest.fn().mockResolvedValue({
-                    userTokenLimitExceeded: false,
-                    organizationTokenLimitExceeded: false
-                })
-            }
             const handler = new CopilotTokenRecordHandler(
                 queryBus as never,
                 modelAccessService as never,
                 copilotUsageService as never,
-                tokenUsageDeliveryService as never,
                 { t: jest.fn().mockResolvedValue('limit exceeded') } as never
             )
             await handler.execute(
@@ -62,22 +56,14 @@ describe('CopilotTokenRecordHandler', () => {
             )
             expect(copilotUsageService.recordTokenUsage).toHaveBeenCalledWith(
                 expect.objectContaining({
+                    tokenLimit: 1000,
+                    userId: 'creator-user',
                     providerScopeId: 'original-provider',
                     originExecutionId: 'native-execution-1',
                     provider: 'original',
                     copilotOrganizationId: providerOrganizationId
                 }),
                 expect.any(Object)
-            )
-            expect(tokenUsageDeliveryService.deliver).toHaveBeenCalledWith(
-                expect.any(Object),
-                expect.objectContaining({
-                    id: copilot.id,
-                    organizationId: providerOrganizationId,
-                    tokenBalance: 1000,
-                    modelProvider: { id: 'original-provider', providerName: 'original' }
-                }),
-                'creator-user'
             )
         }
     )
@@ -127,17 +113,10 @@ describe('CopilotTokenRecordHandler', () => {
                 ledgerIds: ['usage-ledger-1']
             })
         }
-        const tokenUsageDeliveryService = {
-            deliver: jest.fn().mockResolvedValue({
-                userTokenLimitExceeded: false,
-                organizationTokenLimitExceeded: false
-            })
-        }
         const handler = new CopilotTokenRecordHandler(
             queryBus as never,
             modelAccessService as never,
             copilotUsageService as never,
-            tokenUsageDeliveryService as never,
             { t: jest.fn().mockResolvedValue('limit exceeded') } as never
         )
         const modelAccess = grantResolution()
@@ -160,11 +139,6 @@ describe('CopilotTokenRecordHandler', () => {
             })
         )
 
-        expect(tokenUsageDeliveryService.deliver).toHaveBeenCalledWith(
-            expect.objectContaining({ requestId: 'llm-request-1' }),
-            copilot,
-            'creator-user'
-        )
         expect(copilotUsageService.recordTokenUsage).toHaveBeenCalledWith(
             expect.objectContaining({
                 tenantId: 'tenant-1',
@@ -219,17 +193,10 @@ describe('CopilotTokenRecordHandler', () => {
                 ledgerIds: ['usage-ledger-2']
             })
         }
-        const tokenUsageDeliveryService = {
-            deliver: jest.fn().mockResolvedValue({
-                userTokenLimitExceeded: false,
-                organizationTokenLimitExceeded: false
-            })
-        }
         const handler = new CopilotTokenRecordHandler(
             queryBus as never,
             modelAccessService as never,
             copilotUsageService as never,
-            tokenUsageDeliveryService as never,
             { t: jest.fn().mockResolvedValue('limit exceeded') } as never
         )
 
@@ -246,10 +213,9 @@ describe('CopilotTokenRecordHandler', () => {
             })
         )
 
-        expect(tokenUsageDeliveryService.deliver).toHaveBeenCalledWith(
-            expect.objectContaining({ requestId: 'llm-request-2' }),
-            copilot,
-            'user-1'
+        expect(copilotUsageService.recordTokenUsage).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: 'user-1', copilotOrganizationId: 'org-1' }),
+            expect.objectContaining({ requestId: 'llm-request-2' })
         )
         expect(modelAccessService.assertCanUseModel).toHaveBeenCalledWith({
             tenantId: 'tenant-1',
@@ -261,4 +227,56 @@ describe('CopilotTokenRecordHandler', () => {
             modelType: AiModelTypeEnum.LLM
         })
     })
+
+    it.each(['completed', 'review'])(
+        'preserves %s for outboxes while enforcing live token limits',
+        async (settlementStatus) => {
+            const handler = new CopilotTokenRecordHandler(
+                { execute: async () => ({ id: 'copilot-1', modelProvider: { providerName: 'tongyi' } }) } as never,
+                {} as never,
+                {
+                    recordTokenUsage: async () => ({ settlementStatus, delivery: { userTokenLimitExceeded: true } })
+                } as never,
+                { t: async () => 'quota exceeded' } as never
+            )
+            const command = new CopilotTokenRecordCommand({
+                tenantId: 'tenant',
+                userId: 'reader',
+                requestId: 'r',
+                copilotId: 'copilot-1',
+                model: 'qwen',
+                modelType: AiModelTypeEnum.LLM,
+                modelAccess: grantResolution(),
+                tokenUsed: 10
+            })
+            await expect(handler.execute(command)).rejects.toThrow('quota exceeded')
+            await expect(usageAcknowledgement(handler.execute(command))).resolves.toBe(settlementStatus)
+        }
+    )
+
+    it.each(['userTokenLimitExceeded', 'organizationTokenLimitExceeded'])(
+        'preserves %s from the durable settlement',
+        async (flag) => {
+            const handler = new CopilotTokenRecordHandler(
+                { execute: async () => ({ id: 'copilot-1', modelProvider: { providerName: 'tongyi' } }) } as never,
+                {} as never,
+                { recordTokenUsage: async () => ({ delivery: { [flag]: true } }) } as never,
+                { t: async () => 'quota exceeded' } as never
+            )
+            await expect(
+                handler.execute(
+                    new CopilotTokenRecordCommand({
+                        tenantId: 'tenant',
+                        userId: 'reader',
+                        requestId: 'id',
+                        copilotId: 'copilot-1',
+                        model: 'qwen3.6-plus',
+                        modelType: AiModelTypeEnum.LLM,
+                        modelAccess: grantResolution(),
+                        tokenUsed: 100
+                    })
+                )
+            ).rejects.toThrow('quota exceeded')
+        }
+    )
 })

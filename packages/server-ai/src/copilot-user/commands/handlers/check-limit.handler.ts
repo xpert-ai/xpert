@@ -1,5 +1,5 @@
 import { IModelAccessResolution, mapTranslationLanguage } from '@xpert-ai/contracts'
-import { RequestContext } from '@xpert-ai/server-core'
+import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs'
 import { I18nService } from 'nestjs-i18n'
 import { CopilotOrganizationService } from '../../../copilot-organization/index'
@@ -30,13 +30,16 @@ export class CopilotCheckLimitHandler implements ICommandHandler<CopilotCheckLim
         }
 
         const modelAccess = await this.modelAccessService.assertCanUseModel({
-                tenantId,
-                organizationId,
-                userId,
-                xpertId,
-                copilotId: copilot.id,
-                copilotModelId: input.model,
-                modelType: input.modelType
+            tenantId,
+            organizationId,
+            userId,
+            xpertId,
+            copilotId: copilot.id,
+            copilotModelId: input.model,
+            modelType: input.modelType,
+            ...(input.invocation
+                ? { managed: { invocation: input.invocation, providerId: copilot.modelProvider.id } }
+                : {})
         })
 
         const usage = await this.copilotUserService.getUsageSummary({

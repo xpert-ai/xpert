@@ -166,10 +166,14 @@ describe('VectorKnowledgeCandidateRetriever', () => {
             preparedFilter
         })
 
-        expect(knowledgebaseService.getSearchVectorStore).toHaveBeenCalledWith('kb-1', {
-            xpertId: 'xpert-1',
-            threadId: 'thread-1'
-        })
+        expect(knowledgebaseService.getSearchVectorStore).toHaveBeenCalledWith(
+            'kb-1',
+            {
+                xpertId: 'xpert-1',
+                threadId: 'thread-1'
+            },
+            undefined
+        )
         expect(vectorStore.structuredSimilaritySearchWithScore).toHaveBeenCalledWith('quality requirements', 5, {
             postgres: {
                 sql: 'TRUE',

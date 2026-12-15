@@ -1,6 +1,5 @@
 import { RunnableLambda } from '@langchain/core/runnables'
 import {
-    AiModelTypeEnum,
     channelName,
     IEnvironment,
     IKnowledgebase,
@@ -28,7 +27,6 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import { countTokensSafe, IWorkflowNodeStrategy, WorkflowNodeStrategy } from '@xpert-ai/plugin-sdk'
 import { get } from 'lodash'
 import { In } from 'typeorm'
-import { CopilotTokenRecordCommand } from '../../../copilot-user'
 import {
     IncrementalChunkSyncResult,
     KnowledgeDerivedIndexPublicationService,
@@ -230,7 +228,7 @@ export class WorkflowKnowledgeBaseNodeStrategy implements IWorkflowNodeStrategy 
                                     let count = 0
                                     while (batchSize * count < chunks.length) {
                                         const batch = chunks.slice(batchSize * count, batchSize * (count + 1))
-                                        // Count and Record token usage for embedding
+                                        // Estimates belong to chunk progress only. Provider usage is metered once at the model boundary.
                                         // Use searchContent when present, otherwise fall back to full pageContent
                                         let tokenUsed = 0
                                         batch.forEach((chunk) => {
@@ -245,20 +243,6 @@ export class WorkflowKnowledgeBaseNodeStrategy implements IWorkflowNodeStrategy 
                                                 id: chunk.id,
                                                 metadata: chunk.metadata
                                             }))
-                                        )
-                                        await this.commandBus.execute(
-                                            new CopilotTokenRecordCommand({
-                                                tenantId: knowledgebase.tenantId,
-                                                requestId: `knowledge-workflow:${executionId ?? thread_id}:${document.id}:${count}`,
-                                                organizationId: knowledgebase.organizationId,
-                                                userId,
-                                                xpertId,
-                                                copilotId: knowledgebase.copilotModel.copilot.id,
-                                                tokenUsed,
-                                                model: vectorStore.embeddingModel,
-                                                modelType: AiModelTypeEnum.TEXT_EMBEDDING,
-                                                modelAccess: vectorStore.modelAccess
-                                            })
                                         )
                                         await vectorStore.addKnowledgeDocument(document, batch)
                                         count++

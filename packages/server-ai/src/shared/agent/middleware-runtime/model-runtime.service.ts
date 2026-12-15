@@ -1,5 +1,5 @@
 import { ResolveDefaultModelQuery } from '../../../copilot/queries/resolve-default-model.query'
-import { randomUUID } from 'crypto'
+import { captureTokenSource, tokenReportIds } from '../../../copilot-user/commands/token-record.command'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 import {
     AiModelTypeEnum,
@@ -14,7 +14,7 @@ import {
     mapTranslationLanguage,
     resolveModelParameterOptions
 } from '@xpert-ai/contracts'
-import { omit } from '@xpert-ai/server-common'
+import { reportedPricing, runUsageSteps, tokenUsageFields } from '../../../copilot-user/commands/usage-callbacks'
 import { Injectable, Logger } from '@nestjs/common'
 import { CommandBus, QueryBus } from '@nestjs/cqrs'
 import {
@@ -55,6 +55,8 @@ export type AgentMiddlewareRuntimeModelOptions = AgentMiddlewareCreateModelClien
         modelAccessOverride?: IModelAccessResolution
         expectedExecutionModel?: ModelExecutionModel
         skipTokenRecord?: boolean
+        /** Host outboxes persist the same billing facts as the native path alongside their response. */
+        captureTokenRecord?: (record: CopilotTokenRecordCommand['input']) => void
         purpose?: 'invoke' | 'observe'
     }
 
@@ -180,6 +182,8 @@ export class AgentMiddlewareModelRuntimeService {
                 : resolveModelParameterOptions(modelOptions, rules)
         }
 
+        const tokenSource = captureTokenSource(copilot)
+        const reportId = tokenReportIds()
         const model = await modelProvider.getModelInstance(
             copilotModel.modelType,
             {
@@ -199,22 +203,25 @@ export class AgentMiddlewareModelRuntimeService {
                         ? async (report) => {
                               const pricing =
                                   report.pricingSnapshot ??
-                                  modelProvider
-                                      .getModelManager(copilotModel.modelType)
-                                      .getUsagePricingSnapshot(modelName, copilot.modelProvider.credentials, {
-                                          model: modelName,
-                                          operation: report.operation,
-                                          modality: report.modality,
-                                          pricingDimensions: report.pricingDimensions,
-                                          startedAt: report.recordedAt
-                                      })
+                                  (await reportedPricing(() =>
+                                      modelProvider
+                                          .getModelManager(copilotModel.modelType)
+                                          .getUsagePricingSnapshot(modelName, copilot.modelProvider.credentials, {
+                                              model: modelName,
+                                              operation: report.operation,
+                                              modality: report.modality,
+                                              pricingDimensions: report.pricingDimensions,
+                                              startedAt: report.recordedAt
+                                          })
+                                  ))
                               await this.copilotUsage.recordModelUsage(
                                   {
                                       tenantId,
                                       organizationId,
-                                      userId,
+                                      userId: modelAccess?.billableUserId ?? userId,
                                       xpertId,
                                       copilotOrganizationId: copilot.organizationId ?? null,
+                                      tokenLimit: copilot.tokenBalance,
                                       modelAccess,
                                       copilotId: copilot.id,
                                       providerScopeId: copilot.modelProvider.id,
@@ -232,71 +239,66 @@ export class AgentMiddlewareModelRuntimeService {
                     if (purpose === 'observe') {
                         return
                     }
-                    await budgetGate.record(input.requestId, input.usage)
-                    if (input.usage) {
-                        if (scope.usageCallback) {
-                            await scope.usageCallback(input.usage)
-                        }
-                        if (usageCallback && usageCallback !== scope.usageCallback) {
-                            await usageCallback(input.usage)
-                        }
-                        if (recordApplicationMetrics && input.usage.type !== 'estimated') {
-                            applicationMetrics.recordLlmUsage({
-                                provider: copilot.modelProvider.providerName,
-                                model: input.model ?? modelName,
-                                inputTokens: input.usage.promptTokens,
-                                outputTokens: input.usage.completionTokens,
-                                totalTokens: input.usage.totalTokens,
-                                totalPrice:
-                                    input.usage.pricingStatus === 'unpriced' ? undefined : input.usage.totalPrice,
-                                currency: input.usage.currency,
-                                responseLatencySeconds:
-                                    typeof input.usage.latency === 'number' ? input.usage.latency / 1000 : undefined
-                            })
-                        }
-                    }
-
-                    if (skipTokenRecord || input.usage?.type === 'estimated') {
-                        return
-                    }
-                    try {
-                        await this.commandBus.execute(
-                            new CopilotTokenRecordCommand({
-                                ...omit(input, 'usage'),
-                                tenantId,
-                                requestId: input.requestId ?? randomUUID(),
-                                originExecutionId,
-                                organizationId,
-                                userId,
-                                xpertId,
-                                copilot,
-                                model: input.model,
-                                modelType: copilotModel.modelType,
-                                modelAccess,
-                                promptTokens: input.usage?.promptTokens,
-                                completionTokens: input.usage?.completionTokens,
-                                tokenUsed: input.usage?.totalTokens,
-                                priceUsed:
-                                    input.usage?.pricingStatus === 'unpriced' ? undefined : input.usage?.totalPrice,
-                                currency: input.usage?.currency,
-                                pricingStatus: input.usage?.pricingStatus,
-                                priceAuthority: input.usage?.priceAuthority,
-                                pricingBreakdown: input.usage?.pricingBreakdown
-                            })
-                        )
-                    } catch (error) {
-                        if (error instanceof ExceedingLimitException) {
-                            if (abortController && !abortController.signal.aborted) {
-                                try {
-                                    abortController.abort(error.message)
-                                } catch {
-                                    // Ignore abort races.
+                    const recordedAt = new Date()
+                    const requestId = reportId(input)
+                    const { usage } = input
+                    const record =
+                        usage && usage.type !== 'estimated'
+                            ? {
+                                  tenantId,
+                                  requestId,
+                                  source: tokenSource,
+                                  recordedAt,
+                                  originExecutionId,
+                                  organizationId,
+                                  userId,
+                                  xpertId,
+                                  copilotId: tokenSource.id,
+                                  model: input.model || modelName,
+                                  modelType: copilotModel.modelType,
+                                  modelAccess,
+                                  ...tokenUsageFields(usage)
+                              }
+                            : undefined
+                    await runUsageSteps(
+                        () => budgetGate.record(requestId, usage),
+                        () => usage && scope.usageCallback?.(usage),
+                        () => usage && usageCallback !== scope.usageCallback && usageCallback?.(usage),
+                        () => {
+                            if (usage && recordApplicationMetrics && usage.type !== 'estimated') {
+                                applicationMetrics.recordLlmUsage({
+                                    provider: copilot.modelProvider.providerName,
+                                    model: input.model ?? modelName,
+                                    inputTokens: usage.promptTokens,
+                                    outputTokens: usage.completionTokens,
+                                    totalTokens: usage.totalTokens,
+                                    totalPrice: usage.pricingStatus === 'unpriced' ? undefined : usage.totalPrice,
+                                    currency: usage.currency,
+                                    responseLatencySeconds:
+                                        typeof usage.latency === 'number' ? usage.latency / 1000 : undefined
+                                })
+                            }
+                        },
+                        async () => {
+                            if (!record) return
+                            if (skipTokenRecord) return options.captureTokenRecord?.(record)
+                            try {
+                                await this.commandBus.execute(new CopilotTokenRecordCommand(record))
+                            } catch (error) {
+                                if (error instanceof ExceedingLimitException) {
+                                    if (abortController && !abortController.signal.aborted) {
+                                        try {
+                                            abortController.abort(error.message)
+                                        } catch {
+                                            // Ignore abort races.
+                                        }
+                                    }
+                                } else {
+                                    this.#logger.error(error)
                                 }
                             }
-                        } else {
-                            this.#logger.error(error)
                         }
-                    }
+                    )
                 }
             }
         )
@@ -410,19 +412,22 @@ export class AgentMiddlewareModelRuntimeService {
                 const pricingSnapshot =
                     report.pricingSnapshot ??
                     (report.model
-                        ? await resolvePricingSnapshot({
-                              model: report.model,
-                              operation: report.operation,
-                              modality: report.modality,
-                              pricingDimensions: report.pricingDimensions,
-                              startedAt: report.recordedAt
-                          })
+                        ? await reportedPricing(() =>
+                              resolvePricingSnapshot({
+                                  model: report.model,
+                                  operation: report.operation,
+                                  modality: report.modality,
+                                  pricingDimensions: report.pricingDimensions,
+                                  startedAt: report.recordedAt
+                              })
+                          )
                         : { capturedAt: new Date().toISOString(), rules: [] })
                 return this.copilotUsage.recordModelUsage(
                     {
                         tenantId,
                         organizationId,
                         copilotOrganizationId: candidates[0].organizationId ?? null,
+                        tokenLimit: candidates[0].tokenBalance,
                         userId: resolvedModelAccess?.billableUserId ?? userId,
                         modelAccess: resolvedModelAccess,
                         originExecutionId: normalizeOptionalString(scope.executionId),

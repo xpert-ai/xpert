@@ -1,3 +1,5 @@
+import { AIModelGetProviderQuery } from '../../ai-model/queries/get-provider.query'
+import { GetCopilotProviderModelQuery } from '../../copilot-provider/queries/get-model.query'
 import { ForbiddenException } from '@nestjs/common'
 import {
     IApiPrincipal,
@@ -66,6 +68,9 @@ function setup(options: { embeddingsAvailable?: boolean; rerankAvailable?: boole
     })
     const rerankModel = { rerank: jest.fn(async () => []) }
     const query = jest.fn(async (input: unknown) => {
+        if (input instanceof GetCopilotProviderModelQuery) return []
+        if (input instanceof AIModelGetProviderQuery)
+            return { getProviderModels: () => [], getModelManager: () => ({ getParameterRules: () => [] }) }
         if (input instanceof CopilotGetOneQuery) return copilot
         if (input instanceof CopilotModelGetRerankQuery) {
             if (options.rerankAvailable === false) throw new Error('rerank provider unavailable')

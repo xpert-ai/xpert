@@ -148,6 +148,13 @@
         "invalid_review_observation": "The runtime observation does not match this review."
     },
     "Error": {
+        "ModelQueryEmbeddingOnly": "This model invocation only permits query embeddings.",
+        "ConsumptionScopeMismatch": "The resource belongs to another organization.",
+        "ConsumptionPermissionRequired": "Membership access is required for this resource.",
+        "ConsumptionMembershipRequired": "An active membership is required for this resource.",
+        "ConsumptionIdentityChanged": "The billing identity changed.",
+        "ConsumptionMembershipChanged": "The membership changed during execution.",
+        "KnowledgebaseEmbeddingIndexInvalid": "The embedding index is incomplete or does not match its model. Rebuild the index.",
         "OnboardingModelRequired": "Configure and save an available primary AI model before continuing.",
         "SetupApplicationRuntimeUnavailable": "The installed plugin does not expose this application. Check its version and loading status.",
         "SetupApplicationCatalogUnavailable": "Unable to read the application plugin metadata. Please retry.",
@@ -1376,6 +1383,7 @@
         "KnowledgebaseWikiFingerprintStale": "The Wiki job configuration fingerprint is no longer active.",
         "KnowledgebaseWikiIndexCreateFailed": "The deterministic Wiki index page could not be created.",
         "KnowledgebaseWikiBillingPrincipalRequired": "A billing principal and tenant are required to dispatch Wiki generation.",
+        "ModelUsageSettlementPending": "Model usage settlement {{id}} is pending after {{attempts}} attempts.",
         "ModelUsageDeliveryReceiptMissing": "The model usage delivery receipt could not be loaded.",
         "ModelUsageDeliveryPayloadMismatch": "The model usage request was replayed with different billing data.",
         "KnowledgeDocumentSoftDeleteUnavailable": "Document soft deletion is unavailable until derived-data cleanup is enabled.",

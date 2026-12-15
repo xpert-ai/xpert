@@ -92,7 +92,7 @@ export class CopilotUserService extends TenantOrganizationAwareCrudService<Copil
         const existing = await repository.findOne({
             where: {
                 tenantId: user.tenantId,
-                organizationId: user.organizationId,
+                organizationId: user.organizationId ?? IsNull(),
                 orgId: user.orgId ?? IsNull(),
                 xpertId: user.xpertId ?? IsNull(),
                 threadId: user.threadId ?? IsNull(),

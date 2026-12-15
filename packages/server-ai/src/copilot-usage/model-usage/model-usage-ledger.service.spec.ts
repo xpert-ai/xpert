@@ -21,30 +21,29 @@ describe('ModelUsageLedgerService', () => {
         jest.restoreAllMocks()
     })
 
-    it('stores LLM token usage and its amount as a unified model-usage fact', async () => {
-        let stored: MembershipPointLedger | undefined
-        const insert = {
-            insert: jest.fn().mockReturnThis(),
-            into: jest.fn().mockReturnThis(),
-            values: jest.fn().mockImplementation((entry) => {
-                stored = entry
-                return insert
-            }),
-            orIgnore: jest.fn().mockReturnThis(),
-            execute: jest.fn().mockResolvedValue({ identifiers: [{ id: 'ledger-1' }] })
-        }
+    function captureFacts() {
+        const stored: MembershipPointLedger[] = []
         const repository = {
-            create: jest.fn((entry) => Object.assign(new MembershipPointLedger(), entry, { id: 'usage-ledger-1' })),
-            createQueryBuilder: jest.fn(() => insert),
-            find: jest.fn().mockImplementation(async () => (stored ? [stored] : []))
+            create: (input: Partial<MembershipPointLedger>) => Object.assign(new MembershipPointLedger(), input),
+            find: async () => stored
         }
-        const membership = { recordUsage: jest.fn().mockResolvedValue(null) }
-        const service = new ModelUsageLedgerService(
-            repository as never,
-            membership as never,
-            { find: jest.fn() } as never
-        )
+        const record = jest.fn(async (_scope: object, entries: MembershipPointLedger[]) => {
+            stored.push(...entries)
+            return { requestId: entries[0].requestId, recorded: true, ledgerIds: entries.map((e) => e.id) }
+        })
+        return {
+            service: new ModelUsageLedgerService(
+                repository as never,
+                { find: jest.fn() } as never,
+                { record } as never
+            ),
+            stored,
+            record
+        }
+    }
 
+    it('stores LLM token usage and its amount as a unified model-usage fact', async () => {
+        const { service, stored, record } = captureFacts()
         await expect(
             service.recordTokenUsage(
                 {
@@ -84,7 +83,7 @@ describe('ModelUsageLedgerService', () => {
             )
         ).resolves.toEqual({ requestId: 'request-1', recorded: true, ledgerIds: [expect.any(String)] })
 
-        expect(stored).toEqual(
+        expect(stored[0]).toEqual(
             expect.objectContaining({
                 source: MembershipLedgerSourceEnum.ModelUsage,
                 pointsDelta: 0,
@@ -105,44 +104,17 @@ describe('ModelUsageLedgerService', () => {
                 settlementCurrency: 'CNY'
             })
         )
-        expect(membership.recordUsage).toHaveBeenCalledWith(
-            expect.objectContaining({
-                tenantId: 'tenant-1',
-                organizationId: 'org-1',
-                userId: 'user-1',
-                settlementAmount: 0.5,
-                settlementCurrency: 'CNY',
-                sourceReference: 'model-usage-charge:usage-ledger-1'
-            })
+        expect(record).toHaveBeenCalledWith(
+            expect.objectContaining({ tenantId: 'tenant-1', userId: 'user-1' }),
+            stored,
+            expect.any(Object)
         )
         // Native LLM tokens already increment execution.tokens; tool-only details must not add them again.
         expect(await service.getUsages(['execution-1'], 'tenant-1')).toEqual([])
     })
 
     it('stores provider-reported credits without converting them into membership settlement', async () => {
-        let stored: MembershipPointLedger | undefined
-        const insert = {
-            insert: jest.fn().mockReturnThis(),
-            into: jest.fn().mockReturnThis(),
-            values: jest.fn().mockImplementation((entry) => {
-                stored = entry
-                return insert
-            }),
-            orIgnore: jest.fn().mockReturnThis(),
-            execute: jest.fn().mockResolvedValue({ identifiers: [{ id: 'ledger-provider-price' }] })
-        }
-        const repository = {
-            create: jest.fn((entry) => Object.assign(new MembershipPointLedger(), entry, { id: 'provider-price-1' })),
-            createQueryBuilder: jest.fn(() => insert),
-            find: jest.fn().mockImplementation(async () => (stored ? [stored] : []))
-        }
-        const membership = { recordUsage: jest.fn() }
-        const service = new ModelUsageLedgerService(
-            repository as never,
-            membership as never,
-            { find: jest.fn() } as never
-        )
-
+        const { service, stored, record } = captureFacts()
         await service.recordTokenUsage(
             {
                 tenantId: 'tenant-1',
@@ -163,7 +135,7 @@ describe('ModelUsageLedgerService', () => {
             }
         )
 
-        expect(stored).toEqual(
+        expect(stored[0]).toEqual(
             expect.objectContaining({
                 pricingStatus: 'priced',
                 priceAmount: 0.95,
@@ -172,10 +144,10 @@ describe('ModelUsageLedgerService', () => {
                 settlementAmount: null
             })
         )
-        expect(membership.recordUsage).not.toHaveBeenCalled()
+        expect(record).toHaveBeenCalledTimes(1)
     })
 
-    it('stores model usage in the membership ledger and settles its CNY amount through membership billing', async () => {
+    it('sends image usage and its CNY amount to settlement', async () => {
         const modelAccess: IModelAccessResolution = {
             allowed: true,
             channel: ModelAccessChannelEnum.Xpert,
@@ -191,42 +163,7 @@ describe('ModelUsageLedgerService', () => {
             scope: ModelAccessOwnershipScopeEnum.Organization,
             organizationId: 'org-1'
         }
-        const stored: MembershipPointLedger[] = []
-        let pending: MembershipPointLedger | undefined
-        const insert = {
-            insert: jest.fn().mockReturnThis(),
-            into: jest.fn().mockReturnThis(),
-            values: jest.fn().mockImplementation((entry) => {
-                pending = entry
-                return insert
-            }),
-            orIgnore: jest.fn().mockReturnThis(),
-            execute: jest.fn().mockImplementation(async () => {
-                if (pending) stored.push(pending)
-                return { identifiers: pending ? [{ id: pending.id }] : [] }
-            })
-        }
-        const manager = {
-            create: jest.fn((_entity, entry) =>
-                Object.assign(new MembershipPointLedger(), entry, { id: 'usage-ledger-2' })
-            ),
-            createQueryBuilder: jest.fn(() => insert),
-            find: jest.fn().mockImplementation(async () => stored)
-        }
-        const repository = {
-            manager: {
-                transaction: jest.fn((callback) => callback(manager))
-            }
-        }
-        const membership = {
-            recordUsage: jest.fn().mockResolvedValue(null)
-        }
-        const service = new ModelUsageLedgerService(
-            repository as never,
-            membership as never,
-            { find: jest.fn() } as never
-        )
-
+        const { service, stored, record } = captureFacts()
         await expect(
             service.recordUsage(
                 {
@@ -282,47 +219,15 @@ describe('ModelUsageLedgerService', () => {
                 exchangeRate: 1
             })
         ])
-        expect(membership.recordUsage).toHaveBeenCalledWith(
-            expect.objectContaining({
-                tenantId: 'tenant-1',
-                organizationId: 'org-1',
-                copilotOrganizationId: 'org-1',
-                userId: 'user-1',
-                settlementAmount: 0.6,
-                settlementCurrency: 'CNY',
-                sourceReference: 'model-usage-charge:usage-ledger-2',
-                modelAccess
-            })
+        expect(record).toHaveBeenCalledWith(
+            expect.objectContaining({ copilotOrganizationId: 'org-1', modelAccess }),
+            stored,
+            expect.objectContaining({ kind: 'metrics' })
         )
     })
 
     it('stores and prices multiple same-unit metrics by stable key and per-metric dimensions', async () => {
-        const stored: MembershipPointLedger[] = []
-        let pending: MembershipPointLedger | undefined
-        const insert = {
-            insert: jest.fn().mockReturnThis(),
-            into: jest.fn().mockReturnThis(),
-            values: jest.fn().mockImplementation((entry) => {
-                pending = entry
-                return insert
-            }),
-            orIgnore: jest.fn().mockReturnThis(),
-            execute: jest.fn().mockImplementation(async () => {
-                if (pending) stored.push(pending)
-                return { identifiers: pending ? [{ id: pending.id }] : [] }
-            })
-        }
-        const manager = {
-            create: jest.fn((_entity, entry) => Object.assign(new MembershipPointLedger(), entry)),
-            createQueryBuilder: jest.fn(() => insert),
-            find: jest.fn().mockImplementation(async () => stored)
-        }
-        const service = new ModelUsageLedgerService(
-            { manager: { transaction: jest.fn((callback) => callback(manager)) } } as never,
-            { recordUsage: jest.fn().mockResolvedValue(null) } as never,
-            { find: jest.fn() } as never
-        )
-
+        const { service, stored } = captureFacts()
         await expect(
             service.recordUsage(
                 {
@@ -457,8 +362,8 @@ describe('ModelUsageLedgerService', () => {
         }
         const service = new ModelUsageLedgerService(
             repository as never,
-            { recordUsage: jest.fn() } as never,
-            userRepository as never
+            userRepository as never,
+            { record: jest.fn() } as never
         )
 
         await expect(service.findPage({ unit: 'token', modality: 'text' }, { take: 20, skip: 0 })).resolves.toEqual({
@@ -530,8 +435,8 @@ describe('ModelUsageLedgerService', () => {
         const repository = { createQueryBuilder: jest.fn(() => queryBuilder) }
         const service = new ModelUsageLedgerService(
             repository as never,
-            { recordUsage: jest.fn() } as never,
-            { find: jest.fn() } as never
+            { find: jest.fn() } as never,
+            { record: jest.fn() } as never
         )
 
         await expect(service.totals({ currency: 'rmb' })).resolves.toEqual([
@@ -601,8 +506,8 @@ describe('ModelUsageLedgerService', () => {
         }
         const service = new ModelUsageLedgerService(
             repository as never,
-            { recordUsage: jest.fn() } as never,
-            userRepository as never
+            userRepository as never,
+            { record: jest.fn() } as never
         )
 
         await expect(service.findAccountPage({}, { take: 20, skip: 0 })).resolves.toEqual({
@@ -668,8 +573,8 @@ describe('ModelUsageLedgerService', () => {
         }
         const service = new ModelUsageLedgerService(
             repository as never,
-            { recordUsage: jest.fn() } as never,
-            { find: jest.fn() } as never
+            { find: jest.fn() } as never,
+            { record: jest.fn() } as never
         )
 
         await expect(service.findAccountPage({ userIdentity: 'unidentified' }, { take: 20, skip: 0 })).resolves.toEqual(
@@ -719,8 +624,8 @@ describe('ModelUsageLedgerService', () => {
         }
         const service = new ModelUsageLedgerService(
             repository as never,
-            { recordUsage: jest.fn() } as never,
-            { find: jest.fn() } as never
+            { find: jest.fn() } as never,
+            { record: jest.fn() } as never
         )
 
         await expect(service.findBreakdownPage({}, 'model', { take: 10, skip: 0 })).resolves.toEqual({
@@ -795,8 +700,8 @@ describe('ModelUsageLedgerService', () => {
         }
         const service = new ModelUsageLedgerService(
             repository as never,
-            { recordUsage: jest.fn() } as never,
-            { find: jest.fn() } as never
+            { find: jest.fn() } as never,
+            { record: jest.fn() } as never
         )
 
         await expect(service.findBreakdownPage({}, 'provider', { take: 10, skip: 0 })).resolves.toEqual({

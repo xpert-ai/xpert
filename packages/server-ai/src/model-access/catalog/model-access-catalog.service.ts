@@ -1,3 +1,4 @@
+import type { BilledModelAccess } from '../../membership/membership.types'
 import { Injectable } from '@nestjs/common'
 import { CommandBus } from '@nestjs/cqrs'
 import { ResolveAssistantModelCommand } from '../../xpert/assistant-principal/resolve-assistant-model.command'
@@ -550,7 +551,7 @@ export class ModelAccessCatalogService {
         }
     }
 
-    async assertCanUseModel(input: ResolveModelInput): Promise<IModelAccessResolution> {
+    async assertCanUseModel(input: ResolveModelInput): Promise<BilledModelAccess> {
         const resolution = await this.resolveModelAccess(input, true)
         if (!resolution.allowed) {
             throw new ExceedingLimitException(
@@ -560,7 +561,7 @@ export class ModelAccessCatalogService {
                 )
             )
         }
-        await this.membershipService.assertCanUse(
+        const entitlement = await this.membershipService.assertCanUse(
             {
                 tenantId: input.tenantId,
                 organizationId: input.organizationId,
@@ -572,7 +573,9 @@ export class ModelAccessCatalogService {
             },
             resolution
         )
-        return resolution
+        return entitlement
+            ? { ...resolution, planId: entitlement.planId, entitlement: Object.freeze(entitlement) }
+            : resolution
     }
 
     async canUseCatalogModel(input: ResolveModelInput): Promise<boolean> {

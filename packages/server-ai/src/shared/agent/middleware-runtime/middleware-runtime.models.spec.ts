@@ -238,6 +238,29 @@ describe('AgentMiddlewareRuntimeService models', () => {
         await expect(runtime.getModelProvider('zhipuai')).rejects.toThrow(/zhipuai/)
     })
 
+    it('keeps independent observers and billing alive after an execution observer error', async () => {
+        const { service, commandBus, mockCreateModelClientDependencies } = fixture()
+        const { getModelInstance } = mockCreateModelClientDependencies()
+        const observer = jest.fn()
+        const runtime = service.createScopedApi({
+            usageCallback: jest.fn().mockRejectedValue(new Error('stats unavailable'))
+        })
+        await runtime.createModelClient(
+            { copilotId: 'copilot-1', model: 'gpt-4o-mini', modelType: AiModelTypeEnum.LLM } as ICopilotModel,
+            { usageCallback: observer }
+        )
+        const { handleLLMTokens } = getModelInstance.mock.calls[0][2]
+        await expect(
+            handleLLMTokens({ model: 'gpt-4o-mini', requestId: 'native', usage: { totalTokens: 12 } })
+        ).rejects.toThrow('stats unavailable')
+        expect(observer).toHaveBeenCalledTimes(1)
+        expect(commandBus.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+                input: expect.objectContaining({ requestId: 'native', tokenUsed: 12 })
+            })
+        )
+    })
+
     it('creates a model client and records token usage through the runtime facade', async () => {
         const { service, commandBus } = fixture()
         const { mockCreateModelClientDependencies } = fixture()

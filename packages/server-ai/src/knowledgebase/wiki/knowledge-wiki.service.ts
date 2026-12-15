@@ -614,7 +614,7 @@ export class KnowledgeWikiService {
                 .andWhere('invocation.status = :indeterminate', { indeterminate: 'indeterminate' })
                 .getCount(),
             // Billing recovery retains its complete history independently of current generation warnings.
-            this.invocationRepository.count({ where: { ...where, billingStatus: 'failed' } }),
+            this.invocationRepository.count({ where: { ...where, billingStatus: In(['failed', 'review']) } }),
             recovery.orderBy('invocation.updatedAt', 'DESC').addOrderBy('invocation.id', 'DESC').take(20).getMany()
         ])
         return {

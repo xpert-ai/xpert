@@ -1,3 +1,4 @@
+import { knowledgebaseWriteInput } from './knowledgebase-write-input'
 import { includeTenantLibrariesForSearch } from '../tenant-library/tenant-library-search'
 import {
     TenantLibraryAccessService,
@@ -27,6 +28,7 @@ import {
     IUser,
     TKBRetrievalSettings,
     KnowledgeFilterSources,
+    KnowledgeFilterNode,
     KnowledgeRetrievalContentScope,
     KnowledgeGraphStatus,
     normalizeKnowledgebaseFAQRecall
@@ -227,10 +229,6 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
                 throw new NotFoundException(`Not found or no auth for xpert workspace '${workspaceId}'`)
             }
 
-            // Build where conditions array to include:
-            // 1. Knowledgebases that belong to this workspace
-            // 2. Public knowledgebases from any workspace in the same organization
-            // 3. Organization knowledgebases from other workspaces in the same organization
             const whereConditions: FindOptionsWhere<Knowledgebase>[] = [
                 {
                     ...(<FindOptionsWhere<Knowledgebase>>where),
@@ -245,7 +243,6 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
                 workspaceId: Not(In([workspaceId]))
             })
 
-            // Apply published filter if needed
             if (published) {
                 whereConditions.forEach((condition) => {
                     condition.publishAt = Not(IsNull())
@@ -283,7 +280,7 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         ) {
             assertTenantLibraryAdministrator()
         }
-        const input = { ...entity }
+        const input = { ...knowledgebaseWriteInput(entity) }
         Reflect.deleteProperty(input, 'resourceRef')
         delete input.keywordAnalyzerLocked
         input.keywordAnalyzer =
@@ -334,7 +331,6 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         Object.assign(input, wikiCreateState)
         assertKnowledgebaseRetrievalSettings(input)
 
-        // Check name
         const exist = await super.findOneOrFailByOptions({
             where: { name: input.name }
         })
@@ -771,8 +767,8 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         return this.embeddingOperations(context).getRerankModel(id, context, requestedModel)
     }
 
-    getSearchVectorStore(id: string, context: TKnowledgebaseModelContext = {}) {
-        return this.embeddingOperations(context).getActiveVectorStore(id, true, context, { rerankEnabled: false })
+    getSearchVectorStore(id: string, context: TKnowledgebaseModelContext = {}, filter?: KnowledgeFilterNode) {
+        return this.embeddingOperations(context).getSearchVectorStore(id, context, filter)
     }
 
     getGraphSearchVectorStore(id: string, context: TKnowledgebaseModelContext = {}) {
@@ -797,12 +793,6 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
         return this.embeddingOperations().getPendingVectorStoreForRebuild(...args)
     }
 
-    // Pipeline
-
-    /**
-     * Create a new task for a knowledgebase.
-     * If the task status is running, start immediately.
-     */
     createTask(
         ...args: Parameters<KnowledgebaseTaskOperations['createTask']>
     ): ReturnType<KnowledgebaseTaskOperations['createTask']> {
@@ -968,6 +958,7 @@ export class KnowledgebaseService extends XpertWorkspaceBaseService<Knowledgebas
     private embeddingOperations(searchContext?: TKnowledgebaseModelContext): KnowledgebaseEmbeddingOperations {
         return new KnowledgebaseEmbeddingOperations({
             commandBus: this.commandBus,
+            findOneForSearch: (id, options) => this.findOneForSearch(id, options, searchContext),
             findOne: (id, options) =>
                 searchContext ? this.findOneForSearch(id, options, searchContext) : this.findOne(id, options),
             i18nService: this.i18nService,
