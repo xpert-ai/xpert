@@ -2,15 +2,21 @@
 
 // The overlay hosts both floating and pinned secondary navigation.
 xp-cloud-sidebar-hover-panel {
+  --sidebar-panel-icon-size: 16px;
+
   .sidebar-panel-row {
-    @apply min-h-[30px] px-[12px] py-[4px] text-[14px] leading-[20px] pointer-coarse:min-h-[44px];
+    @apply flex h-auto min-h-[28px] items-center gap-2 border-0 px-2 py-0.5 text-[13px] leading-[18px] pointer-coarse:min-h-[44px];
+  }
+
+  .sidebar-panel-heading {
+    @apply mt-2 px-2 py-0.5 text-[12px] font-medium leading-[18px];
   }
 
   .sidebar-panel-icon {
-    @apply inline-flex size-[24px] shrink-0 items-center justify-center text-[20px] leading-none;
+    @apply inline-flex size-[24px] shrink-0 items-center justify-center text-(length:--sidebar-panel-icon-size) leading-none;
 
     > z-icon {
-      @apply size-[20px] text-[20px] leading-none;
+      @apply size-(--sidebar-panel-icon-size) text-[length:inherit] leading-none;
     }
   }
 }
