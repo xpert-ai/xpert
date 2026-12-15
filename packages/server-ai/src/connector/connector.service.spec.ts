@@ -1069,7 +1069,9 @@ describe('ConnectorService', () => {
             })
         ).rejects.toBeInstanceOf(BadRequestException)
         expect(connectors.items[0].status).toBe('expired')
-        expect(connectors.items[0].lastError).toBe('Connector credential refresh failed: refresh denied')
+        expect(connectors.items[0].lastError).toBe(
+            'Connector credential refresh failed. Check the account and reconnect.'
+        )
     })
 
     it('rejects runtime credentials when the refresh token has expired', async () => {

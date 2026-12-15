@@ -3,17 +3,26 @@ import type { ConnectorRuntimeGetInput } from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 import { createHash } from 'node:crypto'
 import type { Connector } from './connector.entity'
+import { credentialRevision } from './connector-credential-revision'
+
+export class ConnectorCredentialChangedError extends BadRequestException {}
 
 type Expectation = Pick<ConnectorRuntimeGetInput, 'expectedConnectorId' | 'expectedConnectorVersion'>
 
 export function connectorIdentity(binding: Connector) {
-    // Only persisted, encrypted material enters the fingerprint. Never hash plaintext passwords.
+    // Reauthorization starts a new attempt even when the account and provider stay the same.
     const revision = [
         binding.id,
         binding.provider,
         binding.authMethodId,
         binding.appIntegrationId,
-        binding.credentialCiphertext
+        binding.connectionAttemptId,
+        binding.connectedAt,
+        binding.profile?.userId,
+        binding.profile?.openId,
+        binding.profile?.unionId,
+        binding.profile?.email,
+        binding.credentialCiphertext ? credentialRevision(binding.credentialCiphertext) : null
     ]
     return {
         connectorId: binding.id,
@@ -41,15 +50,16 @@ export function bindingChanged() {
 
 export function bindingUnhealthy() {
     const code = 'binding_unhealthy'
+    const failure = { code, reason: 'configuration', outcomeCertainty: 'not_applied', retryable: false }
     return Object.assign(
         new BadRequestException({
             statusCode: 400,
-            code,
+            ...failure,
             message: t('server-ai:Error.ConnectorBindingUnhealthy', {
                 defaultValue: 'This connector is configured but unavailable. Check its credentials and reconnect.'
             })
         }),
-        { code }
+        failure
     )
 }
 

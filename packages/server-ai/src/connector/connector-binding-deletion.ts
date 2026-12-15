@@ -28,7 +28,7 @@ export async function deleteBindingRecords(
     })
     if (
         !current ||
-        current.connectionAttemptId !== snapshot.connectionAttemptId ||
+        current.credentialCiphertext !== snapshot.credentialCiphertext ||
         connectorIdentity(current).connectorVersion !== connectorIdentity(snapshot).connectorVersion
     ) {
         throw bindingChanged()

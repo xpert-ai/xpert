@@ -15,6 +15,7 @@ import {
     type ConnectorInvocationRuntimeApi,
     type ConnectorInvocationTarget,
     type ConnectorOperationEffect,
+    type ConnectorOperationProvider,
     type ConnectorOperationExecutionContext
 } from '@xpert-ai/plugin-sdk'
 import { XpertTypeEnum, type IXpert, type TXpertTeamNode } from '@xpert-ai/contracts'
@@ -37,11 +38,13 @@ import { PluginApplicationInstallation } from '../plugin-resource/plugin-applica
 import { Connector } from './connector.entity'
 import {
     assertExpectedConnector,
+    ConnectorCredentialChangedError,
     bindingChanged,
     bindingNotConfigured,
     bindingUnhealthy,
     expectsConnector
 } from './connector-binding-identity'
+import { invocationErrorCode, publicOperationError } from './connector-operation-error'
 import { ConnectorProviderService } from './connector-provider.service'
 import { ConnectorService } from './connector.service'
 
@@ -126,6 +129,17 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         }
     }
 
+    private async operationStrategy(provider: string, organizationId: string | undefined, tenantId: string) {
+        try {
+            return await this.connectorProviders.getRuntime(provider, organizationId, tenantId)
+        } catch (error) {
+            if (error instanceof ForbiddenException) throw new ForbiddenException(accessDeniedMessage())
+            if (error instanceof NotFoundException) throw new NotFoundException(operationsUnsupportedMessage(provider))
+            if (error instanceof BadRequestException) throw bindingUnhealthy()
+            throw publicOperationError(error, 'discovery')
+        }
+    }
+
     private async listAuthorized(
         authorize: Authorize,
         target: ConnectorInvocationTarget,
@@ -133,14 +147,13 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
     ) {
         const container = await authorize()
         const binding = await this.resolveBinding(container, target)
-        const strategy = await this.connectorProviders.getRuntime(
+        const strategy = await this.operationStrategy(
             binding.provider,
             binding.organizationId ?? undefined,
             binding.tenantId
         )
         if (!strategy.operations) throw new BadRequestException(operationsUnsupportedMessage(binding.provider))
-        const operations = strategy.operations
-            .list()
+        const operations = listProviderOperations(strategy.operations)
             .filter(({ effect }) => !effectDenial(container, binding, effect, options?.allowedEffects))
             .map((descriptor) => ({ ...descriptor }))
         const identity = await this.checkIdentity(binding, container, target)
@@ -158,7 +171,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         let denial: string | undefined
         let result: ConnectorInvocationResult<T>
         try {
-            const strategy = await this.connectorProviders.getRuntime(
+            const strategy = await this.operationStrategy(
                 binding.provider,
                 binding.organizationId ?? undefined,
                 binding.tenantId
@@ -167,7 +180,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 denial = 'operations_unsupported'
                 throw new BadRequestException(operationsUnsupportedMessage(binding.provider))
             }
-            const descriptor = strategy.operations.list().find((item) => item.name === operationName)
+            const descriptor = listProviderOperations(strategy.operations).find((item) => item.name === operationName)
             if (!descriptor) {
                 denial = 'operation_not_declared'
                 throw new BadRequestException(operationNotDeclaredMessage(binding.provider, operationName))
@@ -181,8 +194,15 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 .resolveSharedConnectorCredential(binding, strategy)
                 .catch((error: unknown) => {
                     if (error instanceof ForbiddenException) throw new ForbiddenException(accessDeniedMessage())
-                    if (error instanceof BadRequestException && !providerCode(error)) throw bindingUnhealthy()
-                    throw publicOperationError(error)
+                    if (error instanceof ConnectorCredentialChangedError) throw bindingChanged()
+                    const safe = publicOperationError(error, 'credential')
+                    if (
+                        error instanceof BadRequestException &&
+                        safe.code === 'operation_failed' &&
+                        safe.reason === 'configuration'
+                    )
+                        throw bindingUnhealthy()
+                    throw safe
                 })
             const identity = assertExpectedConnector(binding, request)
             if (expectsConnector(request)) {
@@ -209,7 +229,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             try {
                 output = await strategy.operations.invoke(operationName, request.input ?? {}, executionContext)
             } catch (error) {
-                throw publicOperationError(error)
+                throw publicOperationError(error, 'dispatch')
             }
             result = {
                 ...identity,
@@ -416,12 +436,12 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         const grants = container.connectorEffectGrants[key]
         if (!grants) throw new ForbiddenException(accessDeniedMessage())
         if (operation) {
-            const strategy = await this.connectorProviders.getRuntime(
+            const strategy = await this.operationStrategy(
                 provider,
                 container.organizationId ?? undefined,
                 container.tenantId
             )
-            const effect = strategy.operations?.list().find((item) => item.name === operation)?.effect
+            const effect = listProviderOperations(strategy.operations).find((item) => item.name === operation)?.effect
             if (
                 !effect ||
                 !grants.includes(effect) ||
@@ -652,38 +672,12 @@ function appendUnique(list: string[], value: string | null | undefined) {
     }
 }
 
-function providerCode(error: unknown) {
-    if (!error || typeof error !== 'object') return undefined
-    const response = 'response' in error ? error.response : null
-    const code =
-        'code' in error
-            ? error.code
-            : response && typeof response === 'object' && 'code' in response
-              ? response.code
-              : undefined
-    return typeof code === 'string' && /^[a-zA-Z][a-zA-Z0-9_]*$/.test(code) ? code : undefined
-}
-
-function publicOperationError(error: unknown) {
-    // The provider message, stack and cause can all contain private endpoints.
-    const code = providerCode(error) ?? 'operation_failed'
-    return Object.assign(
-        new Error(
-            t('server-ai:Error.ConnectorOperationFailed', {
-                defaultValue: 'The connector operation failed. Check the result before retrying.'
-            })
-        ),
-        { code }
-    )
-}
-
-function invocationErrorCode(error: unknown) {
-    const code = providerCode(error)
-    if (code) return code
-    if (error instanceof ForbiddenException) return 'access_denied'
-    if (error instanceof NotFoundException) return 'not_found'
-    if (error instanceof BadRequestException) return 'invalid_request'
-    return 'operation_failed'
+function listProviderOperations(operations?: ConnectorOperationProvider) {
+    try {
+        return operations?.list() ?? []
+    } catch (error) {
+        throw publicOperationError(error, 'discovery')
+    }
 }
 
 function accessDeniedMessage() {

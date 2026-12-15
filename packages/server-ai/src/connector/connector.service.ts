@@ -65,12 +65,14 @@ import { deleteBindingRecords } from './connector-binding-deletion'
 import {
     assertExpectedConnector,
     bindingChanged,
+    ConnectorCredentialChangedError,
     connectorIdentity,
     expectsConnector
 } from './connector-binding-identity'
 import { ConnectorProviderService } from './connector-provider.service'
 import { connectorCatalog } from './connector-catalog'
 import { normalizeLegacyCredential } from './connector-credential'
+import { credentialRevision, snapshotOAuthConfiguration } from './connector-credential-revision'
 import { resolveConnectorValues } from './connector-secret-values'
 import {
     connectorLegacyBindingMessage,
@@ -150,6 +152,7 @@ export type XpertProjectMemberRemovedEvent = {
 type StoredConnectorCredential = {
     version: 1
     authMethodId: string
+    bindingRevision?: string
     credential: ConnectorCredential
 }
 
@@ -1781,6 +1784,15 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         expectedCiphertext: string
     ) {
         const { owner } = connection
+        const isTokenRotation =
+            connection.ownerKind === 'shared'
+                ? snapshotOAuthConfiguration(
+                      strategy.definition,
+                      connection.binding,
+                      stored.authMethodId,
+                      stored.credential
+                  )
+                : undefined
         let refreshed: ConnectorCredential
         try {
             if (strategy.refreshConnectionCredential) {
@@ -1811,14 +1823,10 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             if (error instanceof BadRequestException) {
                 throw error
             }
-            const message =
-                error instanceof Error
-                    ? error.message
-                    : t('server-ai:Error.ConnectorUnknownError', { defaultValue: 'Unknown error' }) || 'Unknown error'
             await this.expireRuntimeCredential(
                 connection,
                 expectedCiphertext,
-                connectorCredentialRefreshFailedMessage(message)
+                connectorCredentialRefreshFailedMessage()
             )
         }
 
@@ -1826,6 +1834,9 @@ export class ConnectorService implements ConnectorRuntimeFactory {
             version: 1,
             authMethodId: stored.authMethodId,
             credential: parseConnectorCredential(refreshed)
+        }
+        if (isTokenRotation?.(next.credential)) {
+            next.bindingRevision = credentialRevision(expectedCiphertext)
         }
         const update: CredentialOwnerUpdate = {
             credentialCiphertext: encryptSecret(JSON.stringify(next), this.encryptionKey),
@@ -2651,9 +2662,9 @@ function connectorCredentialRefreshUnavailableMessage() {
     return t('server-ai:Error.ConnectorCredentialRefreshUnavailable', { defaultValue }) || defaultValue
 }
 
-function connectorCredentialRefreshFailedMessage(message: string) {
-    const defaultValue = `Connector credential refresh failed: ${message}`
-    return t('server-ai:Error.ConnectorCredentialRefreshFailed', { message, defaultValue }) || defaultValue
+function connectorCredentialRefreshFailedMessage() {
+    const defaultValue = 'Connector credential refresh failed. Check the account and reconnect.'
+    return t('server-ai:Error.ConnectorCredentialRefreshFailed', { defaultValue }) || defaultValue
 }
 
 function hashState(state: string) {
@@ -2665,7 +2676,7 @@ function hashCredentialCiphertext(ciphertext: string) {
 }
 
 function connectorCredentialChangedError() {
-    return new BadRequestException(
+    return new ConnectorCredentialChangedError(
         t('server-ai:Error.ConnectorCredentialChanged', {
             defaultValue: 'Connector credentials changed while the request was running. Retry the operation.'
         })
