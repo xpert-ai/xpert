@@ -9,40 +9,34 @@ import {
   output,
   signal
 } from '@angular/core'
-import { FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import type { PluginApplicationConnectorRequirement, PluginApplicationSetupInput } from '@xpert-ai/contracts'
-import {
-  getConnectorAuthMethods,
-  type ConnectorAuthMethodDefinition,
-  type ConnectorCredentialFormDefinition,
-  type ConnectorStrategyDefinition
-} from '@xpert-ai/plugin-sdk/connector'
-import {
-  XpI18nPipe,
-  ZardBadgeComponent,
-  ZardButtonComponent,
-  ZardFormImports,
-  ZardIconComponent,
-  ZardInputDirective,
-  ZardSelectImports
-} from '@xpert-ai/headless-ui'
+import type { ConnectorAuthMethodDefinition, ConnectorStrategyDefinition } from '@xpert-ai/plugin-sdk/connector'
+import { XpI18nPipe, ZardBadgeComponent, ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
+import { ConnectorCredentialFieldsComponent } from '@cloud/app/@shared/connectors/connector-credential-fields.component'
+import {
+  type ConnectorCredentialForm,
+  configureConnectorCredentialControls,
+  connectorAccountSummary,
+  connectorAuthMethods,
+  connectorStatusLabel,
+  createConnectorCredentialForm,
+  extractConnectorCredentialValues,
+  normalizeConnectorSelection
+} from '@cloud/app/@shared/connectors/connector-credential-form.util'
 import { getErrorMessage, injectToastr, PluginApplicationService, XpertConnectorService } from '@cloud/app/@core'
 
 @Component({
   standalone: true,
   selector: 'xp-application-connectors',
   imports: [
-    ReactiveFormsModule,
+    ConnectorCredentialFieldsComponent,
     TranslateModule,
     XpI18nPipe,
     ZardBadgeComponent,
     ZardButtonComponent,
-    ZardIconComponent,
-    ZardInputDirective,
-    ...ZardFormImports,
-    ...ZardSelectImports
+    ZardIconComponent
   ],
   templateUrl: './app-connectors.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush
@@ -66,7 +60,7 @@ export class ApplicationConnectorsComponent {
   readonly editingKey = signal<string | null>(null)
   readonly activeWorkspaceId = signal<string | null>(null)
   readonly activeDefinition = signal<ConnectorStrategyDefinition | null>(null)
-  readonly activeForm = signal<FormRecord<FormControl<string>> | null>(null)
+  readonly activeForm = signal<ConnectorCredentialForm | null>(null)
   readonly pendingAuthorizationUrl = signal<string | null>(null)
   readonly busyKey = signal<string | null>(null)
 
@@ -115,16 +109,11 @@ export class ApplicationConnectorsComponent {
     this.busyKey.set(null)
   }
 
-  accountSummary(requirement: PluginApplicationConnectorRequirement): string | null {
-    const profile = requirement.profile
-    if (!profile) return null
-    for (const key of ['email', 'name', 'userId', 'openId'] as const) {
-      const value = profile[key]
-      if (typeof value === 'string' && value.trim()) {
-        return value.trim()
-      }
-    }
-    return null
+  readonly authMethodsFor = connectorAuthMethods
+  readonly statusLabel = connectorStatusLabel
+
+  accountSummary(requirement: PluginApplicationConnectorRequirement) {
+    return connectorAccountSummary(requirement.profile)
   }
 
   statusBadgeType(status: PluginApplicationConnectorRequirement['status']) {
@@ -133,40 +122,11 @@ export class ApplicationConnectorsComponent {
     return 'secondary'
   }
 
-  statusLabel(status: PluginApplicationConnectorRequirement['status']) {
-    switch (status) {
-      case 'active':
-        return 'XP.Xpert.ConnectorStatusConnected'
-      case 'pending':
-        return 'XP.Xpert.ConnectorStatusPending'
-      case 'expired':
-        return 'XP.Xpert.ConnectorStatusExpired'
-      case 'error':
-        return 'XP.Xpert.ConnectorStatusError'
-      case 'disconnected':
-        return 'XP.Xpert.ConnectorStatusDisconnected'
-      default:
-        return 'XP.Explore.Application.Connectors.NotConfigured'
-    }
-  }
-
-  authMethodsFor(definition: ConnectorStrategyDefinition | null): ConnectorAuthMethodDefinition[] {
-    return definition ? getConnectorAuthMethods(definition).filter((method) => !method.deprecated) : []
-  }
-
   selectedAuthMethod(definition: ConnectorStrategyDefinition | null): ConnectorAuthMethodDefinition | null {
     const form = this.activeForm()
     const id = form?.controls.authMethodId?.value
     const methods = this.authMethodsFor(definition)
     return methods.find((item) => item.id === id) ?? methods[0] ?? null
-  }
-
-  credentialFieldsFor(method: ConnectorAuthMethodDefinition | null) {
-    return this.credentialFormFor(method)?.fields ?? []
-  }
-
-  isSecretField(field: { type?: string; secret?: boolean }) {
-    return field.type === 'password' || field.secret === true
   }
 
   async openEditor(requirement: PluginApplicationConnectorRequirement) {
@@ -194,14 +154,7 @@ export class ApplicationConnectorsComponent {
           })
         )
       }
-      const methods = this.authMethodsFor(definition)
-      const initialMethod = methods[0]
-      const form = new FormRecord<FormControl<string>>({
-        authMethodId: new FormControl(initialMethod?.id ?? '', { nonNullable: true, validators: [Validators.required] })
-      })
-      if (initialMethod) {
-        this.configureCredentialControls(form, initialMethod, requirement.status === 'active')
-      }
+      const form = createConnectorCredentialForm(this.authMethodsFor(definition)[0], requirement.status === 'active')
       this.activeWorkspaceId.set(targetWorkspaceId)
       this.activeDefinition.set(definition)
       this.activeForm.set(form)
@@ -220,7 +173,7 @@ export class ApplicationConnectorsComponent {
     requirement: PluginApplicationConnectorRequirement,
     value: string | number | Array<string | number>
   ) {
-    const selectedId = normalizeSelection(value)
+    const selectedId = normalizeConnectorSelection(value)
     const definition = this.activeDefinition()
     const form = this.activeForm()
     if (!definition || !form) return
@@ -228,7 +181,7 @@ export class ApplicationConnectorsComponent {
     if (!method) return
     this.invalidateAuthorization()
     form.controls.authMethodId?.setValue(method.id)
-    this.configureCredentialControls(form, method, requirement.status === 'active')
+    configureConnectorCredentialControls(form, method, requirement.status === 'active')
   }
 
   cancelEditor() {
@@ -256,14 +209,7 @@ export class ApplicationConnectorsComponent {
     form.markAllAsTouched()
     if (form.invalid) return
 
-    const values: Record<string, unknown> = {}
-    for (const field of this.credentialFieldsFor(method)) {
-      const value = form.controls[field.name]?.value
-      if (value !== undefined && value !== '') {
-        values[field.name] = value
-      }
-    }
-
+    const values = extractConnectorCredentialValues(form, method)
     this.invalidateAuthorization()
     const attempt = this.#attempt
     const popup = method.type === 'oauth2' ? window.open('', '_blank') : null
@@ -273,7 +219,7 @@ export class ApplicationConnectorsComponent {
       const response = await firstValueFrom(
         this.#connectors.connect(workspaceId, requirement.provider, {
           authMethodId: method.id,
-          ...(Object.keys(values).length ? { values } : {})
+          ...values
         })
       )
       if (!this.isCurrentAttempt(attempt)) {
@@ -356,41 +302,6 @@ export class ApplicationConnectorsComponent {
     return { pluginName, appName, ...(installationScope ? { installationScope } : {}) }
   }
 
-  private credentialFormFor(
-    method?: ConnectorAuthMethodDefinition | null
-  ): ConnectorCredentialFormDefinition | undefined {
-    if (!method) return undefined
-    return method.type === 'oauth2' ? method.appCredentials : method.credentials
-  }
-
-  private configureCredentialControls(
-    form: FormRecord<FormControl<string>>,
-    method: ConnectorAuthMethodDefinition,
-    isActiveBinding: boolean
-  ) {
-    for (const name of Object.keys(form.controls)) {
-      if (name !== 'authMethodId') form.removeControl(name)
-    }
-    const definition = this.credentialFormFor(method)
-    for (const field of definition?.fields ?? []) {
-      const secret = this.isSecretField(field)
-      // Never prefill secret controls with masked placeholders or defaults.
-      const initialValue = secret
-        ? ''
-        : definition?.defaultValues?.[field.name] == null
-          ? ''
-          : String(definition.defaultValues[field.name])
-      const requireInput = field.required && !(secret && isActiveBinding && method.type === 'api_key')
-      form.addControl(
-        field.name,
-        new FormControl(initialValue, {
-          nonNullable: true,
-          validators: requireInput ? [Validators.required] : []
-        })
-      )
-    }
-  }
-
   private schedulePoll(workspaceId: string, connectorId: string, attempt: number, intervalSeconds: number) {
     this.clearPollTimer()
     this.#pollTimer = setTimeout(
@@ -427,9 +338,4 @@ export class ApplicationConnectorsComponent {
       this.#pollTimer = null
     }
   }
-}
-
-function normalizeSelection(value: string | number | Array<string | number>) {
-  const selected = Array.isArray(value) ? value[0] : value
-  return selected == null ? '' : String(selected)
 }

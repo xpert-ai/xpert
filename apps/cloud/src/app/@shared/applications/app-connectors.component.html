@@ -114,37 +114,13 @@
             @let authMethods = authMethodsFor(definition);
             @let authMethod = selectedAuthMethod(definition);
             <div class="mt-4 border-t border-border pt-4">
-              <form class="grid gap-3" [formGroup]="form">
-                @if (authMethods.length > 1) {
-                  <z-form-field>
-                    <z-form-label>{{ 'XP.Xpert.ConnectorAuthenticationMethod' | translate }}</z-form-label>
-                    <z-select formControlName="authMethodId" (zSelectionChange)="selectAuthMethod(requirement, $event)">
-                      @for (method of authMethods; track method.id) {
-                        <z-select-item [zValue]="method.id">{{ method.label | i18n }}</z-select-item>
-                      }
-                    </z-select>
-                  </z-form-field>
-                }
-                @for (field of credentialFieldsFor(authMethod); track field.name) {
-                  <z-form-field>
-                    <z-form-label>{{ field.label | i18n }}</z-form-label>
-                    <input
-                      z-input
-                      [type]="isSecretField(field) ? 'password' : 'text'"
-                      [formControlName]="field.name"
-                      [placeholder]="
-                        isSecretField(field) && requirement.status === 'active' && authMethod?.type === 'api_key'
-                          ? ('XP.Explore.Application.Connectors.LeaveBlankToKeepSecret'
-                            | translate: { Default: 'Leave blank only if settings are unchanged' })
-                          : field.placeholder
-                            ? (field.placeholder | i18n)
-                            : ''
-                      "
-                      [attr.autocomplete]="isSecretField(field) ? 'new-password' : 'off'"
-                    />
-                  </z-form-field>
-                }
-              </form>
+              <xp-connector-credential-fields
+                [form]="form"
+                [authMethods]="authMethods"
+                [method]="authMethod"
+                [preserveSecrets]="requirement.status === 'active' && authMethod?.type === 'api_key'"
+                (methodChange)="selectAuthMethod(requirement, $event)"
+              />
               <div class="mt-4 flex flex-wrap items-center gap-2">
                 <button
                   z-button

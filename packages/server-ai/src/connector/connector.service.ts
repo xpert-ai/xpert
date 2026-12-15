@@ -1530,31 +1530,7 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         outcome: ConnectorRuntimeAudit['outcome']
         errorCode?: string | null
     }) {
-        if (!this.runtimeAuditRepository) {
-            return
-        }
-        const actorUserId = input.actorUserId ?? null
-        await this.runtimeAuditRepository.save(
-            this.runtimeAuditRepository.create({
-                tenantId: input.binding.tenantId,
-                organizationId: input.binding.organizationId,
-                connectorId: input.binding.id,
-                accountId: null,
-                provider: input.binding.provider,
-                scopeType: connectorScopeType(input.binding),
-                authorizationMode: connectorAuthorizationMode(input.binding),
-                workspaceId: input.workspaceId ?? input.binding.workspaceId ?? null,
-                projectId: input.projectId ?? input.binding.projectId ?? null,
-                actorUserId,
-                xpertId: input.xpertId ?? null,
-                conversationId: null,
-                executionId: null,
-                outcome: input.outcome,
-                errorCode: input.errorCode ?? null,
-                createdById: actorUserId,
-                updatedById: actorUserId
-            })
-        )
+        await this.saveRuntimeAudit(input.binding, input)
     }
 
     async resolveSelectedRuntimeBindings(
@@ -2299,28 +2275,42 @@ export class ConnectorService implements ConnectorRuntimeFactory {
         outcome: ConnectorRuntimeAudit['outcome'],
         errorCode?: string
     ) {
-        if (!this.runtimeAuditRepository) {
-            return
-        }
+        await this.saveRuntimeAudit(
+            binding,
+            { actorUserId: scope.userId, xpertId: scope.xpertId, outcome, errorCode },
+            { accountId, conversationId: scope.conversationId, executionId: scope.executionId }
+        )
+    }
+
+    private async saveRuntimeAudit(
+        binding: Connector,
+        audit: Pick<
+            ConnectorRuntimeAudit,
+            'actorUserId' | 'xpertId' | 'workspaceId' | 'projectId' | 'outcome' | 'errorCode'
+        >,
+        runtime?: Pick<ConnectorRuntimeAudit, 'accountId' | 'conversationId' | 'executionId'>
+    ) {
+        if (!this.runtimeAuditRepository) return
+        const actorUserId = audit.actorUserId ?? null
         await this.runtimeAuditRepository.save(
             this.runtimeAuditRepository.create({
                 tenantId: binding.tenantId,
                 organizationId: binding.organizationId,
                 connectorId: binding.id,
-                accountId,
+                accountId: runtime?.accountId ?? null,
                 provider: binding.provider,
                 scopeType: connectorScopeType(binding),
                 authorizationMode: connectorAuthorizationMode(binding),
-                workspaceId: binding.workspaceId ?? null,
-                projectId: binding.projectId ?? null,
-                actorUserId: scope.userId ?? null,
-                xpertId: scope.xpertId ?? null,
-                conversationId: scope.conversationId ?? null,
-                executionId: scope.executionId ?? null,
-                outcome,
-                errorCode: errorCode ?? null,
-                createdById: scope.userId ?? null,
-                updatedById: scope.userId ?? null
+                workspaceId: audit.workspaceId ?? binding.workspaceId ?? null,
+                projectId: audit.projectId ?? binding.projectId ?? null,
+                actorUserId,
+                xpertId: audit.xpertId ?? null,
+                conversationId: runtime?.conversationId ?? null,
+                executionId: runtime?.executionId ?? null,
+                outcome: audit.outcome,
+                errorCode: audit.errorCode ?? null,
+                createdById: actorUserId,
+                updatedById: actorUserId
             })
         )
     }

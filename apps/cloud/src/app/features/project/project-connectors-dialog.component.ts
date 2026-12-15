@@ -1,13 +1,9 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core'
-import { FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { getConnectorAuthMethods } from '@xpert-ai/plugin-sdk/connector'
 import type {
-  ConnectorAuthMethodDefinition,
   ConnectorAuthorizationMode,
   ConnectorBinding,
-  ConnectorCredentialFormDefinition,
   ConnectorStrategyDefinition
 } from '@xpert-ai/plugin-sdk/connector'
 import {
@@ -15,13 +11,22 @@ import {
   XpI18nPipe,
   ZardBadgeComponent,
   ZardButtonComponent,
-  ZardFormImports,
-  ZardInputDirective,
   ZardSelectImports,
   XpDialogFrameImports,
   XpDialogActionGroupDirective
 } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
+import { ConnectorCredentialFieldsComponent } from '@cloud/app/@shared/connectors/connector-credential-fields.component'
+import {
+  type ConnectorCredentialForm,
+  configureConnectorCredentialControls,
+  connectorAccountSummary,
+  connectorAuthMethods,
+  connectorStatusLabel,
+  createConnectorCredentialForm,
+  extractConnectorCredentialValues,
+  normalizeConnectorSelection
+} from '@cloud/app/@shared/connectors/connector-credential-form.util'
 import { getErrorMessage, ToastrService, XpertConnectorService } from '../../@core'
 
 type ProjectConnectorsDialogData = {
@@ -36,13 +41,11 @@ type ProjectConnectorsDialogData = {
     ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
-    ReactiveFormsModule,
+    ConnectorCredentialFieldsComponent,
     TranslateModule,
     XpI18nPipe,
     ZardBadgeComponent,
     ZardButtonComponent,
-    ZardInputDirective,
-    ...ZardFormImports,
     ...ZardSelectImports
   ],
   template: `
@@ -148,43 +151,17 @@ type ProjectConnectorsDialogData = {
               </div>
 
               @if (definition && canConnect(binding)) {
-                <form class="grid gap-3" [formGroup]="formFor(binding, definition)">
-                  @if (authMethods.length > 1) {
-                    <z-form-field>
-                      <z-form-label>{{ 'XP.Xpert.ConnectorAuthenticationMethod' | translate }}</z-form-label>
-                      <z-select
-                        formControlName="authMethodId"
-                        (zSelectionChange)="selectAuthMethod(binding, definition, $event)"
-                      >
-                        @for (method of authMethods; track method.id) {
-                          <z-select-item [zValue]="method.id">{{ method.label | i18n }}</z-select-item>
-                        }
-                      </z-select>
-                    </z-form-field>
-                  }
-                  @for (field of credentialFieldsFor(authMethod); track field.name) {
-                    <z-form-field>
-                      <z-form-label>{{ field.label | i18n }}</z-form-label>
-                      <input
-                        z-input
-                        [type]="isSecretField(field) ? 'password' : 'text'"
-                        [formControlName]="field.name"
-                        [placeholder]="
-                          isSecretField(field) &&
-                          binding.status === 'active' &&
-                          authMethod?.type === 'api_key' &&
-                          authMethod?.id === binding.authMethodId
-                            ? ('XP.Explore.Application.Connectors.LeaveBlankToKeepSecret'
-                              | translate: { Default: 'Leave blank only if settings are unchanged' })
-                            : field.placeholder
-                              ? (field.placeholder | i18n)
-                              : ''
-                        "
-                        [attr.autocomplete]="isSecretField(field) ? 'new-password' : 'off'"
-                      />
-                    </z-form-field>
-                  }
-                </form>
+                <xp-connector-credential-fields
+                  [form]="formFor(binding, definition)"
+                  [authMethods]="authMethods"
+                  [method]="authMethod"
+                  [preserveSecrets]="
+                    binding.status === 'active' &&
+                    authMethod?.type === 'api_key' &&
+                    authMethod?.id === binding.authMethodId
+                  "
+                  (methodChange)="selectAuthMethod(binding, definition, $event)"
+                />
                 <div xpDialogActionGroup="inline" class="flex flex-wrap items-center gap-2">
                   <button
                     z-button
@@ -242,7 +219,7 @@ export class XpertProjectConnectorsDialogComponent {
     const providers = new Set(this.bindings().map((binding) => binding.provider))
     return this.definitions().filter((definition) => !providers.has(definition.provider))
   })
-  readonly #forms = new Map<string, FormRecord<FormControl<string>>>()
+  readonly #forms = new Map<string, ConnectorCredentialForm>()
   readonly #pollTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   readonly #attempts = new Map<string, number>()
@@ -281,7 +258,7 @@ export class XpertProjectConnectorsDialogComponent {
   }
 
   selectProvider(value: string | number | Array<string | number>) {
-    const next = normalizeSelection(value)
+    const next = normalizeConnectorSelection(value)
     if (next !== this.selectedProvider()) {
       this.clearAttempts()
       this.#forms.clear()
@@ -326,7 +303,7 @@ export class XpertProjectConnectorsDialogComponent {
     const authMethod = this.selectedAuthMethod(binding, definition)
     if (!authMethod) return
 
-    const values = this.connectorValues(binding, definition, authMethod)
+    const values = extractConnectorCredentialValues(form, authMethod)
     this.clearAttempts()
     const attempt = ++this.#generation
     this.#attempts.set(binding.id, attempt)
@@ -365,25 +342,15 @@ export class XpertProjectConnectorsDialogComponent {
     )
   }
 
-  authMethodsFor(definition: ConnectorStrategyDefinition) {
-    return getConnectorAuthMethods(definition).filter((method) => !method.deprecated)
-  }
+  readonly authMethodsFor = connectorAuthMethods
+  readonly connectorStatusLabel = connectorStatusLabel
 
   formFor(binding: ConnectorBinding, definition: ConnectorStrategyDefinition) {
     let form = this.#forms.get(binding.id)
     if (!form) {
-      const method =
-        this.authMethodsFor(definition).find((item) => item.id === binding.authMethodId) ??
-        this.authMethodsFor(definition)[0]
-      form = new FormRecord<FormControl<string>>({
-        authMethodId: new FormControl(method?.id ?? '', { nonNullable: true, validators: [Validators.required] })
-      })
-      if (method)
-        this.configureCredentialControls(
-          form,
-          method,
-          binding.status === 'active' && binding.authMethodId === method.id
-        )
+      const methods = this.authMethodsFor(definition)
+      const method = methods.find((item) => item.id === binding.authMethodId) ?? methods[0]
+      form = createConnectorCredentialForm(method, binding.status === 'active' && binding.authMethodId === method?.id)
       this.#forms.set(binding.id, form)
     }
     return form
@@ -399,32 +366,20 @@ export class XpertProjectConnectorsDialogComponent {
     definition: ConnectorStrategyDefinition,
     value: string | number | Array<string | number>
   ) {
-    const method = this.authMethodsFor(definition).find((item) => item.id === normalizeSelection(value))
+    const method = this.authMethodsFor(definition).find((item) => item.id === normalizeConnectorSelection(value))
     if (!method) return
     this.clearAttempts()
     const form = this.formFor(binding, definition)
     form.controls.authMethodId?.setValue(method.id)
-    this.configureCredentialControls(form, method, binding.status === 'active' && binding.authMethodId === method.id)
+    configureConnectorCredentialControls(
+      form,
+      method,
+      binding.status === 'active' && binding.authMethodId === method.id
+    )
   }
 
-  isSecretField(field: { type?: string; secret?: boolean }) {
-    return field.type === 'password' || field.secret === true
-  }
-
-  accountSummary(binding: ConnectorBinding): string | null {
-    const profile = binding.profile
-    if (!profile) return null
-    for (const key of ['email', 'name', 'userId', 'openId'] as const) {
-      const value = profile[key]
-      if (typeof value === 'string' && value.trim()) {
-        return value.trim()
-      }
-    }
-    return null
-  }
-
-  credentialFieldsFor(method?: ConnectorAuthMethodDefinition | null) {
-    return this.credentialFormFor(method)?.fields ?? []
+  accountSummary(binding: ConnectorBinding) {
+    return connectorAccountSummary(binding.profile)
   }
 
   definitionFor(provider: string) {
@@ -447,21 +402,6 @@ export class XpertProjectConnectorsDialogComponent {
     return mode === 'personal' ? 'XP.Xpert.ConnectorWorkspaceMigration' : 'XP.XProject.TeamAuthorizationDescription'
   }
 
-  connectorStatusLabel(status: ConnectorBinding['status']) {
-    switch (status) {
-      case 'active':
-        return 'XP.Xpert.ConnectorStatusConnected'
-      case 'pending':
-        return 'XP.Xpert.ConnectorStatusPending'
-      case 'expired':
-        return 'XP.Xpert.ConnectorStatusExpired'
-      case 'error':
-        return 'XP.Xpert.ConnectorStatusError'
-      case 'disconnected':
-        return 'XP.Xpert.ConnectorStatusDisconnected'
-    }
-  }
-
   openAuthorizationUrl(url: string) {
     window.open(url, '_blank', 'noopener,noreferrer')
   }
@@ -469,50 +409,6 @@ export class XpertProjectConnectorsDialogComponent {
   close() {
     this.dispose()
     this.#dialogRef.close()
-  }
-
-  private credentialFormFor(
-    method?: ConnectorAuthMethodDefinition | null
-  ): ConnectorCredentialFormDefinition | undefined {
-    if (!method) return undefined
-    return method.type === 'oauth2' ? method.appCredentials : method.credentials
-  }
-
-  private configureCredentialControls(
-    form: FormRecord<FormControl<string>>,
-    method: ConnectorAuthMethodDefinition,
-    isActiveBinding = false
-  ) {
-    for (const name of Object.keys(form.controls)) {
-      if (name !== 'authMethodId') form.removeControl(name)
-    }
-    const definition = this.credentialFormFor(method)
-    for (const field of definition?.fields ?? []) {
-      const secret = this.isSecretField(field)
-      const defaultValue = secret ? undefined : definition?.defaultValues?.[field.name]
-      const requireInput = field.required && !(secret && isActiveBinding && method.type === 'api_key')
-      form.addControl(
-        field.name,
-        new FormControl(defaultValue == null ? '' : String(defaultValue), {
-          nonNullable: true,
-          validators: requireInput ? [Validators.required] : []
-        })
-      )
-    }
-  }
-
-  private connectorValues(
-    binding: ConnectorBinding,
-    definition: ConnectorStrategyDefinition,
-    method: ConnectorAuthMethodDefinition
-  ) {
-    const values: Record<string, unknown> = {}
-    const form = this.formFor(binding, definition)
-    for (const field of this.credentialFieldsFor(method)) {
-      const value = form.controls[field.name]?.value
-      if (value !== undefined && value !== '') values[field.name] = value
-    }
-    return Object.keys(values).length ? { values } : {}
   }
 
   private clearAttempt(id: string) {
@@ -585,9 +481,4 @@ export class XpertProjectConnectorsDialogComponent {
       this.busy.set(false)
     }
   }
-}
-
-function normalizeSelection(value: string | number | Array<string | number>) {
-  const selected = Array.isArray(value) ? value[0] : value
-  return selected == null ? '' : String(selected)
 }
