@@ -1,4 +1,5 @@
 import { FindOperator, type ObjectLiteral, type Repository } from 'typeorm'
+import * as network from '../../mcp/oauth-network'
 import { MCPServerType } from '@xpert-ai/contracts'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { McpConsumerOAuthCredential } from './mcp-consumer-oauth-credential.entity'
@@ -10,6 +11,79 @@ import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-acc
 
 describe('McpConsumerOAuthService', () => {
     afterEach(() => jest.restoreAllMocks())
+
+    it('requires a Connector for pre-registration and keeps dynamic and stored clients working', async () => {
+        const serverUrl = 'https://service.example.test/mcp'
+        const issuer = 'https://login.example.test/'
+        const redirectUri = 'https://platform.example.test/callback'
+        let allowRegistration = false
+        const metadata = {
+            issuer,
+            authorization_endpoint: issuer + 'authorize',
+            token_endpoint: issuer + 'token',
+            response_types_supported: ['code'],
+            code_challenge_methods_supported: ['S256']
+        }
+        const fetch = jest.spyOn(network, 'guardedOAuthFetch').mockImplementation(async (url) => {
+            if (String(url).includes('oauth-protected-resource'))
+                return Response.json({ resource: serverUrl, authorization_servers: [issuer] })
+            if (String(url) === issuer + 'register')
+                return Response.json({ client_id: 'dynamic-client', redirect_uris: [redirectUri] })
+            return Response.json(
+                allowRegistration ? { ...metadata, registration_endpoint: issuer + 'register' } : metadata
+            )
+        })
+        jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant')
+        jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue('organization')
+        jest.spyOn(RequestContext, 'currentUserId').mockReturnValue('user')
+        const server = { type: 'http', url: serverUrl, auth: { type: 'oauth', binding: 'organization' } }
+        const toolsets = memoryRepository<XpertToolset>([
+            {
+                id: 'service',
+                tenantId: 'tenant',
+                organizationId: 'organization',
+                workspaceId: 'space',
+                schema: JSON.stringify({ mcpServers: { example: server } })
+            } as XpertToolset
+        ])
+        const credentials = memoryRepository<McpConsumerOAuthCredential>()
+        const sessions = memoryRepository<McpConsumerOAuthSession>()
+        mockTransaction(sessions.repository, credentials.repository, toolsets.repository)
+        const service = new McpConsumerOAuthService(
+            credentials.repository,
+            sessions.repository,
+            toolsets.repository,
+            Object.assign(Object.create(null), { assertCanManage: jest.fn(), assertCanRead: jest.fn() })
+        )
+        const input = {
+            workspaceId: 'space',
+            serverName: 'example',
+            toolsetId: 'service',
+            redirectUri
+        }
+        await expect(service.begin(input)).rejects.toMatchObject({ response: { code: 'client_required' } })
+        expect(fetch.mock.calls.every(([url]) => String(url).includes('/.well-known/'))).toBe(true)
+        expect(credentials.items).toHaveLength(0)
+        expect(sessions.items).toMatchObject([
+            { consumedAt: expect.any(Date), authorizationUrl: null, codeVerifierCiphertext: null }
+        ])
+        await expect(service.status(input)).resolves.toEqual({ status: 'disconnected' })
+
+        allowRegistration = true
+        const redirect = new URL((await service.begin(input)).authorizationUrl)
+        expect(redirect.origin).toBe(new URL(issuer).origin)
+        expect(redirect.searchParams.get('client_id')).toBe('dynamic-client')
+        expect(redirect.searchParams.get('code_challenge_method')).toBe('S256')
+        await expect(service.status(input)).resolves.toMatchObject({
+            status: 'pending',
+            authorizationUrl: redirect.href
+        })
+
+        allowRegistration = false
+        const reused = new URL((await service.begin(input)).authorizationUrl)
+        expect(reused.searchParams.get('client_id')).toBe('dynamic-client')
+        expect(fetch.mock.calls.filter(([url]) => String(url) === issuer + 'register')).toHaveLength(1)
+    })
 
     it('encrypts tokens, preserves refresh tokens, and resolves a user-bound runtime provider', async () => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue('tenant-1')

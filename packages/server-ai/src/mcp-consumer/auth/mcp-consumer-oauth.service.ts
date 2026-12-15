@@ -3,7 +3,7 @@ import { environment } from '@xpert-ai/server-config'
 import { decryptSecret, encryptSecret } from '@xpert-ai/server-core'
 import { RequestContext } from '@xpert-ai/plugin-sdk'
 import { OAuthClientMetadataSchema } from '@modelcontextprotocol/sdk-oauth/shared/auth.js'
-import { auth } from '@modelcontextprotocol/sdk-oauth/client/auth.js'
+import { auth, type OAuthDiscoveryState } from '@modelcontextprotocol/sdk-oauth/client/auth.js'
 import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import { guardedOAuthFetch, normalizeTrustedUrl } from '../../mcp/oauth-network'
 import { invalidSetup, OAuthDraft } from '../mcp-setup.schema'
@@ -16,6 +16,7 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { OAuthClientInformationSchema, OAuthTokensSchema } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
+import { t } from 'i18next'
 import { InjectRepository } from '@nestjs/typeorm'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { EntityManager, IsNull, LessThanOrEqual, Not, Repository } from 'typeorm'
@@ -27,6 +28,12 @@ import { McpConsumerOAuthSession } from './mcp-consumer-oauth-session.entity'
 
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000
 const OAUTH_EXPIRY_SKEW_MS = 30 * 1000
+
+class McpConnectorRequiredError extends BadRequestException {
+    constructor() {
+        super({ code: 'client_required', message: t('server-ai:McpAccess.client_required'), statusCode: 400 })
+    }
+}
 
 type StoredOAuthCredential = {
     version: 1
@@ -109,8 +116,9 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
             config,
             userId,
             true
-        ).catch(async () => {
+        ).catch(async (error: unknown) => {
             await this.cancelDraft(workspaceId, id)
+            if (error instanceof McpConnectorRequiredError) throw error
             throw invalidSetup()
         })
         return { ...status, toolsetId: id }
@@ -167,6 +175,10 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
             fetchFn: guardedConsumerFetch,
             serverUrl: session.serverUrl,
             scope: authConfig.scopes?.join(' ')
+        }).catch(async (error: unknown) => {
+            // Drafts have their own cleanup. A failed start cannot complete a callback.
+            if (!draft) await this.consumeSession(session)
+            throw error
         })
         if (result === 'AUTHORIZED') {
             await this.consumeSession(session)
@@ -228,9 +240,10 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
             toolsetId: string
             serverName: string
         },
-        personalResource = false
+        personalResource = false,
+        discoveryAssistantId?: string
     ): Promise<McpConsumerOAuthStatus> {
-        if (personalResource) await assertMcpMember(this.workspaceAccess, input.workspaceId)
+        if (personalResource) await assertMcpMember(this.workspaceAccess, input.workspaceId, discoveryAssistantId)
         else await this.workspaceAccess.assertCanRead(input.workspaceId)
         const { toolset, server, authConfig } = await this.requireOAuthServer(input)
         if (personalResource && authConfig.binding !== 'user') throw invalidSetup()
@@ -250,7 +263,7 @@ export class McpConsumerOAuthService implements OnModuleInit, OnModuleDestroy {
             },
             order: { createdAt: 'DESC' }
         })
-        if (session && !session.consumedAt && session.expiresAt.getTime() >= Date.now()) {
+        if (session?.authorizationUrl && !session.consumedAt && session.expiresAt.getTime() >= Date.now()) {
             return {
                 status: 'pending',
                 authorizationUrl: session.userId === userId ? session.authorizationUrl : undefined,
@@ -601,8 +614,17 @@ class PersistentOAuthProvider implements OAuthClientProvider {
         return this.context.state ?? randomBytes(32).toString('base64url')
     }
 
-    clientInformation() {
-        return this.service.clientInformation(this.context.session)
+    private requiresConnector = false
+
+    async saveDiscoveryState({ authorizationServerMetadata }: OAuthDiscoveryState) {
+        this.requiresConnector = !!authorizationServerMetadata && !authorizationServerMetadata.registration_endpoint
+    }
+
+    async clientInformation() {
+        const existing = await this.service.clientInformation(this.context.session)
+        // Keep previously registered clients usable. Only Connectors can supply pre-registered credentials.
+        if (!existing && this.requiresConnector) throw new McpConnectorRequiredError()
+        return existing
     }
 
     saveClientInformation(clientInformation: OAuthClientInformationFull) {
