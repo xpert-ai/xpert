@@ -5,6 +5,7 @@ import { SkillRepositoryModule } from '../skill-repository/skill-repository.modu
 import { CreationCapability } from './assistant-creation/creation.capability'
 import { CreationService } from './assistant-creation/creation.service'
 import { CreationMiddleware } from './assistant-creation/creation.middleware'
+import { AuthoringResources } from './assistant-creation/authoring-resources.service'
 import { AuthoringTools } from './assistant-creation/authoring'
 import { AssistantSettingsAccessPolicy } from './assistant-settings/settings-access.policy'
 import { AssistantSettingsViewProvider } from './assistant-settings/settings.provider'
@@ -72,8 +73,6 @@ import { WorkflowTriggerRegistry } from '@xpert-ai/plugin-sdk'
 import { SandboxModule } from '../sandbox/sandbox.module'
 import { HandoffQueueModule } from '../handoff/message-queue.module'
 import { XpertTriggerBootstrapRecoveryService } from './jobs/trigger-bootstrap-recovery.service'
-import { XpertAuthoringMiddleware } from './middlewares/xpert-authoring.middleware'
-import { XpertAuthoringService } from './middlewares/xpert-authoring.service'
 import { XpertToolsetModule } from '../xpert-toolset'
 import {
     XpertProfileController,
@@ -194,6 +193,7 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         CreationCapability,
         CreationService,
         CreationMiddleware,
+        AuthoringResources,
         AuthoringTools,
         AssistantSettingsAccessPolicy,
         AssistantSettingsViewProvider,
@@ -211,8 +211,6 @@ import { ApplicationRuntimeModule } from '../plugin-resource/application-runtime
         ViewMiddlewareRuntimeService,
         XpertProfileIdentityService,
         XpertProfileIndicatorsService,
-        XpertAuthoringService,
-        XpertAuthoringMiddleware,
         XpertPrincipalService,
         RuntimeCommandService,
         RuntimeCapabilitiesService,

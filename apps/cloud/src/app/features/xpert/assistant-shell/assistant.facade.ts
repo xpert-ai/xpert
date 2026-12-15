@@ -1,4 +1,4 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core'
+import { computed, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router } from '@angular/router'
 import { injectWorkspace } from '@cloud/app/@core/state'
@@ -16,7 +16,6 @@ import {
   type ChatKitEffectEvent,
   type ChatKitPromptWorkflowEffect,
   type ChatKitWorkspaceSkillEffect,
-  getChatKitEffectXpertId,
   getChatKitPromptWorkflowEffect,
   getChatKitWorkspaceSkillEffect
 } from '../utils'
@@ -31,20 +30,9 @@ export type AssistantContext = {
   xpertId: string | null
 }
 
-export type AssistantStudioRuntimeContext = {
-  targetXpertId: string
-  baseDraftHash: string | null
-  unsaved: boolean
-}
-
 export type AssistantWorkbenchRequestContext = {
   env?: Record<string, string>
   context?: Record<string, unknown>
-}
-
-type StudioRefreshEvent = {
-  xpertId: string | null
-  nonce: number
 }
 
 export type PromptWorkflowRefreshEvent = ChatKitPromptWorkflowEffect & {
@@ -89,9 +77,7 @@ export class XpertAssistantFacade {
     { initialValue: this.readRouteState() }
   )
   readonly #xpertWorkspaceCache = signal<Record<string, string | null>>({})
-  readonly #studioRuntimeContext = signal<AssistantStudioRuntimeContext | null>(null)
   readonly #workbenchRequestContexts = signal<Record<string, AssistantWorkbenchRequestContext>>({})
-  readonly #studioRefresh = signal<StudioRefreshEvent | null>(null)
   readonly #promptWorkflowRefresh = signal<PromptWorkflowRefreshEvent | null>(null)
   readonly #workspaceSkillRefresh = signal<WorkspaceSkillRefreshEvent | null>(null)
   readonly xpertId = computed(() => this.#routeState().xpertRouteId)
@@ -111,9 +97,7 @@ export class XpertAssistantFacade {
       xpertId: this.xpertId()
     }
   })
-  readonly requestContext = computed(() =>
-    this.buildRequestContext(this.context(), this.#studioRuntimeContext(), this.#workbenchRequestContexts())
-  )
+  readonly requestContext = computed(() => this.buildRequestContext(this.context(), this.#workbenchRequestContexts()))
   readonly runtime = injectAssistantChatkitRuntime({
     assistantCode: this.assistantCode,
     requestContext: this.requestContext,
@@ -135,29 +119,11 @@ export class XpertAssistantFacade {
   readonly control = this.runtime.control
   readonly status = this.runtime.status
 
-  readonly studioRefresh = this.#studioRefresh.asReadonly()
   readonly promptWorkflowRefresh = this.#promptWorkflowRefresh.asReadonly()
   readonly workspaceSkillRefresh = this.#workspaceSkillRefresh.asReadonly()
 
   constructor() {
-    effect(() => {
-      if (this.xpertId()) {
-        return
-      }
-
-      if (this.#studioRuntimeContext()) {
-        this.#studioRuntimeContext.set(null)
-      }
-    })
-
     this.watchXpertWorkspace()
-  }
-
-  emitStudioRefresh(xpertId: string | null) {
-    this.#studioRefresh.set({
-      xpertId,
-      nonce: Date.now()
-    })
   }
 
   emitPromptWorkflowRefresh(effect: ChatKitPromptWorkflowEffect) {
@@ -172,32 +138,6 @@ export class XpertAssistantFacade {
       ...effect,
       nonce: Date.now()
     })
-  }
-
-  setStudioContext(context: AssistantStudioRuntimeContext | null) {
-    if (!context?.targetXpertId) {
-      this.clearStudioContext()
-      return
-    }
-
-    const current = this.#studioRuntimeContext()
-    if (
-      current?.targetXpertId === context.targetXpertId &&
-      current?.baseDraftHash === context.baseDraftHash &&
-      current?.unsaved === context.unsaved
-    ) {
-      return
-    }
-
-    this.#studioRuntimeContext.set(context)
-  }
-
-  clearStudioContext() {
-    if (!this.#studioRuntimeContext()) {
-      return
-    }
-
-    this.#studioRuntimeContext.set(null)
   }
 
   setWorkbenchContext(key: string, context: AssistantWorkbenchRequestContext | null) {
@@ -252,19 +192,6 @@ export class XpertAssistantFacade {
     }
 
     switch (event.name) {
-      case 'navigate_to_studio': {
-        const xpertId = getChatKitEffectXpertId(event)
-        if (!xpertId) {
-          return
-        }
-
-        void this.#router.navigate(['/xpert/x', xpertId, 'agents'])
-        return
-      }
-      case 'refresh_studio': {
-        this.emitStudioRefresh(getChatKitEffectXpertId(event) ?? this.context().xpertId)
-        return
-      }
       case 'refresh_prompt_workflows': {
         const effect = getChatKitPromptWorkflowEffect(event)
         if (!effect) {
@@ -349,7 +276,6 @@ export class XpertAssistantFacade {
 
   private buildRequestContext(
     context: AssistantContext,
-    studioRuntimeContext?: AssistantStudioRuntimeContext | null,
     workbenchRequestContexts: Record<string, AssistantWorkbenchRequestContext> = {}
   ): Record<string, unknown> {
     const requestContext: Record<string, unknown> = {}
@@ -378,15 +304,6 @@ export class XpertAssistantFacade {
       }
 
       requestContext[key] = workbenchContext.context
-    }
-
-    if (context.xpertId && studioRuntimeContext?.targetXpertId) {
-      requestContext['targetXpertId'] = studioRuntimeContext.targetXpertId
-      requestContext['unsaved'] = studioRuntimeContext.unsaved
-
-      if (studioRuntimeContext.baseDraftHash) {
-        requestContext['baseDraftHash'] = studioRuntimeContext.baseDraftHash
-      }
     }
 
     return requestContext

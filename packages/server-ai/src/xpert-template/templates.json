@@ -219,7 +219,7 @@
                     "name": "Authoring Assistant",
                     "type": "agent",
                     "title": "Authoring Assistant",
-                    "description": "Execution-first authoring assistant profile for platform ChatKit workspace creation and Studio edits.",
+                    "description": "Create assistants and edit YAML workflows in Assistant settings.",
                     "avatar": {
                         "emoji": {
                             "id": "money_mouth_face"
@@ -372,7 +372,7 @@
                     "name": "Authoring Assistant",
                     "type": "agent",
                     "title": "创作助理",
-                    "description": "面向平台 ChatKit 工作区创建与 Studio 编辑的执行优先创作助理。",
+                    "description": "创建助手，在助理设置的编排页编辑并校验 YAML 工作流。",
                     "avatar": {
                         "emoji": {
                             "id": "money_mouth_face"

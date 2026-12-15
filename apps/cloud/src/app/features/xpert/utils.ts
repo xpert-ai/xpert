@@ -17,13 +17,6 @@ export function getChatKitEffectData(event: ChatKitEffectEvent): Record<string, 
   return null
 }
 
-export function getChatKitEffectXpertId(event: ChatKitEffectEvent): string | null {
-  const data = getChatKitEffectData(event)
-  const xpertId = data?.['xpertId']
-
-  return typeof xpertId === 'string' && xpertId.trim() ? xpertId.trim() : null
-}
-
 export type ChatKitPromptWorkflowEffect = {
   workspaceId: string
   workflowId: string | null

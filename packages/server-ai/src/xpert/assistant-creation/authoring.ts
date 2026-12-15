@@ -2,42 +2,38 @@ import { Injectable, ForbiddenException } from '@nestjs/common'
 import { tool } from '@langchain/core/tools'
 import type { RunnableConfig } from '@langchain/core/runnables'
 import { z } from 'zod'
-import { XpertAuthoringService } from '../middlewares/xpert-authoring.service'
+import { AuthoringResources } from './authoring-resources.service'
 import { CreationService, type Context } from './creation.service'
 import { AssistantDslService, edit } from './dsl.service'
 import { target, verifyTarget } from './reference'
 import { review } from './approval'
 import { present } from './result'
-import { choice, reviewDigest } from './policy'
+import { reviewDigest } from './policy'
 import { revision } from '../assistant-settings/settings.schema'
 import { draftRevision } from '../shared/draft-revision'
 import { XpertWorkspaceAccessService } from '../../xpert-workspace/workspace-access.service'
-import type { AuthoringAssistantRequestContext } from '../middlewares/xpert-authoring.types'
+import type { Xpert } from '../xpert.entity'
 import { ChatMessageEventTypeEnum } from '@xpert-ai/contracts'
 import { dispatchCustomEvent } from '@langchain/core/callbacks/dispatch'
 
 const ref = z.object({ targetRef: target }).strict()
-const create = choice
+const skills = ref.extend({
+    userIntent: z.string().trim().min(1),
+    skillName: z.string().optional(),
+    skillMarkdown: z
+        .string()
+        .min(1)
+        .max(64000)
+        .refine((s) => !!s.trim()),
+    reviewDigest
+})
+const remove = ref
     .extend({
-        templateId: choice.shape.template,
-        userIntent: z.string().min(1).max(12000),
-        xpertName: z.string().max(120).optional(),
-        model: z.string().optional(),
-        item: z.number().int().min(1).max(5).optional(),
+        skillId: z.string().uuid().optional(),
+        skillName: z.string().trim().min(1).max(128).optional(),
         reviewDigest
     })
-    .strict()
-const skills = ref.extend({
-    userIntent: z.string().min(1),
-    skillName: z.string().optional(),
-    skillMarkdown: z.string().max(64000),
-    reviewDigest
-})
-const remove = ref.extend({
-    skillId: z.string().uuid().optional(),
-    skillName: z.string().max(128).optional(),
-    reviewDigest
-})
+    .refine(({ skillId, skillName }) => !!skillId || !!skillName, 'Select a workspace skill by ID or exact name.')
 const workflow = ref.extend({
     key: z.string().min(1),
     delete: z.boolean().optional(),
@@ -54,7 +50,6 @@ const workflow = ref.extend({
 
 /** Names used for tool discovery. Update this list when adding or renaming an advanced tool. */
 export const advancedNames = [
-    'newXpert',
     'getCurrentXpert',
     'editXpert',
     'getAvailableAgentMiddlewares',
@@ -80,7 +75,7 @@ export class AuthoringTools {
     constructor(
         private readonly creation: CreationService,
         private readonly dsl: AssistantDslService,
-        private readonly legacy: XpertAuthoringService,
+        private readonly resources: AuthoringResources,
         private readonly spaces: XpertWorkspaceAccessService
     ) {}
 
@@ -94,132 +89,117 @@ export class AuthoringTools {
      * Build tools for one middleware instance. Resolve the target inside each call to avoid reusing stale access.
      */
     tools(scope: Scope) {
-        const load = (input: z.output<typeof ref>, config: RunnableConfig) =>
-            this.resolve(scope(config), input.targetRef)
-        const catalog = (name: string, read: (ctx: AuthoringAssistantRequestContext) => Promise<unknown>) =>
-            tool(
-                async (input, config) => {
-                    const row = await load(input, config)
-                    return read({ workspaceId: row.workspaceId, targetXpertId: row.id })
-                },
-                {
-                    name,
-                    description:
-                        'Read the current target workspace catalog. Use its targetRef from the creation receipt or options.',
-                    schema: ref
-                }
-            )
-        const change = async (
-            input: { targetRef?: string; reviewDigest?: string },
+        /** Resolve the signed target under the current editor for every call, including resumed approvals. */
+        const withTarget = <T>(
+            input: z.output<typeof ref>,
             config: RunnableConfig,
-            name: string,
-            write: (ctx: AuthoringAssistantRequestContext) => Promise<{ status: string }>
+            run: (ctx: Context, row: Xpert) => Promise<T>
         ) => {
             const ctx = scope(config)
-            const row = await this.resolve(ctx, input.targetRef)
-            await this.spaces.assertCanManage(row.workspaceId)
-            const { reviewDigest, ...args } = input
-            const decision = await review(
-                ctx.origin,
-                name,
-                { ...args, workspace: row.workspaceId, revision: draftRevision(row) },
-                reviewDigest
-            )
-            if (decision) return decision
-            const current = await this.resolve(scope(config), input.targetRef)
-            if (current.workspaceId !== row.workspaceId || draftRevision(current) !== draftRevision(row))
-                throw new ForbiddenException()
-            await this.spaces.assertCanManage(current.workspaceId)
-            const result = await write({ workspaceId: current.workspaceId, targetXpertId: current.id })
-            if (result.status === 'applied')
-                await dispatchCustomEvent(
-                    ChatMessageEventTypeEnum.ON_CLIENT_EFFECT,
-                    {
-                        name: name === 'editPromptWorkflow' ? 'refresh_prompt_workflows' : 'refresh_workspace_skills',
-                        args: { workspaceId: current.workspaceId }
-                    },
-                    config
-                ).catch(() => undefined)
-            return result
+            return this.resolve(ctx, input.targetRef).then((row) => run(ctx, row))
         }
+
+        const catalog = (name: string, read: (row: Xpert) => unknown) =>
+            tool((input, config) => withTarget(input, config, async (_, row) => read(row)), {
+                name,
+                description:
+                    'Read the target workspace catalog using the targetRef from the creation receipt or options.',
+                schema: ref
+            })
+
+        /** Bind the review to the exact resource, then check the target again before writing. */
+        const change = (
+            input: z.output<typeof ref> & { reviewDigest?: string },
+            config: RunnableConfig,
+            name: 'newSkill' | 'deleteSkill' | 'editPromptWorkflow',
+            prepare: (workspaceId: string) => Promise<{
+                args: object
+                apply: () => Promise<{ operation: string; id?: string; key?: string; workspaceId: string }>
+            }>
+        ) =>
+            withTarget(input, config, async (ctx, row) => {
+                await this.spaces.assertCanManage(row.workspaceId)
+                const { args, apply } = await prepare(row.workspaceId)
+                const revision = draftRevision(row)
+                const decision = await review(
+                    ctx.origin,
+                    name,
+                    { ...args, target: row.id, workspace: row.workspaceId, revision },
+                    input.reviewDigest
+                )
+                if (decision) return decision
+                const current = await this.resolve(ctx, input.targetRef)
+                if (current.workspaceId !== row.workspaceId || draftRevision(current) !== revision)
+                    throw new ForbiddenException()
+                await this.spaces.assertCanManage(current.workspaceId)
+                const result = await apply()
+                const { id, operation, workspaceId } = result
+                const effect =
+                    name === 'editPromptWorkflow'
+                        ? {
+                              name: 'refresh_prompt_workflows',
+                              args: { workspaceId, operation, workflowId: id, key: result.key }
+                          }
+                        : { name: 'refresh_workspace_skills', args: { workspaceId, operation, skillId: id } }
+                await dispatchCustomEvent(ChatMessageEventTypeEnum.ON_CLIENT_EFFECT, effect, config).catch(
+                    () => undefined
+                )
+                return result
+            })
         return [
             tool(
                 (input, config) =>
-                    present(
-                        this.creation.create(scope(config), {
-                            title: input.xpertName || input.userIntent.slice(0, 60),
-                            instructions: input.userIntent,
-                            template: input.templateId ?? input.template,
-                            model: input.model,
-                            capabilities: input.capabilities,
-                            destination: input.destination,
-                            item: input.item,
-                            reviewDigest: input.reviewDigest,
-                            requestedOutcome: 'draft'
-                        }),
-                        config
-                    ),
-                {
-                    name: 'newXpert',
-                    description:
-                        'Create one unpublished assistant. Continue with getCurrentXpert and editXpert for orchestration.',
-                    schema: create
-                }
-            ),
-            tool(
-                async (input, config) => {
-                    const row = await load(input, config)
-                    return {
+                    withTarget(input, config, async (_, row) => ({
                         targetRef: input.targetRef,
-                        xpertId: row.id,
+                        assistantId: row.id,
                         ...this.dsl.read(row),
                         instructions:
-                            'Keep existing keys. New nodes use new_1, new_2 etc. Agent entity has title, prompt, description. Workflow entity has title and config with type if-else, answer, template, assigner, end or agent-workflow. All nodes require position {x,y}. Connect with {from,to,type: agent or edge}. Use from: new_1/caseId for branches, including else. Preserve readonly items.'
-                    }
-                },
+                            'Keep existing keys and readonly items. Use new_1, new_2, etc. for new keys. Include position {x,y} on every node. Agent entity has title, prompt, description. Workflow entity has title and config with type if-else, answer, template, assigner, end or agent-workflow. Connect with {from,to,type: agent or edge}. Use new_1/caseId as the branch source, including else.'
+                    })),
                 {
                     name: 'getCurrentXpert',
                     description:
-                        'Read a scoped editable YAML snapshot and exact revision. Use targetRef from options or receipt.',
+                        'Read a scoped editable YAML snapshot and its revision. Use the targetRef from options or the creation receipt.',
                     schema: ref
                 }
             ),
             tool(
-                async (input, config) => {
-                    const row = await load(input, config)
-                    const { targetRef, ...body } = input
-                    const result = await this.dsl.edit(row, body)
-                    const output = {
-                        ...result,
-                        targetRef,
-                        assistantId: row.id,
-                        title: row.title,
-                        outcome: 'draft',
-                        settings: '/chat/assistant-settings/' + row.id
-                    }
-                    return result.applied ? present(Promise.resolve(output), config) : output
-                },
+                (input, config) =>
+                    withTarget(input, config, async (ctx, row) => {
+                        const { targetRef, ...body } = input
+                        const result = await this.dsl.edit(row, body)
+                        const output = {
+                            ...result,
+                            targetRef,
+                            assistantId: row.id,
+                            title: row.title,
+                            outcome: 'draft',
+                            settings: '/chat/assistant-settings/' + row.id
+                        }
+                        return result.applied ? present(Promise.resolve(output), config) : output
+                    }),
                 {
                     name: 'editXpert',
                     description:
-                        'Validate full YAML from getCurrentXpert. Fix diagnostics, then repeat with apply true and the same revision. Never publishes.',
+                        'Validate the full YAML from getCurrentXpert. Fix diagnostics, then repeat with apply true and the same revision. Never publishes.',
                     schema: edit.extend({ targetRef: target })
                 }
             ),
-            catalog('getAvailableAgentMiddlewares', (c) => this.legacy.getAvailableAgentMiddlewaresFromContext(c)),
-            catalog('getAvailableCopilotModels', (c) => this.legacy.getAvailableCopilotModelsFromContext(c)),
-            catalog('getAvailableToolsets', (c) => this.legacy.getAvailableToolsetsFromContext(c)),
-            catalog('getAvailableKnowledgebases', (c) => this.legacy.getAvailableKnowledgebasesFromContext(c)),
-            catalog('getAvailableSkills', (c) => this.legacy.getAvailableSkillsFromContext(c)),
+            catalog('getAvailableAgentMiddlewares', () => this.resources.middlewares()),
+            catalog('getAvailableCopilotModels', (row) => this.resources.models(row)),
+            catalog('getAvailableToolsets', (row) => this.resources.listToolsets(row.workspaceId)),
+            catalog('getAvailableKnowledgebases', (row) => this.resources.knowledgebases(row.workspaceId)),
+            catalog('getAvailableSkills', (row) => this.resources.listSkills(row.workspaceId)),
             tool(
                 (input, config) =>
-                    change(input, config, 'newSkill', (c) =>
-                        this.legacy.newSkillFromContext(c, {
+                    change(input, config, 'newSkill', async (workspaceId) => {
+                        const args = {
                             userIntent: input.userIntent,
-                            skillMarkdown: input.skillMarkdown,
-                            skillName: input.skillName
-                        })
-                    ),
+                            skillName: input.skillName,
+                            skillMarkdown: input.skillMarkdown
+                        }
+                        return { args, apply: () => this.resources.createSkill(workspaceId, args) }
+                    }),
                 {
                     name: 'newSkill',
                     description: 'Propose a workspace SKILL.md. Repeat with reviewDigest to ask for approval.',
@@ -228,20 +208,26 @@ export class AuthoringTools {
             ),
             tool(
                 (input, config) =>
-                    change(input, config, 'deleteSkill', (c) =>
-                        this.legacy.deleteSkillFromContext(c, { skillId: input.skillId, skillName: input.skillName })
-                    ),
+                    change(input, config, 'deleteSkill', async (workspaceId) => {
+                        const skillId = input.skillId ?? (await this.resources.skillId(workspaceId, input.skillName))
+                        return { args: { skillId }, apply: () => this.resources.deleteSkill(workspaceId, skillId) }
+                    }),
                 {
                     name: 'deleteSkill',
-                    description: 'Propose removing a workspace skill. Repeat with reviewDigest for approval.',
+                    description: 'Propose removing a skill by ID or exact name. Repeat with reviewDigest for approval.',
                     schema: remove
                 }
             ),
             tool(
                 (input, config) =>
-                    change(input, config, 'editPromptWorkflow', (c) =>
-                        this.legacy.editPromptWorkflowFromContext(c, { ...input, key: input.key })
-                    ),
+                    change(input, config, 'editPromptWorkflow', async (workspaceId) => {
+                        const { targetRef, reviewDigest, key, delete: archive, ...fields } = input
+                        const change = archive ? null : fields
+                        return {
+                            args: { key, change },
+                            apply: () => this.resources.editWorkflow(workspaceId, key, change)
+                        }
+                    }),
                 {
                     name: 'editPromptWorkflow',
                     description:
@@ -250,13 +236,12 @@ export class AuthoringTools {
                 }
             ),
             tool(
-                async (input, config) => {
-                    const ctx = scope(config),
-                        row = await this.resolve(ctx, input.targetRef)
-                    await this.creation.publish(ctx, row.id, input.revision)
-                    const latest = await this.resolve(scope(config), input.targetRef)
-                    return present(this.creation.summary(ctx, latest, 0), config)
-                },
+                (input, config) =>
+                    withTarget(input, config, async (ctx, row) => {
+                        await this.creation.publish(ctx, row.id, input.revision)
+                        const latest = await this.resolve(ctx, input.targetRef)
+                        return present(this.creation.summary(ctx, latest, 0), config)
+                    }),
                 {
                     name: 'publish_assistant',
                     description:

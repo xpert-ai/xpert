@@ -102,7 +102,7 @@ export function createChatkitWorkbenchClientCommandHandler(options: {
       if (!payload || typeof payload !== 'object' || !('target' in payload)) return { success: false, code: 'invalid' }
       if (payload.target === 'integration') options.settings.open(['/settings/integration/create'])
       else if (
-        (payload.target === 'studio' || payload.target === 'orchestration') &&
+        payload.target === 'orchestration' &&
         'id' in payload &&
         typeof payload.id === 'string' &&
         /^[a-zA-Z0-9_-]{1,128}$/.test(payload.id)

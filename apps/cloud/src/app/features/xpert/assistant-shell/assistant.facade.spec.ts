@@ -6,12 +6,7 @@ import { BehaviorSubject, of, Subject } from 'rxjs'
 import { Store } from '../../../@core'
 import { WorkspacePetPreference } from '../../assistant/workspace-pet-preference'
 import { ViewHostEventBus } from '../../../@shared/view-extension/view-host-event-bus.service'
-import {
-  type AssistantContext,
-  type AssistantStudioRuntimeContext,
-  type AssistantWorkbenchRequestContext,
-  XpertAssistantFacade
-} from './assistant.facade'
+import { type AssistantContext, type AssistantWorkbenchRequestContext, XpertAssistantFacade } from './assistant.facade'
 
 jest.mock('../../../@core', () => {
   return {
@@ -77,7 +72,6 @@ type RuntimeInputMock = {
 type RequestContextFacade = {
   buildRequestContext(
     context: AssistantContext,
-    studioRuntimeContext?: AssistantStudioRuntimeContext | null,
     workbenchRequestContexts?: Record<string, AssistantWorkbenchRequestContext>
   ): Record<string, unknown>
 }
@@ -225,30 +219,10 @@ describe('XpertAssistantFacade', () => {
     })
   })
 
-  it('includes env.xpertId and studio runtime fields on studio routes', () => {
+  it('keeps route identity separate from the selected assistant draft', () => {
     const { facade } = createFacade('/xpert/x/xpert-1/agents')
-
-    const requestContext = exposeRequestContext(facade).buildRequestContext(
-      {
-        workspaceId: 'workspace-1',
-        xpertId: 'xpert-1'
-      },
-      {
-        targetXpertId: 'xpert-1',
-        baseDraftHash: 'hash-from-pristine',
-        unsaved: true
-      }
-    )
-
-    expect(requestContext).toEqual({
-      env: {
-        workspaceId: 'workspace-1',
-        xpertId: 'xpert-1'
-      },
-      targetXpertId: 'xpert-1',
-      baseDraftHash: 'hash-from-pristine',
-      unsaved: true
-    })
+    const env = { workspaceId: 'workspace-1', xpertId: 'xpert-1' }
+    expect(exposeRequestContext(facade).buildRequestContext(env)).toEqual({ env })
   })
 
   it('merges Workbench request contexts into env and structured request context', () => {
@@ -259,7 +233,6 @@ describe('XpertAssistantFacade', () => {
         workspaceId: 'workspace-1',
         xpertId: 'xpert-1'
       },
-      null,
       {
         docxEditor: {
           env: {
@@ -424,32 +397,10 @@ describe('XpertAssistantFacade', () => {
     expect(facade.assistantId()).toBeNull()
   })
 
-  it('navigates to studio for studio navigation effects', () => {
+  it('ignores retired authoring navigation events', () => {
     const { facade, router } = createFacade('/xpert/w/workspace-1')
-
-    facade.handleEffect({
-      name: 'navigate_to_studio',
-      data: {
-        xpertId: 'xpert-1'
-      }
-    })
-
-    expect(router.navigate).toHaveBeenCalledWith(['/xpert/x', 'xpert-1', 'agents'])
-  })
-
-  it('emits studio refresh for refresh studio effects', () => {
-    const { facade } = createFacade('/xpert/x/xpert-1/agents')
-
-    facade.handleEffect({
-      name: 'refresh_studio',
-      data: {}
-    })
-
-    expect(facade.studioRefresh()).toEqual(
-      expect.objectContaining({
-        xpertId: 'xpert-1'
-      })
-    )
+    facade.handleEffect({ name: 'navigate_to_studio', data: { xpertId: 'xpert-1' } })
+    expect(router.navigate).not.toHaveBeenCalled()
   })
 
   it('navigates to prompt workflows and emits refresh after authoring tool effects', async () => {

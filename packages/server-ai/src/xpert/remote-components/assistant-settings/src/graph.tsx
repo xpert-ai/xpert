@@ -100,10 +100,10 @@ export function Graph({
     if (!current) return <p>{t('primaryAgentRequired')}</p>
     const agentKey = current.key
     const selector = <AgentChoice agents={agents} title={t('callingAgent')} value={agentKey} set={setOwner} />
-    const studio = (id?: string) => (
-        <Button size="sm" variant="ghost" onClick={() => props.open('studio', id)}>
+    const openOrchestration = (id: string) => (
+        <Button size="sm" variant="ghost" onClick={() => props.open('orchestration', id)}>
             <ExternalLink />
-            {t('studio')}
+            {t('section.orchestration')}
         </Button>
     )
     const matches = (text: string) => text.toLowerCase().includes(query.trim().toLowerCase())
@@ -136,7 +136,7 @@ export function Graph({
                                         </div>
                                     </div>
                                     <div className="ml-auto flex items-center gap-2">
-                                        {studio(a.key)}
+                                        {openOrchestration(a.key)}
                                         <Button
                                             size="sm"
                                             variant="outline"
@@ -249,7 +249,6 @@ export function Graph({
                             <Network />
                             {t('section.orchestration')}
                         </Button>
-                        {studio()}
                     </div>
                 </div>
             </>

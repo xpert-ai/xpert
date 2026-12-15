@@ -38,16 +38,16 @@
 
 ## 2. 系统现状
 
-| 已有实现                                                                                                                                                                                                                   | 可以直接复用的部分                                                                                            | 需要补齐的部分                                                                                                                                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Assistant 架构](../zh-Hans/guides/assistant-architecture.mdx) 与 [已发布助手访问](../../packages/server-ai/src/xpert/published-access/published-xpert-access.service.ts)                                                  | 对话协议中的 assistantId 对应已发布的 Xpert.id。AssistantBinding 解决入口绑定                                 | 创建时不改 Bosi 或 Studio 入口绑定。新助手需要独立发布和访问校验                                                                                                                                    |
-| [Studio 编写中间件](../../packages/server-ai/src/xpert/middlewares/xpert-authoring.middleware.ts) 和 [服务](../../packages/server-ai/src/xpert/middlewares/xpert-authoring.service.ts)                                     | `newXpert` 确实创建实体和单 Agent 草稿。`editXpert` 支持校验和导入完整 YAML。可查询模型、工具集、知识库和技能 | 依赖工作区和当前编辑目标，创建会更新创作状态并发出跳转 Studio 的事件。创建逻辑写入 `gpt-4o`，忽略 `templateId` 并返回警告。整套工具还包括删除技能等操作，需要将编写能力迁入高级模式，按操作校验权限 |
-| [平台创作助手模板](../../packages/server-ai/src/xpert-template/templates/xpert-authoring-assistant.yaml)                                                                                                                   | 已有创建草稿和编辑工作流的提示词与工具                                                                        | 模板要求默认创建草稿后停止。该工具集没有发布工具                                                                                                                                                    |
-| [Web 创建向导](../../apps/cloud/src/app/@shared/xpert/assistant-creation/assistant-create.component.ts) 和 [空白模板](../../packages/server-ai/src/xpert-template/capabilities/blank-assistant-template.ts)                | `xpert-blank-assistant` 提供无预装工具的单 Agent 起点，要求选模型。创建向导已使用模板安装流程                 | 让主助手提出结构化配置，由宿主完成向导同等的检查                                                                                                                                                    |
-| [能力提供者](../../packages/plugin-sdk/src/lib/assistant-capability/index.ts) 和 [能力服务](../../packages/server-ai/src/xpert-template/capabilities/assistant-capability.service.ts)                                      | 注册可选能力，检查客户端、模型特性和能力可用性，组合草稿                                                      | 新提供者仅向创建者挂载中间件。真正创建资源发生在运行时，禁止在组合草稿时触发                                                                                                                        |
-| [模板安装服务](../../packages/server-ai/src/plugin-resource/template-installation/template-installation.service.ts) 和 [安装处理器](../../packages/server-ai/src/plugin-resource/commands/install-template.handler.ts)     | 已有幂等、预分配助手 ID、来源摘要、依赖锁、导入、可选发布、初始化、恢复和待授权清单                           | 创建接口返回受理回执。需补对话来源关联、创建策略、进度展示和最终可用性判定                                                                                                                          |
-| [发布处理器](../../packages/server-ai/src/xpert/commands/handlers/publish.handler.ts)                                                                                                                                      | 复用草稿校验、版本、技术账号、触发器与激活流程                                                                | 发布有实际副作用。自动发布前必须检查组合后的完整配置，尤其是触发器和默认启用的能力                                                                                                                  |
-| [外部助手任务](../../packages/server-ai/src/xpert-agent-execution/runtime/assistant-task-runtime.service.ts) 与 [动态子智能体](../../packages/server-ai/src/xpert-agent/dynamic-subagents/dynamic-subagents.middleware.ts) | 前者支持已绑定的外部助手，后者支持临时执行                                                                    | 外部执行目标从请求方已发布主 Agent 的直接绑定解析。新助手 ID 不会自动变成合法派单目标                                                                                                               |
+| 已有实现                                                                                                                                                                                                                   | 可以直接复用的部分                                                                            | 需要补齐的部分                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Assistant 架构](../zh-Hans/guides/assistant-architecture.mdx) 与 [已发布助手访问](../../packages/server-ai/src/xpert/published-access/published-xpert-access.service.ts)                                                  | 对话协议中的 assistantId 对应已发布的 Xpert.id。AssistantBinding 解决入口绑定                 | 创建时不改 Bosi 或 Studio 入口绑定。新助手需要独立发布和访问校验                      |
+| [高级编排工具](../../packages/server-ai/src/xpert/assistant-creation/authoring.ts) 和 [工作区资源](../../packages/server-ai/src/xpert/assistant-creation/authoring-resources.service.ts)                                   | 在单个 assistant-creation 中间件中按模式提供工具。简易、高级共用创建服务                      | 目标来自签名引用。读取和保存使用设置页的 DSL 服务，工作区写入另行审批                 |
+| [平台创作助手模板](../../packages/server-ai/src/xpert-template/templates/xpert-authoring-assistant.yaml)                                                                                                                   | 直接启用高级模式                                                                              | 按用户要求选择交付草稿或继续编排，发布需单独授权                                      |
+| [Web 创建向导](../../apps/cloud/src/app/@shared/xpert/assistant-creation/assistant-create.component.ts) 和 [空白模板](../../packages/server-ai/src/xpert-template/capabilities/blank-assistant-template.ts)                | `xpert-blank-assistant` 提供无预装工具的单 Agent 起点，要求选模型。创建向导已使用模板安装流程 | 让主助手提出结构化配置，由宿主完成向导同等的检查                                      |
+| [能力提供者](../../packages/plugin-sdk/src/lib/assistant-capability/index.ts) 和 [能力服务](../../packages/server-ai/src/xpert-template/capabilities/assistant-capability.service.ts)                                      | 注册可选能力，检查客户端、模型特性和能力可用性，组合草稿                                      | 新提供者仅向创建者挂载中间件。真正创建资源发生在运行时，禁止在组合草稿时触发          |
+| [模板安装服务](../../packages/server-ai/src/plugin-resource/template-installation/template-installation.service.ts) 和 [安装处理器](../../packages/server-ai/src/plugin-resource/commands/install-template.handler.ts)     | 已有幂等、预分配助手 ID、来源摘要、依赖锁、导入、可选发布、初始化、恢复和待授权清单           | 创建接口返回受理回执。需补对话来源关联、创建策略、进度展示和最终可用性判定            |
+| [发布处理器](../../packages/server-ai/src/xpert/commands/handlers/publish.handler.ts)                                                                                                                                      | 复用草稿校验、版本、技术账号、触发器与激活流程                                                | 发布有实际副作用。自动发布前必须检查组合后的完整配置，尤其是触发器和默认启用的能力    |
+| [外部助手任务](../../packages/server-ai/src/xpert-agent-execution/runtime/assistant-task-runtime.service.ts) 与 [动态子智能体](../../packages/server-ai/src/xpert-agent/dynamic-subagents/dynamic-subagents.middleware.ts) | 前者支持已绑定的外部助手，后者支持临时执行                                                    | 外部执行目标从请求方已发布主 Agent 的直接绑定解析。新助手 ID 不会自动变成合法派单目标 |
 
 对照 Pro，模板安装服务、空白模板和外部助手任务服务与开源版文件一致。编写服务有技能偏好等差异。本次建议先在开源版实现通用能力，Pro 通过既有能力注册机制参与。
 
@@ -56,7 +56,7 @@
 - [View 注册](../../packages/server-ai/src/xpert/assistant-settings/settings.provider.ts)使用 `platform.assistant-settings`，View key 为 `settings`，运行于 Agent Workbench。目标是现有 [React 远程组件](../../packages/server-ai/src/xpert/remote-components/assistant-settings/src/main.tsx)的 `orchestration` 页。组件已有 `initialQuery.parameters.section`、`selectionId`、视口恢复和未保存保护。
 - [设置服务](../../packages/server-ai/src/xpert/assistant-settings/settings.service.ts)用 `parameters.resource = orchestration` 查询带版本的画布数据，保存时接受 `graph.kind = orchestration` 和操作列表。已有 `save`、`publish`、`resume`。当前没有直接传整份 YAML 的设置动作，需要复用同一草稿服务增加 DSL 校验与写入路径。
 - [画布投影](../../packages/server-ai/src/xpert/assistant-settings/orchestration/graph-projection.ts)仅显示部分数据。[画布操作](../../packages/server-ai/src/xpert/assistant-settings/orchestration/operations.ts)在完整草稿副本上应用操作，保留画布外内容。DSL 编排要基于完整草稿，避免从画布反推时丢失配置。
-- [编排页](../../packages/server-ai/src/xpert/remote-components/assistant-settings/src/orchestration/index.tsx)、[节点面板](../../packages/server-ai/src/xpert/remote-components/assistant-settings/src/orchestration/step-panel.tsx)和[检查器](../../packages/server-ai/src/xpert/remote-components/assistant-settings/src/orchestration/inspector.tsx)仍有 Studio 出口。[Cloud 客户端命令](../../apps/cloud/src/app/features/assistant/chatkit-workbench-client-command.ts)中的 `assistant_settings_open` 目前处理集成和 Studio 跳转，不能直接当作跨助手打开编排页的命令。
+- [设置页](../../packages/server-ai/src/xpert/remote-components/assistant-settings/src/main.tsx)与 [Cloud 客户端命令](../../apps/cloud/src/app/features/assistant/chatkit-workbench-client-command.ts)使用 `orchestration` 打开目标编排。跨助手请求使用当前用户会话，服务端重新检查目标权限。
 - [设置访问策略](../../packages/server-ai/src/xpert/assistant-settings/settings-access.policy.ts)校验真实用户、组织、工作区、目标编辑权及宿主范围，排除 Project 运行上下文。目标助手与发起对话的助手可能不同。草稿和跨助手打开需要单独解析目标宿主权限。
 
 ## 3. 共用架构与简易模式
@@ -93,27 +93,28 @@
 
 宿主将选项解析到 `templateInstallationInputSchema` 的 `workspaceId`、`templateId`、`basic`、`capabilities` 和 `publish`。模型选项取自当前工作区的可用模型，自动选择时使用满足所选能力的受管推荐模型。无可用模型时给出具体原因。空白模板使用 `basic.prompt`。非空模板只允许声明可覆盖的内容，保留模板要求和能力指令，不能用生成文本直接覆盖原模板约束。
 
-### 3.2 高级模式 · 迁移 XpertAuthoringMiddleware
+### 3.2 高级模式 · 助手编排
 
-将原编写中间件的工具实现抽到共用的创作服务，由“创建助手”的高级模式加载。沿用现有 Xpert YAML DSL、解析、规范化、模型目录及诊断机制。保留熟悉的编写工具名供旧模板调用。新入口和旧入口走同一套授权、校验和持久化逻辑，避免同一运行图重复注册工具。
+`assistant-creation` 是唯一的创建能力入口。主 Agent 显式选择高级模式后增加编排、工作区资源和发布工具。创建工具在两种模式下使用同一套参数。
 
-| 原有 11 个工具                                                                                                                          | 高级模式的行为                                                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `newXpert`                                                                                                                              | 适配到共用创建服务，解析真实模板与受管模型，创建未发布草稿并返回目标引用。去掉硬编码模型、忽略模板及跳转 Studio 的逻辑        |
-| `getCurrentXpert`                                                                                                                       | 按明确目标读取最新草稿，返回脱敏 YAML、目标标识、`revision` 及只读约束。无草稿时以可编辑的发布快照为起点                      |
-| `editXpert`                                                                                                                             | 接受 YAML DSL，支持只校验和应用两步。校验返回节点、字段、连线和依赖诊断，应用时再次校验并按指定版本保存。成功后通知目标编排页 |
-| `getAvailableAgentMiddlewares`、`getAvailableCopilotModels`、`getAvailableToolsets`、`getAvailableKnowledgebases`、`getAvailableSkills` | 复用当前工作区目录，只返回目标可用的资源。目录缓存按用户、目标、空间和版本隔离，写入时重查授权                                |
-| `newSkill`、`deleteSkill`、`editPromptWorkflow`                                                                                         | 迁移为高级模式的工作区资源操作，单独校验对应权限和审批策略，保留技能及提示词工作流刷新效果。预览 DSL 不触发这些操作           |
+| 工具                                                                                                                                    | 高级模式的行为                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `create_assistant`                                                                                                                      | 与简易模式共用创建服务。传入 `title`、`instructions` 及可选的 `template`、`model` 等参数，先交付未发布草稿和目标引用 |
+| `getCurrentXpert`                                                                                                                       | 按明确目标读取最新草稿，返回脱敏 YAML、目标标识、`revision` 及只读约束。无草稿时以可编辑的发布快照为起点             |
+| `editXpert`                                                                                                                             | 必须传入目标引用、读取时的 `revision` 和 `dslYaml`。默认预览，显式传入 `apply: true` 才保存。保存与发布独立          |
+| `getAvailableAgentMiddlewares`、`getAvailableCopilotModels`、`getAvailableToolsets`、`getAvailableKnowledgebases`、`getAvailableSkills` | 按当前编辑者和已校验的目标查询可见资源，返回编排所需的目录字段                                                       |
+| `newSkill`、`deleteSkill`、`editPromptWorkflow`                                                                                         | 迁移为高级模式的工作区资源操作，单独校验对应权限和审批策略，保留技能及提示词工作流刷新效果。预览 DSL 不触发这些操作  |
+| `publish_assistant`                                                                                                                     | 按目标引用和明确的版本单独检查发布策略                                                                               |
 
 **新建与修改。** 新建时先预检模板和能力，安装为未发布草稿，获得目标 ID 后再编排。已有目标直接读取并编辑，沿用原 ID，不新建副本。仅预览方案时可以基于内存中的种子生成候选 DSL，不发起安装。仅要求创建基础草稿时直接交付草稿。
 
-**目标隔离。** 区分发起助手、被编排助手、图内 Agent 三种标识。使用宿主签发的目标引用定位被编排助手，关联真实用户、组织、工作区及操作来源。模型不能靠 YAML 的 `team.id`、`workspaceId` 或聊天中的 ID 改写目标。旧的单目标状态仅作兼容输入。多个助手并行编排时分别维护目标、版本和诊断；目标不明确时先确认，不默认修改发起助手。
+**目标隔离。** 区分发起助手、被编排助手、图内 Agent 三种标识。使用宿主签发的目标引用定位被编排助手，关联真实用户、组织、工作区及操作来源。模型不能靠 YAML 的 `team.id`、`workspaceId` 或聊天中的 ID 改写目标。每次调用都必须显式传入 `targetRef`，不得从页面上下文或上一次读取推断目标或版本。多个助手并行编排时分别维护目标、版本和诊断；目标不明确时先确认，不默认修改发起助手。
 
-**工具迁移与旧模板。** 同步调整 [内置创作助手模板](../../packages/server-ai/src/xpert-template/templates/xpert-authoring-assistant.yaml)中的 Studio 定位、默认创建后停止、模型选择、编辑和结果展示指令。用户要求完整编排时允许同一次任务继续生成并验证 DSL，要求只建草稿时保留原意。高级模式的发布沿用共用发布策略与设置服务，不通过 `editXpert` 隐式发布。
+**工具与模板。** 同步调整 [内置创作助手模板](../../packages/server-ai/src/xpert-template/templates/xpert-authoring-assistant.yaml)中的 Studio 定位、默认创建后停止、模型选择、编辑和结果展示指令。用户要求完整编排时允许同一次任务继续生成并验证 DSL，要求只建草稿时保留原意。高级模式的发布沿用共用发布策略与设置服务，不通过 `editXpert` 隐式发布。
 
 ### 3.3 高级模式 · DSL 与画布共用同一草稿
 
-1. **读取。** 复用 [编写服务](../../packages/server-ai/src/xpert/middlewares/xpert-authoring.service.ts)的 DSL 导出与 [设置服务](../../packages/server-ai/src/xpert/assistant-settings/settings.service.ts)的可编辑快照。一次读取确定目标助手和 [draftRevision](../../packages/server-ai/src/xpert/shared/draft-revision.ts)。旧 `baseDraftHash` 仅用作兼容提示，不等同于设置页的 `revision`。
+1. **读取。** 复用 [编排服务](../../packages/server-ai/src/xpert/assistant-creation/dsl.service.ts)的 DSL 导出与 [设置服务](../../packages/server-ai/src/xpert/assistant-settings/settings.service.ts)的可编辑快照。一次读取确定目标助手和 [draftRevision](../../packages/server-ai/src/xpert/shared/draft-revision.ts)。旧 `baseDraftHash` 仅用作兼容提示，不等同于设置页的 `revision`。
 2. **生成和预检。** 助手按目标模型、工具、知识库、技能、中间件目录生成 YAML。服务端解析成候选 `TXpertTeamDraft`，检查节点唯一性、主 Agent、拓扑、分支端口、变量引用、资源归属、模型能力和受保护字段。只校验时不写库、不安装依赖、不启动触发器。返回变更摘要、错误位置和可修复原因，允许助手修正后重验。
 3. **无损处理。** 服务端以完整草稿为基准，画布继续使用受控投影。保留不可见节点、只读连线、模板来源、能力管理的指令和未触及的配置。敏感值只保留服务端引用。脱敏字段缺失不代表删除。对无法无损表达的变更，拒绝应用并标明对象，不能静默删减原工作流。
 4. **写入。** 画布继续提交 `graph.kind = orchestration` 的操作列表。DSL 由服务端共用校验器产生候选草稿，再复用 [saveSettingsDraft](../../packages/server-ai/src/xpert/xpert.service.ts#L500) 的权限、事务和版本检查。不得绕开版本检查直接执行旧的整稿覆盖导入。依赖安装或工作区变更需独立授权和回执。无变化不重复保存。
@@ -127,8 +128,8 @@
 | 场景                                      | 计划行为                                                                                                                                                                                                  |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 新建草稿或选择已授权目标                  | 用目标助手的宿主上下文打开 `platform.assistant-settings` 的 `settings` View，传 `initialQuery.parameters.section = orchestration`。需要定位节点时使用 `selectionId`。目标已打开时激活原页，不重复创建标签 |
-| 原 `navigate_to_studio`                   | 由宿主将创建成功事件转换为“打开目标编排”意图。用户正在查看其他内容时提供入口，不强制离开当前对话                                                                                                          |
-| 原 `refresh_studio`                       | 发送目标 ID 和新版本的变更通知。目标页无本地改动时刷新并尽量保留选中节点、缩放和视口；未打开时只更新结果卡                                                                                                |
+| 打开编排                                  | 创建结果卡提供目标入口。打开命令使用 `orchestration`，保留创建者会话                                                                                                                                      |
+| 刷新草稿                                  | 目标页在获得焦点和轮询时检查版本。存在未保存编辑时显示冲突提示并保留输入                                                                                                                                  |
 | 已有未保存画布、表单或 YAML               | 复用关闭保护。已知有本地改动时先提示保存或处理冲突，不主动覆盖。其他窗口写入后保留本地内容，提供对比与重新加载。编辑器内切换视图时先校验本地内容，失败保留原文                                            |
 | 旧的“打开 Studio”按钮、只读节点和资源引用 | 本流程改为编排页内定位、DSL 详情或相应设置分区。无权限、受保护或暂不支持的项保留只读和原因。保留独立 Studio 产品入口，不作为本能力的回退路径                                                              |
 | 未发布目标、跨助手或 Project 会话         | 按目标重新加载已授权的编辑宿主。草稿无需先发布。当前宿主不可承载时，提供打开独立授权设置页的入口。禁止复用发起助手的令牌跨目标写入或放宽现有项目、访客限制                                                |
@@ -187,13 +188,13 @@
 
 ## 6. 迁移、分批落地与验证
 
-### 6.1 配置与兼容
+### 6.1 直接切换创建能力
 
-- **新配置。** 沿用单个 `assistant-creation` Provider，建议把 `mode` 保存到生成的创建中间件配置，取值为 `simple` 或 `advanced`。向导、已安装助手能力编辑、草稿保存、发布及模板重组都要保留显式选择。当前能力选择主要传递能力键，实施前核对设置表单和服务端白名单，不能只在前端保存模式，也不能仅凭能力键假设高级模式已经启用。
-- **旧配置。** 未配置该能力的助手不自动开启。新能力缺失模式时为简易。原先已挂载 `XpertAuthoringMiddleware` 的助手通过兼容适配保留原有编写功能，迁移目标是高级模式，不降级为简易。保留旧工具调用参数、历史记录和节点引用，不自动增加发布权限。已发布版本在用户升级并重新发布前保持原状。
-- **重复配置。** 同一主 Agent 同时存在旧中间件和新能力时只注册一次，显式新配置决定工具范围。若显式选择简易模式，旧入口不能绕过限制重新暴露 DSL。升级预览列出旧节点、受影响提示词和最终工具列表。旧模板中的编写提示词及 `xpert_shared` 上下文通过适配逐步切换，用户自定义内容不静默覆盖。
-- **迁移顺序。** 先提取共用服务并保留旧工具兼容层，再接通编排页和目标宿主，最后更新内置模板及入口。升级在草稿中完成，逐项确认组织定制版本。移除旧实现前检查存量引用和兼容调用，不批量改写历史会话。
-- **回退。** 可关闭高级工具并保留简易创建，或恢复上一个已发布的创建者版本。保留已生成的复杂草稿、目标助手和安装回执。关闭创建能力后拒绝新请求，已受理任务按回执核对。手动创建、模板安装及 `spawn_agent` 沿用原有行为。
+- **配置。** 未配置的助手不自动开启。在主 Agent 上使用 `assistant-creation`。省略 `mode` 时为 `simple`，高级模式显式设置 `mode: advanced`。自主创建和个人发布均单独控制。
+- **存量助手。** 移除 `XpertAuthoringMiddleware` 的注册和运行时适配。包含该必需节点的存量助手需要先在草稿中替换节点，保留连接和顺序，检查自定义提示词并重新发布。已经有创建能力的助手只保留一个节点，按需选择模式。不批量改写数据库、已发布版本或历史对话。
+- **自定义指令。** 将 `newXpert` 改为 `create_assistant`，通过创建回执或选项目录取得 `targetRef`，读取草稿后带上 `revision` 再编辑。删除依赖 Studio 隐式目标、旧草稿哈希和跳转事件的指令。
+- **宿主。** 工作区路由可以提供一般上下文，不能指定编排写入目标。工作区技能和提示词的刷新事件保持独立。
+- **关闭。** 切回简易模式即可移除编排工具，关闭能力会拒绝新的创建请求。已生成的草稿、目标助手和安装回执保留。
 
 ### 6.2 实施批次
 
@@ -205,7 +206,7 @@
 | 2 · 简易模板与审批 | 受管模板、资源预检、审批、补授权、中断恢复及终态通知                                      | 审批拒绝不安装，撤权或模板变化停止。验证发布后初始化失败、进程中断和通知去重                                       |
 | 3 · 高级编写服务   | 迁移 11 项工具、目标引用、完整 YAML 读写、校验、差异预览、版本校验与最终发布              | 由空白草稿生成多 Agent 和分支工作流，直接修改已有助手，非法引用不落库，重放不重复建助手，两个并发目标不串写        |
 | 4 · 编排页联动     | 在现有 Assistant Settings View 的编排页接入 DSL、画布联动、目标打开、变更通知和未保存保护 | 从创建者打开另一个助手的草稿，画布改动可在 DSL 中看到，DSL 保存后画布正确刷新。两端冲突不丢数据，全程不跳转 Studio |
-| 5 · 旧能力迁移     | 内置模板、旧节点及工具兼容、宿主事件迁移、发布恢复与回退                                  | 验证存量创作助手、双重挂载、自定义模板、模式切换和历史回放。验证高级模式不会获得额外授权                           |
+| 5 · 切换新版入口   | 内置模板直接使用高级模式，移除旧节点、创建别名与 Studio 专用事件                          | 验证目标和版本必填、默认仅校验、资源审批、工作区上下文和新版导航                                                   |
 | 6 · 协作与维护     | 按原计划支持授权试跑、复用已有助手、受控加入协作关系和版本维护                            | 未绑定目标拒绝派单，长期委派单独授权，更新不覆盖用户修改                                                           |
 | 7 · 验收修复       | 处理真实审批恢复的原消息定位、安装状态刷新、目标页初始化和模型可用性                      | 重放审批只安装一次，目标草稿可独立打开                                                                             |
 
@@ -217,10 +218,10 @@
 2. 从创建结果进入目标的“助理设置 → 编排”，确认创建者对话仍在原线程，目标 ID、节点、变量、连线和模型正确。进入 DSL 查看同一版本。
 3. 在画布改名并保存，再让助手用 DSL 修改一个分支。确认改名和未涉及的资源、只读节点均保留。用无效模型或缺失端口验证诊断和拒绝写入。
 4. 在另一个标签页修改并保存。旧版本的 DSL 或审批不得覆盖新版本。有未保存内容时刷新通知不得自动丢弃本地内容。
-5. 发布并在独立会话验证两条分支。切回简易模式后旧图仍能运行，创建者不再拥有 DSL 写入工具。复测旧创作助手迁移、无权限目标及发布恢复。
+5. 发布并在独立会话验证两条分支。切回简易模式后旧图仍能运行，创建者不再拥有 DSL 写入工具。复测内置模板、无权限目标及发布恢复。
 
 ## 7. 核查范围与验证基线
 
-本轮更新核对了编写工具、设置 View 注册和访问策略、编排画布、保存与发布、宿主命令和版本冲突处理。两种模式的配置、DSL 编辑器、跨助手导航和旧工具适配都属于拟实施内容，尚未做功能验收。
+本轮更新核对了编写工具、设置 View 注册和访问策略、编排画布、保存与发布、宿主命令和版本冲突处理。以分批测试记录为准，历史调研数据仅作为改造前基线。
 
 前一轮调研进行了本地源码检查与现有用例复测，未创建真实助手，未修改运行配置。标准 Jest 执行中，创作中间件、创作服务、能力服务、模板能力 API、模型选择与任务运行时共 6 组 132 项通过。[安装服务测试夹具](../../packages/server-ai/src/plugin-resource/template-installation/template-installation.service.spec.ts#L148) 缺少 [prepare 返回的 baseline](../../packages/server-ai/src/plugin-resource/template-installation/template-readiness.service.ts#L383)，标准类型检查报 TS2322。临时将该组类型诊断降为警告后 14 项运行时断言通过。该项仍须修复。以上测试只验证现有能力，新增自主创建流程尚待实施。
