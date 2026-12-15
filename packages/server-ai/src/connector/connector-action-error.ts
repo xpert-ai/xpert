@@ -1,63 +1,22 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common'
+import type {
+    ConnectorActionErrorFields,
+    ConnectorActionErrorOutcome,
+    ConnectorActionErrorReason
+} from '@xpert-ai/plugin-sdk'
 import { t } from 'i18next'
 
-type Reason =
-    | 'invalid_input'
-    | 'configuration'
-    | 'authentication'
-    | 'rejected'
-    | 'timeout'
-    | 'unavailable'
-    | 'operation_failed'
-type Outcome = 'applied' | 'unknown' | 'not_applied'
 type Stage = 'discovery' | 'credential' | 'dispatch'
 
-// A syntactically valid code can still be a credential. Only expose known literals.
-const reasons = new Map<string, Reason>([
+const standardReasons = new Map<string, ConnectorActionErrorReason>([
     ['INVALID_INPUT', 'invalid_input'],
     ['INVALID_ARGUMENT', 'invalid_input'],
     ['VALIDATION_ERROR', 'invalid_input'],
-    ['MAIL_QUERY_INVALID', 'invalid_input'],
-    ['MAIL_REFERENCE_INVALID', 'invalid_input'],
-    ['MAIL_REFERENCE_STALE', 'invalid_input'],
-    ['MAIL_MESSAGE_NOT_FOUND', 'invalid_input'],
-    ['MAIL_ATTACHMENT_NOT_FOUND', 'invalid_input'],
-    ['MAIL_ATTACHMENT_TOO_LARGE', 'invalid_input'],
-    ['MAIL_CONFIRMATION_INVALID', 'invalid_input'],
-    ['MAIL_CONFIRMATION_EXPIRED', 'invalid_input'],
     ['INVALID_CONFIGURATION', 'configuration'],
-    ['MAIL_CREDENTIAL_INVALID', 'configuration'],
-    ['MAIL_TLS_MISMATCH', 'configuration'],
-    ['MAIL_TLS_CERTIFICATE_ERROR', 'configuration'],
-    ['MAIL_AUTH_FAILED', 'authentication'],
-    ['MAIL_SEND_REJECTED', 'rejected'],
-    ['MAIL_RECIPIENT_REJECTED', 'rejected'],
-    ['MAIL_CONNECTION_TIMEOUT', 'timeout'],
-    ['ETIMEDOUT', 'timeout'],
-    ['MAIL_CONNECTION_REFUSED', 'unavailable'],
-    ['MAIL_CONNECTION_FAILED', 'unavailable'],
-    ['MAIL_RUNTIME_UNAVAILABLE', 'unavailable'],
-    ['MAIL_DELIVERY_UNKNOWN', 'operation_failed'],
-    ['MAIL_SEND_FAILED', 'operation_failed'],
-    ['MAIL_IDEMPOTENCY_CONFLICT', 'operation_failed']
+    ['ETIMEDOUT', 'timeout']
 ])
 
-function details(error: unknown) {
-    if (!error || typeof error !== 'object') return {}
-    const response = 'response' in error && error.response && typeof error.response === 'object' ? error.response : {}
-    const code = 'code' in error ? error.code : 'code' in response ? response.code : undefined
-    const reason = 'reason' in error ? error.reason : 'reason' in response ? response.reason : undefined
-    const outcome =
-        'outcomeCertainty' in error
-            ? error.outcomeCertainty
-            : 'outcomeCertainty' in response
-              ? response.outcomeCertainty
-              : undefined
-    const retryable = 'retryable' in error ? error.retryable : 'retryable' in response ? response.retryable : undefined
-    return { code, reason, outcome, retryable }
-}
-
-function safeReason(value: unknown): Reason | undefined {
+function safeReason(value: unknown): ConnectorActionErrorReason | undefined {
     switch (value) {
         case 'invalid_input':
         case 'configuration':
@@ -65,16 +24,54 @@ function safeReason(value: unknown): Reason | undefined {
         case 'rejected':
         case 'timeout':
         case 'unavailable':
+        case 'operation_failed':
             return value
     }
 }
 
-function actionOutcome(stage: Stage, code: string, reason: Reason, reported: unknown): Outcome {
+// Provider errors are untrusted. Do not run getters or copy arbitrary diagnostics.
+function field(error: unknown, name: keyof ConnectorActionErrorFields | 'response'): unknown {
+    if (!error || typeof error !== 'object') return undefined
+    try {
+        return Object.getOwnPropertyDescriptor(error, name)?.value
+    } catch {
+        return undefined
+    }
+}
+
+function errorFields(error: unknown) {
+    const code = field(error, 'code')
+    const declared = safeReason(field(error, 'reason'))
+    const reason = declared ?? (typeof code === 'string' ? standardReasons.get(code) : undefined)
+    const outcome = field(error, 'outcomeCertainty')
+    const outcomeCertainty: ConnectorActionErrorOutcome | undefined =
+        outcome === 'unknown' || (reason && (outcome === 'applied' || outcome === 'not_applied')) ? outcome : undefined
+    return {
+        declared,
+        code: reason && typeof code === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(code) ? code : undefined,
+        reason,
+        outcomeCertainty,
+        retryable: !!reason && field(error, 'retryable') === true
+    }
+}
+
+function details(error: unknown): ConnectorActionErrorFields {
+    // A reason may authorize a public code only from the same object.
+    const outer = errorFields(error)
+    const inner = errorFields(field(error, 'response'))
+    const fields = outer.declared || (!inner.declared && outer.reason) ? outer : inner
+    if (outer.outcomeCertainty === 'unknown' || inner.outcomeCertainty === 'unknown')
+        return { ...fields, outcomeCertainty: 'unknown' }
+    return fields
+}
+
+function actionOutcome(
+    stage: Stage,
+    reason: ConnectorActionErrorReason,
+    reported?: ConnectorActionErrorOutcome
+): ConnectorActionErrorOutcome {
+    if (reported) return reported
     if (stage !== 'dispatch') return 'not_applied'
-    if (reported === 'applied') return 'applied'
-    if (reported === 'unknown' || code === 'MAIL_DELIVERY_UNKNOWN' || code === 'MAIL_IDEMPOTENCY_CONFLICT')
-        return 'unknown'
-    if (reported === 'not_applied') return 'not_applied'
     // A transport failure after dispatch does not prove that a side effect was prevented.
     switch (reason) {
         case 'invalid_input':
@@ -87,7 +84,7 @@ function actionOutcome(stage: Stage, code: string, reason: Reason, reported: unk
     }
 }
 
-function recoveryMessage(reason: Reason, outcome: Outcome) {
+function recoveryMessage(reason: ConnectorActionErrorReason, outcome: ConnectorActionErrorOutcome) {
     if (outcome === 'unknown')
         return t('server-ai:Error.ConnectorActionFailed', {
             defaultValue:
@@ -125,16 +122,10 @@ function recoveryMessage(reason: Reason, outcome: Outcome) {
 
 export function publicActionError(error: unknown, stage: Stage) {
     const fields = details(error)
-    const code = typeof fields.code === 'string' && reasons.has(fields.code) ? fields.code : 'operation_failed'
-    const reason =
-        reasons.get(code) ??
-        safeReason(fields.reason) ??
-        (stage === 'credential' ? 'configuration' : 'operation_failed')
-    const outcomeCertainty = actionOutcome(stage, code, reason, fields.outcome)
-    const retryable =
-        outcomeCertainty === 'not_applied' &&
-        fields.retryable === true &&
-        (reason === 'timeout' || reason === 'unavailable')
+    const code = fields.code ?? 'operation_failed'
+    const reason = fields.reason ?? (stage === 'credential' ? 'configuration' : 'operation_failed')
+    const outcomeCertainty = actionOutcome(stage, reason, fields.outcomeCertainty)
+    const retryable = outcomeCertainty === 'not_applied' && fields.retryable === true
     return Object.assign(new Error(recoveryMessage(reason, outcomeCertainty)), {
         code,
         reason,
@@ -144,15 +135,11 @@ export function publicActionError(error: unknown, stage: Stage) {
 }
 
 export function actionErrorCode(error: unknown) {
+    const hostCode = field(error, 'code') ?? field(field(error, 'response'), 'code')
+    if (hostCode === 'connector_binding_changed' || hostCode === 'binding_unhealthy' || hostCode === 'not_configured')
+        return hostCode
     const { code } = details(error)
-    if (
-        typeof code === 'string' &&
-        (reasons.has(code) ||
-            code === 'connector_binding_changed' ||
-            code === 'binding_unhealthy' ||
-            code === 'not_configured')
-    )
-        return code
+    if (code) return code
     if (error instanceof ForbiddenException) return 'access_denied'
     if (error instanceof NotFoundException) return 'not_found'
     if (error instanceof BadRequestException) return 'invalid_request'

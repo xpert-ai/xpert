@@ -127,8 +127,7 @@ export class ConnectorActionsRuntimeService implements ConnectorActionsApi {
         } catch (error) {
             if (error instanceof ForbiddenException) throw new ForbiddenException(accessDeniedMessage())
             if (error instanceof NotFoundException) throw new NotFoundException(actionsUnsupportedMessage(provider))
-            if (error instanceof BadRequestException) throw bindingUnhealthy()
-            throw publicActionError(error, 'discovery')
+            throw bindingError(error, 'discovery')
         }
     }
 
@@ -181,14 +180,7 @@ export class ConnectorActionsRuntimeService implements ConnectorActionsApi {
                 .catch((error: unknown) => {
                     if (error instanceof ForbiddenException) throw new ForbiddenException(accessDeniedMessage())
                     if (error instanceof ConnectorCredentialChangedError) throw bindingChanged()
-                    const safe = publicActionError(error, 'credential')
-                    if (
-                        error instanceof BadRequestException &&
-                        safe.code === 'operation_failed' &&
-                        safe.reason === 'configuration'
-                    )
-                        throw bindingUnhealthy()
-                    throw safe
+                    throw bindingError(error, 'credential')
                 })
             const identity = assertExpectedConnector(binding, request)
             if (expectsConnector(request)) {
@@ -604,6 +596,18 @@ function appendUnique(list: string[], value: string | null | undefined) {
     if (normalized && !list.includes(normalized)) {
         list.push(normalized)
     }
+}
+
+function bindingError(error: unknown, stage: 'discovery' | 'credential') {
+    const safe = publicActionError(error, stage)
+    if (
+        error instanceof BadRequestException &&
+        safe.code === 'operation_failed' &&
+        safe.reason === (stage === 'credential' ? 'configuration' : 'operation_failed') &&
+        safe.outcomeCertainty === 'not_applied'
+    )
+        return bindingUnhealthy()
+    return safe
 }
 
 function listProviderActions(actions?: ConnectorActionProvider) {

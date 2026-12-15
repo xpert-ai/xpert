@@ -372,23 +372,26 @@ describe('ConnectorActionsRuntimeService', () => {
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
     })
 
-    it.each(['MAIL_AUTH_FAILED', 'MAIL_CONNECTION_TIMEOUT', 'MAIL_SEND_FAILED', 'MAIL_SEND_REJECTED'])(
-        'forwards %s without endpoint, stack, or cause',
-        async (code) => {
-            const f = await createHarness({ bindings: [projectBinding()] })
-            const original = Object.assign(new Error('smtp.internal:587 127.0.0.1:1612 password'), { code })
-            jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce(original)
-            const error = await f
-                .scoped()
-                .invoke(send)
-                .catch((failure: unknown) => failure)
-            expect(error).toMatchObject({ code })
-            expect(String(error)).not.toMatch(/smtp.internal|127.0.0.1|password/)
-            expect(JSON.stringify(error)).not.toContain('smtp.internal')
-            expect(f.audits.at(-1)).toMatchObject({ errorCode: code })
-            expect(f.mail.actions.invoke).toHaveBeenCalledTimes(1)
-        }
-    )
+    it.each([
+        ['INVALID_INPUT', 'invalid_input'],
+        ['INVALID_ARGUMENT', 'invalid_input'],
+        ['VALIDATION_ERROR', 'invalid_input'],
+        ['INVALID_CONFIGURATION', 'configuration'],
+        ['ETIMEDOUT', 'timeout']
+    ])('classifies standard %s without a provider declaration', async (code, reason) => {
+        const f = await createHarness({ bindings: [projectBinding()] })
+        const original = Object.assign(new Error('smtp.internal:587 127.0.0.1:1612 password'), { code })
+        jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce(original)
+        const error = await f
+            .scoped()
+            .invoke(send)
+            .catch((failure: unknown) => failure)
+        expect(error).toMatchObject({ code, reason })
+        expect(String(error)).not.toMatch(/smtp.internal|127.0.0.1|password/)
+        expect(JSON.stringify(error)).not.toContain('smtp.internal')
+        expect(f.audits.at(-1)).toMatchObject({ errorCode: code })
+        expect(f.mail.actions.invoke).toHaveBeenCalledTimes(1)
+    })
 
     it('rejects undeclared actions before credential resolution', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })

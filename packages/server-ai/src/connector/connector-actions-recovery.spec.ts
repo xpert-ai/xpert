@@ -22,9 +22,18 @@ describe('Connector action recovery', () => {
     const privateCode = 'API_KEY_PRIVATE_VALUE'
 
     it.each([
+        [{}, 'operation_failed', 'operation_failed', 'unknown', false, /verify the external result/i],
         [
-            { code: 'MAIL_QUERY_INVALID' },
-            'MAIL_QUERY_INVALID',
+            { code: 'PROVIDER_BUSY', reason: 'operation_failed', retryable: true, outcomeCertainty: 'not_applied' },
+            'PROVIDER_BUSY',
+            'operation_failed',
+            'not_applied',
+            true,
+            /availability/i
+        ],
+        [
+            { code: 'PROVIDER_INPUT', reason: 'invalid_input' },
+            'PROVIDER_INPUT',
             'invalid_input',
             'not_applied',
             false,
@@ -32,29 +41,83 @@ describe('Connector action recovery', () => {
         ],
         [{ reason: 'invalid_input' }, 'operation_failed', 'invalid_input', 'not_applied', false, /correct the input/i],
         [
-            { response: { code: 'MAIL_CREDENTIAL_INVALID' } },
-            'MAIL_CREDENTIAL_INVALID',
+            { response: { code: 'PROVIDER_CONFIG', reason: 'configuration', message: privateDetails } },
+            'PROVIDER_CONFIG',
             'configuration',
             'not_applied',
             false,
             /configuration/i
         ],
-        [{ code: 'MAIL_AUTH_FAILED' }, 'MAIL_AUTH_FAILED', 'authentication', 'not_applied', false, /authorization/i],
         [
-            { code: 'MAIL_CONNECTION_TIMEOUT', retryable: true },
-            'MAIL_CONNECTION_TIMEOUT',
+            { code: 'PROVIDER_AUTH_FAILED', reason: 'authentication' },
+            'PROVIDER_AUTH_FAILED',
+            'authentication',
+            'not_applied',
+            false,
+            /authorization/i
+        ],
+        [
+            { code: 'PROVIDER_DENIED', reason: 'rejected' },
+            'PROVIDER_DENIED',
+            'rejected',
+            'not_applied',
+            false,
+            /permissions/i
+        ],
+        [
+            { code: 'PROVIDER_TIMEOUT', reason: 'timeout', retryable: true },
+            'PROVIDER_TIMEOUT',
             'timeout',
             'unknown',
             false,
             /verify the external result/i
         ],
         [
-            { code: 'MAIL_DELIVERY_UNKNOWN', retryable: true, outcomeCertainty: 'not_applied' },
-            'MAIL_DELIVERY_UNKNOWN',
+            { code: 'PROVIDER_OFFLINE', reason: 'unavailable', retryable: true },
+            'PROVIDER_OFFLINE',
+            'unavailable',
+            'unknown',
+            false,
+            /verify the external result/i
+        ],
+        [
+            { code: 'PROVIDER_FAILURE', reason: 'operation_failed' },
+            'PROVIDER_FAILURE',
             'operation_failed',
             'unknown',
             false,
             /verify the external result/i
+        ],
+        [
+            { code: 'PROVIDER_DENIED', reason: 'rejected', retryable: true, outcomeCertainty: 'unknown' },
+            'PROVIDER_DENIED',
+            'rejected',
+            'unknown',
+            false,
+            /verify the external result/i
+        ],
+        [
+            {
+                response: {
+                    code: 'PROVIDER_BUSY',
+                    reason: 'unavailable',
+                    retryable: true,
+                    outcomeCertainty: 'not_applied'
+                }
+            },
+            'PROVIDER_BUSY',
+            'unavailable',
+            'not_applied',
+            true,
+            /availability/i
+        ],
+        [
+            { code: 'PROVIDER_FAILURE', reason: 'operation_failed', outcomeCertainty: 'applied', retryable: true },
+            'PROVIDER_FAILURE',
+            'operation_failed',
+            'applied',
+            false,
+            /do not repeat/i
         ],
         [
             { code: 'ETIMEDOUT', retryable: true, outcomeCertainty: 'not_applied' },
@@ -73,12 +136,36 @@ describe('Connector action recovery', () => {
             /verify the external result/i
         ],
         [
-            { outcomeCertainty: 'applied', retryable: true },
+            { code: privateCode, outcomeCertainty: 'not_applied', retryable: true },
             'operation_failed',
             'operation_failed',
-            'applied',
+            'unknown',
             false,
-            /do not repeat/i
+            /verify the external result/i
+        ],
+        [
+            { code: privateCode, response: { reason: 'authentication' } },
+            'operation_failed',
+            'authentication',
+            'not_applied',
+            false,
+            /authorization/i
+        ],
+        [
+            { code: 'PROVIDER_INPUT', reason: 'invalid_input', response: { outcomeCertainty: 'unknown' } },
+            'PROVIDER_INPUT',
+            'invalid_input',
+            'unknown',
+            false,
+            /verify the external result/i
+        ],
+        [
+            { code: 'PROVIDER_DENIED', reason: 'rejected', retryable: 'true' },
+            'PROVIDER_DENIED',
+            'rejected',
+            'not_applied',
+            false,
+            /permissions/i
         ]
     ] as const)(
         'sanitizes a dispatched failure with %j',
@@ -111,6 +198,54 @@ describe('Connector action recovery', () => {
             expect(f.mail.actions.invoke).toHaveBeenCalledTimes(1)
         }
     )
+
+    it.each(['AB', 'A'.repeat(65), '3_KEY', 'TOKEN_mIxEd', 'TOKEN WITH SPACE', 'TOKEN\n', privateDetails])(
+        'drops an unsafe declared code %j from both the error and audit',
+        async (code) => {
+            const f = await createHarness({ bindings: [projectBinding()] })
+            jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce({ response: { code, reason: 'authentication' } })
+            await expect(f.scoped().invoke(send)).rejects.toMatchObject({
+                code: 'operation_failed',
+                reason: 'authentication',
+                message: expect.stringMatching(/authorization/i)
+            })
+            expect(f.audits.at(-1)).toMatchObject({ errorCode: 'operation_failed' })
+        }
+    )
+
+    it('never evaluates provider getters when sanitizing a failure', async () => {
+        const f = await createHarness({ bindings: [projectBinding()] })
+        const get = jest.fn(() => {
+            throw new Error(privateDetails)
+        })
+        const error = Object.defineProperty({ reason: 'unavailable' }, 'code', { get })
+        jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce(error)
+        await expect(f.scoped().invoke(send)).rejects.toMatchObject({
+            code: 'operation_failed',
+            reason: 'unavailable',
+            outcomeCertainty: 'unknown',
+            retryable: false
+        })
+        expect(get).not.toHaveBeenCalled()
+    })
+
+    it('preserves an explicit unknown outcome during discovery and credential resolution', async () => {
+        const f = await createHarness({ bindings: [projectBinding()] })
+        const failure = {
+            code: 'PROVIDER_CONFIG',
+            reason: 'configuration',
+            outcomeCertainty: 'unknown',
+            retryable: true
+        }
+        const exception = new BadRequestException({ ...failure, message: privateDetails })
+        const safe = { ...failure, retryable: false, message: expect.stringMatching(/verify the external result/i) }
+        f.connectorProviders.getRuntime.mockRejectedValueOnce(exception)
+        f.connectors.resolveSharedConnectorCredential.mockRejectedValueOnce(exception)
+        const api = f.scoped()
+        await expect(api.listActions(read)).rejects.toMatchObject(safe)
+        await expect(api.invoke(send)).rejects.toMatchObject(safe)
+        expect(f.mail.actions.invoke).not.toHaveBeenCalled()
+    })
 
     it('marks credential and descriptor failures as not applied without leaking provider diagnostics', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })
