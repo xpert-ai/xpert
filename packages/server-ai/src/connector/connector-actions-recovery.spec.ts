@@ -9,11 +9,11 @@ import {
     projectBinding,
     read,
     send,
-    useInvocationHarness
-} from './connector-invocation.test-fixture'
+    useActionsHarness
+} from './connector-actions.test-fixture'
 
-describe('Connector invocation recovery', () => {
-    useInvocationHarness()
+describe('Connector action recovery', () => {
+    useActionsHarness()
     beforeAll(async () => {
         await init({ lng: 'en', resources: {} })
     })
@@ -88,7 +88,7 @@ describe('Connector invocation recovery', () => {
                 cause: new Error(privateDetails),
                 recovery: privateDetails
             })
-            jest.mocked(f.mail.operations.invoke).mockRejectedValueOnce(original)
+            jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce(original)
             const error = await f
                 .scoped()
                 .invoke(send)
@@ -108,7 +108,7 @@ describe('Connector invocation recovery', () => {
                 /smtp\.internal|10\.0\.0\.8|password|API_KEY_PRIVATE_VALUE/
             )
             expect(f.audits.at(-1)).toMatchObject({ errorCode: code })
-            expect(f.mail.operations.invoke).toHaveBeenCalledTimes(1)
+            expect(f.mail.actions.invoke).toHaveBeenCalledTimes(1)
         }
     )
 
@@ -130,16 +130,16 @@ describe('Connector invocation recovery', () => {
             outcomeCertainty: 'not_applied',
             retryable: false
         })
-        jest.spyOn(f.mail.operations, 'list').mockImplementation(() => {
+        jest.spyOn(f.mail.actions, 'list').mockImplementation(() => {
             throw timeout
         })
-        await expect(api.listOperations(read)).rejects.toMatchObject({
+        await expect(api.listActions(read)).rejects.toMatchObject({
             code: 'ETIMEDOUT',
             outcomeCertainty: 'not_applied',
             message: expect.not.stringContaining(privateDetails)
         })
         await expect(api.invoke(send)).rejects.toMatchObject({ code: 'ETIMEDOUT', outcomeCertainty: 'not_applied' })
-        expect(f.mail.operations.invoke).not.toHaveBeenCalled()
+        expect(f.mail.actions.invoke).not.toHaveBeenCalled()
     })
 })
 
@@ -165,7 +165,7 @@ async function expiredConnector(initial: ConnectorCredential = { data, profile: 
     binding.credentialCiphertext = ciphertext(initial)
     binding.expiresAt = new Date(0)
     const bindings = [binding]
-    const { strategy, operations, receivedContexts } = createMailStrategy()
+    const { strategy, actions, receivedContexts } = createMailStrategy()
     strategy.definition = {
         provider: 'mail',
         label: 'Mail',
@@ -180,14 +180,14 @@ async function expiredConnector(initial: ConnectorCredential = { data, profile: 
     const f = await createHarness({ bindings, strategy })
     jest.mocked(f.legacyFactory.resolveSharedConnectorCredential).mockRestore()
     const api = f.scoped()
-    const { connectorId, connectorVersion } = await api.listOperations(read)
+    const { connectorId, connectorVersion } = await api.listActions(read)
     const expected = { expectedConnectorId: connectorId, expectedConnectorVersion: connectorVersion }
     return {
         binding,
         bindings,
         api,
         expected,
-        operations,
+        actions,
         receivedContexts,
         strategy,
         refresh,
@@ -196,11 +196,11 @@ async function expiredConnector(initial: ConnectorCredential = { data, profile: 
 }
 
 describe('Expected connector version across credential refresh', () => {
-    useInvocationHarness()
+    useActionsHarness()
     const conflict = { status: 409, code: 'connector_binding_changed' }
 
     it('preserves the listed version across repeated OAuth rotations and fresh reads of the persisted record', async () => {
-        const { binding, bindings, api, expected, operations, receivedContexts, refresh } = await expiredConnector()
+        const { binding, bindings, api, expected, actions, receivedContexts, refresh } = await expiredConnector()
         const previous = binding.credentialCiphertext
         await expect(api.invoke({ ...send, ...expected })).resolves.toMatchObject({
             connectorVersion: expected.expectedConnectorVersion
@@ -208,14 +208,14 @@ describe('Expected connector version across credential refresh', () => {
         expect(binding.credentialCiphertext).not.toBe(previous)
         expect(receivedContexts[0].credentials).toMatchObject({ accessToken: 'new-access' })
         bindings[0] = Object.assign(projectBinding(), binding, { expiresAt: new Date(0) })
-        await expect(api.listOperations({ ...read, ...expected })).resolves.toMatchObject({
+        await expect(api.listActions({ ...read, ...expected })).resolves.toMatchObject({
             connectorVersion: expected.expectedConnectorVersion
         })
         await expect(api.invoke({ ...read, ...expected })).resolves.toMatchObject({
             connectorVersion: expected.expectedConnectorVersion
         })
         expect(refresh).toHaveBeenCalledTimes(2)
-        expect(operations.invoke).toHaveBeenCalledTimes(2)
+        expect(actions.invoke).toHaveBeenCalledTimes(2)
     })
 
     it('keeps a legacy OAuth version when the optional app configuration remains absent', async () => {
@@ -231,14 +231,14 @@ describe('Expected connector version across credential refresh', () => {
     })
 
     it('detects provider mutation of the original credential while refreshing', async () => {
-        const { api, strategy, expected, operations } = await expiredConnector()
+        const { api, strategy, expected, actions } = await expiredConnector()
         strategy.refreshConnectionCredential = async ({ credential }) => {
             credential.data.region = 'west'
             credential.data.accessToken = 'renewed'
             return credential
         }
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(conflict)
-        expect(operations.invoke).not.toHaveBeenCalled()
+        expect(actions.invoke).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -247,25 +247,25 @@ describe('Expected connector version across credential refresh', () => {
         { data, profile: { ...account, userId: 'account-b' } },
         { data, scopes: ['additional-scope'] }
     ])('rejects a refresh that changes configuration, permissions or account %#', async (credential) => {
-        const { api, expected, operations, refresh } = await expiredConnector()
+        const { api, expected, actions, refresh } = await expiredConnector()
         refresh.mockResolvedValueOnce(credential)
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(conflict)
-        expect(operations.invoke).not.toHaveBeenCalled()
+        expect(actions.invoke).not.toHaveBeenCalled()
     })
 
     it('does not classify static credential rotation as OAuth based on token-shaped fields', async () => {
-        const { api, expected, operations, strategy } = await expiredConnector()
+        const { api, expected, actions, strategy } = await expiredConnector()
         strategy.definition = {
             provider: 'mail',
             label: 'Mail',
             authMethods: [{ type: 'api_key', id: 'account', label: 'Key', credentials: { fields: [] } }]
         }
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(conflict)
-        expect(operations.invoke).not.toHaveBeenCalled()
+        expect(actions.invoke).not.toHaveBeenCalled()
     })
 
     it('maps a failed refresh compare-and-set after concurrent reconnection to a conflict', async () => {
-        const { api, binding, bindings, expected, operations, refresh, renewed } = await expiredConnector()
+        const { api, binding, bindings, expected, actions, refresh, renewed } = await expiredConnector()
         const replacement = ciphertext({ data: { ...data, region: 'west' } })
         refresh.mockImplementationOnce(async () => {
             bindings[0] = Object.assign(projectBinding(), binding, {
@@ -276,7 +276,7 @@ describe('Expected connector version across credential refresh', () => {
         })
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(conflict)
         expect(bindings[0].credentialCiphertext).toBe(replacement)
-        expect(operations.invoke).not.toHaveBeenCalled()
+        expect(actions.invoke).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -285,12 +285,12 @@ describe('Expected connector version across credential refresh', () => {
         { profile: { userId: 'account-b' } },
         { credentialCiphertext: ciphertext({ data: { ...data, app: { clientSecret: 'new-key' } } }) }
     ])('checks the authoritative binding again after a successful refresh %#', async (change) => {
-        const { api, binding, bindings, expected, operations, strategy } = await expiredConnector()
+        const { api, binding, bindings, expected, actions, strategy } = await expiredConnector()
         strategy.resolveRuntimeCredential = ({ credential }) => {
             bindings[0] = Object.assign(projectBinding(), binding, change)
             return { accessToken: credential.data.accessToken }
         }
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(conflict)
-        expect(operations.invoke).not.toHaveBeenCalled()
+        expect(actions.invoke).not.toHaveBeenCalled()
     })
 })

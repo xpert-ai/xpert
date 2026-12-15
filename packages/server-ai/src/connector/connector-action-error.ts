@@ -69,7 +69,7 @@ function safeReason(value: unknown): Reason | undefined {
     }
 }
 
-function operationOutcome(stage: Stage, code: string, reason: Reason, reported: unknown): Outcome {
+function actionOutcome(stage: Stage, code: string, reason: Reason, reported: unknown): Outcome {
     if (stage !== 'dispatch') return 'not_applied'
     if (reported === 'applied') return 'applied'
     if (reported === 'unknown' || code === 'MAIL_DELIVERY_UNKNOWN' || code === 'MAIL_IDEMPOTENCY_CONFLICT')
@@ -89,49 +89,48 @@ function operationOutcome(stage: Stage, code: string, reason: Reason, reported: 
 
 function recoveryMessage(reason: Reason, outcome: Outcome) {
     if (outcome === 'unknown')
-        return t('server-ai:Error.ConnectorOperationFailed', {
+        return t('server-ai:Error.ConnectorActionFailed', {
             defaultValue:
                 'The result is unknown. Verify the external result before retrying to avoid duplicate actions.'
         })
     if (outcome === 'applied')
-        return t('server-ai:Error.ConnectorOperationApplied', {
-            defaultValue: 'The operation was applied. Verify the result and do not repeat the action.'
+        return t('server-ai:Error.ConnectorActionApplied', {
+            defaultValue: 'The action was applied. Verify the result and do not repeat it.'
         })
     switch (reason) {
         case 'invalid_input':
-            return t('server-ai:Error.ConnectorOperationInvalidInput', {
+            return t('server-ai:Error.ConnectorActionInvalidInput', {
                 defaultValue:
-                    'The operation was not applied. Correct the input or refresh the referenced item before trying again.'
+                    'The action was not applied. Correct the input or refresh the referenced item before trying again.'
             })
         case 'configuration':
-            return t('server-ai:Error.ConnectorOperationConfiguration', {
-                defaultValue:
-                    'The operation was not applied. Check the connector configuration and reconnect if needed.'
+            return t('server-ai:Error.ConnectorActionConfiguration', {
+                defaultValue: 'The action was not applied. Check the connector configuration and reconnect if needed.'
             })
         case 'authentication':
-            return t('server-ai:Error.ConnectorOperationAuthentication', {
-                defaultValue: 'The operation was not applied. Verify the account and renew its authorization.'
+            return t('server-ai:Error.ConnectorActionAuthentication', {
+                defaultValue: 'The action was not applied. Verify the account and renew its authorization.'
             })
         case 'rejected':
-            return t('server-ai:Error.ConnectorOperationRejected', {
+            return t('server-ai:Error.ConnectorActionRejected', {
                 defaultValue:
-                    'The provider rejected the operation. Check the destination and permissions before trying again.'
+                    'The provider rejected the action. Check the destination and permissions before trying again.'
             })
         default:
-            return t('server-ai:Error.ConnectorOperationUnavailable', {
-                defaultValue: 'The operation was not applied. Check the service availability before trying again.'
+            return t('server-ai:Error.ConnectorActionUnavailable', {
+                defaultValue: 'The action was not applied. Check the service availability before trying again.'
             })
     }
 }
 
-export function publicOperationError(error: unknown, stage: Stage) {
+export function publicActionError(error: unknown, stage: Stage) {
     const fields = details(error)
     const code = typeof fields.code === 'string' && reasons.has(fields.code) ? fields.code : 'operation_failed'
     const reason =
         reasons.get(code) ??
         safeReason(fields.reason) ??
         (stage === 'credential' ? 'configuration' : 'operation_failed')
-    const outcomeCertainty = operationOutcome(stage, code, reason, fields.outcome)
+    const outcomeCertainty = actionOutcome(stage, code, reason, fields.outcome)
     const retryable =
         outcomeCertainty === 'not_applied' &&
         fields.retryable === true &&
@@ -144,7 +143,7 @@ export function publicOperationError(error: unknown, stage: Stage) {
     })
 }
 
-export function invocationErrorCode(error: unknown) {
+export function actionErrorCode(error: unknown) {
     const { code } = details(error)
     if (
         typeof code === 'string' &&

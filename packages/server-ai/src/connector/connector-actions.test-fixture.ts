@@ -12,16 +12,16 @@ import { AgentMiddlewareRuntimeService } from '../shared/agent/middleware-runtim
 import { RuntimeCapabilityModule } from '../shared/runtime/runtime-capability.module'
 import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
 import {
-    ConnectorInvocationRuntimeCapability,
+    ConnectorActionsRuntimeCapability,
     RequestContext,
     ActorTokenRuntimeFactoryCapability,
     KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
     XPERT_RUNTIME_CAPABILITIES_TOKEN,
     type AgentMiddlewareRuntimeScope,
-    type ConnectorBackgroundAssistantContext,
+    type ConnectorAssistantContext,
     type RuntimeCapabilityRegistry,
-    type ConnectorOperationExecutionContext,
-    type ConnectorOperationProvider,
+    type ConnectorActionExecutionContext,
+    type ConnectorActionProvider,
     type ConnectorStrategyRuntime
 } from '@xpert-ai/plugin-sdk'
 import { XpertWorkspaceAccessService } from '../xpert-workspace/workspace-access.service'
@@ -34,7 +34,7 @@ import { PluginApplicationInstallation } from '../plugin-resource/plugin-applica
 import { Connector } from './connector.entity'
 import { ConnectorProviderService } from './connector-provider.service'
 import { ConnectorService } from './connector.service'
-import { ConnectorInvocationRootApi, ConnectorInvocationRuntimeService } from './connector-invocation.service'
+import { ConnectorActionsRootApi, ConnectorActionsRuntimeService } from './connector-actions.service'
 
 export const TENANT_ID = 'tenant-1'
 export const ORG_ID = 'org-1'
@@ -47,14 +47,14 @@ export const XPERT_ID = '20000000-0000-4000-8000-000000000001'
 const INSTALLATION_ID = 'installation-1'
 
 const modules: TestingModule[] = []
-export const read = { provider: 'mail', operation: 'listFolders' }
-export const send = { provider: 'mail', operation: 'sendEmail', input: { to: 'candidate@example.com' } }
-export const principal: ConnectorBackgroundAssistantContext = {
+export const read = { provider: 'mail', action: 'listFolders' }
+export const send = { provider: 'mail', action: 'sendEmail', input: { to: 'candidate@example.com' } }
+export const principal: ConnectorAssistantContext = {
     tenantId: TENANT_ID,
     organizationId: ORG_ID,
     projectId: PROJECT_ID,
     xpertId: XPERT_ID,
-    jobSource: 'mail-intake-poller'
+    source: 'mail-intake-poller'
 }
 
 export function mailNode(options: IWFNMiddleware['options'] = {}): TXpertTeamNode {
@@ -108,8 +108,8 @@ export function makeBinding(overrides: Partial<Connector>): Connector {
 }
 
 export function createMailStrategy() {
-    const receivedContexts: ConnectorOperationExecutionContext[] = []
-    const operations: ConnectorOperationProvider = {
+    const receivedContexts: ConnectorActionExecutionContext[] = []
+    const actions: ConnectorActionProvider = {
         list: () => [
             { name: 'fetchIncrementalMessages', description: 'Fetch new messages' },
             { name: 'downloadAttachmentBuffer', description: 'Download email attachment' },
@@ -117,15 +117,15 @@ export function createMailStrategy() {
             { name: 'markRead' },
             { name: 'sendEmail', description: 'Send outgoing email', inputSchema: { type: 'object' } }
         ],
-        invoke: jest.fn(async (operation, input, context) => {
+        invoke: jest.fn(async (action, input, context) => {
             receivedContexts.push(context)
-            if (operation === 'fetchIncrementalMessages') {
+            if (action === 'fetchIncrementalMessages') {
                 return {
                     messages: [{ uid: 101, subject: 'Candidate Resume', from: 'alice@example.com' }],
                     nextCursor: '101'
                 }
             }
-            if (operation === 'downloadAttachmentBuffer') {
+            if (action === 'downloadAttachmentBuffer') {
                 return {
                     filename: 'resume.pdf',
                     mimeType: 'application/pdf',
@@ -133,12 +133,12 @@ export function createMailStrategy() {
                     uid: input.uid
                 }
             }
-            if (operation === 'listFolders') return ['INBOX']
-            if (operation === 'markRead') return { applied: true }
-            if (operation === 'sendEmail') {
+            if (action === 'listFolders') return ['INBOX']
+            if (action === 'markRead') return { applied: true }
+            if (action === 'sendEmail') {
                 return { messageId: '<msg-1@acme.com>', to: input.to }
             }
-            throw new Error(`Unexpected operation ${operation}`)
+            throw new Error(`Unexpected action ${action}`)
         })
     }
     const strategy: ConnectorStrategyRuntime = {
@@ -147,9 +147,9 @@ export function createMailStrategy() {
             label: { en_US: 'Mail', zh_Hans: '邮箱' },
             authMethods: [{ id: 'imap_smtp', type: 'api_key', label: 'IMAP/SMTP', credentials: { fields: [] } }]
         },
-        operations
+        actions
     }
-    return { strategy, operations, receivedContexts }
+    return { strategy, actions, receivedContexts }
 }
 
 export async function createHarness(options?: {
@@ -310,8 +310,8 @@ export async function createHarness(options?: {
     const module = await Test.createTestingModule({
         imports: [RuntimeCapabilityModule],
         providers: [
-            ConnectorInvocationRuntimeService,
-            ConnectorInvocationRootApi,
+            ConnectorActionsRuntimeService,
+            ConnectorActionsRootApi,
             AgentMiddlewareRuntimeService,
             { provide: getRepositoryToken(Connector), useValue: connectorRepository },
             { provide: getRepositoryToken(XpertProject), useValue: projectRepository },
@@ -341,10 +341,10 @@ export async function createHarness(options?: {
     registry.register(KnowledgeDocumentVisualAssetsRuntimeFactoryCapability, factory)
     const runtime = module.get(AgentMiddlewareRuntimeService)
     const scoped = (scope = interactive()) =>
-        runtime.createScopedApi(scope).capabilities.require(ConnectorInvocationRuntimeCapability)
+        runtime.createScopedApi(scope).capabilities.require(ConnectorActionsRuntimeCapability)
 
     return {
-        root: registry.require(ConnectorInvocationRuntimeCapability),
+        root: registry.require(ConnectorActionsRuntimeCapability),
         scoped,
         runtime,
         xpert: xperts[0],
@@ -364,7 +364,7 @@ export async function createHarness(options?: {
     }
 }
 
-export function useInvocationHarness() {
+export function useActionsHarness() {
     beforeEach(() => {
         jest.spyOn(RequestContext, 'currentTenantId').mockReturnValue(TENANT_ID)
         jest.spyOn(RequestContext, 'getOrganizationId').mockReturnValue(ORG_ID)

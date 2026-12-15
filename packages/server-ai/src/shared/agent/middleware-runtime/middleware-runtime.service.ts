@@ -8,7 +8,7 @@ import {
     AgentInvocationRuntimeCapability,
     AgentRuntimeFactoryCapability,
     ConnectorRuntimeFactoryCapability,
-    ConnectorInvocationRuntimeCapability,
+    ConnectorActionsRuntimeCapability,
     KnowledgeDocumentVisualAssetsRuntimeFactoryCapability,
     ActorTokenRuntimeCapability,
     AgentMiddlewareEvent,
@@ -36,7 +36,7 @@ import {
     XPERT_RUNTIME_CAPABILITIES_TOKEN
 } from '@xpert-ai/plugin-sdk'
 import { ArtifactsService } from '../../../artifacts/artifacts.service'
-import { ConnectorInvocationRuntimeService } from '../../../connector/connector-invocation.service'
+import { ConnectorActionsRuntimeService } from '../../../connector/connector-actions.service'
 import { CollaborationService } from '../../../collaboration/collaboration.service'
 import type { ConnectorGraphGrants } from '../connector-runtime'
 import { resolveAgentExecutionScope, type AuthorizedMiddlewareView } from './execution-scope'
@@ -79,8 +79,8 @@ export class AgentMiddlewareRuntimeService {
         @Inject(ExecutionReviewService) private readonly reviews: Pick<ExecutionReviewService, 'forView'>,
         @Inject(ConversationRuntimeService) private readonly conversations: Pick<ConversationRuntimeService, 'forTurn'>,
         private readonly commands: CommandBus,
-        @Inject(ConnectorInvocationRuntimeService)
-        private readonly connectorInvocations: Pick<ConnectorInvocationRuntimeService, 'createScopedApi'>
+        @Inject(ConnectorActionsRuntimeService)
+        private readonly connectorActions: Pick<ConnectorActionsRuntimeService, 'createScopedApi'>
     ) {}
 
     createModelClient<T = AgentMiddlewareModelClient>(
@@ -160,10 +160,7 @@ export class AgentMiddlewareRuntimeService {
                 [FileRuntimeCapability, this.fileRuntime.createScopedApi(scope)],
                 [ExecutionObservabilityRuntimeCapability, this.executionObservation.createScopedApi(scope)],
                 [ConnectorRuntimeCapability, connectorApi],
-                [
-                    ConnectorInvocationRuntimeCapability,
-                    this.connectorInvocations.createScopedApi(connectorScope, draft)
-                ],
+                [ConnectorActionsRuntimeCapability, this.connectorActions.createScopedApi(connectorScope, draft)],
                 [ArtifactsRuntimeCapability, artifactsApi],
                 [CollaborationRuntimeCapability, collaborationApi]
             ],

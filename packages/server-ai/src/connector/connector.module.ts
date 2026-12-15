@@ -4,7 +4,7 @@ import { ConnectorOAuthLaunchController } from './oauth-launch/connector-oauth-l
 import { ConnectorOAuthLaunchService } from './oauth-launch/connector-oauth-launch.service'
 import { RedisModule } from '@xpert-ai/server-core'
 import { ConnectorDocumentsService } from './connector-documents.service'
-import { ConnectorInvocationRootApi, ConnectorInvocationRuntimeService } from './connector-invocation.service'
+import { ConnectorActionsRootApi, ConnectorActionsRuntimeService } from './connector-actions.service'
 import { ResolveTemplateConnectorsHandler } from './template-connectors.handler'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
@@ -57,8 +57,8 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
         McpConnectorsHandler,
         WorkspaceMcpCredentials,
         ConnectorDocumentsService,
-        ConnectorInvocationRuntimeService,
-        ConnectorInvocationRootApi,
+        ConnectorActionsRuntimeService,
+        ConnectorActionsRootApi,
         ConnectorService,
         ConnectorOAuthLaunchService,
         ConnectorProviderService,
@@ -70,7 +70,7 @@ import { ConnectorIntegrationService } from './integrations/connector-integratio
         WorkspaceMcpCredentials,
         ConnectorService,
         ConnectorProviderService,
-        ConnectorInvocationRuntimeService,
+        ConnectorActionsRuntimeService,
         ConnectorStrategyRegistry,
         ConnectorOAuthLaunchService
     ]

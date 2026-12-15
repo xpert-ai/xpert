@@ -1,10 +1,10 @@
 import { BadRequestException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common'
 import {
-    ConnectorInvocationRuntimeCapability,
+    ConnectorActionsRuntimeCapability,
     RequestContext,
     ConnectorRuntimeCapability,
     ConnectorRuntimeFactoryCapability,
-    type ConnectorBackgroundAssistantContext
+    type ConnectorAssistantContext
 } from '@xpert-ai/plugin-sdk'
 import { getConnectorMiddlewareScope } from '../shared/agent/connector-runtime'
 import {
@@ -25,13 +25,13 @@ import {
     projectBinding,
     makeBinding,
     createHarness,
-    useInvocationHarness
-} from './connector-invocation.test-fixture'
+    useActionsHarness
+} from './connector-actions.test-fixture'
 
-describe('ConnectorInvocationRuntimeService', () => {
-    useInvocationHarness()
+describe('ConnectorActionsRuntimeService', () => {
+    useActionsHarness()
 
-    it('exposes platform.connector.invocation capability ID and runs mail operations end-to-end without leaking credentials', async () => {
+    it('exposes platform.connector.actions capability ID and runs mail actions end-to-end without leaking credentials', async () => {
         const appBinding = makeBinding({
             id: 'app-mail-binding',
             scopeType: 'workspace',
@@ -40,10 +40,10 @@ describe('ConnectorInvocationRuntimeService', () => {
         const harness = await createHarness({ bindings: [appBinding] })
 
         const api = harness.scoped({ ...interactive(), viewHost: { type: 'agent', id: XPERT_ID } })
-        const listed = await api.listOperations({ provider: 'mail' })
-        expect(ConnectorInvocationRuntimeCapability.id).toBe('platform.connector.invocation')
+        const listed = await api.listActions({ provider: 'mail' })
+        expect(ConnectorActionsRuntimeCapability.id).toBe('platform.connector.actions')
         expect(listed.bindingId).toBe('app-mail-binding')
-        expect(listed.operations.map((item) => item.name)).toEqual([
+        expect(listed.actions.map((item) => item.name)).toEqual([
             'fetchIncrementalMessages',
             'downloadAttachmentBuffer',
             'listFolders',
@@ -53,7 +53,7 @@ describe('ConnectorInvocationRuntimeService', () => {
 
         const fetched = await api.invoke<{ messages: Array<{ uid: number }>; nextCursor: string }>({
             provider: 'mail',
-            operation: 'fetchIncrementalMessages',
+            action: 'fetchIncrementalMessages',
             input: { folder: 'INBOX' }
         })
         expect(fetched).toEqual({
@@ -61,7 +61,7 @@ describe('ConnectorInvocationRuntimeService', () => {
             connectorVersion: listed.connectorVersion,
             bindingId: 'app-mail-binding',
             provider: 'mail',
-            operation: 'fetchIncrementalMessages',
+            action: 'fetchIncrementalMessages',
             output: {
                 messages: [{ uid: 101, subject: 'Candidate Resume', from: 'alice@example.com' }],
                 nextCursor: '101'
@@ -72,19 +72,19 @@ describe('ConnectorInvocationRuntimeService', () => {
 
         const attachment = await api.invoke({
             provider: 'mail',
-            operation: 'downloadAttachmentBuffer',
+            action: 'downloadAttachmentBuffer',
             input: { uid: 101 }
         })
         expect(attachment.output).toMatchObject({ filename: 'resume.pdf', uid: 101 })
 
         const sent = await api.invoke({
             provider: 'mail',
-            operation: 'sendEmail',
+            action: 'sendEmail',
             input: { to: 'candidate@example.com', subject: 'Interview Invite' }
         })
         expect(sent).toMatchObject({
             bindingId: 'app-mail-binding',
-            operation: 'sendEmail',
+            action: 'sendEmail',
             output: { messageId: '<msg-1@acme.com>', to: 'candidate@example.com' }
         })
 
@@ -97,21 +97,21 @@ describe('ConnectorInvocationRuntimeService', () => {
         )
     })
 
-    it('denies both unscoped operations and never exposes the host scope factory on the root', async () => {
+    it('denies both unscoped actions and never exposes the host scope factory on the root', async () => {
         const { root, scoped } = await createHarness()
         expect(root).not.toHaveProperty('createScopedApi')
         await expect(root.invoke(read)).rejects.toMatchObject({
             status: 403,
             response: { code: 'unscoped_invocation_forbidden' }
         })
-        await expect(root.listOperations(read)).rejects.toThrow('unscoped_invocation_forbidden')
-        expect(() => scoped().forBackgroundAssistant(principal)).toThrow(ForbiddenException)
+        await expect(root.listActions(read)).rejects.toThrow('unscoped_invocation_forbidden')
+        expect(() => scoped().forAssistant(principal)).toThrow(ForbiddenException)
     })
 
     it('does not accept grants from a plugin-assembled scope', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })
         const runtime = f.runtime.createScopedApi(interactive(), undefined, undefined, 'plugin')
-        await expect(runtime.capabilities.require(ConnectorInvocationRuntimeCapability).invoke(send)).rejects.toThrow(
+        await expect(runtime.capabilities.require(ConnectorActionsRuntimeCapability).invoke(send)).rejects.toThrow(
             ForbiddenException
         )
         expect(f.queries.execute).not.toHaveBeenCalled()
@@ -144,33 +144,30 @@ describe('ConnectorInvocationRuntimeService', () => {
         ).resolves.toMatchObject({ credentials: { token: 'scoped' } })
     })
 
-    it.each([true, false])(
-        'lets run-only users invoke the graph connector operations (project=%s)',
-        async (inProject) => {
-            const f = await createHarness({ bindings: [projectBinding(), makeBinding({ workspaceId: WORKSPACE_ID })] })
-            f.workspaceAccessService.assertCanRead.mockRejectedValue(new ForbiddenException())
-            f.workspaceAccessService.assertCanWrite.mockRejectedValue(new ForbiddenException())
-            f.projectAccessService.assertCanEdit.mockRejectedValue(new ForbiddenException())
-            const api = f.scoped({ ...interactive(), projectId: inProject ? PROJECT_ID : null })
-            await expect(api.invoke(read)).resolves.toMatchObject({ output: ['INBOX'] })
-            await expect(api.invoke({ ...read, operation: 'markRead' })).resolves.toMatchObject({
-                output: { applied: true }
-            })
-            await expect(api.invoke(send)).resolves.toMatchObject({ output: { messageId: '<msg-1@acme.com>' } })
-            expect(f.queries.execute).toHaveBeenCalledTimes(3)
-            expect(f.queries.execute).toHaveBeenCalledWith(
-                expect.objectContaining({ xpertId: XPERT_ID, relations: ['workspace', 'agent'] })
-            )
-            if (inProject) {
-                expect(f.projectAccessService.assertCanUseXpert).toHaveBeenCalledWith(PROJECT_ID, XPERT_ID)
-                expect(f.projectAccessService.assertCanRead).toHaveBeenCalledTimes(3)
-            } else {
-                expect(f.workspaceAccessService.assertCanRun).toHaveBeenCalledWith(WORKSPACE_ID)
-            }
-            expect(f.workspaceAccessService.assertCanWrite).not.toHaveBeenCalled()
-            expect(f.projectAccessService.assertCanEdit).not.toHaveBeenCalled()
+    it.each([true, false])('lets run-only users invoke the graph connector actions (project=%s)', async (inProject) => {
+        const f = await createHarness({ bindings: [projectBinding(), makeBinding({ workspaceId: WORKSPACE_ID })] })
+        f.workspaceAccessService.assertCanRead.mockRejectedValue(new ForbiddenException())
+        f.workspaceAccessService.assertCanWrite.mockRejectedValue(new ForbiddenException())
+        f.projectAccessService.assertCanEdit.mockRejectedValue(new ForbiddenException())
+        const api = f.scoped({ ...interactive(), projectId: inProject ? PROJECT_ID : null })
+        await expect(api.invoke(read)).resolves.toMatchObject({ output: ['INBOX'] })
+        await expect(api.invoke({ ...read, action: 'markRead' })).resolves.toMatchObject({
+            output: { applied: true }
+        })
+        await expect(api.invoke(send)).resolves.toMatchObject({ output: { messageId: '<msg-1@acme.com>' } })
+        expect(f.queries.execute).toHaveBeenCalledTimes(3)
+        expect(f.queries.execute).toHaveBeenCalledWith(
+            expect.objectContaining({ xpertId: XPERT_ID, relations: ['workspace', 'agent'] })
+        )
+        if (inProject) {
+            expect(f.projectAccessService.assertCanUseXpert).toHaveBeenCalledWith(PROJECT_ID, XPERT_ID)
+            expect(f.projectAccessService.assertCanRead).toHaveBeenCalledTimes(3)
+        } else {
+            expect(f.workspaceAccessService.assertCanRun).toHaveBeenCalledWith(WORKSPACE_ID)
         }
-    )
+        expect(f.workspaceAccessService.assertCanWrite).not.toHaveBeenCalled()
+        expect(f.projectAccessService.assertCanEdit).not.toHaveBeenCalled()
+    })
 
     it('resolves project, Assistant workspace and installation defaults in order on both paths', async () => {
         const installation = makeBinding({ id: 'app' })
@@ -178,10 +175,10 @@ describe('ConnectorInvocationRuntimeService', () => {
         const project = projectBinding()
         const bindings = [installation, workspace, project]
         const f = await createHarness({ bindings })
-        const apis = [f.scoped(), f.root.forBackgroundAssistant(principal)]
+        const apis = [f.scoped(), f.root.forAssistant(principal)]
         for (const candidate of [project, workspace, installation]) {
             for (const api of apis) {
-                expect((await api.listOperations(read)).bindingId).toBe(candidate.id)
+                expect((await api.listActions(read)).bindingId).toBe(candidate.id)
                 expect((await api.invoke(read)).bindingId).toBe(candidate.id)
             }
             bindings.pop()
@@ -192,7 +189,7 @@ describe('ConnectorInvocationRuntimeService', () => {
         const binding = projectBinding()
         const f = await createHarness({ bindings: [binding] })
         const api = f.scoped(interactive([]))
-        await expect(api.listOperations(read)).rejects.toThrow(ForbiddenException)
+        await expect(api.listActions(read)).rejects.toThrow(ForbiddenException)
         await expect(api.invoke(send)).rejects.toThrow(ForbiddenException)
         await expect(api.invoke({ ...send, bindingId: binding.id })).rejects.toThrow(ForbiddenException)
         expect(f.audits).toHaveLength(3)
@@ -205,30 +202,30 @@ describe('ConnectorInvocationRuntimeService', () => {
                 errorCode: 'assistant_connector_not_granted'
             })
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
-        expect(f.mail.operations.invoke).not.toHaveBeenCalled()
+        expect(f.mail.actions.invoke).not.toHaveBeenCalled()
     })
 
-    it('exposes every declared operation to plugins when chat tools are hidden', async () => {
+    it('exposes every declared action to plugins when chat tools are hidden', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })
         const nodes = [mailNode({ exposeTools: false })]
         f.xpert.graph = graph(nodes)
         const scope = interactive(nodes)
         const api = f.scoped(scope)
         scope.connectorProviders.length = 0
-        const listed = await api.listOperations(read)
-        expect(listed.operations).toEqual(f.mail.operations.list())
-        expect(listed.operations).toContainEqual({
+        const listed = await api.listActions(read)
+        expect(listed.actions).toEqual(f.mail.actions.list())
+        expect(listed.actions).toContainEqual({
             name: 'sendEmail',
             description: 'Send outgoing email',
             inputSchema: { type: 'object' }
         })
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
         await expect(api.invoke(read)).resolves.toMatchObject({ output: ['INBOX'] })
-        await expect(api.invoke({ ...read, operation: 'markRead' })).resolves.toMatchObject({
+        await expect(api.invoke({ ...read, action: 'markRead' })).resolves.toMatchObject({
             output: { applied: true }
         })
-        await expect(api.invoke(send)).resolves.toMatchObject({ operation: 'sendEmail' })
-        expect(f.mail.operations.invoke).toHaveBeenCalledTimes(3)
+        await expect(api.invoke(send)).resolves.toMatchObject({ action: 'sendEmail' })
+        expect(f.mail.actions.invoke).toHaveBeenCalledTimes(3)
     })
 
     it('keeps the graph pin exact even when a project account is available', async () => {
@@ -238,9 +235,9 @@ describe('ConnectorInvocationRuntimeService', () => {
         const nodes = [mailNode({ connectorId: binding.id, exposeTools: false })]
         f.xpert.graph = graph(nodes)
         const api = f.scoped(interactive(nodes))
-        await expect(api.listOperations(read)).resolves.toMatchObject({
+        await expect(api.listActions(read)).resolves.toMatchObject({
             bindingId: 'pinned',
-            operations: f.mail.operations.list()
+            actions: f.mail.actions.list()
         })
         await expect(api.invoke({ ...read, bindingId: project.id })).rejects.toThrow(ForbiddenException)
         expect(f.audits.at(-1)).toMatchObject({ errorCode: 'assistant_connector_not_granted' })
@@ -262,10 +259,10 @@ describe('ConnectorInvocationRuntimeService', () => {
         }
     )
 
-    it('rechecks human access and organization before operations on a retained scope', async () => {
+    it('rechecks human access and organization before actions on a retained scope', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })
         const api = f.scoped()
-        await api.listOperations(read)
+        await api.listActions(read)
         f.projectAccessService.assertCanUseXpert.mockRejectedValueOnce(new ForbiddenException())
         await expect(api.invoke(read)).rejects.toThrow(ForbiddenException)
         f.project.organizationId = 'other'
@@ -287,7 +284,7 @@ describe('ConnectorInvocationRuntimeService', () => {
             makeBinding({ id: 'provider', provider: 'other' })
         ]
         const f = await createHarness({ bindings })
-        for (const api of [f.scoped(), f.root.forBackgroundAssistant(principal)]) {
+        for (const api of [f.scoped(), f.root.forAssistant(principal)]) {
             for (const { id } of bindings) {
                 await expect(api.invoke({ ...read, bindingId: id })).rejects.toThrow(ForbiddenException)
             }
@@ -301,8 +298,8 @@ describe('ConnectorInvocationRuntimeService', () => {
         const project = projectBinding()
         const bindings = [app]
         const f = await createHarness({ bindings })
-        const api = mode === 'interactive' ? f.scoped() : f.root.forBackgroundAssistant(principal)
-        const first = await api.listOperations(read)
+        const api = mode === 'interactive' ? f.scoped() : f.root.forAssistant(principal)
+        const first = await api.listActions(read)
         expect(first.connectorId).toBe(app.id)
         expect(first.connectorVersion).toMatch(/^[0-9a-f]{64}$/)
         expect(JSON.stringify(first)).not.toContain(app.credentialCiphertext)
@@ -315,20 +312,20 @@ describe('ConnectorInvocationRuntimeService', () => {
         await expect(api.invoke({ ...read, ...expected })).resolves.toMatchObject({ connectorId: app.id })
         bindings.push(project)
         await expect(api.invoke({ ...read, ...expected })).rejects.toMatchObject(changed)
-        await expect(api.listOperations({ ...read, ...expected })).rejects.toMatchObject(changed)
+        await expect(api.listActions({ ...read, ...expected })).rejects.toMatchObject(changed)
         const sent = await api.invoke({ ...send, expectedConnectorId: project.id })
         bindings.pop()
         await expect(api.invoke({ ...send, expectedConnectorId: sent.connectorId })).rejects.toMatchObject(changed)
         app.credentialCiphertext = 'new-encrypted-account'
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(changed)
-        expect(f.mail.operations.invoke).toHaveBeenCalledTimes(2)
+        expect(f.mail.actions.invoke).toHaveBeenCalledTimes(2)
         expect(f.connectors.resolveSharedConnectorCredential).toHaveBeenCalledTimes(2)
         await expect(api.invoke(send)).resolves.toMatchObject({ connectorId: app.id })
         bindings.pop()
         await expect(api.invoke({ ...send, ...expected })).rejects.toMatchObject(changed)
         await expect(api.invoke({ ...send, ...expected, bindingId: app.id })).rejects.toMatchObject(changed)
-        await expect(api.listOperations(read)).rejects.toMatchObject({ status: 404, code: 'not_configured' })
-        expect(f.mail.operations.invoke).toHaveBeenCalledTimes(3)
+        await expect(api.listActions(read)).rejects.toMatchObject({ status: 404, code: 'not_configured' })
+        expect(f.mail.actions.invoke).toHaveBeenCalledTimes(3)
     })
 
     it('stops an expected action if its project override disappears during credential projection', async () => {
@@ -346,7 +343,7 @@ describe('ConnectorInvocationRuntimeService', () => {
             status: 409,
             code: 'connector_binding_changed'
         })
-        expect(f.mail.operations.invoke).not.toHaveBeenCalled()
+        expect(f.mail.actions.invoke).not.toHaveBeenCalled()
     })
 
     it('never lets an identity expectation bypass graph or project authorization', async () => {
@@ -366,11 +363,11 @@ describe('ConnectorInvocationRuntimeService', () => {
         const project = projectBinding()
         const f = await createHarness({ bindings: [project, makeBinding({})] })
         const api = f.scoped()
-        const { connectorId, connectorVersion } = await api.listOperations(read)
+        const { connectorId, connectorVersion } = await api.listActions(read)
         project.status = 'error'
         project.credentialCiphertext = null
         const request = { ...read, expectedConnectorId: connectorId, expectedConnectorVersion: connectorVersion }
-        await expect(api.listOperations(read)).rejects.toMatchObject({ status: 400, code: 'binding_unhealthy' })
+        await expect(api.listActions(read)).rejects.toMatchObject({ status: 400, code: 'binding_unhealthy' })
         await expect(api.invoke(request)).rejects.toMatchObject({ response: { code: 'binding_unhealthy' } })
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
     })
@@ -380,7 +377,7 @@ describe('ConnectorInvocationRuntimeService', () => {
         async (code) => {
             const f = await createHarness({ bindings: [projectBinding()] })
             const original = Object.assign(new Error('smtp.internal:587 127.0.0.1:1612 password'), { code })
-            jest.mocked(f.mail.operations.invoke).mockRejectedValueOnce(original)
+            jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce(original)
             const error = await f
                 .scoped()
                 .invoke(send)
@@ -389,15 +386,13 @@ describe('ConnectorInvocationRuntimeService', () => {
             expect(String(error)).not.toMatch(/smtp.internal|127.0.0.1|password/)
             expect(JSON.stringify(error)).not.toContain('smtp.internal')
             expect(f.audits.at(-1)).toMatchObject({ errorCode: code })
-            expect(f.mail.operations.invoke).toHaveBeenCalledTimes(1)
+            expect(f.mail.actions.invoke).toHaveBeenCalledTimes(1)
         }
     )
 
-    it('rejects undeclared operations before credential resolution', async () => {
+    it('rejects undeclared actions before credential resolution', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })
-        await expect(f.scoped().invoke({ ...read, operation: 'deleteAllMailboxes' })).rejects.toThrow(
-            BadRequestException
-        )
+        await expect(f.scoped().invoke({ ...read, action: 'deleteAllMailboxes' })).rejects.toThrow(BadRequestException)
         expect(f.audits.at(-1)).toMatchObject({ outcome: 'denied', errorCode: 'operation_not_declared' })
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
     })
@@ -413,7 +408,7 @@ describe('ConnectorInvocationRuntimeService', () => {
         jest.spyOn(RequestContext, 'getOrganizationId').mockImplementation(() => {
             throw new Error('Unexpected organization')
         })
-        const api = f.root.forBackgroundAssistant({
+        const api = f.root.forAssistant({
             ...principal,
             xpertId: 'older-version',
             initiatedByUserId: USER_ID
@@ -438,27 +433,27 @@ describe('ConnectorInvocationRuntimeService', () => {
         expect(f.connectors.resolveSharedConnectorCredential).toHaveBeenCalledTimes(1)
     })
 
-    it('snapshots the job identity and exposes the current graph operations without chat tools', async () => {
+    it('snapshots the job identity and exposes the current graph actions without chat tools', async () => {
         const f = await createHarness({ bindings: [projectBinding()] })
         f.xpert.graph = graph([mailNode({ exposeTools: false })])
-        const job: ConnectorBackgroundAssistantContext = { ...principal }
-        const api = f.root.forBackgroundAssistant(job)
+        const job: ConnectorAssistantContext = { ...principal }
+        const api = f.root.forAssistant(job)
         job.xpertId = 'other'
-        await expect(api.listOperations(read)).resolves.toMatchObject({ operations: f.mail.operations.list() })
-        await expect(api.invoke(send)).resolves.toMatchObject({ operation: 'sendEmail' })
+        await expect(api.listActions(read)).resolves.toMatchObject({ actions: f.mail.actions.list() })
+        await expect(api.invoke(send)).resolves.toMatchObject({ action: 'sendEmail' })
         expect(f.audits.at(-1)).toMatchObject({ outcome: 'resolved', actorUserId: null, xpertId: principal.xpertId })
     })
 
-    it.each(['jobSource', 'tenantId', 'xpertId'])('requires background %s', async (key) => {
+    it.each(['source', 'tenantId', 'xpertId'])('requires an Assistant context with a valid %s', async (key) => {
         const { root } = await createHarness()
-        expect(() => root.forBackgroundAssistant({ ...principal, [key]: ' ' })).toThrow(ForbiddenException)
+        expect(() => root.forAssistant({ ...principal, [key]: ' ' })).toThrow(ForbiddenException)
     })
 
     it('loads the persisted agent and requires its active workspace outside a project', async () => {
         const binding = makeBinding({ workspaceId: WORKSPACE_ID })
         const f = await createHarness({ bindings: [binding] })
         const job = { ...principal, workspaceId: WORKSPACE_ID, projectId: null }
-        const api = f.root.forBackgroundAssistant(job)
+        const api = f.root.forAssistant(job)
         await expect(api.invoke(read)).resolves.toMatchObject({ bindingId: binding.id })
         expect(f.projectXpertBindingService.resolveCurrentById).toHaveBeenCalledWith(XPERT_ID, {
             tenantId: TENANT_ID,
@@ -469,9 +464,9 @@ describe('ConnectorInvocationRuntimeService', () => {
         f.xpert.graph.connections = []
         await expect(api.invoke(read)).rejects.toThrow(ForbiddenException)
         f.xpert.graph = graph([mailNode()])
-        await expect(
-            f.root.forBackgroundAssistant({ ...job, workspaceId: APP_WORKSPACE_ID }).invoke(send)
-        ).rejects.toThrow(ForbiddenException)
+        await expect(f.root.forAssistant({ ...job, workspaceId: APP_WORKSPACE_ID }).invoke(send)).rejects.toThrow(
+            ForbiddenException
+        )
         f.workspaces.find((workspace) => workspace.id === WORKSPACE_ID).status = 'archived'
         await expect(api.invoke(read)).rejects.toThrow(ForbiddenException)
         expect(f.connectors.resolveSharedConnectorCredential).toHaveBeenCalledTimes(1)
@@ -491,7 +486,7 @@ describe('ConnectorInvocationRuntimeService', () => {
         }
     ])('rejects $code before resolving credentials', async ({ binding, error, code }) => {
         const f = await createHarness({ bindings: [binding] })
-        for (const api of [f.scoped(), f.root.forBackgroundAssistant(principal)]) {
+        for (const api of [f.scoped(), f.root.forAssistant(principal)]) {
             await expect(api.invoke(read)).rejects.toThrow(error)
             await expect(api.invoke({ ...read, bindingId: binding.id })).rejects.toThrow(error)
         }
@@ -505,7 +500,7 @@ describe('ConnectorInvocationRuntimeService', () => {
         const f = await createHarness({ bindings: [binding] })
         const selection = getConnectorMiddlewareScope([], [{ provider: 'mail', bindingId: binding.id }])
         const api = f.scoped({ ...interactive(), ...selection, connectorBindingIds: [binding.id] })
-        await expect(api.listOperations(read)).rejects.toThrow(ForbiddenException)
+        await expect(api.listActions(read)).rejects.toThrow(ForbiddenException)
         await expect(api.invoke(send)).rejects.toThrow(ForbiddenException)
         await expect(api.invoke({ ...send, bindingId: binding.id })).rejects.toThrow(ForbiddenException)
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
@@ -516,8 +511,8 @@ describe('ConnectorInvocationRuntimeService', () => {
         const f = await createHarness({ bindings: [binding] })
         const nodes = [mailNode({ provider: 'different', connectorId: binding.id })]
         f.xpert.graph = graph(nodes)
-        for (const api of [f.scoped(interactive(nodes)), f.root.forBackgroundAssistant(principal)]) {
-            await expect(api.listOperations(read)).rejects.toThrow(ForbiddenException)
+        for (const api of [f.scoped(interactive(nodes)), f.root.forAssistant(principal)]) {
+            await expect(api.listActions(read)).rejects.toThrow(ForbiddenException)
             await expect(api.invoke({ ...send, bindingId: binding.id })).rejects.toThrow(ForbiddenException)
         }
         expect(f.connectors.resolveSharedConnectorCredential).not.toHaveBeenCalled()
@@ -527,9 +522,9 @@ describe('ConnectorInvocationRuntimeService', () => {
         const f = await createHarness({ bindings: [projectBinding()] })
         const api = f.scoped()
         f.xpert.graph = graph([mailNode({ exposeTools: false })])
-        await expect(api.invoke(send)).resolves.toMatchObject({ operation: 'sendEmail' })
+        await expect(api.invoke(send)).resolves.toMatchObject({ action: 'sendEmail' })
         f.xpert.graph.connections = []
-        await expect(api.listOperations(read)).rejects.toThrow(ForbiddenException)
+        await expect(api.listActions(read)).rejects.toThrow(ForbiddenException)
         await expect(f.scoped({ ...interactive(), workspaceId: 'foreign' }).invoke(read)).rejects.toThrow(
             ForbiddenException
         )
@@ -553,7 +548,7 @@ describe('ConnectorInvocationRuntimeService', () => {
                     draftConnectors: getConnectorMiddlewareScope([mailNode({ exposeTools: false })], [])
                 }
             )
-            .capabilities.require(ConnectorInvocationRuntimeCapability)
+            .capabilities.require(ConnectorActionsRuntimeCapability)
         await expect(api.invoke(read)).resolves.toMatchObject({ bindingId: ws.id })
         await expect(api.invoke(send)).resolves.toMatchObject({ bindingId: ws.id })
         await expect(api.invoke({ ...read, bindingId: 'app' })).rejects.toThrow(ForbiddenException)
@@ -566,7 +561,7 @@ describe('ConnectorInvocationRuntimeService', () => {
             const project = projectBinding()
             const bindings = [makeBinding({ id: 'app' }), project]
             const f = await createHarness({ bindings })
-            const apis = [f.scoped(), f.root.forBackgroundAssistant(principal)]
+            const apis = [f.scoped(), f.root.forAssistant(principal)]
             for (const api of apis) await expect(api.invoke(send)).resolves.toMatchObject({ bindingId: project.id })
             if (state === 'personal') project.authorizationMode = 'personal'
             else if (state === 'no_ciphertext') project.credentialCiphertext = null
@@ -575,10 +570,10 @@ describe('ConnectorInvocationRuntimeService', () => {
                 const code = state === 'personal' ? 'personal_connector_forbidden' : 'binding_unhealthy'
                 const denial = { status: state === 'personal' ? 403 : 400, response: { code } }
                 await expect(api.invoke(send)).rejects.toMatchObject(denial)
-                await expect(api.listOperations(read)).rejects.toMatchObject(denial)
+                await expect(api.listActions(read)).rejects.toMatchObject(denial)
                 expect(f.audits.at(-1)).toMatchObject({ binding: project, outcome: 'denied', errorCode: code })
             }
-            expect(f.mail.operations.invoke).toHaveBeenCalledTimes(2)
+            expect(f.mail.actions.invoke).toHaveBeenCalledTimes(2)
             bindings.pop()
             for (const api of apis) await expect(api.invoke(send)).resolves.toMatchObject({ bindingId: 'app' })
         }
@@ -587,7 +582,7 @@ describe('ConnectorInvocationRuntimeService', () => {
     it('allows only ready, managed installation bindings for a linked Assistant or suite role', async () => {
         const app = makeBinding({ id: 'app' })
         const f = await createHarness({ bindings: [app] })
-        const apis = [f.scoped(), f.root.forBackgroundAssistant(principal)]
+        const apis = [f.scoped(), f.root.forAssistant(principal)]
         const denied = async () => {
             for (const api of apis) {
                 await expect(api.invoke(read)).rejects.toThrow(NotFoundException)
@@ -605,14 +600,12 @@ describe('ConnectorInvocationRuntimeService', () => {
         await denied()
     })
 
-    it('rejects malformed background actors and reuses the validated strategy for projection', async () => {
+    it('rejects malformed Assistant initiators and reuses the validated strategy for projection', async () => {
         const binding = projectBinding()
         const f = await createHarness({ bindings: [binding] })
-        expect(() => f.root.forBackgroundAssistant({ ...principal, initiatedByUserId: 'invalid' })).toThrow(
-            BadRequestException
-        )
-        expect(f.mail.operations.invoke).not.toHaveBeenCalled()
-        await f.root.forBackgroundAssistant(principal).invoke(send)
+        expect(() => f.root.forAssistant({ ...principal, initiatedByUserId: 'invalid' })).toThrow(BadRequestException)
+        expect(f.mail.actions.invoke).not.toHaveBeenCalled()
+        await f.root.forAssistant(principal).invoke(send)
         expect(f.connectorProviders.getRuntime).toHaveBeenCalledTimes(1)
         expect(f.connectors.resolveSharedConnectorCredential).toHaveBeenCalledWith(binding, f.mail.strategy)
     })
@@ -623,9 +616,9 @@ describe('ConnectorInvocationRuntimeService', () => {
         f.connectors.recordSharedInvocationAudit.mockRejectedValue(new Error('private-database-details'))
         await expect(f.scoped().invoke(send)).resolves.toMatchObject({ output: { messageId: '<msg-1@acme.com>' } })
         const error = new Error('original')
-        jest.mocked(f.mail.operations.invoke).mockRejectedValueOnce(error)
+        jest.mocked(f.mail.actions.invoke).mockRejectedValueOnce(error)
         await expect(f.scoped().invoke(send)).rejects.toMatchObject({ code: 'operation_failed' })
-        expect(f.mail.operations.invoke).toHaveBeenCalledTimes(2)
+        expect(f.mail.actions.invoke).toHaveBeenCalledTimes(2)
         expect(warn).toHaveBeenCalledWith(
             expect.objectContaining({ event: 'connector_invocation_audit_failed', outcome: 'resolved' })
         )

@@ -1,41 +1,46 @@
-import { DefaultRuntimeCapabilityRegistry } from '../core/runtime-capability'
+import { createRuntimeCapability, DefaultRuntimeCapabilityRegistry } from '../core/runtime-capability'
 import {
-  ConnectorInvocationRuntimeCapability,
-  type ConnectorInvocationRuntimeApi,
-  type ConnectorOperationProvider,
+  ConnectorActionsRuntimeCapability,
+  type ConnectorActionsApi,
+  type ConnectorActionProvider,
   type ConnectorStrategyRuntime
 } from './index'
 
-describe('ConnectorInvocationRuntimeCapability and operations contracts', () => {
-  it('registers ConnectorInvocationRuntimeCapability under platform.connector.invocation', () => {
-    expect(ConnectorInvocationRuntimeCapability.id).toBe('platform.connector.invocation')
+describe('Connector actions', () => {
+  it('resolves the host API from an independently created plugin capability key', async () => {
+    expect(ConnectorActionsRuntimeCapability.id).toBe('platform.connector.actions')
 
-    const api: ConnectorInvocationRuntimeApi = {
-      listOperations: jest.fn(async () => ({
+    const api: ConnectorActionsApi = {
+      listActions: jest.fn(async () => ({
         bindingId: 'binding-1',
         connectorId: 'binding-1',
         connectorVersion: 'version-1',
         provider: 'mail',
-        operations: [{ name: 'fetchIncrementalMessages' }]
+        actions: [{ name: 'fetchIncrementalMessages' }]
       })),
       invoke: jest.fn(),
-      forBackgroundAssistant: jest.fn()
+      forAssistant: jest.fn()
     }
 
     const registry = new DefaultRuntimeCapabilityRegistry()
-    registry.register(ConnectorInvocationRuntimeCapability, api)
+    registry.register(ConnectorActionsRuntimeCapability, api)
 
-    expect(registry.require(ConnectorInvocationRuntimeCapability)).toBe(api)
+    const pluginKey = createRuntimeCapability<ConnectorActionsApi>('platform.connector.actions')
+    const resolved = registry.require(pluginKey)
+    expect(resolved).toBe(api)
+    await expect(resolved.listActions({ provider: 'mail' })).resolves.toMatchObject({
+      actions: [{ name: 'fetchIncrementalMessages' }]
+    })
   })
 
-  it('supports optional operations on ConnectorStrategyRuntime', async () => {
-    const operations: ConnectorOperationProvider = {
+  it('supports optional actions on ConnectorStrategyRuntime', async () => {
+    const actions: ConnectorActionProvider = {
       list: () => [
         { name: 'fetchIncrementalMessages' },
         { name: 'sendEmail', description: 'Send mail', inputSchema: { type: 'object' } }
       ],
-      invoke: async (operation, input, context) => ({
-        operation,
+      invoke: async (action, input, context) => ({
+        action,
         input,
         bindingId: context.bindingId,
         provider: context.provider
@@ -48,14 +53,14 @@ describe('ConnectorInvocationRuntimeCapability and operations contracts', () => 
         label: { en_US: 'Mail', zh_Hans: '邮箱' },
         authMethods: [{ id: 'imap_smtp', type: 'api_key', label: 'IMAP/SMTP', credentials: { fields: [] } }]
       },
-      operations
+      actions
     }
 
-    expect(strategy.operations?.list()).toEqual([
+    expect(strategy.actions?.list()).toEqual([
       { name: 'fetchIncrementalMessages' },
       { name: 'sendEmail', description: 'Send mail', inputSchema: { type: 'object' } }
     ])
-    const output = await strategy.operations?.invoke(
+    const output = await strategy.actions?.invoke(
       'fetchIncrementalMessages',
       { folder: 'INBOX' },
       {
@@ -67,7 +72,7 @@ describe('ConnectorInvocationRuntimeCapability and operations contracts', () => 
       }
     )
     expect(output).toEqual({
-      operation: 'fetchIncrementalMessages',
+      action: 'fetchIncrementalMessages',
       input: { folder: 'INBOX' },
       bindingId: 'b1',
       provider: 'mail'

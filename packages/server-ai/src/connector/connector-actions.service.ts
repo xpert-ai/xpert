@@ -4,17 +4,17 @@ import { InjectRepository } from '@nestjs/typeorm'
 import { IsNull, Repository } from 'typeorm'
 import { t } from 'i18next'
 import {
-    ConnectorInvocationRuntimeCapability,
+    ConnectorActionsRuntimeCapability,
     RequestContext,
     type AgentMiddlewareRuntimeScope,
-    type ConnectorBackgroundAssistantContext,
-    type ConnectorInvocationScopedApi,
-    type ConnectorInvocationRequest,
-    type ConnectorInvocationResult,
-    type ConnectorInvocationRuntimeApi,
-    type ConnectorInvocationTarget,
-    type ConnectorOperationProvider,
-    type ConnectorOperationExecutionContext
+    type ConnectorAssistantContext,
+    type ConnectorActionsScopedApi,
+    type ConnectorActionRequest,
+    type ConnectorActionResult,
+    type ConnectorActionsApi,
+    type ConnectorActionTarget,
+    type ConnectorActionProvider,
+    type ConnectorActionExecutionContext
 } from '@xpert-ai/plugin-sdk'
 import { XpertTypeEnum, type IXpert, type TXpertTeamNode } from '@xpert-ai/contracts'
 import { isUUID } from 'class-validator'
@@ -38,13 +38,13 @@ import {
     bindingUnhealthy,
     expectsConnector
 } from './connector-binding-identity'
-import { invocationErrorCode, publicOperationError } from './connector-operation-error'
+import { actionErrorCode, publicActionError } from './connector-action-error'
 import { ConnectorProviderService } from './connector-provider.service'
 import { ConnectorService } from './connector.service'
 
 type InstallationAccess = { workspaceId: string; bindingIds: Set<string> }
 
-type AuthorizedInvocation = ConnectorGraphGrants & {
+type AuthorizedActionScope = ConnectorGraphGrants & {
     installation?: InstallationAccess
     tenantId: string
     organizationId: string | null
@@ -52,14 +52,14 @@ type AuthorizedInvocation = ConnectorGraphGrants & {
     allowedWorkspaceIds: string[]
     actorUserId: string | null
     xpertId: string
-    jobSource?: string
+    source?: string
 }
 
-type Authorize = () => Promise<AuthorizedInvocation>
+type Authorize = () => Promise<AuthorizedActionScope>
 
 @Injectable()
-export class ConnectorInvocationRuntimeService implements ConnectorInvocationRuntimeApi {
-    private readonly logger = new Logger(ConnectorInvocationRuntimeService.name)
+export class ConnectorActionsRuntimeService implements ConnectorActionsApi {
+    private readonly logger = new Logger(ConnectorActionsRuntimeService.name)
 
     constructor(
         @InjectRepository(Connector)
@@ -83,23 +83,23 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         private readonly queries: QueryBus
     ) {}
 
-    readonly listOperations: ConnectorInvocationRuntimeApi['listOperations'] = rejectUnscopedInvocation
-    readonly invoke: ConnectorInvocationRuntimeApi['invoke'] = rejectUnscopedInvocation
+    readonly listActions: ConnectorActionsApi['listActions'] = rejectUnscopedAction
+    readonly invoke: ConnectorActionsApi['invoke'] = rejectUnscopedAction
 
-    createScopedApi(scope: AgentMiddlewareRuntimeScope, draft?: ConnectorGraphGrants): ConnectorInvocationRuntimeApi {
+    createScopedApi(scope: AgentMiddlewareRuntimeScope, draft?: ConnectorGraphGrants): ConnectorActionsApi {
         return {
             ...this.bind(() => this.authorizeInteractive(scope, draft)),
-            forBackgroundAssistant: () => {
+            forAssistant: () => {
                 throw new ForbiddenException(accessDeniedMessage())
             }
         }
     }
 
-    forBackgroundAssistant(principal: ConnectorBackgroundAssistantContext): ConnectorInvocationScopedApi {
+    forAssistant(principal: ConnectorAssistantContext): ConnectorActionsScopedApi {
         const tenantId = normalizeOptional(principal?.tenantId)
         const xpertId = normalizeOptional(principal?.xpertId)
-        const jobSource = normalizeOptional(principal?.jobSource)
-        if (!tenantId || !xpertId || !jobSource) throw new ForbiddenException(accessDeniedMessage())
+        const source = normalizeOptional(principal?.source)
+        if (!tenantId || !xpertId || !source) throw new ForbiddenException(accessDeniedMessage())
         const initiatedByUserId = normalizeOptional(principal.initiatedByUserId)
         if (principal.initiatedByUserId != null && (!initiatedByUserId || !isUUID(initiatedByUserId))) {
             throw new BadRequestException(t('server-ai:Error.ConnectorScopeInvalid'))
@@ -108,71 +108,71 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             ...principal,
             tenantId,
             xpertId,
-            jobSource,
+            source,
             initiatedByUserId
         }
-        return this.bind(() => this.authorizeBackground(snapshot))
+        return this.bind(() => this.authorizeAssistant(snapshot))
     }
 
-    private bind(authorize: Authorize): ConnectorInvocationScopedApi {
+    private bind(authorize: Authorize): ConnectorActionsScopedApi {
         return {
-            listOperations: (target) => this.listAuthorized(authorize, target),
+            listActions: (target) => this.listAuthorized(authorize, target),
             invoke: (request) => this.invokeAuthorized(authorize, request)
         }
     }
 
-    private async operationStrategy(provider: string, organizationId: string | undefined, tenantId: string) {
+    private async actionStrategy(provider: string, organizationId: string | undefined, tenantId: string) {
         try {
             return await this.connectorProviders.getRuntime(provider, organizationId, tenantId)
         } catch (error) {
             if (error instanceof ForbiddenException) throw new ForbiddenException(accessDeniedMessage())
-            if (error instanceof NotFoundException) throw new NotFoundException(operationsUnsupportedMessage(provider))
+            if (error instanceof NotFoundException) throw new NotFoundException(actionsUnsupportedMessage(provider))
             if (error instanceof BadRequestException) throw bindingUnhealthy()
-            throw publicOperationError(error, 'discovery')
+            throw publicActionError(error, 'discovery')
         }
     }
 
-    private async listAuthorized(authorize: Authorize, target: ConnectorInvocationTarget) {
+    private async listAuthorized(authorize: Authorize, target: ConnectorActionTarget) {
         const container = await authorize()
         const binding = await this.resolveBinding(container, target)
-        const strategy = await this.operationStrategy(
+        const strategy = await this.actionStrategy(
             binding.provider,
             binding.organizationId ?? undefined,
             binding.tenantId
         )
-        if (!strategy.operations) throw new BadRequestException(operationsUnsupportedMessage(binding.provider))
-        const operations = listProviderOperations(strategy.operations).map(({ name, description, inputSchema }) => ({
+        if (!strategy.actions) throw new BadRequestException(actionsUnsupportedMessage(binding.provider))
+        const actions = listProviderActions(strategy.actions).map(({ name, description, inputSchema }) => ({
             name,
             ...(description === undefined ? {} : { description }),
             ...(inputSchema === undefined ? {} : { inputSchema })
         }))
         const identity = await this.checkIdentity(binding, container, target)
-        return { ...identity, bindingId: binding.id, provider: binding.provider, operations }
+        return { ...identity, bindingId: binding.id, provider: binding.provider, actions }
     }
 
     private async invokeAuthorized<T>(
         authorize: Authorize,
-        request: ConnectorInvocationRequest
-    ): Promise<ConnectorInvocationResult<T>> {
-        const operationName = normalizeOptional(request?.operation)
-        if (!operationName) throw new ForbiddenException(accessDeniedMessage())
+        request: ConnectorActionRequest
+    ): Promise<ConnectorActionResult<T>> {
+        const actionName = normalizeOptional(request?.action)
+        if (!actionName) throw new ForbiddenException(accessDeniedMessage())
         const container = await authorize()
         const binding = await this.resolveBinding(container, request)
         let denial: string | undefined
-        let result: ConnectorInvocationResult<T>
+        let result: ConnectorActionResult<T>
         try {
-            const strategy = await this.operationStrategy(
+            const strategy = await this.actionStrategy(
                 binding.provider,
                 binding.organizationId ?? undefined,
                 binding.tenantId
             )
-            if (!strategy.operations) {
+            if (!strategy.actions) {
                 denial = 'operations_unsupported'
-                throw new BadRequestException(operationsUnsupportedMessage(binding.provider))
+                throw new BadRequestException(actionsUnsupportedMessage(binding.provider))
             }
-            if (!listProviderOperations(strategy.operations).some(({ name }) => name === operationName)) {
+            if (!listProviderActions(strategy.actions).some(({ name }) => name === actionName)) {
                 denial = 'operation_not_declared'
-                throw new BadRequestException(operationNotDeclaredMessage(binding.provider, operationName))
+                throw new BadRequestException(actionNotDeclaredMessage(binding.provider, actionName))
             }
 
             assertExpectedConnector(binding, request)
@@ -181,7 +181,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 .catch((error: unknown) => {
                     if (error instanceof ForbiddenException) throw new ForbiddenException(accessDeniedMessage())
                     if (error instanceof ConnectorCredentialChangedError) throw bindingChanged()
-                    const safe = publicOperationError(error, 'credential')
+                    const safe = publicActionError(error, 'credential')
                     if (
                         error instanceof BadRequestException &&
                         safe.code === 'operation_failed' &&
@@ -198,7 +198,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 const verified = assertExpectedConnector(current, request)
                 if (verified.connectorVersion !== identity.connectorVersion) throw bindingChanged()
             }
-            const executionContext: ConnectorOperationExecutionContext = {
+            const executionContext: ConnectorActionExecutionContext = {
                 scope: {
                     tenantId: binding.tenantId,
                     organizationId: binding.organizationId ?? null
@@ -211,19 +211,19 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             }
             let output: unknown
             try {
-                output = await strategy.operations.invoke(operationName, request.input ?? {}, executionContext)
+                output = await strategy.actions.invoke(actionName, request.input ?? {}, executionContext)
             } catch (error) {
-                throw publicOperationError(error, 'dispatch')
+                throw publicActionError(error, 'dispatch')
             }
             result = {
                 ...identity,
                 bindingId: binding.id,
                 provider: binding.provider,
-                operation: operationName,
+                action: actionName,
                 output: output as T
             }
         } catch (error) {
-            await this.tryRecordAudit(binding, container, 'denied', denial ?? invocationErrorCode(error))
+            await this.tryRecordAudit(binding, container, 'denied', denial ?? actionErrorCode(error))
             throw error
         }
         await this.tryRecordAudit(binding, container, 'resolved', null)
@@ -233,7 +233,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
     private async authorizeInteractive(
         scope: AgentMiddlewareRuntimeScope,
         draft?: ConnectorGraphGrants
-    ): Promise<AuthorizedInvocation> {
+    ): Promise<AuthorizedActionScope> {
         const { tenantId, userId, xpertId, viewHost } = scope
         const organizationId = scope.organizationId ?? null
         const projectId = normalizeOptional(scope.projectId)
@@ -304,8 +304,8 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         }
     }
 
-    private async authorizeBackground(principal: ConnectorBackgroundAssistantContext): Promise<AuthorizedInvocation> {
-        const { tenantId, xpertId, jobSource } = principal
+    private async authorizeAssistant(principal: ConnectorAssistantContext): Promise<AuthorizedActionScope> {
+        const { tenantId, xpertId, source } = principal
         const organizationId = principal.organizationId ?? null
         const projectId = normalizeOptional(principal.projectId)
         const current = await this.projectXpertBindingService.resolveCurrentById(xpertId, { tenantId, organizationId })
@@ -339,7 +339,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
             tenantId,
             organizationId,
             projectId,
-            jobSource,
+            source,
             xpertId: current.id,
             actorUserId: principal.initiatedByUserId ?? null,
             ...(await this.resolveWorkspaceAccess(current, installationId)),
@@ -347,10 +347,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         }
     }
 
-    private async resolveBinding(
-        container: AuthorizedInvocation,
-        target: ConnectorInvocationTarget
-    ): Promise<Connector> {
+    private async resolveBinding(container: AuthorizedActionScope, target: ConnectorActionTarget): Promise<Connector> {
         const provider = normalizeOptional(target?.provider)
         if (!provider) throw new ForbiddenException(accessDeniedMessage())
         const bindingId = normalizeOptional(target.bindingId)
@@ -407,11 +404,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         return this.assertSharedBinding(preferred, container)
     }
 
-    private missingBinding(
-        container: AuthorizedInvocation,
-        target: ConnectorInvocationTarget,
-        provider: string
-    ): never {
+    private missingBinding(container: AuthorizedActionScope, target: ConnectorActionTarget, provider: string): never {
         const pin = container.connectorBindingIds.some(
             (id) => (!target.bindingId || target.bindingId === id) && container.pinnedProviders.get(id) === provider
         )
@@ -421,25 +414,21 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
         throw bindingChanged()
     }
 
-    private async checkIdentity(
-        binding: Connector,
-        container: AuthorizedInvocation,
-        target: ConnectorInvocationTarget
-    ) {
+    private async checkIdentity(binding: Connector, container: AuthorizedActionScope, target: ConnectorActionTarget) {
         try {
             return assertExpectedConnector(binding, target)
         } catch (error) {
-            await this.tryRecordAudit(binding, container, 'denied', invocationErrorCode(error))
+            await this.tryRecordAudit(binding, container, 'denied', actionErrorCode(error))
             throw error
         }
     }
 
-    private async denyConnector(container: AuthorizedInvocation, binding?: Connector): Promise<never> {
+    private async denyConnector(container: AuthorizedActionScope, binding?: Connector): Promise<never> {
         if (binding) await this.tryRecordAudit(binding, container, 'denied', 'assistant_connector_not_granted')
         throw new ForbiddenException(accessDeniedMessage())
     }
 
-    private async assertSharedBinding(binding: Connector, container: AuthorizedInvocation): Promise<Connector> {
+    private async assertSharedBinding(binding: Connector, container: AuthorizedActionScope): Promise<Connector> {
         if (binding.authorizationMode !== 'shared') {
             const code = 'personal_connector_forbidden'
             await this.tryRecordAudit(binding, container, 'denied', code)
@@ -514,7 +503,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
 
     private async tryRecordAudit(
         binding: Connector,
-        container: AuthorizedInvocation,
+        container: AuthorizedActionScope,
         outcome: 'resolved' | 'denied',
         errorCode: string | null
     ) {
@@ -542,7 +531,7 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
                 event: 'connector_invocation_denied',
                 connectorId: binding.id,
                 provider: binding.provider,
-                mode: container.jobSource ? 'background_job' : 'interactive',
+                mode: container.source ? 'background_job' : 'interactive',
                 errorCode
             })
         }
@@ -550,20 +539,20 @@ export class ConnectorInvocationRuntimeService implements ConnectorInvocationRun
 }
 
 @Injectable()
-@RuntimeCapabilityProvider(ConnectorInvocationRuntimeCapability)
-export class ConnectorInvocationRootApi implements ConnectorInvocationRuntimeApi {
-    readonly listOperations: ConnectorInvocationRuntimeApi['listOperations']
-    readonly invoke: ConnectorInvocationRuntimeApi['invoke']
-    readonly forBackgroundAssistant: ConnectorInvocationRuntimeApi['forBackgroundAssistant']
+@RuntimeCapabilityProvider(ConnectorActionsRuntimeCapability)
+export class ConnectorActionsRootApi implements ConnectorActionsApi {
+    readonly listActions: ConnectorActionsApi['listActions']
+    readonly invoke: ConnectorActionsApi['invoke']
+    readonly forAssistant: ConnectorActionsApi['forAssistant']
 
-    constructor(service: ConnectorInvocationRuntimeService) {
-        this.listOperations = service.listOperations.bind(service)
+    constructor(service: ConnectorActionsRuntimeService) {
+        this.listActions = service.listActions.bind(service)
         this.invoke = service.invoke.bind(service)
-        this.forBackgroundAssistant = service.forBackgroundAssistant.bind(service)
+        this.forAssistant = service.forAssistant.bind(service)
     }
 }
 
-async function rejectUnscopedInvocation(): Promise<never> {
+async function rejectUnscopedAction(): Promise<never> {
     const code = 'unscoped_invocation_forbidden'
     throw new ForbiddenException({ statusCode: 403, code, message: `${accessDeniedMessage()} (${code})` })
 }
@@ -576,7 +565,7 @@ function matchesScope(
     return resource.tenantId === tenantId && (resource.organizationId ?? null) === organizationId
 }
 
-function isBindingInScope(container: AuthorizedInvocation, binding: Connector) {
+function isBindingInScope(container: AuthorizedActionScope, binding: Connector) {
     if (!matchesScope(binding, container.tenantId, container.organizationId)) return false
     if (binding.scopeType === 'project') return !!container.projectId && binding.projectId === container.projectId
     if (binding.scopeType !== 'workspace' || !container.allowedWorkspaceIds.includes(binding.workspaceId)) return false
@@ -584,7 +573,7 @@ function isBindingInScope(container: AuthorizedInvocation, binding: Connector) {
     return !installation || installation.workspaceId !== binding.workspaceId || installation.bindingIds.has(binding.id)
 }
 
-function hasMatchingPin(container: AuthorizedInvocation, binding: Connector) {
+function hasMatchingPin(container: AuthorizedActionScope, binding: Connector) {
     return (
         container.connectorBindingIds.includes(binding.id) &&
         container.pinnedProviders.get(binding.id) === binding.provider
@@ -617,11 +606,11 @@ function appendUnique(list: string[], value: string | null | undefined) {
     }
 }
 
-function listProviderOperations(operations?: ConnectorOperationProvider) {
+function listProviderActions(actions?: ConnectorActionProvider) {
     try {
-        return operations?.list() ?? []
+        return actions?.list() ?? []
     } catch (error) {
-        throw publicOperationError(error, 'discovery')
+        throw publicActionError(error, 'discovery')
     }
 }
 
@@ -631,17 +620,17 @@ function accessDeniedMessage() {
     })
 }
 
-function operationsUnsupportedMessage(provider: string) {
-    return t('server-ai:Error.ConnectorOperationsUnsupported', {
+function actionsUnsupportedMessage(provider: string) {
+    return t('server-ai:Error.ConnectorActionsUnsupported', {
         provider,
-        defaultValue: `Connector '${provider}' does not expose programmatic operations`
+        defaultValue: `Connector '${provider}' does not expose programmatic actions`
     })
 }
 
-function operationNotDeclaredMessage(provider: string, operation: string) {
-    return t('server-ai:Error.ConnectorOperationNotDeclared', {
+function actionNotDeclaredMessage(provider: string, action: string) {
+    return t('server-ai:Error.ConnectorActionNotDeclared', {
         provider,
-        operation,
-        defaultValue: `Connector '${provider}' does not declare operation '${operation}'`
+        action,
+        defaultValue: `Connector '${provider}' does not declare action '${action}'`
     })
 }

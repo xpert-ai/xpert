@@ -1,5 +1,5 @@
 import type { ConnectorDocumentSource } from './document-source'
-import type { ConnectorOperationProvider } from './operations'
+import type { ConnectorActionProvider } from './actions'
 import type { I18nText, IconDefinition } from '@xpert-ai/contracts'
 
 export type RuntimeI18nText = I18nText
@@ -672,8 +672,8 @@ export type ConnectorAuthorizationPollResult =
 export interface ConnectorStrategyRuntime {
   /** Optional read-only document adapter, independent of knowledge ingestion and remote editing. */
   documents?: ConnectorDocumentSource
-  /** Optional governed programmatic operations executed by the host with resolved credentials. */
-  operations?: ConnectorOperationProvider
+  /** Programmatic actions executed by the host with resolved credentials. */
+  actions?: ConnectorActionProvider
   definition: ConnectorStrategyDefinition
   connect?(input: ConnectorConnectInput): Promise<ConnectorConnectResult>
   exchangeAuthorizationCode?(input: ConnectorAuthorizationCodeInput): Promise<ConnectorCredential>
