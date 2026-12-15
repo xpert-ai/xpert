@@ -5,6 +5,7 @@
     (collapsed() ? 'mx-auto size-10 justify-center p-0' : 'w-full px-2.5') +
     (active() ? ' bg-components-list-option-active-bg text-text-primary!' : '')
   "
+  [attr.aria-current]="active() ? 'page' : null"
   [attr.aria-label]="'XP.MENU.Workspace' | translate"
   [attr.data-sidebar-panel-title]="'XP.MENU.Workspace' | translate"
   [xpSidebarPanelTrigger]="panel"

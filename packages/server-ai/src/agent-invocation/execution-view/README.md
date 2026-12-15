@@ -65,6 +65,6 @@ An execution created before activity capture has no reconstructed transcript. Ex
 
 ## Verification
 
-See [implementation and acceptance record](../../../../../docs/plans/2026-10-07-coding-cli-execution-view-implementation.md). Protocol fixtures live with the runtime plugin; PostgreSQL integration tests cover transaction/cursor concurrency, large-output references, snapshot merging and retention. View tests cover scope boundaries, revoked bindings, unavailable adapters and pinned artifacts. Real CLI receipts stay in protected local acceptance storage rather than source control.
+See the [execution guide](../../../../../docs/en/guides/agent-invocation.mdx) and [acceptance record](../../../../../docs/plans/2026-10-07-coding-cli-acceptance.md). Protocol fixtures live with the runtime plugin; PostgreSQL integration tests cover transaction/cursor concurrency, large-output references, snapshot merging and retention. View tests cover scope boundaries, revoked bindings, unavailable adapters and pinned artifacts. Real CLI receipts stay in protected local acceptance storage rather than source control.
 
 Run `node --test packages/server-ai/src/agent-invocation/remote-components/download.test.mjs` for both views' download protocol regressions: authorized binary data, HTTP grants, malformed/executable URLs, attachment-only HTML, stale selections and Blob cleanup. Browser acceptance must also click both real download controls in the sandboxed workbench and compare the saved files with the exported artifact.

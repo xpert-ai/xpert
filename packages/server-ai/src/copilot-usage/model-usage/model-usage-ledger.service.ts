@@ -1,3 +1,4 @@
+import { ModelUsageSettlementService, type ModelUsageSettlementResult } from './model-usage-settlement.service'
 import {
     modelUsageRequestKeySql,
     modelUsageAccountKeySql,
@@ -31,8 +32,7 @@ import type {
     ModelUsageLedgerModality,
     ModelUsageMetric,
     ModelUsagePricingSnapshot,
-    ModelUsageReport,
-    ModelUsageReportResult
+    ModelUsageReport
 } from '@xpert-ai/contracts'
 import { MembershipLedgerSourceEnum, ModelGatewayUsageChannelEnum } from '@xpert-ai/contracts'
 import { Injectable } from '@nestjs/common'
@@ -42,7 +42,6 @@ import { randomUUID } from 'node:crypto'
 import { In, type Repository } from 'typeorm'
 import { MembershipPointLedger } from '../../membership/membership-point-ledger.entity'
 import { settleChargeToCny } from '../../membership/model-billing'
-import { MembershipService } from '../../membership/membership.service'
 import { formatInUTC0 } from '../../shared/utils'
 import type {
     CopilotModelUsageRecordingScope,
@@ -58,19 +57,19 @@ export class ModelUsageLedgerService {
     constructor(
         @InjectRepository(MembershipPointLedger)
         private readonly repository: Repository<MembershipPointLedger>,
-        private readonly membership: MembershipService,
         @InjectRepository(User)
-        private readonly userRepository: Repository<User>
+        private readonly userRepository: Repository<User>,
+        private readonly settlement: ModelUsageSettlementService
     ) {}
 
     async recordTokenUsage(
         scope: CopilotTokenUsageRecordingScope,
         report: CopilotTokenUsageReport
-    ): Promise<ModelUsageReportResult> {
+    ): Promise<ModelUsageSettlementResult> {
         const requestId = requireText(report.requestId, 'request ID')
         const totalTokens = normalizeTokenCount(report.totalTokens)
         if (!totalTokens) {
-            return { requestId, recorded: false, ledgerIds: [] }
+            return { requestId, recorded: false, ledgerIds: [], settlementStatus: 'ignored' }
         }
         const recordedAt = normalizeDate(report.recordedAt) ?? new Date()
         const reportedPriceAmount = normalizePriceAmount(report.priceAmount)
@@ -104,6 +103,8 @@ export class ModelUsageLedgerService {
             pointsDelta: 0,
             requestId,
             revision: 1,
+            threadId: scope.originId,
+            accessSource: scope.modelAccess?.accessSource,
             originType: 'model',
             originId: normalizeText(scope.originId) ?? requestId,
             originExecutionId: normalizeText(scope.originExecutionId) ?? null,
@@ -141,121 +142,41 @@ export class ModelUsageLedgerService {
             settlementAmount: settlement?.amount ?? null,
             exchangeRate: settlement?.exchangeRate ?? null
         })
-        const insert = await this.repository
-            .createQueryBuilder()
-            .insert()
-            .into(MembershipPointLedger)
-            .values(entry)
-            .orIgnore()
-            .execute()
-        const entries = await this.repository.find({
-            where: {
-                tenantId: scope.tenantId,
-                providerScopeId: scope.providerScopeId,
-                requestId,
-                unit: 'token',
-                revision: 1
-            }
-        })
-        for (const stored of entries) {
-            if (!stored.userId || !stored.settlementAmount || stored.settlementAmount <= 0) {
-                continue
-            }
-            await this.membership.recordUsage({
-                tenantId: scope.tenantId,
-                organizationId: scope.organizationId,
-                copilotOrganizationId: scope.copilotOrganizationId,
-                userId: stored.userId,
-                provider: stored.provider,
-                model: stored.model ?? undefined,
-                tokenUsed: stored.totalTokens ?? 0,
-                priceAmount: stored.priceAmount,
-                priceCurrency: stored.priceCurrency,
-                settlementAmount: stored.settlementAmount,
-                settlementCurrency: stored.settlementCurrency,
-                exchangeRate: stored.exchangeRate,
-                sourceReference: `model-usage-charge:${stored.id}`,
-                usageHour: stored.usageHour ?? undefined,
-                xpertId: scope.xpertId,
-                threadId: scope.originId ?? undefined,
-                copilotId: stored.copilotId ?? undefined,
-                modelAccess: scope.modelAccess
-            })
-        }
-        return {
-            requestId,
-            recorded: insert.identifiers.length > 0,
-            ledgerIds: entries.map((item) => item.id)
-        }
+        return this.settlement.record({ ...scope, threadId: scope.originId }, [entry], { kind: 'token', report })
     }
 
     async recordUsage(
         scope: CopilotModelUsageRecordingScope,
         report: ModelUsageReport,
         pricingSnapshot: ModelUsagePricingSnapshot
-    ): Promise<ModelUsageReportResult> {
+    ): Promise<ModelUsageSettlementResult> {
         const metrics = normalizeModelUsageMetrics(report.metrics)
-        const requestId = requireText(report.requestId, 'request ID')
-        const recordedAt = normalizeDate(report.recordedAt) ?? new Date()
-        const normalizedReport = { ...report, requestId, recordedAt }
-
-        const { inserted, entries } = await this.repository.manager.transaction(async (manager) => {
-            let inserted = 0
-            for (const metric of metrics) {
-                const entry = manager.create(
-                    MembershipPointLedger,
-                    toLedgerEntry(scope, normalizedReport, metric, pricingSnapshot)
-                )
-                const result = await manager
-                    .createQueryBuilder()
-                    .insert()
-                    .into(MembershipPointLedger)
-                    .values(entry)
-                    .orIgnore()
-                    .execute()
-                inserted += result.identifiers.length
-            }
-            const entries = await manager.find(MembershipPointLedger, {
-                where: {
-                    tenantId: scope.tenantId,
-                    providerScopeId: scope.providerScopeId,
-                    requestId,
-                    revision: 1
-                }
-            })
-            return { inserted, entries }
-        })
-
-        for (const entry of entries) {
-            if (!entry.userId || !entry.settlementAmount || entry.settlementAmount <= 0) {
-                continue
-            }
-            await this.membership.recordUsage({
-                tenantId: scope.tenantId,
-                organizationId: scope.organizationId,
-                copilotOrganizationId: scope.copilotOrganizationId,
-                userId: entry.userId,
-                provider: entry.provider,
-                model: entry.model ?? undefined,
-                tokenUsed: entry.totalTokens ?? 0,
-                priceAmount: entry.priceAmount,
-                priceCurrency: entry.priceCurrency,
-                settlementAmount: entry.settlementAmount,
-                settlementCurrency: entry.settlementCurrency,
-                exchangeRate: entry.exchangeRate,
-                sourceReference: `model-usage-charge:${entry.id}`,
-                usageHour: entry.usageHour ?? undefined,
-                xpertId: scope.xpertId,
-                copilotId: entry.copilotId ?? undefined,
-                modelAccess: scope.modelAccess
-            })
+            .map((metric) =>
+                metric.unit === 'token' && metric.totalTokens == null
+                    ? { ...metric, totalTokens: (metric.promptTokens ?? 0) + (metric.completionTokens ?? 0) }
+                    : metric
+            )
+            .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        const normalized = {
+            ...report,
+            model: normalizeText(report.model),
+            requestId: requireText(report.requestId, 'request ID'),
+            metrics,
+            recordedAt: normalizeDate(report.recordedAt) ?? new Date()
         }
-
-        return {
-            requestId,
-            recorded: inserted > 0,
-            ledgerIds: entries.map((entry) => entry.id)
-        }
+        const entries = metrics.map((metric) =>
+            this.repository.create(toLedgerEntry(scope, normalized, metric, pricingSnapshot))
+        )
+        const { requestId, recorded, ledgerIds, settlementStatus, review } = await this.settlement.record(
+            scope,
+            entries,
+            {
+                kind: 'metrics',
+                report: normalized,
+                pricing: pricingSnapshot
+            }
+        )
+        return { requestId, recorded, ledgerIds, settlementStatus, review }
     }
 
     async getUsages(executionIds: string[], tenantId: string): Promise<IModelUsageDetails[]> {

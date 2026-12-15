@@ -1,3 +1,4 @@
+import { queueIdentityFixture } from '../../../../../../server/src/managed-queue/managed-queue-identity.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { Queue, Worker } from 'bullmq'
 import { DiscoveryService, Reflector } from '@nestjs/core'
@@ -95,13 +96,12 @@ export function pipelineQueueFixture(
                 concurrency: 2,
                 handler: (job, scope) => service.handle(job, scope)
             })
-            const identities = { resolve: async (id: string, tenantId: string) => ({ id, tenantId }) }
             const controlRunner = {
                 run: jest.fn().mockRejectedValue(new Error('Unexpected controlled projection delivery'))
             } as unknown as TaskControlRunner
             const processor = new ManagedQueueProcessor(
                 registry,
-                identities as ConstructorParameters<typeof ManagedQueueProcessor>[1],
+                queueIdentityFixture().adapter,
                 controls,
                 controlRunner
             )

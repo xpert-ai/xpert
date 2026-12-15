@@ -1,10 +1,4 @@
-<section class="mx-auto flex w-full max-w-7xl flex-col gap-5">
-  <xp-skill-plaza-hero
-    [search]="search()"
-    [workspaceId]="workspace()?.id ?? null"
-    (searchChange)="updateSearch($event)"
-  />
-
+<section class="mx-auto flex w-full flex-col gap-5">
   @if (activePlazaTab() !== 'favorites' && loadingRepositories()) {
     <div class="flex min-h-40 items-center justify-center rounded-lg border border-border bg-card">
       <span class="text-sm text-muted-foreground">
@@ -54,7 +48,7 @@
       @switch (activePlazaTab()) {
         @case ('favorites') {
           <section class="space-y-4">
-            <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div class="flex flex-col gap-3 @2xl/explore:flex-row @2xl/explore:items-end @2xl/explore:justify-between">
               <div>
                 <h3 class="text-lg font-semibold text-foreground">
                   {{ 'XP.Explore.MyFavoritesTitle' | translate: { Default: 'My Favorites' } }}
@@ -105,7 +99,7 @@
                 </div>
               </div>
             } @else {
-              <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+              <div class="grid grid-cols-1 gap-3 @3xl/explore:grid-cols-2 @6xl/explore:grid-cols-3">
                 @for (skill of mineSkills(); track skill.id || skill.name || skill.packagePath) {
                   <z-card
                     class="group/favorite cursor-pointer rounded-lg border-border bg-card/95 py-0 shadow-none transition-colors hover:border-primary/40"
@@ -167,7 +161,7 @@
         }
 
         @case ('enterprise') {
-          <section class="space-y-6">
+          <section class="flex flex-col gap-6">
             <div class="flex flex-col gap-1">
               <h3 class="text-lg font-semibold text-foreground">
                 {{ 'XP.Explore.EnterpriseAreaTitle' | translate: { Default: 'Enterprise Area' } }}
@@ -213,7 +207,7 @@
         }
 
         @default {
-          <section class="space-y-5">
+          <section class="flex flex-col gap-6">
             <xp-skill-featured-grid
               [items]="filteredFeaturedSkills()"
               [loading]="loadingMarket()"
@@ -227,23 +221,11 @@
               (viewMore)="showEnterpriseSkills()"
             />
 
-            <section class="space-y-3">
-              <div class="flex flex-col gap-1 md:flex-row md:items-end md:justify-between">
-                <div>
-                  <h3 class="text-lg font-semibold text-foreground">
-                    {{ 'XP.Explore.AllSkillsTitle' | translate: { Default: 'All Skills' } }}
-                  </h3>
-                  <p class="text-sm text-muted-foreground">
-                    {{
-                      'XP.Explore.AllSkillsHint'
-                        | translate
-                          : {
-                              Default:
-                                'Browse all available skills by repository, search live data in the current tab, and keep loading more as you scroll.'
-                            }
-                    }}
-                  </p>
-                </div>
+            <section class="flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-3">
+                <h3 class="text-lg font-semibold text-foreground">
+                  {{ 'XP.Explore.AllSkillsTitle' | translate: { Default: 'All Skills' } }}
+                </h3>
                 <button z-button zType="ghost" zSize="sm" type="button" (click)="showEnterpriseSkills()">
                   <z-icon zType="huge-filter" zSize="sm" />
                   {{ 'XP.KEY_WORDS.Filter' | translate: { Default: 'Filter' } }}

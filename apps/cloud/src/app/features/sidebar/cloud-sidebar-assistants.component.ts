@@ -3,6 +3,8 @@ import { WORKBENCH_VIEW_MENU_CLICK } from '../chat/bosi/bosi-workbench-view-url-
 import { CloudSidebarGroupsComponent } from './cloud-sidebar-groups.component'
 import { CloudSidebarPanelTriggerDirective } from './cloud-sidebar-panel-trigger.directive'
 import {
+  ASSISTANT_LIBRARY_VIEW,
+  openAssistantLibrary,
   AssistantMenuItem,
   AssistantMenuState,
   AssistantConversationState,
@@ -23,14 +25,15 @@ import {
   effect,
   inject,
   input,
-  signal
+  signal,
+  untracked
 } from '@angular/core'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop'
 import { NavigationEnd, Router } from '@angular/router'
-import { TranslateModule } from '@ngx-translate/core'
+import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ZardIconComponent, ZardMenuImports, ZardTooltipImports } from '@xpert-ai/headless-ui'
-import { AGENT_WORKBENCH_SLOT, type IconDefinition, type XpertExtensionViewManifest } from '@xpert-ai/contracts'
+import { AGENT_WORKBENCH_SLOT } from '@xpert-ai/contracts'
 import { combineLatest, debounceTime, forkJoin, merge, of } from 'rxjs'
 import { catchError, distinctUntilChanged, filter, map, startWith, switchMap } from 'rxjs/operators'
 import {
@@ -298,6 +301,17 @@ export class CloudSidebarAssistantsComponent {
     return this.xperts().find((xpert) => xpert.id === assistantId) ?? null
   })
   readonly isBosiConfigured = computed(() => !!this.boundXpert())
+  readonly #bosiPanelRequest = signal(0)
+  activateBosiPanel() {
+    this.#bosiPanelRequest.update((count) => count + 1)
+  }
+  readonly bosiLibrary = computed(() => {
+    const bosi = this.boundXpert()
+    return bosi
+      ? this.assistantMenuState(bosi).items.find((item) => item.viewKey === ASSISTANT_LIBRARY_VIEW)
+      : undefined
+  })
+  readonly #libraryTitle = toSignal(inject(TranslateService).stream('XP.WorkspaceFiles.Title'))
   readonly listXperts = computed(() => {
     const boundId = this.boundXpert()?.id
     const items = this.xperts().filter((xpert) => xpert.id !== boundId)
@@ -432,6 +446,10 @@ export class CloudSidebarAssistantsComponent {
       this.assistantConversations.set({})
       this.expandedAssistantId.set(null)
     })
+    effect(() => {
+      const bosi = this.boundXpert()
+      if (bosi && this.#bosiPanelRequest()) untracked(() => this.loadAssistantMenu(bosi))
+    })
     this.#conversationService.sidebarRefresh$.pipe(takeUntilDestroyed()).subscribe(({ xpertId }) => {
       const xpert = this.listXperts().find((item) => item.id === xpertId)
       if (!xpert || !this.assistantConversations()[xpertId]?.loaded) return
@@ -502,9 +520,14 @@ export class CloudSidebarAssistantsComponent {
   }
 
   filteredAssistantViews(xpert: IXpert, query: string) {
-    return this.assistantMenuState(xpert).items.filter(
-      (item) => !query.trim() || item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
-    )
+    const title = this.#libraryTitle()
+    return this.assistantMenuState(xpert)
+      .items.map((item) =>
+        item.viewKey === ASSISTANT_LIBRARY_VIEW && typeof title === 'string' && title !== 'XP.WorkspaceFiles.Title'
+          ? { ...item, title }
+          : item
+      )
+      .filter((item) => !query.trim() || item.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   }
 
   directoryAssistants(query: string) {
@@ -607,6 +630,10 @@ export class CloudSidebarAssistantsComponent {
       return
     }
 
+    if (item.viewKey === ASSISTANT_LIBRARY_VIEW) {
+      void openAssistantLibrary(this.#router, routeId)
+      return
+    }
     const queryParams = { view: item.viewKey, viewLayout: 'maximized' }
     if (this.isActive(xpert)) {
       void this.#router.navigate([], {
@@ -646,7 +673,12 @@ export class CloudSidebarAssistantsComponent {
   }
 
   isAssistantMenuItemActive(xpert: IXpert, item: AssistantMenuItem) {
-    return this.isActive(xpert) && viewKeysMatch(item.viewKey, this.currentViewKey())
+    if (!this.isActive(xpert) || !viewKeysMatch(item.viewKey, this.currentViewKey())) return false
+    if (item.viewKey !== ASSISTANT_LIBRARY_VIEW) return true
+    return (
+      !/^\/chat\/x\/[^/]+\/p\//.test(this.currentUrl()) &&
+      !this.#router.parseUrl(this.#router.url).queryParamMap.get('viewProject')
+    )
   }
 
   hasAssistantUnread(xpert: IXpert) {

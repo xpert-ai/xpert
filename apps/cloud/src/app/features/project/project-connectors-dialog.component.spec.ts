@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import type { ConnectorBinding, ConnectorStrategyDefinition } from '@xpert-ai/plugin-sdk/connector'
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
-import { of } from 'rxjs'
+import { of, Subject } from 'rxjs'
 import { ToastrService, XpertConnectorService } from '../../@core'
 import { XpertProjectConnectorsDialogComponent } from './project-connectors-dialog.component'
 
@@ -16,6 +16,25 @@ const legacyDefinition = {
   provider: 'legacy-provider',
   label: { en_US: 'Legacy provider' },
   auth: { type: 'oauth2' }
+} satisfies ConnectorStrategyDefinition
+
+const mailDefinition = {
+  provider: 'mail',
+  label: { en_US: 'Mail' },
+  authMethods: [
+    {
+      id: 'imap_smtp',
+      type: 'api_key',
+      label: 'IMAP/SMTP',
+      credentials: {
+        fields: [
+          { name: 'imapHost', label: 'IMAP Host', type: 'text', required: true },
+          { name: 'imapPass', label: 'IMAP Password', type: 'password', secret: true, required: true }
+        ],
+        defaultValues: { imapHost: 'imap.acme.com', imapPass: 'never-prefill' }
+      }
+    }
+  ]
 } satisfies ConnectorStrategyDefinition
 
 const personalBinding = {
@@ -33,8 +52,73 @@ const sharedBinding = {
   authorizationMode: 'shared'
 } satisfies ConnectorBinding
 
+const mailBinding = {
+  id: 'mail-binding',
+  provider: 'mail',
+  authMethodId: 'imap_smtp',
+  status: 'active',
+  scopeType: 'project',
+  scope: { type: 'project', projectId: 'project-1' },
+  authorizationMode: 'shared',
+  profile: { email: 'project-hr@acme.com' }
+} satisfies ConnectorBinding
+
 describe('XpertProjectConnectorsDialogComponent', () => {
-  afterEach(() => TestBed.resetTestingModule())
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+    TestBed.resetTestingModule()
+  })
+
+  it.each(['delete', 'close', 'destroy', 'switch'] as const)('stops a pending authorization on %s', async (action) => {
+    const { component, connectorService, fixture } = await createComponent({
+      canManage: true,
+      definitions: [sharedDefinition, mailDefinition],
+      bindings: [sharedBinding]
+    })
+    jest.useFakeTimers()
+    jest.spyOn(window, 'open').mockReturnValue(null)
+    const pending = {
+      status: 'pending',
+      connector: { ...sharedBinding, status: 'pending' },
+      authorizationUrl: '/authorize'
+    }
+    connectorService.connectBinding.mockReturnValue(of(pending))
+    const poll = new Subject<typeof pending>()
+    connectorService.bindingAuthorizationStatus.mockReturnValue(poll)
+    const form = component.formFor(sharedBinding, sharedDefinition)
+    await component.connect(sharedBinding, sharedDefinition)
+    expect(component.pendingAuthorizationUrls()[sharedBinding.id]).toBe('/authorize')
+    await jest.advanceTimersByTimeAsync(5000)
+    expect(connectorService.bindingAuthorizationStatus).toHaveBeenCalledTimes(1)
+    if (action === 'delete') await component.deleteBinding(sharedBinding)
+    if (action === 'close') component.close()
+    if (action === 'destroy') fixture.destroy()
+    if (action === 'switch') component.selectProvider(sharedDefinition.provider)
+    poll.next({ ...pending, authorizationUrl: '/late' })
+    await jest.advanceTimersByTimeAsync(15000)
+    expect(connectorService.bindingAuthorizationStatus).toHaveBeenCalledTimes(1)
+    expect(component.pendingAuthorizationUrls()).toEqual({})
+    if (action === 'delete') {
+      expect(component.bindings()).toEqual([])
+      expect(component.formFor(sharedBinding, sharedDefinition)).not.toBe(form)
+    }
+  })
+
+  it('makes no status request after deleting a pending binding before its timer fires', async () => {
+    const { component, connectorService } = await createComponent({
+      canManage: true,
+      definitions: [sharedDefinition],
+      bindings: [sharedBinding]
+    })
+    jest.useFakeTimers()
+    jest.spyOn(window, 'open').mockReturnValue(null)
+    connectorService.connectBinding.mockReturnValue(of({ authorizationUrl: '/authorize', connector: sharedBinding }))
+    await component.connect(sharedBinding, sharedDefinition)
+    await component.deleteBinding(sharedBinding)
+    await jest.advanceTimersByTimeAsync(15000)
+    expect(connectorService.bindingAuthorizationStatus).not.toHaveBeenCalled()
+  })
 
   it('loads definitions and bindings from the selected Project scope', async () => {
     const { component, connectorService } = await createComponent({
@@ -50,37 +134,36 @@ describe('XpertProjectConnectorsDialogComponent', () => {
     expect(component.availableDefinitions()).toEqual([])
   })
 
-  it('keeps a manager-created Project connection shared even if a legacy mode is requested', async () => {
+  it.each([legacyDefinition, sharedDefinition])(
+    'only creates shared Project bindings for $provider',
+    async (definition) => {
+      const { component, connectorService } = await createComponent({
+        canManage: true,
+        definitions: [definition],
+        bindings: []
+      })
+
+      component.selectProvider(definition.provider)
+      await component.createBinding()
+
+      expect(connectorService.createBinding).toHaveBeenCalledWith({
+        scope: { type: 'project', projectId: 'project-1' },
+        provider: definition.provider,
+        authorizationMode: 'shared'
+      })
+    }
+  )
+
+  it('does not let a manager connect a legacy personal binding', async () => {
     const { component, connectorService } = await createComponent({
       canManage: true,
       definitions: [sharedDefinition],
-      bindings: []
+      bindings: [personalBinding]
     })
 
-    component.selectProvider(sharedDefinition.provider)
-    component.selectMode('personal')
-    await component.createBinding()
-
-    expect(connectorService.createBinding).toHaveBeenCalledWith({
-      scope: { type: 'project', projectId: 'project-1' },
-      provider: sharedDefinition.provider,
-      authorizationMode: 'shared'
-    })
-  })
-
-  it('does not offer personal authorization even for providers advertising both modes', async () => {
-    const { component } = await createComponent({
-      canManage: true,
-      definitions: [legacyDefinition, sharedDefinition],
-      bindings: []
-    })
-
-    component.selectProvider(legacyDefinition.provider)
-    expect(component.canSelectAuthorizationMode()).toBe(false)
-
-    component.selectProvider(sharedDefinition.provider)
-    expect(component.canSelectAuthorizationMode()).toBe(false)
-    expect(component.selectedDefinitionModes()).toEqual(['shared'])
+    expect(component.canConnect(personalBinding)).toBe(false)
+    await component.connect(personalBinding, sharedDefinition)
+    expect(connectorService.connectBinding).not.toHaveBeenCalled()
   })
 
   it('prevents non-managers from creating, removing or connecting even a legacy personal binding', async () => {
@@ -102,6 +185,27 @@ describe('XpertProjectConnectorsDialogComponent', () => {
     await component.connect(personalBinding, sharedDefinition)
     expect(connectorService.connectBinding).not.toHaveBeenCalled()
   })
+
+  it('never prefills secret fields and omits blank secret values when rotating an active api_key connector', async () => {
+    const { component, connectorService } = await createComponent({
+      canManage: true,
+      definitions: [mailDefinition],
+      bindings: [mailBinding]
+    })
+
+    expect(component.accountSummary(mailBinding)).toBe('project-hr@acme.com')
+    const form = component.formFor(mailBinding, mailDefinition)
+    expect(form.controls['imapHost'].value).toBe('imap.acme.com')
+    expect(form.controls['imapPass'].value).toBe('')
+    expect(form.valid).toBe(true)
+
+    await component.connect(mailBinding, mailDefinition)
+
+    expect(connectorService.connectBinding).toHaveBeenCalledWith('mail-binding', {
+      authMethodId: 'imap_smtp',
+      values: { imapHost: 'imap.acme.com' }
+    })
+  })
 })
 
 async function createComponent(input: {
@@ -114,7 +218,7 @@ async function createComponent(input: {
     listBindings: jest.fn(() => of(input.bindings)),
     createBinding: jest.fn(() => of(sharedBinding)),
     deleteBinding: jest.fn(() => of(undefined)),
-    connectBinding: jest.fn(),
+    connectBinding: jest.fn().mockReturnValue(of({ status: 'active', connector: mailBinding })),
     bindingAuthorizationStatus: jest.fn()
   }
 
@@ -133,5 +237,5 @@ async function createComponent(input: {
   const fixture = TestBed.createComponent(XpertProjectConnectorsDialogComponent)
   await fixture.whenStable()
 
-  return { component: fixture.componentInstance, connectorService }
+  return { component: fixture.componentInstance, connectorService, fixture }
 }

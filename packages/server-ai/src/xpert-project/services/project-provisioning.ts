@@ -107,7 +107,8 @@ export async function ensureProject(
             status: project.status,
             ...(bootstrap ? { settings: project.settings } : {})
         }
-        project = { ...project, ...(await store.repository.save(metadata)) }
+        // A partial save can return null for omitted scope columns. Keep the authorized project for initialization.
+        await store.repository.save(metadata)
     }
 
     // A prior attempt may have persisted the row before content initialization failed.

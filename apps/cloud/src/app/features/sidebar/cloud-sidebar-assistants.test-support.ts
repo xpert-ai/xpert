@@ -3,6 +3,7 @@ import { Component, Directive, EventEmitter, Input, Output } from '@angular/core
 @Component({ selector: 'z-icon', template: '' })
 class ZardIconComponent {
   @Input() zType?: string
+  @Input() zStrokeWidth?: number
 }
 
 @Directive({ selector: '[z-button]' })

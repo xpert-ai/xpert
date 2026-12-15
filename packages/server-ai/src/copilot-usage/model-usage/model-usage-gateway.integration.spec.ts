@@ -138,10 +138,10 @@ postgres('external API usage in the Usage Center (PostgreSQL)', () => {
         await database.synchronize()
         service = new ModelUsageLedgerService(
             database.getRepository(MembershipPointLedger),
-            membership as never,
             {
                 find: jest.fn().mockResolvedValue([{ id: userId, firstName: 'API', lastName: 'User' }])
-            } as never
+            } as never,
+            { record: jest.fn() } as never
         )
         gatewayService = new ModelGatewayService(
             undefined as never,

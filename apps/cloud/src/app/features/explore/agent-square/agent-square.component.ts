@@ -1,5 +1,5 @@
 import { getPluginApplicationScopes } from '@xpert-ai/contracts'
-import { lastValueFrom, tap } from 'rxjs'
+import { firstValueFrom, lastValueFrom, tap } from 'rxjs'
 import { injectLanguage } from '@cloud/app/@core/providers/translate'
 import { Dialog } from '@angular/cdk/dialog'
 import { CommonModule } from '@angular/common'
@@ -7,15 +7,15 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   WritableSignal
 } from '@angular/core'
-import { ActivatedRoute, Router, RouterLink } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
 import {
   getErrorMessage,
   injectToastr,
@@ -24,7 +24,6 @@ import {
   PluginApplicationCatalogItem,
   PluginApplicationService,
   PluginMarketplaceCategory,
-  resolveI18nText,
   TXpertMarketplaceBusinessCategory,
   TXpertMarketplaceTechnicalCategory,
   TXpertTemplateSummary,
@@ -33,25 +32,26 @@ import {
   XpertTemplateService,
   XpertTypeEnum
 } from '@cloud/app/@core'
-import { EmojiAvatarComponent, IconComponent } from '@cloud/app/@shared/avatar'
+import { ExploreResourceListComponent } from '../directory/resource-list.component'
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { linkedModel, ZardButtonComponent, ZardIconComponent } from '@xpert-ai/headless-ui'
+import { linkedModel, ZardButtonComponent, ZardIconComponent, ZardMenuImports } from '@xpert-ai/headless-ui'
 import { injectQueryParams } from 'ngxtension/inject-query-params'
-import { firstValueFrom } from 'rxjs'
+import { ExploreDirectoryComponent } from '../directory/directory.component'
+import { DEFAULT_CATALOG, normalizeAgentSquareCatalog, type AgentSquareCatalog } from '../explore-navigation'
+import { localizedCatalogText } from './catalog-text'
+import { catalogGroups } from '../directory/resources'
 import { type BlankXpertWizardResult, XpertNewBlankComponent } from '../../xpert/xpert'
 import { createAgentTemplateWizardData } from '../agents/agent-template-wizard'
 import { AgentSquareAccessRequestDialogComponent } from './access-request-dialog.component'
 import { AgentSquareReviewRequestsDialogComponent } from './review-requests-dialog.component'
 import { ApplicationScopeService } from '@cloud/app/@core/services/application-scope.service'
 
-export type AgentSquareCatalog = 'experts' | 'applications' | 'templates'
 type ExpertSort = 'match' | 'updated'
 type CatalogSort = 'comprehensive' | 'name'
 type ApplicationStatus = PluginApplicationCatalogItem['status']['status']
 type ApplicationScope = PluginApplicationCatalogItem['application']['scope']
 type TemplateSource = 'agent-plugin' | 'plugin' | 'builtin' | 'shared' | 'other'
 
-const DEFAULT_CATALOG: AgentSquareCatalog = 'experts'
 const APPLICATION_STATUSES: ApplicationStatus[] = ['ready', 'not_installed', 'initializing', 'degraded', 'failed']
 const APPLICATION_SCOPES: ApplicationScope[] = ['organization', 'tenant', 'personal']
 const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin', 'shared', 'other']
@@ -61,10 +61,10 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
   selector: 'xp-explore-agent-square',
   imports: [
     CommonModule,
-    RouterLink,
     TranslateModule,
-    EmojiAvatarComponent,
-    IconComponent,
+    ExploreDirectoryComponent,
+    ExploreResourceListComponent,
+    ...ZardMenuImports,
     ZardButtonComponent,
     ZardIconComponent
   ],
@@ -73,6 +73,12 @@ const TEMPLATE_SOURCES: TemplateSource[] = ['agent-plugin', 'plugin', 'builtin',
 })
 export class ExploreAgentSquareComponent {
   readonly scope = inject(ApplicationScopeService)
+  readonly directory = input(false)
+  readonly workspacePending = input(false)
+  readonly groups = computed(() => {
+    this.language()
+    return catalogGroups(this)
+  })
   readonly search = input('')
   readonly workspace = input<IXpertWorkspace | null>(null)
 
@@ -84,7 +90,6 @@ export class ExploreAgentSquareComponent {
   readonly #route = inject(ActivatedRoute)
   readonly #queryCatalog = injectQueryParams<string>('catalog')
   readonly #toastr = injectToastr()
-  readonly #destroyRef = inject(DestroyRef)
   readonly #translate = inject(TranslateService)
 
   readonly catalog = linkedModel<AgentSquareCatalog>({
@@ -108,19 +113,19 @@ export class ExploreAgentSquareComponent {
   readonly templateSourceOptions = TEMPLATE_SOURCES
   readonly templateTypeOptions = [XpertTypeEnum.Agent, XpertTypeEnum.Copilot]
 
-  readonly selectedBusinessCategories = signal<TXpertMarketplaceBusinessCategory[]>([])
+  readonly selectedBusinessCategories = linkedSignal({
+    source: this.catalog,
+    computation: (): TXpertMarketplaceBusinessCategory[] => []
+  })
   readonly selectedBusinessAreaIds = signal<string[]>([])
   readonly businessAreas = signal<{ id: string; name: string }[]>([])
-  readonly expertSort = signal<ExpertSort>('match')
+  readonly expertSort = linkedSignal({ source: this.catalog, computation: (): ExpertSort => 'match' })
 
   readonly experts = signal<IXpertMarketplaceItem[]>([])
-  readonly featuredExperts = signal<IXpertMarketplaceItem[]>([])
   readonly expertTotal = signal<number | null>(null)
   readonly reviewableCount = signal(0)
   readonly loadingExperts = signal(false)
   readonly expertLoadError = signal<string | null>(null)
-  readonly loadingFeatured = signal(false)
-  readonly featuredIndex = signal(0)
 
   readonly applications = signal<PluginApplicationCatalogItem[]>([])
   readonly loadingApplications = signal(false)
@@ -133,7 +138,6 @@ export class ExploreAgentSquareComponent {
 
   readonly templates = signal<TXpertTemplateSummary[]>([])
   readonly visibleTemplateCount = signal(24)
-  readonly visibleTemplates = computed(() => this.filteredTemplates().slice(0, this.visibleTemplateCount()))
   readonly loadingMoreTemplates = signal(false)
   readonly loadingTemplates = signal(false)
   readonly templateLoadError = signal<string | null>(null)
@@ -143,7 +147,9 @@ export class ExploreAgentSquareComponent {
   readonly templateSort = signal<CatalogSort>('comprehensive')
 
   readonly activeExpertFilterCount = computed(
-    () => this.selectedBusinessCategories().length + this.selectedBusinessAreaIds().length
+    () =>
+      this.selectedBusinessCategories().length +
+      (this.catalog() === 'experts' ? this.selectedBusinessAreaIds().length : 0)
   )
   readonly activeApplicationFilterCount = computed(
     () =>
@@ -159,38 +165,52 @@ export class ExploreAgentSquareComponent {
       this.selectedTemplateTypes().length
   )
 
-  readonly featuredItem = computed(() => {
-    const items = this.featuredExperts()
-    return items.length ? items[this.featuredIndex() % items.length] : null
+  readonly catalogRows = computed(() => {
+    const [experts, applications, templates] = this.groups()
+    switch (this.catalog()) {
+      case 'experts':
+        return experts
+      case 'applications':
+        return applications
+      case 'templates':
+        return templates.slice(0, this.visibleTemplateCount())
+    }
   })
-  readonly featuredApplication = computed(() => {
-    const featured = this.featuredItem()
-    if (!featured) {
-      return null
-    }
-    const applications = this.applications()
-    const directMatch = applications.find(
-      (item) =>
-        item.status.xpertId === featured.xpert.id ||
-        (!!item.status.assistantSlug && item.status.assistantSlug === featured.xpert.slug)
-    )
-    if (directMatch) {
-      return directMatch
-    }
 
-    const expertTitle = this.expertTitle(featured).trim().toLocaleLowerCase()
-    if (!expertTitle) {
-      return null
+  readonly currentFilter = computed(() => {
+    this.language()
+    if (this.catalog() === 'templates') {
+      const category = this.selectedTemplateCategories()[0]
+      return category ? this.#translate.instant('XP.Xpert.Categories.' + category, { Default: category }) : null
     }
-    const titleMatches = applications.filter(
-      (item) => this.applicationTitle(item).trim().toLocaleLowerCase() === expertTitle
-    )
-    return titleMatches.length === 1 ? titleMatches[0] : null
+    const category = this.selectedBusinessCategories()[0]
+    const area =
+      this.catalog() === 'experts' && this.businessAreas().find((item) => item.id === this.selectedBusinessAreaIds()[0])
+    return [area && area.name, category && this.#translate.instant(this.businessLabelKey(category))]
+      .filter(Boolean)
+      .join(' · ')
   })
-  readonly featuredApplicationPreview = computed(() => {
-    const application = this.featuredApplication()
-    const screenshot = application ? this.applicationScreenshots(application)[0] : null
-    return application && screenshot ? { application, screenshot } : null
+
+  readonly catalogLoading = computed(() => {
+    switch (this.catalog()) {
+      case 'experts':
+        return this.loadingExperts()
+      case 'applications':
+        return this.loadingApplications()
+      case 'templates':
+        return this.loadingTemplates()
+    }
+  })
+
+  readonly catalogError = computed(() => {
+    switch (this.catalog()) {
+      case 'experts':
+        return this.expertLoadError()
+      case 'applications':
+        return this.applicationLoadError()
+      case 'templates':
+        return this.templateLoadError()
+    }
   })
 
   readonly applicationCategories = computed(() =>
@@ -332,12 +352,9 @@ export class ExploreAgentSquareComponent {
 
   #scopeVersion = 0
   #loadedScopeKey: string | null = null
-  #featuredQueryVersion = 0
   #expertQueryVersion = 0
-  #featuredLoaded = false
   #applicationsLoaded = false
   #templatesLoaded = false
-  #carouselTimer: ReturnType<typeof setInterval> | null = null
 
   constructor() {
     effect(() => {
@@ -346,39 +363,37 @@ export class ExploreAgentSquareComponent {
     })
     effect(() => {
       const scopeKey = `${this.scope.key()}:${this.language()}`
-      const catalog = this.catalog()
-      const query = this.currentExpertQuery()
+      const catalog = this.directory() ? 'all' : this.catalog()
+      const scopeChanged = scopeKey !== this.#loadedScopeKey
+      if (scopeChanged) {
+        this.#loadedScopeKey = scopeKey
+        untracked(() => this.resetScope())
+      }
+      const query = catalog === 'experts' || catalog === 'all' ? this.currentExpertQuery() : null
       untracked(() => {
-        if (scopeKey !== this.#loadedScopeKey) {
-          this.#loadedScopeKey = scopeKey
-          this.resetScope()
-          void this.loadFeaturedExperts()
-          if (catalog !== 'applications') void this.loadApplications(true)
+        if (scopeChanged && !query) void this.loadReviewCount()
+        if (catalog === 'all') {
+          void this.loadApplications(true)
+          void this.loadTemplates()
         }
-        if (catalog === 'experts') void this.loadExperts(query)
+        if (query) void this.loadExperts(query)
         else if (catalog === 'applications') void this.loadApplications()
         else void this.loadTemplates()
       })
     })
-
-    this.#destroyRef.onDestroy(() => this.pauseHeroCarousel())
   }
 
   private resetScope() {
     ++this.#scopeVersion
     ++this.#expertQueryVersion
-    ++this.#featuredQueryVersion
-    this.#featuredLoaded = this.#applicationsLoaded = this.#templatesLoaded = false
-    this.pauseHeroCarousel()
+    this.#applicationsLoaded = this.#templatesLoaded = false
     this.experts.set([])
-    this.featuredExperts.set([])
     this.applications.set([])
     this.templates.set([])
     this.businessAreas.set([])
-    this.selectedBusinessAreaIds.set([])
+    if (this.selectedBusinessAreaIds().length) this.selectedBusinessAreaIds.set([])
     this.expertTotal.set(null)
     this.reviewableCount.set(0)
-    this.loadingFeatured.set(false)
     this.loadingExperts.set(false)
     this.loadingApplications.set(false)
     this.loadingTemplates.set(false)
@@ -398,22 +413,24 @@ export class ExploreAgentSquareComponent {
     this.selectedBusinessCategories.update((selected) => selected.filter((category) => available.has(category)))
   }
 
-  async loadExperts(query = this.currentExpertQuery()) {
+  async loadExperts(query = this.currentExpertQuery(), append = false) {
     const version = ++this.#expertQueryVersion
     this.loadingExperts.set(true)
     this.expertLoadError.set(null)
     try {
-      const result = await firstValueFrom(this.#marketplaceService.findMarketplace(query))
+      const result = await firstValueFrom(
+        this.#marketplaceService.findMarketplace(append ? { ...query, skip: this.experts().length } : query)
+      )
       if (version !== this.#expertQueryVersion) {
         return
       }
-      this.experts.set(result.items ?? [])
+      this.experts.set(append ? [...this.experts(), ...result.items] : (result.items ?? []))
       this.businessAreas.set(result.businessAreas ?? [])
       this.expertTotal.set(result.total ?? 0)
       this.reviewableCount.set(result.reviewableCount ?? 0)
     } catch (error) {
       if (version === this.#expertQueryVersion) {
-        this.experts.set([])
+        if (!append) this.experts.set([])
         this.expertTotal.set(null)
         this.reviewableCount.set(0)
         const message = getErrorMessage(error)
@@ -426,29 +443,26 @@ export class ExploreAgentSquareComponent {
     }
   }
 
-  async loadFeaturedExperts(force = false) {
-    if ((this.#featuredLoaded && !force) || this.loadingFeatured()) {
-      return
-    }
-    const version = ++this.#featuredQueryVersion
-    this.#featuredLoaded = true
-    this.loadingFeatured.set(true)
+  retryDirectory() {
+    if (this.expertLoadError()) void this.loadExperts()
+    if (this.applicationLoadError()) void this.loadApplications(true)
+    if (this.templateLoadError()) void this.loadTemplates()
+  }
+
+  openTemplateDetails(id: string) {
+    void this.#router.navigate(['/explore/templates', id])
+  }
+
+  // Other catalogs still expose the review inbox without loading the full expert list.
+  async loadReviewCount() {
+    const version = ++this.#expertQueryVersion
     try {
-      const result = await firstValueFrom(this.#marketplaceService.findMarketplace({ sort: 'match', skip: 0, take: 4 }))
-      if (version !== this.#featuredQueryVersion) return
-      this.featuredExperts.set(result.items ?? [])
-      if (this.catalog() !== 'experts') {
-        this.expertTotal.set(result.total ?? 0)
-        this.reviewableCount.set(result.reviewableCount ?? 0)
-      }
-      this.featuredIndex.set(0)
-      this.restartHeroCarousel()
+      const response = await firstValueFrom(this.#marketplaceService.findMarketplace({ take: 1 }))
+      if (version !== this.#expertQueryVersion) return
+      this.reviewableCount.set(response.reviewableCount ?? 0)
+      this.expertTotal.set(response.total ?? 0)
     } catch {
-      if (version !== this.#featuredQueryVersion) return
-      this.featuredExperts.set([])
-      this.pauseHeroCarousel()
-    } finally {
-      if (version === this.#featuredQueryVersion) this.loadingFeatured.set(false)
+      if (version === this.#expertQueryVersion) this.reviewableCount.set(0)
     }
   }
 
@@ -505,7 +519,7 @@ export class ExploreAgentSquareComponent {
       this.#templatesLoaded = false
       const message = getErrorMessage(error)
       this.templateLoadError.set(message)
-      this.#toastr.error(message)
+      if (!this.directory()) this.#toastr.error(message)
     } finally {
       if (version === this.#scopeVersion) {
         this.loadingTemplates.set(false)
@@ -606,7 +620,7 @@ export class ExploreAgentSquareComponent {
 
     try {
       await firstValueFrom(this.#marketplaceService.requestAccess(item.xpert.id, { reason }))
-      await Promise.all([this.loadExperts(), this.loadFeaturedExperts(true)])
+      await this.loadExperts()
     } catch (error) {
       this.#toastr.error(getErrorMessage(error))
     }
@@ -621,7 +635,7 @@ export class ExploreAgentSquareComponent {
       }).closed
     )
     if (changed) {
-      await Promise.all([this.loadExperts(), this.loadFeaturedExperts(true)])
+      await (this.catalog() === 'experts' || this.directory() ? this.loadExperts() : this.loadReviewCount())
     }
   }
 
@@ -652,14 +666,27 @@ export class ExploreAgentSquareComponent {
     return this.#translate.instant('XP.Explore.AgentSquare.Access.Protected', { Default: 'Access required' })
   }
 
-  expertStatusClasses(item: IXpertMarketplaceItem) {
-    if (this.canUseExpert(item)) {
-      return 'bg-state-success-hover/15 text-text-success'
-    }
-    if (item.accessStatus === 'requested') {
-      return 'bg-state-warning-hover/15 text-text-warning'
-    }
-    return 'bg-muted text-muted-foreground'
+  isFeatured(item: IXpertMarketplaceItem, index: number) {
+    // The unfiltered match ranking supplied the previous first carousel pick.
+    return (
+      item.marketplace.featured === true ||
+      (index === 0 && this.expertSort() === 'match' && !this.search().trim() && !this.activeExpertFilterCount())
+    )
+  }
+
+  expertSubtitle(item: IXpertMarketplaceItem): string {
+    const category = item.marketplace.businessCategories?.[0]
+    const label = category ? this.#translate.instant(this.businessLabelKey(category)) : this.expertCreator(item)
+    return this.canUseExpert(item) ? label : [this.expertAccessLabel(item), label].join(' · ')
+  }
+
+  applicationSubtitle(item: PluginApplicationCatalogItem): string {
+    return [
+      this.#translate.instant(this.applicationStatusLabelKey(item.status.status)),
+      this.applicationDeveloper(item)
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
 
   expertTitle(item: IXpertMarketplaceItem | null) {
@@ -667,7 +694,10 @@ export class ExploreAgentSquareComponent {
   }
 
   expertSummary(item: IXpertMarketplaceItem | null) {
-    return this.localizedCatalogText(item?.marketplace.summary) || this.localizedCatalogText(item?.xpert.description)
+    return (
+      localizedCatalogText(item?.marketplace.summary, this.#translate.currentLang) ||
+      localizedCatalogText(item?.xpert.description, this.#translate.currentLang)
+    )
   }
 
   expertCreator(item: IXpertMarketplaceItem) {
@@ -688,22 +718,6 @@ export class ExploreAgentSquareComponent {
         this.#translate.instant(this.technicalLabelKey(category))
       )
     ]
-  }
-
-  showHeroItem(index: number) {
-    this.updateFeaturedIndex(index)
-    this.restartHeroCarousel()
-  }
-
-  pauseHeroCarousel() {
-    if (this.#carouselTimer !== null) {
-      clearInterval(this.#carouselTimer)
-      this.#carouselTimer = null
-    }
-  }
-
-  resumeHeroCarousel() {
-    this.startHeroCarousel()
   }
 
   openApplicationDetails(item: PluginApplicationCatalogItem, setup = false) {
@@ -769,27 +783,14 @@ export class ExploreAgentSquareComponent {
   }
 
   applicationTitle(item: PluginApplicationCatalogItem) {
-    return this.localizedCatalogText(item.application.displayName) || item.application.appName
+    return localizedCatalogText(item.application.displayName, this.#translate.currentLang) || item.application.appName
   }
 
   applicationSummary(item: PluginApplicationCatalogItem) {
     return (
-      this.localizedCatalogText(item.application.config.presentation?.tagline) ||
-      this.localizedCatalogText(item.application.description)
+      localizedCatalogText(item.application.config.presentation?.tagline, this.#translate.currentLang) ||
+      localizedCatalogText(item.application.description, this.#translate.currentLang)
     )
-  }
-
-  applicationScreenshots(item: PluginApplicationCatalogItem) {
-    return (item.application.config.presentation?.screenshots ?? []).filter(
-      (screenshot): screenshot is string => typeof screenshot === 'string' && !!screenshot.trim()
-    )
-  }
-
-  applicationScreenshotAlt(item: PluginApplicationCatalogItem) {
-    return this.#translate.instant('XP.Explore.Application.ScreenshotAlt', {
-      Default: 'Screenshot of {{app}}',
-      app: this.applicationTitle(item)
-    })
   }
 
   applicationDeveloper(item: PluginApplicationCatalogItem) {
@@ -832,11 +833,14 @@ export class ExploreAgentSquareComponent {
   }
 
   templateTitle(template: TXpertTemplateSummary) {
-    return this.localizedCatalogText(template.title) || this.localizedCatalogText(template.name)
+    return (
+      localizedCatalogText(template.title, this.#translate.currentLang) ||
+      localizedCatalogText(template.name, this.#translate.currentLang)
+    )
   }
 
   templateSummary(template: TXpertTemplateSummary) {
-    return this.localizedCatalogText(template.description)
+    return localizedCatalogText(template.description, this.#translate.currentLang)
   }
 
   templateSource(template: TXpertTemplateSummary): TemplateSource {
@@ -869,9 +873,9 @@ export class ExploreAgentSquareComponent {
 
   templateSearchText(template: TXpertTemplateSummary) {
     return [
-      template.title,
+      this.templateTitle(template),
+      this.templateSummary(template),
       template.name,
-      template.description,
       template.category,
       template.pluginName,
       template.pluginDisplayName
@@ -922,53 +926,7 @@ export class ExploreAgentSquareComponent {
     return Number.isNaN(timestamp) ? 0 : timestamp
   }
 
-  private updateFeaturedIndex(index: number) {
-    const itemCount = this.featuredExperts().length
-    this.featuredIndex.set(itemCount ? (index + itemCount) % itemCount : 0)
-  }
-
-  private restartHeroCarousel() {
-    this.pauseHeroCarousel()
-    this.startHeroCarousel()
-  }
-
-  private startHeroCarousel() {
-    if (
-      this.#carouselTimer !== null ||
-      this.featuredExperts().length < 2 ||
-      (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-    ) {
-      return
-    }
-    this.#carouselTimer = setInterval(() => this.updateFeaturedIndex(this.featuredIndex() + 1), 6000)
-  }
-
   private toggle<T>(signalValue: WritableSignal<T[]>, value: T) {
     signalValue.update((items) => (items.includes(value) ? items.filter((item) => item !== value) : [...items, value]))
   }
-
-  private localizedCatalogText(value: unknown): string {
-    if (typeof value === 'string') {
-      const trimmed = value.trim()
-      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-        try {
-          const parsed: unknown = JSON.parse(trimmed)
-          return resolveI18nText(parsed, this.#translate.currentLang) ?? trimmed
-        } catch {
-          return trimmed
-        }
-      }
-    }
-    return resolveI18nText(value, this.#translate.currentLang) ?? ''
-  }
-}
-
-export function normalizeAgentSquareCatalog(value: string | null | undefined): AgentSquareCatalog {
-  if (value === 'applications' || value === 'apps') {
-    return 'applications'
-  }
-  if (value === 'templates' || value === 'template') {
-    return 'templates'
-  }
-  return DEFAULT_CATALOG
 }

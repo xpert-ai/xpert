@@ -6,7 +6,7 @@ import { DestroyRef, Injector, Signal, effect, inject } from '@angular/core'
 import type { WorkspaceConnectorConnectResult } from '@xpert-ai/chatkit-types'
 import { firstValueFrom } from 'rxjs'
 import { API_PREFIX } from '../../@core/state'
-import { WORKSPACE_CONNECTOR_DIALOG } from '../xpert/workspace/connectors/workspace-connector-dialog'
+import { WORKSPACE_CONNECTOR_DIALOG } from '@cloud/app/@shared/connectors/workspace-connector-dialog'
 
 export function injectBosiConnectorConnect(workspaceId: Signal<string | null>, requestKey: Signal<string>) {
   const injector = inject(Injector)
@@ -37,7 +37,7 @@ export function injectBosiConnectorConnect(workspaceId: Signal<string | null>, r
       if (target.workspaceId !== input.workspaceId || target.bindingId !== input.bindingId)
         throw new Error('Invalid workspace connection response')
       if (target.connected) return { status: 'connected' }
-      const { XpertConnectorsComponent } = await import('../xpert/workspace/connectors/connectors.component')
+      const { ConnectorCatalogComponent } = await import('@cloud/app/@shared/connectors/connector-catalog.component')
       if (!current()) return { status: 'cancelled' }
       context = Injector.create({
         parent: injector,
@@ -52,7 +52,7 @@ export function injectBosiConnectorConnect(workspaceId: Signal<string | null>, r
           }
         ]
       })
-      dialog = injector.get(Dialog).open<WorkspaceConnectorConnectResult>(XpertConnectorsComponent, {
+      dialog = injector.get(Dialog).open<WorkspaceConnectorConnectResult>(ConnectorCatalogComponent, {
         injector: context,
         backdropClass: 'backdrop-blur-xs-black',
         panelClass: 'xp-overlay-pane-dialog',

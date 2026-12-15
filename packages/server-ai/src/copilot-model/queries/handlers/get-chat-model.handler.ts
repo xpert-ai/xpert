@@ -1,3 +1,4 @@
+import { assertEmbeddingConfiguration } from '../../utils/embedding-configuration'
 import {
     AiModelTypeEnum,
     IModelAccessResolution,
@@ -5,22 +6,13 @@ import {
     ModelUsagePricingContext,
     ModelUsageReport,
     ModelPropertyKey,
-    readModelConfiguration,
-    resolveModelParameterOptions
+    readModelConfiguration
 } from '@xpert-ai/contracts'
-import { omit } from '@xpert-ai/server-common'
+import { reportedPricing, runUsageSteps, tokenUsageFields } from '../../../copilot-user/commands/usage-callbacks'
 import { Logger } from '@nestjs/common'
 import { CommandBus, IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs'
-import {
-    AIModelProviderNotFoundException,
-    applyModelContextSize,
-    IAIModelProviderStrategy,
-    RequestContext
-} from '@xpert-ai/plugin-sdk'
+import { applyModelContextSize, RequestContext } from '@xpert-ai/plugin-sdk'
 import { I18nService } from 'nestjs-i18n'
-import { t } from 'i18next'
-import { AIModelGetProviderQuery } from '../../../ai-model'
-import { GetCopilotProviderModelQuery } from '../../../copilot-provider'
 import {
     CopilotCheckLimitCommand,
     CopilotModelUsageRecordCommand,
@@ -29,10 +21,10 @@ import {
 import { CopilotModelNotFoundException, ExceedingLimitException } from '../../../core/errors'
 import { CopilotModelGetChatModelQuery } from '../get-chat-model.query'
 import { CopilotGetOneQuery } from '../../../copilot/queries'
-import { ensureCopilotModelContextSize } from '../../utils/context-size'
+import { resolveProviderModelConfiguration } from '../../utils/resolve-provider-model-configuration'
 import { resolveModelVisionSupport, setModelVisionSupport } from '../../model-capabilities'
 import { BoundedEmbeddings, embeddingBatchSize } from '../../utils/embedding-batches'
-import { randomUUID } from 'node:crypto'
+import { captureTokenSource, tokenReportIds } from '../../../copilot-user/commands/token-record.command'
 import { createNativeModelBudgetGate } from '../../../shared/agent/native-model-budget'
 import { resolveServiceOperationUserId } from '../../../shared/service-operation'
 
@@ -72,6 +64,7 @@ export class CopilotModelGetChatModelHandler implements IQueryHandler<CopilotMod
             )
         }
         const modelName = copilotModel.model
+        const invocation = command.options?.invocation
 
         if (!copilot) {
             copilot = await this.queryBus.execute(
@@ -88,40 +81,18 @@ export class CopilotModelGetChatModelHandler implements IQueryHandler<CopilotMod
                 xpertId,
                 copilot,
                 model: modelName,
+                invocation,
                 modelType: copilotModel.modelType
             })
         )
+
+        const { modelProvider, customModels, resolvedCopilotModel } = await resolveProviderModelConfiguration(
+            this.queryBus,
+            copilot,
+            copilotModel
+        )
+        if (invocation) assertEmbeddingConfiguration({ ...resolvedCopilotModel, copilot }, invocation.index)
         modelAccessCallback?.(modelAccess)
-
-        // Custom model
-        const customModels = await this.queryBus.execute(
-            new GetCopilotProviderModelQuery(copilot.modelProvider.id, { modelName })
-        )
-
-        const modelProvider = await this.queryBus.execute<AIModelGetProviderQuery, IAIModelProviderStrategy>(
-            new AIModelGetProviderQuery(copilot.modelProvider.providerName)
-        )
-
-        if (!modelProvider) {
-            throw new AIModelProviderNotFoundException(
-                t('server-ai:Error.AIModelProviderNotFound', { name: copilot.modelProvider.providerName })
-            )
-        }
-
-        ensureCopilotModelContextSize(copilotModel, modelProvider, modelName, customModels)
-
-        const parameterRules =
-            modelProvider
-                .getModelManager(copilotModel.modelType)
-                ?.getParameterRules(modelName, customModels[0]?.modelProperties) ?? []
-        const resolvedCopilotModel = {
-            ...copilotModel,
-            options: resolveModelParameterOptions(copilotModel.options, parameterRules)
-        }
-        // Keep explicit unset markers on the reusable configuration, never on the provider request.
-        copilotModel.options = resolveModelParameterOptions(copilotModel.options, parameterRules, {
-            preserveUnset: true
-        })
         const resolveUsagePricingSnapshot = async (context: ModelUsagePricingContext) =>
             modelProvider
                 .getModelManager(copilotModel.modelType)
@@ -130,6 +101,8 @@ export class CopilotModelGetChatModelHandler implements IQueryHandler<CopilotMod
                     model: modelName
                 })
 
+        const tokenSource = captureTokenSource(copilot)
+        const reportId = tokenReportIds()
         const model = await modelProvider.getModelInstance(
             copilotModel.modelType,
             {
@@ -149,72 +122,68 @@ export class CopilotModelGetChatModelHandler implements IQueryHandler<CopilotMod
                                   model: modelName,
                                   modelType: copilotModel.modelType
                               }
-                              await modelUsageCallback?.(normalizedReport)
                               const pricingSnapshot =
                                   normalizedReport.pricingSnapshot ??
-                                  (await resolveUsagePricingSnapshot({
-                                      model: modelName,
-                                      operation: normalizedReport.operation,
-                                      modality: normalizedReport.modality,
-                                      pricingDimensions: normalizedReport.pricingDimensions,
-                                      startedAt: normalizedReport.recordedAt
-                                  }))
-                              await this.recordModelUsage(
-                                  new CopilotModelUsageRecordCommand({
-                                      tenantId,
-                                      organizationId,
-                                      userId,
-                                      xpertId,
-                                      originId: threadId,
-                                      copilot,
-                                      modelAccess,
-                                      report: normalizedReport,
-                                      pricingSnapshot
-                                  }),
-                                  abortController
+                                  (await reportedPricing(() =>
+                                      resolveUsagePricingSnapshot({
+                                          model: modelName,
+                                          operation: normalizedReport.operation,
+                                          modality: normalizedReport.modality,
+                                          pricingDimensions: normalizedReport.pricingDimensions,
+                                          startedAt: normalizedReport.recordedAt
+                                      })
+                                  ))
+                              await runUsageSteps(
+                                  () => modelUsageCallback?.(normalizedReport),
+                                  () =>
+                                      this.recordModelUsage(
+                                          new CopilotModelUsageRecordCommand({
+                                              tenantId,
+                                              organizationId,
+                                              userId,
+                                              xpertId,
+                                              originId: invocation?.originId ?? threadId,
+                                              threadId,
+                                              copilot,
+                                              modelAccess,
+                                              report: normalizedReport,
+                                              pricingSnapshot
+                                          }),
+                                          abortController
+                                      )
                               )
                           },
                 handleLLMTokens: async (input) => {
                     // Capture before awaiting callbacks; resumptions may reuse the same model instance.
                     const originExecutionId = command.options.resolveExecutionId?.()
-                    await budgetGate.record(input.requestId, input.usage)
-                    if (usageCallback && input.usage) {
-                        await usageCallback(input.usage)
-                    }
-
-                    if (input.usage?.type === 'estimated') {
-                        return
-                    }
-
-                    if (!input.model) {
-                        const message = t('server-ai:Error.HandleLLMTokensNoModel', { provider: modelProvider.name })
-                        this.#logger.error(message)
-                        return
-                    }
-
-                    await this.recordUsage({
-                        ...omit(input, 'usage'),
-                        tenantId,
-                        requestId: input.requestId ?? randomUUID(),
-                        organizationId,
-                        userId,
-                        xpertId,
-                        threadId,
-                        originExecutionId,
-                        copilot,
-                        model: input.model,
-                        modelType: copilotModel.modelType,
-                        modelAccess,
-                        promptTokens: input.usage?.promptTokens,
-                        completionTokens: input.usage?.completionTokens,
-                        tokenUsed: input.usage?.totalTokens,
-                        priceUsed: input.usage?.pricingStatus === 'unpriced' ? undefined : input.usage?.totalPrice,
-                        currency: input.usage?.currency,
-                        pricingStatus: input.usage?.pricingStatus,
-                        priceAuthority: input.usage?.priceAuthority,
-                        pricingBreakdown: input.usage?.pricingBreakdown,
-                        abortController
-                    })
+                    const recordedAt = new Date()
+                    const requestId = reportId(input)
+                    const { usage } = input
+                    const record =
+                        usage && usage.type !== 'estimated'
+                            ? {
+                                  tenantId,
+                                  requestId,
+                                  source: tokenSource,
+                                  recordedAt,
+                                  organizationId,
+                                  userId,
+                                  xpertId,
+                                  threadId,
+                                  originExecutionId,
+                                  copilotId: tokenSource.id,
+                                  model: input.model || modelName,
+                                  modelType: copilotModel.modelType,
+                                  modelAccess,
+                                  ...tokenUsageFields(usage),
+                                  abortController
+                              }
+                            : undefined
+                    await runUsageSteps(
+                        () => budgetGate.record(requestId, usage),
+                        () => usage && usageCallback?.(usage),
+                        () => record && this.recordUsage(record)
+                    )
                 }
             }
         )
@@ -232,7 +201,8 @@ export class CopilotModelGetChatModelHandler implements IQueryHandler<CopilotMod
                     properties?.[ModelPropertyKey.MAX_CHUNKS],
                     configuration?.modelType === AiModelTypeEnum.TEXT_EMBEDDING ? configuration.batchSize : undefined,
                     resolvedCopilotModel.options?.[ModelPropertyKey.MAX_CHUNKS]
-                )
+                ),
+                invocation?.index.dimensions
             )
         }
         if (copilotModel.modelType === AiModelTypeEnum.LLM) {
@@ -268,6 +238,7 @@ export class CopilotModelGetChatModelHandler implements IQueryHandler<CopilotMod
         try {
             await this.commandBus.execute(command)
         } catch (error) {
+            if (command.input.report.modelType === AiModelTypeEnum.TEXT_EMBEDDING) throw error
             if (error instanceof ExceedingLimitException) {
                 if (abortController && !abortController.signal.aborted) {
                     abortController.abort(error.message)

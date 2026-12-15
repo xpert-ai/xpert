@@ -137,7 +137,8 @@ export class ModelAccessTargetsService {
 
     async loadTarget(
         input: Pick<ResolveModelInput, 'tenantId' | 'copilotId' | 'copilotModelId' | 'modelType'>,
-        visibleOrganizationId?: string | null
+        visibleOrganizationId?: string | null,
+        expectedProviderId?: string
     ): Promise<ModelTarget | null> {
         const copilot = await this.copilotRepository.findOne({
             where: {
@@ -147,7 +148,10 @@ export class ModelAccessTargetsService {
             },
             relations: ['modelProvider']
         })
-        if (!copilot?.modelProvider?.providerName) {
+        if (
+            !copilot?.modelProvider?.providerName ||
+            (expectedProviderId && copilot.modelProvider.id !== expectedProviderId)
+        ) {
             return null
         }
         const organizationId = copilot.organizationId ?? null

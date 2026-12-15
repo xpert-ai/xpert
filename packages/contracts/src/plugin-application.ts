@@ -61,6 +61,15 @@ export interface PluginMarketplaceAppKnowledgebaseConfig {
   graphRag?: { enabled: boolean }
 }
 
+/** Shared connector declared by a plugin application for its dedicated workspace. */
+export interface PluginMarketplaceAppConnectorConfig {
+  key: string
+  provider: string
+  label: string | I18nObject
+  description?: string | I18nObject
+  optional?: boolean
+}
+
 /** Model capabilities required before the host may initialize an application. */
 export interface PluginMarketplaceAppModelRequirements {
   primary?: boolean
@@ -189,6 +198,7 @@ export interface PluginMarketplaceAppConfig {
     sharing?: 'private' | 'organization'
   }
   knowledgebases?: PluginMarketplaceAppKnowledgebaseConfig[]
+  connectors?: PluginMarketplaceAppConnectorConfig[]
   modelRequirements?: PluginMarketplaceAppModelRequirements
   presentation?: {
     tagline?: string | I18nObject
@@ -285,6 +295,35 @@ export interface PluginApplicationToolsetSelection {
   toolsetId: string
 }
 
+/** Readiness state for an application's managed shared connector binding. */
+export type PluginApplicationConnectorStatus =
+  /** No binding exists yet in the application's workspace. */
+  | 'not_configured'
+  /** OAuth or connection handshake is in progress. */
+  | 'pending'
+  /** Active shared binding ready for runtime use. */
+  | 'active'
+  /** Stored credentials expired and require reconnection. */
+  | 'expired'
+  /** Last connection or refresh attempt failed. */
+  | 'error'
+  /** Binding exists but its credentials were disconnected. */
+  | 'disconnected'
+
+/** Readiness projection for one shared connector declared or referenced by an application. */
+export interface PluginApplicationConnectorRequirement {
+  key: string
+  provider: string
+  label: string | I18nObject
+  description?: string | I18nObject
+  optional: boolean
+  providerAvailable: boolean
+  status: PluginApplicationConnectorStatus
+  bindingId?: string | null
+  workspaceId?: string | null
+  profile?: Record<string, unknown> | null
+}
+
 /** Read model used by marketplace cards to render installation health and actions. */
 export interface PluginApplicationStatusSummary {
   appId: string
@@ -335,6 +374,8 @@ export interface PluginApplicationPreflight {
     | 'speech_to_text_model_required'
     | 'toolset_provider_required'
     | 'toolset_configuration_required'
+    | 'connector_provider_required'
+    | 'connector_configuration_required'
   primaryModels: PluginApplicationModelOption[]
   embeddingModels: PluginApplicationModelOption[]
   visionModels: PluginApplicationModelOption[]
@@ -349,6 +390,7 @@ export interface PluginApplicationPreflight {
   /** Requirements for the remaining initialization work. */
   modelRequirements: PluginMarketplaceAppModelRequirements
   toolsetRequirements?: PluginApplicationToolsetRequirement[]
+  connectorRequirements?: PluginApplicationConnectorRequirement[]
 }
 
 /** Complete application detail assembled from trusted plugin metadata and scoped runtime state. */
@@ -398,6 +440,12 @@ export interface PluginApplicationSetupInput {
 export interface PluginApplicationBindToolsetInput extends PluginApplicationSetupInput {
   key: string
   toolsetId: string
+}
+
+/** Binds a shared connector already created in the application's dedicated Workspace. */
+export interface PluginApplicationBindConnectorInput extends PluginApplicationSetupInput {
+  key: string
+  bindingId: string
 }
 
 /** Validate portable metadata without inferring a scope from names or presentation text. */

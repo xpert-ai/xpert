@@ -39,10 +39,19 @@ export class VectorKnowledgeCandidateRetriever implements KnowledgeCandidateRetr
     async retrieve(request: KnowledgeRetrievalRequest): Promise<KnowledgeRetrievalBatch> {
         const { knowledgebase: kb, query, k } = request
         const prepared = request.preparedFilter
-        const prepareStore = () => this.knowledgebaseService.getSearchVectorStore(kb.id, request.modelContext)
+        const prepareStore = () =>
+            this.knowledgebaseService.getSearchVectorStore(kb.id, request.modelContext, prepared.effective)
         const vectorStore = await (request.faqSession
             ? (request.faqSession.vectorStore ??= prepareStore())
             : prepareStore())
+        if (!vectorStore) {
+            return {
+                source: this.source,
+                candidates: [],
+                exhausted: true,
+                diagnostics: { ...prepared.diagnostics, candidateDocumentCount: 0, candidateChunkCount: 0, hitCount: 0 }
+            }
+        }
         const requestedTopK = k ?? kb.recall?.topK ?? 10
         const searchStore = request.faqSession
             ? (request.faqSession.vectorSearch ??= vectorStore.createSearchSession(query, true))

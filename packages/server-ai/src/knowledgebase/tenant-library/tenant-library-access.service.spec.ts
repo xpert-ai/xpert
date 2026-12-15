@@ -55,6 +55,7 @@ describe('Tenant library explicit scope and access', () => {
                 tenantId: 'tenant-1',
                 organizationId: IsNull(),
                 workspaceId: IsNull(),
+                resourceRef: IsNull(),
                 permission: KnowledgebasePermission.Public
             }
             expect(findOne).toHaveBeenCalledWith({ select: { id: true }, where: [{ ...boundary, id: 'shared' }] })

@@ -1,179 +1,111 @@
-<ng-template #headerSearchIcon>
-  <z-icon zType="huge-search" zSize="sm" />
-</ng-template>
-
-<div
-  class="relative isolate min-h-full overflow-auto bg-background"
-  style="
-    background-image: radial-gradient(
-      circle,
-      color-mix(in oklab, var(--primary) 18%, transparent) 1px,
-      transparent 1px
-    );
-    background-size: 20px 20px;
-  "
->
-  <header class="sticky top-0 z-20 border-b border-border/60 bg-background/90 backdrop-blur-xl">
-    <div class="flex flex-col gap-3 px-3 py-3 sm:px-6 xl:px-10">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <nav
-          class="flex w-fit max-w-full items-center gap-1 overflow-x-auto"
-          aria-label="{{ 'XP.Explore.NavigationLabel' | translate: { Default: 'Marketplace navigation' } }}"
+@if (featureContextHydrated()) {
+  <xp-explore-navigation [section]="section()" [search]="search()" [connectorWorkspaceId]="connectorWorkspaceId()">
+    <ng-container exploreTools>
+      <z-search-input
+        class="min-w-0 flex-1 @xl/explore:max-w-80 @4xl/explore:max-w-sm"
+        [class]="section() === 'skills' ? 'basis-full @2xl/explore:basis-40' : ''"
+        [placeholder]="link().search | translate"
+        [clearLabel]="'XP.ACTIONS.Clear' | translate"
+        [(ngModel)]="search"
+      />
+      @if (section() === 'skills') {
+        <button
+          z-button
+          zType="outline"
+          zSize="lg"
+          type="button"
+          class="cursor-pointer"
+          (click)="openSkillManagement()"
         >
-          <button
-            type="button"
-            class="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-base font-semibold transition-colors enabled:hover:bg-muted enabled:hover:text-foreground"
-            [class]="
-              tab() === 'agent-square'
-                ? 'bg-primary text-primary-foreground enabled:hover:bg-primary/90 enabled:hover:text-primary-foreground'
-                : 'text-muted-foreground'
-            "
-            [class.cursor-not-allowed]="!agentMarketplaceEnabled()"
-            [class.cursor-pointer]="agentMarketplaceEnabled()"
-            [class.opacity-50]="!agentMarketplaceEnabled()"
-            [disabled]="!agentMarketplaceEnabled()"
-            [attr.aria-pressed]="tab() === 'agent-square'"
-            (click)="setTab('agent-square')"
+          <z-icon zType="huge-archive" zSize="sm" />
+          {{ 'XP.Explore.InstalledSkills' | translate: { Default: 'Installed' } }}
+          <span
+            class="ml-1 inline-flex size-6 items-center justify-center rounded-full bg-secondary px-1 text-sm font-semibold text-secondary-foreground"
+            >{{ installedSkillsCount() }}</span
           >
-            <z-icon zType="huge-users" class="inline-flex size-[1em] text-base" aria-hidden="true" />
-            {{ 'XP.Explore.ExpertsTab' | translate: { Default: 'Experts' } }}
-          </button>
-          <button
-            type="button"
-            class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-base font-semibold transition-colors hover:bg-muted hover:text-foreground"
-            [class]="
-              tab() === 'skills'
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
-                : 'text-muted-foreground'
-            "
-            [attr.aria-pressed]="tab() === 'skills'"
-            (click)="setTab('skills')"
-          >
-            <z-icon zType="huge-pencil-ruler" class="inline-flex size-[1em] text-base" aria-hidden="true" />
-            {{ 'XP.Explore.SkillsTab' | translate: { Default: 'Skills' } }}
-          </button>
-          <button
-            type="button"
-            class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 text-base font-semibold transition-colors hover:bg-muted hover:text-foreground"
-            [class]="
-              tab() === 'connectors'
-                ? 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground'
-                : 'text-muted-foreground'
-            "
-            [attr.aria-pressed]="tab() === 'connectors'"
-            (click)="setTab('connectors')"
-          >
-            <z-icon zType="huge-plug" class="inline-flex size-[1em] text-base" aria-hidden="true" />
-            {{ 'XP.Explore.ConnectorsTab' | translate: { Default: 'Connectors' } }}
-          </button>
-        </nav>
+        </button>
 
-        <div class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3">
-          <div class="relative w-full sm:w-64 xl:w-80">
-            <z-input-group class="w-full" zSize="default" [zAddonBefore]="headerSearchIcon">
-              <input
-                z-input
-                zSize="default"
-                class="pr-8"
-                [placeholder]="
-                  tab() === 'skills'
-                    ? ('XP.Explore.SkillSearchPlaceholder'
-                      | translate: { Default: 'Search skill name, description, or tags' })
-                    : ('XP.Explore.AgentSquare.SearchExpertsPlaceholder'
-                      | translate: { Default: 'Search experts, scenarios, or capabilities' })
-                "
-                [(ngModel)]="search"
-              />
-            </z-input-group>
-
-            @if (search()) {
-              <button
-                z-button
-                zType="ghost"
-                zSize="icon"
-                type="button"
-                class="absolute right-1 top-1/2 size-7 -translate-y-1/2 cursor-pointer"
-                (click)="clearSearch()"
-              >
-                <z-icon zType="huge-close" zSize="sm" />
-              </button>
-            }
-          </div>
-
-          @if (tab() === 'skills') {
-            <button
-              z-button
-              zType="outline"
-              zSize="default"
-              type="button"
-              class="cursor-pointer"
-              (click)="openSkillManagement()"
-            >
-              <z-icon zType="huge-archive" zSize="sm" />
-              {{ 'XP.Explore.InstalledSkills' | translate: { Default: 'Installed' } }}
-              <span
-                class="ml-1 inline-flex size-6 items-center justify-center rounded-full bg-secondary px-1 text-sm font-semibold text-secondary-foreground"
-                >{{ installedSkillsCount() }}</span
-              >
-            </button>
-
-            <button
-              z-button
-              zSize="default"
-              type="button"
-              z-menu
-              zPlacement="bottomRight"
-              [zMenuTriggerFor]="createMenu"
-              class="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              <z-icon zType="huge-add" zSize="sm" />
-              {{ 'XP.Explore.AddSkill' | translate: { Default: 'Add skill' } }}
-              <z-icon zType="huge-chevron-down" zSize="sm" />
-            </button>
-          }
-
-          @if (tab() === 'agent-square') {
-            <xp-explore-scope class="min-w-0 max-w-full" [compact]="true" />
-          }
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <ng-template #createMenu>
-    <div z-menu-content class="w-64 p-2">
-      <button type="button" z-menu-item (click)="openSkillManagement()">
-        <z-icon zType="huge-upload" zSize="sm" />
-        {{ 'XP.Explore.UploadSkillPackage' | translate: { Default: 'Upload skill package' } }}
-      </button>
-      <button type="button" z-menu-item (click)="openInstallFromRepository()">
-        <z-icon zType="huge-search" zSize="sm" />
-        {{ 'XP.Explore.InstallFromRepository' | translate: { Default: 'Install from repository' } }}
-      </button>
-      <button type="button" z-menu-item (click)="openSkillManagement()">
-        <z-icon zType="huge-folder-open" zSize="sm" />
-        {{ 'XP.Explore.OpenWorkspaceSkills' | translate: { Default: 'Open workspace skills' } }}
-      </button>
-    </div>
-  </ng-template>
-
-  <main class="block px-3 pb-8 pt-5 sm:px-6 xl:px-10">
-    @switch (tab()) {
-      @case ('agent-square') {
-        @if (agentMarketplaceEnabled()) {
-          <xp-explore-agent-square [search]="search()" [workspace]="defaultWorkspace()" />
-        }
+        <button
+          z-button
+          zSize="lg"
+          type="button"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="createMenu"
+          class="cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90"
+        >
+          <z-icon zType="huge-add" zSize="sm" />
+          {{ 'XP.Explore.AddSkill' | translate: { Default: 'Add skill' } }}
+          <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
       }
-      @default {
+
+      @if (section() !== 'skills') {
+        <xp-explore-scope class="min-w-0 max-w-[46%]" [compact]="true" />
+      }
+    </ng-container>
+    @switch (section()) {
+      @case ('all') {
+        <xp-explore-agent-square
+          [directory]="true"
+          [workspacePending]="workspace.isLoading()"
+          [search]="search()"
+          [workspace]="workspaceTarget()"
+        />
+      }
+      @case ('skills') {
         <xp-explore-skills
           [mode]="mode()"
           [search]="search()"
-          [workspace]="defaultWorkspace()"
+          [workspace]="workspaceTarget()"
           [installFromRepositoryNonce]="installFromRepositoryNonce()"
           (installedCountChange)="installedSkillsCount.set($event)"
-          (searchChange)="search.set($event)"
         />
       }
+      @case ('connectors') {
+        @if (workspaceTarget(); as target) {
+          <xp-explore-connectors [workspace]="target" [search]="search()" (clearSearch)="clearSearch()" />
+        } @else {
+          <div
+            class="flex min-h-56 flex-col items-center justify-center gap-3 text-sm text-muted-foreground"
+            role="status"
+          >
+            @if (workspace.isLoading()) {
+              <z-icon zType="huge-loader" class="animate-spin" />
+            } @else if (workspace.error()) {
+              {{ 'XP.Explore.AgentSquare.LoadFailed' | translate }}
+              <button z-button zType="outline" type="button" (click)="workspace.reload()">
+                {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+              </button>
+            } @else {
+              {{ (tenant() ? 'XP.UserGroup.SelectOrganizationFirst' : 'XP.Sidebar.NoWorkspaces') | translate }}
+            }
+          </div>
+        }
+      }
+      @default {
+        <xp-explore-agent-square [search]="search()" [workspace]="workspaceTarget()" />
+      }
     }
-  </main>
-</div>
+  </xp-explore-navigation>
+}
+<ng-template #createMenu>
+  <div z-menu-content class="w-64 p-2">
+    <button type="button" z-menu-item (click)="openSkillManagement()">
+      <z-icon zType="huge-upload" zSize="sm" />
+      {{ 'XP.Explore.UploadSkillPackage' | translate: { Default: 'Upload skill package' } }}
+    </button>
+    <button type="button" z-menu-item (click)="openInstallFromRepository()">
+      <z-icon zType="huge-search" zSize="sm" />
+      {{ 'XP.Explore.InstallFromRepository' | translate: { Default: 'Install from repository' } }}
+    </button>
+    <button type="button" z-menu-item (click)="openSkillManagement()">
+      <z-icon zType="huge-folder-open" zSize="sm" />
+      {{ 'XP.Explore.OpenWorkspaceSkills' | translate: { Default: 'Open workspace skills' } }}
+    </button>
+    <a z-menu-item routerLink="/settings/tenant/skills">
+      <z-icon zType="huge-settings" zSize="sm" />
+      {{ 'XP.Explore.OpenSkillRepositorySettings' | translate: { Default: 'Skill repositories' } }}
+    </a>
+  </div>
+</ng-template>

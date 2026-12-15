@@ -1,4 +1,6 @@
-# Workspace Skill Creator
+---
+title: 'Workspace Skill Creator'
+---
 
 Workspace Skill Creator helps workspace users turn repeatable work patterns into reusable skills. Use it when a team wants an agent to remember a specialized workflow, domain procedure, prompt pattern, or tool usage guide for the current workspace.
 
@@ -8,12 +10,12 @@ A workspace skill always includes a `SKILL.md` entry file. The skill description
 
 For simple skills, only `SKILL.md` is needed. For more advanced skills, the creator can also include supporting package files at creation time:
 
-| File area | Use it for |
-| --- | --- |
-| `agents/openai.yaml` | Display metadata for the skill experience |
-| `scripts/` | Reusable executable logic, such as Python, shell, JavaScript, or TypeScript scripts |
-| `references/` | Longer guides, schemas, examples, checklists, or domain material |
-| `assets/` | Templates, images, icons, fonts, or other binary resources |
+| File area            | Use it for                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `agents/openai.yaml` | Display metadata for the skill experience                                           |
+| `scripts/`           | Reusable executable logic, such as Python, shell, JavaScript, or TypeScript scripts |
+| `references/`        | Longer guides, schemas, examples, checklists, or domain material                    |
+| `assets/`            | Templates, images, icons, fonts, or other binary resources                          |
 
 ## How to ask for a skill
 
@@ -54,3 +56,12 @@ If more than one skill matches the reference, Xpert returns candidates and asks 
 - Updating an existing skill currently replaces `SKILL.md`; bundled support files are created during initial skill creation.
 - `SKILL.md` frontmatter must include only `name` and `description`.
 
+## Share a workspace skill
+
+Select a custom uploaded skill in the skill list, complete its sharing information and publish. You need write access to the source workspace. Skills installed from repositories already have an upstream source and cannot be republished through this action. Remove credentials and private examples from the package first.
+
+- Publication copies a snapshot into shared storage. The system-managed `workspace-public` repository exposes it for discovery. Subsequent source edits leave the published copy unchanged.
+- An organization repository lists publications in that tenant and organization. A tenant repository lists tenant records without an organization.
+- Recipients install from the matching repository into their workspace. Republish to share changes. A subsequent publication reuses `sharedSkillId`. Check the installed contents at the destination.
+
+The endpoint is `POST /api/skill-package/workspace/:workspaceId/:id/share`. If a skill is missing, check its source type, the selected organization and the published snapshot before inspecting the repository index.

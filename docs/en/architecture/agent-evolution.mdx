@@ -1,0 +1,28 @@
+---
+title: 'Evaluate, release and roll back agent capabilities'
+---
+
+When feedback identifies a problem, trace it to the target and the version that served the request. Evaluate a candidate separately. Production requests resolve capabilities through an active pointer. Collecting feedback, proposing a change or installing a package alone leaves that pointer unchanged.
+
+## Trace a version
+
+| Record                          | What to inspect                                                                                                               |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Target and provider             | Tenant, organization, capability type and provider. The provider adapts domain validation, evaluation and release operations. |
+| Version and bundle              | Immutable content, digest and dependency versions. Review a historical run with the bundle resolved for that run.             |
+| Learning event and proposal     | Source execution, feedback reason, redacted evidence and baseline. Check duplicates before creating a candidate.              |
+| Dataset snapshot and evaluation | Fixed samples, baseline and candidate results. Evaluation evidence belongs to the specific version under review.              |
+| Release and active pointer      | Installation outcome, observations, approvals and active version. The pointer revision guards concurrent changes.             |
+
+## Review a release
+
+1. Use feedback, diagnoses and clusters to prepare a proposal. Verify the target and baseline. Replay a fixed dataset and inspect failing examples and domain gates.
+2. Check the candidate and approval evidence before installation. Shadow execution preserves the production result for independent comparison.
+3. During canary rollout, review observations and errors for the selected traffic. Confirm the deployment state after pausing expansion.
+4. For activation or rollback, verify the current pointer revision, target version and provider result. Reload after a revision conflict to avoid overwriting another release. Rollback changes future resolution while historical executions retain their original versions.
+
+## Permissions and diagnostics
+
+Inspection and management use `EVOLUTION_VIEW` and `EVOLUTION_MANAGE` alongside platform resource permissions. Approvals, expansion and activation require the relevant human authorization. Availability depends on provider support and the target's configured gates.
+
+Track asynchronous installation, shadow and canary operations by job ID. Compare audit records, observations and the active pointer. Stored experience informs later analysis and cannot modify production capabilities directly. Simulation results apply only to the adapter and samples tested.

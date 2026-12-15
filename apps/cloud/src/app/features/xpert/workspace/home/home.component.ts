@@ -56,7 +56,7 @@ import {
 import { injectWorkspaceSettings } from '../settings/open-settings'
 import { XpertWorkspaceWelcomeComponent } from '../welcome/welcome.component'
 
-import { CustomConnectorsDialogComponent } from '../connectors/custom-connectors-dialog.component'
+import { ExploreNavigationComponent } from '../../../explore/explore-navigation.component'
 import { TagCatalogStatusComponent } from '../../../../@shared/tag/catalog-status/tag-catalog-status.component'
 
 import { categories, library, overview, workspaceText } from '../workspace-labels'
@@ -79,6 +79,7 @@ export type XpertFilterEnum = XpertToolsetCategoryEnum | XpertTypeEnum
     TranslateModule,
     ...ZardTooltipImports,
 
+    ExploreNavigationComponent,
     XpCommonModule,
     ZardSearchInputComponent,
     TagFilterComponent,
@@ -137,10 +138,10 @@ export class XpertWorkspaceHomeComponent {
     { initialValue: this.router.url }
   )
   readonly isStandaloneWorkspaceRoute = computed(() =>
-    /\/(?:bosi-connectors|bosi-skills|bosi-knowledges|settings)(?:\/|$)/.test(this.currentUrl())
+    /\/(?:bosi-skills|bosi-knowledges|settings)(?:[/?#]|$)/.test(this.currentUrl())
   )
   readonly isMarketplaceWorkspaceRoute = computed(() =>
-    /\/xpert\/w\/[^/]+\/bosi-(?:connectors|skills)(?:\/|$)/.test(this.currentUrl())
+    /\/xpert\/w\/[^/]+\/bosi-skills(?:[/?#]|$)/.test(this.currentUrl())
   )
 
   readonly loading = signal(true)
@@ -253,7 +254,6 @@ export class XpertWorkspaceHomeComponent {
 
   readonly searchControl = new FormControl()
   readonly searchText = toSignal(this.searchControl.valueChanges.pipe(debounceTime(300), startWith('')))
-  readonly connectorSearchQuery = signal('')
 
   // Search for workspaces
   readonly searchWorkspace = model<string>('')
@@ -266,9 +266,6 @@ export class XpertWorkspaceHomeComponent {
   readonly inDevelopmentOpen = signal(false)
 
   constructor() {
-    effect(() => {
-      if (this.section() === 'connectors') this.connectorSearchQuery.set(this.searchText() ?? '')
-    })
     effect(
       () => {
         const workspaces = this.workspaces()
@@ -415,24 +412,6 @@ export class XpertWorkspaceHomeComponent {
 
   readonly openSettings = injectWorkspaceSettings(this.workspace)
 
-  openCustomConnectors() {
-    const workspaceId = this.workspace()?.id
-    if (!workspaceId) {
-      return
-    }
-
-    this.#dialog.open(CustomConnectorsDialogComponent, {
-      backdropClass: 'backdrop-blur-xs-black',
-      panelClass: 'xp-overlay-pane-dialog',
-      maxWidth: 'calc(100vw - 32px)',
-      disableClose: true,
-      data: {
-        workspaceId,
-        canManage: this.canManageWorkspace()
-      }
-    })
-  }
-
   private async syncWorkspaceRoute(workspace: IXpertWorkspace) {
     const urlTree = this.router.parseUrl(this.router.url)
     const primarySegments = urlTree.root.children['primary']?.segments.map((segment) => segment.path) ?? []
@@ -447,11 +426,9 @@ export class XpertWorkspaceHomeComponent {
         ? 'bosi-skills'
         : requestedSection === 'knowledges'
           ? 'bosi-knowledges'
-          : requestedSection === 'connectors'
-            ? 'bosi-connectors'
-            : requestedSection === 'files' || requestedSection === 'settings'
-              ? requestedSection
-              : null
+          : requestedSection === 'files' || requestedSection === 'settings'
+            ? requestedSection
+            : null
     const nextSegments =
       primarySegments.length >= 3
         ? ['xpert', 'w', workspace.id, ...primarySegments.slice(3)]

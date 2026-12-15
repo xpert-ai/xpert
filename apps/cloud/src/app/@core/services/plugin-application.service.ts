@@ -13,6 +13,7 @@ import {
   PluginApplicationInitializeInput,
   PluginApplicationSetupInput,
   PluginApplicationBindToolsetInput,
+  PluginApplicationBindConnectorInput,
   PluginApplicationStatusSummary
 } from '@xpert-ai/contracts'
 import { API_PREFIX } from '@cloud/app/@core/state'
@@ -135,6 +136,10 @@ export class PluginApplicationService {
 
   bindToolset(input: PluginApplicationBindToolsetInput) {
     return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/bind-toolset`, input)
+  }
+
+  bindConnector(input: PluginApplicationBindConnectorInput) {
+    return this.#http.post<PluginApplicationStatusSummary>(`${this.#baseUrl}/bind-connector`, input)
   }
 
   discardConfiguration(input: PluginApplicationSetupInput) {

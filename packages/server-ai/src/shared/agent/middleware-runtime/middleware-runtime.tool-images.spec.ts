@@ -34,7 +34,9 @@ function fixture() {
         platform,
         { createScopedApi: () => ({}) },
         { forView: () => undefined },
-        { forTurn: () => undefined }
+        { forTurn: () => undefined },
+        {},
+        { createScopedApi: jest.fn() }
     ]) as AgentMiddlewareRuntimeService
     return { runtime, files, artifacts }
 }

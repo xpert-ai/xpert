@@ -1,946 +1,273 @@
-<section class="space-y-6">
-  <ng-template #catalogNavigation>
-    <header class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <nav
-        class="flex min-w-0 flex-1 items-center gap-6 overflow-x-auto"
-        [attr.aria-label]="
-          'XP.Explore.AgentSquare.Catalog.NavigationLabel' | translate: { Default: 'Expert marketplace sections' }
-        "
+<ng-template #review>
+  @if (reviewableCount() > 0) {
+    <button z-button zType="outline" zSize="lg" type="button" class="w-fit cursor-pointer" (click)="openReviewDialog()">
+      <z-icon zType="huge-inbox" zSize="sm" />
+      {{ 'XP.Explore.AgentSquare.ReviewEntry' | translate: { Default: 'Review' } }}
+      <span class="ml-1 rounded-md bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">
+        {{ reviewableCount() }}
+      </span>
+    </button>
+  }
+</ng-template>
+@if (directory()) {
+  <xp-explore-directory
+    [groups]="groups()"
+    [workspace]="workspace()"
+    [search]="search()"
+    [loading]="workspacePending() || loadingExperts() || loadingApplications() || loadingMoreTemplates()"
+    [failed]="!!(expertLoadError() || applicationLoadError() || templateLoadError())"
+    [moreExperts]="experts().length < (expertTotal() ?? 0)"
+    (nextExperts)="loadExperts(undefined, true)"
+    (retryCatalog)="retryDirectory()"
+  >
+    <ng-container [ngTemplateOutlet]="review" />
+  </xp-explore-directory>
+} @else {
+  @let templatesView = catalog() === 'templates';
+  @let expertView = catalog() === 'experts';
+  @let filters = templatesView ? activeTemplateFilterCount() : activeExpertFilterCount();
+  @let total =
+    expertView ? (expertTotal() ?? 0) : templatesView ? filteredTemplates().length : filteredApplications().length;
+  <header class="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <span class="text-sm text-muted-foreground" role="status">
+      {{ 'XP.Explore.Directory.Count' | translate: { count: total } }}
+    </span>
+    <div class="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <ng-container [ngTemplateOutlet]="review" />
+      @if (filters) {
+        <button
+          z-button
+          zType="ghost"
+          type="button"
+          class="cursor-pointer"
+          (click)="templatesView ? resetTemplateFilters() : resetExpertFilters()"
+        >
+          {{ 'XP.Explore.AgentSquare.ResetFilters' | translate }}
+        </button>
+      }
+      @if (templatesView && templateSourceGroups().length) {
+        <button
+          z-button
+          zType="outline"
+          zSize="lg"
+          type="button"
+          z-menu
+          zPlacement="bottomRight"
+          [zMenuTriggerFor]="sourceMenu"
+          class="max-w-full cursor-pointer"
+        >
+          <span class="truncate">{{
+            'XP.Explore.AgentSquare.TemplateSource.' + (selectedTemplateSources()[0] || 'Label') | translate
+          }}</span>
+          <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
+      }
+      <button
+        z-button
+        zType="outline"
+        zSize="lg"
+        type="button"
+        z-menu
+        zPlacement="bottomRight"
+        [zMenuTriggerFor]="filterMenu"
+        class="max-w-full cursor-pointer @xl/explore:max-w-56"
       >
-        <button
-          type="button"
-          [class]="
-            catalog() === 'experts'
-              ? 'inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 text-2xl font-semibold tracking-tight text-foreground transition-colors focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              : 'inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 text-2xl font-semibold tracking-tight text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          "
-          [attr.aria-current]="catalog() === 'experts' ? 'page' : null"
-          (click)="setCatalog('experts')"
-        >
-          {{ 'XP.Explore.AgentSquare.Catalog.Experts' | translate: { Default: 'Experts' } }}
-          @if (!loadingExperts() && !expertLoadError() && expertTotal() !== null) {
-            <span class="text-lg font-normal leading-none tracking-normal text-muted-foreground">{{
-              expertTotal()
-            }}</span>
-          }
-        </button>
-        <button
-          type="button"
-          [class]="
-            catalog() === 'applications'
-              ? 'inline-flex h-11 shrink-0 cursor-pointer items-center text-2xl font-semibold tracking-tight text-foreground transition-colors focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              : 'inline-flex h-11 shrink-0 cursor-pointer items-center text-2xl font-semibold tracking-tight text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          "
-          [attr.aria-current]="catalog() === 'applications' ? 'page' : null"
-          (click)="setCatalog('applications')"
-        >
-          {{ 'XP.Explore.AgentSquare.Catalog.Applications' | translate: { Default: 'Applications' } }}
-        </button>
-        <button
-          type="button"
-          [class]="
-            catalog() === 'templates'
-              ? 'inline-flex h-11 shrink-0 cursor-pointer items-center text-2xl font-semibold tracking-tight text-foreground transition-colors focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              : 'inline-flex h-11 shrink-0 cursor-pointer items-center text-2xl font-semibold tracking-tight text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          "
-          [attr.aria-current]="catalog() === 'templates' ? 'page' : null"
-          (click)="setCatalog('templates')"
-        >
-          {{ 'XP.Explore.AgentSquare.Catalog.Templates' | translate: { Default: 'Agent templates' } }}
-        </button>
-      </nav>
-
-      <div class="flex w-fit shrink-0 items-center gap-2">
-        @if (activeExpertFilterCount()) {
-          <button z-button zType="ghost" zSize="sm" type="button" class="cursor-pointer" (click)="resetExpertFilters()">
-            {{ 'XP.Explore.AgentSquare.ResetFilters' | translate: { Default: 'Reset' } }}
-            <span class="rounded-md bg-muted px-1.5 py-0.5 text-xs">{{ activeExpertFilterCount() }}</span>
-          </button>
-        }
-        @if (reviewableCount() > 0) {
-          <button
-            z-button
-            zType="outline"
-            zSize="sm"
-            type="button"
-            class="w-fit cursor-pointer"
-            (click)="openReviewDialog()"
-          >
-            <z-icon zType="huge-inbox" zSize="sm" />
-            {{ 'XP.Explore.AgentSquare.ReviewEntry' | translate: { Default: 'Review' } }}
-            <span class="ml-1 rounded-md bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">
-              {{ reviewableCount() }}
-            </span>
-          </button>
-        }
-        <div class="inline-flex rounded-lg bg-muted p-1">
-          @for (option of expertSortOptions; track option) {
-            <button
-              type="button"
-              [class]="
-                expertSort() === option
-                  ? 'cursor-pointer rounded-md bg-background px-3 py-1.5 text-sm font-semibold text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  : 'cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              "
-              [attr.aria-pressed]="expertSort() === option"
-              (click)="setExpertSort(option)"
-            >
-              {{ 'XP.Explore.AgentSquare.Sort.' + option | translate }}
-            </button>
-          }
-        </div>
-      </div>
-    </header>
-  </ng-template>
-
-  @if (loadingFeatured() && !featuredExperts().length) {
-    <div class="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div class="h-[360px] animate-pulse rounded-xl border border-border bg-card md:h-[260px] lg:h-[360px]"></div>
-      <div class="hidden h-[360px] animate-pulse rounded-xl border border-border bg-card xl:block"></div>
+        <z-icon zType="huge-filter" />
+        <span class="truncate">{{
+          currentFilter() ||
+            ((templatesView ? 'XP.Explore.Directory.AllCategories' : 'XP.Explore.Directory.AllScenes') | translate)
+        }}</span>
+        <z-icon zType="huge-chevron-down" zSize="sm" />
+      </button>
+      <button
+        z-button
+        zType="outline"
+        zSize="lg"
+        type="button"
+        z-menu
+        zPlacement="bottomRight"
+        [zMenuTriggerFor]="sortMenu"
+        class="max-w-full cursor-pointer"
+      >
+        {{
+          (expertSort() === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.updated') | translate
+        }}
+        <z-icon zType="huge-chevron-down" zSize="sm" />
+      </button>
     </div>
-  } @else if (featuredItem(); as featured) {
-    <div class="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <section
-        class="relative min-w-0 overflow-hidden rounded-2xl border border-border bg-card p-4 sm:p-5 lg:min-h-[360px] lg:rounded-3xl lg:px-8 lg:py-10"
-        (mouseenter)="pauseHeroCarousel()"
-        (mouseleave)="resumeHeroCarousel()"
-        (focusin)="pauseHeroCarousel()"
-        (focusout)="resumeHeroCarousel()"
+  </header>
+
+  @if (catalogError(); as error) {
+    <div
+      role="alert"
+      class="my-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm"
+    >
+      <div class="min-w-0">
+        {{ 'XP.Explore.AgentSquare.LoadFailed' | translate }}
+        <details class="mt-1 text-xs text-muted-foreground">
+          <summary class="cursor-pointer">{{ 'XP.Explore.Scope.ErrorDetails' | translate }}</summary>
+          <p class="mt-2 break-words">{{ error }}</p>
+        </details>
+      </div>
+      <button
+        z-button
+        zType="outline"
+        type="button"
+        (click)="expertView ? loadExperts() : templatesView ? loadTemplates() : loadApplications()"
       >
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 opacity-90"
-          style="
-            background-image:
-              linear-gradient(115deg, color-mix(in oklab, var(--primary) 10%, transparent) 0%, transparent 42%),
-              linear-gradient(160deg, transparent 0%, color-mix(in oklab, var(--muted) 80%, transparent) 100%),
-              repeating-linear-gradient(
-                90deg,
-                color-mix(in oklab, var(--border) 40%, transparent) 0,
-                color-mix(in oklab, var(--border) 40%, transparent) 1px,
-                transparent 1px,
-                transparent 56px
-              ),
-              repeating-linear-gradient(
-                0deg,
-                color-mix(in oklab, var(--border) 28%, transparent) 0,
-                color-mix(in oklab, var(--border) 28%, transparent) 1px,
-                transparent 1px,
-                transparent 56px
-              );
-          "
-        ></div>
-
-        <svg
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[58%] text-primary/25 lg:block"
-          viewBox="0 0 720 320"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M60 236 C190 140 260 260 390 150 S560 82 690 138"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-          />
-          <path
-            d="M160 78 C260 130 306 66 420 106 S594 190 702 96"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            opacity=".55"
-          />
-        </svg>
-
-        <div
-          class="relative z-10 grid min-w-0 items-center gap-4 md:grid-cols-2 md:gap-5 lg:min-h-[276px] lg:grid-cols-[minmax(260px,1fr)_minmax(300px,420px)] lg:gap-8"
-        >
-          <div class="min-w-0 max-w-2xl">
-            <div class="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
-              {{ 'XP.Explore.AgentSquare.FeaturedAgent' | translate: { Default: 'Featured expert' } }}
-            </div>
-            <h2
-              class="mt-2 break-words text-xl font-semibold leading-tight text-foreground sm:text-2xl lg:mt-3 lg:text-4xl"
-            >
-              {{
-                'XP.Explore.AgentSquare.HeroTitle'
-                  | translate: { Default: 'Find the right expert for the current task' }
-              }}
-            </h2>
-            <p class="mt-2 max-w-2xl text-xs leading-5 text-muted-foreground lg:mt-4 lg:text-sm lg:leading-7">
-              {{
-                'XP.Explore.AgentSquare.HeroSubtitle'
-                  | translate
-                    : {
-                        Default:
-                          'Browse published experts by scenario, collaboration mode, and technical capability. Protected experts require approval before use.'
-                      }
-              }}
-            </p>
-            <button
-              z-button
-              type="button"
-              zSize="lg"
-              class="mt-3 h-8 w-fit cursor-pointer lg:mt-6 lg:h-9"
-              [disabled]="featured.accessStatus === 'requested'"
-              (click)="handleExpertAction(featured)"
-            >
-              {{ expertActionLabel(featured) }}
-              <z-icon zType="huge-arrow-right" zSize="sm" />
-            </button>
-          </div>
-
-          <article
-            class="relative isolate h-[190px] min-w-0 overflow-hidden rounded-xl border border-border bg-background shadow-md sm:h-[200px] lg:h-[300px] lg:rounded-2xl lg:shadow-xl"
-          >
-            @let preview = featuredApplicationPreview();
-            @if (preview) {
-              <button
-                type="button"
-                class="group/screenshot absolute inset-0 block size-full cursor-pointer overflow-hidden bg-muted/40 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                [attr.aria-label]="applicationScreenshotAlt(preview.application)"
-                (click)="openApplicationDetails(preview.application)"
-              >
-                <img
-                  data-featured-application-screenshot
-                  class="size-full object-cover transition-transform duration-300 group-hover/screenshot:scale-[1.015]"
-                  [src]="preview.screenshot"
-                  [alt]="applicationScreenshotAlt(preview.application)"
-                  loading="lazy"
-                  decoding="async"
-                />
-                @if (applicationScreenshots(preview.application).length > 1) {
-                  <span
-                    class="absolute right-3 top-3 rounded-md border border-border/70 bg-popover/90 px-2 py-1 text-[11px] font-medium text-popover-foreground shadow-sm backdrop-blur-sm"
-                    aria-hidden="true"
-                  >
-                    1 / {{ applicationScreenshots(preview.application).length }}
-                  </span>
-                }
-              </button>
-            }
-
-            <div
-              data-featured-expert-content
-              [class]="
-                preview
-                  ? 'pointer-events-none absolute inset-x-0 bottom-0 z-10 max-h-[80%] overflow-hidden rounded-b-[inherit] border-t border-border/70 bg-card p-3 text-card-foreground backdrop-blur-sm supports-[backdrop-filter]:bg-card/50 dark:supports-[backdrop-filter]:bg-card/50 lg:max-h-[68%] lg:p-5'
-                  : 'relative z-10 flex h-full flex-col p-3 lg:p-5'
-              "
-            >
-              <div
-                class="flex items-center justify-between gap-4 text-xs uppercase tracking-[0.14em] text-muted-foreground"
-              >
-                <span>{{ 'XP.Explore.AgentSquare.FeaturedAgent' | translate: { Default: 'Featured expert' } }}</span>
-                <span>{{ featuredIndex() + 1 }} / {{ featuredExperts().length }}</span>
-              </div>
-              <div class="mt-2 flex min-w-0 items-start gap-2 lg:mt-3 lg:gap-3">
-                <emoji-avatar
-                  large
-                  class="shrink-0 overflow-hidden rounded-xl shadow-sm"
-                  [avatar]="featured.xpert.avatar"
-                  [alt]="expertTitle(featured)"
-                  [fallbackLabel]="expertTitle(featured)"
-                />
-                <div class="min-w-0">
-                  <h3 class="truncate text-base font-semibold text-foreground lg:text-lg">
-                    {{ expertTitle(featured) }}
-                  </h3>
-                  <p class="mt-1 text-xs text-muted-foreground">{{ expertCreator(featured) }}</p>
-                </div>
-              </div>
-              <p class="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground lg:mt-3 lg:text-sm">
-                {{ expertSummary(featured) }}
-              </p>
-              <div
-                class="mt-auto flex flex-wrap gap-1.5 border-t border-border/80 pt-2 lg:gap-2 lg:pt-3"
-                [class]="preview ? 'hidden lg:flex' : ''"
-              >
-                @for (tag of expertTags(featured).slice(0, 3); track tag) {
-                  <span class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">{{ tag }}</span>
-                }
-              </div>
-            </div>
-          </article>
-        </div>
-
-        @if (featuredExperts().length > 1) {
-          <div class="relative z-10 mt-3 flex items-center gap-2 lg:absolute lg:bottom-6 lg:left-8 lg:mt-0">
-            @for (item of featuredExperts(); track item.xpert.id; let index = $index) {
-              <button
-                type="button"
-                [class]="
-                  featuredIndex() === index
-                    ? 'h-1.5 w-8 cursor-pointer rounded-full bg-primary transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                    : 'h-1.5 w-5 cursor-pointer rounded-full bg-muted-foreground/25 transition-all hover:bg-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                "
-                (click)="showHeroItem(index)"
-                [attr.aria-label]="expertTitle(item)"
-                [attr.aria-current]="featuredIndex() === index ? 'true' : null"
-              ></button>
-            }
-          </div>
-        }
-      </section>
-
-      <aside class="hidden min-w-0 rounded-xl border border-border bg-card p-5 xl:block">
-        <h3 class="text-base font-semibold text-foreground">
-          {{ 'XP.Explore.AgentSquare.WeeklyRecommended' | translate: { Default: 'Weekly picks' } }}
-        </h3>
-        <div class="mt-4 space-y-3">
-          @for (item of featuredExperts(); track item.xpert.id; let index = $index) {
-            <button
-              type="button"
-              [class]="
-                featuredIndex() === index
-                  ? 'flex w-full cursor-pointer items-center gap-3 rounded-lg border border-primary bg-primary/5 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  : 'flex w-full cursor-pointer items-center gap-3 rounded-lg border border-border bg-background p-3 text-left transition-colors hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              "
-              (click)="showHeroItem(index)"
-            >
-              <emoji-avatar
-                class="shrink-0 overflow-hidden rounded-lg"
-                [avatar]="item.xpert.avatar"
-                [alt]="expertTitle(item)"
-                [fallbackLabel]="expertTitle(item)"
-              />
-              <span class="min-w-0">
-                <span class="block truncate text-sm font-semibold text-foreground">{{ expertTitle(item) }}</span>
-                <span class="mt-1 block truncate text-xs text-muted-foreground">{{ expertSummary(item) }}</span>
-              </span>
-            </button>
-          }
-        </div>
-      </aside>
+        {{ 'XP.Explore.AgentSquare.TryAgain' | translate }}
+      </button>
     </div>
   }
-
-  <ng-container [ngTemplateOutlet]="catalogNavigation" />
-
-  <div class="min-w-0 space-y-5 bg-background">
-    <section class="min-w-0 space-y-5">
-      @if (catalog() === 'templates') {
-        <div
-          role="group"
-          [attr.aria-label]="'XP.Explore.AgentSquare.TemplateSource.Label' | translate"
-          class="flex flex-wrap items-center gap-2"
+  @if (catalogLoading()) {
+    <div class="flex min-h-40 items-center justify-center" role="status">
+      <z-icon zType="huge-loader" class="animate-spin" />
+    </div>
+  } @else if (catalogRows().length) {
+    <xp-explore-resource-list [rows]="catalogRows()" />
+    @if (total > catalogRows().length) {
+      <div class="mt-4 flex justify-center">
+        <button
+          z-button
+          zType="ghost"
+          type="button"
+          class="cursor-pointer text-muted-foreground"
+          (click)="expertView ? loadExperts(undefined, true) : visibleTemplateCount.set(visibleTemplateCount() + 24)"
         >
-          <button
-            z-button
-            zType="outline"
-            type="button"
-            [attr.aria-pressed]="!selectedTemplateSources().length"
-            [class]="!selectedTemplateSources().length ? 'bg-muted' : ''"
-            (click)="selectedTemplateSources.set([]); selectedTemplateCategories.set([]); visibleTemplateCount.set(24)"
-          >
-            {{ 'XP.Explore.AgentSquare.All' | translate }} {{ assistantTemplates().length }}
+          {{ 'XP.Explore.Directory.More' | translate }} <z-icon zType="huge-chevron-down" zSize="sm" />
+        </button>
+      </div>
+    }
+  } @else if (!catalogError()) {
+    <div
+      class="flex min-h-56 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground"
+      role="status"
+    >
+      @if (expertView && scope.isTenant() && !search() && !filters) {
+        <strong class="text-base font-medium text-foreground">{{ 'XP.Explore.Scope.EmptyTitle' | translate }}</strong>
+        {{ 'XP.Explore.Scope.EmptyHint' | translate }}
+      } @else {
+        {{
+          (expertView
+            ? 'XP.Explore.AgentSquare.EmptyTitle'
+            : templatesView
+              ? 'XP.Explore.AgentSquare.EmptyTemplates'
+              : 'XP.Explore.AgentSquare.EmptyApplications'
+          ) | translate
+        }}
+      }
+      @if (expertView) {
+        <div class="flex flex-wrap justify-center gap-2">
+          <button z-button zType="outline" type="button" (click)="scope.choose(true)">
+            {{ 'XP.Explore.Scope.BrowseOrganization' | translate }}
           </button>
-          @for (group of templateSourceGroups(); track group.source) {
-            <button
-              z-button
-              zType="outline"
-              type="button"
-              [attr.aria-pressed]="selectedTemplateSources().includes(group.source)"
-              [class]="selectedTemplateSources().includes(group.source) ? 'bg-muted' : ''"
-              (click)="toggleTemplateSource(group.source)"
-            >
-              {{ 'XP.Explore.AgentSquare.TemplateSource.' + group.source | translate }} {{ group.count }}
-            </button>
-          }
+          <button z-button zType="ghost" type="button" (click)="setCatalog('templates')">
+            {{ 'XP.Explore.Scope.BrowseTemplates' | translate }}
+          </button>
         </div>
       }
+    </div>
+  }
+  @if (templatesView && !loadingTemplates() && loadingMoreTemplates()) {
+    <div role="status" class="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+      <z-icon zType="huge-loader" class="animate-spin" /> {{ 'XP.Common.Loading' | translate }}
+    </div>
+  }
+}
 
-      <div
-        role="group"
-        [attr.aria-label]="
-          'XP.Explore.AgentSquare.MarketplaceCategories' | translate: { Default: 'Marketplace categories' }
-        "
-        class="flex min-w-0 items-center gap-2 overflow-x-auto pb-1"
-      >
+<ng-template #filterMenu>
+  @let templatesView = catalog() === 'templates';
+  <div z-menu-content class="max-h-[60dvh] w-60 max-w-[90vw] overflow-y-auto">
+    <button
+      z-menu-item
+      type="button"
+      (menuItemTriggered)="templatesView ? selectedTemplateCategories.set([]) : resetExpertFilters()"
+      [attr.aria-pressed]="!currentFilter()"
+      class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+    >
+      {{ (templatesView ? 'XP.Explore.Directory.AllCategories' : 'XP.Explore.Directory.AllScenes') | translate }}
+    </button>
+    @if (catalog() === 'experts' && businessAreas().length) {
+      <div z-menu-label>{{ 'XP.Explore.AgentSquare.BusinessDomains' | translate }}</div>
+      @for (area of businessAreas(); track area.id) {
         <button
+          z-menu-item
           type="button"
-          [class]="
-            (
-              catalog() === 'templates'
-                ? selectedTemplateCategories().length === 0
-                : selectedBusinessCategories().length === 0 &&
-                  (catalog() !== 'experts' || selectedBusinessAreaIds().length === 0)
-            )
-              ? 'shrink-0 cursor-pointer rounded-md bg-muted px-3 py-2 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              : 'shrink-0 cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          "
-          [attr.aria-pressed]="
-            catalog() === 'templates'
-              ? selectedTemplateCategories().length === 0
-              : selectedBusinessCategories().length === 0 &&
-                (catalog() !== 'experts' || selectedBusinessAreaIds().length === 0)
-          "
-          (click)="catalog() === 'templates' ? selectedTemplateCategories.set([]) : resetExpertFilters()"
+          (menuItemTriggered)="toggleBusinessArea(area.id)"
+          [attr.aria-pressed]="selectedBusinessAreaIds().includes(area.id)"
+          class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
         >
-          {{ 'XP.Explore.AgentSquare.All' | translate: { Default: 'All' } }}
+          {{ area.name }}
         </button>
-        @if (catalog() === 'experts') {
-          @for (area of businessAreas(); track area.id) {
-            <button
-              type="button"
-              [class]="
-                selectedBusinessAreaIds().includes(area.id)
-                  ? 'shrink-0 cursor-pointer rounded-md bg-muted px-3 py-2 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  : 'shrink-0 cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              "
-              [attr.title]="
-                ('XP.Explore.AgentSquare.BusinessDomains' | translate: { Default: 'Business domains' }) +
-                ': ' +
-                area.name
-              "
-              [attr.aria-pressed]="selectedBusinessAreaIds().includes(area.id)"
-              (click)="toggleBusinessArea(area.id)"
-            >
-              {{ area.name }}
-            </button>
-          }
-        }
-        @if (catalog() === 'templates') {
-          @for (category of templateCategories(); track category) {
-            <button
-              type="button"
-              [class]="
-                selectedTemplateCategories().includes(category)
-                  ? 'shrink-0 cursor-pointer rounded-md bg-muted px-3 py-2 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  : 'shrink-0 cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              "
-              [attr.aria-pressed]="selectedTemplateCategories().includes(category)"
-              (click)="toggleTemplateCategory(category)"
-            >
-              {{ 'XP.Xpert.Categories.' + category | translate: { Default: category } }}
-              {{ templateCategoryCount(category) }}
-            </button>
-          }
-        } @else {
-          @for (category of visibleBusinessCategories(); track category) {
-            <button
-              type="button"
-              [class]="
-                selectedBusinessCategories().includes(category)
-                  ? 'shrink-0 cursor-pointer rounded-md bg-muted px-3 py-2 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-                  : 'shrink-0 cursor-pointer rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-              "
-              [attr.aria-pressed]="selectedBusinessCategories().includes(category)"
-              [attr.title]="
-                ('XP.Explore.AgentSquare.MarketplaceCategories' | translate: { Default: 'Marketplace categories' }) +
-                ': ' +
-                (businessLabelKey(category) | translate)
-              "
-              (click)="toggleBusinessCategory(category)"
-            >
-              {{ businessLabelKey(category) | translate }}
-            </button>
-          }
-        }
-      </div>
-    </section>
-
-    @switch (catalog()) {
-      @case ('experts') {
-        @if (loadingExperts()) {
-          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            @for (placeholder of [1, 2, 3, 4, 5, 6, 7, 8]; track placeholder) {
-              <div class="h-60 animate-pulse rounded-2xl border border-border bg-card"></div>
-            }
-          </div>
-        } @else if (experts().length) {
-          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            @for (item of experts(); track item.xpert.id) {
-              <article
-                role="button"
-                class="group relative flex min-h-40 flex-col rounded-2xl border border-border bg-card p-6 outline-none transition-colors duration-200 hover:bg-accent/20 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                [class.cursor-pointer]="item.accessStatus !== 'requested'"
-                [class.cursor-not-allowed]="item.accessStatus === 'requested'"
-                [attr.tabindex]="item.accessStatus === 'requested' ? -1 : 0"
-                [attr.aria-disabled]="item.accessStatus === 'requested' ? 'true' : null"
-                [attr.aria-label]="expertActionLabel(item) + ': ' + expertTitle(item)"
-                (click)="handleExpertAction(item)"
-                (keydown.enter)="handleExpertAction(item)"
-                (keydown.space)="handleExpertAction(item); $event.preventDefault()"
-              >
-                <div class="flex min-w-0 items-center gap-4">
-                  <emoji-avatar
-                    large
-                    class="shrink-0 overflow-hidden rounded-full shadow-sm"
-                    [avatar]="item.xpert.avatar"
-                    [alt]="expertTitle(item)"
-                    [fallbackLabel]="expertTitle(item)"
-                  />
-                  <div class="min-w-0 flex-1">
-                    <div class="flex min-w-0 items-center gap-2">
-                      <h4 class="truncate text-lg font-semibold text-foreground" [title]="expertTitle(item)">
-                        {{ expertTitle(item) }}
-                      </h4>
-                      <span
-                        class="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium"
-                        [ngClass]="expertStatusClasses(item)"
-                      >
-                        {{ expertAccessLabel(item) }}
-                      </span>
-                    </div>
-                    <p class="mt-1 truncate text-sm text-muted-foreground">{{ expertCreator(item) }}</p>
-                  </div>
-                </div>
-
-                <p class="mt-6 line-clamp-2 min-h-12 text-sm leading-6 text-muted-foreground">
-                  {{ expertSummary(item) }}
-                </p>
-                <!-- Repeated backdrop filters caused page-wide paint gaps; keep hover surfaces self-contained. -->
-                <div
-                  class="absolute bottom-0 left-0 w-full flex justify-between min-h-7 flex-wrap gap-2 p-4 rounded-2xl bg-card/95 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                >
-                  <div class="flex flex-wrap gap-2">
-                    @for (tag of expertTags(item).slice(0, 3); track tag) {
-                      <span class="rounded-md bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">{{
-                        tag
-                      }}</span>
-                    }
-                  </div>
-
-                  @if (canUseExpert(item)) {
-                    <button
-                      z-button
-                      zType="default"
-                      type="button"
-                      class="cursor-pointer"
-                      (click)="handleExpertAction(item)"
-                    >
-                      {{ 'XP.Explore.AgentSquare.UseExpert' | translate: { Default: 'Use Expert' } }}
-                    </button>
-                  } @else {
-                    <button
-                      z-button
-                      zType="outline"
-                      type="button"
-                      class="cursor-pointer text-foreground"
-                      (click)="handleExpertAction(item)"
-                    >
-                      {{ 'XP.Explore.AgentSquare.RequestAccess' | translate: { Default: 'Request Access' } }}
-                    </button>
-                  }
-                </div>
-              </article>
-            }
-          </div>
-        } @else if (expertLoadError(); as error) {
-          <div
-            class="flex min-h-64 items-center justify-center rounded-xl border border-border bg-card px-6 text-center"
-          >
-            <div class="max-w-md">
-              <z-icon zType="huge-alert" class="text-4xl text-muted-foreground" />
-              <h4 class="mt-4 text-lg font-semibold text-foreground">
-                {{ 'XP.Explore.AgentSquare.LoadFailed' | translate: { Default: 'Unable to load this catalog' } }}
-              </h4>
-              <p class="mt-2 text-sm text-muted-foreground">{{ 'XP.Explore.Scope.CatalogFailedHint' | translate }}</p>
-              <details class="mt-2 text-xs text-muted-foreground">
-                <summary class="cursor-pointer">{{ 'XP.Explore.Scope.ErrorDetails' | translate }}</summary>
-                <p class="mt-2 break-words">{{ error }}</p>
-              </details>
-              <button
-                z-button
-                zType="outline"
-                zSize="sm"
-                type="button"
-                class="mt-5 cursor-pointer"
-                (click)="loadExperts()"
-              >
-                <z-icon zType="huge-refresh" zSize="sm" />
-                {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
-              </button>
-            </div>
-          </div>
-        } @else {
-          <div
-            class="flex min-h-80 items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 text-center"
-          >
-            <div class="max-w-md">
-              <z-icon zType="huge-users" class="text-4xl text-muted-foreground" />
-              <h4 class="mt-4 text-lg font-semibold text-foreground">
-                {{
-                  (scope.isTenant() && !search() && !activeExpertFilterCount()
-                    ? 'XP.Explore.Scope.EmptyTitle'
-                    : 'XP.Explore.AgentSquare.EmptyTitle'
-                  ) | translate
-                }}
-              </h4>
-              <p class="mt-2 text-sm text-muted-foreground">
-                {{
-                  (scope.isTenant() && !search() && !activeExpertFilterCount()
-                    ? 'XP.Explore.Scope.EmptyHint'
-                    : 'XP.Explore.AgentSquare.EmptyHint'
-                  ) | translate
-                }}
-              </p>
-              <div class="mt-5 flex flex-wrap justify-center gap-2">
-                <button z-button zType="outline" type="button" (click)="scope.choose(true)">
-                  {{ 'XP.Explore.Scope.BrowseOrganization' | translate }}
-                </button>
-                <button z-button zType="ghost" type="button" (click)="setCatalog('templates')">
-                  {{ 'XP.Explore.Scope.BrowseTemplates' | translate }}
-                </button>
-              </div>
-            </div>
-          </div>
-        }
       }
-
-      @case ('applications') {
-        @if (loadingApplications()) {
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
-            @for (placeholder of [1, 2, 3, 4, 5, 6, 7, 8]; track placeholder) {
-              <div
-                class="aspect-video min-h-[calc(9.5rem+3px)] rounded-xl border border-border bg-muted/40 motion-safe:animate-pulse"
-              ></div>
-            }
-          </div>
-        } @else if (filteredApplications().length) {
-          <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
-            @for (item of filteredApplications(); track item.application.id) {
-              @let screenshots = applicationScreenshots(item);
-              @let screenshot = screenshots[0];
-              <article
-                data-application-card
-                class="group/application relative isolate aspect-video min-h-[calc(9.5rem+3px)] min-w-0 overflow-hidden rounded-xl border border-border bg-muted/40 text-card-foreground transition-colors duration-200 hover:border-primary/60 focus-within:border-primary/60 [--app-card-fade:0.75rem] [--app-card-glass:var(--background)] [--app-card-ink:var(--foreground)] [--app-card-peek:calc(4rem+1px)] [container-type:size] motion-reduce:transition-none"
-              >
-                <button
-                  data-application-media
-                  type="button"
-                  class="absolute inset-0 block size-full cursor-pointer overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  [attr.aria-label]="screenshot ? applicationScreenshotAlt(item) : applicationTitle(item)"
-                  (click)="openApplicationDetails(item)"
-                >
-                  @if (screenshot) {
-                    <img
-                      data-application-screenshot
-                      class="size-full object-cover object-center"
-                      [src]="screenshot"
-                      [alt]="applicationScreenshotAlt(item)"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  } @else {
-                    <span
-                      class="flex size-full items-center justify-center bg-linear-to-br from-muted via-accent/40 to-muted pb-14"
-                    >
-                      <xp-icon [icon]="item.application.icon ?? null" [size]="72" />
-                    </span>
-                  }
-                </button>
-                @if (screenshots.length > 1) {
-                  <span
-                    class="pointer-events-none absolute right-3 top-3 rounded-md bg-background/80 px-2 py-1 text-xs text-foreground"
-                    aria-hidden="true"
-                  >
-                    1 / {{ screenshots.length }}
-                  </span>
-                }
-
-                <div
-                  data-application-card-content
-                  class="absolute inset-x-0 bottom-0 z-10 isolate translate-y-[calc(100%-var(--app-card-peek))] p-3 text-(--app-card-ink) transition-transform duration-200 will-change-transform group-hover/application:translate-y-0 group-focus-within/application:translate-y-0 [@media(hover:none)]:translate-y-0 motion-reduce:transition-none"
-                >
-                  <div
-                    aria-hidden="true"
-                    class="pointer-events-none absolute inset-x-0 -top-[var(--app-card-fade)] bottom-0 -z-10 opacity-25 [mask-image:linear-gradient(to_bottom,transparent,var(--app-card-ink))]"
-                  >
-                    <div
-                      class="absolute inset-x-0 bottom-0 h-[calc(100%-var(--app-card-fade))] translate-y-[calc(var(--app-card-peek)-100%)] transition-transform duration-200 will-change-transform group-hover/application:translate-y-0 group-focus-within/application:translate-y-0 [@media(hover:none)]:translate-y-0 motion-reduce:transition-none"
-                    >
-                      <div class="absolute inset-x-0 bottom-0 h-[100cqh] blur-[0.25rem]">
-                        @if (screenshot) {
-                          <img
-                            class="size-full object-cover object-center"
-                            [src]="screenshot"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        } @else {
-                          <span
-                            class="flex size-full items-center justify-center bg-linear-to-br from-muted via-accent/40 to-muted pb-14"
-                          >
-                            <xp-icon [icon]="item.application.icon ?? null" [size]="72" />
-                          </span>
-                        }
-                      </div>
-                    </div>
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    class="pointer-events-none absolute inset-x-0 -top-[var(--app-card-fade)] -z-10 h-[calc(var(--app-card-peek)+var(--app-card-fade))] bg-linear-to-t from-(--app-card-glass)/90 via-(--app-card-glass)/75 via-[65%] to-transparent dark:from-(--app-card-glass)/95 dark:via-(--app-card-glass)/90 transition-opacity duration-200 group-hover/application:opacity-0 group-focus-within/application:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
-                  ></div>
-                  <div
-                    aria-hidden="true"
-                    class="pointer-events-none absolute inset-x-0 -top-[var(--app-card-fade)] bottom-0 -z-10 bg-linear-to-t from-(--app-card-glass)/90 via-(--app-card-glass)/75 via-[85%] to-transparent opacity-0 dark:from-(--app-card-glass)/95 dark:via-(--app-card-glass)/90 transition-opacity duration-200 group-hover/application:opacity-100 group-focus-within/application:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none"
-                  ></div>
-                  <div class="flex h-10 items-center gap-2.5">
-                    <button
-                      type="button"
-                      class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      (click)="openApplicationDetails(item)"
-                    >
-                      <span
-                        class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-(--app-card-glass) p-0.5 text-(--app-card-ink) [text-shadow:none] dark:bg-(--app-card-ink) dark:text-(--app-card-glass)"
-                      >
-                        <xp-icon
-                          class="flex size-full items-center justify-center [&_.icon-image]:size-full! [&_.icon-root]:size-full! [&_.icon-svg]:size-full!"
-                          [icon]="item.application.icon ?? null"
-                          [size]="32"
-                        />
-                      </span>
-                      <span class="min-w-0 flex-1">
-                        <span
-                          class="block translate-y-2 truncate text-base font-semibold leading-5 transition-transform duration-200 group-hover/application:translate-y-0 group-focus-within/application:translate-y-0 [@media(hover:none)]:translate-y-0 motion-reduce:transition-none"
-                          [attr.title]="applicationTitle(item)"
-                        >
-                          {{ applicationTitle(item) }}
-                        </span>
-                        <span
-                          class="block truncate text-xs leading-4 text-(--app-card-ink)/75 opacity-0 transition-opacity duration-200 group-hover/application:opacity-100 group-focus-within/application:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none"
-                          [attr.title]="applicationDeveloper(item)"
-                        >
-                          {{ applicationDeveloper(item) }}
-                        </span>
-                      </span>
-                    </button>
-                    <span
-                      class="max-w-[35%] shrink-0 truncate rounded-md bg-(--app-card-ink)/10 px-2 py-1 text-xs font-medium text-(--app-card-ink)/85"
-                      [attr.title]="
-                        item.status.status === 'not_installed'
-                          ? ('XP.Explore.Application.SetupExplanation' | translate)
-                          : null
-                      "
-                    >
-                      {{ applicationStatusLabelKey(item.status.status) | translate }}
-                    </span>
-                  </div>
-
-                  <div
-                    data-application-details
-                    class="invisible group-hover/application:visible group-focus-within/application:visible [@media(hover:none)]:visible"
-                  >
-                    <p class="mt-2 line-clamp-2 break-words text-sm leading-5 text-(--app-card-ink)/90">
-                      {{ applicationSummary(item) }}
-                    </p>
-                    <div class="mt-2 flex min-w-0 items-center gap-2">
-                      <div
-                        class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-xs text-(--app-card-ink)/75"
-                        [attr.title]="item.marketplace.tags.join(' · ')"
-                      >
-                        <span class="shrink-0">
-                          {{ applicationScopeLabelKey(item.application.scope) | translate }}
-                        </span>
-                        @for (tag of item.marketplace.tags.slice(0, 2); track tag) {
-                          <span
-                            class="min-w-0 truncate rounded-md bg-(--app-card-ink)/10 px-1.5 py-0.5"
-                            [attr.title]="tag"
-                            >{{ tag }}</span
-                          >
-                        }
-                      </div>
-                      <button
-                        data-application-action
-                        z-button
-                        zSize="sm"
-                        type="button"
-                        class="h-8 min-w-0 max-w-[65%] shrink-0 cursor-pointer gap-1 px-2 text-xs [text-shadow:none]"
-                        [attr.title]="applicationActionLabel(item)"
-                        [disabled]="applicationActionDisabled(item)"
-                        (click)="handleApplicationAction(item, $event)"
-                      >
-                        <span class="truncate">{{ applicationActionLabel(item) }}</span>
-                        <z-icon zType="huge-arrow-right" zSize="sm" class="shrink-0" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </article>
-            }
-          </div>
-        } @else if (applicationLoadError(); as error) {
-          <div
-            class="flex min-h-80 items-center justify-center rounded-xl border border-destructive/40 bg-destructive/5 px-6 text-center"
-          >
-            <div class="max-w-md">
-              <z-icon zType="huge-alert" class="text-4xl text-destructive" />
-              <h4 class="mt-4 text-lg font-semibold text-foreground">
-                {{ 'XP.Explore.AgentSquare.LoadFailed' | translate: { Default: 'Unable to load this catalog' } }}
-              </h4>
-              <p class="mt-2 break-words text-sm text-muted-foreground">{{ error }}</p>
-              <button
-                z-button
-                zType="outline"
-                zSize="sm"
-                type="button"
-                class="mt-5 cursor-pointer"
-                (click)="loadApplications()"
-              >
-                <z-icon zType="huge-refresh" zSize="sm" />
-                {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
-              </button>
-            </div>
-          </div>
-        } @else {
-          <div
-            class="flex min-h-80 items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 text-center"
-          >
-            <div class="max-w-md">
-              <z-icon zType="huge-puzzle" class="text-4xl text-muted-foreground" />
-              <h4 class="mt-4 text-lg font-semibold text-foreground">
-                {{ 'XP.Explore.AgentSquare.EmptyApplications' | translate: { Default: 'No matching applications' } }}
-              </h4>
-              <p class="mt-2 text-sm text-muted-foreground">
-                {{
-                  'XP.Explore.AgentSquare.EmptyApplicationsHint'
-                    | translate: { Default: 'Try another search or filter, or install a plugin that provides an App.' }
-                }}
-              </p>
-            </div>
-          </div>
-        }
+      <div z-menu-label>{{ 'XP.Explore.AgentSquare.MarketplaceCategories' | translate }}</div>
+    }
+    @if (templatesView) {
+      @for (category of templateCategories(); track category) {
+        <button
+          z-menu-item
+          type="button"
+          (menuItemTriggered)="toggleTemplateCategory(category)"
+          [attr.aria-pressed]="selectedTemplateCategories().includes(category)"
+          class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+        >
+          {{ 'XP.Xpert.Categories.' + category | translate: { Default: category } }}
+          <span class="ml-auto text-xs text-muted-foreground">{{ templateCategoryCount(category) }}</span>
+        </button>
       }
-
-      @case ('templates') {
-        @if (!loadingTemplates() && loadingMoreTemplates()) {
-          <div role="status" class="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-            <z-icon zType="huge-loader" class="animate-spin" />
-            {{ 'XP.Common.Loading' | translate: { Default: 'Loading…' } }}
-          </div>
-        }
-        @if (templates().length && templateLoadError(); as error) {
-          <div role="alert" class="mb-3 flex items-center gap-3 text-sm text-destructive">
-            {{ error }}
-            <button z-button zType="outline" type="button" (click)="loadTemplates()">
-              {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
-            </button>
-          </div>
-        }
-
-        @if (loadingTemplates()) {
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            @for (placeholder of [1, 2, 3, 4, 5, 6, 7, 8]; track placeholder) {
-              <div class="h-64 animate-pulse rounded-xl border border-border bg-card"></div>
-            }
-          </div>
-        } @else if (filteredTemplates().length) {
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            @for (template of visibleTemplates(); track template.id) {
-              <article
-                class="group/template relative isolate flex min-h-40 flex-col rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/60"
-              >
-                <a
-                  [routerLink]="['/explore/templates', template.id]"
-                  [attr.aria-label]="templateTitle(template)"
-                  class="outline-none after:absolute after:inset-0 after:z-10 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
-                >
-                  <div class="flex min-w-0 items-center gap-3">
-                    <emoji-avatar
-                      class="shrink-0 overflow-hidden rounded-xl shadow-sm"
-                      [avatar]="template.avatar"
-                      [alt]="templateTitle(template)"
-                      [fallbackLabel]="templateTitle(template)"
-                    />
-                    <div class="min-w-0">
-                      <h4 class="truncate text-base font-semibold text-foreground" [title]="templateTitle(template)">
-                        {{ templateTitle(template) }}
-                      </h4>
-                      <p class="mt-1 truncate text-xs text-muted-foreground">
-                        {{ templateProvider(template) }}
-                      </p>
-                    </div>
-                  </div>
-                  <p class="mt-4 line-clamp-3 min-h-[60px] text-sm leading-5 text-muted-foreground">
-                    {{ templateSummary(template) }}
-                  </p>
-                </a>
-                <div
-                  class="pointer-events-none absolute bottom-0 left-0 z-20 w-full p-2 flex justify-between min-h-7 flex-wrap gap-2 rounded-2xl bg-card/95 opacity-0 group-hover/template:opacity-100 group-focus-within/template:opacity-100 transition-opacity duration-200"
-                >
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                      {{ 'XP.Explore.AgentSquare.TemplateSource.' + templateSource(template) | translate }}
-                    </span>
-                    <span class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                      {{ 'XP.Explore.AgentSquare.TemplateType.' + template.type | translate }}
-                    </span>
-                    @if (template.category) {
-                      <span class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
-                        {{ 'XP.Xpert.Categories.' + template.category | translate: { Default: template.category } }}
-                      </span>
-                    }
-                  </div>
-                  <button
-                    z-button
-                    zType="default"
-                    type="button"
-                    class="pointer-events-auto"
-                    (click)="openTemplate(template, $event)"
-                  >
-                    {{ 'XP.Explore.AgentSquare.UseTemplate' | translate: { Default: 'Use template' } }}
-                  </button>
-                </div>
-              </article>
-            }
-          </div>
-          @if (visibleTemplates().length < filteredTemplates().length) {
-            <button
-              z-button
-              zType="outline"
-              type="button"
-              class="mt-4"
-              (click)="visibleTemplateCount.set(visibleTemplateCount() + 24)"
-            >
-              {{ 'XP.Knowledgebase.Wiki.Organization.LoadMore' | translate: { Default: 'Load more' } }}
-              ({{ visibleTemplates().length }} / {{ filteredTemplates().length }})
-            </button>
-          }
-        } @else if (templateLoadError(); as error) {
-          <div
-            class="flex min-h-80 items-center justify-center rounded-xl border border-destructive/40 bg-destructive/5 px-6 text-center"
-          >
-            <div class="max-w-md">
-              <z-icon zType="huge-alert" class="text-4xl text-destructive" />
-              <h4 class="mt-4 text-lg font-semibold text-foreground">
-                {{ 'XP.Explore.AgentSquare.LoadFailed' | translate: { Default: 'Unable to load this catalog' } }}
-              </h4>
-              <p class="mt-2 break-words text-sm text-muted-foreground">{{ error }}</p>
-              <button
-                z-button
-                zType="outline"
-                zSize="sm"
-                type="button"
-                class="mt-5 cursor-pointer"
-                (click)="loadTemplates()"
-              >
-                <z-icon zType="huge-refresh" zSize="sm" />
-                {{ 'XP.Explore.AgentSquare.TryAgain' | translate: { Default: 'Try again' } }}
-              </button>
-            </div>
-          </div>
-        } @else {
-          <div
-            class="flex min-h-80 items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 text-center"
-          >
-            <div class="max-w-md">
-              <z-icon zType="huge-library" class="text-4xl text-muted-foreground" />
-              <h4 class="mt-4 text-lg font-semibold text-foreground">
-                {{ 'XP.Explore.AgentSquare.EmptyTemplates' | translate: { Default: 'No matching agent templates' } }}
-              </h4>
-              <p class="mt-2 text-sm text-muted-foreground">
-                {{
-                  'XP.Explore.AgentSquare.EmptyTemplatesHint'
-                    | translate: { Default: 'Try another search, category, source, or Assistant type.' }
-                }}
-              </p>
-            </div>
-          </div>
-        }
+    } @else {
+      @for (category of visibleBusinessCategories(); track category) {
+        <button
+          z-menu-item
+          type="button"
+          (menuItemTriggered)="toggleBusinessCategory(category)"
+          [attr.aria-pressed]="selectedBusinessCategories().includes(category)"
+          class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+        >
+          {{ businessLabelKey(category) | translate }}
+        </button>
       }
     }
   </div>
-</section>
+</ng-template>
+<ng-template #sourceMenu>
+  <div z-menu-content class="max-h-[60dvh] w-56 max-w-[90vw] overflow-y-auto">
+    <button
+      z-menu-item
+      type="button"
+      (menuItemTriggered)="selectedTemplateSources.set([]); selectedTemplateCategories.set([])"
+      [attr.aria-pressed]="!selectedTemplateSources().length"
+      class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+    >
+      {{ 'XP.Explore.AgentSquare.All' | translate }}
+      <span class="ml-auto text-xs text-muted-foreground">{{ assistantTemplates().length }}</span>
+    </button>
+    @for (group of templateSourceGroups(); track group.source) {
+      <button
+        z-menu-item
+        type="button"
+        (menuItemTriggered)="toggleTemplateSource(group.source)"
+        [attr.aria-pressed]="selectedTemplateSources().includes(group.source)"
+        class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+      >
+        {{ 'XP.Explore.AgentSquare.TemplateSource.' + group.source | translate }}
+        <span class="ml-auto text-xs text-muted-foreground">{{ group.count }}</span>
+      </button>
+    }
+  </div>
+</ng-template>
+<ng-template #sortMenu>
+  <div z-menu-content class="w-40">
+    @for (option of expertSortOptions; track option) {
+      <button
+        z-menu-item
+        type="button"
+        (menuItemTriggered)="setExpertSort(option)"
+        [attr.aria-pressed]="expertSort() === option"
+        class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+      >
+        {{ (option === 'match' ? 'XP.Explore.Directory.Sort' : 'XP.Explore.AgentSquare.Sort.updated') | translate }}
+      </button>
+    }
+  </div>
+</ng-template>

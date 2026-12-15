@@ -5,6 +5,7 @@
     (collapsed() ? 'mx-auto size-10 justify-center p-0' : 'w-full px-2.5') +
     (active() ? ' bg-components-list-option-active-bg text-text-primary!' : '')
   "
+  [attr.aria-current]="active() ? 'page' : null"
   [attr.aria-label]="'XP.MENU.Project' | translate"
   [attr.data-sidebar-panel-title]="'XP.MENU.Project' | translate"
   [xpSidebarPanelTrigger]="panel"
@@ -14,7 +15,7 @@
   <z-icon
     class="inline-flex size-[20px] shrink-0 items-center justify-center leading-none"
     aria-hidden="true"
-    zType="huge-users"
+    [zType]="icon()"
   />
   @if (!collapsed()) {
     <span class="truncate">{{ 'XP.MENU.Project' | translate }}</span>

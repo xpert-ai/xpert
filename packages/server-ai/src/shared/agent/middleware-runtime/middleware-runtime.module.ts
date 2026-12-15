@@ -41,7 +41,7 @@ import { ConversationRuntimeModule } from '../../../chat-conversation/conversati
             // Plugins supply ordinary invocation scope. Only the View host can supply authorized View access.
             inject: [AgentMiddlewareRuntimeService],
             useFactory: (runtime: AgentMiddlewareRuntimeService): AgentMiddlewareRuntimeServiceApi => ({
-                createScopedApi: (scope) => runtime.createScopedApi(scope)
+                createScopedApi: (scope) => runtime.createScopedApi(scope, undefined, undefined, 'plugin')
             })
         }
     ],

@@ -1,3 +1,5 @@
+import { invalidEmbeddingIndex } from './embedding-configuration'
+import { t } from 'i18next'
 import { Embeddings, EmbeddingsInterface } from '@langchain/core/embeddings'
 import { DEFAULT_EMBEDDING_BATCH_SIZE } from '@xpert-ai/contracts'
 
@@ -15,12 +17,19 @@ export function embeddingBatchSize(limit: unknown, ...preferences: unknown[]): n
 export class BoundedEmbeddings extends Embeddings {
     constructor(
         private readonly delegate: EmbeddingsInterface,
-        readonly batchSize: number
+        readonly batchSize: number,
+        private readonly queryDimensions?: number
     ) {
         super({})
     }
 
     async embedDocuments(documents: string[]): Promise<number[][]> {
+        if (this.queryDimensions !== undefined)
+            throw new Error(
+                t('server-ai:Error.ModelQueryEmbeddingOnly', {
+                    defaultValue: 'This model invocation only permits query embeddings.'
+                })
+            )
         const result: number[][] = []
         for (let offset = 0; offset < documents.length; offset += this.batchSize) {
             const batch = documents.slice(offset, offset + this.batchSize)
@@ -29,7 +38,9 @@ export class BoundedEmbeddings extends Embeddings {
         return result
     }
 
-    embedQuery(document: string): Promise<number[]> {
-        return this.delegate.embedQuery(document)
+    async embedQuery(document: string): Promise<number[]> {
+        const vector = await this.delegate.embedQuery(document)
+        if (this.queryDimensions !== undefined && vector.length !== this.queryDimensions) throw invalidEmbeddingIndex()
+        return vector
     }
 }

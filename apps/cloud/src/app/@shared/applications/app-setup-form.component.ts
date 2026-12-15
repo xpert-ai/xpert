@@ -8,6 +8,7 @@ import { IconComponent } from '@cloud/app/@shared/avatar'
 import { AppNotificationsComponent } from './app-notifications.component'
 import { AppModelSetupComponent } from './app-model-setup.component'
 import { AppOrganizationSettingsComponent } from './app-organization-settings.component'
+import { ApplicationConnectorsComponent } from './app-connectors.component'
 import { ApplicationToolsetsComponent } from './app-toolsets.component'
 import type { ApplicationSetupState } from './app-setup-state'
 
@@ -27,6 +28,7 @@ import type { ApplicationSetupState } from './app-setup-state'
     AppNotificationsComponent,
     AppModelSetupComponent,
     AppOrganizationSettingsComponent,
+    ApplicationConnectorsComponent,
     ApplicationToolsetsComponent
   ],
   templateUrl: './app-setup-form.component.html'

@@ -1,3 +1,4 @@
+import { queueIdentityFixture } from '../../../../server/src/managed-queue/managed-queue-identity.test-fixture'
 import { randomUUID } from 'node:crypto'
 import { DataSource } from 'typeorm'
 import { Queue, Worker } from 'bullmq'
@@ -139,7 +140,13 @@ export async function controlledHandoffFixture(url: string, redisUrl: string) {
             const runner = new TaskControlRunner(store)
             runners.push(runner)
             // Actorless callback fixture: production identity restoration is still used by the processor.
-            const processor = new AdmittedManagedQueueProcessor(registry, undefined, store, runner, admission)
+            const processor = new AdmittedManagedQueueProcessor(
+                registry,
+                queueIdentityFixture().adapter,
+                store,
+                runner,
+                admission
+            )
             const worker = new Worker(queue.name, (job) => processor.process(job), { connection })
             worker.on('error', () => undefined)
             workers.push(worker)

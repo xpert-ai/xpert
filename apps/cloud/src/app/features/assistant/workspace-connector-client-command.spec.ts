@@ -14,12 +14,12 @@ import {
   ViewClientCommandContext,
   ViewClientCommandRegistry
 } from '../../@shared/view-extension/view-client-command-registry.service'
-import { WORKSPACE_CONNECTOR_DIALOG } from '../xpert/workspace/connectors/workspace-connector-dialog'
+import { WORKSPACE_CONNECTOR_DIALOG } from '@cloud/app/@shared/connectors/workspace-connector-dialog'
 import { injectWorkspaceConnectorClientCommand } from './workspace-connector-client-command'
 import { WorkspaceConnectorMigrationDialogComponent } from './workspace-connector-migration-dialog.component'
 
 jest.mock('../../@core/services/xpert-connector.service', () => ({ XpertConnectorService: class {} }))
-jest.mock('../xpert/workspace/connectors/connectors.component', () => ({ XpertConnectorsComponent: class {} }))
+jest.mock('@cloud/app/@shared/connectors/connector-catalog.component', () => ({ ConnectorCatalogComponent: class {} }))
 jest.mock('./workspace-connector-migration-dialog.component', () => ({
   WorkspaceConnectorMigrationDialogComponent: class {}
 }))

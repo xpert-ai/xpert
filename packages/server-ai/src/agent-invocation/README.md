@@ -64,8 +64,7 @@ migrated. Stored records are not deleted. Update old middleware options to `{}` 
 deploy matching SDK, host and plugin artifacts. All execution backends remain in the
 package; removing the old configuration format does not remove their protocols.
 
-The functional design and rollout sequence are in
-[Unified Agent Invocation](../../../../docs/plans/2026-09-22-unified-agent-invocation.md).
+See [Agent invocation and execution views](../../../../docs/en/guides/agent-invocation.mdx) for delegation, status checks and delivery recovery.
 
 - `AgentInvocationRuntime`: authorization, idempotency, pinned strategies and compare-and-swap state transitions.
 - `TypeOrmAgentInvocationStore`: state and append-only observation history in one transaction.

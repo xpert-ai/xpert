@@ -1,13 +1,9 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog'
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core'
-import { FormControl, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms'
 import { TranslateModule } from '@ngx-translate/core'
-import { getConnectorAuthMethods, getConnectorAuthorizationModes } from '@xpert-ai/plugin-sdk/connector'
 import type {
-  ConnectorAuthMethodDefinition,
   ConnectorAuthorizationMode,
   ConnectorBinding,
-  ConnectorCredentialFormDefinition,
   ConnectorStrategyDefinition
 } from '@xpert-ai/plugin-sdk/connector'
 import {
@@ -15,13 +11,22 @@ import {
   XpI18nPipe,
   ZardBadgeComponent,
   ZardButtonComponent,
-  ZardFormImports,
-  ZardInputDirective,
   ZardSelectImports,
   XpDialogFrameImports,
   XpDialogActionGroupDirective
 } from '@xpert-ai/headless-ui'
 import { firstValueFrom } from 'rxjs'
+import { ConnectorCredentialFieldsComponent } from '@cloud/app/@shared/connectors/connector-credential-fields.component'
+import {
+  type ConnectorCredentialForm,
+  configureConnectorCredentialControls,
+  connectorAccountSummary,
+  connectorAuthMethods,
+  connectorStatusLabel,
+  createConnectorCredentialForm,
+  extractConnectorCredentialValues,
+  normalizeConnectorSelection
+} from '@cloud/app/@shared/connectors/connector-credential-form.util'
 import { getErrorMessage, ToastrService, XpertConnectorService } from '../../@core'
 
 type ProjectConnectorsDialogData = {
@@ -36,13 +41,11 @@ type ProjectConnectorsDialogData = {
     ZardIconComponent,
     ...XpDialogFrameImports,
     XpDialogActionGroupDirective,
-    ReactiveFormsModule,
+    ConnectorCredentialFieldsComponent,
     TranslateModule,
     XpI18nPipe,
     ZardBadgeComponent,
     ZardButtonComponent,
-    ZardInputDirective,
-    ...ZardFormImports,
     ...ZardSelectImports
   ],
   template: `
@@ -74,14 +77,7 @@ type ProjectConnectorsDialogData = {
                 {{ 'XP.XProject.AddProjectConnectorDescription' | translate }}
               </p>
             </div>
-            <div
-              xpDialogActionGroup="inline"
-              [class]="
-                canSelectAuthorizationMode()
-                  ? 'grid gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]'
-                  : 'grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]'
-              "
-            >
+            <div xpDialogActionGroup="inline" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
               <z-select
                 [zValue]="selectedProvider()"
                 [zDisabled]="busy() || !availableDefinitions().length"
@@ -92,13 +88,6 @@ type ProjectConnectorsDialogData = {
                   <z-select-item [zValue]="definition.provider">{{ definition.label | i18n }}</z-select-item>
                 }
               </z-select>
-              @if (canSelectAuthorizationMode()) {
-                <z-select [zValue]="selectedMode()" [zDisabled]="busy()" (zSelectionChange)="selectMode($event)">
-                  @for (mode of selectedDefinitionModes(); track mode) {
-                    <z-select-item [zValue]="mode">{{ modeLabel(mode) | translate }}</z-select-item>
-                  }
-                </z-select>
-              }
               <button
                 z-button
                 zType="default"
@@ -109,9 +98,6 @@ type ProjectConnectorsDialogData = {
                 {{ 'XP.XProject.AddConnector' | translate }}
               </button>
             </div>
-            @if (canSelectAuthorizationMode()) {
-              <p class="text-xs text-text-tertiary">{{ modeDescription(selectedMode()) | translate }}</p>
-            }
           </section>
         }
 
@@ -135,6 +121,15 @@ type ProjectConnectorsDialogData = {
                   <p class="mt-1 text-xs text-text-secondary">
                     {{ modeDescription(binding.authorizationMode) | translate }}
                   </p>
+                  @if (accountSummary(binding); as account) {
+                    @let accountLabel = 'Connected account: {{account}}';
+                    <p class="mt-1 text-xs text-text-tertiary">
+                      {{
+                        'XP.Explore.Application.Connectors.ConnectedAccount'
+                          | translate: { account, Default: accountLabel }
+                      }}
+                    </p>
+                  }
                 </div>
                 @if (data.canManage) {
                   <button
@@ -156,33 +151,17 @@ type ProjectConnectorsDialogData = {
               </div>
 
               @if (definition && canConnect(binding)) {
-                <form class="grid gap-3" [formGroup]="formFor(binding, definition)">
-                  @if (authMethods.length > 1) {
-                    <z-form-field>
-                      <z-form-label>{{ 'XP.Xpert.ConnectorAuthenticationMethod' | translate }}</z-form-label>
-                      <z-select
-                        formControlName="authMethodId"
-                        (zSelectionChange)="selectAuthMethod(binding, definition, $event)"
-                      >
-                        @for (method of authMethods; track method.id) {
-                          <z-select-item [zValue]="method.id">{{ method.label | i18n }}</z-select-item>
-                        }
-                      </z-select>
-                    </z-form-field>
-                  }
-                  @for (field of credentialFieldsFor(authMethod); track field.name) {
-                    <z-form-field>
-                      <z-form-label>{{ field.label | i18n }}</z-form-label>
-                      <input
-                        z-input
-                        [type]="field.type === 'password' || field.secret ? 'password' : 'text'"
-                        [formControlName]="field.name"
-                        [placeholder]="field.placeholder ? (field.placeholder | i18n) : ''"
-                        [attr.autocomplete]="field.type === 'password' || field.secret ? 'new-password' : 'off'"
-                      />
-                    </z-form-field>
-                  }
-                </form>
+                <xp-connector-credential-fields
+                  [form]="formFor(binding, definition)"
+                  [authMethods]="authMethods"
+                  [method]="authMethod"
+                  [preserveSecrets]="
+                    binding.status === 'active' &&
+                    authMethod?.type === 'api_key' &&
+                    authMethod?.id === binding.authMethodId
+                  "
+                  (methodChange)="selectAuthMethod(binding, definition, $event)"
+                />
                 <div xpDialogActionGroup="inline" class="flex flex-wrap items-center gap-2">
                   <button
                     z-button
@@ -234,54 +213,57 @@ export class XpertProjectConnectorsDialogComponent {
   readonly definitions = signal<ConnectorStrategyDefinition[]>([])
   readonly bindings = signal<ConnectorBinding[]>([])
   readonly selectedProvider = signal('')
-  readonly selectedMode = signal<ConnectorAuthorizationMode>('shared')
   readonly busy = signal(false)
   readonly pendingAuthorizationUrls = signal<Record<string, string>>({})
   readonly availableDefinitions = computed(() => {
     const providers = new Set(this.bindings().map((binding) => binding.provider))
     return this.definitions().filter((definition) => !providers.has(definition.provider))
   })
-  readonly selectedDefinitionModes = computed(() => {
-    return ['shared'] as ConnectorAuthorizationMode[]
-  })
-  readonly canSelectAuthorizationMode = computed(() => this.selectedDefinitionModes().length > 1)
-  readonly #forms = new Map<string, FormRecord<FormControl<string>>>()
+  readonly #forms = new Map<string, ConnectorCredentialForm>()
   readonly #pollTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
+  readonly #attempts = new Map<string, number>()
+  #generation = 0
+  #loadGeneration = 0
+  #closed = false
+
   constructor() {
-    this.#destroyRef.onDestroy(() => {
-      for (const timer of this.#pollTimers.values()) clearTimeout(timer)
-    })
+    this.#destroyRef.onDestroy(() => this.dispose())
     void this.load()
   }
 
   async load() {
+    if (this.#closed) return
+    const generation = ++this.#loadGeneration
     this.busy.set(true)
     try {
       const [definitions, bindings] = await Promise.all([
         firstValueFrom(this.#connectorService.scopedDefinitions('project', this.data.projectId)),
         firstValueFrom(this.#connectorService.listBindings('project', this.data.projectId))
       ])
+      if (this.#closed || generation !== this.#loadGeneration) return
+      for (const id of this.#attempts.keys()) {
+        if (!bindings.some((binding) => binding.id === id)) this.clearAttempt(id)
+      }
       this.definitions.set(definitions)
       this.bindings.set(bindings)
       this.#forms.clear()
       const selected = this.selectedProvider() || this.availableDefinitions()[0]?.provider || ''
       this.selectedProvider.set(selected)
-      this.alignSelectedMode()
     } catch (error) {
-      this.#toastr.error(getErrorMessage(error))
+      if (!this.#closed && generation === this.#loadGeneration) this.#toastr.error(getErrorMessage(error))
     } finally {
-      this.busy.set(false)
+      if (!this.#closed && generation === this.#loadGeneration) this.busy.set(false)
     }
   }
 
   selectProvider(value: string | number | Array<string | number>) {
-    this.selectedProvider.set(normalizeSelection(value))
-    this.alignSelectedMode()
-  }
-
-  selectMode(value: string | number | Array<string | number>) {
-    this.selectedMode.set('shared')
+    const next = normalizeConnectorSelection(value)
+    if (next !== this.selectedProvider()) {
+      this.clearAttempts()
+      this.#forms.clear()
+    }
+    this.selectedProvider.set(next)
   }
 
   async createBinding() {
@@ -292,7 +274,7 @@ export class XpertProjectConnectorsDialogComponent {
         this.#connectorService.createBinding({
           scope: { type: 'project', projectId: this.data.projectId },
           provider,
-          authorizationMode: this.selectedMode()
+          authorizationMode: 'shared'
         })
       )
       this.selectedProvider.set('')
@@ -301,58 +283,74 @@ export class XpertProjectConnectorsDialogComponent {
   }
 
   async deleteBinding(binding: ConnectorBinding) {
-    if (!this.data.canManage) return
+    if (this.#closed || !this.data.canManage) return
+    this.clearAttempt(binding.id)
+    ++this.#loadGeneration
     await this.runMutation(async () => {
       await firstValueFrom(this.#connectorService.deleteBinding(binding.id))
+      if (this.#closed) return
+      ++this.#loadGeneration
+      this.clearAttempt(binding.id)
       this.bindings.update((items) => items.filter((item) => item.id !== binding.id))
     })
   }
 
   async connect(binding: ConnectorBinding, definition: ConnectorStrategyDefinition) {
-    if (!this.canConnect(binding)) return
+    if (this.#closed || !this.canConnect(binding) || definition.unavailable) return
     const form = this.formFor(binding, definition)
     form.markAllAsTouched()
     if (form.invalid) return
     const authMethod = this.selectedAuthMethod(binding, definition)
     if (!authMethod) return
 
+    const values = extractConnectorCredentialValues(form, authMethod)
+    this.clearAttempts()
+    const attempt = ++this.#generation
+    this.#attempts.set(binding.id, attempt)
     const popup = authMethod.type === 'oauth2' ? window.open('', '_blank') : null
-    await this.runMutation(async () => {
-      const response = await firstValueFrom(
-        this.#connectorService.connectBinding(binding.id, {
-          authMethodId: authMethod.id,
-          ...this.connectorValues(binding, definition, authMethod)
-        })
-      )
-      if (response.authorizationUrl) {
-        this.pendingAuthorizationUrls.update((urls) => ({ ...urls, [binding.id]: response.authorizationUrl as string }))
-        if (popup) {
-          popup.opener = null
-          popup.location.href = response.authorizationUrl
-          popup.focus()
+    await this.runMutation(
+      async () => {
+        const response = await firstValueFrom(
+          this.#connectorService.connectBinding(binding.id, {
+            authMethodId: authMethod.id,
+            ...values
+          })
+        )
+        if (this.#attempts.get(binding.id) !== attempt) {
+          popup?.close()
+          return
         }
-        this.scheduleAuthorizationPoll(binding.id, response.pollIntervalSeconds ?? 5)
-      } else {
-        popup?.close()
-        await this.load()
-      }
-    }, popup)
+        if (response.authorizationUrl) {
+          this.pendingAuthorizationUrls.update((urls) => ({
+            ...urls,
+            [binding.id]: response.authorizationUrl as string
+          }))
+          if (popup) {
+            popup.opener = null
+            popup.location.href = response.authorizationUrl
+            popup.focus()
+          }
+          this.scheduleAuthorizationPoll(binding.id, response.pollIntervalSeconds ?? 5, attempt)
+        } else {
+          popup?.close()
+          this.clearAttempt(binding.id)
+          await this.load()
+        }
+      },
+      popup,
+      () => this.#attempts.get(binding.id) === attempt
+    )
   }
 
-  authMethodsFor(definition: ConnectorStrategyDefinition) {
-    return getConnectorAuthMethods(definition)
-  }
+  readonly authMethodsFor = connectorAuthMethods
+  readonly connectorStatusLabel = connectorStatusLabel
 
   formFor(binding: ConnectorBinding, definition: ConnectorStrategyDefinition) {
     let form = this.#forms.get(binding.id)
     if (!form) {
-      const method =
-        this.authMethodsFor(definition).find((item) => item.id === binding.authMethodId) ??
-        this.authMethodsFor(definition)[0]
-      form = new FormRecord<FormControl<string>>({
-        authMethodId: new FormControl(method?.id ?? '', { nonNullable: true, validators: [Validators.required] })
-      })
-      if (method) this.configureCredentialControls(form, method)
+      const methods = this.authMethodsFor(definition)
+      const method = methods.find((item) => item.id === binding.authMethodId) ?? methods[0]
+      form = createConnectorCredentialForm(method, binding.status === 'active' && binding.authMethodId === method?.id)
       this.#forms.set(binding.id, form)
     }
     return form
@@ -368,15 +366,20 @@ export class XpertProjectConnectorsDialogComponent {
     definition: ConnectorStrategyDefinition,
     value: string | number | Array<string | number>
   ) {
-    const method = this.authMethodsFor(definition).find((item) => item.id === normalizeSelection(value))
+    const method = this.authMethodsFor(definition).find((item) => item.id === normalizeConnectorSelection(value))
     if (!method) return
+    this.clearAttempts()
     const form = this.formFor(binding, definition)
     form.controls.authMethodId?.setValue(method.id)
-    this.configureCredentialControls(form, method)
+    configureConnectorCredentialControls(
+      form,
+      method,
+      binding.status === 'active' && binding.authMethodId === method.id
+    )
   }
 
-  credentialFieldsFor(method?: ConnectorAuthMethodDefinition | null) {
-    return this.credentialFormFor(method)?.fields ?? []
+  accountSummary(binding: ConnectorBinding) {
+    return connectorAccountSummary(binding.profile)
   }
 
   definitionFor(provider: string) {
@@ -384,7 +387,11 @@ export class XpertProjectConnectorsDialogComponent {
   }
 
   canConnect(binding: ConnectorBinding) {
-    return this.data.canManage
+    return (
+      this.data.canManage &&
+      binding.authorizationMode === 'shared' &&
+      !this.definitionFor(binding.provider)?.unavailable
+    )
   }
 
   modeLabel(mode: ConnectorAuthorizationMode) {
@@ -395,87 +402,55 @@ export class XpertProjectConnectorsDialogComponent {
     return mode === 'personal' ? 'XP.Xpert.ConnectorWorkspaceMigration' : 'XP.XProject.TeamAuthorizationDescription'
   }
 
-  connectorStatusLabel(status: ConnectorBinding['status']) {
-    switch (status) {
-      case 'active':
-        return 'XP.Xpert.ConnectorStatusConnected'
-      case 'pending':
-        return 'XP.Xpert.ConnectorStatusPending'
-      case 'expired':
-        return 'XP.Xpert.ConnectorStatusExpired'
-      case 'error':
-        return 'XP.Xpert.ConnectorStatusError'
-      case 'disconnected':
-        return 'XP.Xpert.ConnectorStatusDisconnected'
-    }
-  }
-
   openAuthorizationUrl(url: string) {
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   close() {
+    this.dispose()
     this.#dialogRef.close()
   }
 
-  private credentialFormFor(
-    method?: ConnectorAuthMethodDefinition | null
-  ): ConnectorCredentialFormDefinition | undefined {
-    if (!method) return undefined
-    return method.type === 'oauth2' ? method.appCredentials : method.credentials
+  private clearAttempt(id: string) {
+    this.#attempts.delete(id)
+    const timer = this.#pollTimers.get(id)
+    if (timer !== undefined) clearTimeout(timer)
+    this.#pollTimers.delete(id)
+    this.#forms.delete(id)
+    this.pendingAuthorizationUrls.update((urls) => {
+      const next = { ...urls }
+      delete next[id]
+      return next
+    })
   }
 
-  private configureCredentialControls(form: FormRecord<FormControl<string>>, method: ConnectorAuthMethodDefinition) {
-    for (const name of Object.keys(form.controls)) {
-      if (name !== 'authMethodId') form.removeControl(name)
-    }
-    const definition = this.credentialFormFor(method)
-    for (const field of definition?.fields ?? []) {
-      const defaultValue = definition.defaultValues?.[field.name]
-      form.addControl(
-        field.name,
-        new FormControl(defaultValue == null ? '' : String(defaultValue), {
-          nonNullable: true,
-          validators: field.required ? [Validators.required] : []
-        })
-      )
-    }
+  private clearAttempts() {
+    for (const id of this.#attempts.keys()) this.clearAttempt(id)
   }
 
-  private connectorValues(
-    binding: ConnectorBinding,
-    definition: ConnectorStrategyDefinition,
-    method: ConnectorAuthMethodDefinition
-  ) {
-    const values: Record<string, unknown> = {}
-    const form = this.formFor(binding, definition)
-    for (const field of this.credentialFieldsFor(method)) {
-      const value = form.controls[field.name]?.value
-      if (value !== undefined && value !== '') values[field.name] = value
-    }
-    return Object.keys(values).length ? { values } : {}
+  private dispose() {
+    this.#closed = true
+    this.clearAttempts()
+    this.#forms.clear()
   }
 
-  private alignSelectedMode() {
-    const modes = this.selectedDefinitionModes()
-    if (!modes.includes(this.selectedMode())) this.selectedMode.set(modes[0] ?? 'shared')
-  }
-
-  private scheduleAuthorizationPoll(bindingId: string, intervalSeconds: number) {
+  private scheduleAuthorizationPoll(bindingId: string, intervalSeconds: number, attempt: number) {
     const current = this.#pollTimers.get(bindingId)
     if (current) clearTimeout(current)
     this.#pollTimers.set(
       bindingId,
       setTimeout(
-        () => void this.pollAuthorization(bindingId, intervalSeconds),
+        () => void this.pollAuthorization(bindingId, intervalSeconds, attempt),
         Math.max(2_000, intervalSeconds * 1_000)
       )
     )
   }
 
-  private async pollAuthorization(bindingId: string, intervalSeconds: number) {
+  private async pollAuthorization(bindingId: string, intervalSeconds: number, attempt: number) {
+    if (this.#attempts.get(bindingId) !== attempt) return
     try {
       const response = await firstValueFrom(this.#connectorService.bindingAuthorizationStatus(bindingId))
+      if (this.#attempts.get(bindingId) !== attempt) return
       if (response.connector.status === 'pending') {
         if (response.authorizationUrl) {
           this.pendingAuthorizationUrls.update((urls) => ({
@@ -483,34 +458,27 @@ export class XpertProjectConnectorsDialogComponent {
             [bindingId]: response.authorizationUrl as string
           }))
         }
-        this.scheduleAuthorizationPoll(bindingId, response.pollIntervalSeconds ?? intervalSeconds)
+        this.scheduleAuthorizationPoll(bindingId, response.pollIntervalSeconds ?? intervalSeconds, attempt)
       } else {
-        this.pendingAuthorizationUrls.update((urls) => {
-          const next = { ...urls }
-          delete next[bindingId]
-          return next
-        })
+        this.clearAttempt(bindingId)
         await this.load()
       }
     } catch (error) {
+      if (this.#attempts.get(bindingId) !== attempt) return
+      this.clearAttempt(bindingId)
       this.#toastr.error(getErrorMessage(error))
     }
   }
 
-  private async runMutation(operation: () => Promise<void>, popup?: Window | null) {
+  private async runMutation(operation: () => Promise<void>, popup?: Window | null, current = () => !this.#closed) {
     this.busy.set(true)
     try {
       await operation()
     } catch (error) {
       popup?.close()
-      this.#toastr.error(getErrorMessage(error))
+      if (current()) this.#toastr.error(getErrorMessage(error))
     } finally {
       this.busy.set(false)
     }
   }
-}
-
-function normalizeSelection(value: string | number | Array<string | number>) {
-  const selected = Array.isArray(value) ? value[0] : value
-  return selected == null ? '' : String(selected)
 }

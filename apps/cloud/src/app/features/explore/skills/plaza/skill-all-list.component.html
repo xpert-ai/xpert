@@ -23,7 +23,7 @@
       </div>
     </div>
   } @else {
-    <div class="grid grid-cols-1 gap-3 xl:grid-cols-2">
+    <div class="grid grid-cols-1 gap-3 @4xl/explore:grid-cols-2">
       @for (item of items(); track item.id) {
         <z-card
           class="group cursor-pointer rounded-lg border-border bg-card/95 py-0 shadow-none transition-colors hover:border-primary/40"
@@ -57,7 +57,7 @@
             </div>
 
             <div class="flex shrink-0 items-center gap-3">
-              <span class="hidden text-sm text-muted-foreground sm:inline">
+              <span class="hidden text-sm text-muted-foreground @xl/explore:inline">
                 {{ item.stats?.downloads ?? '--' }}
                 {{ 'XP.Explore.AddedTimes' | translate: { Default: 'adds' } }}
               </span>

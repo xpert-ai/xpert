@@ -498,6 +498,50 @@ describe('CloudSidebarAssistantsComponent', () => {
     expect(fixture.nativeElement.querySelector('.cloud-sidebar-assistants__children')).toBeNull()
   })
 
+  it('discovers the authorized Bosi library lazily, without treating other providers or hidden views as the library', async () => {
+    const key = 'platform.workspace-files__files'
+    viewExtensionApi.getSlotViews.mockReturnValue(
+      of([
+        { key: 'other__files', title: 'Other' },
+        { key, visible: false },
+        { key, workbench: { menu: { enabled: false } } },
+        { key, title: 'Library', workbench: { openMode: 'on-demand', menu: { enabled: true } } }
+      ])
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const sidebar = fixture.componentInstance
+    expect(sidebar.bosiLibrary()).toBeUndefined()
+    expect(viewExtensionApi.getSlotViews).not.toHaveBeenCalled()
+    sidebar.activateBosiPanel()
+    fixture.detectChanges()
+    await fixture.whenStable()
+    expect(viewExtensionApi.getSlotViews).toHaveBeenCalledWith('agent', 'bound-xpert', 'agent.workbench')
+    expect(sidebar.bosiLibrary()?.title).toBe('Library')
+    expect(sidebar.assistantMenuState({ id: 'bound-xpert' }).items).toHaveLength(2)
+    scopeService.activeScope.set({ level: 'tenant' })
+    fixture.detectChanges()
+    expect(sidebar.bosiLibrary()).toBeUndefined()
+  })
+
+  it('opens an assistant library outside the previous project and clears stale selections', async () => {
+    const router = TestBed.inject(Router)
+    await router.navigateByUrl(
+      '/chat/x/other-assistant/p/project-1/c/thread-1?view=platform.workspace-files__files&viewProject=project-1&viewSelection=old'
+    )
+    const fixture = TestBed.createComponent(CloudSidebarAssistantsComponent)
+    fixture.detectChanges()
+    await fixture.whenStable()
+    const assistant = { id: 'other-xpert', slug: 'other-assistant' }
+    const item = { viewKey: 'platform.workspace-files__files', title: 'Library', icon: null, order: 20 }
+    expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(false)
+    fixture.componentInstance.openAssistantMenuItem(new Event('click'), assistant, item)
+    await fixture.whenStable()
+    expect(router.url).toBe('/chat/x/other-assistant/c?view=platform.workspace-files__files&viewLayout=maximized')
+    expect(fixture.componentInstance.isAssistantMenuItemActive(assistant, item)).toBe(true)
+  })
+
   it('opens a menu view in the current Project thread and drops the previous view selection', async () => {
     const router = TestBed.inject(Router)
     const path = '/chat/x/other-assistant/p/project-1/c/thread-1'

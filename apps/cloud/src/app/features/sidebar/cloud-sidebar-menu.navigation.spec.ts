@@ -71,10 +71,10 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
 
   it.each([
     ['skills', '/xpert/w/workspace-1/bosi-skills'],
-    ['connectors', '/xpert/w/workspace-1/bosi-connectors'],
+    ['connectors', '/explore?tab=connectors&workspaceId=workspace-1'],
     ['files', '/xpert/w/workspace-1/files'],
     ['knowledges', '/xpert/w/workspace-1/bosi-knowledges']
-  ] as const)('navigates the %s entry directly to its original workspace page', async (section, expectedUrl) => {
+  ] as const)('navigates the %s entry to its own destination', async (section, expectedUrl) => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
     const component = fixture.componentInstance
     const item = {
@@ -103,20 +103,64 @@ describe('CloudSidebarMenuComponent workspace navigation', () => {
     expect(router.url).toBe('/chat/bosi/c/thread-1')
   })
 
-  it('navigates nested more entries without opening a conversation', async () => {
+  it.each([
+    '/chat/bosi/c?view=platform.workspace-files__files&viewLayout=maximized',
+    '/xpert/w/workspace-2/files',
+    '/xpert/w?section=files'
+  ])('marks Bosi and the library, never a new task or workspace, for %s', (url) => {
+    const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
+    fixture.componentRef.setInput('menus', [])
+    const component = fixture.componentInstance
+    router.url = url
+    router.events.next(new NavigationEnd(1, url, url))
+    expect(component.bosiActive()).toBe(true)
+    expect(component.isActive({ title: 'Library', data: { action: 'openBosiLibrary' } })).toBe(true)
+    expect(
+      component.isActive({ title: 'New task', link: '/chat/bosi/c', data: { action: 'newBosiConversation' } })
+    ).toBe(false)
+    expect(component.isActive({ title: 'Workspace', link: '/xpert', data: { sidebarSection: 'workspaces' } })).toBe(
+      false
+    )
+  })
+
+  it('opens Explore without a tab or workspace redirect', async () => {
+    const component = TestBed.createComponent(CloudSidebarMenuComponent).componentInstance
+    component.openPrimaryMenu(new MouseEvent('click'), {
+      title: 'Explore',
+      link: '/explore',
+      data: { sidebarSection: 'explore' }
+    })
+    await Promise.resolve()
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/explore')
+  })
+
+  it.each([
+    ['/explore?tab=skills', 'Explore'],
+    ['/explore/templates/123#details', 'Explore'],
+    ['/explore/apps/assistant', 'Explore'],
+    ['/xpert/w?section=connectors', 'Explore'],
+    ['/xpert/w/workspace-1/bosi-skills', 'Explore'],
+    ['/xpert/w/workspace-1/bosi-connectors?search=github', 'Explore'],
+    ['/xpert/w/workspace-1/skills', 'Workspace'],
+    ['/xpert/w/workspace-1/connectors', 'Workspace'],
+    ['/xpert/w/workspace-1', 'Workspace']
+  ])('keeps only the owning primary destination active on %s', (url, title) => {
     const fixture = TestBed.createComponent(CloudSidebarMenuComponent)
     const component = fixture.componentInstance
-    const event = new MouseEvent('click')
-    const preventDefault = jest.spyOn(event, 'preventDefault')
-
-    component.onChildClick(event, {
-      title: 'Resource library',
-      data: { workspaceSection: 'files' }
-    } as CloudMenuItem)
-    await Promise.resolve()
-
-    expect(preventDefault).toHaveBeenCalled()
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/xpert/w/workspace-1/files')
+    const items: CloudMenuItem[] = [
+      { title: 'Explore', link: '/explore', data: { sidebarSection: 'explore' } },
+      { title: 'Workspace', link: '/xpert', pathMatch: 'prefix', data: { sidebarSection: 'workspaces' } }
+    ]
+    fixture.componentRef.setInput('menus', [
+      ...items,
+      { title: 'New task', link: '/chat/bosi/c', data: { action: 'newBosiConversation' } }
+    ])
+    router.url = url
+    router.events.next(new NavigationEnd(1, url, url))
+    router.isActive.mockReturnValue(url.startsWith('/xpert/'))
+    expect(items.filter((item) => component.isActive(item)).map((item) => item.title)).toEqual([title])
+    expect(component.bosiActive()).toBe(false)
+    router.isActive.mockReturnValue(false)
   })
 
   it('marks an explicit new conversation before navigating away from an existing thread', async () => {

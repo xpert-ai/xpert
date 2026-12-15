@@ -10,6 +10,7 @@ export class CopilotModelUsageRecordCommand implements ICommand {
             organizationId?: string | null
             userId: string
             xpertId?: string | null
+            threadId?: string
             originId?: string | null
             originExecutionId?: string | null
             copilotId?: string

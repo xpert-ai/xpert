@@ -25,11 +25,11 @@ import { CloudSidebarProjectsComponent } from './cloud-sidebar-projects.componen
 import { CloudSidebarWorkspacesComponent } from './cloud-sidebar-workspaces.component'
 import { BosiConversationStartIntentService } from '../chat/bosi/bosi-conversation-start-intent.service'
 import { XpertSettingsService } from '../../@core/services/xpert-settings.service'
+import { ASSISTANT_LIBRARY_VIEW, openAssistantLibrary } from './cloud-sidebar-assistant-content'
 import { CloudMenuItem } from './cloud-sidebar-menu.types'
 import { modulePanelLinks } from './cloud-sidebar-module-navigation'
 import { SettingsNavigationService } from '../setting/settings-navigation.service'
 import {
-  addWorkspaceExpertSkillsConnectorsMenuItem,
   addWorkspaceMoreMenuItem,
   buildWorkspaceModuleMenuLink,
   buildCloudSidebarMenuGroups,
@@ -39,6 +39,7 @@ import {
   isCloudMenuRouteForcedActive,
   isCloudMenuRouteSuppressed,
   isCloudMarketplaceHubRoute,
+  isCloudResourceLibraryRoute,
   isExternalCloudMenuItem,
   isCloudWorkspaceShellMenuItem,
   isCloudWorkspaceStandaloneRoute,
@@ -98,17 +99,28 @@ export class CloudSidebarMenuComponent {
     return this.store.hasPermission(AIPermissionsEnum.CHAT_VIEW)
   })
   readonly groups = computed(() => {
-    const workspaceId = this.#selectedWorkspace()?.id ?? this.#workspaceId()
-
     this.rolePermissions()
-    let groups = buildCloudSidebarMenuGroups(this.menus(), this.canViewChat())
-    if (!this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT)) return groups
-    groups = addWorkspaceExpertSkillsConnectorsMenuItem(groups)
-    return this.assistants()?.isBosiConfigured() ? addWorkspaceMoreMenuItem(groups, workspaceId) : groups
+    const groups = buildCloudSidebarMenuGroups(this.menus(), this.canViewChat())
+    return this.store.hasPermission(AIPermissionsEnum.XPERT_EDIT) && this.assistants()?.isBosiConfigured()
+      ? addWorkspaceMoreMenuItem(groups, !!this.assistants()?.bosiLibrary())
+      : groups
   })
 
   private readonly translate = inject(TranslateService)
+  readonly libraryActive = computed(() => {
+    const url = this.currentUrl()
+    if (isCloudResourceLibraryRoute(url)) return true
+    if (!/^\/chat\/bosi\/(?:c|assistant)(?:[/?#]|$)/.test(url)) return false
+    const params = new URLSearchParams(url.split('#')[0].split('?')[1])
+    return params.get('view') === ASSISTANT_LIBRARY_VIEW && !params.get('viewProject')
+  })
+
+  activateBosiPanel() {
+    this.assistants()?.activateBosiPanel()
+  }
+
   bosiActive() {
+    if (this.libraryActive()) return true
     return (
       this.groups()
         .find((group) => group.key === 'work')
@@ -137,6 +149,7 @@ export class CloudSidebarMenuComponent {
   }
 
   isMenuItemActive(item: CloudMenuItem, exact = true) {
+    if (item.data?.action === 'openBosiLibrary') return this.libraryActive()
     const link = item.link
     if (!link || item.data?.action === 'openAssistantSettings' || this.isExternalLink(item)) {
       return false
@@ -144,14 +157,14 @@ export class CloudSidebarMenuComponent {
 
     const currentUrl = normalizeMenuPath(this.currentUrl())
     if (isNewBosiTaskMenuItem(item)) {
-      return currentUrl === '/chat/bosi/c' || currentUrl.startsWith('/chat/bosi/c/')
+      return !this.libraryActive() && (currentUrl === '/chat/bosi/c' || currentUrl.startsWith('/chat/bosi/c/'))
     }
-    if (item.data?.translationKey === 'ExpertSkillsConnectors' && isCloudMarketplaceHubRoute(currentUrl)) {
-      return true
+    if (item.data?.sidebarSection === 'explore') {
+      return isCloudMarketplaceHubRoute(this.currentUrl())
     }
 
     if (isCloudWorkspaceShellMenuItem(item)) {
-      if (isCloudWorkspaceStandaloneRoute(currentUrl) || this.isMoreMenuExpanded()) {
+      if (isCloudWorkspaceStandaloneRoute(this.currentUrl()) || this.isMoreMenuExpanded()) {
         return false
       }
     }
@@ -248,6 +261,13 @@ export class CloudSidebarMenuComponent {
   }
 
   onMenuClick(event: Event, item: CloudMenuItem) {
+    if (item.data?.action === 'openBosiLibrary') {
+      event.preventDefault()
+      if (this.assistants()?.bosiLibrary()) {
+        void openAssistantLibrary(this.#router).then(() => this.clicked.emit())
+      }
+      return
+    }
     if (item.data?.action === 'openAssistantSettings') {
       event.preventDefault()
       this.openSettings()
@@ -347,6 +367,7 @@ export class CloudSidebarMenuComponent {
   }
 
   menuTitleKey(item: CloudMenuItem) {
+    if (item.data?.action === 'openBosiLibrary') return 'XP.WorkspaceFiles.Title'
     return item.data?.translationKey ? `XP.MENU.${item.data.translationKey}` : ''
   }
 

@@ -1,3 +1,8 @@
+import { BullModule } from '@nestjs/bull'
+import { ModelUsageSettlementService, USAGE_INGRESS_QUEUE } from './model-usage/model-usage-settlement.service'
+import { CopilotOrganizationModule } from '../copilot-organization/copilot-organization.module'
+import { CopilotUserService } from '../copilot-user/copilot-user.service'
+import { CopilotTokenUsageDeliveryService } from '../copilot-user/copilot-token-usage-delivery.service'
 import { Module } from '@nestjs/common'
 import { CqrsModule } from '@nestjs/cqrs'
 import { RouterModule } from '@nestjs/core'
@@ -16,6 +21,7 @@ import { ModelUsageDeliveryReceipt } from './model-usage/model-usage-delivery-re
     imports: [
         RouterModule.register([{ path: '/copilot-usage', module: CopilotUsageModule }]),
         CqrsModule,
+        BullModule.registerQueue({ name: USAGE_INGRESS_QUEUE }),
         TypeOrmModule.forFeature([
             CopilotUser,
             CopilotOrganization,
@@ -23,11 +29,18 @@ import { ModelUsageDeliveryReceipt } from './model-usage/model-usage-delivery-re
             ModelUsageDeliveryReceipt,
             User
         ]),
+        CopilotOrganizationModule,
         MembershipModule,
         TenantModule
     ],
     controllers: [CopilotUsageController],
-    providers: [CopilotUsageService, ModelUsageLedgerService],
-    exports: [CopilotUsageService]
+    providers: [
+        CopilotUsageService,
+        ModelUsageLedgerService,
+        CopilotUserService,
+        CopilotTokenUsageDeliveryService,
+        ModelUsageSettlementService
+    ],
+    exports: [CopilotUsageService, CopilotUserService]
 })
 export class CopilotUsageModule {}

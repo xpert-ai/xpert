@@ -1,3 +1,4 @@
+import type { BilledModelAccess } from '../membership/membership.types'
 import type {
     AiModelTypeEnum,
     TTokenUsage,
@@ -14,7 +15,9 @@ export type CopilotModelUsageRecordingScope = {
     organizationId?: string | null
     copilotOrganizationId?: string | null
     userId?: string | null
-    modelAccess?: IModelAccessResolution
+    threadId?: string
+    tokenLimit?: number | null
+    modelAccess?: BilledModelAccess
     originType?: ModelUsageOriginType
     originId?: string | null
     originExecutionId?: string | null
@@ -25,6 +28,7 @@ export type CopilotModelUsageRecordingScope = {
 }
 
 export type CopilotTokenUsageRecordingScope = {
+    tokenLimit?: number | null
     originExecutionId?: string | null
     execution?: ModelExecutionUsageContext
     tenantId: string

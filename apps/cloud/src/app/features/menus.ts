@@ -269,19 +269,21 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
       }
     },
     {
-      title: 'Data & Ontology',
-      icon: 'huge-network',
-      link: environment.DATA_ONTOLOGY_URL,
-      external: true,
+      title: 'Explore',
+      icon: 'huge-discover-circle',
+      link: '/explore',
+      pathMatch: 'prefix',
       scopeContext: 'dual-scope',
       data: {
-        translationKey: 'Data & Ontology',
-        featureKey: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_DATA_ONTOLOGY]
+        translationKey: 'Explore',
+        sidebarSection: 'explore',
+        featureKey: AiFeatureEnum.FEATURE_XPERT,
+        permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
       }
     },
     {
       title: 'Project',
-      icon: 'huge-users',
+      icon: 'huge-folders',
       link: '/project',
       pathMatch: 'prefix',
       scopeContext: 'dual-scope',
@@ -290,18 +292,6 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
         sidebarSection: 'projects',
         featureKey: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_PROJECT],
         permissionKeys: [AIPermissionsEnum.XPERT_PROJECT_VIEW]
-      }
-    },
-    {
-      title: 'Explore Xperts',
-      icon: 'huge-library',
-      link: '/explore',
-      pathMatch: 'prefix',
-      scopeContext: 'dual-scope',
-      data: {
-        translationKey: 'Explore',
-        featureKey: AiFeatureEnum.FEATURE_XPERT,
-        permissionKeys: [AIPermissionsEnum.XPERT_EDIT]
       }
     },
     {
@@ -316,6 +306,17 @@ export function getFeatureMenus(scopeLevel: RequestScopeLevel, _org: IOrganizati
         featureKey: AiFeatureEnum.FEATURE_XPERT,
         permissionKeys: [AIPermissionsEnum.XPERT_EDIT],
         onboardingTarget: 'workspace'
+      }
+    },
+    {
+      title: 'Data & Ontology',
+      icon: 'huge-network',
+      link: environment.DATA_ONTOLOGY_URL,
+      external: true,
+      scopeContext: 'dual-scope',
+      data: {
+        translationKey: 'Data & Ontology',
+        featureKey: [AiFeatureEnum.FEATURE_XPERT, AiFeatureEnum.FEATURE_XPERT_DATA_ONTOLOGY]
       }
     },
     {

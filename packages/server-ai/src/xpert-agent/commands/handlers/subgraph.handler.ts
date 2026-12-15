@@ -164,7 +164,7 @@ import {
 import { resolveEffectiveCopilotModel } from '../../effective-copilot-model'
 import { resolveToolRuntimeScope } from '../../../tool-runtime/workspace-scope'
 import { connectorRuntimeMiddlewareProvider } from '../../../xpert-middleware/connector.middleware'
-import { getConnectorMiddlewareScope } from '../../../shared/agent/connector-runtime'
+import { getAppConnectorGrants, getChatConnectorMiddlewareScope } from '../../../shared/agent/connector-runtime'
 
 const XPERT_TITLE_MIDDLEWARE_NODE_KEY = '__xpert_title_middleware__'
 const FILE_UNDERSTANDING_MIDDLEWARE_NODE_KEY = '__file_understanding_middleware__'
@@ -877,12 +877,10 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
             (declaredConnectors?.length
                 ? await this.commandBus.execute(new AssistantTemplateSetupCommand(runtimeXpert.id))
                 : undefined)
-        const templateSelection = templateConnectorSelection(
-            getRuntimeEnabledMiddlewareNodes(graph, agent, {
-                runtimeCapabilities: options.runtimeCapabilities
-            }),
-            templateSetup
-        )
+        const enabledNodes = getRuntimeEnabledMiddlewareNodes(graph, agent, {
+            runtimeCapabilities: options.runtimeCapabilities
+        })
+        const templateSelection = templateConnectorSelection(enabledNodes, templateSetup)
         const visibleMiddlewareNodes = templateSelection.nodes
         const usageRecorder = createExecutionModelUsageRecorder(resolveExecutionId, persistExecutionUsage)
         const connectorBindingIds = [
@@ -903,10 +901,12 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
         }
         const selectedRuntimeConnectorBindings =
             await this.agentMiddlewareRuntimeService.resolveSelectedConnectorRuntimeBindings(middlewareRuntimeScope)
-        const { additionalBindings, ...connectorScope } = getConnectorMiddlewareScope(
+        const { additionalBindings, ...connectorScope } = getChatConnectorMiddlewareScope(
+            enabledNodes,
             visibleMiddlewareNodes,
             selectedRuntimeConnectorBindings
         )
+        const connectorGrants = getAppConnectorGrants(enabledNodes, visibleMiddlewareNodes)
         const primary = isPrimaryAgentRun(options, agent, isWorker(command))
         const conversationTurn = createConversationTurn(options, middlewareScope, primary)
         const middlewareRuntime = this.agentMiddlewareRuntimeService.createScopedApi(
@@ -1079,10 +1079,7 @@ export class XpertAgentSubgraphHandler implements ICommandHandler<XpertAgentSubg
                     ? this.middlewareApps.bind(middleware, context, {
                           interruptAfter: team.agentConfig?.interruptAfter,
                           isDraft: options.isDraft,
-                          connectorGrants: {
-                              bindingIds: connectorScope.connectorBindingIds,
-                              providers: connectorScope.connectorProviders
-                          }
+                          connectorGrants
                       })
                     : middleware
         )

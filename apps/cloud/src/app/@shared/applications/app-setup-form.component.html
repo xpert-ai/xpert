@@ -214,6 +214,21 @@
         (refresh)="state().refreshToolsets()"
       />
 
+      <xp-application-connectors
+        [application]="state().applicationInput()"
+        [requirements]="state().connectorRequirements()"
+        [workspaceId]="appDetail.status.workspaceId"
+        [canManage]="appDetail.status.initializationAccess === 'allowed'"
+        [(configuring)]="state().configuringConnectors"
+        [disabled]="
+          state().initializing() ||
+          state().refreshingToolsets() ||
+          state().discarding() ||
+          state().status() === 'initializing'
+        "
+        (refresh)="state().refreshToolsets()"
+      />
+
       @if (appDetail.status.canDiscardConfiguration) {
         <div class="mt-4 flex items-center justify-between gap-3 text-xs text-muted-foreground">
           <p>{{ 'XP.Explore.Application.Toolsets.DraftSaved' | translate }}</p>
@@ -224,6 +239,7 @@
             [zDisabled]="
               state().initializing() ||
               state().configuringToolsets() ||
+              state().configuringConnectors() ||
               state().discarding() ||
               state().refreshingToolsets()
             "
@@ -309,7 +325,12 @@
         z-button
         zType="outline"
         type="button"
-        [zDisabled]="state().initializing() || state().configuringToolsets() || state().discarding()"
+        [zDisabled]="
+          state().initializing() ||
+          state().configuringToolsets() ||
+          state().configuringConnectors() ||
+          state().discarding()
+        "
         (click)="state().closeSetup()"
       >
         {{ (state().setupComplete() ? 'XP.Explore.Application.Setup.Later' : 'XP.ACTIONS.Cancel') | translate }}

@@ -59,7 +59,10 @@ export class WorkspaceFilesViewProvider implements IXpertViewExtensionProvider {
         return [
             {
                 key: 'files',
-                title: label('Files', '文件'),
+                title:
+                    agent && !project
+                        ? { en_US: 'Resource library', zh_Hans: '资料库', zh_Hant: '資料庫' }
+                        : label('Files', '文件'),
                 hostType: context.hostType,
                 slot,
                 source: { provider: FILES_VIEW_PROVIDER },
