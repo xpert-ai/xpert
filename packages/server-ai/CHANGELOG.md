@@ -1,5 +1,41 @@
 # @xpert-ai/server-ai
 
+## 3.43.1
+
+### Patch Changes
+
+- 5088357: Upgrade the ChatKit packages to 0.31 and require ChatKit UI 0.31.2 or later
+  in the 0.31 series. This release adds a floating conversation in fullscreen
+  Workbench, supports Markdown in clarification questions and restores file path
+  tooltips when keyboard focus returns quickly. It also prevents duplicate user
+  messages after a refresh and keeps narrow-screen Workbench drawers open
+  while users interact with menus.
+
+    Deploy the API that returns `allowedActions` in Assistant runtime capabilities
+    before updating Cloud. ChatKit checks `sandbox.service.read` before requesting
+    services and `sandbox.service.stop` before stopping one. Missing grants disable
+    sandbox controls while chat remains available.
+
+- 2d92230: Expose the shared `ConnectorActionsApi` (`platform.connector.actions`) capability with `listActions`, `invoke`, and `forAssistant` so application plugins can invoke authorized shared connector actions without receiving plaintext credentials. Add provider-agnostic action error classification, binding identity checks, application-level shared connector setup, and shared connector credential form helpers.
+- 025319a: Allow ordinary conversations to request Markdown question cards with options and free answers. Validate responses against the original request and retain clarification semantics independently of Plan Mode.
+- 5eef8a0: Unify the project task list and tree in Tasks, with hierarchy and flat grouping options. Remove the Files tab from Web and Bosi project navigation, keep existing Web file links working, and load project Library views and editors in Bosi.
+- be1e300: Migrate built-in tool categories, middleware metadata, view entries, execution/task cards and file-processing tool icons to Hugeicons Free Stroke Rounded SVGs, including desktop-operation emoji and timer font fallbacks. Preserve the existing SVG contracts, inherit the host foreground and render knowledge toolbar action icons. Keep brand assets unchanged.
+- be1e300: Complete Hugeicons Free Stroke Rounded migration across Cloud business pages, dynamic navigation, shared Formly controls, file-type glyphs, Desktop, shared React controls and built-in remote views. Preserve icon direction, loading/selection/copy feedback, inherited foreground and accessible labels. Keep brand/plugin assets, avatars, specialized diagrams and ChatKit-JS unchanged, with legacy caller-provided icon interfaces still supported.
+- be1e300: Complete Hugeicons Free Stroke Rounded migration for dynamic feature, file, slash-command and skill icons, feature defaults and built-in automation templates. Preserve custom template icons and normalize existing built-in template names on load. Keep toolset icon assets, including Email and Planning, unchanged.
+- Updated dependencies [3693b29]
+- Updated dependencies [5088357]
+- Updated dependencies [2d92230]
+- Updated dependencies [be1e300]
+- Updated dependencies [be1e300]
+    - @xpert-ai/contracts@3.43.1
+    - @xpert-ai/plugin-sdk@3.43.1
+    - @xpert-ai/shadcn-ui@0.2.5
+    - @xpert-ai/server-core@3.43.1
+    - @xpert-ai/desktop-protocol@0.5.13
+    - @xpert-ai/server-auth@3.43.1
+    - @xpert-ai/server-common@3.43.1
+    - @xpert-ai/server-config@3.43.1
+
 ## 3.43.0
 
 ### Minor Changes
