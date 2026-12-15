@@ -63,7 +63,9 @@ it('keeps the localized project type in both the standalone and hosted header', 
   expect(firstIcon().getAttribute('zType')).toBe('huge-folder')
   expect(firstIcon().closest('a, button, [tabindex]')).toBeNull()
   expect(header.querySelector('[aria-label="XP.XProject.BackToProjects"]')).toBeNull()
-  expect(header.querySelectorAll('nav a')).toHaveLength(6)
+  expect(header.querySelectorAll('nav a')).toHaveLength(5)
+  expect(header.querySelector('nav a[href$="/library"]')).not.toBeNull()
+  expect(header.querySelector('nav a[href$="/files"]')).toBeNull()
   expect(fixture.componentInstance.canOpen('library')).toBe(true)
 
   listLink.set('/project')
@@ -80,7 +82,7 @@ it('keeps the localized project type in both the standalone and hosted header', 
   expect(typeTitle()).toBe('XP.XProject.Unclassified')
 })
 
-it('uses scoped project links without loading member resources or exposing project chat', () => {
+it('uses scoped project links without loading member resources or exposing project chat', async () => {
   const loadProject = jest.fn()
   TestBed.configureTestingModule({
     imports: [TranslateModule.forRoot(), XpertProjectShellComponent],
@@ -121,15 +123,15 @@ it('uses scoped project links without loading member resources or exposing proje
   expect(
     header.querySelector('[aria-controls="project-details-panel"],[aria-label="XP.XProject.ProjectDetails"]')
   ).not.toBeNull()
-  expect(header.querySelectorAll('nav a')).toHaveLength(6)
+  expect(header.querySelectorAll('nav a')).toHaveLength(5)
+  expect(fixture.componentInstance.canOpen('files')).toBe(true)
   expect(fixture.componentInstance.canOpen('library')).toBe(false)
   expect(header.querySelectorAll('nav [aria-disabled="true"]:not([href])')).toHaveLength(3)
   expect(Array.from(header.querySelectorAll('a[href]'), (link) => link.getAttribute('href'))).toEqual([
     '/project/example',
-    '/project/example/timeline',
-    '/project/example/files'
+    '/project/example/timeline'
   ])
-  fixture.componentInstance.retryProject()
+  await fixture.componentInstance.retryProject()
   expect(loadProject).toHaveBeenCalledWith('example')
 })
 

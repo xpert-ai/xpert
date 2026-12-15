@@ -194,7 +194,7 @@ for (const scenario of [
     try {
       await page.goto(preview.url)
       const frame = page.frameLocator('#remote-view')
-      await frame.getByRole('tab', { name: zh ? '全部任务' : 'All tasks', exact: true }).click()
+      await frame.getByRole('tab', { name: zh ? '任务' : 'Tasks', exact: true }).click()
       await frame.getByText(task.title, { exact: true }).click()
       const dialog = frame.getByRole('dialog')
       await expect(dialog).toHaveCSS(

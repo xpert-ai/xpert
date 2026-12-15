@@ -1,6 +1,6 @@
 import { resolveI18nText } from '@xpert-ai/contracts'
 import type { Graph, Node } from './bridge'
-export type View = 'all' | 'tree' | 'gantt' | 'board'
+export type View = 'tree' | 'gantt' | 'board'
 export type Grouping = 'hierarchy' | 'pipelineStage' | 'none' | 'status' | 'assignee' | 'kind'
 export type Scale = 'hour' | 'day' | 'week'
 export type Sort = 'source' | 'title' | 'start'

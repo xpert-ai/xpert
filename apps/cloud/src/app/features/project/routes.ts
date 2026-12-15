@@ -4,7 +4,6 @@ import { Route, Router, Routes } from '@angular/router'
 import { PublicProjectSessionService } from '@cloud/app/@core/services/public-project-session.service'
 import { ViewExtensionApiService } from '@cloud/app/@core/services/view-extension-api.service'
 import { PageLeaveService } from '../../@core/services/page-leave.service'
-import { XpertProjectContentComponent } from './project-content.component'
 import { ProjectAccessContext } from './project-access'
 import { XpertProjectApiService } from './project-api.service'
 import { XpertProjectFacade } from './project.facade'
@@ -33,11 +32,11 @@ const detail: Route = {
     { path: 'assets', redirectTo: 'files', pathMatch: 'full' },
     {
       path: 'library',
-      component: XpertProjectContentComponent,
+      children: [],
       data: { title: 'Project library' },
       runGuardsAndResolvers: 'always',
       canActivate: [() => inject(PageLeaveService).prepareLeave()],
-      canDeactivate: [(component: XpertProjectContentComponent) => component.prepareLeave()]
+      canDeactivate: [() => inject(PageLeaveService).prepareLeave()]
     },
     { path: 'files', children: [], data: { title: 'Project files' } },
     { path: 'config', children: [], data: { title: 'Project configuration' } }

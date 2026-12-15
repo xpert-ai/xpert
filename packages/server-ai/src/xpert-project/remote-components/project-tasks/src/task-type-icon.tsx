@@ -35,6 +35,10 @@ const icons: Record<TaskIconName, RoundedIcon> = {
     Flag
 }
 
+export function taskKindIcon(kind: ProjectTaskNode['kind']) {
+    return icons[taskIconName({ kind })]
+}
+
 /** Every task view uses this icon; tree controls, status and assignee remain separate. */
 export function TaskTypeIcon({
     task,

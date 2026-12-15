@@ -153,7 +153,13 @@ async function mount(
       ChatPanel: imports['./ChatPanel'].ChatPanel
     })
   imports['./projects/useProjectNavigation'] = loadProject('useProjectNavigation')
-  imports['./projects/ProjectWorkspace'] = loadProject('ProjectWorkspace')
+  const { ProjectWorkspace } = loadProject('ProjectWorkspace')
+  imports['./projects/ProjectWorkspace'] = {
+    ProjectWorkspace: (props) => {
+      view.project = props.navigation
+      return React.createElement(ProjectWorkspace, props)
+    }
+  }
   const hook = {}
   runInNewContext(
     ts.transpileModule(readFileSync(join(__dirname, '../src/bosi/useBosiEntry.ts'), 'utf8'), {
@@ -448,6 +454,97 @@ test('Pipeline lifecycle notices restore the originating project chat even when 
   )
   assert.equal(view.chat.initialWorkbench, null, 'return to the conversation, without forcing a View')
   assert.deepEqual(saved.get(scope()), previous, 'do not overwrite the ordinary saved sidebar conversation')
+})
+
+test('a rejected project save preserves the selected chat, navigation history and last session', async (t) => {
+  const { view, saved, scope } = await mount(t)
+  await React.act(() => view.sidebar.onSelectProject({ id: 'project', name: 'Project' }))
+  const previous = saved.get(scope())
+  const version = view.chat.selectionVersion
+  let checks = 0
+  view.project.leaveGuard.current = async () => {
+    checks++
+    return false
+  }
+  let resolutions = 0
+  view.openProject = async () => {
+    resolutions++
+    return { assistantId: 'a', bot: defaultBots[0] }
+  }
+  const blocked = [
+    () => view.sidebar.onSelect('a'),
+    () => view.sidebar.onSelectGroup('group'),
+    () => view.sidebar.bosi.onSelect(),
+    () => view.sidebar.onInbox(null),
+    () => view.notifications.onWorkbench({ target: 'project.pipelines', projectId: 'other' })
+  ]
+  for (const navigate of blocked) {
+    await React.act(navigate)
+    assert.equal(view.project.active, true)
+    assert.equal(view.sidebar.selectedGroup, null)
+    assert.equal(view.sidebar.selected, 'b')
+    assert.equal(view.chat.selectionVersion, version)
+    assert.equal(saved.get(scope()), previous)
+    assert.equal(document.getElementById('onboarding'), null)
+  }
+  assert.equal(checks, blocked.length)
+  assert.equal(resolutions, 0)
+  view.project.leaveGuard.current = null
+  await React.act(() => view.sidebar.onNavigate(-1))
+  assert.equal(view.sidebar.canGoBack, false)
+})
+
+test('the inbox waits for one leave check before replacing the project', async (t) => {
+  const { view } = await mount(t)
+  await React.act(() => view.sidebar.onSelectProject({ id: 'project', name: 'Project' }))
+  const save = Promise.withResolvers()
+  let checks = 0
+  view.project.leaveGuard.current = () => {
+    checks++
+    return save.promise
+  }
+  let pending
+  await React.act(async () => {
+    pending = view.sidebar.onInbox(null)
+  })
+  assert.equal(view.project.active, true)
+  await React.act(async () => {
+    save.resolve(true)
+    await pending
+  })
+  assert.equal(checks, 1)
+  assert.equal(view.project.active, false)
+})
+
+test('selection waits for a successful save and ignores a late result after reopening the project', async (t) => {
+  const { view, saved, scope } = await mount(t)
+  const project = { id: 'project', name: 'Project' }
+  await React.act(() => view.sidebar.onSelectProject(project))
+  const select = async () => {
+    const save = Promise.withResolvers()
+    view.project.leaveGuard.current = () => save.promise
+    let selection
+    await React.act(async () => {
+      selection = view.sidebar.onSelect('a')
+    })
+    assert.equal(view.project.active, true)
+    assert.equal(view.sidebar.selected, 'b')
+    assert.equal(saved.get(scope()).botId, 'b')
+    return () =>
+      React.act(async () => {
+        save.resolve(true)
+        await selection
+      })
+  }
+  const finishStale = await select()
+  await React.act(() => view.sidebar.onSelectProject(project))
+  await finishStale()
+  assert.equal(view.project.active, true)
+  const finishCurrent = await select()
+  await finishCurrent()
+  assert.equal(view.project.active, false)
+  assert.equal(view.sidebar.selected, 'a')
+  assert.equal(saved.get(scope()).botId, 'a')
 })
 
 test('a late notification navigation cannot replace a newer user selection', async (t) => {

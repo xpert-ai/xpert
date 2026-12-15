@@ -263,7 +263,7 @@ function Directory({
                     target: WORKBENCH_ASSISTANT_PROJECT_TARGET,
                     projectId,
                     viewKey: 'platform.project-tasks__timeline',
-                    parameters: { initialTab: 'all', taskId: row.id }
+                    parameters: { initialTab: 'tree', taskId: row.id }
                 },
                 t.openFailed
             )

@@ -22,6 +22,7 @@ import { PROJECT_LIST_LINK } from './project-navigation'
 import { ProjectViewTabsComponent } from './project-view-tabs.component'
 import { ASSISTANT_CHAT_SEND_MESSAGE_COMMAND, resolveI18nText } from '@xpert-ai/contracts'
 import { ViewClientCommandRegistry } from '@cloud/app/@shared/view-extension/view-client-command-registry.service'
+import { PageLeaveService } from '@cloud/app/@core/services/page-leave.service'
 import { toSendUserMessageParams } from '../assistant/assistant-chat-client-command'
 
 @Component({
@@ -362,6 +363,7 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
     initialValue: this.#translate.currentLang
   })
   readonly #destroyRef = inject(DestroyRef)
+  readonly #pageLeave = inject(PageLeaveService)
   readonly #clientCommands = inject(ViewClientCommandRegistry)
   readonly chatPanel = viewChild(XpertProjectChatPanelComponent)
   readonly projectDetailsPopover = viewChild('projectDetailsTrigger', { read: ZardPopoverDirective })
@@ -420,7 +422,6 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
     { label: 'XP.XProject.Tasks', path: 'timeline', icon: 'huge-check-square' },
     { label: 'XP.XProject.Conversations', path: 'tasks', icon: 'huge-message' },
     { label: 'XP.XProject.Library', path: 'library', icon: 'huge-folder' },
-    { label: 'XP.XProject.Files', path: 'files', icon: 'huge-folder' },
     { label: 'XP.XProject.Config', path: 'config', icon: 'huge-sliders' }
   ]
 
@@ -488,9 +489,12 @@ export class XpertProjectShellComponent implements OnDestroy, OnInit {
       .subscribe((key) => this.chatAssistantKey.set(key))
   }
 
-  retryProject() {
+  async retryProject() {
     const projectId = this.id()
-    if (projectId) void this.facade.loadProject(projectId)
+    // Reloading the project removes retained tabs without running route guards.
+    if (!projectId || !(await this.#pageLeave.prepareLeave())) return
+    if (this.#destroyRef.destroyed || this.id() !== projectId || this.facade.projectLoading()) return
+    await this.facade.loadProject(projectId)
   }
 
   ngOnDestroy() {

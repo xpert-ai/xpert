@@ -3,11 +3,11 @@ title: '共享文件 Workbench View'
 description: '在项目页面和 ChatKit 中浏览、预览、编辑、上传及下载已授权的工作区文件。'
 ---
 
-**文件** View 为 Web 项目页、Bosi 项目页和平台提供的 ChatKit Workbench 入口共用一套文件浏览与编辑实现。每个宿主将其绑定到已授权的存储范围；项目页面可以直接打开文件，不需要先创建 Assistant 对话。
+Web 项目文件直链和 ChatKit Workbench 入口共用**文件**视图，提供文件浏览与编辑功能。每个宿主将视图绑定到已授权的存储范围。
 
 ## 打开文件
 
-在 Web 或 Bosi 中打开项目，选择**文件**。在 ChatKit 中，当 Assistant 提供 `workspace.files` 功能时，从 Workbench 视图菜单打开**文件**。项目对话中的这个入口与项目页面访问相同的项目文件。
+Web 和 Bosi 的项目页使用**资料库**。原有 Web 地址 `/project/:id/files` 仍可打开文件浏览器。在 ChatKit 中，当 Assistant 提供 `workspace.files` 功能时，从 Workbench 视图菜单打开**文件**。项目对话中的这个入口访问同一个项目目录。
 
 ChatKit 现有的原生**文件/文件夹**入口仍然独立保留。共享 View 由平台注册；当前实现没有替换该原生入口，也没有修改 `chatkit-js` 仓库。
 
@@ -38,7 +38,7 @@ View 提供懒加载目录树、面包屑、路径定位、搜索和可调宽的
 
 可编辑文本发生变化后启用**保存**。保存前，编辑器重新检查写权限，并比较当前服务端字节与最初加载的版本。检测到变化时保留本地草稿并提示冲突；这项检查不构成原子比较并写入，不能保证检查之后没有其他写入。
 
-存在未保存更改时，从编辑器返回会提供**取消**或**放弃**。Bosi 切换项目标签时保持已访问 View 的 iframe 挂载，因此该 frame 内的草稿可以保留。关闭项目、更换上下文或刷新应用均不提供持久草稿恢复；失败写入不会自动重试。
+存在未保存更改时，从编辑器返回会提供**取消**或**放弃**。关闭项目、更换上下文或刷新应用均不提供持久草稿恢复。失败写入不会自动重试。
 
 ## 文件限制
 
@@ -58,7 +58,7 @@ View 提供懒加载目录树、面包屑、路径定位、搜索和可调宽的
 
 | 接入位置                   | Host / slot                 | 存储解析                                                                   |
 | -------------------------- | --------------------------- | -------------------------------------------------------------------------- |
-| Web 和 Bosi 项目文件页     | `project` / `project.files` | 通过 `XpertProjectWorkspaceFilesService` 访问项目 volume                   |
+| Web 项目文件直链           | `project` / `project.files` | 通过 `XpertProjectWorkspaceFilesService` 访问项目 volume                   |
 | ChatKit Workbench 文件入口 | `agent` / `agent.workbench` | 有项目时使用当前项目；否则使用已发布 Assistant 的共享或当前用户隔离 volume |
 | 当前用户宿主接入           | `user` / `user.files`       | 仅访问当前操作者个人 volume；注册此入口不表示已有独立的个人文件管理页面    |
 

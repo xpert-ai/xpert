@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto')
 const { z } = require('zod/v3')
 const { createEntry } = require('./profile-entry.cjs')
+const { contentViews, contentCommand, contentFile } = require('./project-content.cjs')
 const { platformCommandUrl } = require('./workbench-platform.mjs')
 const sessions = new WeakMap()
 const enc = encodeURIComponent
@@ -90,8 +91,13 @@ function createProjectViewMethods(ClientError) {
     if (!sessions.has(service)) sessions.set(service, new Map())
     return sessions.get(service)
   }
-  async function manifest(context, key) {
-    const slot = slots[key]
+  async function manifest(context, key, content = false) {
+    if (content) {
+      const view = (await contentViews(context, reject)).find((view) => view.key === key)
+      if (!view) reject()
+      return view
+    }
+    const slot = Object.hasOwn(slots, key) && slots[key]
     if (!slot) reject()
     const result = await context.request(`/api/view-hosts/project/${context.projectId}/slots/${slot}/views`)
     if (!Array.isArray(result)) reject()
@@ -105,14 +111,17 @@ function createProjectViewMethods(ClientError) {
     const entry = store(service).get(id)
     if (!entry) reject()
     entry.current()
-    const view = await manifest(entry, entry.manifest.key)
+    const view = await manifest(entry, entry.manifest.key, entry.manifest.slot === 'project.content')
     if (store(service).get(id) !== entry) reject()
     return {
       ...entry,
       manifest: view,
       request: async (path, options) => {
         if (store(service).get(id) !== entry) reject()
-        const value = await entry.request(path, options)
+        const value = await entry.request(
+          path,
+          view.slot === 'project.content' ? { ...options, viewProjectId: entry.projectId } : options
+        )
         if (store(service).get(id) !== entry) reject()
         return value
       }
@@ -143,14 +152,27 @@ function createProjectViewMethods(ClientError) {
     return search
   }
   return {
+    async projectContentViews(input) {
+      return contentViews(context(this, input), reject)
+    },
+    async projectContentCommand({ sessionId, commandKey, payload } = {}) {
+      const entry = await session(this, sessionId)
+      const result = await contentCommand(entry, commandKey, payload, this.config.webUrl, reject, parse)
+      entry.current()
+      if (!store(this).has(sessionId)) reject()
+      return result
+    },
     async projectViewManifest(input) {
       const { viewKey, ...inputScope } = parse(scope.extend({ viewKey: z.string() }), input)
       return manifest(context(this, inputScope), viewKey)
     },
     async openProjectView(input) {
-      const { viewKey, ...inputScope } = parse(scope.extend({ viewKey: z.string() }), input)
+      const { viewKey, content, ...inputScope } = parse(
+        scope.extend({ viewKey: z.string(), content: z.boolean().optional() }),
+        input
+      )
       const ctx = context(this, inputScope)
-      const view = await manifest(ctx, viewKey)
+      const view = await manifest(ctx, viewKey, content)
       const entries = store(this)
       for (const [id, entry] of entries)
         if (entry.generation !== this.generation) {
@@ -170,7 +192,14 @@ function createProjectViewMethods(ClientError) {
           return false
         }
       }
-      const entry = await createEntry(html, valid, { filePreviews: viewKey === 'platform.workspace-files__files' })
+      const collaboration =
+        content &&
+        view.workbench?.openMode === 'on-demand' &&
+        view.actions?.some((action) => action.key === 'document.session')
+      const entry = await createEntry(html, valid, {
+        filePreviews: !content && viewKey === 'platform.workspace-files__files',
+        collaborationApi: collaboration ? this.config.apiUrl : undefined
+      })
       try {
         ctx.current()
       } catch (error) {
@@ -190,7 +219,7 @@ function createProjectViewMethods(ClientError) {
         z
           .object({
             sessionId: z.string().uuid(),
-            operation: z.enum(['data', 'options', 'action', 'file']),
+            operation: z.enum(['data', 'options', 'action', 'file', 'access']),
             query: z.unknown().optional(),
             parameterKey: z.string().optional(),
             actionKey: z.string().optional(),
@@ -205,6 +234,12 @@ function createProjectViewMethods(ClientError) {
         input
       )
       const entry = await session(this, value.sessionId)
+      if (value.operation === 'access') {
+        const file = await contentFile(entry, value.input, reject, parse)
+        entry.current()
+        if (!store(this).has(value.sessionId)) reject()
+        return file
+      }
       if (value.operation === 'data') return entry.request(`${entry.base}/data?${queryString(value.query)}`)
       if (value.operation === 'options') {
         if (!entry.manifest.parameters?.some((p) => p.key === value.parameterKey && p.optionSource)) reject()
@@ -240,6 +275,7 @@ function createProjectViewMethods(ClientError) {
     async projectViewCommand({ sessionId, commandKey, payload } = {}) {
       const entry = await session(this, sessionId)
       if (
+        entry.manifest.slot === 'project.content' ||
         commandKey !== 'workbench.navigation.open' ||
         !entry.manifest.clientCommands?.some((c) => c.key === commandKey)
       )

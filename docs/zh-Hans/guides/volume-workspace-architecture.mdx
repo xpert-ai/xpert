@@ -655,7 +655,7 @@ Connector 不写入 Project Volume。它是独立的作用域绑定：
 
 ### 共享文件 Workbench View
 
-项目文件标签与平台提供的 Agent Workbench 文件入口共用 `platform.workspace-files__files`。Project 宿主使用已授权的项目 volume；Agent 宿主优先使用当前项目，否则采用已发布 Assistant 的运行时绑定。`user` / `user.files` 宿主注册支持当前操作者的个人 volume。
+Web 项目文件直链与 Agent Workbench 文件入口共用 `platform.workspace-files__files`。Project 宿主使用已授权的项目 volume。Agent 宿主优先使用当前项目，否则采用已发布 Assistant 的运行时绑定。`user` / `user.files` 宿主注册支持当前操作者的个人 volume。
 
 使用方法、格式支持、传输限制及其他 volume 适配见[共享文件 Workbench View](/zh-Hans/guides/shared-files-workbench)。共享 View 保留领域授权和受管路径规则；ChatKit 现有原生“文件/文件夹”入口仍独立保留。
 
