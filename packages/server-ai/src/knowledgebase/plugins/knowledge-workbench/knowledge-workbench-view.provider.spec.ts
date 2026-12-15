@@ -1,5 +1,7 @@
 import {
     AGENT_WORKBENCH_SLOT,
+    AIPermissionsEnum,
+    ASSISTANT_CONTEXT_SET_COMMAND,
     ASSISTANT_CITATION_OPEN_EVENT,
     WORKBENCH_FILE_OPEN_COMMAND,
     WORKBENCH_NAVIGATION_OPEN_COMMAND,
@@ -8,6 +10,7 @@ import {
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { ASSISTANT_AUTHORING_FEATURE } from '../../../view-extension/hosts/agent-view-features'
 import {
     KNOWLEDGE_WORKBENCH_FEATURE,
     KNOWLEDGE_WORKBENCH_REMOTE_ENTRY_KEY,
@@ -44,6 +47,64 @@ describe('KnowledgeWorkbenchViewProvider', () => {
             }
         }
     }
+
+    const editor: XpertResolvedViewHostContext = {
+        ...context,
+        workspaceId: 'ws-1',
+        assistant: { instanceId: 'agent-1', currentId: 'agent-1', versionIds: [], organizationId: 'org-1' },
+        capabilities: { features: [ASSISTANT_AUTHORING_FEATURE] },
+        permissions: [AIPermissionsEnum.XPERT_EDIT, AIPermissionsEnum.KNOWLEDGEBASE_EDIT]
+    }
+
+    it('allows editors to manage linked knowledgebases on demand without setting chat context', () => {
+        const [view] = createProvider().getViewManifests(editor, AGENT_WORKBENCH_SLOT)
+        expect(view.permissions).toEqual([AIPermissionsEnum.XPERT_EDIT, AIPermissionsEnum.KNOWLEDGEBASE_EDIT])
+        expect(view.activation?.requiredFeatures).toEqual([ASSISTANT_AUTHORING_FEATURE])
+        expect(view.workbench?.openMode).toBe('on-demand')
+        expect(view.access?.publicVisitor).toBe('deny')
+        expect(view.clientCommands?.map(({ key }) => key)).toEqual([
+            WORKBENCH_FILE_OPEN_COMMAND,
+            WORKBENCH_NAVIGATION_OPEN_COMMAND
+        ])
+    })
+
+    it('keeps the middleware requirement when authoring access or scope is missing', () => {
+        const cases: Partial<XpertResolvedViewHostContext>[] = [
+            { permissions: [AIPermissionsEnum.XPERT_EDIT] },
+            { permissions: [AIPermissionsEnum.KNOWLEDGEBASE_EDIT] },
+            { capabilities: { features: [] } },
+            { workspaceId: null },
+            { userId: '' },
+            { organizationId: 'other-org' },
+            { assistant: undefined },
+            {
+                runtimeScope: {
+                    projectId: 'project-1',
+                    conversationId: null,
+                    dataScopeKey: 'project-1',
+                    workspaceFiles: { catalog: 'projects', scopeId: 'project-1' }
+                }
+            }
+        ]
+        for (const overrides of cases) {
+            const [view] = createProvider().getViewManifests({ ...editor, ...overrides }, AGENT_WORKBENCH_SLOT)
+            expect(view.activation?.requiredFeatures).toEqual([KNOWLEDGE_WORKBENCH_FEATURE])
+        }
+    })
+
+    it('preserves the retrieval view for assistants with middleware, including editors', () => {
+        const [view] = createProvider().getViewManifests(
+            {
+                ...editor,
+                capabilities: { features: [ASSISTANT_AUTHORING_FEATURE, KNOWLEDGE_WORKBENCH_FEATURE] }
+            },
+            AGENT_WORKBENCH_SLOT
+        )
+        expect(view.activation?.requiredFeatures).toEqual([KNOWLEDGE_WORKBENCH_FEATURE])
+        expect(view.permissions).toBeUndefined()
+        expect(view.workbench?.openMode).toBe('auto')
+        expect(view.clientCommands?.map(({ key }) => key)).toContain(ASSISTANT_CONTEXT_SET_COMMAND)
+    })
 
     it('declares public visitor denial without inspecting request identity', () => {
         const provider = createProvider()

@@ -1,5 +1,5 @@
 import { getLocale, t } from './i18n'
-import type { DocumentStatus } from './types'
+import type { DocumentRow, DocumentStatus } from './types'
 
 // Finished documents are the normal steady state, so the list only badges active/error statuses.
 const COMPLETED_DOCUMENT_STATUS: DocumentStatus = 'finish'
@@ -119,15 +119,32 @@ export function normalizeFileSize(value: string | number | null | undefined) {
     return Number.isSafeInteger(size) ? size : undefined
 }
 
-export function formatListTime(value?: string | null) {
-    if (!value) {
-        return '-'
-    }
+export function formatFileSize(value: DocumentRow['size']) {
+    const bytes = normalizeFileSize(value)
+    if (bytes === undefined) return undefined
+    const units = ['B', 'KB', 'MB', 'GB', 'TB']
+    const index = Math.min(units.length - 1, Math.floor(Math.log2(Math.max(1, bytes)) / 10))
+    return `${Number((bytes / 1024 ** index).toFixed(1))} ${units[index]}`
+}
+
+export function formatListTime(value?: string | null, now = new Date()) {
+    if (!value) return ''
     const date = new Date(value)
-    if (Number.isNaN(date.getTime())) {
-        return value
+    if (Number.isNaN(date.getTime())) return ''
+    const yesterday = new Date(now)
+    yesterday.setDate(now.getDate() - 1)
+    const day = date.toDateString()
+    const locale = getLocale().startsWith('zh') ? 'zh-Hans' : 'en'
+    if (day === now.toDateString() || day === yesterday.toDateString()) {
+        const label = day === now.toDateString() ? t('today') : t('yesterday')
+        const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        return `${label} ${time}`
     }
-    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+    return date.toLocaleDateString(locale, {
+        year: now.getFullYear() === date.getFullYear() ? undefined : 'numeric',
+        month: 'short',
+        day: 'numeric'
+    })
 }
 
 export function dateValue(value?: string | null) {

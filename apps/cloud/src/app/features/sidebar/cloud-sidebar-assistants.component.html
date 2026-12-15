@@ -566,6 +566,15 @@
       role="group"
       [attr.aria-label]="assistantLabel(xpert)"
     >
+      @if (assistantMenuState(xpert).error) {
+        <button
+          type="button"
+          class="sidebar-panel-row w-full text-muted-foreground hover:bg-hover-bg"
+          (click)="loadAssistantMenu(xpert)"
+        >
+          {{ 'XP.ViewExtension.LoadFailed' | translate }} · {{ 'XP.Common.ErrorState.Retry' | translate }}
+        </button>
+      }
       @if (assistantMenuState(xpert).loading) {
         <div class="cloud-sidebar-assistants__children-state">
           {{ 'XP.Sidebar.LoadingAssistantViews' | translate: { Default: 'Loading views...' } }}
@@ -590,9 +599,14 @@
               <span class="sidebar-panel-icon"><z-icon aria-hidden="true" zType="huge-file" /></span>
             }
             <span class="min-w-0 truncate">{{ item.title }}</span>
+            @if (libraryProjectLabel(item.viewKey); as project) {
+              <span class="ml-auto max-w-[45%] truncate text-xs text-muted-foreground" [title]="project">{{
+                project
+              }}</span>
+            }
           </button>
         }
-      } @else {
+      } @else if (!assistantMenuState(xpert).error) {
         <div class="cloud-sidebar-assistants__children-state">
           {{ 'XP.Sidebar.NoAssistantViews' | translate: { Default: 'No views yet' } }}
         </div>
@@ -676,16 +690,5 @@
         </section>
       }
     </div>
-    @if (canEditAssistant(xpert)) {
-      <button
-        type="button"
-        data-sidebar-panel-action
-        class="sidebar-panel-row w-full rounded-lg text-left text-text-secondary hover:text-text-primary focus-visible:text-text-primary transition-colors duration-150 motion-reduce:transition-none hover:bg-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        (click)="openAssistantSettings($event, xpert)"
-      >
-        <span class="sidebar-panel-icon"><z-icon zType="huge-sliders" aria-hidden="true" /></span
-        >{{ 'XP.XpertSettings.Title' | translate }}
-      </button>
-    }
   }
 </ng-template>
